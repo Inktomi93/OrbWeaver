@@ -157,8 +157,9 @@ export interface FactLeaf<Root> {
   readonly rowOnly?: true;
   /** Present ⇒ the row this one depends on, and why the reader would go there; offered only while that row is shown. */
   readonly seeAlso?: { readonly keys: KeyChain<Root>; readonly why: string };
-  /** Present ⇒ while the switch at `keys` is on this row does nothing, so its control is disabled with `why` under it. */
-  readonly inactiveWhile?: { readonly keys: KeyChain<Root>; readonly why: string };
+  /** Present ⇒ while the switch at `keys` is on this row does nothing, so its control is disabled with `why` under it and
+   *  its value line reads `state`. */
+  readonly inactiveWhile?: { readonly keys: KeyChain<Root>; readonly why: string; readonly state: string };
 }
 
 /** The headings related fact rows gather under. A new member fails `tsc` until it has a heading in `FACT_GROUP_LABELS`. */

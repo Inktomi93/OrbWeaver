@@ -195,12 +195,14 @@ function othersCount(count: number): string {
   return count === 1 ? "1 other" : `${String(count)} others`;
 }
 
-/** One drop's line in a grouped description: its title and why, and for a partial drop how many were sent. */
+/** One drop's line in a grouped description: its title, which carries its own fact or cause, and for a partial drop how
+ *  many were sent. Each drop's full reason stays in its own notice: the toast viewport is capped at
+ *  `--dimension-shell-notice-cap`, and on a 1280x800 desktop two titles with even one reason sentence each outgrow it, so
+ *  the sticky door lands over the text. */
 function groupLine(warning: ChatWarning): string {
-  const { title, description } = warningNotice(warning);
+  const { title } = warningNotice(warning);
   const partial = warning.code === "settings_adjusted" ? partialDropOf(warning) : undefined;
-  const why = partial === undefined ? (description ?? "") : sentClause(partial.sent);
-  return why === "" ? `${title}.` : `${title}. ${why}`;
+  return partial === undefined ? `${title}.` : `${title}. ${sentClause(partial.sent)}`;
 }
 
 /** The classes that ran the setting at another value: the reply did not run without it. */

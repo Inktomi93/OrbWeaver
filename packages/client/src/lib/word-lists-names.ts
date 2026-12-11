@@ -89,6 +89,8 @@ export function wordsListCreateName(name: string): string {
 export const WORDS_SLOP_NAME = ADJUSTED_KNOB_NAMES.slopList.label;
 export const WORDS_SLOP_NONE = "None";
 export const WORDS_SLOP_HINT = "Pushes this list's phrases down, never bans them, in chats that name a character or persona.";
+/** The slop list's hint on an antislop proxy, which takes the list by name in every chat: the names rule is Orbweaver's own. */
+export const WORDS_SLOP_ANTISLOP_HINT = "Your antislop proxy pushes this list's phrases down, never bans them.";
 export const WORDS_EXTRAS_HEADING = "This preset's own phrases";
 export const WORDS_EXTRAS_HELPER = "Phrases only this preset uses, each at its own effect. Move one to a list to share it.";
 export const WORDS_EXTRAS_EMPTY = "No phrases of its own.";

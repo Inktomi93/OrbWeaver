@@ -584,6 +584,51 @@ for (const { label, viewport, touch } of CLAMP_VIEWPORTS) {
   });
 }
 
+// A reply that used up the ban's tries, grouped with the continuation a tool turn lost. On a 1280x800 desktop the grouped
+// notice must fit the toast cap, so its door sits under the reasons, never over them.
+const OUT_OF_RETRIES: ChatWarning = { ...ALL_PHRASES, cause: "reply-out-of-retries" };
+const SHORT_DESKTOP = { width: 1280, height: 800 } as const;
+
+test.describe("a grouped notice on a 1280x800 desktop", () => {
+  test.use({ viewport: SHORT_DESKTOP, isMobile: false, hasTouch: false });
+
+  test("keeps its Params door below every line of its reasons", async ({ corpus, mount, page }) => {
+    await using root = await createCorpusHarness();
+    const host = await root.internalCallerFor(root.ownerId);
+    const chatId = await findHostedRoom(host);
+    const preset = await host.preset.create({ name: "Grouped default", kind: "generation" });
+    await host.settings.updateUserSettingsSection({ section: "seeds", patch: { defaultPresetId: preset.id } });
+    const drops = [OUT_OF_RETRIES, PREFILL_BY_TOOLS];
+    const frames = turnFrames({ root, chatId }, { model: MODEL, warnings: drops, from: FIRST_SEQ });
+    await serveRoom(page, { root, corpus, host, chatId });
+    const socket = await routeOrbSocket(page, {
+      awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+      dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+      frames: (): Promise<readonly StreamFrame[]> => Promise.resolve(frames),
+    });
+    await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+    await socket.served();
+    const grouped = turnDropsNotice(drops);
+    const notice = page
+      .getByRole("region", { name: ALERTS_REGION_NAME, exact: true })
+      .locator('[data-slot="toast-root"]')
+      .filter({ has: page.locator('[data-slot="toast-title"]').filter({ hasText: grouped.title }) });
+    const door = notice.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true });
+    await expect(door).toBeVisible();
+    // The toast's description is the node after its title; the primitive gives it no slot of its own.
+    const reasons = await notice.locator('[data-slot="toast-title"] + *').boundingBox();
+    const doorBox = await door.boundingBox();
+    // Each drop keeps its own fact in the group.
+    for (const drop of drops) {
+      await expect(notice).toContainText(warningNotice(drop).title);
+    }
+    expect(reasons).not.toBeNull();
+    expect(doorBox).not.toBeNull();
+    expect((reasons?.y ?? 0) + (reasons?.height ?? 0)).toBeLessThanOrEqual(doorBox?.y ?? 0);
+    expect((doorBox?.y ?? 0) + (doorBox?.height ?? 0)).toBeLessThanOrEqual(SHORT_DESKTOP.height);
+  });
+});
+
 // The own-server options a paid service never receives are turned off in the connection's editor, so the host's door lands
 // there: the editor of the connection the host's turns run on, Advanced open, focus on the group the notice names.
 test("a dropped own-server option's notice opens the host's chat connection with focus on its own-server options", async ({ corpus, mount, page }) => {

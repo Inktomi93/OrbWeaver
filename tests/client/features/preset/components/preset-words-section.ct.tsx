@@ -21,10 +21,13 @@ import {
   WORDS_METERED_NOTE,
   WORDS_MISSING_NOTE,
   WORDS_OPEN_LIBRARY_NAME,
+  WORDS_SLOP_HINT,
+  WORDS_SLOP_NAME,
   wordsListCreateName,
   wordsSlopMissingTitle,
 } from "#client/lib/word-lists-names.ts";
 import { wordEffectText } from "#client/lib/word-vocabulary.ts";
+import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
 
@@ -171,6 +174,8 @@ test.describe("desktop", () => {
 
     const note = section.getByText(wordsSlopMissingTitle(slopName), { exact: true });
     await expect(note).toBeVisible();
+    // Off a proxy the slop list is Orbweaver's to push down, so its hint keeps the names rule.
+    await expect(section.getByRole("button", { name: hintTriggerName(WORDS_SLOP_NAME), exact: true })).toHaveAccessibleDescription(WORDS_SLOP_HINT);
     await expect(section.getByRole("button", { name: wordsListCreateName(slopName), exact: true })).toHaveCount(1);
     await expect(section.getByRole("button", { name: WORDS_OPEN_LIBRARY_NAME, exact: true })).toHaveCount(0);
     await section.getByRole("button", { name: wordsListCreateName(slopName), exact: true }).click();

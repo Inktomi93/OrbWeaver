@@ -168,7 +168,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
     >
       <Text voice="code">{row.name}</Text>
       <Stack data-slot="connection-fact-value" minWidth="shrinks" gap="tight">
-        <Text id={valueId} tone={row.overridden ? "info" : undefined} voice="label">
+        <Text id={valueId} tone={valueTone(row)} voice="label">
           {row.value}
         </Text>
         <Text voice="gloss">{row.source}</Text>
@@ -238,6 +238,11 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
       ) : null}
     </Grid>
   );
+}
+
+// An override reads in the info tone, unless another row makes it do nothing: an inactive value never reads as live.
+function valueTone(row: FactRow): "info" | undefined {
+  return row.overridden && row.inactive === undefined ? "info" : undefined;
 }
 
 /** Whether a row draws lines under its tracks: what it needs, its pointer to the row it depends on, or the server's note. */

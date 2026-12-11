@@ -1,13 +1,15 @@
 // @subject packages/client/src/features/preset/components/params-limits.tsx
 // The Words section's slop list picker and strength, on an antislop connection, fit a phone width in every engine: neither
-// control leaves the viewport, and the page never scrolls sideways.
+// control leaves the viewport, and the page never scrolls sideways. The picker's hint is the proxy's, without Orbweaver's
+// names rule, which applies only to its own push-down.
 
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { PRESET_EDITOR_VIEW_LABELS, PRESET_SLOP_STRENGTH_LABEL } from "#client/features/preset/lib/preset-names.ts";
-import { WORDS_SLOP_NAME } from "#client/lib/word-lists-names.ts";
+import { WORDS_SLOP_ANTISLOP_HINT, WORDS_SLOP_NAME } from "#client/lib/word-lists-names.ts";
+import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import type { GuessedLimitsPresetStory } from "./_guessed-limits-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_guessed-limits-stories/GuessedLimitsPresetStory";
@@ -32,7 +34,7 @@ const emptyHost: typeof fetch = () => Promise.resolve(Response.json({ object: "l
 
 test.use({ viewport: PHONE });
 
-test("the slop list and strength stay inside a phone width", async ({ mount, page }) => {
+test("the slop list and strength stay inside a phone width, and the list's hint is the proxy's", async ({ mount, page }) => {
   await using root = await createServerHarness({
     startJobs: false,
     providerFetch: emptyHost,
@@ -73,6 +75,7 @@ test("the slop list and strength stay inside a phone width", async ({ mount, pag
     expect(edges.left).toBeGreaterThanOrEqual(0);
     expect(edges.right).toBeLessThanOrEqual(edges.viewport);
   }
+  await expect(page.getByRole("button", { name: hintTriggerName(WORDS_SLOP_NAME), exact: true })).toHaveAccessibleDescription(WORDS_SLOP_ANTISLOP_HINT);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });

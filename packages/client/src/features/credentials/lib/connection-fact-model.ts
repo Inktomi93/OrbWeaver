@@ -304,9 +304,10 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
   return withSeeAlso(rows);
 }
 
-// The reason a row does nothing, while the switch it yields to is on.
-function inactiveOf(leaf: QuirkLeaf, folded: EndpointFeatures): Pick<FactRow, "inactive"> {
-  return leaf.inactiveWhile !== undefined && valueAt(folded, leaf.inactiveWhile.keys) === true ? { inactive: leaf.inactiveWhile.why } : {};
+// The reason a row does nothing, and the value line it reads instead, while the switch it yields to is on.
+function inactiveOf(leaf: QuirkLeaf, folded: EndpointFeatures): Partial<Pick<FactRow, "inactive" | "value">> {
+  const { inactiveWhile } = leaf;
+  return inactiveWhile !== undefined && valueAt(folded, inactiveWhile.keys) === true ? { inactive: inactiveWhile.why, value: inactiveWhile.state } : {};
 }
 
 /** Each shown row's pointer to the row it depends on, while that row is shown too: a pointer to a row the page does not

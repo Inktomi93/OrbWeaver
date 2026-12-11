@@ -118,12 +118,19 @@ function WordImportFlow({ request, lists }: { readonly request: WordImportReques
   const [runError, setRunError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState<{ readonly listId: WordListId; readonly line: string } | null>(null);
+  const [sent, setSent] = useState(false);
 
   const target = lists.find((list) => list.id === existingId);
   const input = importInputOf(request.text, format, { intoKind, name, effect, existingId: target?.id, mode });
 
-  // The preview is a read of the choices as they stand: it re-asks whenever one changes, and writes nothing.
-  const preview = useQuery({ ...trpc.wordLists.previewImport.queryOptions(input ?? skipToken), retry: false });
+  // The preview is a read of the choices as they stand: it re-asks whenever one changes, and writes nothing. It stops
+  // asking once the import is sent: the write's own bus event, which can land before the import's answer, would refetch
+  // it, and a new list's preview then answers that the list exists. Disabled rather than skipped, so it keeps its last read.
+  const preview = useQuery({
+    ...trpc.wordLists.previewImport.queryOptions(input ?? skipToken),
+    enabled: !sent,
+    retry: false,
+  });
   const read = input === null ? null : (preview.data ?? null);
   const error = runError ?? (preview.error === null ? null : preview.error.message);
 
@@ -131,11 +138,15 @@ function WordImportFlow({ request, lists }: { readonly request: WordImportReques
     if (input === null) {
       return;
     }
+    setSent(true);
     runImport.mutate(input, {
       onSuccess: (result): void => {
         setDone({ listId: result.list.id, line: resultLine(result) });
       },
-      onError: (failure): void => setRunError(failure.message),
+      onError: (failure): void => {
+        setSent(false);
+        setRunError(failure.message);
+      },
     });
   };
   const removes = intoKind === "existing" && mode === "replace" && read !== null && read.removed > 0;

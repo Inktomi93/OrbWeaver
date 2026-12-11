@@ -41,6 +41,7 @@ import {
   WORDS_MOVE_TO_LIST_NAME,
   WORDS_OPEN_LIBRARY_NAME,
   WORDS_SECTION_KICKER,
+  WORDS_SLOP_ANTISLOP_HINT,
   WORDS_SLOP_HINT,
   WORDS_SLOP_MISSING_BODY,
   WORDS_SLOP_NAME,
@@ -214,7 +215,8 @@ function SlopField({
   ];
   return (
     <Stack gap="field">
-      <Field hint={WORDS_SLOP_HINT} label={WORDS_SLOP_NAME}>
+      {/* An antislop proxy takes the list in every chat; the names rule is only Orbweaver's own push-down. */}
+      <Field hint={antislop ? WORDS_SLOP_ANTISLOP_HINT : WORDS_SLOP_HINT} label={WORDS_SLOP_NAME}>
         <Select
           aria-label={WORDS_SLOP_NAME}
           items={items}

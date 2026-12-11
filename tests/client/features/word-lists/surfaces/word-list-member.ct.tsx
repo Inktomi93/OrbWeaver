@@ -313,7 +313,7 @@ test("an empty library offers the import beside the create, and the import that 
   await using root = await createServerHarness({ startJobs: false });
   await using cleanup = new AsyncDisposableStack();
   const caller = await root.internalCallerFor(root.ownerId);
-  await routeTrpc(page, {
+  const recorder = await routeTrpc(page, {
     ...serveCorpusProcedures(caller, PROCEDURES),
     "stream.attach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
     "stream.detach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
@@ -327,9 +327,15 @@ test("an empty library offers the import beside the create, and the import that 
   await landing.locator('input[type="file"]').setInputFiles({ name: "slop.txt", mimeType: "text/plain", buffer: Buffer.from("delve\ntapestry") });
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator('[data-slot="word-import-preview"]')).toContainText("Adds 2 phrases.");
+  const previews = recorder.count("wordLists.previewImport");
+  const listReads = recorder.count("wordLists.list");
   await dialog.getByRole("button", { name: WORD_IMPORT_SUBMIT_NAME, exact: true }).click();
   // The first list flips the library out of its empty arm; the dialog lives through that and states what it did.
   await expect(dialog.getByRole("status")).toContainText("Added 2 phrases");
+  // The write event refetches the library's reads in one pass. A finished import holds no preview to refetch: asked
+  // again, the preview of a new list named "slop" would answer that the list already exists.
+  await expect.poll(() => recorder.count("wordLists.list")).toBeGreaterThan(listReads);
+  expect(recorder.count("wordLists.previewImport")).toBe(previews);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   // Nothing is left to cancel: the finished dialog offers the list and its corner close, no Cancel.
   await expect(dialog.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true })).toHaveCount(0);
