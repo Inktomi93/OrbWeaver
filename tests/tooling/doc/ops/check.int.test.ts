@@ -158,3 +158,18 @@ test("the real repository's governed docs are clean", ({ repoRoot }) => {
   expect(docFileCount(repoRoot)).toBeGreaterThan(0);
   expect(docLayerProblems(repoRoot)).toEqual([]);
 });
+
+test("the always-on line cap reds an over-long AGENTS.md and a paths-less rule", async ({ plantedTree }) => {
+  const body = Array.from({ length: 198 }, (_, i): string => `Line ${String(i + 1)}.`).join("\n");
+  const root = await plantedTree({
+    "docs/Mission.md": MISSION,
+    // Two header lines plus 198 body lines: 200 total, one over the exclusive cap.
+    "AGENTS.md": `# Agents\n\n${body}\n`,
+    ".claude/rules/no-paths.md": `# Rule\n\n${body}\n`,
+    ".claude/rules/has-paths.md": "---\npaths:\n  - x\n---\n\n# Short rule\n",
+  });
+  expect(docLayerProblems(root).filter((line) => /^(AGENTS\.md|\.claude\/rules)/u.test(line))).toEqual([
+    "AGENTS.md: 200 lines exceeds the under-200 always-on cap — split it",
+    ".claude/rules/no-paths.md: 200 lines exceeds the under-200 always-on cap — split it",
+  ]);
+});

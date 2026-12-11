@@ -149,9 +149,10 @@ without a path are in that folder.
 | A doc | `.claude/rules/writing.md` |
 | An instruction file | `.claude/rules/writing.md` |
 | A code comment | `.claude/rules/comments.md` |
-| Which word names a concept | `docs/law/vocabulary-map.md` |
+| Which word names a concept | `docs/law/vocabulary-map.md`; app words: memory = the digest/recall subsystem, strike = removing a remembered scene, recall = prompt injection — compaction is *not* memory |
 | Where a concept lives | `docs/law/Constitution.md` §6 (domain map), `Core-0-Architecture-and-Structure.md` §6 (partitioning) |
 | A parked program | its plan under `docs/plans/`, linked from its work item |
+| Repo review conventions (schema-first, unwired scan, report home) | `.claude/skills/review/SKILL.md` |
 | Why the codebase has this shape | `docs/Mission.md`, `docs/law/Constitution.md` §1 (doctrine) |
 
 ## Glossary
@@ -191,16 +192,3 @@ Claude Code loads a rule when it reads a file that matches the rule's `paths:`. 
 - `.claude/rules/tooling.md`: `tooling/src/**`, `tests/tooling/**`, `biome.json`, `eslint.config.ts`, `.dependency-cruiser.ts`, `knip.ts`, `lefthook.yml`, `tsconfig*.json`
 - `.claude/rules/ui-and-client.md`: `packages/ui/src/**`, `packages/client/src/**`
 - `.claude/rules/writing.md`: `.claude/**`, `AGENTS.md`, `docs/**`
-
-## Review tooling (repo-specific)
-
-- **Schema first.** For "what does this have for X" or "is this wired", read `packages/db/src/schema/*.ts`
-  (drizzle tables/columns/FKs) and `packages/db/src/migrations/` before searching words. Every table and
-  column names a persistent concept; migrations show removed keys and widened CHECK allowlists that types
-  cannot (`0000_baseline.sql` is the authority for constraints).
-- **Dead surface.** `pnpm unwired scan` is this repo's own type-aware dead-member scan (~15 min on a loaded box; writes its JSON
-  report into the gitignored reports tree). Read the report before proposing dead code: `deliberate` members have external callers
-  with recorded reasons. `pnpm unwired ports` lists hand-restated members. Never a gate, never per-review.
-- **Report home.** Reviews land in `reports/code-reviewer/YYYY-MM-DD-<slug>.md` (house convention).
-- **Vocab.** This app says "memory" for the digest/recall subsystem, "strike" for removing a remembered
-  scene, "recall" for prompt injection. Compaction is *not* memory.

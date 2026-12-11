@@ -53,7 +53,7 @@ Every prop that pads an inline side at `block` and `section` holds against the v
 
 ### 2.3 Type — the closed `voice` axis
 
-The seven type sizes are correct and are NOT re-derived (D4 — no measured defect, and a re-derivation churns every surface).
+The type sizes are correct and are NOT re-derived (D4 — no measured defect, and a re-derivation churns every surface).
 
 Every authored font size is a `--text-*` step. The root font size is `calc(100% * var(--appearance-font-scale))`, so each rem step follows the user's font-scale setting; a raw length, a keyword, a percentage or a viewport unit does not. Two exceptions: the Avatar fallback's initials (`text.art-initial`), which their container sizes, and reading prose, which multiplies a `--text-*` step by its `--appearance-reading-*-scale`. The Stylelint `font-size` allow-list, the ESLint arbitrary-text pattern and `RAW_FONT_SIZE_SYNTAX` in `eslint.config.ts`, and `tests/client/features/app-shell/type-ramp-census.suite.ct.tsx` check this rule; `orb/font-scale-on-root` keeps the root scaler on `:root` alone, and `orb/no-arbitrary-apply` refuses an arbitrary value through `@apply`.
 

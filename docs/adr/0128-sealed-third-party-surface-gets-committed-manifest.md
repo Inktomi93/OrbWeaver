@@ -13,7 +13,7 @@ Not recorded in the ledger row.
 
 ## Decision
 
-D333 supersedes the committed-manifest requirement. Review a vendor upgrade against its installed public types and the product seals. The anatomy table in `docs/law/ui-package-design.md` §14 records reviewed dispositions; no generated surface manifest or anatomy-completeness gate certifies them.
+D333 supersedes the committed-manifest requirement. Review a vendor upgrade against its installed public types and the product seals. The anatomy table in `docs/law/ui-package-anatomy-ledger.md` records reviewed dispositions; no generated surface manifest or anatomy-completeness gate certifies them.
 
 ## Consequences
 

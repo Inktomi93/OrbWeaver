@@ -60,6 +60,18 @@ When the change is a tool, lint rule or type guard, try to beat it. Plant real i
 Scoped-command spellings are in the `lane` skill, "Running tools". Never pass a partial file list
 to a whole-repo verb.
 
+## Repo-specific review tooling
+
+- **Schema first.** For "what does this have for X" or "is this wired", read `packages/db/src/schema/*.ts`
+  (drizzle tables/columns/FKs) and `packages/db/src/migrations/` before searching words. Every table and
+  column names a persistent concept; migrations show removed keys and widened CHECK allowlists that types
+  cannot (`0000_baseline.sql` is the authority for constraints).
+- **Dead surface.** `pnpm unwired scan` is this repo's own type-aware dead-member scan (~15 min on a loaded
+  box; writes its JSON report into the gitignored reports tree). Read the report before proposing dead
+  code: `deliberate` members have external callers with recorded reasons. `pnpm unwired ports` lists
+  hand-restated members. Never a gate, never per-review.
+- **Report home.** Reviews land in `reports/code-reviewer/YYYY-MM-DD-<slug>.md` (house convention).
+
 ## Security probing
 
 For authn, authz, secrets, validation or egress changes, probe abuse cases and boundary bypasses,
