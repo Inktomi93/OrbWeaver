@@ -1,7 +1,6 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ImageDetail, ResolvedWarning, Wire } from "@orb/contracts/inference";
-import { WIRE } from "@orb/contracts/inference";
+import type { GenerationCapability, ImageDetail, ResolvedWarning, WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { plannedOptions, standardSampling } from "#backends/language-model";
 import { effortWordOf } from "#backends/wire";
@@ -13,9 +12,6 @@ import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import { googleExtras } from "./extras.ts";
-
-/** The wire id this backend serves; the chat api it speaks is the same string. */
-export const GOOGLE_WIRE = WIRE.googleGenerativeAi satisfies Wire;
 
 /** The SDK option names this wire reads from the connection's `extras` or back off the options it built. */
 export const GOOGLE_OPTION_KEY = {
@@ -89,7 +85,7 @@ function googleMediaResolution(req: GoogleChatRequest): Pick<GoogleLanguageModel
  *  SDK-modelled extras. A `cachedContent` reference is checked before anything is spelled. */
 export function googleOptions(
   req: GoogleChatRequest,
-  turn: ComposedTurn<typeof GOOGLE_WIRE>,
+  turn: ComposedTurn<typeof WIRE.googleGenerativeAi>,
   generation: GenerationCapability,
   warnings: ResolvedWarning[],
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {

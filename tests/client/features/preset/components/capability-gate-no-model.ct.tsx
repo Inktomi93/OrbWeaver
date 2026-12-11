@@ -33,6 +33,8 @@ const PROCEDURES = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
 ] as const;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 

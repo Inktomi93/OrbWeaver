@@ -24,6 +24,8 @@ const PROCEDURES = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
 ] as const;
 // A variable read: its value can change between turns, so above Chat History it ends the reusable prefix.
 const PER_TURN_TEXT = "The mood is {{getvar::mood}}.";

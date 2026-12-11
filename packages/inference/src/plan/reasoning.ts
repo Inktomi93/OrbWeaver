@@ -56,7 +56,7 @@ import {
   OPENROUTER_BUDGET_KEY,
   spellingRidesApi,
 } from "../contract/compose.ts";
-import { ProviderError } from "../contract/errors.ts";
+import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.ts";
 import { ADAPTIVE_DEFAULT_EFFORT } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -907,12 +907,19 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   }
   const displayPart = display === undefined || display === "updates" ? {} : { display };
   let thinking: AgentSdkThinking;
-  if (resolved.mode === "adaptive") {
-    thinking = { type: "adaptive", ...displayPart };
-  } else if (resolved.mode === "budget") {
-    thinking = { type: "enabled", ...(resolved.budgetTokens !== undefined ? { budgetTokens: resolved.budgetTokens } : {}), ...displayPart };
-  } else {
-    thinking = { type: "enabled", ...displayPart };
+  switch (resolved.mode) {
+    case "adaptive":
+      thinking = { type: "adaptive", ...displayPart };
+      break;
+    case "budget":
+      thinking = { type: "enabled", ...(resolved.budgetTokens !== undefined ? { budgetTokens: resolved.budgetTokens } : {}), ...displayPart };
+      break;
+    case "effort":
+    case "none":
+      thinking = { type: "enabled", ...displayPart };
+      break;
+    default:
+      assertNever(resolved, "agentSdkSpelling");
   }
   const effort = agentSdkEffortOf(resolved.effort);
   if (effort !== undefined && effort !== resolved.effort && args.effortAsked) {

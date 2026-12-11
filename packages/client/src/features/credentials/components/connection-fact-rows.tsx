@@ -137,6 +137,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
   const lineId = useId();
   const valueId = `${lineId}-value`;
   const needsId = `${lineId}-needs`;
+  const inactiveId = `${lineId}-inactive`;
   const overrideButton = useRef<HTMLButtonElement>(null);
   const leftByCancel = useRef(false);
   const { edit } = row;
@@ -167,7 +168,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
     >
       <Text voice="code">{row.name}</Text>
       <Stack data-slot="connection-fact-value" minWidth="shrinks" gap="tight">
-        <Text id={valueId} tone={row.overridden ? "info" : undefined} voice="label">
+        <Text id={valueId} tone={valueTone(row)} voice="label">
           {row.value}
         </Text>
         <Text voice="gloss">{row.source}</Text>
@@ -177,11 +178,13 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
           // The switch is the whole control: on declares the capability, off removes the declaration, so it needs no editor and no Reset.
           // A write in flight makes it read-only, not disabled: a disabled switch drops keyboard focus to the page, and Space could not undo the change.
           // The switch says its state; the value line and what the row needs are its description.
+          // A row another switch makes do nothing is disabled, with the reason under it as its first description.
           <Switch
-            aria-describedby={[valueId, ...(row.needs === undefined ? [] : [needsId])].join(" ")}
+            aria-describedby={[...(row.inactive === undefined ? [] : [inactiveId]), valueId, ...(row.needs === undefined ? [] : [needsId])].join(" ")}
             aria-label={row.name}
             checked={row.draft === "true"}
             className="shrink-0"
+            disabled={row.inactive !== undefined}
             readOnly={busy}
             onCheckedChange={(checked): void => (checked ? onOverride(row, edit.on) : onReset(row))}
           />
@@ -216,7 +219,7 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
       {details ? (
         // What the row needs, the server's note and the open editor read across the whole row, under all three tracks.
         <Stack className="col-span-full" gap="tight">
-          <RowLines needsId={needsId} note={note} onSeeAlso={onSeeAlso} row={row} />
+          <RowLines inactiveId={inactiveId} needsId={needsId} note={note} onSeeAlso={onSeeAlso} row={row} />
           {editing ? (
             <FactOverrideEditor
               row={row}
@@ -237,26 +240,44 @@ function FactRowView({ row, busy, onOverride, onReset, note, rowRef, onSeeAlso }
   );
 }
 
+// An override reads in the info tone, unless another row makes it do nothing: an inactive value never reads as live.
+function valueTone(row: FactRow): "info" | undefined {
+  return row.overridden && row.inactive === undefined ? "info" : undefined;
+}
+
 /** Whether a row draws lines under its tracks: what it needs, its pointer to the row it depends on, or the server's note. */
 function hasLines(row: FactRow, note: FactRowNote | undefined, onSeeAlso: FactRowListProps["onSeeAlso"]): boolean {
-  return row.needs !== undefined || row.caveat !== undefined || (row.seeAlso !== undefined && onSeeAlso !== undefined) || note !== undefined;
+  return (
+    row.needs !== undefined ||
+    row.caveat !== undefined ||
+    row.inactive !== undefined ||
+    (row.seeAlso !== undefined && onSeeAlso !== undefined) ||
+    note !== undefined
+  );
 }
 
 /** The lines under a row: what it needs, why and where it points at the row it depends on, and the server's note. */
 function RowLines({
   row,
+  inactiveId,
   needsId,
   note,
   onSeeAlso,
 }: {
   readonly row: FactRow;
+  readonly inactiveId: string;
   readonly needsId: string;
   readonly note: FactRowNote | undefined;
   readonly onSeeAlso: FactRowListProps["onSeeAlso"];
 }): ReactElement {
-  const { needs, caveat, seeAlso } = row;
+  const { needs, caveat, seeAlso, inactive } = row;
   return (
     <>
+      {inactive === undefined ? null : (
+        <Text id={inactiveId} voice="gloss">
+          {inactive}
+        </Text>
+      )}
       {caveat === undefined ? null : <Text voice="gloss">{caveat}</Text>}
       {needs === undefined ? null : (
         <Text id={needsId} voice="gloss">

@@ -14,7 +14,7 @@
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { PROMPT_CACHE_LONG_TTL } from "@orb/contracts/inference";
+import { PROMPT_CACHE_LONG_TTL, WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { ImplicitPromptCacheFields } from "#backends/http";
 import { badRequestCodeOf, breakpointKeepsLong, implicitPromptCacheFields, providerLogger, refusalWords, resolvedScrubSet } from "#backends/http";
@@ -188,7 +188,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.openaiCompat].responses),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const secrets = resolvedScrubSet(connection);

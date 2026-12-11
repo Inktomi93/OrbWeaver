@@ -6,6 +6,7 @@
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
 import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
@@ -13,7 +14,6 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
 import type { AgentSdkBackend, AgentSdkBackendDeps, AgentSdkDeps, ClaudeRuntimeOverrides } from "./contract.ts";
-import { AGENT_SDK_WIRE } from "./contract.ts";
 import { buildClaudeSdkEnv, claudeChildCredential } from "./env.ts";
 import { createAgentSdkExecution } from "./execution.ts";
 import { createAgentSdkLog } from "./log.ts";
@@ -62,9 +62,9 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
   const logged = createWitnessLog();
   const logFor = (connection: Pick<Resolved, "providerId">): ReturnType<typeof createAgentSdkLog> => createAgentSdkLog(deps.log, connection.providerId);
   const chatTurn = (req: AgentSdkChatRequest): Promise<ChatResult> => runChatTurn(req, resolved, { sessions, logged }, logFor(req.connection));
-  const sideGen = (req: SummarizeRequest<typeof AGENT_SDK_WIRE> | StructuredRequest<typeof AGENT_SDK_WIRE>): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { chatTurns: { [AGENT_SDK_WIRE]: chatTurn }, normalize: normalizeImageBytes });
-  const backend: Backend<typeof AGENT_SDK_WIRE> = {
+  const sideGen = (req: SummarizeRequest<typeof WIRE.agentSdk> | StructuredRequest<typeof WIRE.agentSdk>): Promise<SummarizeResult> =>
+    deps.runSideGen(req, { chatTurns: { [WIRE.agentSdk]: chatTurn }, normalize: normalizeImageBytes });
+  const backend: Backend<typeof WIRE.agentSdk> = {
     runChatTurn: chatTurn,
     summarize: sideGen,
     structured: sideGen,

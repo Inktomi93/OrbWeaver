@@ -44,6 +44,8 @@ function describeSearch(multiHumanCapable: boolean, verdict: string, expectHits:
           "worldInfo.listBooksWithUsage",
           "rosterPreset.count",
           "rosterPreset.list",
+          "wordLists.count",
+          "wordLists.list",
           "plugin.list",
         ]),
       });

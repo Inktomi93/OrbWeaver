@@ -44,6 +44,7 @@ import { IMPORT_FOLDER_NAME } from "#client/features/workloads/lib/import-librar
 import { EXPORT_INCLUDE_LEGEND, SCHEDULE_NEW_NAME, WORKLOAD_FILTER_TABS_NAME } from "#client/features/workloads/lib/workloads-names.ts";
 import { ACCOUNT_HANDLE_FIELD_NAME, ACCOUNT_PASSWORD_FIELD_NAME } from "#client/lib/account-field-names.ts";
 import { START_NEW_CHAT_NAME } from "#client/lib/chat-launch-names.ts";
+import { WORD_LISTS_EMPTY_TEXT } from "#client/lib/word-lists-names.ts";
 
 type Witnesses = SurfaceAuditRequest["witnesses"];
 type Scenario = Omit<Exclude<SurfaceAuditRequest, { readonly state: "error" }>, "checks" | "requireBothFormKeys">;
@@ -131,6 +132,7 @@ const GROUP_WITNESSES = {
   ],
   about: (page): Witnesses => [page.getByRole("button", { name: "Copy version for a bug report", exact: true })],
   regex: (page): Witnesses => [page.locator('[data-collection="regex"][data-slot="config-collection-landing"]').getByRole("listitem").first()],
+  wordLists: (page): Witnesses => [page.getByText(WORD_LISTS_EMPTY_TEXT, { exact: true })],
   worldInfo: (page): Witnesses => [page.locator('[data-collection="worldInfo"][data-slot="config-collection-landing"]').getByRole("listitem").first()],
   rosterPreset: (page): Witnesses => [
     page.locator('[data-collection="rosterPreset"][data-slot="config-collection-landing"] [data-slot="list-row-body"]').first(),

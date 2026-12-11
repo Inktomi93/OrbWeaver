@@ -53,6 +53,16 @@ import { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
 import type { RegexScriptCard, StRegexScriptFields } from "../regex/schemas.ts";
 import type { VersionedParseFailure } from "../versioned-config/index.ts";
 import { versionedParseFailureSchema } from "../versioned-config/index.ts";
+import type { WordEntry } from "../word-lists/index.ts";
+import {
+  WORD_EFFECT_BAN,
+  WORD_EFFECT_MAX,
+  WORD_LISTS_ATTACHED_MAX,
+  WORD_PHRASE_MAX,
+  wordEntrySchema,
+  wordListNameSchema,
+  wordPhraseKey,
+} from "../word-lists/index.ts";
 import type { PresetCarriage } from "./carriage.ts";
 import { presetCarriageSchema } from "./carriage.ts";
 import type { PresetControlField, RolePresetField } from "./controls.ts";
@@ -697,17 +707,25 @@ export const userIntentSchema = z.strictObject({
   adaptiveTarget: generationKnobSchemas.adaptiveTarget,
   adaptiveDecay: generationKnobSchemas.adaptiveDecay,
   minKeep: generationKnobSchemas.minKeep,
-  // Phrases the model may not write. Stored as words; each server takes them its own way.
+  // Phrases the model may not write, each server taking them its own way. A turn's expansion of `wordLists` and
+  // `wordExtras` writes it; a stored preset never holds it (the write door refuses it, and the v9 lift moved it).
   bannedStrings: z.array(z.string().min(1)).min(1).optional(),
+  // The Word lists library lists this preset attaches, by name (D358). Inference expands them on every turn.
+  wordLists: z.array(wordListNameSchema).max(WORD_LISTS_ATTACHED_MAX).optional(),
+  // The phrases this preset carries itself, each with its own effect. Uncapped here: the v9 lift keeps every phrase the
+  // retired knobs held, and the editor stops adding at `WORD_EXTRAS_MAX`.
+  wordExtras: z.array(wordEntrySchema).optional(),
   // Keep the model from ending its reply (llama.cpp and vLLM `ignore_eos`, KoboldCpp `ban_eos_token`).
   banEos: z.boolean().optional(),
   // The stage order to run; a stage it leaves out runs after it, in the server's own order (D295).
   samplerOrder: samplerOrderSchema.optional(),
-  // The antislop proxy's slop list, by the name the proxy holds it under, and how hard it pushes the list's words
-  // down (each weight raised to this power). Both ride only where the connection declares the proxy.
+  // The preset's slop list: a Word lists library list by name. On an antislop proxy the name rides as the list the
+  // proxy holds; elsewhere the list's phrases are pushed down at its effect. `slopStrength` is the proxy's alone: how
+  // hard it pushes the list's words down (each weight raised to this power).
   slopList: z.string().min(1).optional(),
   slopStrength: z.number().positive().optional(),
   seed: generationKnobSchemas.seed,
+  // Turn-only like `bannedStrings`: the expansion writes each non-ban word entry here, keyed by its phrase.
   logitBias: z.record(z.string(), z.number()).optional(),
   stop: z.array(z.string()).optional(),
   // Vocab derived from connection's VERBOSITY_LEVELS (never re-spelled).
@@ -2679,7 +2697,7 @@ const [_valueIsKitValue]: [z.infer<typeof userMacroInputValueSchema> extends Use
 /** Current blob shape. Bump + add a lift below when the shape changes. A bump also owes a forward db migration:
  *  `presets.schema_version` defaults to this value (`@orb/db` schema/preset), so the migration chain must record
  *  the new DEFAULT. */
-export const PROMPT_CONFIG_SCHEMA_VERSION = 9;
+export const PROMPT_CONFIG_SCHEMA_VERSION = 10;
 const SCHEMA_VERSION_V1 = 1; // walk floor — a versionless/garbage blob probes as v1
 const SCHEMA_VERSION_V2 = 2;
 const SCHEMA_VERSION_V3 = 3;
@@ -2689,6 +2707,7 @@ const SCHEMA_VERSION_V6 = 6;
 const SCHEMA_VERSION_V7 = 7;
 const SCHEMA_VERSION_V8 = 8;
 const SCHEMA_VERSION_V9 = 9;
+const SCHEMA_VERSION_V10 = 10;
 
 // Strip mode: also reads imported files and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 /** The per-preset format-string overrides. Every key is optional and blank-means-default. NO carrier refine
@@ -2906,8 +2925,12 @@ export function proseCarrierMisses(prose: ProseOverrides): readonly ProseCarrier
 export const promptConfigWriteSchema = promptConfigSchema
   // The read schema's `.catch({})` heals a stored blob; on a write it would silently reset every knob over one
   // stray key, so the write door takes `params` strictly and refuses (Spine-Config "Degrading is read-only"). The
-  // server-parameter bounds sit here only: a preset stored past one still reads with every setting kept.
-  .extend({ params: userIntentSchema.extend({ serverParams: declaredParamValuesWriteSchema.optional() }).default({}), sections: writeSectionsSchema })
+  // server-parameter bounds sit here only: a preset stored past one still reads with every setting kept. The word knobs a
+  // turn's expansion writes are no stored setting: a preset carries its words as `wordLists` and `wordExtras` (D358).
+  .extend({
+    params: userIntentSchema.omit({ bannedStrings: true, logitBias: true }).extend({ serverParams: declaredParamValuesWriteSchema.optional() }).default({}),
+    sections: writeSectionsSchema,
+  })
   .superRefine((config, ctx): void => {
     const formatStrings = config.formatStrings;
     if (formatStrings !== undefined) {
@@ -3031,7 +3054,48 @@ const CONFIG_LIFTS: Record<number, (config: Record<string, unknown>) => Record<s
   // role reads from its preset (D304), so a `deep` preset would run every summary at high effort. A LIFT and not a silent
   // drop for the same reason as v5 → v6: `userIntentSchema` is strict, so a leftover key would drop every other knob.
   8: (c): Record<string, unknown> => ({ ...c, schemaVersion: SCHEMA_VERSION_V9, params: liftDropQuality(c["params"]) }),
+  // v9 → v10: the per-preset banned phrases and word bias become the preset's inline word extras (D358). A LIFT for the
+  // v5 → v6 reason: the write door no longer takes either key, and a stored one must keep its meaning.
+  9: (c): Record<string, unknown> => ({ ...c, schemaVersion: SCHEMA_VERSION_V10, params: liftWordKnobs(c["params"]) }),
 };
+
+// A stored entry as a v10 extra: trimmed, within the phrase cap, an effect on the scale. `null` = nothing to keep.
+function liftedExtra(phrase: unknown, effect: unknown): WordEntry | null {
+  if (typeof phrase !== "string" || typeof effect !== "number" || !Number.isFinite(effect)) {
+    return null;
+  }
+  const trimmed = phrase.trim();
+  if (trimmed.length === 0 || trimmed.length > WORD_PHRASE_MAX) {
+    return null;
+  }
+  return { phrase: trimmed, effect: Math.round(Math.min(WORD_EFFECT_MAX, Math.max(WORD_EFFECT_BAN, effect))) };
+}
+
+/** v9→v10: `params.bannedStrings` (each a ban) and `params.logitBias` (each its own value) move into
+ *  `params.wordExtras`. A phrase in both stays a ban, the rule the bias spelling already followed. Non-object params /
+ *  a blob that carried neither pass through UNTOUCHED (by reference). */
+function liftWordKnobs(params: unknown): unknown {
+  if (!(isPlainObject(params) && ("bannedStrings" in params || "logitBias" in params))) {
+    return params;
+  }
+  const { bannedStrings, logitBias, ...rest } = params;
+  const byKey = new Map<string, WordEntry>();
+  const bias = isPlainObject(logitBias) ? Object.entries(logitBias) : [];
+  for (const [phrase, value] of bias) {
+    const extra = liftedExtra(phrase, value);
+    if (extra !== null) {
+      byKey.set(wordPhraseKey(extra.phrase), extra);
+    }
+  }
+  for (const phrase of Array.isArray(bannedStrings) ? bannedStrings : []) {
+    const extra = liftedExtra(phrase, WORD_EFFECT_BAN);
+    if (extra !== null) {
+      byKey.set(wordPhraseKey(extra.phrase), extra);
+    }
+  }
+  const wordExtras = [...byKey.values()];
+  return wordExtras.length === 0 ? rest : { ...rest, wordExtras };
+}
 
 /** v8→v9: drop the retired `quality`; an `effort` or `temperature` the preset states stays. Non-object params / a blob
  *  that never carried it pass through UNTOUCHED (by reference). */

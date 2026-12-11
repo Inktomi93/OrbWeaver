@@ -184,6 +184,7 @@ function ownServerRefusalOf(
 const STATES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (features: EndpointFeatures) => boolean>> = {
   samplerEnvelope: (features) => features.samplerEnvelope !== undefined,
   antislop: (features) => features.antislop === true,
+  phraseBan: (features) => features.phraseBan === true,
 };
 
 /** The own-server features a connection can use, for the editor to offer: none on a metered row (they would be dropped,

@@ -121,6 +121,32 @@ test.for([
     WARNING_CODE.effortDropped,
   ],
   ["a wire body key in its key slot", 'export const k: ChatWireKey = "reasoning_content";', "CHAT_WIRE_KEY.reasoningContent", "reasoning_content"],
+  [
+    "a wire probed in a map keyed by wire",
+    'declare const seen: ReadonlyMap<Wire, string>;\nexport const b = seen.has("agent-sdk");',
+    "WIRE.agentSdk",
+    "agent-sdk",
+  ],
+  ["a wire probed in a set of wires", 'declare const seen: ReadonlySet<Wire>;\nexport const b = seen.has("local-light");', "WIRE.localLight", "local-light"],
+  ["a wire looked up in a wire list", 'declare const listed: readonly Wire[];\nexport const n = listed.indexOf("agent-sdk");', "WIRE.agentSdk", "agent-sdk"],
+  [
+    "a wire tested against a wire list",
+    'declare const listed: readonly Wire[];\nexport const b = listed.includes("local-light");',
+    "WIRE.localLight",
+    "local-light",
+  ],
+  [
+    "a wire as the key of a total wire table",
+    'declare const table: Readonly<Record<Wire, number>>;\nexport const n = table["anthropic-messages"];',
+    "WIRE.anthropicMessages",
+    "anthropic-messages",
+  ],
+  [
+    "a wire as the key of a table that satisfies a wire record",
+    'const TABLE = { "openai-compat": 1, "anthropic-messages": 2, "google-generative-ai": 3, "agent-sdk": 4, "local-light": 5 } as const satisfies Record<Wire, number>;\nexport const n = TABLE["agent-sdk"];',
+    "WIRE.agentSdk",
+    "agent-sdk",
+  ],
 ] as const)("refuses %s", async ([, body, member, literal]) => {
   expect(await findings(PROBE, body)).toEqual([refusal(member, literal)]);
 });
@@ -150,6 +176,8 @@ test.for([
   ],
   ["a type position", 'export type Hosted = Exclude<Wire, "agent-sdk">;'],
   ["a body key in an untyped body", 'export const body: Record<string, unknown> = { ["reasoning_content"]: "" };'],
+  ["the same text probed in a set of strings", 'declare const names: ReadonlySet<string>;\nexport const b = names.has("agent-sdk");'],
+  ["the same text as the key of a string-keyed table", 'declare const byName: Readonly<Record<string, number>>;\nexport const n = byName["agent-sdk"];'],
 ] as const)("passes %s", async ([, body]) => {
   expect(await findings(PROBE, body)).toEqual([]);
 });

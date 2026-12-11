@@ -18,10 +18,12 @@ export interface EditorPageProps extends Omit<ComponentProps<"div">, "className"
   /** `form` takes the pane's column; `instrument` holds the narrow cap. The tier follows. */
   readonly kind?: (typeof EDITOR_KINDS)[number];
   readonly inset?: (typeof EDITOR_INSETS)[number];
+  /** The editor takes the height its host column offers, for a body whose last part scrolls on its own (a long list). */
+  readonly fill?: boolean;
 }
 
 /** One editor body, under its declared tier. */
-export function EditorPage({ kind = "form", inset = "none", gap, padding, focusTarget, ...stack }: EditorPageProps): ReactElement {
+export function EditorPage({ kind = "form", inset = "none", fill = false, gap, padding, focusTarget, ...stack }: EditorPageProps): ReactElement {
   const instrument = kind === "instrument";
   return (
     <Surface tier={kind}>
@@ -35,6 +37,8 @@ export function EditorPage({ kind = "form", inset = "none", gap, padding, focusT
         width="full"
         centred={instrument}
         minWidth="shrinks"
+        grow={fill ? true : undefined}
+        minHeight={fill ? "shrinks" : undefined}
       />
     </Surface>
   );

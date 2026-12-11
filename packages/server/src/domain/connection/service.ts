@@ -22,6 +22,7 @@ import {
   createResolveExplain,
   createResolvePresetPreview,
   createTokenizeWords,
+  createWordStatus,
 } from "./verbs/resolve.ts";
 import { createApplyServerFix } from "./verbs/server-fix.ts";
 
@@ -40,6 +41,7 @@ export function createConnectionService(input: DbAssemblyInput<ConnectionContext
     capabilities,
     explain: createResolveExplain(ctx),
     tokenizeWords: createTokenizeWords(ctx),
+    wordStatus: createWordStatus(ctx),
     previewEmbedSpaceChange: createPreviewEmbedSpaceChange(ctx),
     ...connections,
     applyServerFix: createApplyServerFix({ capabilities, get: connections.get, update: connections.update }),

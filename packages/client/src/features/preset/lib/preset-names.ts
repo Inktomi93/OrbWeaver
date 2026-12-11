@@ -289,7 +289,6 @@ export const PRESET_ACTIONS_PREVIEW_READ_LABEL = "the resolved preview";
 /** The singular nouns the sequence chip lists name their add box and each chip's Remove by. */
 export const PRESET_STOP_SEQUENCE_NOUN = "stop sequence";
 export const PRESET_DRY_BREAKER_NOUN = "DRY sequence breaker";
-export const PRESET_BANNED_PHRASE_NOUN = "banned phrase";
 
 /** The deck's names for the phrase ban and the antislop proxy's slop controls; the sampling catalog reads the same words. */
 export const PRESET_BANNED_PHRASES_LABEL = ADJUSTED_KNOB_NAMES.bannedStrings.label;

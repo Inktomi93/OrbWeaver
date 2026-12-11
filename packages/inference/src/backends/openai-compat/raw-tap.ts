@@ -30,8 +30,8 @@
 // `reasoning_content` before the SDK parses. A key a route is seen to send that no table names becomes a table row once a
 // witness shows it.
 
-import type { ResolvedWarning, RouteKey, SamplerKnob } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import type { ChatDeltaKey, ResolvedWarning, RouteKey, SamplerKnob } from "@orb/contracts/inference";
+import { CHAT_DELTA_KEY, CHAT_DELTA_KEYS, WARNING_CODE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { filteredFinish } from "#backends/language-model";
 import type { DrainCallbacks, MetadataTable, StreamDrain, WitnessBook } from "#backends/wire";
@@ -53,7 +53,7 @@ import { SERVICE_TIER_KEY } from "./service-tier.ts";
 import { systemFingerprintBag } from "./system-fingerprint.ts";
 
 const REFUSAL_CATEGORY = "refusal";
-const REFUSAL_KEY = "refusal";
+const REFUSAL_KEY = CHAT_DELTA_KEY.refusal;
 const OUTPUT_ITEM_FRAMES = [RESPONSES_OUTPUT_ITEM_ADDED, RESPONSES_OUTPUT_ITEM_DONE] as const;
 const REFUSAL_PART = "refusal";
 
@@ -76,22 +76,6 @@ export interface RawTap {
   readonly serviceTier: () => string | undefined;
 }
 
-// Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
-// send.
-const CHAT_DELTA_KEYS = [
-  "role",
-  "content",
-  "reasoning_content",
-  "reasoning",
-  "tool_calls",
-  "refusal",
-  "reasoning_details",
-  "images",
-  "annotations",
-  "extra_content",
-  "index",
-] as const;
-type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
 const FORWARDED_PREFIX = "forwarded: ";
 const WITNESSED_PREFIX = "witnessed: ";
 const ROUTER_PREFIX = "router: ";
@@ -126,14 +110,14 @@ export type ChatDeltaHandling = Readonly<Record<ChatDeltaKey, DeltaHandling>>;
 export const OPENAI_DELTA_HANDLING: ChatDeltaHandling = {
   role: "forwarded: the SDK's delta schema reads it",
   content: "forwarded: the SDK folds it into text",
-  ["reasoning_content"]: `witnessed: ${OPENAI_STRIPS}`,
+  [CHAT_DELTA_KEY.reasoningContent]: `witnessed: ${OPENAI_STRIPS}`,
   reasoning: `witnessed: ${OPENAI_STRIPS}`,
-  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+  [CHAT_DELTA_KEY.toolCalls]: "forwarded: the SDK assembles the tool calls",
   refusal: REFUSAL_READ,
-  ["reasoning_details"]: `witnessed: ${OPENAI_STRIPS}`,
+  [CHAT_DELTA_KEY.reasoningDetails]: `witnessed: ${OPENAI_STRIPS}`,
   images: `witnessed: ${OPENAI_STRIPS}`,
   annotations: "forwarded: the SDK emits them as sources",
-  ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
+  [CHAT_DELTA_KEY.extraContent]: THOUGHT_SIGNATURE_UNSENT,
   index: CHOICE_INDEX_UNSENT,
 };
 
@@ -141,14 +125,14 @@ export const OPENAI_DELTA_HANDLING: ChatDeltaHandling = {
 export const COMPATIBLE_DELTA_HANDLING: ChatDeltaHandling = {
   role: "forwarded: the SDK's delta schema reads it",
   content: "forwarded: the SDK folds it into text",
-  ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
+  [CHAT_DELTA_KEY.reasoningContent]: "forwarded: the SDK folds it into reasoning",
   reasoning: "forwarded: the SDK folds it into reasoning",
-  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+  [CHAT_DELTA_KEY.toolCalls]: "forwarded: the SDK assembles the tool calls",
   refusal: REFUSAL_READ,
-  ["reasoning_details"]: `witnessed: ${COMPAT_STRIPS}`,
+  [CHAT_DELTA_KEY.reasoningDetails]: `witnessed: ${COMPAT_STRIPS}`,
   images: `witnessed: ${COMPAT_STRIPS}`,
   annotations: `witnessed: ${COMPAT_STRIPS}`,
-  ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
+  [CHAT_DELTA_KEY.extraContent]: THOUGHT_SIGNATURE_UNSENT,
   index: CHOICE_INDEX_UNSENT,
 };
 
@@ -156,14 +140,14 @@ export const COMPATIBLE_DELTA_HANDLING: ChatDeltaHandling = {
 export const ROUTER_DELTA_HANDLING: ChatDeltaHandling = {
   role: "forwarded: the SDK's delta schema reads it",
   content: "forwarded: the SDK folds it into text",
-  ["reasoning_content"]: "forwarded: the SDK folds it into reasoning",
+  [CHAT_DELTA_KEY.reasoningContent]: "forwarded: the SDK folds it into reasoning",
   reasoning: "forwarded: the SDK folds it into reasoning",
-  ["tool_calls"]: "forwarded: the SDK assembles the tool calls",
+  [CHAT_DELTA_KEY.toolCalls]: "forwarded: the SDK assembles the tool calls",
   refusal: REFUSAL_READ,
-  ["reasoning_details"]: ROUTER_FRAMES_READ,
+  [CHAT_DELTA_KEY.reasoningDetails]: ROUTER_FRAMES_READ,
   images: ROUTER_FRAMES_READ,
   annotations: ROUTER_FRAMES_READ,
-  ["extra_content"]: THOUGHT_SIGNATURE_UNSENT,
+  [CHAT_DELTA_KEY.extraContent]: THOUGHT_SIGNATURE_UNSENT,
   index: CHOICE_INDEX_UNSENT,
 };
 

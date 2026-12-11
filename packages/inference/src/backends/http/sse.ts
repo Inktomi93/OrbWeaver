@@ -4,22 +4,22 @@
 // rewrites chosen frames of a stream the SDK still parses itself, every other frame passing through as sent, so a frame
 // the rewriter does not name keeps the exact error or event it would have raised.
 // A malformed result-bearing `data:` line is a protocol error the reader's caller must see, because dropping it would let
-// a reducer return an empty turn as a success; blank lines, comments and non-data fields stay skippable.
+// a reducer return an empty turn as a success; blank lines, comments and non-data fields stay skippable. The refusal is
+// final, as the SDK's own parse failure classifies, and quotes none of the payload: its head can be a cut of a
+// credential that matches no spelling the by-value scrub knows.
 // Past the limit the reader refuses and the transform forwards the tail unframed, on purpose: a `/responses` terminal
 // frame carries the whole reply, so a max-length turn can outgrow the limit in its last frame, and refusing there would
 // fail a complete turn; the SDK downstream frames those bytes itself.
 
+import { parseJsonText } from "@orb/kit/json";
+import { ProviderError } from "#contract";
 import { SSE_DONE } from "./wire-literals.ts";
 
 const SSE_DATA_PREFIX = "data:";
 /** The most one SSE line may hold. Exported because a reader that wants a payload's head (the wire capture's echo in
  *  `packages/inference/src/backends/language-model/fetch.ts`) is bounded by the same number the stream reader refuses past. */
 export const SSE_BUFFER_LIMIT = 1_048_576;
-const SSE_ERROR_PAYLOAD_PREVIEW = 200;
-
-function truncateSsePayload(payload: string): string {
-  return payload.length > SSE_ERROR_PAYLOAD_PREVIEW ? `${payload.slice(0, SSE_ERROR_PAYLOAD_PREVIEW)}…` : payload;
-}
+const SSE_NOT_JSON_MESSAGE = "OpenAI-compatible SSE data payload was not valid JSON";
 
 type SseLine = { readonly kind: "data"; readonly value: unknown } | { readonly kind: "done" | "skip" };
 
@@ -37,11 +37,11 @@ function parseSseLine(line: string): SseLine {
   if (payload === SSE_DONE) {
     return { kind: "done" };
   }
-  try {
-    return { kind: "data", value: JSON.parse(payload) };
-  } catch (cause) {
-    throw new Error(`OpenAI-compatible SSE data payload was not valid JSON: ${truncateSsePayload(payload)}`, { cause });
+  const value = parseJsonText(payload);
+  if (value === undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: SSE_NOT_JSON_MESSAGE });
   }
+  return { kind: "data", value };
 }
 
 function assertSseLineBound(line: string): void {

@@ -2,7 +2,7 @@
 import { setImmediate } from "node:timers/promises";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { ProviderError } from "@orb/inference";
-import { makeGenerationCapability } from "@orb/testkit/iso";
+import { errorChainMessages, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
@@ -74,15 +74,6 @@ async function nativeSummary(body: string): Promise<SummarizeResult> {
   }
 }
 
-/** The error at the end of the `cause` chain: what the backend actually raised under the turn's own wrapping. */
-function rootCauseOf(error: unknown): unknown {
-  let current = error;
-  while (current instanceof Error && current.cause !== undefined) {
-    current = current.cause;
-  }
-  return current;
-}
-
 async function refusalOf(body: string): Promise<ProviderError> {
   const failure: unknown = await nativeSummary(body).then(
     () => undefined,
@@ -108,11 +99,11 @@ test.each([
   { label: "non-boolean terminal", patch: { done: "true" } },
 ])("malformed native $label refuses instead of manufacturing text or usage", async ({ patch }) => {
   // The backend's own refusal, not the SDK's wrapper. A body the destination already sent malformed cannot heal by being
-  // asked again, so the kind is `invalid` and the retry follows the kind. The line parsed as JSON, so no parse error sits
-  // under the refusal: that separates a malformed shape from a line that is not JSON.
+  // asked again, so the kind is `invalid` and the retry follows the kind. The line parsed as JSON, so the refusal names a
+  // malformed shape, never a line that is not JSON.
   const refusal = await refusalOf(ndjson({ ...VALID, ...patch }));
   expect(refusal).toMatchObject({ kind: "invalid", retryable: false });
-  expect(rootCauseOf(refusal)).not.toBeInstanceOf(SyntaxError);
+  expect(errorChainMessages(refusal).join("\n")).not.toContain("not JSON");
 });
 
 test("a native line that is not JSON refuses as invalid and never retries, where a reply read whole is the control", async () => {
@@ -120,5 +111,8 @@ test("a native line that is not JSON refuses as invalid and never retries, where
   // The destination answered, so asking again receives the same bytes: the kind is `invalid`, not a retryable `server`.
   const refusal = await refusalOf("<html>bad gateway</html>\n");
   expect(refusal).toMatchObject({ kind: "invalid", retryable: false });
-  expect(rootCauseOf(refusal)).toBeInstanceOf(SyntaxError);
+  const chain = errorChainMessages(refusal).join("\n");
+  expect(chain).toContain("not JSON");
+  // The upstream bytes stay out of every message down the chain: no parse error quotes them.
+  expect(chain).not.toContain("bad gateway");
 });

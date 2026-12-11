@@ -117,7 +117,14 @@ import {
   createPluginSeedOps,
   createShowcaseVersionReader,
 } from "#domain/plugin";
-import { buildRolePresetParams, createCopyPresetToUser, createLoadOptionalPreset, createPresetReadable } from "#domain/preset";
+import {
+  buildRolePresetParams,
+  createCopyPresetToUser,
+  createLoadOptionalPreset,
+  createPresetReadable,
+  createPresetsNamingWordList,
+  createRenameWordListInPresets,
+} from "#domain/preset";
 import { createResolveStructuredBinding } from "#domain/refinery";
 import { createSeedRosterPreset } from "#domain/roster-preset";
 import type { RpgAssemblyContext, RpgTraceRecorder } from "#domain/rpg";
@@ -142,6 +149,8 @@ import { createSpendLedgerBackup, createStatsBatchWiring } from "#domain/stats";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createReadAttachedEntity, createTagService } from "#domain/tag";
 import { createToolUseTeachingContributions } from "#domain/tool-use";
+import type { WordListsAssemblyContext } from "#domain/word-lists";
+import { createWordListsService } from "#domain/word-lists";
 import type { WorkloadContributions, WorkloadProgressBus } from "#domain/workloads";
 import { createWorkloadProgressBus } from "#domain/workloads";
 import { createAttachOwnedBooksByName, createImportStandaloneLorebooks } from "#domain/world-info";
@@ -736,6 +745,17 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
   });
 
+  // The Word lists library (D358): built before the runtime, whose turns read a preset's attached lists through it.
+  const wordListsCtx: WordListsAssemblyContext = {
+    db,
+    now,
+    newWordListId: minter(ID_PREFIX.wordList, idSource),
+    audit,
+    presetsNamingList: createPresetsNamingWordList(db),
+    renameInPresets: createRenameWordListInPresets(db),
+    emitUserEvent: publishUserEvent,
+  };
+  const wordLists = createWordListsService(wordListsCtx);
   const runtime = await createInferenceRuntime({
     random: deps.random,
     ids: idSource,
@@ -764,6 +784,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     app: { name: APP_NAME, url: APP_URL },
     snapshotStore: ports.snapshotStore,
     documentUploads: createDocumentUploadStore(db, now, recordLedgerSpend),
+    readWordLists: (ownerId, names) => wordLists.readByNames(ownerId, names),
     connections: ports.connections,
     bindings: ports.bindings,
     providerStore: ports.providerStore,
@@ -838,6 +859,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     newConnectionId: minter(ID_PREFIX.userConnection, idSource),
     newBindingId: minter(ID_PREFIX.connectionBinding, idSource),
     runtime,
+    heldWordLists: async (ownerId, names) => new Set((await wordLists.readByNames(ownerId, names)).map((list) => list.name)),
     audit,
     ownedCredentialProvider: createOwnedCredentialProvider(db),
     relabelCredential: credentials.relabel,
@@ -1515,6 +1537,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importGlobalScripts: regexCompose.importGlobalScripts,
     exportRegexScripts: regexCompose.exportRegexScripts,
     importRegexScript: regexCompose.importRegexScript,
+    wordLists,
     bulkImportChats,
     bulkImportPersonas,
     resolveOwnerPrincipal,
@@ -1770,6 +1793,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     tag,
     workloads,
     worldInfo,
+    wordLists,
   };
 
   // The ONE user seed (D263) boot + the app first-request hook share: the manifest's items, gated by the

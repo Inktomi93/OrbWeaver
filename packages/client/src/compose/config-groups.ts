@@ -12,6 +12,7 @@ import { pluginsGroup } from "#features/plugin";
 import { regexGroup } from "#features/regex";
 import { rosterGroup } from "#features/roster-preset";
 import { aboutGroup, adminGroup } from "#features/user-admin";
+import { wordListsGroup } from "#features/word-lists";
 import { backupGroup, workloadsGroup } from "#features/workloads";
 import { worldInfoGroup } from "#features/world-info";
 import { createRegistry } from "#lib";
@@ -29,6 +30,7 @@ export const configGroups = createRegistry("config-groups", CONFIG_GROUP_IDS, {
   admin: adminGroup,
   about: aboutGroup,
   regex: regexGroup,
+  wordLists: wordListsGroup,
   worldInfo: worldInfoGroup,
   rosterPreset: rosterGroup,
   plugins: pluginsGroup,

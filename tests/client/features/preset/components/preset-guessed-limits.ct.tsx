@@ -18,6 +18,7 @@ import {
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
 import { DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROMPT_CONFIG, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
+import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { PresetId, UserConnectionId } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
 import { windowInputRoom } from "@orb/kit/tokens";
@@ -30,13 +31,11 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import {
-  PRESET_BANNED_PHRASES_LABEL,
   PRESET_CONTEXT_LIMIT_NAME,
   PRESET_EDITOR_VIEW_LABELS,
   PRESET_MAX_OUTPUT_LABEL,
   PRESET_OUTPUT_COVERS_THINKING_NOTE,
   PRESET_OUTPUT_LIMIT_NAME,
-  PRESET_SLOP_LIST_LABEL,
   PRESET_SLOP_STRENGTH_LABEL,
   PRESET_VERBATIM_TAIL_LABEL,
   presetBlankContextNote,
@@ -53,6 +52,7 @@ import {
   presetWindowFloorNote,
 } from "#client/features/preset/lib/preset-names.ts";
 import { DEFAULT_DEBOUNCE_MS } from "#client/forms/entity-form-base.ts";
+import { WORDS_SLOP_NAME } from "#client/lib/word-lists-names.ts";
 
 import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import { GUESSED_LIMITS_PROBE } from "./_guessed-limits-probe.ts";
@@ -69,6 +69,8 @@ const PROCEDURES = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
 ] as const;
 // NanoGPT states each model's limits only in its detailed list: a listed model reports them, and one the list leaves null
 // states none, so its limits are the floor's guess.
@@ -726,37 +728,41 @@ async function vllmConnection(caller: Caller, antislop: boolean): Promise<Genera
   return resolved.capability.generation;
 }
 
-test("an antislop connection offers the preset's slop list and strength", async ({ mount, page }) => {
+const SLOP_LIST_NAME = "flashnext";
+
+test("an antislop connection offers the preset's slop list and strength, and a picked list is stored by name", async ({ mount, page }) => {
   await using root = await freshRoot();
   const caller = await root.internalCallerFor(root.ownerId);
   const capability = await vllmConnection(caller, true);
   expect(capability.sampling.slopList).toBe(true);
+  await caller.wordLists.create({ name: SLOP_LIST_NAME, effect: WORD_EFFECT_BAN, entries: ["delve"] });
   const preset = await caller.preset.create({ name: "Slop", kind: "generation" });
   await mountDeck(page, mount, preset.id, caller);
 
-  const list = page.getByRole("textbox", { name: PRESET_SLOP_LIST_LABEL, exact: true });
+  const list = page.getByRole("combobox", { name: WORDS_SLOP_NAME, exact: true });
   await expect(list).toBeVisible();
   await expect(page.getByRole("textbox", { name: PRESET_SLOP_STRENGTH_LABEL, exact: true })).toBeVisible();
-  await list.fill("flashnext");
-  await expect(list).toHaveValue("flashnext");
-  await list.fill("");
-  await expect(list).toHaveValue("");
+  await list.click();
+  await page.getByRole("option", { name: SLOP_LIST_NAME, exact: true }).click();
+  await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params.slopList).toBe(SLOP_LIST_NAME);
 });
 
-test("a stock vLLM connection omits the slop list and strength a preset stores, since only the antislop proxy takes them", async ({ mount, page }) => {
+test("a stock vLLM connection offers the slop list as a library list it pushes down itself, and omits the strength only the antislop proxy takes", async ({
+  mount,
+  page,
+}) => {
   await using root = await freshRoot();
   const caller = await root.internalCallerFor(root.ownerId);
   const capability = await vllmConnection(caller, false);
-  expect(capability.sampling.slopList).toBeUndefined();
+  expect(capability.sampling.slopStrength).toBeUndefined();
+  expect(capability.sampling.logitBias).toBe(true);
   const preset = await caller.preset.create({
-    name: "No slop",
+    name: "Library slop",
     kind: "generation",
-    config: { ...DEFAULT_PROMPT_CONFIG, params: { ...DEFAULT_PROMPT_CONFIG.params, slopList: "flashnext", slopStrength: 2 } },
+    config: { ...DEFAULT_PROMPT_CONFIG, params: { ...DEFAULT_PROMPT_CONFIG.params, slopList: SLOP_LIST_NAME, slopStrength: 2 } },
   });
   await mountDeck(page, mount, preset.id, caller);
 
-  // The positive control: the deck is up and offers this connection's banned phrases, so the missing rows are the route's.
-  await expect(page.getByRole("group", { name: PRESET_BANNED_PHRASES_LABEL, exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: PRESET_SLOP_LIST_LABEL, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: WORDS_SLOP_NAME, exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: PRESET_SLOP_STRENGTH_LABEL, exact: true })).toHaveCount(0);
 });

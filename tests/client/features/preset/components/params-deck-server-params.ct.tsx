@@ -26,6 +26,8 @@ const PROCEDURES = [
   "preset.resolveEffective",
   "connection.resolveChatCapability",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
 ] as const;
 const WIDTH = 1280;
 const LOCAL_BASE = "http://127.0.0.1:8000/v1";

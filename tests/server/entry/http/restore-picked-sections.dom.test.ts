@@ -20,6 +20,7 @@ import type { PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_BACKUP_FORMAT_VERSION } from "@orb/contracts/portability";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { createTagSchema } from "@orb/contracts/tag";
+import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import { createBookSchema } from "@orb/contracts/world-info";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -175,6 +176,13 @@ const SECTIONS: { readonly [K in SectionKind]: Section } = {
       return MARK;
     },
     holds: async (root, mark) => (await (await callerOf(root)).regex.listScripts()).some((row) => row.name === mark),
+  },
+  "word-lists": {
+    seed: async (root) => {
+      await (await callerOf(root)).wordLists.create({ name: MARK, effect: WORD_EFFECT_DEFAULT, entries: [MARK] });
+      return MARK;
+    },
+    holds: async (root, mark) => (await (await callerOf(root)).wordLists.list()).some((row) => row.name === mark),
   },
   databank: {
     seed: async (root) => {

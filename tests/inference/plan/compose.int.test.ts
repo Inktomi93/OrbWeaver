@@ -458,7 +458,12 @@ test("the prefill fit answers what the prefill-stamp-with-tools row decides, fro
 test("the preset carriage names each axis carried, given up for a row, or refused, and each sampler the route carries or drops", async () => {
   await using root = await createRuntimeRoot();
   const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS } });
-  const { carriage } = presetCarriageOf(route.connection, { effort: "high", temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(route.connection, false));
+  const { carriage } = presetCarriageOf(
+    route.connection,
+    { effort: "high", temperature: 0.7, minP: 0.05 },
+    cachePolicyContextOf(route.connection, false),
+    new Set(),
+  );
   expect(carriage.axes.reasoning).toEqual({ status: "carried", tag: "demanded", trait: "on" });
   expect(carriage.axes.sampling).toEqual({ status: "carried", tag: "demanded", trait: "stated" });
   expect([carriage.controls.temperature.status, carriage.controls.minP.status]).toEqual(["carried", "carried"]);
@@ -468,7 +473,12 @@ test("the preset carriage names each axis carried, given up for a row, or refuse
     capability: { reasoning: EFFORT_REASONING, sampling: SAMPLERS },
     declaredFeatures: { samplerCarriage: "options" },
   });
-  const dropped = presetCarriageOf(optionsOnly.connection, { temperature: 0.7, minP: 0.05 }, cachePolicyContextOf(optionsOnly.connection, false)).carriage;
+  const dropped = presetCarriageOf(
+    optionsOnly.connection,
+    { temperature: 0.7, minP: 0.05 },
+    cachePolicyContextOf(optionsOnly.connection, false),
+    new Set(),
+  ).carriage;
   expect(dropped.controls.temperature.status).toBe("carried");
   expect(dropped.controls.minP).toEqual({ status: "refused", code: "route-drops" });
   // A turn whose picked effort can think past its reply cap warns that the reply may end empty, and the carriage carries
@@ -477,7 +487,7 @@ test("the preset carriage names each axis carried, given up for a row, or refuse
     providerId: VLLM_PROVIDER_ID,
     capability: { reasoning: { ...EFFORT_REASONING, effortLevels: ["low", "high", "max"] } },
   });
-  const cramped = presetCarriageOf(deep.connection, { effort: "max", maxOutputTokens: 256 }, cachePolicyContextOf(deep.connection, false)).carriage;
+  const cramped = presetCarriageOf(deep.connection, { effort: "max", maxOutputTokens: 256 }, cachePolicyContextOf(deep.connection, false), new Set()).carriage;
   expect(cramped.warnings).toEqual([expect.objectContaining({ code: WARNING_CODE.effortMayFillOutputCap })]);
   expect(carriage.warnings).toEqual([]);
   // A route whose stated reasoning channel its api cannot hold refuses the reasoning axis by its planner, with the
@@ -488,11 +498,11 @@ test("the preset carriage names each axis carried, given up for a row, or refuse
     capability: { reasoning: EFFORT_REASONING },
     declaredFeatures: { reasoningChannel: "openrouter-block" },
   });
-  const refused = presetCarriageOf(misfit.connection, HIGH, cachePolicyContextOf(misfit.connection, false));
+  const refused = presetCarriageOf(misfit.connection, HIGH, cachePolicyContextOf(misfit.connection, false), new Set());
   expect(refused.carriage.axes.reasoning).toEqual({ status: "refused", codes: ["planner-refused"] });
   expect([refused.carriage.axes.turns, refused.carriage.axes.tools]).toEqual([{ status: "blocked" }, { status: "blocked" }]);
   expect(refused.refused).toEqual([{ axis: "reasoning", codes: ["planner-refused"], reasons: [expect.stringContaining("openrouter-block")] }]);
-  expect(presetCarriageOf(route.connection, HIGH, cachePolicyContextOf(route.connection, false)).refused).toEqual([]);
+  expect(presetCarriageOf(route.connection, HIGH, cachePolicyContextOf(route.connection, false), new Set()).refused).toEqual([]);
 });
 
 test("a custom row a user sets up composes from its route data alone: bare chat, two chat paths, and a bare /responses", async () => {

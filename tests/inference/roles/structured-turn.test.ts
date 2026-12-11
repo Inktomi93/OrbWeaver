@@ -120,9 +120,8 @@ test("a second reply that fails too throws the typed error carrying its issues a
 });
 
 test("a batch counts a turn's own failures and never an abort or a stray throw", () => {
-  const failure = (kind: ConstructorParameters<typeof ProviderError>[0]["kind"]): ProviderError => new ProviderError({ kind, retryable: false, message: "x" });
   expect(isStructuredTurnFailure(new StructuredOutputError("score: bad", "{}"))).toBe(true);
-  expect(isStructuredTurnFailure(failure("server"))).toBe(true);
-  expect(isStructuredTurnFailure(failure("aborted"))).toBe(false);
+  expect(isStructuredTurnFailure(new ProviderError({ kind: "server", retryable: false, message: "x" }))).toBe(true);
+  expect(isStructuredTurnFailure(new ProviderError({ kind: "aborted", retryable: false, message: "x" }))).toBe(false);
   expect(isStructuredTurnFailure(new Error("disk full"))).toBe(false);
 });

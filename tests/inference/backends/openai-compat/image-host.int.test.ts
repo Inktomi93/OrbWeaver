@@ -12,7 +12,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { ProviderError, ProviderExecutor, Resolved } from "@orb/inference";
-import { present } from "@orb/testkit/iso";
+import { errorChainMessages, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { resolvedFor } from "@orb/testkit/node/helpers";
@@ -79,6 +79,20 @@ test("a LiteRouter image goes to its image host with the row's key, in the OpenA
   ]);
   // The model list is still read from the chat host.
   expect(seen.filter((request) => request.body === null).map((request) => new URL(request.url).origin)).toEqual([new URL(LITEROUTER_CHAT_BASE).origin]);
+});
+
+// The parser's own error quotes the body's opening characters, a cut of a key that matches no spelling the scrub knows.
+test("an images reply that declares JSON and opens with a key is a final failure keeping its status, with no fragment of the key down the chain", async () => {
+  const key = "synthetic-long-connection-key-0123456789";
+  const answered = service([]);
+  const notJson: typeof fetch = async (input, init) =>
+    new Request(input, init).method === "POST"
+      ? new Response(`${key} is not a valid key`, { status: 200, headers: { "content-type": "application/json" } })
+      : await answered(input, init);
+  await using root = await createRuntimeRoot({ providerFetch: notJson });
+  const { error } = await settledProviderError(async () => await generate(root, await literouterImage(root)));
+  expect(error).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
+  expect(errorChainMessages(error).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 test("a Custom connection on LiteRouter's chat base URL sends its image to that base URL, never the image host", async () => {

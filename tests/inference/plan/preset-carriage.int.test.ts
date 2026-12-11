@@ -20,7 +20,7 @@ const HIGH = { effort: "high" } satisfies UserIntent;
 const VLLM_CHAT = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 
 function carriageOf(route: PlanRoute, params: UserIntent = {}): ReturnType<typeof presetCarriageOf>["carriage"] {
-  return presetCarriageOf(route.connection, params, cachePolicyContextOf(route.connection, false)).carriage;
+  return presetCarriageOf(route.connection, params, cachePolicyContextOf(route.connection, false), new Set()).carriage;
 }
 
 test("an own server's chat route carries every sampler its model states, each at the model's range and under the key it rides", async () => {
@@ -103,14 +103,14 @@ test("a control the third route alone carries is carried, past two earlier route
     ["responses", null],
     ["chat-completions", "/beta"],
   ]);
-  expect(presetCarriageOf(connection, {}, cachePolicyContextOf(connection, false)).carriage.controls.reasoningSeed).toEqual({
+  expect(presetCarriageOf(connection, {}, cachePolicyContextOf(connection, false), new Set()).carriage.controls.reasoningSeed).toEqual({
     status: "carried",
     offer: { kind: "plain" },
   });
 
   // Control: a model that takes no prefill seeds on no route, so the addressed route's refusal stands.
   const noPrefill = await seedLast(root, false);
-  expect(presetCarriageOf(noPrefill, {}, cachePolicyContextOf(noPrefill, false)).carriage.controls.reasoningSeed).toEqual({
+  expect(presetCarriageOf(noPrefill, {}, cachePolicyContextOf(noPrefill, false), new Set()).carriage.controls.reasoningSeed).toEqual({
     status: "refused",
     code: "model-unstated",
   });

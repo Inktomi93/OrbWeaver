@@ -5,7 +5,7 @@ import { StringDecoder } from "node:string_decoder";
 import { errorMessage } from "@orb/kit/error-message";
 import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedText } from "#backends/http";
 import { ProviderError } from "#contract";
-import type { ErrorClassification } from "#src/contract/http.ts";
+import type { ProviderErrorClass } from "#src/contract/errors.ts";
 import type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "./contract.ts";
 import { SdkStderr } from "./stderr.ts";
 import { isQueryAbort } from "./wire-read.ts";
@@ -135,7 +135,7 @@ class OwnedQuery {
         stderrTail: (): string => this.stderr.tail(),
         safeErrorMessage: (error: unknown): string => this.safeErrorMessage(error),
         safeCause: (error: unknown): Error => this.safeCause(error),
-        failureClassOf: (error: unknown): ErrorClassification => this.failureClassOf(error),
+        failureClassOf: (error: unknown): ProviderErrorClass => this.failureClassOf(error),
         [Symbol.asyncDispose]: (): Promise<void> => this.close(),
       };
     } catch (error) {
@@ -176,7 +176,7 @@ class OwnedQuery {
   // The SDK exports no error class but its abort, so the one failure besides a cancel that a re-run can cure is the one
   // this query saw its child exit with. Anything else is the `unknown` floor the HTTP classifier keeps
   // (`../http/error-classify.ts`): a fault in this process re-run is a second bill for the same fault.
-  private failureClassOf(error: unknown): ErrorClassification {
+  private failureClassOf(error: unknown): ProviderErrorClass {
     if (isQueryAbort(error)) {
       return { kind: "aborted", retryable: false };
     }

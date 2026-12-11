@@ -40,8 +40,8 @@
 //  · no `nav`/`search` field — cross-collection search is deferred (review F-10); per-collection filtering
 //    is the host's `filter` input applied by the owner's own rows.
 
-import type { RegexScriptId, RosterPresetId, WorldBookId } from "@orb/kit/ids";
-import type { ReactNode } from "react";
+import type { RegexScriptId, RosterPresetId, WordListId, WorldBookId } from "@orb/kit/ids";
+import type { ReactElement, ReactNode } from "react";
 
 /** Member count above which rows are virtualized. This is a rendering budget, not the filter visibility
  *  gate: each library now has its own pane and its filter is always drawn. The old shared-scroll-
@@ -65,7 +65,7 @@ export const COLLECTION_LARGE_GROUP = 30;
 
 /** A collection member: the one id kind each of the host's libraries holds. The host never reads which kind a member is;
  *  the owner parses it in its own id space. */
-export type CollectionMemberId = RegexScriptId | RosterPresetId | WorldBookId;
+export type CollectionMemberId = RegexScriptId | RosterPresetId | WordListId | WorldBookId;
 
 /** ONE library-level FACT the landing states — what is TRUE OF THE LIBRARY, in the library's own words,
  *  and (when the fact is about one member) a real door to it.
@@ -278,8 +278,15 @@ export interface CollectionContribution {
    *  single-entity file genuinely has nothing to import. Production `LIFECYCLE_DOORS` in
    *  `packages/server/src/entry/compose/portability.ts` records each family's doors and explicit no-door reasons.
    *  `label` is the trigger's accessible name AND its tooltip; `accept` is the file-picker filter; `useRun`
-   *  is a HOOK returning the runner for the same reason `create.useRun` is. */
-  readonly importFile?: { readonly label: string; readonly accept: string; readonly useRun: () => (file: File) => void };
+   *  is a HOOK returning the runner for the same reason `create.useRun` is. `dialog` is the surface a runner that asks
+   *  before it writes hands its file to; the host draws it on every arm of the landing, the empty one included, so an
+   *  import from an empty library has somewhere to land. */
+  readonly importFile?: {
+    readonly label: string;
+    readonly accept: string;
+    readonly useRun: () => (file: File) => void;
+    readonly dialog?: () => ReactElement;
+  };
   /** The optional BULK-SELECT mode, declared as DATA exactly like {@link create} and {@link importFile} — the
    *  host draws a pressed-state ghost toggle in the group band and the CONTRIBUTION owns both the mode state
    *  and everything the mode changes (checkbox rows, the `SelectionBar`, the batch verbs behind it).

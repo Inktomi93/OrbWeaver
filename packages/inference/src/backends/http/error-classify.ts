@@ -12,9 +12,9 @@ import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
-import { ProviderError, SCHEMA_REJECTED_DETAIL } from "#contract";
-import type { ErrorClassification, HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
+import type { ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
+import { ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL } from "#contract";
+import type { HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
@@ -42,9 +42,11 @@ const UNREACHABLE_CODES: ReadonlyMap<string, boolean> = new Map([
 /**
  * Map an HTTP status → the typed error kind. Exhaustive over the documented codes; an unmapped code →
  * `unknown` (non-retryable) so we never silently treat it as transient. A status alone never reads a body: a caller
- * that holds the service's answer classifies it with {@link classifyHttpAnswer}.
+ * that holds the service's answer classifies it with {@link classifyHttpAnswer}. A 2xx is `unknown` and final: a success
+ * body that was cut off or is not JSON followed an answer the server accepted and may have billed, so a retry would
+ * spend again.
  */
-export function classifyHttpStatus(status: number | undefined): ErrorClassification {
+export function classifyHttpStatus(status: number | undefined): ProviderErrorClass {
   if (status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden) {
     // 401 = bad/missing key; 403 = insufficient perms OR a guardrail block. Non-retryable in both cases.
     return { kind: "auth_failed", retryable: false };
@@ -83,12 +85,12 @@ export function classifyHttpStatus(status: number | undefined): ErrorClassificat
  * billing refusal: no retry succeeds until the user acts or the vendor resets the cap. An `x-should-retry: false`
  * header clears `retryable` on any kind. Every other answer reads as its status.
  */
-export function classifyHttpAnswer(status: number | undefined, body: unknown, wire: Wire, headers?: Readonly<Record<string, string>>): ErrorClassification {
+export function classifyHttpAnswer(status: number | undefined, body: unknown, wire: Wire, headers?: Readonly<Record<string, string>>): ProviderErrorClass {
   const classified = classifyAnswerBody(status, body, wire);
-  return classified.retryable && vendorRefusesRetry(headers) ? { ...classified, retryable: false } : classified;
+  return vendorRefusesRetry(headers) ? retryRefused(classified) : classified;
 }
 
-function classifyAnswerBody(status: number | undefined, body: unknown, wire: Wire): ErrorClassification {
+function classifyAnswerBody(status: number | undefined, body: unknown, wire: Wire): ProviderErrorClass {
   const namesTheKey = credentialCodeOf(body, wire) !== undefined;
   if (status === HTTP_STATUS.badRequest && namesTheKey) {
     return { kind: "auth_failed", retryable: false };
@@ -197,7 +199,7 @@ function overflowsContext(bodyText: string | undefined): boolean {
 // Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
 // with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
 // caller can decide on the `unknown` floor.
-function classifyTransportName(name: string, message: string): ErrorClassification | null {
+function classifyTransportName(name: string, message: string): ProviderErrorClass | null {
   // An error named an abort is a cancellation whatever its message says, so it is tested first and never retried: the
   // transient regex reads the message too, and an abort whose message contains "connection" or "timeout" would otherwise
   // be re-run as a transient fault. This backs up `./abort-flatten.ts`. Nothing legitimately transient is named `*Abort*`.
@@ -212,7 +214,7 @@ function classifyTransportName(name: string, message: string): ErrorClassificati
 }
 
 // The endpoint was out of reach, from the first system code down the cause chain that names it so.
-function classifyUnreachable(error: unknown): ErrorClassification | null {
+function classifyUnreachable(error: unknown): ProviderErrorClass | null {
   for (let at: unknown = error; isPlainObject(at); at = at["cause"]) {
     const code = at["code"];
     const retryable = typeof code === "string" ? UNREACHABLE_CODES.get(code) : undefined;
@@ -383,7 +385,7 @@ export interface FailedAnswer {
  * The one reading of a failed answer, for the SDK's `APICallError` and a plain-fetch answer alike: a moderation block,
  * then the status table over the parsed body, then a prompt past the window.
  */
-export function classifyFailedAnswer(answer: FailedAnswer, wire: Wire): ErrorClassification {
+export function classifyFailedAnswer(answer: FailedAnswer, wire: Wire): ProviderErrorClass {
   const { status, bodyText, headers } = answer;
   if (isModerationBlock(bodyText)) {
     return { kind: "moderation", retryable: false };
@@ -397,7 +399,7 @@ export function classifyFailedAnswer(answer: FailedAnswer, wire: Wire): ErrorCla
 
 // The full HTTP-runner classification path: moderation block → status table → transport-name fallback → `unknown`
 // floor. Returns the status so the caller can attach it as `apiErrorStatus`.
-function classifyHttpError(error: unknown, wire: Wire): ErrorClassification & { status: number | undefined } {
+function classifyHttpError(error: unknown, wire: Wire): ProviderErrorClass & { status: number | undefined } {
   // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the abort-name rule,
   // so an SDK wrapper named for an abort cannot turn it into one.
   if (isIdleTrip(error)) {
@@ -566,7 +568,8 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   if (caused !== undefined) {
     return caused;
   }
-  const { kind, retryable, status } = classifyHttpError(error, wire);
+  const { status, ...failureClass } = classifyHttpError(error, wire);
+  const { kind } = failureClass;
   // A rate limit's `retry-after` (seconds or an HTTP date) is when the service takes the request again; the retry
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
@@ -585,8 +588,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   // constant licenses retaining the raw graph.
   const cause = scrubbedCause(error, secrets);
   return new ProviderError({
-    kind,
-    retryable,
+    ...failureClass,
     message: `${prefix}: ${safe}`,
     ...(status !== undefined ? { apiErrorStatus: status } : {}),
     ...credentialDetail(kind, upstreamBody(error), wire),

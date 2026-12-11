@@ -1,0 +1,5 @@
+{
+  "moves": [
+    { "name": "LOCAL_WIRE", "expression": "WIRE.openaiCompat", "binding": "WIRE", "from": "#contract", "files": ["home.ts", "user.ts", "sole.ts"] }
+  ]
+}

@@ -3,7 +3,7 @@
 // the tasks `WIRE_DEFS["openai-compat"].serves` lists and the diagnostics. Nothing here names a provider: the row's
 // `features`, `extras` and `transport` are the whole configuration.
 
-import type { Wire, WireApi } from "@orb/contracts/inference";
+import type { WireApi } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { resolvedScrubSet } from "#backends/http";
@@ -19,18 +19,18 @@ import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "
 import { runOpenAiCompatEmbed, runOpenAiCompatEmbedSole } from "./embed.ts";
 import { runOpenAiCompatImageEmbed, runOpenAiCompatImageEmbedSole } from "./image-embed.ts";
 import { runOpenAiCompatGenerateImage } from "./images.ts";
+import { withNativePhraseBan } from "./phrase-ban.ts";
 import { createReachabilityProber } from "./reachability.ts";
 import { runOpenAiCompatRerank } from "./rerank.ts";
 import { runOpenAiCompatResponsesTurn } from "./responses.ts";
 import { createTokenLexicon } from "./tokens.ts";
 
-const OPENAI_COMPAT_WIRE = WIRE.openaiCompat satisfies Wire;
-
-type OpenAiCompatApi = WireApi<typeof OPENAI_COMPAT_WIRE>;
+type OpenAiCompatApi = WireApi<typeof WIRE.openaiCompat>;
 
 // The runner of each protocol this wire speaks, keyed by the connection's api; each takes only its own protocol's turn.
 const CHAT_RUNNERS: { readonly [A in OpenAiCompatApi]: (req: ChatRequestOnApi<A>, deps: OpenAiCompatChatDeps) => Promise<ChatResult> } = {
-  "chat-completions": runOpenAiCompatChatTurn,
+  // The native phrase ban wraps the chat-completions turn alone: it needs the trailing-row continuation this protocol has.
+  "chat-completions": withNativePhraseBan(runOpenAiCompatChatTurn),
   responses: runOpenAiCompatResponsesTurn,
 };
 
@@ -41,7 +41,7 @@ function runOnApi<A extends OpenAiCompatApi>(req: ChatRequestOnApi<A>, deps: Ope
 }
 
 // What a task carries that the wake reads: its row and its cancel.
-type WakeRequest = Pick<DiagnosticRequest<typeof OPENAI_COMPAT_WIRE>, "connection" | "signal">;
+type WakeRequest = Pick<DiagnosticRequest<typeof WIRE.openaiCompat>, "connection" | "signal">;
 
 // A row whose folded features name a sleep pair is woken before any task reaches it: the availability read calls a
 // sleeping server available because the task wakes it. A row without the pair sends as it is.
@@ -106,8 +106,8 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
   const awake = wakeBeforeSend(reachability);
   const chatTurn = (req: OpenAiCompatChatRequest): Promise<ChatResult> => runOnApi(req, chatDeps);
   // The server is woken once per batch; each item is a chat turn on it.
-  const sideGen = (req: SummarizeRequest<typeof OPENAI_COMPAT_WIRE> | StructuredRequest<typeof OPENAI_COMPAT_WIRE>): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { chatTurns: { [OPENAI_COMPAT_WIRE]: chatTurn }, normalize });
+  const sideGen = (req: SummarizeRequest<typeof WIRE.openaiCompat> | StructuredRequest<typeof WIRE.openaiCompat>): Promise<SummarizeResult> =>
+    deps.runSideGen(req, { chatTurns: { [WIRE.openaiCompat]: chatTurn }, normalize });
   return {
     reachability,
     tokens,
@@ -137,6 +137,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
 export { planChatCompletionsTurn } from "./chat.ts";
 export type { OpenAiCompatBackend } from "./contract.ts";
 export { transportFactsOf } from "./model.ts";
+export { wordStatusOf } from "./phrase-ban.ts";
 export { planResponsesTurn } from "./responses.ts";
 export type { ProxyReadiness } from "./tokenize-copy.ts";
 export { proxySilentLine, TOKENIZER_GATE_REASONS } from "./tokenize-copy.ts";

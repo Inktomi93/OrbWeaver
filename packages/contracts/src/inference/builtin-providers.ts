@@ -2,7 +2,8 @@
 // parsed once at module load in `providers.ts`. Most rows are `wire: openai-compat` plus a `features` block and need no
 // code: adding a provider is a row here, never a `Record` entry.
 
-import { DEFAULT_SLEEPING_KEY, OUTPUT_CAP_FIELD, RERANK_REQUEST } from "./features.ts";
+import type { ChatDeltaKey } from "./features.ts";
+import { CHAT_DELTA_KEY, DEFAULT_SLEEPING_KEY, EFFORT_SPELLING, OUTPUT_CAP_FIELD, RERANK_REQUEST, THINKING_OFF_SPELLING } from "./features.ts";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   LITEROUTER_PROVIDER_ID,
@@ -34,6 +35,10 @@ const RERANK_PATH = "/rerank";
 
 /** OpenRouter's credits route: any key reads it, so it is the credit read and the key check both. */
 const CREDITS_PATH = "/api/v1/credits";
+
+/** vLLM's reasoning delta fields, read in order: a `reasoning_content`-only read drops every reasoning token. Typed by the
+ *  delta-key vocabulary, where the feature itself takes any spelling a user declares. */
+const VLLM_REASONING_KEYS: ChatDeltaKey[] = [CHAT_DELTA_KEY.reasoning, CHAT_DELTA_KEY.reasoningContent];
 
 export const BUILTIN_PROVIDER_ROWS = [
   {
@@ -70,8 +75,8 @@ export const BUILTIN_PROVIDER_ROWS = [
           prefill: "native",
           // The layer reads `reasoning_effort` and maps it onto the model's thinking level, and `none` is its off where
           // the model has one (docs/law/model-matrix-google-gemini.md, Thinking).
-          effort: "reasoning_effort",
-          thinkingOff: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
+          thinkingOff: THINKING_OFF_SPELLING.reasoningEffort,
           // No probe shows the layer honouring the chat-completions `verbosity` field, so a stated level drops by name
           // here as it does on the native route, and a verbosity setting never moves a Gemini turn off its native wire.
           verbosityField: false,
@@ -142,7 +147,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: {
-          effort: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
           upstreamRouting: "openrouter-provider",
           // The OpenAPI `responses` request takes `top_k`, both penalties and `stop` beside `temperature` and `top_p`; a
           // live call echoed both penalties, and a Claude call stopped at its `stop` word (docs/law/openrouter-api-surface.md).
@@ -240,7 +245,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["chat-completions"],
         serves: [...TEXT_TASKS, "embed", "generateImage"],
         features: {
-          effort: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
           // gpt-5.x / o-series reject the SDK's `max_tokens`.
           outputCapField: OUTPUT_CAP_FIELD.maxCompletionTokens,
           images: "images-api",
@@ -261,7 +266,12 @@ export const BUILTIN_PROVIDER_ROWS = [
         // … that you can pass to future calls").
         // `reasoning.effort` takes `max` here on the models that list it; Chat lists `xhigh` as its top and refuses
         // `max` (docs/law/model-matrix-openai-2.md probes resp-effort-max-gpt-6-luna and chat-effort-max-gpt-6-luna).
-        features: { effort: "reasoning_effort", reasoningItemReplay: "encrypted-content", effortMaxLiteral: true, serviceTierStandard: OPENAI_STANDARD_TIER },
+        features: {
+          effort: EFFORT_SPELLING.reasoningEffort,
+          reasoningItemReplay: "encrypted-content",
+          effortMaxLiteral: true,
+          serviceTierStandard: OPENAI_STANDARD_TIER,
+        },
       },
     ],
   },
@@ -279,7 +289,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     serves: [...TEXT_TASKS, "embed", "imageEmbed", "rerank"],
     features: {
       diagnostics: "openai",
-      effort: "reasoning_effort",
+      effort: EFFORT_SPELLING.reasoningEffort,
       modelInfoApi: "nanogpt",
       // The Rerank page: `POST /api/v1/rerank` answers `{ results: [{ index, relevance_score }] }`.
       rerankPath: RERANK_PATH,
@@ -334,7 +344,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         // Image models answer on a separate host ({@link BUILTIN_IMAGE_BASE_URLS}), and the docs name no embedding route.
         serves: [...TEXT_TASKS, "generateImage"],
         features: {
-          effort: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
           // The image host's OpenAI-format `POST /v1/images/generations` (Image Generation page): one `b64_json` image back.
           images: "images-api",
         },
@@ -385,13 +395,13 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["chat-completions"],
         serves: TEXT_TASKS,
         features: {
-          effort: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
           // The wire spells our `max` itself: `/models` `effort.supported_levels` names `max` and the field accepts it
           // (`xhigh` would sit silently under it).
           effortMaxLiteral: true,
           // `reasoning_effort: "none"` IS the thinking off (Thinking Mode guide; no
           // `reasoning_content` comes back), so the effort field is the whole switch.
-          thinkingOff: "reasoning_effort",
+          thinkingOff: THINKING_OFF_SPELLING.reasoningEffort,
           // `response_format: json_schema` with `strict` is enforced here in both thinking modes (seen on
           // deepseek-flash and deepseek-v4-pro), though the chat docs list only `json_object`. Strict tools are a
           // `/beta` feature, so this route sends none.
@@ -413,9 +423,9 @@ export const BUILTIN_PROVIDER_ROWS = [
         path: "/beta",
         serves: TEXT_TASKS,
         features: {
-          effort: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
           effortMaxLiteral: true,
-          thinkingOff: "reasoning_effort",
+          thinkingOff: THINKING_OFF_SPELLING.reasoningEffort,
           // Strict tool mode is documented on `/beta` only (guides/tool_calls); its grammar is the OpenAI-shaped
           // all-required/closed/anyOf-with-null set.
           strictJson: "default-on",
@@ -432,9 +442,9 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["responses"],
         serves: TEXT_TASKS,
         features: {
-          effort: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
           effortMaxLiteral: true,
-          thinkingOff: "reasoning_effort",
+          thinkingOff: THINKING_OFF_SPELLING.reasoningEffort,
           strictJson: "default-on",
           structuredMode: "strict-compatible",
           // `parallel_tool_calls` is ignored (/api/create-response).
@@ -496,8 +506,8 @@ export const BUILTIN_PROVIDER_ROWS = [
           prefill: "continue-final-message",
           strictJson: "default-on",
           structuredMode: "guided-decoding",
-          effort: "reasoning_effort",
-          reasoningKeys: ["reasoning", "reasoning_content"],
+          effort: EFFORT_SPELLING.reasoningEffort,
+          reasoningKeys: VLLM_REASONING_KEYS,
           prefillSuppressesThinking: true,
           // chat_completion/protocol.py: the phrase ban is `bad_words`; `/tokenize` and `thinking_token_budget`.
           // The tokenize endpoint is per ROUTE: this body carries the word-keyed bias, the responses arms do not.
@@ -505,7 +515,7 @@ export const BUILTIN_PROVIDER_ROWS = [
           samplerKeys: { bannedStrings: "bad_words" },
           bannedStringsSpelling: "vllm-bad-words",
           reasoningBudgetField: "thinking_token_budget",
-          thinkingOff: "chat_template_kwargs",
+          thinkingOff: THINKING_OFF_SPELLING.chatTemplateKwargs,
         },
       },
       {
@@ -519,8 +529,8 @@ export const BUILTIN_PROVIDER_ROWS = [
           // strict tool mode, the structured vehicle and the budget field, so a `responses` pin keeps them.
           strictJson: "default-on",
           structuredMode: "guided-decoding",
-          effort: "reasoning_effort",
-          thinkingOff: "chat_template_kwargs",
+          effort: EFFORT_SPELLING.reasoningEffort,
+          thinkingOff: THINKING_OFF_SPELLING.chatTemplateKwargs,
           reasoningBudgetField: "thinking_token_budget",
           // `/responses` streams reasoning as raw `response.reasoning_text.delta/done` frames on both its simple and
           // Harmony paths (`entrypoints/openai/responses/streaming_events.py`), never a `reasoning_summary_*` event;
@@ -619,8 +629,8 @@ export const BUILTIN_PROVIDER_ROWS = [
           prefill: "none",
           // Ollama reads `reasoning_effort` as `think` on both chat routes (off for `none`); with no `think` a
           // thinking model thinks, so the effort field is also the template switch.
-          effort: "reasoning_effort",
-          thinkingOff: "reasoning_effort",
+          effort: EFFORT_SPELLING.reasoningEffort,
+          thinkingOff: THINKING_OFF_SPELLING.reasoningEffort,
           nativeChat: "ollama",
           structuredMode: "gbnf",
           // `openai.go` ChatCompletionRequest has no `parallel_tool_calls` field and `/api/chat` has none either, so the
@@ -639,7 +649,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         apis: ["responses"],
         serves: TEXT_TASKS,
         // The responses request carries no `parallel_tool_calls` either (see the chat route above).
-        features: { thinkingOff: "reasoning_effort", structuredMode: "gbnf", parallelToolControl: "none" },
+        features: { thinkingOff: THINKING_OFF_SPELLING.reasoningEffort, structuredMode: "gbnf", parallelToolControl: "none" },
       },
       {
         // `anthropic/anthropic.go` `FromMessagesRequest` reads `thinking` and `top_k`; its `output_config` holds only
@@ -697,7 +707,7 @@ export const BUILTIN_PROVIDER_ROWS = [
           tokenizeApi: "llama-cpp",
           // server-common.cpp reads `reasoning_budget_tokens` or this alias on the chat route.
           reasoningBudgetField: "thinking_budget_tokens",
-          thinkingOff: "chat_template_kwargs",
+          thinkingOff: THINKING_OFF_SPELLING.chatTemplateKwargs,
           structuredMode: "gbnf",
         },
       },
@@ -766,7 +776,7 @@ export const BUILTIN_PROVIDER_ROWS = [
           tokenizeApi: "koboldcpp",
           reasoningBudgetField: "thinking_budget_tokens",
           // koboldcpp.py transform_genparams merges `chat_template_kwargs` into the template's under `--jinja`.
-          thinkingOff: "chat_template_kwargs",
+          thinkingOff: THINKING_OFF_SPELLING.chatTemplateKwargs,
           structuredMode: "gbnf",
         },
       },
@@ -777,7 +787,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
-        features: { effort: "none", structuredCarrier: "none" },
+        features: { effort: EFFORT_SPELLING.none, structuredCarrier: "none" },
       },
       {
         // The Messages request is rebuilt as a chat one from its messages, system, stop sequences and tools; no

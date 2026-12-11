@@ -52,6 +52,7 @@
     "./uploads": "./src/uploads/index.ts",
     "./user-bus": "./src/user-bus/index.ts",
     "./versioned-config": "./src/versioned-config/index.ts",
+    "./word-lists": "./src/word-lists/index.ts",
     "./workloads": "./src/workloads/index.ts",
     "./world-info": "./src/world-info/index.ts"
   },

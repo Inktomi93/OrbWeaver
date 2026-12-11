@@ -104,9 +104,9 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
       runSideGen: sideGen,
     });
   let cancelled = false;
-  let agentSdk = skipped.has("agent-sdk") ? undefined : createAgent();
+  let agentSdk = skipped.has(WIRE.agentSdk) ? undefined : createAgent();
   const refreshAgent = (): void => {
-    if (!cancelled && agentSdk === undefined && BACKEND_DEFS["agent-sdk"].needs(deps) === null) {
+    if (!cancelled && agentSdk === undefined && BACKEND_DEFS[WIRE.agentSdk].needs(deps) === null) {
       agentSdk = createAgent();
       skipped.delete(WIRE.agentSdk);
     }

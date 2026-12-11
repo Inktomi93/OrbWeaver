@@ -3,9 +3,10 @@
 // that ran did, and the preset readout's line (`resolvedWarningText`) says what a turn not yet sent will do. Both live here
 // because one feature may not import another's copy.
 
-import type { AdjustedKnob, BannedPhraseCause, ChatSettingsAdjustedWarning } from "@orb/contracts/chat";
+import type { AdjustedKnob, ChatSettingsAdjustedWarning, KnobDropCause } from "@orb/contracts/chat";
 import { ADJUSTED_KNOB_NAMES, PROVIDER_ADJUSTMENT_KINDS, settingsAdjustedOf } from "@orb/contracts/chat";
 import type { ResolvedWarning } from "@orb/contracts/inference";
+import { NATIVE_BAN_LIMITS } from "@orb/contracts/word-lists";
 import { groupThousands } from "@orb/kit/strings";
 import { CHAT_CONTINUE_REPLY_NAME } from "./chat-continue-names.ts";
 import { MAX_CONTEXT_NAME, MAX_OUTPUT_NAME } from "./context-names.ts";
@@ -39,13 +40,8 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
   switch (kind) {
     case "cache_control_adjusted":
       return "This connection can't apply all your cache controls. Provider-managed caching may still run.";
-    case "sampling_knob_dropped": {
-      const partial = partialDropOf(warning);
-      if (partial !== undefined) {
-        return `${ADJUSTED_KNOB_NAMES[partial.knob].label}: this model takes only ${String(partial.sent)} of the entries, so the rest are left out.`;
-      }
-      return `${knobLabel(warning.knob, "A generation setting")} isn't sent: ${samplingDropPreview(warning.knob)}`;
-    }
+    case "sampling_knob_dropped":
+      return knobDropPreview(warning);
     case "sampling_knob_conflict":
       return `${knobLabel(warning.knob, "A generation setting")} conflicts with ${knobLabel(warning.keptKnob, "another setting")}; this model takes only one of them, so ${knobLabel(warning.keptKnob, "the other")} is kept.`;
     case "sampling_knob_clamped":
@@ -107,8 +103,41 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
   }
 }
 
+const SLOP_NEEDS_NAMES_PREVIEW = "sent only in chats that name a character or persona.";
+
+// A dropped knob in the preview's tense. A slop list that needs names is sent where a chat names someone, so its line
+// says where, not that it is not sent.
+function knobDropPreview(warning: ChatSettingsAdjustedWarning): string {
+  const partial = partialDropOf(warning);
+  if (partial !== undefined) {
+    return `${ADJUSTED_KNOB_NAMES[partial.knob].label}: this model takes only ${String(partial.sent)} of the entries, so the rest are left out.`;
+  }
+  if (warning.knob === "slopList" && warning.cause === "no-names") {
+    return `${ADJUSTED_KNOB_NAMES.slopList.label}: ${SLOP_NEEDS_NAMES_PREVIEW}`;
+  }
+  return `${knobLabel(warning.knob, "A generation setting")} isn't sent: ${samplingDropPreview(warning.knob, warning.cause)}`;
+}
+
+// Why the slop list does not ride, in the preview's tense. A list that needs names is worded where it does ride.
+function slopDropPreview(cause: KnobDropCause | undefined): string {
+  if (cause === "missing-list") {
+    return "your Word lists library has no list by that name.";
+  }
+  return cause === "no-names" ? SLOP_NEEDS_NAMES_PREVIEW : "this connection is a hosted service, or its model takes neither word bias nor a slop list.";
+}
+
+// Why the slop list did not ride on a sent reply.
+function slopDropDescription(cause: KnobDropCause | undefined): string {
+  if (cause === "missing-list") {
+    return "Your Word lists library has no list by the slop list's name, so it wasn't used. Pick a list in the preset's Words section.";
+  }
+  return cause === "no-names"
+    ? "This server pushes the slop list's phrases down only where a character or persona is named, and this reply named none, so it wasn't used."
+    : "This connection is a hosted service, or its model takes neither word bias nor a slop list, so it wasn't used.";
+}
+
 /** Why a knob does not ride, in the preview's tense: the same two honest answers as the room's sentence. */
-function samplingDropPreview(knob: AdjustedKnob | undefined): string {
+function samplingDropPreview(knob: AdjustedKnob | undefined, cause: KnobDropCause | undefined): string {
   switch (knob) {
     case "thinkingBudgetTokens":
       return "this model reasons by effort level and has no thinking-budget setting.";
@@ -124,7 +153,12 @@ function samplingDropPreview(knob: AdjustedKnob | undefined): string {
       return "this route can't ask the provider to shorten the chat, so the whole chat goes out.";
     case "bannedStrings":
       return "this connection doesn't take banned phrases, or this server can't ban them as written.";
+    case "wordLists":
+      return cause === "missing-list"
+        ? "the preset attaches a list your Word lists library doesn't hold."
+        : "this connection is a hosted service, and word lists run only on your own server.";
     case "slopList":
+      return slopDropPreview(cause);
     case "slopStrength":
       return "only an antislop proxy takes it, and this connection uses none.";
     case "temperature":
@@ -194,7 +228,7 @@ function stopClipDescription(dropped: number, sent: number): string {
 
 // A list setting the server took in part: how many entries did not ride, why, and that the rest did. The phrases
 // themselves never reach the bus, so the reason is a closed cause and the way out is a place, not a phrase.
-function partialDropNotice({ knob, dropped, sent }: PartialDrop, cause: BannedPhraseCause | undefined): NotifyNotice {
+function partialDropNotice({ knob, dropped, sent }: PartialDrop, cause: KnobDropCause | undefined): NotifyNotice {
   const droppedClause = dropped === 1 ? "1 wasn't" : `${String(dropped)} weren't`;
   if (knob === "stop") {
     return { description: stopClipDescription(dropped, sent), title: `${ADJUSTED_KNOB_NAMES[knob].label}: ${droppedClause} used for this reply` };
@@ -205,7 +239,9 @@ function partialDropNotice({ knob, dropped, sent }: PartialDrop, cause: BannedPh
       ? `This server's tokenizer couldn't check ${one ? "that one" : "those"}.`
       : `This server can't ban ${one ? "that one" : "those"} mid-sentence the way ${one ? "it was" : "they were"} written.`;
   const way =
-    cause === "tokenizer" ? "Check this connection's tokenize endpoint." : `Reword ${one ? "it" : "them"}, or put an antislop proxy in front of this server.`;
+    cause === "tokenizer"
+      ? "Check this connection's tokenize endpoint."
+      : `Reword ${one ? "it" : "them"}, or turn on Orbweaver's own phrase ban in this connection's Advanced settings.`;
   return {
     description: `${cannot} ${sentClause(sent)} ${way}`,
     title: `${ADJUSTED_KNOB_NAMES[knob].label}: ${droppedClause} used for this reply`,
@@ -395,6 +431,10 @@ function knobDroppedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
   if (partial !== undefined) {
     return partialDropNotice(partial, warning.cause);
   }
+  const retries = retriesKeptNotice(knob, warning.cause);
+  if (retries !== undefined) {
+    return retries;
+  }
   return {
     description: samplingDropDescription(knob, warning.cause),
     title:
@@ -410,7 +450,7 @@ function knobDroppedNotice(warning: ChatSettingsAdjustedWarning): NotifyNotice {
  *
  *  Every member is listed rather than grouped under a `default`, so a new `ADJUSTED_KNOBS` member has to be
  *  classified into one of the answers instead of silently inheriting the capability one. */
-function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPhraseCause | undefined): string {
+function samplingDropDescription(knob: AdjustedKnob | undefined, cause: KnobDropCause | undefined): string {
   switch (knob) {
     case "thinkingBudgetTokens":
       return "This model reasons by effort level and has no thinking-budget setting. Set the effort dial instead.";
@@ -429,7 +469,12 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPh
       return "This reply went out on a route that can't ask the provider to shorten the chat, so the whole chat was sent.";
     case "bannedStrings":
       return bannedPhrasesDropDescription(cause);
+    case "wordLists":
+      return cause === "missing-list"
+        ? "The preset attaches a list your Word lists library doesn't hold, so its phrases weren't used. Pick a list in the preset's Words section."
+        : "This connection is a hosted service, and word lists run only on your own server, so none were used.";
     case "slopList":
+      return slopDropDescription(cause);
     case "slopStrength":
       return "Only an antislop proxy takes this, and this connection doesn't use one, so nothing was sent.";
     case "temperature":
@@ -474,13 +519,51 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPh
   }
 }
 
+/** Orbweaver's own phrase ban cut a reply for a listed phrase and kept it after its retries ran out. The phrase rode and
+ *  the ban ran, so this is never the drop of a setting: it says what was kept, after how many tries, and where to change
+ *  the list. */
+function retriesKeptNotice(knob: AdjustedKnob | undefined, cause: KnobDropCause | undefined): NotifyNotice | undefined {
+  const what = knob === "logitBias" ? "A pushed-down phrase" : "A banned phrase";
+  const way = "To make it rarer, ban it or reword the phrases around it in the preset's Words section.";
+  switch (cause) {
+    case "kept-after-retries": {
+      const tries = String(NATIVE_BAN_LIMITS.maxCutsPerPosition);
+      return {
+        description: `Orbweaver cut this reply where the model wrote a listed phrase and asked again ${tries} times. The model wrote it every time, so the last try was kept. ${way}`,
+        title: `${what} was kept after ${tries} tries`,
+      };
+    }
+    case "reply-out-of-retries": {
+      const tries = String(NATIVE_BAN_LIMITS.maxCuts);
+      return {
+        description: `Orbweaver cut this reply ${tries} times for listed phrases, the most one reply gets, so the rest was kept as the model wrote it. ${way}`,
+        title: `${what} was kept: the reply used its ${tries} tries`,
+      };
+    }
+    case "sequence":
+    case "tokenizer":
+    case "missing-list":
+    case "no-names":
+    case undefined:
+      return undefined;
+    default:
+      return assertNeverCause(cause);
+  }
+}
+
 /** Every banned phrase went unsent: the server's own rule, its tokenizer, or a connection that states no phrase ban. */
-function bannedPhrasesDropDescription(cause: BannedPhraseCause | undefined): string {
+function bannedPhrasesDropDescription(cause: KnobDropCause | undefined): string {
   switch (cause) {
     case "sequence":
-      return "This server can't ban phrases mid-sentence the way you wrote them, so none were sent. Reword them, or put an antislop proxy in front of this server.";
+      return "This server can't ban phrases mid-sentence the way you wrote them, so none were sent. Reword them, or turn on Orbweaver's own phrase ban in this connection's Advanced settings.";
     case "tokenizer":
       return "This server's tokenizer couldn't check the phrases, so none were sent. Check this connection's tokenize endpoint.";
+    // A missing list is a drop of the lists, never of the phrases the turn expanded. A kept phrase never reaches here:
+    // `retriesKeptNotice` says it first.
+    case "missing-list":
+    case "kept-after-retries":
+    case "reply-out-of-retries":
+    case "no-names":
     case undefined:
       return "This connection doesn't take banned phrases, so none were sent.";
     default:
@@ -489,7 +572,7 @@ function bannedPhrasesDropDescription(cause: BannedPhraseCause | undefined): str
 }
 
 function assertNeverCause(cause: never): never {
-  throw new Error(`warningNotice: unhandled BannedPhraseCause ${JSON.stringify(cause)}`);
+  throw new Error(`warningNotice: unhandled KnobDropCause ${JSON.stringify(cause)}`);
 }
 
 function assertNeverKnob(knob: never): never {

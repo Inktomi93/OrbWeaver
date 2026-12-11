@@ -4,12 +4,13 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { UserIntent } from "@orb/contracts/preset";
+import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { expect, test } from "@orb/testkit/node";
 import { CHARACTER, declared, samplerRoom, turnBody } from "./sampler-room.fixtures.ts";
 
 const ANTISLOP = declared({ antislop: true }, { temperature: { min: 0, max: 2 }, bannedStrings: true });
-const PARAMS = { bannedStrings: ["her spine"], slopList: "flashnext" } satisfies UserIntent;
+const PARAMS = { wordExtras: [{ phrase: "her spine", effect: WORD_EFFECT_BAN }], slopList: "flashnext" } satisfies UserIntent;
 
 test("a one-character room with no persona sends the character's name, its words and the default user as the allow list", async () => {
   await using h = await samplerRoom({ params: PARAMS });

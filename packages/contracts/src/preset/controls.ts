@@ -188,6 +188,16 @@ export const PRESET_CONTROLS = controlTable({
   adaptiveDecay: { kind: "sampler", scope: "role" },
   minKeep: { kind: "sampler", scope: "role" },
   bannedStrings: { kind: "sampler", scope: "role" },
+  // The preset's word lists: their phrases ride as banned phrases and word bias, so a model that takes neither cannot
+  // apply them. A list a turn cannot use (a metered row, a name the library does not hold) is a named drop.
+  wordLists: {
+    kind: "intent",
+    carriedBy: "capability",
+    scope: "role",
+    reportsDrop: true,
+    states: ({ sampling }) => sampling.logitBias === true || sampling.bannedStrings === true,
+  },
+  wordExtras: { kind: "ours", scope: "role" },
   // Chat-only: forcing every reply to its output cap would make a name pick ramble and pad a structured reply.
   banEos: { kind: "sampler", scope: "chat" },
   samplerOrder: {
@@ -197,7 +207,14 @@ export const PRESET_CONTROLS = controlTable({
     reportsDrop: true,
     states: (capability) => capability.sampling.samplerOrder !== undefined,
   },
-  slopList: { kind: "intent", carriedBy: "sampling", scope: "role", reportsDrop: true, states: (capability) => capability.sampling.slopList === true },
+  // An antislop proxy takes the list by name; any other server that takes word bias pushes its phrases down (D358).
+  slopList: {
+    kind: "intent",
+    carriedBy: "sampling",
+    scope: "role",
+    reportsDrop: true,
+    states: ({ sampling }) => sampling.slopList === true || sampling.logitBias === true,
+  },
   slopStrength: { kind: "intent", carriedBy: "sampling", scope: "role", reportsDrop: true, states: (capability) => capability.sampling.slopStrength === true },
   seed: { kind: "sampler", scope: "role" },
   logitBias: { kind: "sampler", scope: "role" },

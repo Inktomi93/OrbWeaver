@@ -145,6 +145,9 @@ const MOUNT_HELPER_FILES = {
   "^tests/client/components/page-template-cases\\.ts$": "the seed and density matrix the page-template stories mount and their spec reads",
   "^tests/ui/primitives/pixel-scene/pixel-scene-stage\\.ts$": "the stage and actor box the pixel-scene story draws and its spec measures",
   "^tests/ui/primitives/sprite/sprite-story-pack\\.ts$": "the pose table the sprite story plays and its spec reads each row's offset and timing from",
+  "^tests/ui/primitives/slider/marks-cases\\.ts$": "the named stops the slider marks story draws and its spec reads in order",
+  "^tests/ui/primitives/combobox/suggestions-only-cases\\.ts$":
+    "the suggestions and chip values the suggestions-only story holds and its spec presses and reads",
   "^tests/client/components/_described-menu-item-labels\\.ts$": "the command labels the described-menu story authors and its spec presses",
   "^tests/client/components/_entry-list-labels\\.ts$": "the add label the entry-list rebase story authors and its spec finds the button by",
   "^tests/client/components/_form-dialog-labels\\.ts$": "the title the form dialog create story authors and its spec finds the dialog by",
@@ -787,6 +790,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/lib/macro-diagnostic-names.ts":
     "MACRO_DIAGNOSTIC_SLOT, MACRO_SEVERITY_WORDS and macroLineWords: the slot, the severity words and the line words of a macro diagnostic, which the macro field and drawer suites read",
   "packages/client/src/lib/dialog-verbs.ts": "DIALOG_VERBS: the exit and commit words every dialog prints, which the surface walk drivers locate controls by",
+  "packages/client/src/lib/word-lists-names.ts":
+    "WORD_LISTS_EMPTY_TEXT and its siblings: the Word lists library, member editor, import dialog and preset Words section names",
+  "packages/client/src/lib/word-vocabulary.ts":
+    "wordEffectText and WORD_ROUTE_WORDS: the words a list's effect and an entry's route print, which the library and Words section cases read",
   "packages/client/src/routes/route-pending-names.ts":
     "ROUTE_PENDING_NAME: the router's pending mark, which a slow-guard case reads to prove the window is open",
   "packages/client/src/components/shared-control-names.ts":
@@ -1466,6 +1473,10 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/credentials/lib/connection-route-scope.ts":
       "declaredFromRouteView: the feature-private write that puts the editor's route view back as the stored block the case parses",
   },
+  "tests/client/features/credentials/lib/native-ban-under-antislop.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-fact-model.ts":
+      "quirkFactRows: the feature-private fact rows, whose native-ban row the case reads inactive under an antislop proxy; no door forwards them",
+  },
   "tests/client/features/credentials/lib/connection-route-scope.test.ts": {
     "packages/client/src/features/credentials/lib/connection-route-scope.ts":
       "withRouteExtras, routeTransportPatch, withoutRouteEntry, staleRouteEntriesOf and routeChoicesOf: the feature-private route-scoped writes whose blocks the case parses through the contract's declared schema; no door forwards them",
@@ -1709,6 +1720,10 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/chat/components/_add-member-popover-stories.tsx": {
     "packages/client/src/features/chat/components/add-member-popover.tsx":
       "AddMemberPopover: the Members tab's Add a character door, which only the roster tab renders and no door forwards",
+  },
+  "tests/client/features/word-lists/surfaces/_word-lists-stories.tsx": {
+    "packages/client/src/features/word-lists/components/word-list-context-body.tsx":
+      "WordListContextBody: a list's context pane, which only the shell's context panel renders and no door forwards",
   },
   "tests/client/features/rpg/components/_npc-card-stories.tsx": {
     "packages/client/src/features/rpg/components/tracker-blocks/npc-card-slots.tsx":

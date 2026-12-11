@@ -3,6 +3,7 @@ import { browserNoNodeGlobalsRule, rawEgressRule, rawHttpClientRule, sessionChan
 import { blindCatchRule, detachedWorkRule } from "./async.ts";
 import { browserSupportRule } from "./browser-support.ts";
 import { CLIENT_DATA_RESTRICTIONS, effectOnSharedSelectionRule } from "./client-data-policy.ts";
+import { closedUnionDispatchRule } from "./closed-union-dispatch.ts";
 import { closedVocabularyRule } from "./closed-vocabulary.ts";
 import { confirmedActionMintRule } from "./confirmed-action-mint.ts";
 import { derivedPortMemberRule } from "./derived-port.ts";
@@ -344,6 +345,7 @@ export function createOrbPlugin(options: {
       "no-unbounded-reply-read": unboundedReplyReadRule,
       "no-raw-injected-fetch": rawInjectedFetchRule,
       "vocabulary-literal": vocabularyLiteralRule,
+      "closed-union-dispatch": closedUnionDispatchRule,
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
       "wire-json-parsed-at-consumer": wireJsonRule,

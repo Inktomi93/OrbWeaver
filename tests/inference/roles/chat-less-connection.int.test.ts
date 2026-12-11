@@ -47,7 +47,7 @@ test("a structured gate reads no vehicle on an embedder, and the preset screen r
   await using root = await createRuntimeRoot();
   const embedder = await wireConnection(root, { task: "embed", providerId: VLLM_PROVIDER_ID, model: "embedder", baseUrl: BOX, capability: EMBEDDER });
   expect(carriesStructured(embedder)).toBe(false);
-  expect(() => presetCarriageOf(embedder, {}, cachePolicyContextOf(embedder, false))).toThrow(
+  expect(() => presetCarriageOf(embedder, {}, cachePolicyContextOf(embedder, false), new Set())).toThrow(
     expect.objectContaining({
       kind: "invalid",
       retryable: false,

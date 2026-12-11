@@ -11,9 +11,11 @@ import type { ImageModelV4File } from "@ai-sdk/provider";
 import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
+import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import {
   fetchJson,
+  notJsonReply,
   openAiPath,
   providerErrorOf,
   readSuccessBody,
@@ -139,8 +141,12 @@ async function runImagesApi(
         return response;
       }
       const bytes = await readSuccessBody(response, call.label, replyBodyLimitOf(call.api));
+      const reply = parseJsonText(bytes);
+      if (reply === undefined) {
+        throw notJsonReply(call.label, response.status);
+      }
       // ImageModelV4 drops the raw usage; this per-call normalized value settles before its result returns.
-      usage = imageApiUsage(JSON.parse(bytes), response.headers, { spelling: "input-output", connection: req.connection });
+      usage = imageApiUsage(reply, response.headers, { spelling: "input-output", connection: req.connection });
       return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
     },
   });

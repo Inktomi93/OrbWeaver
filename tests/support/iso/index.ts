@@ -8,6 +8,7 @@ export { createFrozenClock, FROZEN_AT_MS } from "./clock.ts";
 export type { CorpusPlayback, CorpusWire } from "./corpus.ts";
 export { corpusReadInput } from "./corpus.ts";
 export { createCorpusReadResponder, createCorpusViewerReadResponder } from "./corpus-read-responder.ts";
+export { errorChainMessages } from "./error-chain.ts";
 export type { FiniteReplies } from "./finite-replies.ts";
 export { finiteReplies } from "./finite-replies.ts";
 export { forged } from "./forged.ts";

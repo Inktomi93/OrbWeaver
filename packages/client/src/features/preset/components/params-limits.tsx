@@ -55,19 +55,19 @@ import { windowInputRoom } from "@orb/kit/tokens";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { Field } from "@orb/ui/field";
 import { InlineAction } from "@orb/ui/inline-action";
-import { Input } from "@orb/ui/input";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import type { SelectItems } from "@orb/ui/select";
 import { Select } from "@orb/ui/select";
 import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { useEffect } from "react";
-import { SettingRowGroup, SettingTrackRow } from "#components";
+import { useEffect, useRef } from "react";
+import { SettingRowGroup, SettingTrackRow, WordsSection } from "#components";
 import type { AppFormInstance } from "#forms/editor";
 import { CONNECTIONS_LIST_ADDRESS, MAX_CONTEXT_NAME } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearPresetKnobRequest, openConfigTo, requestConnectionEditor, useRequestedPresetKnob } from "#state";
+import { useKnobLanding } from "../hooks/use-knob-landing.ts";
 import { carries, logprobDepthFor, pageStep, verbosityLevelsFor } from "../lib/capability-panel-model.ts";
 import type { EffectiveKnobRow, EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { FULL_WINDOW_PROVENANCE, SENT_WINDOW_PROVENANCE } from "../lib/effective-knobs.ts";
@@ -97,9 +97,8 @@ import {
 import { COMPACTION_MODE_ITEMS, compactionModeLabel } from "../lib/preset-nav.ts";
 import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { KnobGrid, KnobRow } from "./knob-row.tsx";
-import { LogitBiasEditor } from "./logit-bias-editor.tsx";
 import { ResponseReplayCluster } from "./response-replay-controls.tsx";
-import { BannedPhrases, StopSequences } from "./sequence-chips.tsx";
+import { StopSequences } from "./sequence-chips.tsx";
 
 type AppForm = AppFormInstance<PresetEditorValues>;
 
@@ -113,9 +112,10 @@ export interface ParamsLimitsProps {
 
 export function ParamsLimits({ form, read, effective, chatConnectionId }: ParamsLimitsProps): ReactElement {
   const controls = effective?.carriage.controls;
-  // A door asked to land on a banned phrase list no route of this connection carries (D68 omits it), so no row will take the request.
+  // A door asked to land on the Words section where no route of this connection carries a word control (D68 omits it), so
+  // nothing will take the request.
   const requestedKnob = useRequestedPresetKnob();
-  const dropped = controls !== undefined && requestedKnob === "bannedStrings" && !carries(controls, requestedKnob);
+  const dropped = controls !== undefined && requestedKnob === "wordLists" && !(carries(controls, "wordLists") || carries(controls, "slopList"));
   useEffect(() => {
     if (dropped) {
       clearPresetKnobRequest();
@@ -126,6 +126,7 @@ export function ParamsLimits({ form, read, effective, chatConnectionId }: Params
       {/* No capability ⇒ OUTPUT is absent with its two sibling clusters, under the deck's ONE gate note
           (side-eye F-02: three per-cluster notes printed the same sentence three times). */}
       {read === undefined ? null : <OutputCluster chatConnectionId={chatConnectionId} controls={controls} effective={effective} form={form} read={read} />}
+      {controls === undefined ? null : <WordsCluster controls={controls} form={form} />}
       {effective === undefined ? null : <ResponseReplayCluster effective={effective} form={form} />}
       <ContextCluster controls={controls} form={form} />
       {controls === undefined ? null : <AdvancedCluster controls={controls} form={form} />}
@@ -272,62 +273,57 @@ function OutputCluster({
           {/* OUTSIDE the row group: these are `Fieldset` GROUPS (N chips plus an add box), not label/control
               rows, so each declares its own block instead of taking the group's label track. */}
           {carries(controls, "stop") ? <StopSequences form={form} /> : null}
-          {carries(controls, "bannedStrings") ? <BannedPhrases form={form} /> : null}
-          <SlopRows controls={controls} form={form} />
         </>
       )}
     </Section>
   );
 }
 
-const SLOP_LIST_HINT =
-  "The name of a slop list the antislop proxy holds. It pushes that list's words down as the model writes; the room's character and user names are never pushed down.";
 const SLOP_STRENGTH_HINT = "How hard the slop list pushes its words down. Higher is stronger; blank uses the proxy's own default.";
 const SLOP_STRENGTH_STEP = 0.1;
 
-/** The antislop proxy's slop list and strength: only on a connection that declares the proxy, so every other
- *  connection omits them (D68). Blank clears the field, since the preset refuses an empty list name. */
-function SlopRows({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {
-  const list = carries(controls, "slopList");
-  const strength = carries(controls, "slopStrength");
-  if (!(list || strength)) {
+/** WORDS (D358): the lists the preset attaches, its slop list and its own phrases, in one section after Output. The
+ *  attachment and the phrases show where the Chat model takes word bias or banned phrases, the slop list where it takes
+ *  a slop list; the section is the landing for a notice's door to the preset's words. */
+function WordsCluster({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {
+  const landingRef = useRef<HTMLDivElement>(null);
+  useKnobLanding("wordLists", landingRef);
+  const listsShown = carries(controls, "wordLists");
+  const slopShown = carries(controls, "slopList");
+  if (!(listsShown || slopShown)) {
     return null;
   }
   return (
-    <SettingRowGroup>
-      {list ? (
-        <SettingTrackRow>
-          <form.AppField name="params.slopList">
-            {(field): ReactElement => (
-              <Field hint={SLOP_LIST_HINT} label={SAMPLING_FLAG_LABELS.slopList} name={field.name}>
-                <Input
-                  grow={true}
-                  onBlur={field.handleBlur}
-                  onChange={(event): void => field.handleChange(event.target.value === "" ? undefined : event.target.value)}
-                  placeholder="none"
-                  value={field.state.value ?? ""}
-                />
-              </Field>
-            )}
-          </form.AppField>
-        </SettingTrackRow>
-      ) : null}
-      {strength ? (
-        <SettingTrackRow>
-          <form.AppField name="params.slopStrength">
-            {(field): ReactElement => (
-              <field.NumberField
-                hint={SLOP_STRENGTH_HINT}
-                label={SAMPLING_FLAG_LABELS.slopStrength}
-                min={SLOP_STRENGTH_STEP}
-                placeholder="proxy default"
-                step={SLOP_STRENGTH_STEP}
-              />
-            )}
-          </form.AppField>
-        </SettingTrackRow>
-      ) : null}
-    </SettingRowGroup>
+    <form.Subscribe selector={(state): PresetEditorValues["params"] => state.values.params}>
+      {(params): ReactElement => (
+        <WordsSection
+          attached={params.wordLists ?? []}
+          extras={params.wordExtras ?? []}
+          landingRef={landingRef}
+          listsShown={listsShown}
+          onAttachedChange={(next): void => form.setFieldValue("params.wordLists", next === undefined ? undefined : [...next])}
+          onExtrasChange={(next): void => form.setFieldValue("params.wordExtras", next === undefined ? undefined : [...next])}
+          onSlopListChange={(next): void => form.setFieldValue("params.slopList", next)}
+          slopList={params.slopList}
+          slopShown={slopShown}
+          slopStrength={
+            carries(controls, "slopStrength") ? (
+              <form.AppField name="params.slopStrength">
+                {(field): ReactElement => (
+                  <field.NumberField
+                    hint={SLOP_STRENGTH_HINT}
+                    label={SAMPLING_FLAG_LABELS.slopStrength}
+                    min={SLOP_STRENGTH_STEP}
+                    placeholder="proxy default"
+                    step={SLOP_STRENGTH_STEP}
+                  />
+                )}
+              </form.AppField>
+            ) : null
+          }
+        />
+      )}
+    </form.Subscribe>
   );
 }
 
@@ -663,9 +659,7 @@ function ContextCluster({ form, controls }: { readonly form: AppForm; readonly c
 /** ADVANCED (§4 cluster 6) — the deck's ONE collapsed disclosure: the genuinely rare escape hatches, each where
  *  the model takes it. Absent when neither applies. */
 function AdvancedCluster({ form, controls }: { readonly form: AppForm; readonly controls: ControlsCarriage }): ReactElement | null {
-  const bias = carries(controls, "logitBias");
-  const parallel = carries(controls, "parallelToolCalls");
-  if (!(bias || parallel)) {
+  if (!carries(controls, "parallelToolCalls")) {
     return null;
   }
   return (
@@ -685,25 +679,19 @@ function AdvancedCluster({ form, controls }: { readonly form: AppForm; readonly 
       </CollapsibleTrigger>
       <CollapsiblePanel offset="row">
         <Stack gap="field">
-          {bias ? <LogitBiasEditor form={form} /> : null}
-          {parallel ? (
-            <SettingRowGroup>
-              <SettingTrackRow>
-                {/* Unset is the model's own default, which allows parallel calls on every wire that has the control, so
-                    the switch reads on until the preset stores `false`. Off writes `false`; on clears the field. */}
-                <form.Subscribe selector={(state): boolean => state.values.params.advanced?.parallelToolCalls !== false}>
-                  {(on): ReactElement => (
-                    <Field hint="Let the model emit several tool calls in one turn. Turn it off to ask for one call at a time." label="Parallel tool calls">
-                      <Switch
-                        checked={on}
-                        onCheckedChange={(next): void => form.setFieldValue("params.advanced.parallelToolCalls", next ? undefined : false)}
-                      />
-                    </Field>
-                  )}
-                </form.Subscribe>
-              </SettingTrackRow>
-            </SettingRowGroup>
-          ) : null}
+          <SettingRowGroup>
+            <SettingTrackRow>
+              {/* Unset is the model's own default, which allows parallel calls on every wire that has the control, so
+                  the switch reads on until the preset stores `false`. Off writes `false`; on clears the field. */}
+              <form.Subscribe selector={(state): boolean => state.values.params.advanced?.parallelToolCalls !== false}>
+                {(on): ReactElement => (
+                  <Field hint="Let the model emit several tool calls in one turn. Turn it off to ask for one call at a time." label="Parallel tool calls">
+                    <Switch checked={on} onCheckedChange={(next): void => form.setFieldValue("params.advanced.parallelToolCalls", next ? undefined : false)} />
+                  </Field>
+                )}
+              </form.Subscribe>
+            </SettingTrackRow>
+          </SettingRowGroup>
         </Stack>
       </CollapsiblePanel>
     </Collapsible>
