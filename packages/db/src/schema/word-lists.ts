@@ -5,6 +5,7 @@
 // Entries live in one JSON array of phrases (the `regex_scripts.behavior` precedent): the list is read and written
 // whole, and search and bulk edit run over the loaded list.
 
+import type { WordListSource } from "@orb/contracts/word-lists";
 import type { UserId, WordListId } from "@orb/kit/ids";
 import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
@@ -23,6 +24,8 @@ export const wordLists = sqliteTable(
     // One value from `WORD_EFFECT_BAN` to `WORD_EFFECT_MAX` (`@orb/contracts/word-lists`).
     effect: integer("effect").notNull(),
     entries: text("entries", { mode: "json" }).$type<readonly string[]>().notNull(),
+    // Where a shipped list comes from, set by its seed; NULL on a list the user made.
+    source: text("source", { mode: "json" }).$type<WordListSource>(),
     createdAt: stampColumn("created_at"),
     updatedAt: stampColumn("updated_at"),
   },

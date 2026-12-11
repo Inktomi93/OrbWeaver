@@ -1,0 +1,12 @@
+antislop-sampler
+Copyright Sam Paech
+https://github.com/sam-paech/antislop-sampler
+
+The two JSON files in this directory are copied from that repository at commit
+0ae330e98fbe6f09351f2d1063a51956378a44b2, with their values unchanged and only their whitespace reformatted
+by this repository's formatter. They are licensed under the Apache License, Version 2.0, whose
+text is in LICENSE beside them.
+
+Orbweaver derives its default Word lists from these files. Each phrase's probability multiplier, or for the
+ranked phrase list a multiplier given by its rank, becomes a push-down effect, and the phrases are grouped
+into one list per effect.

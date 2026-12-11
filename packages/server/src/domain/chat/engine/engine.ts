@@ -261,8 +261,15 @@ function liveVariantMetadata(result: Awaited<ReturnType<typeof runTurnPipeline>>
     ...(providerMetadata === null || providerMetadata === undefined ? {} : { providerMetadata }),
     ...(sources === undefined ? {} : { sources }),
     ...(result.economics?.usageLegs === undefined ? {} : { usageLegs: [...result.economics.usageLegs] }),
+    ...wordCutsKey(result.economics),
   };
   return Object.keys(sidecar).length === 0 ? null : sidecar;
+}
+
+// The phrase ban's cuts, host-plane: the room reads their counts off the sidecar, never the phrases.
+function wordCutsKey(economics: TurnEconomics | null | undefined): VariantMetadata {
+  const cuts = economics?.wordCuts;
+  return cuts === undefined || cuts.length === 0 ? {} : { wordCuts: [...cuts] };
 }
 
 /** The sidecar keys for what the provider said about the reply itself: a redacted reasoning channel and a rate-limit

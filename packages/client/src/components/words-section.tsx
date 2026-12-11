@@ -23,6 +23,7 @@ import { useState } from "react";
 import { useCreateWordList, useInvalidation, useTRPC, useUpdateWordList, useWordStatus } from "#data";
 import {
   antislopSlopLine,
+  isRiskyEffect,
   notify,
   WORD_LISTS_GROUP_ID,
   WORD_MOVE_NEW_LIST_NAME,
@@ -47,6 +48,8 @@ import {
   WORDS_SLOP_NAME,
   WORDS_SLOP_NONE,
   wordEffectText,
+  wordRiskLine,
+  wordRiskOf,
   wordStatusLine,
   wordsListCreateName,
   wordsSlopMissingTitle,
@@ -298,8 +301,9 @@ function ExtrasEditor({
           <MoveExtraMenu entry={entry} onMoved={(): void => onChange(orUndefined(extras.filter((_, at) => at !== index)))} />
         )}
         getSubtitle={(entry): string => {
-          const line = statusLine(entry.phrase);
-          return line === undefined ? wordEffectText(entry.effect) : `${wordEffectText(entry.effect)} · ${line}`;
+          const risk = isRiskyEffect(entry.effect) ? wordRiskOf(entry.phrase) : null;
+          const lines = [wordEffectText(entry.effect), statusLine(entry.phrase), risk === null ? undefined : wordRiskLine(risk, entry.effect)];
+          return lines.filter((line) => line !== undefined).join(" · ");
         }}
         getTitle={(entry): string => entry.phrase}
         heading={WORDS_EXTRAS_HEADING}

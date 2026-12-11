@@ -30,6 +30,8 @@ import type { ProseOverrides } from "#prose-slot";
 import type { RegexScriptRow } from "#regex";
 import type { MemoryRetrievalMode } from "#search";
 import { memoryRetrievalModeSchema } from "#search";
+import type { WordCut } from "#word-lists";
+import { wordCutSchema } from "#word-lists";
 import type { WorldInfoScope } from "#world-info";
 import type { MacroFreezeRecord, TokenLogprob, UserMacroDraws } from "./messages.ts";
 import { macroFreezeSchema, tokenLogprobSchema, userMacroDrawsSchema } from "./messages.ts";
@@ -672,6 +674,9 @@ export interface VariantWireView {
    *  like `rawContent`: the tokens are the model's output before the receive transforms. `null` where the turn did
    *  not ask, the route sent none, or a later content write invalidated them. */
   logprobs: readonly TokenLogprob[] | null;
+  /** Each phrase the native phrase ban cut from the reply, as its list holds it, and why. HOST-PLANE: the phrases are
+   *  the host's preset and library text, so a room member reads only the counts. `null` where the ban cut nothing. */
+  wordCuts: readonly WordCut[] | null;
   /** The macro slice the turn's assembly trace recorded: which user macros it registered and which lost a name.
    *  `null` when the stored prompt carries none (a turn with no user macros, or a snapshot from before the slice). */
   macros?: MacroSlice | null;
@@ -1063,6 +1068,7 @@ export const variantWireViewSchema = z.strictObject({
   rawContent: z.string().nullable(),
   macroFreezes: z.array(macroFreezeSchema.strict()).nullable(),
   logprobs: z.array(tokenLogprobSchema).readonly().nullable(),
+  wordCuts: z.array(wordCutSchema).readonly().nullable(),
   macros: macroSliceSchema.nullable().exactOptional(),
 }) satisfies z.ZodType<VariantWireView>;
 

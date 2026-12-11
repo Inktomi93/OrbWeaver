@@ -561,6 +561,8 @@ export {
   WORD_SELECT_NAME,
   WORD_SELECT_NONE_NAME,
   WORD_SHOW_ROUTE_NAME,
+  WORD_SOURCE_KICKER,
+  WORD_SOURCE_URL_FIELD_NAME,
   WORD_STATUS_GLOSS,
   WORD_STATUS_PENDING_KICKER,
   WORD_UNDO_NAME,
@@ -585,9 +587,12 @@ export {
   WORDS_SLOP_MISSING_BODY,
   WORDS_SLOP_NAME,
   WORDS_SLOP_NONE,
+  wordLicenceLine,
+  wordSourceLine,
   wordsListCreateName,
   wordsSlopMissingTitle,
 } from "./word-lists-names.ts";
+export { isRiskyEffect, riskyEntriesOf, wordRiskHeading, wordRiskLine, wordRiskOf } from "./word-risk.ts";
 export type { WordScaleStep } from "./word-vocabulary.ts";
 export {
   isNativeCut,

@@ -1,6 +1,8 @@
 // @orb/default-content — the DEFAULT CONTENT a fresh user is born with, plus the readers over it: the seed
 // MANIFEST (`manifest.ts`, D263), the character/persona avatar PNGs (`avatars/<handle>.png`) and the
-// character SCENE PLATES (`backgrounds/<handle>-bg.jpg`). No conversation ships here: the seed is content.
+// character SCENE PLATES (`backgrounds/<handle>-bg.jpg`), and the licensed sources of the shipped Word lists
+// (`word-lists/<source>/`, each with its licence beside it; `word-lists.ts` reads them). No conversation ships here: the
+// seed is content.
 //
 // THE PLATES ARE CONTENT, NOT A PARALLEL BACKGROUND CHANNEL (owner ask 2026-09-18, "the weird seeded
 // backgrounds"). They used to be `packages/client/public/backgrounds/*.jpg` behind a static
@@ -45,6 +47,7 @@ import type { SeedAssetBytes, SeedBackgroundPlate } from "./contract/index.ts";
 export type { SeedAssetBytes, SeedBackgroundPlate, SeedManifestItem, SeedVectorKind } from "./contract/index.ts";
 export { findSeedEmbedding } from "./embeddings.ts";
 export { SEED_MANIFEST } from "./manifest.ts";
+export { readSeedWordList } from "./word-lists.ts";
 
 /** The content ROOT — `packages/default-content/`, resolved off THIS module rather than off a repo-relative
  *  literal, so every consumer reaches the bytes the same way node resolves the package. */

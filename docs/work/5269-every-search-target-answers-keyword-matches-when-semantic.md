@@ -5,8 +5,7 @@ updated: 2026-12-11
 priority: P2
 challenge: B
 scores: 2,2,1,1,2
-area: server
-plan: inference-flow
+area: search
 ---
 
 # Every search target answers keyword matches when semantic search cannot serve

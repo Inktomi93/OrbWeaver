@@ -5,8 +5,7 @@ updated: 2026-12-11
 priority: P2
 challenge: C
 scores: 2,0,1,1,1
-area: server
-plan: inference-flow
+area: search
 ---
 
 # Server text search goes through one escaped LIKE predicate

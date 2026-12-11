@@ -4,6 +4,8 @@
 // - An import never updates or deletes an owned list. A file equal to an owned list (same name, effect and phrases)
 //   reuses it, under its own name or a free name an earlier restore gave it; a file whose name the owner already uses for other content lands beside it under a free name.
 // - One bad file is a named outcome, never a throw, so it cannot abort the bundle.
+// - `importFile` is the backup restore's door and keeps a list's `source`; the single-list import (`importWords`) reads
+//   phrases only and sets none.
 
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import type { WordListView } from "@orb/contracts/word-lists";
@@ -45,7 +47,7 @@ export function createImportFile(ctx: WordListsContext): WordListsService["impor
     if (!parsed.ok) {
       return { ok: false, error: parsed.reason };
     }
-    const { name, effect } = parsed.value;
+    const { name, effect, source } = parsed.value;
     if (parsed.value.entries.length > WORD_LIST_ENTRIES_MAX) {
       return { ok: false, error: TOO_LARGE };
     }
@@ -62,7 +64,8 @@ export function createImportFile(ctx: WordListsContext): WordListsService["impor
     );
     const at = ctx.now();
     const id = ctx.newWordListId();
-    await insertRow(ctx.db, { id, ownerId, name: landed, effect, entries, createdAt: at, updatedAt: at });
+    // This door is the backup restore's alone: the owner's own bundle carries a shipped list's source back as it holds it.
+    await insertRow(ctx.db, { id, ownerId, name: landed, effect, entries, source, createdAt: at, updatedAt: at });
     await ctx.audit(
       {
         actorUserId: ownerId,

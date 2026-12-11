@@ -35,6 +35,7 @@ import {
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   variantRunFactsOf,
+  variantWordCutsOf,
 } from "@orb/contracts/chat";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import { costUsageOf, reasoningMarkOf, unpricedReasonOf } from "@orb/contracts/inference";
@@ -1001,5 +1002,6 @@ export function buildCommittedMessageView(params: InsertCanonMessageParams): Mes
     // The freshly-committed view's tool exchanges — the read seam's `[]`-default (never null) for the
     // client's tool read surface; a non-tool turn commits an empty array (D48).
     toolCalls: params.variant.toolCalls ?? [],
+    ...variantWordCutsOf(metadata),
   };
 }

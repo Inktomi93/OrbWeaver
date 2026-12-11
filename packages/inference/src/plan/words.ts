@@ -11,6 +11,9 @@
 //   turn that states none sends no slop list and names that drop (`no-names`), as the preset screen's preview does.
 // - The names the turn states (the room's characters and the user) are an allow list: an entry that is one of them, by
 //   `wordPhraseKey`, never rides. An entry that only holds a name inside it does ("always" for a character named Al).
+//   A ban skipped that way is a named drop (`name-in-room`), one per attached list and one for the preset's own phrases,
+//   since the user asked for that ban by hand; a slop list's skip is its design and stays quiet. The drop names the
+//   list only in its message: the room hears the knob and the cause.
 // - On a model that takes neither word bias nor banned phrases, the lists and the extras are hidden controls, and a
 //   hidden stored value leaves the turn as if unset (D68). A slop list the row cannot take keeps riding by name, so the
 //   route's planner names its drop as it always has.
@@ -124,18 +127,50 @@ function slopEffect(effect: number): number {
   return isBanEffect(effect) ? WORD_EFFECT_DEFAULT : effect;
 }
 
+// Where an entry came from: an attached list by its name, the preset's own phrases, or the slop list.
+type EntrySource = { readonly kind: "list"; readonly name: string } | { readonly kind: "extras" } | { readonly kind: "slop" };
+
+const FROM_EXTRAS: EntrySource = { kind: "extras" };
+const FROM_SLOP: EntrySource = { kind: "slop" };
+
+// The drop a ban skipped for naming someone in the room raises, per source. A slop list never bans, so it raises none.
+function nameInRoomDrop(source: Exclude<EntrySource, { readonly kind: "slop" }>): ResolvedWarning {
+  return source.kind === "list"
+    ? {
+        code: WARNING_CODE.samplingKnobDropped,
+        knob: "wordLists",
+        cause: "name-in-room",
+        message: `word list "${source.name}": a ban was skipped because its phrase names someone in this chat`,
+      }
+    : {
+        code: WARNING_CODE.samplingKnobDropped,
+        knob: "bannedStrings",
+        cause: "name-in-room",
+        message: "the preset's own banned phrases: a ban was skipped because its phrase names someone in this chat",
+      };
+}
+
 // The entries a turn rides, one per phrase key, in the order the rules rank them.
 class EntryRanking {
   readonly entries = new Map<string, WordEntry>();
+  /** The drops for bans skipped as names, one per source, in the order the sources were read. */
+  readonly nameDrops = new Map<string, ResolvedWarning>();
   readonly #nameKeys: ReadonlySet<string>;
 
   constructor(names: readonly string[] | undefined) {
     this.#nameKeys = new Set((names ?? []).map(wordPhraseKey));
   }
 
-  add(entry: WordEntry): void {
+  add(entry: WordEntry, source: EntrySource): void {
     const key = wordPhraseKey(entry.phrase);
-    if (key.length === 0 || this.#nameKeys.has(key)) {
+    if (key.length === 0) {
+      return;
+    }
+    if (this.#nameKeys.has(key)) {
+      if (isBanEffect(entry.effect) && source.kind !== "slop") {
+        const sourceKey = source.kind === "list" ? `list:${source.name}` : source.kind;
+        this.nameDrops.set(sourceKey, this.nameDrops.get(sourceKey) ?? nameInRoomDrop(source));
+      }
       return;
     }
     const held = this.entries.get(key);
@@ -171,7 +206,7 @@ function addAttached({ ranking, byName, row, warnings }: Expansion, wordLists: r
       continue;
     }
     for (const phrase of list.entries) {
-      ranking.add({ phrase, effect: list.effect });
+      ranking.add({ phrase, effect: list.effect }, { kind: "list", name });
     }
   }
 }
@@ -197,7 +232,7 @@ function addSlop({ ranking, byName, row, warnings }: Expansion, knobs: WordKnobs
     return undefined;
   }
   for (const phrase of list.entries) {
-    ranking.add({ phrase, effect: slopEffect(list.effect) });
+    ranking.add({ phrase, effect: slopEffect(list.effect) }, FROM_SLOP);
   }
   return undefined;
 }
@@ -215,7 +250,7 @@ export function expandWords<K extends WordKnobs>(
   const expansion: Expansion = { ranking: new EntryRanking(row.names), byName: new Map(lists.map((list) => [list.name, list])), row, warnings: [] };
   // The extras share the lists' control: on a model that hides it, a stored extra leaves the turn as if unset (D68).
   for (const entry of row.listsStated ? (wordExtras ?? []) : []) {
-    expansion.ranking.add(entry);
+    expansion.ranking.add(entry, FROM_EXTRAS);
   }
   addAttached(expansion, wordLists ?? []);
   const slopList = addSlop(expansion, knobs);
@@ -236,6 +271,6 @@ export function expandWords<K extends WordKnobs>(
       ...(Object.keys(bias).length > 0 ? { logitBias: bias } : {}),
       ...(slopList !== undefined ? { slopList } : {}),
     },
-    warnings: expansion.warnings,
+    warnings: [...expansion.warnings, ...expansion.ranking.nameDrops.values()],
   };
 }

@@ -50,6 +50,7 @@ import {
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   variableDeltaSchema,
   variantRunFactsOf,
+  variantWordCutsOf,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
@@ -263,6 +264,7 @@ function toMessageView(
     unpricedReason: unpricedReasonOf(costUsageOf(view.costUsd, view.costProvenance, costDetailsSchema.nullable().catch(null).parse(costDetails)).costDetails),
     toolCalls: activeToolCalls(row.toolCalls, metadata, row.content),
     requestIds: requestIdsSchema.nullable().catch(null).parse(view.requestIds),
+    ...variantWordCutsOf(metadata),
   };
 }
 
@@ -1095,6 +1097,7 @@ export async function loadVariantWire(db: Db, chatId: ChatId, variantId: Message
       rawContent: messageVariants.rawContent,
       macroFreezes: messageVariants.macroFreezes,
       logprobs: messageVariants.logprobs,
+      metadata: messageVariants.metadata,
     })
     .from(messageVariants)
     .innerJoin(messages, eq(messages.id, messageVariants.messageId))
@@ -1117,6 +1120,7 @@ export async function loadVariantWire(db: Db, chatId: ChatId, variantId: Message
     macroFreezes: freezes.success ? freezes.data : null,
     macros: storedMacroSliceSchema.safeParse(row.promptSnapshot).data?.trace.macros ?? null,
     logprobs: logprobsSchema.safeParse(row.logprobs).data ?? null,
+    wordCuts: parseVariantMetadata(row.metadata).wordCuts ?? null,
   };
 }
 

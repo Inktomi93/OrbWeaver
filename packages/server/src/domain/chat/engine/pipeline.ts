@@ -1705,6 +1705,12 @@ function joinedLogprobs(acc: TurnEconomics, next: TurnEconomics): Pick<TurnEcono
   return joined.length === 0 ? {} : { logprobs: joined };
 }
 
+// Every leg's phrase-ban cuts, leg after leg; absent when no leg was cut.
+function joinedWordCuts(acc: TurnEconomics, next: TurnEconomics): Pick<TurnEconomics, "wordCuts"> {
+  const joined = [...(acc.wordCuts ?? []), ...(next.wordCuts ?? [])];
+  return joined.length === 0 ? {} : { wordCuts: joined };
+}
+
 export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomics | null): TurnEconomics | null {
   if (acc === null) {
     return next;
@@ -1730,6 +1736,7 @@ export function aggregateEconomics(acc: TurnEconomics | null, next: TurnEconomic
     // those legs: the earlier leg's citations shift by exactly the prose now in front of them, or the stored
     // spans point into the wrong part of the turn's own text.
     ...(acc.sources === undefined && next.sources === undefined ? {} : { sources: shiftedSources(acc, next) }),
+    ...joinedWordCuts(acc, next),
     reasoning: [acc.reasoning ?? "", next.reasoning ?? ""].join("") || null,
     providerItems: joinedProviderItems(acc, next),
     ...joinedLogprobs(acc, next),

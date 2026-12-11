@@ -2,7 +2,7 @@
 import type { ChatEvent, ChatRequest, ChatResult, ChatRunnerEvent, ChatTurnInput, ModelDeltaSink, ProviderExecutor } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import type { PromptCacheMinDepthOp } from "../contract/engine-context.ts";
-import type { TurnRequest, TurnStreamChunk } from "../contract/results.ts";
+import type { TurnEconomics, TurnRequest, TurnStreamChunk } from "../contract/results.ts";
 
 /** The runner's `ChatResult.events` → the domain stream's out-of-band chunks (D41 no-silent-degrade, the READ
  *  end). The bridge CARRIES every event; it translates none — chat owns its bus vocabulary, so the
@@ -109,6 +109,16 @@ function runnerEventsOf(onRunnerEvent: (event: ChatRunnerEvent) => void): (event
   };
 }
 
+// What the result recorded about its reply text: its signatures, its cited sources and the phrase ban's cuts, each
+// absent when the result carries none.
+function replyRecordsOf(result: ChatResult): Pick<TurnEconomics, "textSignatures" | "sources" | "wordCuts"> {
+  return {
+    ...(result.textSignatures === undefined ? {} : { textSignatures: result.textSignatures }),
+    ...(result.sources === undefined ? {} : { sources: result.sources }),
+    ...(result.wordCuts === undefined ? {} : { wordCuts: result.wordCuts }),
+  };
+}
+
 /** The terminal `final` chunk: the infra {@link ChatResult} folded onto the domain's committed economics. */
 function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
   return {
@@ -134,8 +144,7 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
       costUsd: result.usage.costUsd,
       costProvenance: result.usage.costProvenance,
       costDetails: result.usage.costDetails,
-      ...(result.textSignatures === undefined ? {} : { textSignatures: result.textSignatures }),
-      ...(result.sources === undefined ? {} : { sources: result.sources }),
+      ...replyRecordsOf(result),
       maxOutputTokens: result.usage.maxOutputTokens,
       // The provider's per-turn MODEL-CALL count, renamed across the seam (`numTurns` → `modelCalls`)
       // because "turn" already means a CHAT turn on this side. It is what makes `tokensOut` (a sum

@@ -2,7 +2,7 @@
 // input beside the acting principal, never a re-spelled copy.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { ImportWordsInput, WordImportMode } from "@orb/contracts/word-lists";
+import type { ImportWordsInput, WordImportMode, WordListSource } from "@orb/contracts/word-lists";
 import type { WordListId } from "@orb/kit/ids";
 
 interface WordListsActorParams {
@@ -21,6 +21,8 @@ export interface CreateWordListParams extends WordListsActorParams {
   readonly name: string;
   readonly effect: number;
   readonly entries: readonly string[];
+  /** Set only by the seed of a shipped list; the wire's create input has no source. */
+  readonly source?: WordListSource | undefined;
 }
 
 export interface UpdateWordListParams extends WordListsActorParams {

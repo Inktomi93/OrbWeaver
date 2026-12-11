@@ -8,7 +8,7 @@ import { deleteRow, insertRow, loadOwnedRow, loadOwnedView, ownedNameTaken, rena
 import { withPhrases } from "../substrate/entries.ts";
 
 export function createCreate(ctx: WordListsContext): WordListsService["create"] {
-  return async ({ principal, name, effect, entries }) => {
+  return async ({ principal, name, effect, entries, source }) => {
     const ownerId = principal.userId;
     if (await ownedNameTaken(ctx.db, ownerId, name)) {
       throw new WordListNameConflictError(name);
@@ -16,7 +16,7 @@ export function createCreate(ctx: WordListsContext): WordListsService["create"] 
     const kept = withPhrases(name, [], entries).entries;
     const at = ctx.now();
     const id = ctx.newWordListId();
-    await insertRow(ctx.db, { id, ownerId, name, effect, entries: kept, createdAt: at, updatedAt: at });
+    await insertRow(ctx.db, { id, ownerId, name, effect, entries: kept, source: source ?? null, createdAt: at, updatedAt: at });
     await ctx.audit(
       { actorUserId: ownerId, action: "wordList.create", entityType: WORD_LIST_AUDIT_ENTITY, entityId: id, metadata: { name, entries: kept.length } },
       at,

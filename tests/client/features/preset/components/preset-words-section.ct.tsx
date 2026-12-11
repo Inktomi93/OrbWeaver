@@ -1,7 +1,7 @@
 // @subject packages/client/src/components/words-section.tsx
 // The preset deck's Words section on a real Chat connection: an attached list shows its effect, a name the library no longer
 // holds says so in its own text and danger tone, typed text never attaches a list, a suggestion does and saves, the preset's
-// own phrases show their effect, a slop list the library lacks says so with the list one press away, and a metered
+// own phrases show their effect and warn where a ban can wreck replies, a slop list the library lacks says so with the list one press away, and a metered
 // service keeps the section with one line saying none of it is used there.
 
 import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
@@ -26,6 +26,7 @@ import {
   wordsListCreateName,
   wordsSlopMissingTitle,
 } from "#client/lib/word-lists-names.ts";
+import { wordRiskLine } from "#client/lib/word-risk.ts";
 import { wordEffectText } from "#client/lib/word-vocabulary.ts";
 import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
@@ -51,6 +52,7 @@ const HELD = "Never";
 const OFFERED = "Softer";
 const GONE = "Renamed away";
 const OWN_PHRASE = "ozone";
+const RISKY_PHRASE = "because";
 // Rounding of two fractional boxes.
 const EDGE_SLACK = 0.5;
 
@@ -220,4 +222,37 @@ test.describe("phone", () => {
       }
     });
   }
+});
+
+test.describe("risky phrases", () => {
+  test.use({ viewport: { width: WIDTH, height: 900 } });
+
+  test("the preset's own ban on a very common word says why it can wreck replies, and an ordinary phrase says nothing of it", async ({ mount, page }) => {
+    await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+    const caller = await root.internalCallerFor(root.ownerId);
+    const preset = await caller.preset.create({
+      name: "Risky words",
+      kind: "generation",
+      config: {
+        ...DEFAULT_PROMPT_CONFIG,
+        params: {
+          wordExtras: [
+            { phrase: RISKY_PHRASE, effect: WORD_EFFECT_BAN },
+            { phrase: OWN_PHRASE, effect: WORD_EFFECT_BAN },
+          ],
+        },
+      },
+    });
+    const { local } = await seedConnections(caller);
+    await bindChat(caller, local);
+    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+    const section = await openWords(page, mount, preset.id);
+
+    const rows = section.locator('[data-slot="list-row-content"]');
+    await expect(rows.filter({ hasText: RISKY_PHRASE })).toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
+    // The control: the ordinary phrase's row is drawn with its effect and warns of nothing.
+    const ordinary = rows.filter({ hasText: OWN_PHRASE });
+    await expect(ordinary).toContainText(wordEffectText(WORD_EFFECT_BAN));
+    await expect(ordinary).not.toContainText(wordRiskLine("common", WORD_EFFECT_BAN));
+  });
 });

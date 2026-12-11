@@ -20,6 +20,7 @@ import { listEntries, useInvalidation, useTRPC, useUpdateWordList, useWordStatus
 import {
   ESTIMATED_ROW_PX,
   phraseCount,
+  riskyEntriesOf,
   WORD_ADD_FIELD_HINT,
   WORD_ADD_FIELD_NAME,
   WORD_ADD_NAME,
@@ -32,6 +33,7 @@ import {
   WORD_SEARCH_NAME,
   WORD_SELECT_NAME,
   WORD_SELECT_NONE_NAME,
+  wordRiskLine,
   wordStatusLine,
 } from "#lib";
 import { clearWordListRouteFilter, useWordListRouteFilter } from "#state";
@@ -101,12 +103,13 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
   const clearSelection = (): void => setSelected(new Set());
   const allShownSelected = shown.length > 0 && shown.every((phrase) => selected.has(phrase));
 
+  const risks = new Map(riskyEntriesOf(list.entries, list.effect).map(({ phrase, risk }) => [phrase, wordRiskLine(risk, list.effect)]));
+  // A row's risk shows whatever the connection says, since it is about the phrase; its route shows only where it differs.
   const rowLine = (phrase: string): string | undefined => {
-    if (status.state !== "ready") {
-      return undefined;
-    }
-    const one = status.byPhrase.get(phrase);
-    return one === undefined || one.route === status.common ? undefined : wordStatusLine(one);
+    const one = status.state === "ready" ? status.byPhrase.get(phrase) : undefined;
+    const route = status.state !== "ready" || one === undefined || one.route === status.common ? undefined : wordStatusLine(one);
+    const lines = [risks.get(phrase), route].filter((line) => line !== undefined);
+    return lines.length === 0 ? undefined : lines.join(" ");
   };
 
   const body = ((): ReactElement => {

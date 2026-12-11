@@ -11,6 +11,8 @@
 // - A ban entry is a hard cut; a pushed-down entry (a negative word bias) is cut once per position, then kept. A boost
 //   and a token-id key stay ordinary logit bias.
 // - The retries are capped per reply and per position (`PHRASE_BAN_LIMITS`); a phrase kept at a cap is a named drop.
+// - The result names every cut it made (`wordCuts`): the listed entry and whether it was a ban or a push-down. The entries
+//   are the host's text, so the chat stores them for the host's wire record and gives the room only their counts.
 // - The reply's `maxOutputTokens` caps what the reader gets: the accepted reply and the first attempt's reasoning, counted
 //   on the row's own tokenizer. A token a cut threw away is not spent against it, as on the antislop proxy. The turn's
 //   `tokensOut` reports every token the server generated, an aborted attempt's counted on the tokenizer too.
@@ -33,7 +35,7 @@ import type { KnobDropCause } from "@orb/contracts/chat";
 import type { ModelDelta, PrefillMode, ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, projectGenerationUsage, TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { WordEntry, WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
+import type { WordCut, WordEntry, WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
 import { isBanEffect, NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { PhraseBanEntry, PhraseBanLimits, PhraseCut, PhraseKeepReason } from "@orb/kit/phrase-ban";
 import { createPhraseBan } from "@orb/kit/phrase-ban";
@@ -238,6 +240,7 @@ function joinedResult(turn: BannedTurn, reply: string, end: { readonly at: numbe
     numTurns: results.reduce((sum, result) => sum + result.numTurns, 0),
     usage: { ...last.usage, ...usage, tokensOut: turn.cutTokensOut === 0 ? usage.tokensOut : (usage.tokensOut ?? 0) + turn.cutTokensOut },
     logprobs: undefined,
+    ...(turn.cuts.length > 0 ? { wordCuts: [...turn.cuts] } : {}),
     events,
   };
 }
@@ -297,6 +300,8 @@ class BannedTurn {
   readonly #stopHold: number;
   readonly results: ChatResult[] = [];
   readonly warnings: ResolvedWarning[] = [];
+  /** Each cut made, in order: the turn's record of what the ban caught. */
+  readonly cuts: WordCut[] = [];
   /** The output of the attempts this file aborted, on a cut or a stop, counted on the row's tokenizer. */
   cutTokensOut = 0;
   /** The first attempt's own answer, or `null` when the ban cut it. */
@@ -525,6 +530,7 @@ async function runBanned(
       break;
     }
     const { cut } = verdict;
+    turn.cuts.push({ phrase: cut.match.entry.phrase, reason: cut.match.entry.soft ? "push" : "ban" });
     const next = await stepAfter(cut, end.text, { deps, target: native.target, signal: req.signal });
     accepted = end.text.slice(0, next.at);
     step = biasAtPosition(biasAt, next.at, next.bias);

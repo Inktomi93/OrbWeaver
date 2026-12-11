@@ -5,8 +5,7 @@ updated: 2026-12-11
 priority: P3
 challenge: B
 scores: 2,1,1,1,1
-area: client
-plan: inference-flow
+area: search
 ---
 
 # Client list filters share one search behavior

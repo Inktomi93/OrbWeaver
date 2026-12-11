@@ -28,6 +28,8 @@ import {
   unpricedReasonSchema,
 } from "../inference/usage.ts";
 import type { Wire } from "../inference/wires.ts";
+import type { WordCutCounts } from "../word-lists/index.ts";
+import { wordCutCountsOf, wordCutCountsSchema, wordCutSchema } from "../word-lists/index.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
 import { tokenProvenanceSchema } from "./token-provenance.ts";
@@ -359,6 +361,13 @@ export function variantRunFactsOf(
   };
 }
 
+/** The room's part of the native phrase ban's record on a variant: the cut counts, absent when it cut nothing. The one
+ *  projection the read seam and the commit seam share, so no member view ever carries a phrase. */
+export function variantWordCutsOf(metadata: VariantMetadata | null | undefined): Pick<MessageView, "wordCuts"> {
+  const counts = wordCutCountsOf(metadata?.wordCuts);
+  return counts === undefined ? {} : { wordCuts: counts };
+}
+
 // Strip mode: also reads stored rows.
 /** Host-only replay provenance, matched against the selected variant's exact canonical content. */
 const textSignatureSchema = z.object({ text: z.string(), thoughtSignature: z.string() }).strip();
@@ -552,6 +561,9 @@ const variantMetadataSchema = z
      *  to know which wire produced an entry. Absent on a turn that cited nothing: an unreported fact stays
      *  absent, never an empty array. */
     sources: chatSourcesSchema.optional(),
+    /** Each cut the native phrase ban made in this reply, in order. Host text: the room reads only their counts
+     *  ({@link MessageView.wordCuts}). Absent on a reply the ban never cut. */
+    wordCuts: z.array(wordCutSchema).optional(),
   })
   .strip();
 /** The parsed `message_variants.metadata` sidecar — the type the column's `$type` carries and every reader
@@ -866,6 +878,9 @@ export interface MessageView extends MessageTokenCounts {
    *  non-tool turn. Parsed with `toolCallRecordSchema` at the DB read seam (never cast); the wire shape is a
    *  plain array (`[]` = no calls), so a client maps it unconditionally through the `TOOL_RENDERERS` seam. */
   toolCalls: readonly ToolCallRecord[];
+  /** How many phrases the native phrase ban cut from this swipe, per reason; absent when it cut none. Counts only: the
+   *  phrases are the host's, read through the host's wire record. */
+  wordCuts?: WordCutCounts;
 }
 
 // ── the `reattributePersona` SCOPE (the ONE stamp writer's two arms) ────────────────────────────────────
@@ -937,6 +952,7 @@ export const messageViewSchema: z.ZodType<MessageView> = z.strictObject({
   connectionAttributionProvenance: connectionAttributionProvenanceSchema,
   connectionId: typeIdSchema(ID_PREFIX.userConnection).nullable(),
   toolCalls: z.array(toolCallRecordOutputSchema).readonly(),
+  wordCuts: wordCutCountsSchema.exactOptional(),
 });
 
 /** A slot a host may re-voice onto another character: an ordinary assistant reply. A user line and an agent's reply

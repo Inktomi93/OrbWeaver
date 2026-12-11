@@ -6,7 +6,6 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: search
-plan: inference-flow
 ---
 
 # The query worker recovers onto the shared worker and the search law matches the code
