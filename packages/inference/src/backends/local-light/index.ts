@@ -14,7 +14,13 @@ import type { LocalLightBackend, LocalLightBackendDeps } from "./contract.ts";
 import { createLocalLightPrefetch } from "./prefetch.ts";
 import { createLocalLightReadiness } from "./readiness.ts";
 import { createScheduledCache } from "./scheduled-cache.ts";
-import { createLocalLightEmbed, createLocalLightImageEmbed, createLocalLightRerank } from "./tasks.ts";
+import {
+  createLocalLightEmbed,
+  createLocalLightEmbedSole,
+  createLocalLightImageEmbed,
+  createLocalLightImageEmbedSole,
+  createLocalLightRerank,
+} from "./tasks.ts";
 import { createWorkerModelCache } from "./worker-cache.ts";
 
 const LOADED_MARKER_PREFIX = ".orb-loaded-";
@@ -88,6 +94,8 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
       embed: createLocalLightEmbed(ready, embedSpace),
       rerank: createLocalLightRerank(ready),
       imageEmbed: createLocalLightImageEmbed(ready, embedSpace),
+      embedSole: createLocalLightEmbedSole(ready, embedSpace),
+      imageEmbedSole: createLocalLightImageEmbedSole(ready, embedSpace),
     },
     prefetch,
     readiness,

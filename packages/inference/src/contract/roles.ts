@@ -15,9 +15,11 @@ import type {
   ResponseFormat,
   RoleClients,
   RoleClientTask,
+  SoleImageTextInput,
   SummarizeInput,
 } from "@orb/contracts/role-clients";
 import type { ModelId } from "@orb/kit/ids";
+import type { NonBlankText } from "@orb/kit/strings";
 import type { GenerationObservationCallback } from "./chat.ts";
 import type { GeneratedImage } from "./generation.ts";
 
@@ -59,6 +61,11 @@ export interface EmbedRequest<W extends WiresServing<"embed"> = WiresServing<"em
   readonly instruction?: string | undefined;
 }
 
+/** One text that is not blank, embedded alone: the backend answers its one vector or refuses. */
+export interface SoleEmbedRequest<W extends WiresServing<"embed"> = WiresServing<"embed">> extends Omit<EmbedRequest<W>, "input"> {
+  readonly input: NonBlankText;
+}
+
 /** ONE embedding as an OpenAI-dialect response spells it: `number[]` under `encoding_format:"float"`, or a
  *  base64 string of packed little-endian float32s. `backends/wire/embedding-decode` is the one reader. */
 export type WireEmbedding = number[] | string;
@@ -74,6 +81,11 @@ export interface RerankRequest<W extends WiresServing<"rerank"> = WiresServing<"
 export interface ImageEmbedRequest<W extends WiresServing<"imageEmbed"> = WiresServing<"imageEmbed">> extends TaskRequestCommon<"imageEmbed", W> {
   readonly embeddingAccounting?: EmbeddingAccounting | undefined;
   readonly input: ImageEmbedInput;
+}
+
+/** One text that is not blank, embedded alone into the image space. */
+export interface SoleImageEmbedRequest<W extends WiresServing<"imageEmbed"> = WiresServing<"imageEmbed">> extends Omit<ImageEmbedRequest<W>, "input"> {
+  readonly input: SoleImageTextInput;
 }
 
 // One summarization task — an independent (system, user) pair so a batch can vary prompts.

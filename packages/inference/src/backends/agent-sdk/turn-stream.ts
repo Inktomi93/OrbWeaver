@@ -30,7 +30,7 @@ import { agentSdkApiKeySourceSchema, agentSdkTerminalReasonSchema } from "./cont
 import { isTerminalToolCall, toTerminalCall } from "./terminal-tools.ts";
 import { futileRetryMessage, TURN_CANCELLED_MESSAGE, turnFailedLabel } from "./turn-failure-copy.ts";
 import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
-import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame, unmodelledSystemSubtype } from "./wire-read.ts";
+import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame, unmodelledFrameType, unmodelledSystemSubtype } from "./wire-read.ts";
 
 const ANTHROPIC_PREFIX_RE = /^anthropic\//u;
 
@@ -133,6 +133,10 @@ function dispatch(acc: TurnAccumulator, message: SDKMessage): void {
     case "prompt_suggestion":
     case "conversation_reset":
       acc.log.debug({ messageType: message.type }, "agent-sdk: unhandled sdk message type");
+      break;
+    default:
+      // The declared union is exhausted above, so this is a type a newer runtime sends.
+      acc.witness.add(SYSTEM_FRAME_KIND, unmodelledFrameType(message));
       break;
   }
 }

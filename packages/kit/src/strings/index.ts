@@ -378,3 +378,52 @@ export function formatSignedDelta(n: number): string {
 export function sentenceCase(value: string): string {
   return value === "" ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
 }
+
+// ── text a backend can always embed ─────────────────────────────────────────────────────────────────
+// A backend skips blank text (it has no vector), so only text that is not blank is promised a vector back. The brand is
+// minted only for a literal `tsc` has read as not blank.
+declare const nonBlankBrand: unique symbol;
+/** Text with a character that is not whitespace, minted by {@link nonBlankLiteral}. */
+export type NonBlankText = string & { readonly [nonBlankBrand]: true };
+
+// What `String.prototype.trim` removes: the whitespace and the line terminators.
+const TRIMMED = [
+  " ",
+  "\t",
+  "\n",
+  "\v",
+  "\f",
+  "\r",
+  "\u00A0",
+  "\u1680",
+  "\u2000",
+  "\u2001",
+  "\u2002",
+  "\u2003",
+  "\u2004",
+  "\u2005",
+  "\u2006",
+  "\u2007",
+  "\u2008",
+  "\u2009",
+  "\u200A",
+  "\u2028",
+  "\u2029",
+  "\u202F",
+  "\u205F",
+  "\u3000",
+  "\uFEFF",
+] as const;
+type Trimmed = (typeof TRIMMED)[number];
+type IsBlank<Text extends string> = Text extends "" ? true : Text extends `${Trimmed}${infer Rest}` ? IsBlank<Rest> : false;
+// A widened `string` or a template with a `string` hole names no one text, so it is no literal.
+type IsLiteral<Text extends string> = Record<never, never> extends Record<Text, true> ? false : true;
+// A union is refused when any member is blank: the check asks whether `true` is among the answers.
+type NonBlankLiteral<Text extends string> = IsLiteral<Text> extends true ? (true extends IsBlank<Text> ? never : Text) : never;
+
+/** A literal `text` as {@link NonBlankText}. `tsc` refuses a blank literal, a union with a blank member, and a `string`
+ *  that is no literal, so the brand never stands on a text it did not read. */
+export function nonBlankLiteral<const Text extends string>(text: NonBlankLiteral<Text>): NonBlankText {
+  const plain: string = text;
+  return plain as NonBlankText;
+}

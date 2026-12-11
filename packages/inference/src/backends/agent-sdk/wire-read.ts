@@ -238,6 +238,12 @@ export function unmodelledSystemSubtype(message: SystemFrame): string | undefine
   return typeof subtype === "string" ? subtype : MISSING_SUBTYPE;
 }
 
+/** The raw `type` of a frame outside the SDK's declared union, which a newer runtime sends. `assertSdkMessageRead` has
+ *  already refused a frame whose `type` is not a string, so the header read cannot fail here. */
+export function unmodelledFrameType(message: SDKMessage): string {
+  return headerSchema.parse(message).type;
+}
+
 // A frame with no subtype, or one a newer runtime adds, carries nothing this application reads.
 function readSystem(message: unknown, subtype: string | undefined): void {
   if (!isSystemSubtype(subtype)) {

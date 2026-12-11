@@ -4,10 +4,10 @@
 // escapes and that straddles the cut leaves neither half in the message.
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { readCappedStream } from "#inference/backends/http/capped-body.ts";
+import { overreadLimit, readCappedStream, scrubbedWireText } from "#inference/backends/http/capped-body.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
 import { DEFAULT_SANITIZE_MAX_LEN, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
-import { PROBE_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
+import { ERROR_BODY_LIMIT, PROBE_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 
 const SECRET = "straddle-secret-7f3a91c2d4e5";
 
@@ -131,4 +131,15 @@ test("a probe body that arrives in several chunks and ends under the cap is read
     answerAnyStatus: true,
   });
   expect(answer).toMatchObject({ status: 200, json: { first: "one", second: "two" } });
+});
+
+test("the display copy of a body longer than the cap, over-read as the reply capture reads it, is exactly the cap long", async () => {
+  const secrets = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
+  const body = new Response("x".repeat(ERROR_BODY_LIMIT * 2)).body;
+  if (body === null) {
+    throw new Error("a response built from text has a body");
+  }
+  const read = await readCappedStream(body, overreadLimit(secrets), [SECRET]);
+  expect(read.text.length, "the premise: the read ran past the display cap").toBeGreaterThan(ERROR_BODY_LIMIT);
+  expect(scrubbedWireText(read.text, secrets)).toBe("x".repeat(ERROR_BODY_LIMIT));
 });

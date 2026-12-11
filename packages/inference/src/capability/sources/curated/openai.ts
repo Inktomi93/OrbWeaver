@@ -709,7 +709,7 @@ export const openaiRows = [
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"] } },
     evidence: {
       dated: "2026-12-08",
-      cite: "OpenRouter openai/o3-pro reasoning.effort xhigh: 400 upstream \"Supported values are: 'low', 'medium', and 'high'\" (gen-1796754136-v7oXB6jcGMyfVAOZxfci, reports/inference-reasoning-audit/2026-12-08-verified.md, C5)",
+      cite: "OpenRouter openai/o3-pro reasoning.effort xhigh: 400 upstream \"Supported values are: 'low', 'medium', and 'high'\" (gen-1796754136-v7oXB6jcGMyfVAOZxfci, reports/inference-reasoning-audit/2026-12-08-verified.md, C5); (docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids)",
     },
   },
   {
@@ -717,7 +717,7 @@ export const openaiRows = [
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium" } },
     evidence: {
       dated: "2026-12-08",
-      cite: "OpenRouter models list 2026-12-08, openai/gpt-5.1-codex and -mini: reasoning mandatory, supported_efforts high/medium/low, default_effort medium (reports/inference-reasoning-audit/2026-12-08-verified.md, C5)",
+      cite: "OpenRouter models list 2026-12-08, openai/gpt-5.1-codex and -mini: reasoning mandatory, supported_efforts high/medium/low, default_effort medium (reports/inference-reasoning-audit/2026-12-08-verified.md, C5); (docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids)",
     },
   },
   {
@@ -725,7 +725,7 @@ export const openaiRows = [
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" } },
     evidence: {
       dated: "2026-12-08",
-      cite: "developers.openai.com/api/docs/models/gpt-5.2-codex 'supports low, medium, high, and xhigh reasoning effort settings'; OpenRouter models list 2026-12-08, openai/gpt-5.1-codex-max and gpt-5.2-codex: mandatory, supported_efforts xhigh/high/medium/low, default_effort medium",
+      cite: "developers.openai.com/api/docs/models/gpt-5.2-codex 'supports low, medium, high, and xhigh reasoning effort settings'; OpenRouter models list 2026-12-08, openai/gpt-5.1-codex-max and gpt-5.2-codex: mandatory, supported_efforts xhigh/high/medium/low, default_effort medium; (docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids)",
     },
   },
   // On OpenAI's own API the ids that take effort `none` take temperature and top_p with it, and only with it. OpenRouter

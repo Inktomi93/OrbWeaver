@@ -14,8 +14,8 @@ import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runOpenAiCompatChatTurn } from "./chat.ts";
 import type { OpenAiCompatBackend, OpenAiCompatBackendDeps, OpenAiCompatChatDeps, ReachabilityProber, TransportDeps } from "./contract.ts";
 import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "./diagnostics.ts";
-import { runOpenAiCompatEmbed } from "./embed.ts";
-import { runOpenAiCompatImageEmbed } from "./image-embed.ts";
+import { runOpenAiCompatEmbed, runOpenAiCompatEmbedSole } from "./embed.ts";
+import { runOpenAiCompatImageEmbed, runOpenAiCompatImageEmbedSole } from "./image-embed.ts";
 import { runOpenAiCompatGenerateImage } from "./images.ts";
 import { createReachabilityProber } from "./reachability.ts";
 import { runOpenAiCompatRerank } from "./rerank.ts";
@@ -114,8 +114,10 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
         return await chatTurn(req);
       },
       embed: woken(awake, (req) => runOpenAiCompatEmbed(req, { log: deps.log, transport, scheduleTimeout: deps.scheduleTimeout, now: deps.now })),
+      embedSole: woken(awake, (req) => runOpenAiCompatEmbedSole(req, { log: deps.log, transport, scheduleTimeout: deps.scheduleTimeout, now: deps.now })),
       rerank: woken(awake, (req) => runOpenAiCompatRerank(req, { transport, normalize, log: deps.log, now: deps.now })),
       imageEmbed: woken(awake, (req) => runOpenAiCompatImageEmbed(req, { transport, normalize, now: deps.now, log: deps.log })),
+      imageEmbedSole: woken(awake, (req) => runOpenAiCompatImageEmbedSole(req, { transport, normalize, now: deps.now, log: deps.log })),
       summarize: woken(awake, sideGen),
       structured: woken(awake, sideGen),
       generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { transport, normalize })),

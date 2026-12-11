@@ -2,12 +2,12 @@ import type { GoogleEmbeddingModelOptions } from "@ai-sdk/google";
 import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
 import type { EmbeddingCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
-import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
+import type { EmbedResult, ImageEmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorOf, providerLogger, turnAbortSignal } from "#backends/http";
-import { embeddingCostOf, embeddingPrompt, fitToDim } from "#backends/wire";
-import type { EmbedRequest, ImageEmbedRequest } from "#contract";
+import { embeddingCostOf, embeddingPrompt, fitToDim, soleOf } from "#backends/wire";
+import type { EmbedRequest, ImageEmbedRequest, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
 import { googleModelId } from "#src/contract/google-model.ts";
 import { BASE64, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -52,18 +52,25 @@ interface KeptInput {
   readonly parts: EmbeddingParts | undefined;
 }
 
-function keptInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput | null)[], deps: GoogleBackendDeps, capability: EmbeddingCapability): KeptInput[] {
+// One input's prompt: clamped to the window, then scaffolded unless it already carries image parts.
+function keptInput(args: {
+  readonly req: EmbedRequest;
+  readonly input: EmbeddingInput;
+  readonly index: number;
+  readonly deps: GoogleBackendDeps;
+  readonly capability: EmbeddingCapability;
+}): KeptInput {
+  const { req, input, index, deps, capability } = args;
   const log = providerLogger(deps.log, req.connection.wire, req.connection.providerId);
-  return inputs.flatMap((input, index) => {
-    if (input === null) {
-      return [];
-    }
-    const text = clampToTokenBudget(input.text, safeTokenWindow(capability.maxInputTokens) - INPUT_RESERVE_TOKENS);
-    if (text.length !== input.text.length) {
-      log.emit("warn", EMBED_CLAMPED_EVENT, { model: req.connection.model, index, chars: input.text.length, clampedToChars: text.length });
-    }
-    return [{ index, text: input.parts === undefined ? embeddingPrompt(text, req, capability) : text, parts: input.parts }];
-  });
+  const text = clampToTokenBudget(input.text, safeTokenWindow(capability.maxInputTokens) - INPUT_RESERVE_TOKENS);
+  if (text.length !== input.text.length) {
+    log.emit("warn", EMBED_CLAMPED_EVENT, { model: req.connection.model, index, chars: input.text.length, clampedToChars: text.length });
+  }
+  return { index, text: input.parts === undefined ? embeddingPrompt(text, req, capability) : text, parts: input.parts };
+}
+
+function keptInputs(req: EmbedRequest, inputs: readonly (EmbeddingInput | null)[], deps: GoogleBackendDeps, capability: EmbeddingCapability): KeptInput[] {
+  return inputs.flatMap((input, index) => (input === null ? [] : [keptInput({ req, input, index, deps, capability })]));
 }
 
 interface BatchContext {
@@ -74,23 +81,32 @@ interface BatchContext {
   readonly capability: EmbeddingCapability;
   readonly label: string;
 }
+// A vector at the width the space is sized at: an MRL model's answer must be the width asked for, any other is fitted or refused.
+function fitVector(vector: readonly number[], context: Pick<BatchContext, "dimension" | "capability" | "label">): Float32Array<ArrayBuffer> {
+  const { dimension, capability, label } = context;
+  if (capability.mrl && vector.length !== dimension) {
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: `${label}: embedding width ${vector.length} differs from requested ${dimension}`,
+      width: { stated: dimension, measured: vector.length },
+    });
+  }
+  return fitToDim(vector, { dims: dimension, mrl: capability.mrl }, label);
+}
+
+function countRefusal(label: string): ProviderError {
+  return new ProviderError({ kind: "invalid", retryable: false, message: `${label}: embedding count does not match input count` });
+}
+
 function storeBatch(batch: readonly KeptInput[], embeddings: readonly number[][], context: BatchContext): void {
-  const { vectors, dimension, capability, label } = context;
   if (embeddings.length !== batch.length) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: embedding count does not match input count` });
+    throw countRefusal(context.label);
   }
   for (const [index, vector] of embeddings.entries()) {
-    if (capability.mrl && vector.length !== dimension) {
-      throw new ProviderError({
-        kind: "invalid",
-        retryable: false,
-        message: `${label}: embedding width ${vector.length} differs from requested ${dimension}`,
-        width: { stated: dimension, measured: vector.length },
-      });
-    }
     const input = batch[index];
     if (input !== undefined) {
-      vectors[input.index] = fitToDim(vector, { dims: dimension, mrl: capability.mrl }, label);
+      context.vectors[input.index] = fitVector(vector, context);
     }
   }
 }
@@ -111,30 +127,48 @@ async function observeGoogleBatch(req: EmbedRequest, batch: readonly KeptInput[]
   });
 }
 
-async function runBatches(model: EmbeddingModelV4, req: EmbedRequest, kept: readonly KeptInput[], context: BatchContext): Promise<void> {
-  const { capability, dimension } = context;
-  const limit = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? kept.length;
-  const options = {
+function embedOptions(req: EmbedRequest, capability: EmbeddingCapability, dimension: number): GoogleEmbeddingModelOptions {
+  return {
     ...(capability.mrl ? ({ outputDimensionality: dimension } satisfies Partial<GoogleEmbeddingModelOptions>) : {}),
     ...(capability.retrievalTaskType === true
       ? ({ taskType: req.inputType === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT" } satisfies Partial<GoogleEmbeddingModelOptions>)
       : {}),
   } satisfies GoogleEmbeddingModelOptions;
+}
+
+// ONE doEmbed of a batch with its observation recorded; the vectors it holds are the caller's to count and fit.
+async function postBatch(args: {
+  readonly model: EmbeddingModelV4;
+  readonly req: EmbedRequest;
+  readonly batch: readonly KeptInput[];
+  readonly options: GoogleEmbeddingModelOptions;
+  readonly now: GoogleBackendDeps["now"];
+  readonly scheduleTimeout: GoogleBackendDeps["scheduleTimeout"];
+}): Promise<EmbeddingModelV4Result["embeddings"]> {
+  const { model, req, batch, options } = args;
+  const idle = turnAbortSignal(req.signal, embedRequestTimeoutMs(req.connection.features), args.scheduleTimeout);
+  const content = batch.some((input) => input.parts !== undefined) ? { content: batch.map((input) => input.parts ?? null) } : {};
+  try {
+    const result = await model.doEmbed({
+      values: batch.map((input) => input.text),
+      abortSignal: idle.signal,
+      providerOptions: { [PROVIDER_OPTIONS_KEY.google]: { ...options, ...content } },
+    });
+    await observeGoogleBatch(req, batch, result, args.now());
+    return result.embeddings;
+  } finally {
+    idle.dispose();
+  }
+}
+
+async function runBatches(model: EmbeddingModelV4, req: EmbedRequest, kept: readonly KeptInput[], context: BatchContext): Promise<void> {
+  const { capability, dimension } = context;
+  const limit = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? kept.length;
+  const options = embedOptions(req, capability, dimension);
   for (let start = 0; start < kept.length; start += limit) {
     const batch = kept.slice(start, start + limit);
-    const idle = turnAbortSignal(req.signal, embedRequestTimeoutMs(req.connection.features), context.scheduleTimeout);
-    const content = batch.some((input) => input.parts !== undefined) ? { content: batch.map((input) => input.parts ?? null) } : {};
-    try {
-      const result = await model.doEmbed({
-        values: batch.map((input) => input.text),
-        abortSignal: idle.signal,
-        providerOptions: { [PROVIDER_OPTIONS_KEY.google]: { ...options, ...content } },
-      });
-      await observeGoogleBatch(req, batch, result, context.now());
-      storeBatch(batch, result.embeddings, context);
-    } finally {
-      idle.dispose();
-    }
+    const embeddings = await postBatch({ model, req, batch, options, now: context.now, scheduleTimeout: context.scheduleTimeout });
+    storeBatch(batch, embeddings, context);
   }
 }
 
@@ -166,6 +200,38 @@ async function embedInputs(
   }
 }
 
+/** One text that is not blank, embedded alone: its one doEmbed is parsed down to the one vector the reply must hold. */
+export async function runGoogleEmbedSole(req: SoleEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<SoleEmbedResult> {
+  const { connection } = req;
+  if (connection.capability.kind !== "embedding") {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google embedding requires an embedding model" });
+  }
+  const capability = connection.capability.embedding;
+  const label = `${connection.providerId} embed (${connection.model})`;
+  const dimension = req.dimensions ?? capability.dims;
+  const kept = keptInput({ req, input: { text: req.input }, index: 0, deps, capability });
+  try {
+    const warnings: ResolvedWarning[] = [];
+    const model = googleProviderFor({ connection, deps, label, api: "embed", warnings }).embedding(googleModelId(connection.model));
+    const embeddings = await postBatch({
+      model,
+      req,
+      batch: [kept],
+      options: embedOptions(req, capability, dimension),
+      now: deps.now,
+      scheduleTimeout: deps.scheduleTimeout,
+    });
+    const vector = fitVector(
+      soleOf(embeddings, () => countRefusal(label)),
+      { dimension, capability, label },
+    );
+    logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, warnings);
+    return { vectors: [vector], model: connection.model };
+  } catch (err) {
+    throw providerErrorOf(err, label, connection);
+  }
+}
+
 export function runGoogleEmbed(req: EmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<EmbedResult> {
   const input = typeof req.input === "string" ? [req.input] : req.input;
   return embedInputs(
@@ -175,10 +241,32 @@ export function runGoogleEmbed(req: EmbedRequest<"google-generative-ai">, deps: 
   );
 }
 
-export async function runGoogleImageEmbed(req: ImageEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<ImageEmbedResult> {
+// An image-space embed asks a model that embeds images, whichever input it carries.
+function requireImageEmbedding(req: ImageEmbedRequest<"google-generative-ai"> | SoleImageEmbedRequest<"google-generative-ai">): void {
   if (req.connection.capability.kind !== "embedding" || !canEmbedImages(req.connection.capability.embedding)) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection does not support image embedding" });
   }
+}
+
+/** One text that is not blank, embedded alone into the image space; it rides the text task, the same vector space. */
+export async function runGoogleImageEmbedSole(req: SoleImageEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<SoleEmbedResult> {
+  requireImageEmbedding(req);
+  const { input } = req;
+  return await runGoogleEmbedSole(
+    {
+      connection: { ...req.connection, task: "embed" as const },
+      input: input.input,
+      inputType: "query",
+      instruction: input.instruction,
+      signal: req.signal,
+      embeddingAccounting: req.embeddingAccounting,
+    },
+    deps,
+  );
+}
+
+export async function runGoogleImageEmbed(req: ImageEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<ImageEmbedResult> {
+  requireImageEmbedding(req);
   const input = req.input;
   const connection = { ...req.connection, task: "embed" as const };
   if (input.kind === "text") {

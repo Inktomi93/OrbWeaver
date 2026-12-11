@@ -5,7 +5,7 @@ import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Reso
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
 import type { GoogleBackend, GoogleBackendDeps } from "./contract.ts";
-import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
+import { runGoogleEmbed, runGoogleEmbedSole, runGoogleImageEmbed, runGoogleImageEmbedSole } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
 import { GOOGLE_WIRE } from "./options.ts";
 
@@ -39,6 +39,8 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     structured: sideGen,
     embed: (req) => runGoogleEmbed(req, deps),
     imageEmbed: (req) => runGoogleImageEmbed(req, deps),
+    embedSole: (req) => runGoogleEmbedSole(req, deps),
+    imageEmbedSole: (req) => runGoogleImageEmbedSole(req, deps),
     generateImage: (req) => runGoogleGenerateImage(req, deps),
     probe: (req) =>
       credentialHealthOfList(req, () => deps.fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch, req.connection.providerId), deps.now),

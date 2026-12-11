@@ -82,6 +82,8 @@ export type {
   ImageGenerateResult,
   RerankRequest,
   RoleClientsWithSignal,
+  SoleEmbedRequest,
+  SoleImageEmbedRequest,
   StructuredRequest,
   SummarizeRequest,
   WireEmbedding,

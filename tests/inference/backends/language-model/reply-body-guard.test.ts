@@ -233,3 +233,12 @@ test("a failed reply torn down mid-body fails the send with the tear rather than
   // The control: the same reads, ended on their own, reach the SDK as the failed reply.
   expect((await failedWith(500, chunked(['{"error":{"message":"', "busy"]))).status).toBe(500);
 });
+
+// The capture is a display copy: a body longer than the cap is kept to exactly the cap, and the over-read that guards the
+// scrub never shows.
+test("a successful reply longer than the error-body limit is captured at exactly the limit", async () => {
+  const entries: CaptureRow[] = [];
+  const provider = capturing(() => new Response("x".repeat(ERROR_BODY_LIMIT * 2), { status: 200, headers: { "content-type": "text/plain" } }), entries);
+  await (await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) })).text();
+  expect(await capturedReply(entries)).toBe("x".repeat(ERROR_BODY_LIMIT));
+});

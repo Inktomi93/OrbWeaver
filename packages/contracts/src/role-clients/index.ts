@@ -14,6 +14,7 @@
 
 import type { ModelId, UserId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
+import type { NonBlankText } from "@orb/kit/strings";
 import { z } from "zod";
 import type { Capability, CapabilityFacts } from "#inference";
 import type { RolePresetParams } from "#preset";
@@ -75,6 +76,9 @@ export type ImageEmbedInput =
       /** Permit the same encoder's text tower when it cannot fuse pairs. Absent/false remains strict. */
       allowTextFallback?: boolean | undefined;
     };
+
+/** The text arm of {@link ImageEmbedInput} for a text that is not blank, which a backend always answers with a vector. */
+export type SoleImageTextInput = Omit<Extract<ImageEmbedInput, { kind: "text" }>, "input"> & { readonly input: NonBlankText };
 
 /** One summarization task — an independent (system, user) pair so a batch can vary prompts. The
  *  credential-free counterpart of the infra `SummarizeRequestItem`. */
