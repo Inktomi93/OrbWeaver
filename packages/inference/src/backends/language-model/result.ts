@@ -319,7 +319,8 @@ function costOf(core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenanc
   return ctx.estimatedCost ?? estimatedCostOf(ctx.pricing, { ...core, cacheWriteTtl: ctx.cacheWriteTtl, ...ctx.billedAs }, ctx.now);
 }
 
-function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {
+/** A turn's warnings as the events its result carries, each stamped `at`. */
+export function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {
   return warnings.map((warning) => ({ kind: "warning", at, ...warning }));
 }
 

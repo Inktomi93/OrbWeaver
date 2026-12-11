@@ -65,7 +65,7 @@ export {
   speaksResponseReplay,
 } from "./response-cache.ts";
 export { runWithPreCommitRetry } from "./retry.ts";
-export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
+export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedText } from "./sanitize.ts";
 export { redactHeaders, redactSecretsFromText } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
 export { waitForTimeout } from "./timers.ts";

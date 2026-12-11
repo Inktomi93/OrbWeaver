@@ -12,14 +12,7 @@ import type { ErrorSpelling, RoleHandling, ServerFactFix, WireSchemaMode } from 
 import { DEFAULT_SAMPLER_KEYS, refusedFieldFact, roleLevelFor, stricterRoleHandling } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Clock } from "@orb/kit/time";
-import {
-  extractHttpErrorDiagnostic,
-  NO_PROVIDER_SECRETS,
-  redactSecretsFromText,
-  refusedRequestFieldOf,
-  sanitizeApiError,
-  typedTurnFailure,
-} from "#backends/http";
+import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS, refusedRequestFieldOf, scrubbedText, typedTurnFailure } from "#backends/http";
 import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -229,7 +222,7 @@ export function spelledReplyRefusal(args: ReplyRefusalArgs): ProviderError | nul
     const refusal = SPELLED_REFUSALS[spelling];
     if (refusal.on === "reply" && args.reply.startsWith(refusal.prefix)) {
       // The scrub reads the whole reply before the sanitizer bounds it, so a key cut by the bound is still removed.
-      const words = sanitizeApiError(redactSecretsFromText(args.reply, args.secrets), REPLY_NOTICE_LIMIT);
+      const words = scrubbedText(args.reply, args.secrets, REPLY_NOTICE_LIMIT);
       return new ProviderError({
         kind: "invalid",
         retryable: false,

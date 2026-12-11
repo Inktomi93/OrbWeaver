@@ -1,10 +1,13 @@
-// The timeline events an Anthropic chat turn adds to the active span, read from the trace ring the composed
-// root's executor reports into. A scripted SSE endpoint is the only fake.
+// The timeline events a chat turn adds to the active span, read from the trace ring the composed root's executor reports
+// into. A scripted SSE endpoint or the scripted SDK child is the only fake.
 // @subject packages/server/src/foundation/observability/tracing.ts
+// @subject packages/inference/src/backends/agent-sdk/runner.ts
 
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { toChatRequest } from "@orb/inference";
 import { createObservabilityRings, initTracing, withRequestSpan } from "@orb/server/foundation/observability";
 import { expect, test } from "@orb/testkit/node";
+import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, messageEnd, messageStart, openAiServer, toolUseBlock, transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../../../inference/roles/runtime.fixtures.ts";
@@ -102,4 +105,65 @@ test("the finish event names the fingerprint the wire reported, so a trace tells
   // Positive control: the turn's finish reached the span at all; only the fingerprint attribute is new.
   expect(finish?.attributes).toMatchObject({ finishReason: "stop" });
   expect(finish?.attributes).toMatchObject({ systemFingerprint: FINGERPRINT });
+});
+
+const SDK_SESSION = "7c1a0a8e-0f3b-4f55-9d0e-1c2b3a4d5e6f";
+const SDK_USAGE = { ["input_tokens"]: 4, ["output_tokens"]: 2, ["cache_read_input_tokens"]: 300, ["cache_creation_input_tokens"]: 100 };
+
+/** One agent-sdk turn on the scripted SDK child, run inside a request span; the events that span recorded. */
+async function agentSdkSpanEvents(requestId: string): Promise<SpanEvents> {
+  initTracing();
+  await using edge = physicalSdkScenario({
+    frames: [
+      { type: "system", subtype: "init", ["session_id"]: SDK_SESSION, apiKeySource: "none", model: MODEL },
+      {
+        type: "assistant",
+        ["session_id"]: SDK_SESSION,
+        message: { role: "assistant", model: MODEL, content: [{ type: "text", text: "ok" }], ["stop_reason"]: "end_turn", usage: SDK_USAGE },
+      },
+      {
+        type: "result",
+        subtype: "success",
+        ["session_id"]: SDK_SESSION,
+        ["is_error"]: false,
+        ["num_turns"]: 1,
+        ["duration_api_ms"]: 5,
+        ["ttft_ms"]: 3,
+        ["total_cost_usd"]: 0,
+        result: "ok",
+        errors: [],
+        ["permission_denials"]: [],
+        usage: SDK_USAGE,
+        modelUsage: {},
+      },
+    ],
+  });
+  await using root = await createRuntimeRoot({ sdkSpawn: edge.spawn });
+  const connection = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: MODEL, api: "agent-sdk" });
+  const runTurn = (): Promise<unknown> =>
+    root.app.runtime.executor.runChatTurn(
+      toChatRequest({
+        connection,
+        params: {},
+        systemPrompt: { static: "You are a helpful assistant.", dynamic: "" },
+        history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
+        chatId: undefined,
+        signal: new AbortController().signal,
+      }),
+    );
+  await withRequestSpan({ traces: rings.traces, requestId }, "turn.request", {}, runTurn);
+  return rings.traces.get(requestId)?.spans.flatMap((entry) => entry.events) ?? [];
+}
+
+test("an agent-sdk turn adds the same first delta, finish and cache events to the span as an HTTP wire's turn", async ({ ids }) => {
+  const events = await agentSdkSpanEvents(`agent-sdk-span:${ids.uuid()}`);
+  expect(events.find((event) => event.name === "provider.first_delta")?.attributes).toMatchObject({ ttftMs: 3 });
+  expect(events.find((event) => event.name === "provider.finish")?.attributes).toMatchObject({ finishReason: "stop", stopReason: "end_turn" });
+  // The runtime places its own cache breakpoints, so none are ours to count; the hit ratio is the usage's own.
+  expect(events.find((event) => event.name === "provider.cache")?.attributes).toMatchObject({
+    breakpointsPlaced: 0,
+    readTokens: 300,
+    writeTokens: 100,
+    hitRatio: 0.75,
+  });
 });

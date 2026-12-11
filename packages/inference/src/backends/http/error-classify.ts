@@ -18,8 +18,7 @@ import type { ErrorClassification, HttpAnswerContext, HttpErrorDiagnostic, Schem
 import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
-import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
-import { redactSecretsFromText } from "./secret-scrub.ts";
+import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, scrubbedText } from "./sanitize.ts";
 
 // Transport-name patterns on the hot error-classification path.
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
@@ -363,7 +362,7 @@ export function refusalWords(body: unknown, secrets: ProviderScrubSet): string |
   if (!parsed.success) {
     return;
   }
-  const words = sanitizeApiError(redactSecretsFromText(typeof parsed.data.error === "string" ? parsed.data.error : parsed.data.error.message, secrets));
+  const words = scrubbedText(typeof parsed.data.error === "string" ? parsed.data.error : parsed.data.error.message, secrets);
   return words === "" ? undefined : words;
 }
 
@@ -417,7 +416,7 @@ function classifyHttpError(error: unknown, wire: Wire): ErrorClassification & { 
  * `secrets` is REQUIRED and branded for the same reason {@link providerErrorFromHttp}'s is — the peeled
  * `body` is the reflected upstream body, the single most secret-prone string on this boundary.
  *
- * ORDER: DECODE, SCRUB, then sanitize — never the reverse. See {@link sanitizeApiError}'s file header.
+ * ORDER: DECODE, SCRUB, then sanitize — never the reverse. See {@link scrubbedText}'s file header.
  */
 export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScrubSet): HttpErrorDiagnostic {
   if (!isPlainObject(error)) {
@@ -426,13 +425,13 @@ export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScru
   const out: { body?: string; cause?: string } = {};
   const body = readBody(error);
   if (body !== undefined && body.length > 0) {
-    out.body = sanitizeApiError(redactSecretsFromText(decodedJsonText(body), secrets));
+    out.body = scrubbedText(decodedJsonText(body), secrets);
   }
   const cause = error["cause"];
   if (cause !== undefined && cause !== null) {
     const causeMsg = errorMessage(cause);
     if (causeMsg.length > 0) {
-      out.cause = sanitizeApiError(redactSecretsFromText(causeMsg, secrets));
+      out.cause = scrubbedText(causeMsg, secrets);
     }
   }
   return out;
@@ -543,7 +542,7 @@ function causedProviderError(error: unknown): ProviderError | undefined {
  *
  * ORDER: the by-value scrub runs FIRST, on intact text, and `sanitizeApiError` mangles what is left — a
  * message reaching that durable sink cannot carry a credential fragment the 500-char cap or the `<…>` strip
- * created. See {@link sanitizeApiError}'s file header.
+ * created. See {@link scrubbedText}'s file header.
  */
 export function providerErrorFromHttp(error: unknown, prefix: string, answer: HttpAnswerContext): ProviderError {
   const { secrets, wire, now } = answer;
@@ -559,7 +558,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   // Every failure's message is the body's own words where it carries any: the SDK keeps only the status text for a
   // bare-string `error`, so a refusal would otherwise show its label alone.
   const words = refusalWords(upstreamBody(error), secrets);
-  const safe = words ?? sanitizeApiError(redactSecretsFromText(errorMessage(error), secrets));
+  const safe = words ?? scrubbedText(errorMessage(error), secrets);
   // A credential-bearing boundary never retains the raw thrown object: SDK and fetch errors can carry reflected bodies,
   // headers and nested causes as enumerable fields that a later logger serializes. It keeps the classified status and the
   // sanitized message, with a safe cause in place of that graph.

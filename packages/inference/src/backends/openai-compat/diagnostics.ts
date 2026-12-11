@@ -22,7 +22,7 @@ import {
   redactSecretsFromText,
   requestUrlOf,
   resolvedScrubSet,
-  sanitizeApiError,
+  scrubbedText,
   turnAbortSignal,
 } from "#backends/http";
 import { credentialHealthOfList } from "#backends/wire";
@@ -196,7 +196,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai
     });
     return await inspectionOf(observed, secrets);
   } catch (err) {
-    return { ...(await inspectionOf(observed, secrets)), ok: false, error: sanitizeApiError(redactSecretsFromText(errorMessage(err), secrets)) };
+    return { ...(await inspectionOf(observed, secrets)), ok: false, error: scrubbedText(errorMessage(err), secrets) };
   } finally {
     idle.dispose();
   }

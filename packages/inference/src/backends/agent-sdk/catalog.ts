@@ -9,9 +9,8 @@ import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import { agentSdkModelSchema } from "@orb/contracts/inference";
 import type { VerifyAuthAccount, VerifyAuthResult } from "@orb/contracts/providers";
 import { AGENT_SDK_KEY_SOURCES, FIRST_PARTY_API_PROVIDER, verifyAuthAccountSchema } from "@orb/contracts/providers";
-import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError } from "#backends/http";
 import { decodeRows, reportSkipped, SKIP_REASONS_SHOWN } from "#backends/wire";
-import type { DiagnosticRequestCommon, ProviderScrubSet, SpawnIdentity } from "#contract";
+import type { DiagnosticRequestCommon, SpawnIdentity } from "#contract";
 import { ProviderError } from "#contract";
 import { DISCOVERY_STEP, DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, stepTimedOutMessage, TEARDOWN_INCOMPLETE_MESSAGE, TEARDOWN_STEP } from "./catalog-copy.ts";
 import type { AgentSdkDeps, AgentSdkLog, AgentSdkQueryLease } from "./contract.ts";
@@ -56,17 +55,17 @@ function normalize(info: ModelInfo): AgentSdkModel {
   };
 }
 
-// Native exit faults use the owned diagnostic projection because vendor text may contain truncated credentials.
-// Keep trusted provider classifications intact and reconstruct causes rather than retaining raw SDK objects.
-function queryError(err: unknown, secrets: ProviderScrubSet, safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"], operation: string): ProviderError {
+// The lease classifies and scrubs the failure: its projection holds this spawn's credential literals, and native exit
+// text may carry a truncated one. Trusted provider classifications pass intact, and causes are reconstructed rather than
+// retaining raw SDK objects.
+function queryError(err: unknown, lease: AgentSdkQueryLease, operation: string): ProviderError {
   if (err instanceof ProviderError) {
     return err;
   }
-  const safe = sanitizeApiError(redactSecretsFromText(safeErrorMessage(err), secrets));
-  if (isQueryAbort(err)) {
-    return new ProviderError({ kind: "aborted", retryable: false, message: `agent-sdk ${operation} was cancelled`, cause: new Error(safe) });
-  }
-  return new ProviderError({ kind: "server", retryable: true, message: `agent-sdk ${operation} failed: ${safe}`, cause: new Error(safe) });
+  const safe = lease.safeErrorMessage(err);
+  const { kind, retryable } = lease.failureClassOf(err);
+  const message = kind === "aborted" ? `agent-sdk ${operation} was cancelled` : `agent-sdk ${operation} failed: ${safe}`;
+  return new ProviderError({ kind, retryable, message, cause: new Error(safe) });
 }
 
 // The daemon's rows the catalog can read. The SDK's types describe what the daemon is meant to send, not what a given CLI
@@ -86,16 +85,12 @@ function readableModels(normalized: readonly AgentSdkModel[], log: AgentSdkLog):
 }
 
 export async function fetchAgentSdkModels(connection: SpawnIdentity, deps: AgentSdkDeps, log: AgentSdkLog, signal: AbortSignal): Promise<AgentSdkModel[]> {
-  // `transport: null` is a fact about this wire, not a convenience: the agent-sdk spawn authenticates ONLY
-  // through `buildClaudeSdkEnv`'s credential env (`childEnv` in `packages/inference/src/backends/agent-sdk/index.ts`) — there is no HTTP request here to carry a
-  // user-authored auth header or a key-in-body field, which is why `SpawnIdentity` narrows to owner, credential and row.
-  const secrets = resolvedScrubSet({ credential: connection.credential, transport: null });
   await using lease = deps.execution.open(connection, { prompt: heldOpenPrompt(), options: disciplineOptions(deps.childEnv(connection)) }, signal);
   const stream = lease.query;
   try {
     const models = await withTimeout(stream.supportedModels(), deps, DISCOVERY_TIMEOUT_MS, DISCOVERY_STEP).catch(async (err: unknown) => {
       await lease[Symbol.asyncDispose]();
-      throw queryError(err, secrets, lease.safeErrorMessage, "model discovery");
+      throw queryError(err, lease, "model discovery");
     });
     return readableModels(models.map(normalize), log);
   } finally {
@@ -177,13 +172,12 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
     req.signal,
   );
   const stream = lease.query;
-  const scrub = resolvedScrubSet({ credential: connection.credential, transport: null });
   let result: Awaited<ReturnType<typeof reduceVerifyStream>>;
   try {
     result = await reduceVerifyStream(stream);
   } catch (error) {
     await lease[Symbol.asyncDispose]();
-    throw queryError(error, scrub, lease.safeErrorMessage, "verification");
+    throw queryError(error, lease, "verification");
   }
   // A stream the abort ended stops short of its result: that is a cancelled verify, never a failed sign-in.
   if (lease.signal.aborted) {
@@ -194,7 +188,7 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
   try {
     account = await probeAccountInfo(stream, deps, lease.safeErrorMessage);
   } catch (error) {
-    throw queryError(error, scrub, lease.safeErrorMessage, "verification");
+    throw queryError(error, lease, "verification");
   }
   // The canary the client's verdict reads: a probe that reached another backend, or used a credential other than the one
   // its row's `auth` names, did not run on this connection's sign-in.

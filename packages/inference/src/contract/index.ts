@@ -43,6 +43,7 @@ export type {
 export {
   AGENT_CONTINUATION_PROMPT_STUB,
   AGENT_PROMPT_TAIL_JOINER,
+  ANTHROPIC_STOP_WORDS,
   carriesHistory,
   finishReasonOfV4,
   GenerationObservationPersistenceError,

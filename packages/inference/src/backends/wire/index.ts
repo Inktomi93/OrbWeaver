@@ -1,7 +1,7 @@
 // The wire-shaping door: cache markers, request bodies, witnesses, list decoding and the copy every backend and reader
 // shares. Only what another module imports is forwarded.
 
-export { toAnthImageBlock } from "./anth-image-block.ts";
+export { anthImageBlockOf, toAnthImageBlock } from "./anth-image-block.ts";
 export { effortWordOf } from "./applied-effort.ts";
 export {
   automaticCachePlan,
