@@ -40,7 +40,7 @@
 //  · no `nav`/`search` field — cross-collection search is deferred (review F-10); per-collection filtering
 //    is the host's `filter` input applied by the owner's own rows.
 
-import type { RegexScriptId, RosterPresetId, WorldBookId } from "@orb/kit/ids";
+import type { RegexScriptId, RosterPresetId, WordListId, WorldBookId } from "@orb/kit/ids";
 import type { ReactNode } from "react";
 
 /** Member count above which rows are virtualized. This is a rendering budget, not the filter visibility
@@ -65,7 +65,7 @@ export const COLLECTION_LARGE_GROUP = 30;
 
 /** A collection member: the one id kind each of the host's libraries holds. The host never reads which kind a member is;
  *  the owner parses it in its own id space. */
-export type CollectionMemberId = RegexScriptId | RosterPresetId | WorldBookId;
+export type CollectionMemberId = RegexScriptId | RosterPresetId | WordListId | WorldBookId;
 
 /** ONE library-level FACT the landing states — what is TRUE OF THE LIBRARY, in the library's own words,
  *  and (when the fact is about one member) a real door to it.

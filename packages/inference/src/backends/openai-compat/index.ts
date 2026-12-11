@@ -17,6 +17,7 @@ import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "
 import { runOpenAiCompatEmbed, runOpenAiCompatEmbedSole } from "./embed.ts";
 import { runOpenAiCompatImageEmbed, runOpenAiCompatImageEmbedSole } from "./image-embed.ts";
 import { runOpenAiCompatGenerateImage } from "./images.ts";
+import { withNativePhraseBan } from "./phrase-ban.ts";
 import { createReachabilityProber } from "./reachability.ts";
 import { runOpenAiCompatRerank } from "./rerank.ts";
 import { runOpenAiCompatResponsesTurn } from "./responses.ts";
@@ -28,7 +29,8 @@ type OpenAiCompatApi = WireApi<typeof OPENAI_COMPAT_WIRE>;
 
 // The runner of each protocol this wire speaks, keyed by the connection's api; each takes only its own protocol's turn.
 const CHAT_RUNNERS: { readonly [A in OpenAiCompatApi]: (req: ChatRequestOnApi<A>, deps: OpenAiCompatChatDeps) => Promise<ChatResult> } = {
-  "chat-completions": runOpenAiCompatChatTurn,
+  // The native phrase ban wraps the chat-completions turn alone: it needs the trailing-row continuation this protocol has.
+  "chat-completions": withNativePhraseBan(runOpenAiCompatChatTurn),
   responses: runOpenAiCompatResponsesTurn,
 };
 
@@ -134,6 +136,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
 export { planChatCompletionsTurn } from "./chat.ts";
 export type { OpenAiCompatBackend } from "./contract.ts";
 export { transportFactsOf } from "./model.ts";
+export { wordStatusOf } from "./phrase-ban.ts";
 export { planResponsesTurn } from "./responses.ts";
 export type { ProxyReadiness } from "./tokenize-copy.ts";
 export { proxySilentLine, TOKENIZER_GATE_REASONS } from "./tokenize-copy.ts";

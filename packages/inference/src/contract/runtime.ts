@@ -34,6 +34,7 @@ import {
 } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { SettingsKvPort } from "@orb/contracts/settings";
+import type { WordListView } from "@orb/contracts/word-lists";
 import type { IdSource, ModelId, PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -361,6 +362,9 @@ export interface DocumentUploadStore {
 /** The security events the runtime records: a connection id that is not the funder's own. */
 type InferenceSecurityEvent = "connection_owner_mismatch";
 
+/** Reads the owner's Word lists library lists by name, for a turn's expansion of a preset's attached lists. */
+export type ReadWordListsOp = (ownerId: UserId, names: readonly string[]) => Promise<readonly WordListView[]>;
+
 export interface InferenceDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly scheduleTimeoutUnref: ScheduleOp;
@@ -381,6 +385,8 @@ export interface InferenceDeps {
   readonly app: { readonly name: string; readonly url: string };
   readonly snapshotStore: SnapshotStore;
   readonly documentUploads: DocumentUploadStore;
+  /** The owner's Word lists library lists with these names (D358); a name the owner holds no list under is absent. */
+  readonly readWordLists: ReadWordListsOp;
   readonly resolveCredential: (args: {
     readonly credentialId: UserCredentialId | null;
     readonly ownerId: UserId;

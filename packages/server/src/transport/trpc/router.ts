@@ -36,6 +36,7 @@ import { shareRouter } from "./routers/share.ts";
 import { statsRouter } from "./routers/stats.ts";
 import { streamRouter } from "./routers/stream.ts";
 import { tagRouter } from "./routers/tag.ts";
+import { wordListsRouter } from "./routers/word-lists.ts";
 import { workloadsRouter } from "./routers/workloads.ts";
 import { worldInfoRouter } from "./routers/world-info.ts";
 import { authedProcedure, publicProcedure, t } from "./trpc.ts";
@@ -96,6 +97,7 @@ export const appRouter = t.router({
   workloads: workloadsRouter,
   regex: regexRouter,
   worldInfo: worldInfoRouter,
+  wordLists: wordListsRouter,
 });
 
 export type AppRouter = typeof appRouter;

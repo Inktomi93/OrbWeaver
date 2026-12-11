@@ -150,6 +150,9 @@ export const TABLE_SCOPING = {
   // D23 true producer — a script is the user's authored artifact with no owning parent to derive through (the world_books twin).
   // Owner stamp: D23 true producer (D121-E — the regex SCRIPT LIBRARY; a script is authored with no owning parent to derive through)
   regexScripts: { sqlName: "regex_scripts", scope: "ownerId" },
+  // D23 true producer — a word list is the user's authored artifact with no owning parent to derive through (D358).
+  // Owner stamp: D23 true producer (the Word lists library; a preset names a list by name, never by a key that could carry scope)
+  wordLists: { sqlName: "word_lists", scope: "ownerId" },
   // membership — the chat is ownerless; the participant roster is the authority (D18).
   // D46 per-chat fire log — chat-anchored, read through the room.
   automationFires: { sqlName: "automation_fires", scope: "membership" },

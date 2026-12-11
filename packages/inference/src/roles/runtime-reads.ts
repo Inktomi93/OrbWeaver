@@ -13,16 +13,17 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import { catalogReaderOf, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
+import type { WordStatus } from "@orb/contracts/word-lists";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
-import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf } from "#backends/openai-compat";
+import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf, wordStatusOf } from "#backends/openai-compat";
 import { builtinCatalog, refreshOutcomeOf, whileLoaded } from "#catalog";
 import { NoServerUrlError } from "#resolve";
 import type { CapabilityAnswer, InferenceRuntime } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
-import type { ResolverContext } from "../contract/task-resolution.ts";
+import type { ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
 import {
   behavedRow,
@@ -160,7 +161,30 @@ export function catalogRefresh(registry: ProviderRegistry, mirrors: CatalogMirro
   };
 }
 
-export function tokenReads(deps: InferenceDeps, built: BuiltBackends, warms: CatalogWarms): Pick<InferenceRuntime["catalogs"], "passageCounter" | "tokenize"> {
+export function tokenReads(
+  deps: InferenceDeps,
+  built: BuiltBackends,
+  warms: CatalogWarms,
+): Pick<InferenceRuntime["catalogs"], "passageCounter" | "tokenize" | "wordStatus"> {
+  // No turn stands behind an editor read, so it never starts a stopped model behind a proxy: each word's request asks
+  // the proxy first, and a word not held fails with what the proxy said. Held words still answer.
+  const proxyGateOf = (resolved: ResolveOutcome["resolved"]): (() => Promise<string | undefined>) | undefined => {
+    const proxyBase = resolved.modelServerUrl === undefined ? null : resolved.baseUrl;
+    return proxyBase === null
+      ? undefined
+      : async (): Promise<string | undefined> => {
+          const readiness = await warms.upstreamReadiness(
+            { model: resolved.model, headers: resolved.transport?.headers },
+            proxyBase,
+            resolved.credential.secret,
+            (message) => {
+              deps.log.warn({ providerId: resolved.providerId }, message);
+            },
+          );
+          return TOKENIZER_GATE_REASONS[readiness];
+        };
+  };
+
   return {
     // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
     // one fails the count and the fit falls back to its estimate.
@@ -193,27 +217,17 @@ export function tokenReads(deps: InferenceDeps, built: BuiltBackends, warms: Cat
       if (target === null) {
         return { available: false, words: [] };
       }
-      // No turn stands behind an editor read, so it never starts a stopped model behind a proxy: each word's request
-      // asks the proxy first, and a word not held fails with what the proxy said. Held words still show.
-      const proxyBase = resolved.modelServerUrl === undefined ? null : resolved.baseUrl;
-      const gate =
-        proxyBase === null
-          ? undefined
-          : async (): Promise<string | undefined> => {
-              const readiness = await warms.upstreamReadiness(
-                { model: resolved.model, headers: resolved.transport?.headers },
-                proxyBase,
-                resolved.credential.secret,
-                (message) => {
-                  deps.log.warn({ providerId: resolved.providerId }, message);
-                },
-              );
-              return TOKENIZER_GATE_REASONS[readiness];
-            };
+      const gate = proxyGateOf(resolved);
       return {
         available: true,
         words: (await built.openAiCompat.tokens.lookup(target, { items: words, wordOf: (word) => word, signal, gate })).map(({ tokens }) => tokens),
       };
+    },
+    wordStatus: async (resolved, entries, signal): Promise<readonly WordStatus[]> => {
+      const gate = proxyGateOf(resolved);
+      const { lookup, forget } = built.openAiCompat.tokens;
+      const gated: typeof built.openAiCompat.tokens = { lookup: async (target, query) => await lookup(target, { ...query, gate }), forget };
+      return await wordStatusOf(resolved, entries, gated, signal);
     },
   };
 }

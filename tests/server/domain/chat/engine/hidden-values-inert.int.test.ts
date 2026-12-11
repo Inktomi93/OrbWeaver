@@ -7,6 +7,7 @@ import type { ApiFeatures, CapabilityOverride, GenerationCapability } from "@orb
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { CapabilityKnob, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, statesKnob } from "@orb/contracts/preset";
+import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { forEachNonEmpty, makePromptConfig } from "@orb/testkit/iso";
@@ -59,14 +60,16 @@ const HIDDEN: Readonly<Record<CapabilityKnob, UserIntent>> = {
   adaptiveDecay: { adaptiveDecay: 0.9 },
   minKeep: { minKeep: 1 },
   seed: { seed: 7 },
-  logitBias: { logitBias: { "123": -100 } },
+  // A preset states word bias and banned phrases as extras; the turn expands them into the two samplers.
+  logitBias: { wordExtras: [{ phrase: "123", effect: -50 }] },
   stop: { stop: ["STOPX"] },
   drySequenceBreakers: { drySequenceBreakers: ["\n"] },
-  bannedStrings: { bannedStrings: ["BANX"] },
+  bannedStrings: { wordExtras: [{ phrase: "BANX", effect: WORD_EFFECT_BAN }] },
   banEos: { banEos: true },
   samplerOrder: { samplerOrder: ["topK", "temperature"] },
   slopList: { slopList: "HIDDEN-SLOP-LIST" },
   slopStrength: { slopStrength: 2 },
+  wordLists: { wordLists: ["HIDDEN-LIST"] },
   reasoning: { effort: "none" },
   effort: { effort: "high" },
   thinkingBudgetTokens: { thinkingBudgetTokens: 1000 },

@@ -125,6 +125,7 @@ const NON_SAMPLER_OFFERS: { readonly [K in NonSamplerKnob]: (capability: Generat
     return levels === undefined ? undefined : { kind: "verbosity", levels };
   },
   replyMedia: () => PLAIN,
+  wordLists: () => PLAIN,
   logprobs: (capability) => (capability.logprobs === undefined ? undefined : { kind: "range", range: { min: 0, max: capability.logprobs.maxDepth } }),
   parallelToolCalls: () => PLAIN,
 };
@@ -179,6 +180,7 @@ export function byCapabilityKnob<V>(of: (knob: CapabilityKnob) => V): Readonly<R
     stop: of("stop"),
     verbosity: of("verbosity"),
     replyMedia: of("replyMedia"),
+    wordLists: of("wordLists"),
     logprobs: of("logprobs"),
     parallelToolCalls: of("parallelToolCalls"),
   };

@@ -5,6 +5,7 @@ import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { CapabilityOverride } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, WARNING_CODE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
+import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -174,7 +175,7 @@ test("a stored thinking budget on a model that states no budget stays off the wi
 // The room's bus carries the closed cause of a banned-phrase drop and never a phrase: the phrases are the host's own text.
 test("a banned phrase a row cannot check reaches the room with its cause and without the phrase", async () => {
   const phrase = "her spine";
-  await using h = await coreHttpRoom([response], { promptConfig: makePromptConfig({ params: { bannedStrings: [phrase] } }) });
+  await using h = await coreHttpRoom([response], { promptConfig: makePromptConfig({ params: { wordExtras: [{ phrase, effect: WORD_EFFECT_BAN }] } }) });
   const connection = await h.root.services.connection.create({
     principal: h.owner,
     providerId: CUSTOM_OPENAI_PROVIDER_ID,

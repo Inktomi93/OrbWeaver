@@ -53,6 +53,8 @@ export const ID_PREFIX = {
   worldBook: "world_book",
   worldEntry: "world_entry",
   regexScript: "regex_script",
+  // A named list in the owner's Word lists library (D358).
+  wordList: "word_list",
   preset: "preset",
   theme: "theme",
   asset: "asset",
@@ -223,6 +225,7 @@ export type ThemeId = TypeIdOf<"theme">;
 export type WorldBookId = TypeIdOf<"world_book">;
 export type WorldEntryId = TypeIdOf<"world_entry">;
 export type RegexScriptId = TypeIdOf<"regex_script">;
+export type WordListId = TypeIdOf<"word_list">;
 export type TagId = TypeIdOf<"tag">;
 export type AssetId = TypeIdOf<"asset">;
 /**

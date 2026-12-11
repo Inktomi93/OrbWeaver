@@ -21,6 +21,8 @@ const READS = [
   "connection.resolveChatCapability",
   "connection.providersAvailable",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
   "settings.updateUserSettingsSection",
   "preset.create",
   // Adding a chip edits the preset, and its autosave can reach the wire before the case ends.

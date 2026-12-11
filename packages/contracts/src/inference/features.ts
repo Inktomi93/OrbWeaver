@@ -137,7 +137,7 @@ export const ANTISLOP_FIELDS = {
 
 /** The features that drive a user's own server's samplers. A metered provider row never takes them: they would send
  *  fields a paid service does not define, so the resolver drops them there with a warning. */
-export const OWN_SERVER_FEATURES = ["samplerEnvelope", "antislop"] as const satisfies readonly (keyof EndpointFeatures)[];
+export const OWN_SERVER_FEATURES = ["samplerEnvelope", "antislop", "phraseBan"] as const satisfies readonly (keyof EndpointFeatures)[];
 export type OwnServerFeature = (typeof OWN_SERVER_FEATURES)[number];
 
 /** Whether each chat api's runner spells the row's sampler body, the only place a sampler envelope reaches the server:
@@ -148,6 +148,17 @@ const SPELLS_SAMPLER_BODY: Readonly<Record<ChatApi, boolean>> = {
   responses: true,
   "agent-sdk": false,
   "anthropic-messages": true,
+  "google-generative-ai": false,
+};
+
+/** Whether each chat api's runner runs the native phrase ban: it needs a body that ends on the reply so far and a
+ *  stream it can hold back, which the chat-completions runner alone wraps. A total record, so a new api fails `tsc`
+ *  until it says. */
+const CONTINUES_A_REPLY: Readonly<Record<ChatApi, boolean>> = {
+  "chat-completions": true,
+  responses: false,
+  "agent-sdk": false,
+  "anthropic-messages": false,
   "google-generative-ai": false,
 };
 
@@ -163,6 +174,7 @@ export interface OwnServerRoute {
 const CARRIES_OWN_SERVER_FEATURE: Readonly<Record<OwnServerFeature, (route: OwnServerRoute) => boolean>> = {
   samplerEnvelope: ({ api }) => api !== null && SPELLS_SAMPLER_BODY[api],
   antislop: ({ features }) => features.samplerCarriage === "body",
+  phraseBan: ({ api }) => api !== null && CONTINUES_A_REPLY[api],
 };
 
 /** The one rule for where an own-server feature can ride: the resolver refuses it elsewhere, and the editor offers it
@@ -602,6 +614,10 @@ export const apiFeaturesSchema = z
     /** The server is an antislop proxy: banned phrases ride whole as its top-level list, which it enforces by rewinding,
      *  and the preset's slop list and strength ride beside them ({@link ANTISLOP_FIELDS}). */
     antislop: z.boolean().optional(),
+    /** Orbweaver runs its own phrase ban on this server (D358): it holds the reply back, cuts a listed phrase and asks
+     *  again from the prefix with the phrase's first token biased for one step. Absent ⇒ off; the phrases go to the
+     *  server's own ban. */
+    phraseBan: z.boolean().optional(),
     /** The template-level thinking switch a turn sends, off or on ({@link THINKING_OFF_SPELLINGS}); absent ⇒ none. */
     thinkingOff: z.enum(THINKING_OFF_SPELLINGS).optional(),
     /** The body field a reasoning token budget rides under ({@link REASONING_BUDGET_FIELDS}). */

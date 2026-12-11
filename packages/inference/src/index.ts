@@ -174,6 +174,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     resolveCredential: deps.resolveCredential,
     log: deps.log,
     onAuthFailed: deps.onAuthFailed,
+    readWordLists: deps.readWordLists,
+    now: deps.now,
     documents: createDocumentUploads({
       store: deps.documentUploads,
       fetch: deps.sdkFetch,

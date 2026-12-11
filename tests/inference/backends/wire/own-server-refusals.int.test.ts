@@ -33,14 +33,18 @@ interface Case {
 
 // One case per chat api, so an api added to the union fails `tsc` until it states its carriage here.
 const CASES: Readonly<Record<ChatApi, Case>> = {
-  "chat-completions": { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: true } },
+  "chat-completions": { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: true, phraseBan: true } },
   // Both runners write the sampler body, but through the SDK's options, so the antislop fields have no body to ride.
-  responses: { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false } },
-  "anthropic-messages": { wire: "anthropic-messages", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false } },
+  responses: { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false, phraseBan: false } },
+  "anthropic-messages": { wire: "anthropic-messages", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false, phraseBan: false } },
   // A metered service drops every own-server feature.
-  "google-generative-ai": { wire: "google-generative-ai", providerId: providerIdSchema.parse("google"), carries: { samplerEnvelope: false, antislop: false } },
+  "google-generative-ai": {
+    wire: "google-generative-ai",
+    providerId: providerIdSchema.parse("google"),
+    carries: { samplerEnvelope: false, antislop: false, phraseBan: false },
+  },
   // The subscription is not metered, but its runner writes no sampler body.
-  "agent-sdk": { wire: "agent-sdk", providerId: providerIdSchema.parse("claude-sub"), carries: { samplerEnvelope: false, antislop: false } },
+  "agent-sdk": { wire: "agent-sdk", providerId: providerIdSchema.parse("claude-sub"), carries: { samplerEnvelope: false, antislop: false, phraseBan: false } },
 };
 
 /** What each feature's turn states, and how its carriage reads off a captured body. */
@@ -67,9 +71,16 @@ const FEATURE_TURNS: Readonly<
     params: { bannedStrings: [BANNED] },
     sent: (body) => body[ANTISLOP_FIELDS.bannedStrings],
   },
+  // The native ban writes no field of its own: a carried opt-in reads as the turn sent with no refusal.
+  phraseBan: {
+    declared: { phraseBan: true },
+    params: {},
+    sent: () => undefined,
+  },
 };
 
-const EXPECTED_SENT: Readonly<Record<OwnServerFeature, unknown>> = { samplerEnvelope: MIN_P, antislop: [BANNED] };
+// `undefined` = the feature sends no field of its own.
+const EXPECTED_SENT: Readonly<Record<OwnServerFeature, unknown>> = { samplerEnvelope: MIN_P, antislop: [BANNED], phraseBan: undefined };
 
 function ignoredFeatures(events: readonly ChatEvent[]): readonly (readonly string[] | undefined)[] {
   return events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored ? [event.features] : []));
@@ -111,7 +122,7 @@ test.for(
     return value === undefined ? [] : [value];
   });
   expect({ sent, warned: ignoredFeatures(events) }).toEqual({
-    sent: carried ? [EXPECTED_SENT[feature]] : [],
+    sent: carried && EXPECTED_SENT[feature] !== undefined ? [EXPECTED_SENT[feature]] : [],
     warned: carried ? [] : [[feature]],
   });
   // The control for a refused case: the turn did reach the wire, so the missing field is the refusal's.
@@ -150,8 +161,8 @@ test("a vLLM connection is offered each own-server feature only where a route it
     responses: await offeredOn("responses"),
     messages: await offeredOn("anthropic-messages"),
   }).toEqual({
-    auto: ["samplerEnvelope", "antislop"],
-    chat: ["samplerEnvelope", "antislop"],
+    auto: ["samplerEnvelope", "antislop", "phraseBan"],
+    chat: ["samplerEnvelope", "antislop", "phraseBan"],
     responses: ["samplerEnvelope"],
     messages: ["samplerEnvelope"],
   });

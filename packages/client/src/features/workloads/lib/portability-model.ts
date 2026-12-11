@@ -77,6 +77,7 @@ export const PORTABLE_KIND_LABELS: Record<PortableKind, string> = {
   persona: "Personas",
   "world-info": "World info",
   regex: "Regex scripts",
+  "word-lists": "Word lists",
   databank: "Databank",
   preset: "Presets",
   theme: "Themes",

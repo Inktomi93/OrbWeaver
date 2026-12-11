@@ -111,3 +111,8 @@ export { RerankModelDoor, UtilityModelDoor } from "./utility-model-door.tsx";
 export { ViewerDialog } from "./viewer-dialog.tsx";
 export type { WireView } from "./wire-view.tsx";
 export { WireSlabSection, WireViewer } from "./wire-view.tsx";
+export { WordEffectBadge } from "./word-effect-badge.tsx";
+export { WordEffectControl } from "./word-effect-control.tsx";
+export { NewListDialog } from "./word-list-name-dialog.tsx";
+export type { WordsSectionProps } from "./words-section.tsx";
+export { WordsSection } from "./words-section.tsx";

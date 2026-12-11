@@ -13,7 +13,7 @@ import type { ImageAspectRatio } from "#imagery";
 import type { ChatApi, EffortLevel, ModelDelta, OwnServerFeature, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
-import type { AdjustedKnob, BannedPhraseCause } from "./adjusted-knobs.ts";
+import type { AdjustedKnob, KnobDropCause } from "./adjusted-knobs.ts";
 
 import type { MessageView } from "./messages.ts";
 import type { ReactionEmoji } from "./reactions.ts";
@@ -344,7 +344,7 @@ export interface ChatSettingsAdjustedWarning {
   droppedCount?: number | undefined;
   sentCount?: number | undefined;
   /** Why banned phrases did not ride, when the user can act on it: a closed union, never the phrases. */
-  cause?: BannedPhraseCause | undefined;
+  cause?: KnobDropCause | undefined;
   /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`). */
   autoApi?: ChatApi | undefined;
   /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */
@@ -756,7 +756,7 @@ export type ChatBusEvent =
       droppedCount?: number | undefined;
       sentCount?: number | undefined;
       /** Why banned phrases did not ride, when the user can act on it: a closed union, never the phrases. */
-      cause?: BannedPhraseCause | undefined;
+      cause?: KnobDropCause | undefined;
       /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`): an enum literal, never a URL. */
       autoApi?: ChatApi | undefined;
       /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */

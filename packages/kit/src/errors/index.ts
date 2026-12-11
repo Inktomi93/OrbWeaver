@@ -59,6 +59,7 @@ type NotFoundTypeIdKind = Extract<
   | "workload_schedule"
   | "world_book"
   | "world_entry"
+  | "word_list"
 >;
 
 /** Ids that are not TypeIDs, and kinds found by the id of the entity they hang on. The plugin slug is spelled as its
@@ -170,6 +171,8 @@ function notFoundLabel(kind: NotFoundRef["kind"]): string {
       return "world book";
     case "world_entry":
       return "world entry";
+    case "word_list":
+      return "word list";
     case "user":
       return "user";
     case "socket":

@@ -3,7 +3,7 @@
 // Each case reads the notice for a warning and compares it with another notice or with the input; the preview cases check the tense and the data a sentence carries, never its wording.
 
 import { resolvedWarningText } from "@orb/client/lib";
-import type { AdjustedKnob, BannedPhraseCause, ChatWarning, PlainChatWarningCode } from "@orb/contracts/chat";
+import type { AdjustedKnob, ChatWarning, KnobDropCause, PlainChatWarningCode } from "@orb/contracts/chat";
 import {
   ADJUSTED_KNOB_NAMES,
   ADJUSTED_KNOBS,
@@ -18,14 +18,14 @@ import { OWN_SERVER_FEATURES, WARNING_CODE } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import { expect, test } from "@orb/testkit/node";
 import { turnDropsNotice, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
-import { ANTISLOP_NAME, SAMPLER_ENVELOPE_NAME } from "#client/lib/endpoint-feature-leaves.ts";
+import { ANTISLOP_NAME, PHRASE_BAN_NAME, SAMPLER_ENVELOPE_NAME } from "#client/lib/endpoint-feature-leaves.ts";
 import { CHAT_WARNING_CODES, PROVIDER_ADJUSTMENT_KINDS } from "#contracts/chat/bus.ts";
 
 const KNOB_DROPPED = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped } as const;
 const dropped = (knob: AdjustedKnob): ChatWarning => ({ ...KNOB_DROPPED, knob });
 const TOP_K = dropped("topK");
 const MIN_P = dropped("minP");
-const phrases = (cause: BannedPhraseCause | undefined, counts?: { readonly dropped: number; readonly sent: number }): ChatWarning => ({
+const phrases = (cause: KnobDropCause | undefined, counts?: { readonly dropped: number; readonly sent: number }): ChatWarning => ({
   ...KNOB_DROPPED,
   knob: "bannedStrings",
   ...(cause === undefined ? {} : { cause }),
@@ -42,7 +42,7 @@ test("a whole banned-phrase drop says a different thing for each cause, and none
 });
 
 // The knobs whose names are plural nouns, stated here so a label or a verb that drifts from them fails.
-const PLURAL_KNOBS: readonly AdjustedKnob[] = ["bannedStrings", "stop", "drySequenceBreakers", "replyMedia", "parallelToolCalls", "logprobs"];
+const PLURAL_KNOBS: readonly AdjustedKnob[] = ["bannedStrings", "stop", "drySequenceBreakers", "replyMedia", "parallelToolCalls", "logprobs", "wordLists"];
 
 // A title built from a knob's label takes the verb its number asks for. The verb is whatever follows the label, so the
 // check never spells it: every knob of one number reads the same tail, and the two numbers read different ones.
@@ -64,7 +64,7 @@ test("a dropped knob's title agrees with the number of its name, for every knob"
 });
 
 test("a partial drop says how many were dropped and how many were sent, so each count changes the notice", () => {
-  const partial = (counts: { readonly dropped: number; readonly sent: number }, cause: BannedPhraseCause = "sequence"): ReturnType<typeof warningNotice> =>
+  const partial = (counts: { readonly dropped: number; readonly sent: number }, cause: KnobDropCause = "sequence"): ReturnType<typeof warningNotice> =>
     warningNotice(phrases(cause, counts));
   const base = partial({ dropped: 2, sent: 3 });
   expect(base.title).toContain("2");
@@ -177,7 +177,11 @@ test("a grouped notice keeps the cause of each continuation that was lost, becau
 });
 
 /** The name each own-server feature's row carries, which the notice must use to send the user to it. */
-const OWN_SERVER_ROW_NAMES: Readonly<Record<OwnServerFeature, string>> = { samplerEnvelope: SAMPLER_ENVELOPE_NAME, antislop: ANTISLOP_NAME };
+const OWN_SERVER_ROW_NAMES: Readonly<Record<OwnServerFeature, string>> = {
+  samplerEnvelope: SAMPLER_ENVELOPE_NAME,
+  antislop: ANTISLOP_NAME,
+  phraseBan: PHRASE_BAN_NAME,
+};
 const ownServer = (features: OwnServerFeature[]): ChatWarning => ({ code: OWN_SERVER_FEATURES_IGNORED_CODE, features });
 
 // A user told to turn off two options, who set one, finds the other already off and cannot tell what the notice meant.

@@ -2,9 +2,10 @@
 // beside the endpoint facts, so neither a turn nor a restart asks twice. Ordinary tokenize failures drop the
 // bias entry or banned phrase with a warning and are never cached; cancellation aborts the turn.
 
-import type { BannedPhraseCause } from "@orb/contracts/chat";
+import type { KnobDropCause } from "@orb/contracts/chat";
 import type { EndpointFeatures, ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
+import type { WordStatusReason } from "@orb/contracts/word-lists";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
 import type { ScheduleOp } from "@orb/kit/time";
@@ -256,7 +257,7 @@ const SPACED_FORM_SKIPPED =
 // Why one phrase cannot ride: the server's tokenizer could not answer for it, or the server cannot ban it as a sequence.
 interface PhraseVerdict {
   readonly reason: string;
-  readonly cause: BannedPhraseCause;
+  readonly cause: KnobDropCause;
 }
 
 // Why each phrase cannot ride, keyed by phrase; a phrase absent from the map rides.
@@ -318,7 +319,7 @@ const PHRASE_VERDICTS: Readonly<Record<NonNullable<EndpointFeatures["bannedStrin
 
 // The one cause a turn's banned-phrase warning carries: `tokenizer` only when no dropped phrase failed on the
 // server's own rule, since a rule the user can reword around is the more useful thing to say.
-function dropCause(verdicts: PhraseVerdicts): BannedPhraseCause {
+function dropCause(verdicts: PhraseVerdicts): KnobDropCause {
   return [...verdicts.values()].some((verdict) => verdict.cause === "sequence") ? "sequence" : "tokenizer";
 }
 
@@ -356,4 +357,46 @@ export async function resolveBannedPhrases(args: {
   }
   const { bannedStrings: _all, ...rest } = sampling;
   return kept.length > 0 ? { ...rest, bannedStrings: kept } : rest;
+}
+
+// The status read's word for each reason a server's own ban drops a phrase, by the spelling that judged it.
+const SEQUENCE_REASONS: Readonly<Record<keyof typeof PHRASE_VERDICTS, WordStatusReason | null>> = {
+  list: null,
+  "logit-bias-ban": "one-token-only",
+  "vllm-bad-words": "spaced-form",
+};
+
+/** Why each phrase the row's own ban would drop cannot ride, as the status read names it; a phrase absent from the map
+ *  rides. The same verdicts {@link resolveBannedPhrases} drops a turn's phrases by. */
+export async function bannedPhraseReasons(
+  connection: Resolved,
+  lexicon: TokenLexicon,
+  phrases: readonly string[],
+  signal: AbortSignal,
+): Promise<ReadonlyMap<string, WordStatusReason>> {
+  const spelling = connection.features.bannedStringsSpelling;
+  const verdictsOf = PHRASE_VERDICTS[spelling];
+  const sequence = SEQUENCE_REASONS[spelling];
+  if (verdictsOf === null || sequence === null || phrases.length === 0) {
+    return new Map();
+  }
+  const verdicts = await verdictsOf(lexicon, tokenTargetOf(connection), phrases, signal);
+  return new Map([...verdicts].map(([phrase, verdict]) => [phrase, verdict.cause === "sequence" ? sequence : "not-tokenized"]));
+}
+
+/** The words of a word bias the server cannot take: the ones {@link resolveWordBias} would drop because they could not
+ *  be tokenized. Token-id keys and a server whose own bias takes words drop none. */
+export async function untokenizedWords(
+  connection: Resolved,
+  lexicon: TokenLexicon,
+  words: readonly string[],
+  signal: AbortSignal,
+): Promise<ReadonlySet<string>> {
+  const wordKeys = words.filter((word) => !TOKEN_ID_KEY.test(word));
+  const target = tokenTargetOf(connection);
+  if (wordKeys.length === 0 || (target !== null && TOKENIZE_SPECS[target.api].wordKeysNative)) {
+    return new Set();
+  }
+  const answers = await tokenizedAll(lexicon, target, { items: wordKeys, wordOf: (word) => word, signal });
+  return new Set(answers.flatMap(({ item, tokens }) => (tokens.ok ? [] : [item])));
 }

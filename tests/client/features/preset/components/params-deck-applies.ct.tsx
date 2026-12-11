@@ -29,6 +29,8 @@ const PROCEDURES = [
   "preset.resolveEffective",
   "connection.resolveChatCapability",
   "connection.list",
+  "wordLists.list",
+  "wordLists.status",
 ] as const;
 const STORED_TOP_K = 42;
 const STANDARD = ["temperature", "topP"] as const satisfies readonly SamplingRangeKnob[];
