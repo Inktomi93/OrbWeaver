@@ -13,6 +13,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
 import { PRESET_READOUT_OUTPUT_CAP_LABEL } from "#client/features/preset/lib/preset-names.ts";
+import { MAX_OUTPUT_NAME } from "#client/lib/context-names.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-readout-stories/PresetReadoutStory";
@@ -64,12 +65,16 @@ async function openReadout(
   return previewed.carriage;
 }
 
-test("an effort that can think past the reply cap is named on the readout", async ({ mount, page }) => {
+test("an effort that can think past the reply cap lands on its own readout row, naming the output cap", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
   const { warnings } = await openReadout({ page, mount }, root, { effort: "max", maxOutputTokens: 256 });
   // The plain OpenAI-compatible row spells no effort field either, so the turn names that drop beside the cap note.
   expect(warnings.map((warning) => warning.code)).toEqual([WARNING_CODE.effortMayFillOutputCap, WARNING_CODE.effortDropped]);
-  await expect(page.locator(TURN_WARNING)).toHaveText(warnings.map(resolvedWarningText));
+  const rows = page.locator(TURN_WARNING);
+  // Routing: each warning the server resolves lands on its own row, in the server's order. The sentence's wording is the
+  // preview tests' case; this row must carry the output-cap name the sentence is built with.
+  await expect(rows).toHaveText(warnings.map(resolvedWarningText));
+  await expect(rows.nth(0)).toContainText(MAX_OUTPUT_NAME);
 });
 
 test("a turn that warns of nothing shows no warning line beside its capability", async ({ mount, page }) => {

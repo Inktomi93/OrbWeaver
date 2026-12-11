@@ -75,3 +75,26 @@ test("a sleep check path with no sleeping key says what the unset key reads, and
   await expect(page.locator(`[data-fact="${SLEEP_KEY_ROW}"]`)).toContainText(unset);
   await expect(page.locator(`[data-fact="${FLAT_FEE_ROW}"]`)).toContainText(fee);
 });
+
+const CREDITS_REPLY_ROW = factRowId(["features", "creditsReply"]);
+
+test("a credits reply row says it is read only when a credits path is also set", async ({ mount, page }) => {
+  await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.create({
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: "own-model",
+    label: LABEL,
+    declared: { kind: "generation", server: { detectServer: false, creditsReply: "openrouter" } },
+  });
+  await routeTrpc(page, serveCorpusProcedures(caller, READS));
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page);
+  const [leaf] = ENDPOINT_FEATURE_LEAVES_BY_FIELD.creditsReply;
+  if (leaf?.needs === undefined) {
+    throw new Error("The credits-reply leaf states no needs copy");
+  }
+  await expect(page.locator(`[data-fact="${CREDITS_REPLY_ROW}"]`)).toContainText(leaf.needs);
+});
