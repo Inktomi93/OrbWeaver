@@ -5,7 +5,7 @@ import { errorMessage } from "@orb/kit/error-message";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { OrbApi } from "../../floor/http/stage-trpc.ts";
-import type { Measure, ProbeStep, RoomRun, TurnStep } from "../contract/plan.ts";
+import type { EditStep, Measure, ProbeStep, RoomRun, TurnStep } from "../contract/plan.ts";
 import { judgedReplies, plannedReplies } from "../contract/plan.ts";
 import type { CallUsage, CaseRun, RoomCaseResult, RoomResult } from "../contract/types.ts";
 import { CASE_PLANS, ROOMS } from "../lib/fixture.ts";
@@ -57,39 +57,100 @@ function measuredCalls(replies: readonly MessageView[], measure: Measure): reado
   return replies.slice(replies.length - judgedReplies(measure, replies.length)).map(usageOf);
 }
 
+type MessagePage = Awaited<ReturnType<OrbApi["chat"]["listMessages"]["query"]>>["messages"];
+
+async function pageOf(api: OrbApi, chatId: ChatId): Promise<MessagePage> {
+  return (await api.chat.listMessages.query({ chatId, limit: MESSAGE_PAGE })).messages;
+}
+
 async function lastReplyId(api: OrbApi, chatId: ChatId): Promise<MessageView["id"]> {
-  const page = await api.chat.listMessages.query({ chatId, limit: MESSAGE_PAGE });
-  const last = page.messages.findLast((m) => m.role === "assistant");
+  const last = (await pageOf(api, chatId)).findLast((m) => m.role === "assistant");
   if (last === undefined) {
-    throw new Error("continue found no assistant row to continue");
+    throw new Error("the chat has no assistant row to continue or swipe");
   }
   return last.id;
 }
 
 const NO_RUN: CaseRun = { calls: [], replyCosts: [] };
 
+/** A room's chat, and the in-chat notes its cases have set and not yet removed. */
+interface RoomChat {
+  readonly chatId: ChatId;
+  readonly notes: InjectionId[];
+}
+
+type InjectionId = Awaited<ReturnType<OrbApi["chat"]["setChatInjection"]["mutate"]>>["id"];
+
 async function runTurn(api: OrbApi, chatId: ChatId, step: TurnStep): Promise<TurnOutcome> {
   // One fixed clock zone, so a probe's prompt bytes never vary with the box the tool runs on.
   const timeZone = UTC_TIME_ZONE;
-  if (step.kind === "send") {
-    return await api.chat.send.mutate({ chatId, content: step.content, timeZone });
+  switch (step.kind) {
+    case "send":
+      return await api.chat.send.mutate({ chatId, content: step.content, timeZone });
+    case "continue":
+      return await api.chat.continueTurn.mutate({ chatId, messageId: await lastReplyId(api, chatId), timeZone });
+    case "swipe":
+      return await api.chat.swipe.mutate({
+        chatId,
+        messageId: await lastReplyId(api, chatId),
+        timeZone,
+        ...(step.guidance === undefined ? {} : { guided: { action: "swipe", input: step.guidance } }),
+      });
+    case "generate":
+      return await api.chat.generate.mutate({ chatId, timeZone });
+    default:
+      throw new Error(`unhandled cache-check turn step ${JSON.stringify(step satisfies never)}`);
   }
-  if (step.kind === "continue") {
-    return await api.chat.continueTurn.mutate({ chatId, messageId: await lastReplyId(api, chatId), timeZone });
-  }
-  return await api.chat.generate.mutate({ chatId, timeZone });
 }
 
-async function runStep(api: OrbApi, chatId: ChatId, step: ProbeStep): Promise<CaseRun> {
-  if (step.kind === "note") {
-    await api.chat.setChatInjection.mutate({ chatId, position: "in_chat", depth: step.depth, role: "system", content: step.content });
+async function runEdit(api: OrbApi, room: RoomChat, step: EditStep): Promise<void> {
+  const { chatId } = room;
+  switch (step.kind) {
+    case "note": {
+      const note = await api.chat.setChatInjection.mutate({ chatId, position: "in_chat", depth: step.depth, role: step.role, content: step.content });
+      room.notes.push(note.id);
+      return;
+    }
+    case "clear-notes":
+      for (const injectionId of room.notes.splice(0)) {
+        await api.chat.deleteChatInjection.mutate({ chatId, injectionId });
+      }
+      return;
+    case "commit":
+      await api.chat.commitMessage.mutate({ chatId, content: step.content, timeZone: UTC_TIME_ZONE });
+      return;
+    case "edit": {
+      const target = (await pageOf(api, chatId)).filter((m) => m.role === "user").at(-1 - step.userRowsBack);
+      if (target === undefined) {
+        throw new Error(`the chat has no user row ${step.userRowsBack} above the newest to edit`);
+      }
+      await api.chat.editMessage.mutate({ chatId, messageId: target.id, content: step.content, timeZone: UTC_TIME_ZONE });
+      return;
+    }
+    case "delete-last-exchange": {
+      const page = await pageOf(api, chatId);
+      const from = page.findLastIndex((m) => m.role === "user");
+      if (from === -1) {
+        throw new Error("the chat has no user row to delete an exchange from");
+      }
+      await api.chat.deleteMessages.mutate({ chatId, messageIds: page.slice(from).map((m) => m.id) });
+      return;
+    }
+    default:
+      throw new Error(`unhandled cache-check edit step ${JSON.stringify(step satisfies never)}`);
+  }
+}
+
+function isTurnStep(step: ProbeStep): step is TurnStep {
+  return step.kind === "send" || step.kind === "continue" || step.kind === "swipe" || step.kind === "generate";
+}
+
+async function runStep(api: OrbApi, room: RoomChat, step: ProbeStep): Promise<CaseRun> {
+  if (!isTurnStep(step)) {
+    await runEdit(api, room, step);
     return NO_RUN;
   }
-  if (step.kind === "commit") {
-    await api.chat.commitMessage.mutate({ chatId, content: step.content, timeZone: UTC_TIME_ZONE });
-    return NO_RUN;
-  }
-  const outcome = await runTurn(api, chatId, step);
+  const outcome = await runTurn(api, room.chatId, step);
   if (outcome.aborted) {
     throw new Error(`the ${step.kind} turn aborted (${outcome.abortReason ?? "no reason"})`);
   }
@@ -102,11 +163,11 @@ async function runStep(api: OrbApi, chatId: ChatId, step: ProbeStep): Promise<Ca
   return { calls: measuredCalls(replies, step.measure), replyCosts: replies.map((m) => m.costUsd) };
 }
 
-async function runSteps(api: OrbApi, chatId: ChatId, steps: readonly ProbeStep[]): Promise<CaseRun> {
+async function runSteps(api: OrbApi, room: RoomChat, steps: readonly ProbeStep[]): Promise<CaseRun> {
   const calls: CallUsage[] = [];
   const replyCosts: (number | null)[] = [];
   for (const step of steps) {
-    const ran = await runStep(api, chatId, step);
+    const ran = await runStep(api, room, step);
     calls.push(...ran.calls);
     replyCosts.push(...ran.replyCosts);
   }
@@ -142,16 +203,25 @@ async function openRoom(api: OrbApi, roomRun: RoomRun, probe: { readonly tag: st
   return chatId;
 }
 
+// The warm-up turn: one short send in a chat of its own, on the route's model.
+const WARM_UP_STEP: ProbeStep = { kind: "send", content: "Hello.", measure: "all" };
+
+/** One unjudged turn in a solo chat of its own, before the route's first room: its usage, and its reply's cost. */
+export async function runWarmUp(api: OrbApi, probe: { readonly tag: string; readonly rows: ProbeRows }): Promise<CaseRun> {
+  const room = { chatId: await openRoom(api, { room: "solo", cases: [] }, probe), notes: [] };
+  return await runSteps(api, room, [WARM_UP_STEP]);
+}
+
 /** Run a room's cases in one chat on the currently bound chat connection, after writing its prefix once. Every
  *  row it creates is registered on `rows`; the caller releases them. `tag` keeps its handles unique. A failed
  *  step fails its own case and the room goes on to the next; a failed prefix fails every case in the room. */
 export async function runRoom(api: OrbApi, roomRun: RoomRun, probe: { readonly tag: string; readonly rows: ProbeRows }): Promise<RoomResult> {
-  let chatId: ChatId;
+  let room: RoomChat;
   let prefix: CaseRun;
   // the failure becomes an `error` result on every case in the room; judgeRoom (run.ts) maps each to a verdict "ERROR" outcome, runRoute prints it with formatOutcome, and exitFor returns EXIT.toolError for any ERROR outcome. Ends if a room-open failure stops producing ERROR outcomes.
   try {
-    chatId = await openRoom(api, roomRun, probe);
-    prefix = await runSteps(api, chatId, ROOMS[roomRun.room].prefixSteps);
+    room = { chatId: await openRoom(api, roomRun, probe), notes: [] };
+    prefix = await runSteps(api, room, ROOMS[roomRun.room].prefixSteps);
   } catch (error) {
     return { prefixCosts: [], cases: roomRun.cases.map((c) => ({ case: c, error: `the room's prefix failed: ${errorMessage(error)}` })) };
   }
@@ -160,7 +230,7 @@ export async function runRoom(api: OrbApi, roomRun: RoomRun, probe: { readonly t
   for (const c of roomRun.cases) {
     // the failure becomes this case's `error` result with its message; judgeRoom (run.ts) maps it to a verdict "ERROR" outcome, runRoute prints it with formatOutcome, and exitFor returns EXIT.toolError for any ERROR outcome. Ends if a step failure stops producing an ERROR outcome.
     try {
-      const run = await runSteps(api, chatId, CASE_PLANS[c].steps);
+      const run = await runSteps(api, room, CASE_PLANS[c].steps);
       cases.push({ case: c, run: { calls: [...opening, ...run.calls], replyCosts: run.replyCosts } });
       opening = [];
     } catch (error) {

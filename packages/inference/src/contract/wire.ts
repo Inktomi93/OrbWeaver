@@ -21,6 +21,7 @@ export interface ExplicitCachePlan {
 export interface CacheMarkerRow {
   readonly role: HistoryRole;
   readonly toolExchange: boolean;
+  readonly turnCue: boolean;
   readonly text: string;
 }
 

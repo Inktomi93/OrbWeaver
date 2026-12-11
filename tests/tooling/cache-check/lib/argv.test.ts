@@ -20,7 +20,7 @@ test("subsets, a ref and the working-tree stage parse", () => {
 
 test.each([
   ["an unknown route", ["--routes=direct,bedrock"], 'unknown value "bedrock"'],
-  ["an unknown case", ["--cases=swipe"], 'unknown value "swipe"'],
+  ["an unknown case", ["--cases=rewind"], 'unknown value "rewind"'],
   ["an empty list", ["--routes="], "needs at least one value"],
   ["a bare value flag", ["--routes"], "unknown or malformed"],
   ["a valued bare flag", ["--dirty=yes"], "unknown or malformed"],

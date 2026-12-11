@@ -17,6 +17,8 @@ interface PhysicalSdkScenario extends AsyncDisposable {
   readonly children: readonly ChildProcessWithoutNullStreams[];
   readonly args: readonly (readonly string[])[];
   readonly environments: readonly Readonly<Record<string, string | undefined>>[];
+  /** The working directory each spawn started in. */
+  readonly cwds: readonly (string | undefined)[];
   /** The transcript each resumed spawn was seeded with, when the scenario asks the child to report it. */
   readonly imports: readonly ImportReceipt[];
   /** Each user message the query sent, when the scenario asks the child to report it. */
@@ -60,6 +62,7 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
   const closedChildren = new Set<ChildProcessWithoutNullStreams>();
   const args: string[][] = [];
   const environments: Record<string, string | undefined>[] = [];
+  const cwds: (string | undefined)[] = [];
   const imports: ImportReceipt[] = [];
   const prompts: PromptReceipt[] = [];
   let active = 0;
@@ -73,6 +76,7 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
     children,
     args,
     environments,
+    cwds,
     imports,
     prompts,
     initialized: initialized.promise,
@@ -80,6 +84,7 @@ export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
     spawn: ((input): ChildProcessWithoutNullStreams => {
       args.push([...input.args]);
       environments.push({ ...input.env });
+      cwds.push(input.cwd);
       const child = spawn(input);
       child.stderr.on(
         "data",

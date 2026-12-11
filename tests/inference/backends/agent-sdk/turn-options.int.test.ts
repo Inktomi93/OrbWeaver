@@ -150,6 +150,8 @@ test("the capture states what the request carried: the prompt, the model, whethe
     hookContext: null,
     model: "conformance-model-1",
     resumed: true,
+    // No cache depth on this request: nothing pinned.
+    cachePin: { seedTurn: null, promptLength: null },
     maxTokens: null,
     maxContextTokens: null,
     disableAutoCompact: true,

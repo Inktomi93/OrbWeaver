@@ -9,13 +9,35 @@ export const CACHE_ROUTES = ["direct", "openrouter", "agent-sdk"] as const;
 export type CacheRoute = (typeof CACHE_ROUTES)[number];
 
 /**
- * The turn shapes whose history breakpoints have regressed.
+ * The turn shapes whose history breakpoints have regressed, or that rewrite the history a cache was written from.
  *
  * @remarks `solo` is a one-character chat; `deep-note` carries a depth-4 system note that moves with the
  * history; `group` runs per-speaker merged rounds of two speakers on one roster system block; `narrator`
- * runs narrator rounds; `continue` continues the last reply, so the history ends on an assistant row.
+ * runs narrator rounds; `continue` continues the last reply, so the history ends on an assistant row. `swipe`
+ * regenerates the last reply from the same prompt, and `guided-swipe` does so with steer text added to it;
+ * `edit-earlier` edits a user row above the last exchange and generates; `delete-last` deletes the last exchange
+ * and generates. Each `note-<role>-<depth>` carries one in-chat note of that role at that depth across two sends.
  */
-export const CACHE_CASES = ["solo", "deep-note", "group", "narrator", "continue"] as const;
+export const CACHE_CASES = [
+  "solo",
+  "deep-note",
+  "group",
+  "narrator",
+  "continue",
+  "swipe",
+  "guided-swipe",
+  "edit-earlier",
+  "delete-last",
+  "note-system-0",
+  "note-system-1",
+  "note-system-2",
+  "note-user-0",
+  "note-user-1",
+  "note-user-2",
+  "note-assistant-0",
+  "note-assistant-1",
+  "note-assistant-2",
+] as const;
 export type CacheCase = (typeof CACHE_CASES)[number];
 
 /**
@@ -105,6 +127,9 @@ export interface RouteSpec {
   readonly required: boolean;
   /** Whether a run with no `--routes` includes this route. An opt-in route runs only when named. */
   readonly runByDefault: boolean;
+  /** Run one unjudged turn before the first room. Set where a route's first turn after the stage boots differs from a
+   *  long-running server's: the turn still prints with its own read ratio, so the cold cost stays visible. */
+  readonly warmUp: boolean;
   /** Cases known to fail on this route, each with the work item that owns the cause. A known FAIL still fails
    *  the run; its line names the item so a reader does not re-diagnose it. */
   readonly knownFailures: Readonly<Partial<Record<CacheCase, string>>>;

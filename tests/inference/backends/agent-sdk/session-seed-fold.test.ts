@@ -2,17 +2,23 @@
 // The resume gate compares a stored session with the seed run by run: consecutive same-role rows are one run on both sides,
 // so a split a role floor keeps apart still matches, while an edit to any row inside a run, or a seed that grew, does not.
 import { expect, test } from "@orb/testkit/node";
+import { z } from "zod";
 import {
   buildSeedFrames,
   isBranchDivergence,
+  pinnedRunOf,
   sessionContainsSeedPrefix,
   sessionMatchesSeed,
   toSeedTurns,
+  withCachePin,
 } from "#inference/backends/agent-sdk/session/frames.ts";
 import type { AgentSeedTurn } from "#inference/contract/chat.ts";
 import { AGENT_PROMPT_TAIL_JOINER } from "#inference/contract/chat.ts";
 import { agentSdkSessionIdSchema } from "#inference/contract/identity.ts";
+import { EPHEMERAL } from "#inference/contract/wire.ts";
 
+const CACHE_CONTROL = "cache_control";
+const messageSchema = z.looseObject({ role: z.string(), content: z.unknown() });
 const SESSION = agentSdkSessionIdSchema.parse("6f9619ff-8b86-4011-b42d-00c04fc964ff");
 
 const turn = (role: AgentSeedTurn["role"], value: string): AgentSeedTurn => ({ role, content: [{ type: "text", text: value }] });
@@ -74,4 +80,29 @@ test("two greeting-first transcripts that share nothing past the stub are not a 
   expect(isBranchDivergence(stored, edited, true)).toBe(true);
   // A user-first chat keeps its lead: its first run is a real turn.
   expect(isBranchDivergence(storedFrom([user("hi"), assistant("a")]), [user("hi"), assistant("b")], false)).toBe(true);
+});
+
+test("a loaded transcript drops every breakpoint an earlier prompt persisted and carries this turn's pin on its run alone", () => {
+  const directive = { type: EPHEMERAL } as const;
+  const seed = [user("hi"), assistant("one"), assistant("two"), { ...user("next"), cachePin: true as const }, assistant("last")];
+  const stored = storedFrom(seed).map((entry) => {
+    const message = messageSchema.parse(entry["message"]);
+    // A prompt the runtime persisted with the marker a previous turn put on it.
+    return message.role === "assistant" && JSON.stringify(message.content).includes("one")
+      ? { ...entry, message: { ...message, content: [{ type: "text", text: "one", [CACHE_CONTROL]: directive }] } }
+      : entry;
+  });
+  const marks = (entries: Parameters<typeof withCachePin>[0]): string[] =>
+    entries.flatMap((entry) => (JSON.stringify(entry["message"] ?? null).includes(CACHE_CONTROL) ? [JSON.stringify(entry["message"])] : []));
+  expect(marks(stored)).toHaveLength(1);
+  const cleared = withCachePin(stored, null);
+  expect(cleared.marked).toBe(false);
+  expect(marks(cleared.entries)).toEqual([]);
+  const run = pinnedRunOf(toSeedTurns(seed));
+  expect(run).toBe(2);
+  const pinned = withCachePin(stored, run === null ? null : { run, directive });
+  expect(pinned.marked).toBe(true);
+  expect(marks(pinned.entries)).toEqual([JSON.stringify({ role: "user", content: [{ type: "text", text: "next", [CACHE_CONTROL]: directive }] })]);
+  // The stored rows themselves never change.
+  expect(marks(stored)).toHaveLength(1);
 });

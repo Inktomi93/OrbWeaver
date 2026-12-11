@@ -46,7 +46,9 @@ function cachePlanForAction(policy: CachePolicy, action: CachePolicy["prefix"]["
 // So a within-turn tool exchange is TRANSPARENT to depth: it did not exist when the depth was computed.
 //
 // A system row consumes no depth: a system injection is not a conversational turn. SHAPE counts with the same
-// rule, so a system row it delivers moves neither number.
+// rule, so a system row it delivers moves neither number. Nor does the turn's own cue (`turnCue`): the next turn
+// never holds it, and counting it would fold it into the user group above it, so a committed user row followed only
+// by the cue could never be pinned.
 //
 // Depth 0 is the newest role group whatever its role. For a CHAT turn it is the volatile tail, because that is what
 // `computeHistoryBreakpoint` counts (`stableCount = withTail.length - 1` — the tail is index 0 even when it is an
@@ -63,8 +65,22 @@ interface CacheBreakpointRow {
   // Part of a WITHIN-TURN tool exchange (a `tool` result row, or the assistant row carrying its calls):
   // transparent to conversational depth, because it postdates the depth's computation.
   readonly toolExchange: boolean;
+  // The turn's own cue: transparent to conversational depth, because no later turn holds it.
+  readonly turnCue: boolean;
   // This row's contribution to the cumulative prefix the `cacheMinTokens` floor is measured against.
   readonly tokens: number;
+}
+
+/** A row as the depth axis reads it. */
+interface DepthRow {
+  readonly role: HistoryRole;
+  readonly toolExchange?: boolean | undefined;
+  readonly turnCue?: boolean | undefined;
+}
+
+// Whether the row takes no part in conversational depth.
+function depthTransparent(row: DepthRow): boolean {
+  return row.toolExchange === true || row.turnCue === true || row.role === TOOL_DEPTH_TRANSPARENT_ROLE;
 }
 
 // A placed breakpoint: the conversational DEPTH it satisfies, and the wire-array INDEX that depth resolved to.
@@ -80,16 +96,13 @@ const TOOL_DEPTH_TRANSPARENT_ROLE = "system";
  *  is not that deep. Depth 0 is the newest role group; each role SWITCH walking backwards opens the next. The
  *  ONE counter of the depth axis: SHAPE (`chat/assembly/shape.ts`) computes the depth it hands the runner with
  *  it, and the placer below resolves that depth with it, so the two cannot count differently. */
-export function rowIndexAtCacheDepth(
-  rows: readonly { readonly role: HistoryRole; readonly toolExchange?: boolean | undefined }[],
-  wanted: number,
-): number | undefined {
+export function rowIndexAtCacheDepth(rows: readonly DepthRow[], wanted: number): number | undefined {
   let depth = 0;
   let previousRole = "";
   let found: number | undefined;
   for (let i = rows.length - 1; i >= 0 && found === undefined; i -= 1) {
     const row = rows[i];
-    if (row === undefined || row.toolExchange === true || row.role === TOOL_DEPTH_TRANSPARENT_ROLE) {
+    if (row === undefined || depthTransparent(row)) {
       continue;
     }
     if (row.role !== previousRole) {
@@ -107,10 +120,7 @@ export function rowIndexAtCacheDepth(
 /** The shallowest depth whose newest row sits at or before `index`: the depth that pins row `index` itself when
  *  it ends its role group, else the nearest group that ends above it. Undefined when no depth does (a negative
  *  `index`, or a history too short). */
-export function cacheDepthCovering(
-  rows: readonly { readonly role: HistoryRole; readonly toolExchange?: boolean | undefined }[],
-  index: number,
-): number | undefined {
+export function cacheDepthCovering(rows: readonly DepthRow[], index: number): number | undefined {
   let covering: number | undefined;
   let at: number | undefined = index < 0 ? undefined : rows.length;
   for (let depth = 0; at !== undefined && covering === undefined; depth += 1) {
@@ -146,7 +156,7 @@ function computeCacheBreakpointPlacements(args: {
       if (depth === depthFromEnd) {
         args.log?.emit("warn", PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, {
           depth,
-          conversationalRows: rows.filter((row) => !row.toolExchange && row.role !== TOOL_DEPTH_TRANSPARENT_ROLE).length,
+          conversationalRows: rows.filter((row) => !depthTransparent(row)).length,
           applied: null,
         });
       }
@@ -220,7 +230,7 @@ export function placeExplicitCacheMarkers(args: {
   const historyDepths: number[] = [];
   if (plan.historyDepth !== undefined && generation.turns?.explicitPromptCache === true) {
     const placements = computeCacheBreakpointPlacements({
-      rows: rows.map((row) => ({ role: row.role, toolExchange: row.toolExchange, tokens: estimateTokens(row.text) })),
+      rows: rows.map((row) => ({ role: row.role, toolExchange: row.toolExchange, turnCue: row.turnCue, tokens: estimateTokens(row.text) })),
       depthFromEnd: plan.historyDepth,
       cacheMinTokens: cacheMinTokensOf(generation),
       log: args.log,
