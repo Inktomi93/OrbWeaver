@@ -67,6 +67,7 @@ import { createOperatorImportPort, createStagedImportPort, extractZip, readStage
 import type { LiveBuses } from "#transport/trpc";
 import { runProfileDirImport } from "../import/index.ts";
 import { minter } from "./minter.ts";
+import type { PortabilityDeps } from "./portability.ts";
 import { buildPortabilityRegistry } from "./portability.ts";
 
 const DEFAULT_ST_PROFILE_DIR = ".st-data";
@@ -115,6 +116,8 @@ export interface PortabilityRunnerComposeDeps {
   readonly importCardScripts: ImportCardScripts;
   readonly exportRegexScripts: ExportRegexScripts;
   readonly importRegexScript: ImportRegexScript;
+  /** The `word-lists` bundle descriptor's two halves (D358). */
+  readonly wordLists: PortabilityDeps["wordLists"];
   /** The ST profile import's PRESET-scoped + GLOBAL regex lifts (the silent-gap sweep). */
   readonly importPresetScripts: ImportPresetScripts;
   readonly planPresetScripts: PlanPresetScripts;
@@ -199,6 +202,7 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     listOwnedCharacterIds: deps.character.listEmbeddableCharacterIds,
     exportRegexScripts: deps.exportRegexScripts,
     importRegexScript: deps.importRegexScript,
+    wordLists: deps.wordLists,
     ...profileImport,
   });
 

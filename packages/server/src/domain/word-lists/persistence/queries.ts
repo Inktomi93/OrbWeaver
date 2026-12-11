@@ -5,7 +5,9 @@ import type { WordListSummary, WordListView } from "@orb/contracts/word-lists";
 import type { Db } from "@orb/db";
 import { wordLists } from "@orb/db";
 import type { RowsAffectedStmt } from "@orb/db/query";
-import { batchMany } from "@orb/db/query";
+import { batchLed, batchMany } from "@orb/db/query";
+import type { StatementToken } from "@orb/db/wiring";
+import { statementForOwner } from "@orb/db/wiring-owner";
 import type { UserId, WordListId } from "@orb/kit/ids";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -105,6 +107,16 @@ function updateStatement(db: Db, ownerId: UserId, id: WordListId, patch: ListPat
 
 export async function updateRow(db: Db, ownerId: UserId, id: WordListId, patch: ListPatch): Promise<void> {
   await updateStatement(db, ownerId, id, patch);
+}
+
+/** Rename an owned list, batched with preset's statements that carry the new name into the presets naming it, so no
+ *  preset is left naming a list the library no longer holds under that name. */
+export async function renameRow(
+  db: Db,
+  ownerId: UserId,
+  rename: { readonly id: WordListId; readonly patch: ListPatch; readonly presetStatements: readonly StatementToken[] },
+): Promise<void> {
+  await db.batch(batchLed(updateStatement(db, ownerId, rename.id, rename.patch), rename.presetStatements.map(statementForOwner)));
 }
 
 /** Two owned lists written as one batch: a move never leaves a phrase in both lists or in neither. */

@@ -1,20 +1,26 @@
 // transport/trpc/routers/word-lists — the Word lists library surface (D358). Authed and owner-scoped (ownership is the
 // gate). Thin: validate, then `ctx.services.wordLists.<verb>`. Shapes come from `@orb/contracts/word-lists`.
 
+import { portableTextFileSchema } from "@orb/contracts/portability";
 import {
   createWordListInputSchema,
   importWordsInputSchema,
+  importWordsPreviewSchema,
   importWordsResultSchema,
   moveWordsInputSchema,
   removeWordsInputSchema,
+  renameWordListInputSchema,
   updateWordListInputSchema,
   wordListIdInputSchema,
   wordListSummarySchema,
+  wordListUsageSchema,
   wordListViewSchema,
+  wordStatusInputSchema,
+  wordStatusResultSchema,
 } from "@orb/contracts/word-lists";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
-import { authedProcedure, t } from "../trpc.ts";
+import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const wordListsRouter = t.router({
   list: authedProcedure.output(z.array(wordListSummarySchema)).query(({ ctx }) => ctx.services.wordLists.list({ principal: ctx.auth })),
@@ -23,6 +29,16 @@ export const wordListsRouter = t.router({
     .output(wordListViewSchema)
     .input(wordListIdInputSchema)
     .query(({ ctx, input }) => ctx.services.wordLists.get({ principal: ctx.auth, id: input.id })),
+
+  usage: authedProcedure
+    .output(wordListUsageSchema)
+    .input(wordListIdInputSchema)
+    .query(({ ctx, input }) => ctx.services.wordLists.usage({ principal: ctx.auth, id: input.id })),
+
+  exportList: authedProcedure
+    .output(portableTextFileSchema)
+    .input(wordListIdInputSchema)
+    .query(({ ctx, input }) => ctx.services.wordLists.exportList({ principal: ctx.auth, id: input.id })),
 
   create: authedProcedure
     .output(wordListViewSchema)
@@ -33,6 +49,11 @@ export const wordListsRouter = t.router({
     .output(wordListViewSchema)
     .input(strictTwin(updateWordListInputSchema))
     .mutation(({ ctx, input }) => ctx.services.wordLists.update({ principal: ctx.auth, ...input })),
+
+  rename: authedProcedure
+    .output(wordListViewSchema)
+    .input(strictTwin(renameWordListInputSchema))
+    .mutation(({ ctx, input }) => ctx.services.wordLists.rename({ principal: ctx.auth, ...input })),
 
   remove: authedProcedure
     .output(z.void())
@@ -53,4 +74,16 @@ export const wordListsRouter = t.router({
     .output(importWordsResultSchema)
     .input(strictTwin(importWordsInputSchema))
     .mutation(({ ctx, input }) => ctx.services.wordLists.importWords({ principal: ctx.auth, input })),
+
+  previewImport: authedProcedure
+    .output(importWordsPreviewSchema)
+    .input(strictTwin(importWordsInputSchema))
+    // A mutation for its transport only: the file text is too large for a query string. It writes nothing.
+    .mutation(({ ctx, input }) => ctx.services.wordLists.previewImport({ principal: ctx.auth, input })),
+
+  // What a turn on the caller's Chat connection does with each entry: the status pane reads the open list in pages.
+  status: authedProcedure
+    .output(wordStatusResultSchema)
+    .input(strictTwin(wordStatusInputSchema))
+    .query(({ ctx, input, signal }) => ctx.services.connection.wordStatus({ principal: ctx.auth, signal: procedureSignal(signal), entries: input.entries })),
 });

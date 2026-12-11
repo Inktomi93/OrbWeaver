@@ -15,6 +15,7 @@ import type {
   ServerFactFix,
   Task,
 } from "@orb/contracts/inference";
+import type { WordEntry } from "@orb/contracts/word-lists";
 import type { Db } from "@orb/db";
 import type { InferenceRuntime, ResolveArgs } from "@orb/inference";
 import type { AutomationRuleId, ConnectionBindingId, LookupText, PluginId, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
@@ -34,6 +35,12 @@ interface ActorParams {
 /** `tokenizeWords` — the words a logit-bias editor holds, tokenized on the same target `resolveChatCapability` reads. */
 export interface TokenizeWordsParams extends ResolveChatCapabilityParams {
   readonly words: readonly string[];
+  readonly signal: AbortSignal;
+}
+
+/** `wordStatus` — the word-list entries the library's status pane shows, asked of the Chat role's connection. */
+export interface WordStatusParams extends ActorParams {
+  readonly entries: readonly WordEntry[];
   readonly signal: AbortSignal;
 }
 

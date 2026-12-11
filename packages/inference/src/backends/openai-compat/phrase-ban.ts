@@ -17,15 +17,16 @@
 import type { ModelDelta, PrefillMode, ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, projectGenerationUsage, TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
+import type { WordEntry, WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
+import { isBanEffect, NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { PhraseBanEntry, PhraseBanLimits, PhraseCut, PhraseKeepReason } from "@orb/kit/phrase-ban";
 import { createPhraseBan } from "@orb/kit/phrase-ban";
-import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult } from "#contract";
+import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult, Resolved } from "#contract";
 import { generationOf, generationReadOf } from "#src/contract/resolved.ts";
 import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
-import type { OpenAiCompatChatDeps, TokenTarget } from "./contract.ts";
-import { tokenTargetOf } from "./tokens.ts";
+import type { OpenAiCompatChatDeps, TokenLexicon, TokenTarget } from "./contract.ts";
+import { bannedPhraseReasons, tokenTargetOf, untokenizedWords } from "./tokens.ts";
 
 type ChatCompletionsRequest = ChatRequestOnApi<"chat-completions">;
 type ChatCompletionsRunner = (req: ChatCompletionsRequest, deps: OpenAiCompatChatDeps) => Promise<ChatResult>;
@@ -54,13 +55,10 @@ interface NativeEntry extends PhraseBanEntry {
   readonly bias: number;
 }
 
-/**
- * Whether this turn runs the native ban: the row is unmetered and its own server takes the continuation and the
- * token-id bias, and the turn asks nothing a cut would break (tools, a structured reply, token scores, a reasoning
- * model that cannot stop reasoning, a body that owns the messages).
- */
-export function nativeBanQualifies(req: ChatCompletionsRequest): boolean {
-  const { connection } = req;
+/** Whether this row runs the native ban on a turn that asks nothing more of it: the row is unmetered and opts in, and its
+ *  own server takes the continuation and the token-id bias. The status read asks this; a turn asks
+ *  {@link nativeBanQualifies}. */
+export function nativeBanRowQualifies(connection: Resolved): boolean {
   // The opt-in is an own-server feature, so a metered row never carries it: the fold drops it with its warning. An
   // antislop proxy enforces the phrases itself.
   if (connection.features.phraseBan !== true || connection.features.antislop || !CONTINUING_PREFILLS[connection.features.prefill]) {
@@ -74,8 +72,16 @@ export function nativeBanQualifies(req: ChatCompletionsRequest): boolean {
   if (owned.has(CHAT_BODY_KEY.messages) || owned.has(CHAT_BODY_KEY.continueFinalMessage) || owned.has(CHAT_BODY_KEY.addGenerationPrompt)) {
     return false;
   }
+  return tokenTargetOf(connection) !== null;
+}
+
+/**
+ * Whether this turn runs the native ban: its row does ({@link nativeBanRowQualifies}), and the turn asks nothing a cut
+ * would break (tools, a structured reply, token scores).
+ */
+export function nativeBanQualifies(req: ChatCompletionsRequest): boolean {
   const asksMore = (req.tools?.length ?? 0) > 0 || req.responseFormat !== undefined || req.params.logprobs !== undefined;
-  return !asksMore && tokenTargetOf(connection) !== null;
+  return !asksMore && nativeBanRowQualifies(req.connection);
 }
 
 /** The turn's phrases the native ban takes, and the params left for the server: the bans, and each pushed-down word. */
@@ -323,4 +329,80 @@ async function runBanned(
   }
   turn.release(accepted, accepted.length);
   return joinedResult(turn.results, accepted, turn.warnings, deps.now());
+}
+
+// What the row does with one entry once the server's own verdicts are in.
+interface RowRoutes {
+  readonly antislop: boolean;
+  readonly native: boolean;
+  readonly takesBans: boolean;
+  readonly takesBias: boolean;
+  readonly dropped: ReadonlyMap<string, WordStatusReason>;
+  readonly untokenized: ReadonlySet<string>;
+}
+
+function routeOf(entry: WordEntry, row: RowRoutes): WordStatus {
+  const { phrase, effect } = entry;
+  const unused = (reason: WordStatusReason): WordStatus => ({ phrase, route: "unused", reason });
+  const tokenId = TOKEN_ID_KEY.test(phrase);
+  if (isBanEffect(effect) && !tokenId) {
+    if (row.antislop) {
+      return { phrase, route: "proxy", reason: null };
+    }
+    if (row.native) {
+      return { phrase, route: "native-ban", reason: null };
+    }
+    if (!row.takesBans) {
+      return unused("no-ban");
+    }
+    const dropped = row.dropped.get(phrase);
+    return dropped === undefined ? { phrase, route: "server-ban", reason: null } : unused(dropped);
+  }
+  if (effect < 0 && !tokenId && row.native) {
+    return { phrase, route: "native-push", reason: null };
+  }
+  if (!row.takesBias) {
+    return unused("no-bias");
+  }
+  return row.untokenized.has(phrase) ? unused("not-tokenized") : { phrase, route: "bias", reason: null };
+}
+
+/** What a turn on this connection does with each entry: the same rules the turn's expansion, the native ban and the
+ *  planners follow, read before any turn. A metered row never uses the lists; a model that takes neither word bias nor
+ *  banned phrases hides them. */
+export async function wordStatusOf(
+  connection: Resolved,
+  entries: readonly WordEntry[],
+  lexicon: TokenLexicon,
+  signal: AbortSignal,
+): Promise<readonly WordStatus[]> {
+  const { sampling } = generationOf(connection);
+  const takesBias = sampling.logitBias === true;
+  const takesBans = sampling.bannedStrings === true;
+  if (connection.provider.metered || !(takesBias || takesBans)) {
+    const reason: WordStatusReason = connection.provider.metered ? "metered" : "not-taken";
+    return entries.map(({ phrase }) => ({ phrase, route: "unused", reason }));
+  }
+  const antislop = connection.features.antislop;
+  const native = nativeBanRowQualifies(connection);
+  const serverBans = antislop || native || !takesBans ? [] : entries.filter(({ effect, phrase }) => isBanEffect(effect) && !TOKEN_ID_KEY.test(phrase));
+  const biased = entries.filter(({ effect, phrase }) => !(isBanEffect(effect) || (native && effect < 0 && !TOKEN_ID_KEY.test(phrase))));
+  const [dropped, untokenized] = await Promise.all([
+    bannedPhraseReasons(
+      connection,
+      lexicon,
+      serverBans.map(({ phrase }) => phrase),
+      signal,
+    ),
+    takesBias
+      ? untokenizedWords(
+          connection,
+          lexicon,
+          biased.map(({ phrase }) => phrase),
+          signal,
+        )
+      : Promise.resolve(new Set<string>()),
+  ]);
+  const row: RowRoutes = { antislop, native, takesBans, takesBias, dropped, untokenized };
+  return entries.map((entry) => routeOf(entry, row));
 }

@@ -117,7 +117,14 @@ import {
   createPluginSeedOps,
   createShowcaseVersionReader,
 } from "#domain/plugin";
-import { buildRolePresetParams, createCopyPresetToUser, createLoadOptionalPreset, createPresetReadable } from "#domain/preset";
+import {
+  buildRolePresetParams,
+  createCopyPresetToUser,
+  createLoadOptionalPreset,
+  createPresetReadable,
+  createPresetsNamingWordList,
+  createRenameWordListInPresets,
+} from "#domain/preset";
 import { createResolveStructuredBinding } from "#domain/refinery";
 import { createSeedRosterPreset } from "#domain/roster-preset";
 import type { RpgAssemblyContext, RpgTraceRecorder } from "#domain/rpg";
@@ -738,7 +745,14 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   });
 
   // The Word lists library (D358): built before the runtime, whose turns read a preset's attached lists through it.
-  const wordLists = createWordListsService({ db, now, newWordListId: minter(ID_PREFIX.wordList, idSource), audit });
+  const wordLists = createWordListsService({
+    db,
+    now,
+    newWordListId: minter(ID_PREFIX.wordList, idSource),
+    audit,
+    presetsNamingList: createPresetsNamingWordList(db),
+    renameInPresets: createRenameWordListInPresets(db),
+  });
   const runtime = await createInferenceRuntime({
     random: deps.random,
     ids: idSource,
@@ -1518,6 +1532,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importGlobalScripts: regexCompose.importGlobalScripts,
     exportRegexScripts: regexCompose.exportRegexScripts,
     importRegexScript: regexCompose.importRegexScript,
+    wordLists,
     bulkImportChats,
     bulkImportPersonas,
     resolveOwnerPrincipal,

@@ -23,12 +23,26 @@ export interface CreateWordListParams extends WordListsActorParams {
 
 export interface UpdateWordListParams extends WordListsActorParams {
   readonly id: WordListId;
-  readonly name?: string | undefined;
   readonly effect?: number | undefined;
   readonly add?: readonly string[] | undefined;
 }
 
+export interface RenameWordListParams extends WordListsActorParams {
+  readonly id: WordListId;
+  readonly name: string;
+  /** Rename the list in every preset naming it too, in the same write. */
+  readonly renamePresets: boolean;
+}
+
 export interface RemoveWordListParams extends WordListsActorParams {
+  readonly id: WordListId;
+}
+
+export interface WordListUsageParams extends WordListsActorParams {
+  readonly id: WordListId;
+}
+
+export interface ExportWordListParams extends WordListsActorParams {
   readonly id: WordListId;
 }
 

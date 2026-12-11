@@ -3,6 +3,7 @@
 // a library list (`params.wordLists`, `params.wordExtras` and `params.slopList` in `packages/contracts/src/preset/index.ts`).
 // Users enter words only; inference routes each entry to the connection's own mechanism, and the status read names it.
 
+import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 
@@ -68,15 +69,42 @@ export const createWordListInputSchema = z.strictObject({
   entries: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX).default([]),
 });
 
+/** Change a list's effect, or add phrases. A rename is its own verb, since it changes what every preset naming the list
+ *  gets. */
 export const updateWordListInputSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.wordList),
-  name: wordListNameSchema.optional(),
   effect: wordEffectSchema.optional(),
   /** Phrases to add, after the list's own; a phrase the list already holds is skipped. */
   add: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX).optional(),
 });
 
+/** A rename that also renames the list in every preset naming it, in one write, so those presets keep using it. */
+export const renameWordListInputSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.wordList),
+  name: wordListNameSchema,
+  renamePresets: z.boolean(),
+});
+
 export const wordListIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.wordList) });
+
+/** How a preset names a list: attached among its word lists, or as its slop list. */
+export const WORD_LIST_USES = ["attached", "slop"] as const;
+export type WordListUse = (typeof WORD_LIST_USES)[number];
+
+/** One owned preset that names a list. */
+export const wordListPresetUseSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.preset),
+  name: z.string(),
+  uses: z.array(z.enum(WORD_LIST_USES)).min(1),
+});
+export type WordListPresetUse = z.infer<typeof wordListPresetUseSchema>;
+
+/** The usage read: the owner's presets that name one list, oldest first. A rename or delete changes what each one gets. */
+export const wordListUsageSchema = z.strictObject({ presets: z.array(wordListPresetUseSchema) });
+export type WordListUsage = z.infer<typeof wordListUsageSchema>;
+
+/** The owner's presets that name the list `listName`, oldest first. */
+export type PresetsNamingWordListOp = (ownerId: UserId, listName: string) => Promise<readonly WordListPresetUse[]>;
 
 /** Bulk edit: remove the named phrases from a list. */
 export const removeWordsInputSchema = z.strictObject({
@@ -132,6 +160,14 @@ export const importWordsResultSchema = z.strictObject({
 });
 export type ImportWordsResult = z.infer<typeof importWordsResultSchema>;
 
+/** What an import would do, read before it writes: the phrases it adds, the phrases a replace removes, and each skip. */
+export const importWordsPreviewSchema = z.strictObject({
+  added: z.int().nonnegative(),
+  removed: z.int().nonnegative(),
+  skipped: z.strictObject(importSkipCountsShape),
+});
+export type ImportWordsPreview = z.infer<typeof importWordsPreviewSchema>;
+
 /** What the active chat connection does with one entry. `native-ban` = the reply is cut before it and regenerated;
  *  `native-push` = cut once where it appears and regenerated with its first token pushed down; `proxy` = the antislop
  *  proxy in front of the server takes it; `server-ban` = the server bans it itself; `bias` = it rides as the server's
@@ -139,14 +175,25 @@ export type ImportWordsResult = z.infer<typeof importWordsResultSchema>;
 export const WORD_ROUTES = ["native-ban", "native-push", "proxy", "server-ban", "bias", "unused"] as const;
 export type WordRoute = (typeof WORD_ROUTES)[number];
 
+/** Why an entry takes the route it does where the route alone does not say: `metered` = a hosted service, which never
+ *  uses the lists; `not-taken` = the model takes neither word bias nor banned phrases; `no-ban` = the server bans no
+ *  phrases; `no-bias` = the server takes no word bias; `one-token-only` = the server bans a phrase by its tokens, so only
+ *  a one-token phrase; `spaced-form` = the server would ban it only at the start of a line; `not-tokenized` = the
+ *  server's tokenizer did not answer for it. */
+export const WORD_STATUS_REASONS = ["metered", "not-taken", "no-ban", "no-bias", "one-token-only", "spaced-form", "not-tokenized"] as const;
+export type WordStatusReason = (typeof WORD_STATUS_REASONS)[number];
+
 export const wordStatusInputSchema = z.strictObject({ entries: z.array(wordEntrySchema).max(WORD_STATUS_PHRASES_MAX) });
 
-export const wordStatusSchema = z.strictObject({ phrase: z.string(), route: z.enum(WORD_ROUTES), detail: z.string() });
+/** One entry's route on the Chat connection; `reason` is set where the route is `unused`. */
+export const wordStatusSchema = z.strictObject({ phrase: z.string(), route: z.enum(WORD_ROUTES), reason: z.enum(WORD_STATUS_REASONS).nullable() });
 export type WordStatus = z.infer<typeof wordStatusSchema>;
 
-/** The status read: the chat connection it asked, by its label, or `null` when the owner has none; and each entry's route. */
+/** The status read: the owner's Chat connection by its label, or `null` when the Chat role has no model (and `entries`
+ *  is empty); whether that row is an antislop proxy, which uses its own slop list; and each entry's route. */
 export const wordStatusResultSchema = z.strictObject({
   connection: z.string().nullable(),
+  antislop: z.boolean(),
   entries: z.array(wordStatusSchema),
 });
 export type WordStatusResult = z.infer<typeof wordStatusResultSchema>;

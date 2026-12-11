@@ -26,6 +26,7 @@ export {
   TAG_LIBRARY_SCHEMA_KIND,
   THEME_SCHEMA_KIND,
   USER_SETTINGS_SCHEMA_KIND,
+  WORD_LIST_SCHEMA_KIND,
   WORLD_INFO_SCHEMA_KIND,
 } from "./envelope.ts";
 export { exportCharacterPath, exportChatPath, PORTABILITY_ROUTES } from "./routes.ts";
@@ -41,6 +42,9 @@ export const PORTABLE_KINDS = [
   // are NOT carried by this bundle — a restored script lands in the library, un-attached, except for the
   // GLOBAL scope (which is a property of the script itself and rides in the file).
   "regex",
+  // The Word lists library (D358), one file per list. A preset names its lists, so a restored list is used again by
+  // every restored preset that names it.
+  "word-lists",
   // The databank DOCUMENT library. `extractedText` IS the canon, so one file per document; the derived
   // vector layer never travels (it is re-runnable — import re-enqueues the ingest). `global` + the character
   // attachments ride (the latter by handle); the chat attachment does not (chat ids are not preserved).
@@ -73,6 +77,7 @@ export const PORTABLE_DIRECTORIES = {
   persona: "personas/",
   "world-info": "world-info/",
   regex: "regex/",
+  "word-lists": "word-lists/",
   databank: "databank/",
   preset: "presets/",
   theme: "themes/",
@@ -105,6 +110,7 @@ export const PORTABLE_IMPORT_ORDER = [
   "databank",
   // gallery after character + assets; an unresolvable character handle survives un-charactered.
   "gallery",
+  "word-lists",
   "preset",
   "theme",
   "chat",
