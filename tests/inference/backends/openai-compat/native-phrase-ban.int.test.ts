@@ -207,6 +207,20 @@ test("a slop list pushes its phrase down once at its own effect, and keeps it wh
   expect(warningsOf(result.events).filter((warning) => warning.knob === "logitBias")).toStrictEqual([]);
 });
 
+test("a turn that states no names sends no slop list, and names that drop with the readout's no-names cause", async () => {
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Slop", effect: SLOP_EFFECT, entries: [SLOP] }],
+    params: { slopList: "Slop" },
+    replies: [{ content: "He spoke barely above a whisper." }],
+  });
+
+  // D359: with no names to leave alone, the slop list's phrases ride nowhere and nothing is cut.
+  expect(chats).toHaveLength(1);
+  expect(chats[0]?.["logit_bias"]).toBeUndefined();
+  expect(warningsOf(result.events)).toContainEqual(expect.objectContaining({ code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "no-names" }));
+});
+
 test("the turn's names are an allow list of whole entries: a listed name rides free, and a phrase that only holds one is cut", async () => {
   // "always" holds the name "Al"; "Mary Jane" is one of the names the turn states.
   const lists = [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [NAME, "always"] }];

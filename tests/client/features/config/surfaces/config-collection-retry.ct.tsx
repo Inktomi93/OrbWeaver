@@ -94,7 +94,9 @@ test("a settings visit asks each library's census and never its rows", async ({ 
     "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
     "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
     "settings.getAppSettingsWithOverrides": () => trpcHold<"settings.getAppSettingsWithOverrides">(),
-    ...serveCorpusProcedures(caller, ["persona.list", "plugin.list", "settings.getVersion"]),
+    // The Word lists library's census is its list read itself (`useWordListsCount`): its summaries carry no phrases, so it has
+    // no rows read apart from its census, and it stands outside the census-never-rows count below.
+    ...serveCorpusProcedures(caller, ["persona.list", "plugin.list", "settings.getVersion", "wordLists.list"]),
     ...serveCorpusProcedures(
       caller,
       LIBRARIES.map((library) => library.census),

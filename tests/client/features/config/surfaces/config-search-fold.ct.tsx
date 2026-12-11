@@ -42,6 +42,7 @@ async function routeConfig(page: Page, corpus: Corpus, corpusViewer: CorpusViewe
       "worldInfo.listEntries",
       "rosterPreset.count",
       "rosterPreset.list",
+      "wordLists.list",
       "plugin.list",
     ]),
     ...serveCorpusProcedures(caller, ["worldInfo.getBook"], bookRead),

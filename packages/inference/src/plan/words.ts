@@ -7,7 +7,8 @@
 // - A metered row never uses the library's lists; it says so once. The preset's own extras still ride as the knobs.
 // - A list the library does not hold under the attached name is a named drop, never a silent one.
 // - The slop list rides by name on an antislop proxy (D359), which holds its own copy. Anywhere else its phrases are
-//   pushed down at its effect, never banned, and only on a turn that states the names to leave alone, as on the proxy.
+//   pushed down at its effect, never banned, and only on a turn that states the names to leave alone, as on the proxy. A
+//   turn that states none sends no slop list and names that drop (`no-names`), as the preset screen's preview does.
 // - The names the turn states (the room's characters and the user) are an allow list: an entry that is one of them, by
 //   `wordPhraseKey`, never rides. An entry that only holds a name inside it does ("always" for a character named Al).
 // - On a model that takes neither word bias nor banned phrases, the lists and the extras are hidden controls, and a
@@ -62,7 +63,13 @@ export type ExpandedWords<K extends WordKnobs> = Omit<K, keyof WordKnobs> & {
 
 const METERED_LISTS_UNUSED = "word lists ignored: this connection is a metered service, and its lists run only on your own server";
 
-const SLOP_NEEDS_NAMES = "slop list not sent: this server pushes its phrases down only in a chat that states names";
+// The one drop a slop list takes on a turn, or a preview, that states no names: a turn and the readout say the same.
+const SLOP_NEEDS_NAMES: ResolvedWarning = {
+  code: WARNING_CODE.samplingKnobDropped,
+  knob: "slopList",
+  cause: "no-names",
+  message: "slop list not sent: this server pushes its phrases down only in a chat that states names",
+};
 
 function missingList(name: string): string {
   return `word list "${name}" ignored: the Word lists library holds no list by that name`;
@@ -88,7 +95,7 @@ export function slopWithoutNames<K extends WordKnobs>(
   }
   return {
     knobs: rest,
-    warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "no-names", message: SLOP_NEEDS_NAMES }],
+    warnings: [SLOP_NEEDS_NAMES],
   };
 }
 
@@ -168,8 +175,11 @@ function addSlop({ ranking, byName, row, warnings }: Expansion, knobs: WordKnobs
     return knobs.slopList;
   }
   const slopName = expandedSlopName(knobs, row);
-  // No names stated: an own server without the proxy sends no slop list, as the proxy would not.
+  // No names stated: an own server without the proxy sends no slop list, as the proxy would not, and says so.
   if (slopName === undefined) {
+    if (knobs.slopList !== undefined) {
+      warnings.push(SLOP_NEEDS_NAMES);
+    }
     return undefined;
   }
   const list = byName.get(slopName);

@@ -27,6 +27,7 @@ test.beforeEach(async ({ corpus, corpusViewer, mount, page }) => {
       "worldInfo.listBooksWithUsage",
       "rosterPreset.count",
       "rosterPreset.list",
+      "wordLists.list",
       "plugin.list",
     ]),
   });

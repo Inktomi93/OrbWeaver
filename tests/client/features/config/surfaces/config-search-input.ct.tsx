@@ -33,6 +33,7 @@ test.beforeEach(async ({ corpus, corpusViewer, mount, page }) => {
       "worldInfo.listBooksWithUsage",
       "rosterPreset.count",
       "rosterPreset.list",
+      "wordLists.list",
     ]),
     "plugin.list": () => [makePluginRow({ slug: PLUGIN_SLUG, name: "Zephyr Notes" })],
   });
