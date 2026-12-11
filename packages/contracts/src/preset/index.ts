@@ -797,11 +797,6 @@ function statedFields<T extends object>(
   return kept;
 }
 
-// A level the model takes, or a budget model without one: there the stored effort sizes the thinking budget, so dropping it
-// would turn thinking off without a word.
-const effortTaken = (capability: GenerationCapability): boolean =>
-  INTENT_CONTROLS.effort.states(capability) || (capability.reasoning.mode === "budget" && capability.reasoning.budgetRange !== undefined);
-
 /** The params a turn on a connection runs with, given each offered route's model: `intent` minus every value no route's
  *  model takes. A value some route takes rides the turn, so the selector can send it to that route, and the route it is
  *  sent on drops what its own model does not take, with that drop's warning. The stored preset is untouched, so a model
@@ -809,7 +804,7 @@ const effortTaken = (capability: GenerationCapability): boolean =>
 export function statedOnRoutes(intent: UserIntent, capabilities: readonly [GenerationCapability, ...GenerationCapability[]]): UserIntent {
   const { effort, advanced, ...rest } = intent;
   const stated: UserIntent = statedFields(rest, capabilities);
-  const effortStated = effort === EFFORT_OFF ? INTENT_CONTROLS.effort.off : effortTaken;
+  const effortStated = effort === EFFORT_OFF ? INTENT_CONTROLS.effort.off : INTENT_CONTROLS.effort.states;
   const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capabilities);
   return {
     ...stated,

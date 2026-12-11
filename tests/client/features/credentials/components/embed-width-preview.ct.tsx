@@ -1,7 +1,7 @@
 // @subject packages/client/src/components/reindex-confirm.tsx
 import { connectionSummary, REINDEX_CONFIRM_COPY, ROLE_ROWS_ORDERED } from "@orb/client/lib";
 import type { UserConnection } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, embedLeafReason } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, embedLeafLabel, embedLeafReason } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
@@ -228,7 +228,7 @@ test("a generation minted now names a moved capability leaf, not the model, with
       return connectionSummary(quantised);
     },
     async (confirm) => {
-      await expect(confirm).toContainText(`dtype changed from not set to q8: ${embedLeafReason("dtype")}`);
+      await expect(confirm).toContainText(`${embedLeafLabel("dtype")} changed from not set to q8: ${embedLeafReason("dtype")}`);
       await expect(confirm).not.toContainText("model changed from");
     },
   );

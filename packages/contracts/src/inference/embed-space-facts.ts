@@ -3,7 +3,7 @@
 // credential, transport headers, the full URL) are never recorded: an endpoint is its origin only.
 
 import { z } from "zod";
-import { embedLeafReason } from "./capability/embedding.ts";
+import { embedLeafLabel, embedLeafReason } from "./capability/embedding.ts";
 
 /** Each fact by name, its value spelled as text. */
 export const embedSpaceFactsSchema = z.record(z.string(), z.string());
@@ -40,7 +40,7 @@ const UNLISTED_REASON = "it is part of the encoder's configuration";
 function describeFact(fact: string): { readonly name: string; readonly reason: string } {
   if (fact.startsWith(EMBED_LEAF_FACT_PREFIX)) {
     const leaf = fact.slice(EMBED_LEAF_FACT_PREFIX.length);
-    return { name: leaf, reason: embedLeafReason(leaf) ?? UNLISTED_REASON };
+    return { name: embedLeafLabel(leaf) ?? leaf, reason: embedLeafReason(leaf) ?? UNLISTED_REASON };
   }
   const identity = Object.entries(EMBED_IDENTITY_FACTS).find(([key]) => key === fact)?.[1];
   return identity === undefined ? { name: fact, reason: UNLISTED_REASON } : { name: identity.label, reason: identity.reason };

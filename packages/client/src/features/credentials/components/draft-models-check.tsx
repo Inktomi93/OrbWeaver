@@ -166,8 +166,9 @@ export function DraftModelsCheck({
         }
       })
       .catch((err: unknown): void => {
+        // A refusal for an address the draft has left says nothing about the one it holds now.
         const reason = trpcErrorReason(err);
-        if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
+        if (latest.current.detectKey === asked && reason !== null && URL_REFUSAL_CODES.has(reason)) {
           onUrlRefusal(err);
         }
       })

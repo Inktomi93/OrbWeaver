@@ -70,6 +70,12 @@ A Chat request with `reasoning_effort: "bogus"` answers 400 `unsupported_value` 
 {"probe":"chat-forced-named-low-gpt-5.4-nano","status":400,"id":"req_fd8a2d33e32246579292edcbc739b936","param":"reasoning_effort"}
 {"probe":"chat-parallel-false-gpt-6-luna","status":200,"id":"req_61f29ec2410843d7983bf4e677f81248","toolCall":true}
 {"probe":"chat-129-tools-gpt-6-luna","status":400,"id":"req_5a67029efcf54e46988f5882ac5ab2c8","param":"tools","code":"array_above_max_length"}
+{"probe":"nanogpt-chat-tools-128-gpt-4o","status":200}
+{"probe":"nanogpt-chat-tools-129-gpt-4o","status":400,"code":"too_many_tools"}
+{"probe":"nanogpt-chat-tools-128-gpt-4.1","status":200}
+{"probe":"nanogpt-chat-tools-129-gpt-4.1","status":400,"code":"too_many_tools"}
+{"probe":"literouter-chat-tools-129-gpt-4o","status":200}
+{"probe":"literouter-chat-tools-129-gpt-4o-mini-payg","status":200}
 {"probe":"chat-schema-low-gpt-6-luna","status":200,"id":"req_671fe80d7b314a3ab83e4a38de642ab6"}
 {"probe":"resp-schema-low-gpt-6.2-sol","status":200,"id":"req_c3450b5cc37d44dd91d7a7e8a0451a73"}
 {"probe":"chat-json-object-low-gpt-6.2-sol","status":200,"id":"req_159c376103574fa5899c9cb9e965bed6"}
