@@ -741,7 +741,7 @@ test("the provider.cache receipt stays silent on a zero-placement turn", async (
   ];
   const sent = await send({ capability: OPENAI_SPELLING, promptCache: { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h" } }, { history });
   expect(
-    sent.receipts.some((line) => line.includes(`"event":"${PROVIDER_CACHE_EVENT}"`)),
+    nonEmpty(sent.receipts).some((line) => line.includes(`"event":"${PROVIDER_CACHE_EVENT}"`)),
     "no placement, no receipt",
   ).toBe(false);
 });

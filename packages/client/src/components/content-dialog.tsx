@@ -37,13 +37,13 @@ export interface ContentDialogProps<L extends string = string> extends Omit<Comp
   readonly children: ReactNode;
   readonly size?: DialogPopupProps["size"];
   readonly anchor?: DialogPopupProps["anchor"];
-  readonly popupProps?: Omit<DialogPopupProps, PopupLook> & {
+  readonly popupProps?: Omit<DialogPopupProps, PopupLook | "besideClose"> & {
     readonly "data-testid"?: string;
     readonly "data-slot"?: string;
     readonly "data-chat-id"?: string;
     readonly "data-variant-id"?: string;
   };
-  readonly titleProps?: Omit<ComponentProps<typeof DialogTitle>, "focusTarget" | "clearsClose" | "className" | "truncate">;
+  readonly titleProps?: Omit<ComponentProps<typeof DialogTitle>, "focusTarget" | "clearsClose" | "besideClose" | "className" | "truncate">;
   /** The title holds one line beside the header's actions. */
   readonly titleTruncate?: boolean;
   readonly bodyProps?: Omit<ComponentProps<"div">, "className">;
