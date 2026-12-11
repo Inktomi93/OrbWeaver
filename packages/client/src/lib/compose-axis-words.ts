@@ -64,6 +64,11 @@ export const AXIS_TRAIT_WORDS: { readonly [A in ComposeAxis]: Readonly<Record<Ax
   cache: { none: null, markers: "cache markers are placed in the prompt", "automatic-request": "the whole request asks for caching" },
 };
 
+/** The readout's line for a carried axis: its name, then what the wire is told. */
+export function axisCarriedLine(axis: ComposeAxis, words: string): string {
+  return `${COMPOSE_AXIS_LABELS[axis]}: ${words}`;
+}
+
 /** The readout's line for the samplers a preset sets that this route drops: they are the preset's own values, named as such. */
 export function unsentSamplersLine(labels: readonly string[]): string {
   const last = labels.at(-1);

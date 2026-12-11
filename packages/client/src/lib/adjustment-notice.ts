@@ -1,6 +1,7 @@
 // The notice copy of a `settings_adjusted` chat warning: what the provider did with a setting the turn stated, in the user's
-// own words. The room's notice (`features/chat/lib/warning-notice.ts`) and the preset readout's lines for a turn's warnings
-// both read it, so a clamp or a drop is worded once; it lives here because one feature may not import another's copy.
+// own words. A clamp or a drop is worded twice: the room's notice (`features/chat/lib/warning-notice.ts`) says what a turn
+// that ran did, and the preset readout's line (`resolvedWarningText`) says what a turn not yet sent will do. Both live here
+// because one feature may not import another's copy.
 
 import type { AdjustedKnob, BannedPhraseCause, ChatSettingsAdjustedWarning } from "@orb/contracts/chat";
 import { ADJUSTED_KNOB_NAMES, PROVIDER_ADJUSTMENT_KINDS, settingsAdjustedOf } from "@orb/contracts/chat";

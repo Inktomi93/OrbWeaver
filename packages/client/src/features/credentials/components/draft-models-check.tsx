@@ -116,8 +116,11 @@ export function DraftModelsCheck({
   const needsUrlId = useId();
   const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer });
   const named = parseHeaders(headers);
-  // What a detection answer is about: the address, headers, key and the model picked. Not the server type the draft holds.
-  const detectKey = `${draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer: undefined })}|${pickedModel ?? ""}`;
+  // What a read's answer or refusal is about: the address, headers and key. Not the server type the draft holds, which an
+  // answer can itself set.
+  const addressKey = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer: undefined });
+  // A detection answer is also about the model picked.
+  const detectKey = `${addressKey}|${pickedModel ?? ""}`;
 
   /** Reads the list for the draft `draft` names (`draftKeyOf`): the answer is filed under it. */
   const runCheck = (draft: string): void => {
@@ -125,6 +128,7 @@ export function DraftModelsCheck({
       return;
     }
     const retry = (): void => runCheck(draft);
+    const asked = addressKey;
     onListing({ forDraft: draft, source: { status: "loading" }, ...NO_DETECTION });
     void list
       .mutateAsync({
@@ -137,8 +141,9 @@ export function DraftModelsCheck({
       .then((result): void => onListing({ forDraft: draft, source: modelListSource(result, retry), ...detectionOf(result) }))
       .catch((err: unknown): void => {
         onListing({ forDraft: draft, source: failedCatalogSource(err, retry), ...NO_DETECTION });
+        // A refusal for an address the draft has left says nothing about the one it holds now.
         const reason = trpcErrorReason(err);
-        if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
+        if (latest.current.addressKey === asked && reason !== null && URL_REFUSAL_CODES.has(reason)) {
           onUrlRefusal(err);
         }
       })
@@ -177,9 +182,9 @@ export function DraftModelsCheck({
       .finally(list.clearError);
   };
 
-  const latest = useRef({ forDraft, detectKey });
+  const latest = useRef({ forDraft, addressKey, detectKey });
   useLayoutEffect(() => {
-    latest.current = { forDraft, detectKey };
+    latest.current = { forDraft, addressKey, detectKey };
   });
   const hosted = baseUrl === null;
   const detectNow = useEffectEvent(detectFor);

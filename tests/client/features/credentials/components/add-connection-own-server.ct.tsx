@@ -445,6 +445,31 @@ for (const [name, moved, marked] of [
   });
 }
 
+for (const [name, moved, marked] of [
+  ["a List models read refused after the user changed the address does not mark the new address refused", true, false],
+  // The control: the same refusal marks the field while the address is still the one it was asked about.
+  ["a List models read refused for the address still in the draft marks it refused", false, true],
+] as const) {
+  test(name, async ({ mount, page }) => {
+    const gate = Promise.withResolvers<void>();
+    const refuse = { now: true };
+    await using root = await boxRoot(llamaSwapBox, refusedOnceAsked(gate.promise, refuse));
+    const dialog = await openCustomDraft(root, page, mount);
+    const url = dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true });
+    const answered = page.waitForResponse(
+      (response) => response.url().includes("connection.draftCatalogModels") && !(response.request().postData() ?? "").includes('"model":'),
+    );
+    await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+    if (moved) {
+      await url.fill(`https://${BOX_HOST}/elsewhere/v1`);
+    }
+    gate.resolve();
+    await answered;
+    await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
+    expect((await url.getAttribute("aria-invalid")) === "true").toBe(marked);
+  });
+}
+
 test("a Custom draft with no saved key asks for the key once, and List models says what it waits for until the address is typed", async ({ mount, page }) => {
   await using root = await boxRoot();
   const caller = await root.internalCallerFor(root.ownerId);

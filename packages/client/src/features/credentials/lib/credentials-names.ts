@@ -517,6 +517,10 @@ export const OWN_SERVER_COPY = {
   replacesOwn: "The protocols you set on this connection are replaced by the ones this server type answers.",
 } as const;
 
+/** The Server URL field's help in the add dialog: the usual ports of the local servers and when `/v1` is added. */
+export const SERVER_URL_HELP =
+  "Your server's base URL. Ollama usually listens on port 11434, LM Studio on 1234, vLLM on 8000. We add /v1 unless the URL already names a version, like /v1 or /v4.";
+
 /** What the connection editor's "What is it?" section says around the shared picker. */
 export const SERVER_TYPE_EDITOR_COPY = {
   hint: "Picks the protocols, samplers and spellings this kind of server uses. Detection pre-selects it; your pick wins.",

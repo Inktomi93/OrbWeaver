@@ -8,7 +8,7 @@
 // our own TypeScript property name, which no server's documentation contains, so it is written in plain words and the
 // wire's string stays in the VALUE (`reasoning fields` → `reasoning, reasoning_content`).
 
-import type { EndpointFeatures, ProviderItemReplay, ReasoningItemReplay, SamplerEnvelope } from "@orb/contracts/inference";
+import type { CreditsReply, EndpointFeatures, ProviderItemReplay, ReasoningItemReplay, SamplerEnvelope } from "@orb/contracts/inference";
 import {
   BANNED_STRINGS_SPELLINGS,
   CATALOG_READERS,
@@ -93,6 +93,8 @@ export const PROVIDER_ITEM_REPLAY_LABELS: Readonly<Record<ProviderItemReplay, st
   none: "none sent back",
   verbatim: "sent back as the vendor returned them",
 };
+/** How each balance format reads in the picker: the vendor whose reply it is. */
+export const CREDITS_REPLY_LABELS: Readonly<Record<CreditsReply, string>> = { openrouter: "OpenRouter's reply" };
 /** What a flat fee is charged for: each request, or on a rerank model each search unit, which is how a rerank vendor bills it. */
 const PER_REQUEST_FEE_UNIT = "per request, or per search unit on a rerank model";
 
@@ -351,7 +353,8 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
     {
       keys: ["creditsReply"],
       name: "OpenRouter's balance format",
-      edit: { kind: "enum", options: CREDITS_REPLIES },
+      edit: labelledEnum(CREDITS_REPLIES, CREDITS_REPLY_LABELS),
+      format: labelOf(CREDITS_REPLIES, CREDITS_REPLY_LABELS),
       unset: "not set: no credit read",
       needs: "Read only when a credits path is also set.",
     },

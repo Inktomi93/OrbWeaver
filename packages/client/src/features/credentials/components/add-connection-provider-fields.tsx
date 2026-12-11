@@ -47,6 +47,7 @@ import {
   OWN_SERVER_COPY,
   PROTOCOL_PIN_FIELD_NAME,
   SAVED_KEY_FIELD_NAME,
+  SERVER_URL_HELP,
   SETUP_TOKEN_FIELD_NAME,
 } from "../lib/credentials-names.ts";
 import { typedModelAllowed } from "../lib/model-picker-model.ts";
@@ -162,7 +163,7 @@ export function ProviderFields({
           {(field): ReactElement => (
             <field.TextField
               label="Server URL"
-              description={`Your server's base URL. Ollama usually listens on port 11434, LM Studio on 1234, vLLM on 8000. We add /v1 unless the URL already names a version, like /v1 or /v4.`}
+              description={SERVER_URL_HELP}
               placeholder={exampleBaseUrl(provider.id) ?? "http://host:port"}
               autoComplete="off"
             />

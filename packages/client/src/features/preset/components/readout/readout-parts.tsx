@@ -22,6 +22,7 @@ import { SkeletonRows } from "#data";
 import {
   AXIS_REFUSAL_WORDS,
   AXIS_TRAIT_WORDS,
+  axisCarriedLine,
   COMPOSE_AXIS_LABELS,
   CONNECTIONS_LIST_ADDRESS,
   DIALOG_VERBS,
@@ -232,7 +233,7 @@ function axisCarriedLines(axes: AxesCarriage): readonly string[] {
     // The record is typed per axis, so a trait read through the axis loop widens to the union of every axis's words.
     const traits: Readonly<Record<string, string | null>> = AXIS_TRAIT_WORDS[axis];
     const words = traits[carriage.trait];
-    return words === null || words === undefined ? [] : [`${COMPOSE_AXIS_LABELS[axis]}: ${words}`];
+    return words === null || words === undefined ? [] : [axisCarriedLine(axis, words)];
   });
 }
 

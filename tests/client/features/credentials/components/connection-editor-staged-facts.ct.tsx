@@ -5,14 +5,14 @@
 
 import type { QuirkLeaf } from "@orb/client/lib";
 import { factRowId } from "@orb/client/lib";
-import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { DEFAULT_SLEEPING_KEY, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { CONNECTION_EDITOR_TIER_TITLES } from "#client/features/credentials/lib/credentials-names.ts";
-import { ENDPOINT_FEATURE_LEAVES_BY_FIELD } from "#client/lib/endpoint-feature-leaves.ts";
+import { CREDITS_REPLY_LABELS, ENDPOINT_FEATURE_LEAVES_BY_FIELD } from "#client/lib/endpoint-feature-leaves.ts";
 import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
@@ -67,12 +67,12 @@ test("a sleep check path with no sleeping key says what the unset key reads, and
   await routeTrpc(page, serveCorpusProcedures(caller, READS));
   await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
   await openAdvanced(page);
-  const unset = leafOf("sleep", "sleeping reply key").unset;
   const fee = leafOf("pricing", "flat fee").format?.(FLAT_FEE_USD);
-  if (unset === undefined || fee === undefined) {
-    throw new Error("The sleeping-key leaf states no unset copy, or the flat-fee leaf no format");
+  if (fee === undefined) {
+    throw new Error("The flat-fee leaf states no format");
   }
-  await expect(page.locator(`[data-fact="${SLEEP_KEY_ROW}"]`)).toContainText(unset);
+  // The unset key's row names the key the server's reply is read for, not a bare "not set".
+  await expect(page.locator(`[data-fact="${SLEEP_KEY_ROW}"]`)).toContainText(DEFAULT_SLEEPING_KEY);
   await expect(page.locator(`[data-fact="${FLAT_FEE_ROW}"]`)).toContainText(fee);
 });
 
@@ -96,5 +96,8 @@ test("a credits reply row says it is read only when a credits path is also set",
   if (leaf?.needs === undefined) {
     throw new Error("The credits-reply leaf states no needs copy");
   }
-  await expect(page.locator(`[data-fact="${CREDITS_REPLY_ROW}"]`)).toContainText(leaf.needs);
+  const row = page.locator(`[data-fact="${CREDITS_REPLY_ROW}"]`);
+  await expect(row).toContainText(leaf.needs);
+  // The value reads as its label, never as the raw provider id the connection stores.
+  await expect(row).toContainText(CREDITS_REPLY_LABELS.openrouter);
 });

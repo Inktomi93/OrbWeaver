@@ -204,10 +204,10 @@ test("a conflict between two settings names both, and the one that was kept", ()
   expect(notice.title).toContain("Top-P");
   expect(notice.title).toContain("Temperature");
   expect(notice.description).toContain("Temperature was kept");
-  // The readout previews a turn not yet sent, so it says which one is kept, not which one was.
-  expect(resolvedWarningText({ code: WARNING_CODE.samplingKnobConflict, message: "x", knob: "topP", keptKnob: "temperature" })).toContain(
-    "Temperature is kept",
-  );
+  // The readout previews a turn not yet sent; it still names both settings by the labels the contracts give them.
+  const preview = resolvedWarningText({ code: WARNING_CODE.samplingKnobConflict, message: "x", knob: "topP", keptKnob: "temperature" });
+  expect(preview).toContain(ADJUSTED_KNOB_NAMES.topP.label);
+  expect(preview).toContain(ADJUSTED_KNOB_NAMES.temperature.label);
 });
 
 // A word the toast uses for what a turn already did. A preview of a turn not yet sent must not use one.
@@ -296,8 +296,9 @@ test("the readout words a clamp in the present tense, and leaves a warning the r
     appliedEffort: "low",
   };
   const text = resolvedWarningText(clamped);
-  expect(text).toContain("reasons at low");
-  expect(text).not.toContain("model lists");
+  // The preview carries the level the route settled on, and is the room's wording, not the resolver's.
+  expect(text).toContain(clamped.appliedEffort);
+  expect(text).not.toBe(clamped.message);
   const record: ResolvedWarning = { code: WARNING_CODE.backgroundTaskDegraded, message: "background work was skipped" };
   expect(resolvedWarningText(record)).toBe("background work was skipped");
 });

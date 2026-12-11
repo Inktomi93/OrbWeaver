@@ -47,12 +47,12 @@ const CONTEXT_CLAMPED: ChatWarning = {
 const CLAMP_FACT = `from ${groupThousands(ASKED_WINDOW)} to ${groupThousands(APPLIED_WINDOW)}`;
 const TIER_PRICED: ChatWarning = { code: WARNING_CODE.serviceTierPricedStandard };
 const LIGHT_THEME_NAME = "Light";
-// What each notice must tell the reader, stated here and not read back from the mapper that words it.
-const NOTICES = [
-  { warning: PRIOR_REPLY_MEDIA, fact: "media" },
-  { warning: CONTEXT_CLAMPED, fact: CLAMP_FACT },
-  { warning: TIER_PRICED, fact: "estimate" },
-] as const;
+// What each notice must tell the reader beyond its own title: the clamp's two windows, which are data and not copy.
+const NOTICES: readonly { readonly warning: ChatWarning; readonly facts: readonly string[] }[] = [
+  { warning: PRIOR_REPLY_MEDIA, facts: [] },
+  { warning: CONTEXT_CLAMPED, facts: [CLAMP_FACT] },
+  { warning: TIER_PRICED, facts: [] },
+];
 
 test.use({ viewport: { width: 1280, height: 1000 }, isMobile: false, hasTouch: false });
 
@@ -114,10 +114,12 @@ for (const theme of ["dark", "light"] as const) {
     });
     await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
     await socket.served();
-    for (const { warning, fact } of NOTICES) {
+    for (const { warning, facts } of NOTICES) {
       const toast = noticeToast(page, warningNotice(warning));
       await expect(toast).toBeVisible();
-      await expect(toast).toContainText(fact);
+      for (const fact of facts) {
+        await expect(toast).toContainText(fact);
+      }
       const { ratio, describe } = await pixelContrast(page, toast);
       expect(ratio, describe).toBeGreaterThanOrEqual(AA_NORMAL_RATIO);
       await toast.getByRole("button", { name: TOAST_CLOSE_NAME, exact: true }).click();
