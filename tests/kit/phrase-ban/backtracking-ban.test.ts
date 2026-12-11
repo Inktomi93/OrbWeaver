@@ -1,5 +1,5 @@
 import type { PhraseBanEntry } from "@orb/kit/phrase-ban";
-import { createPhraseBan, PHRASE_BAN_MARGIN } from "@orb/kit/phrase-ban";
+import { createPhraseBan, normalizePhrase, PHRASE_BAN_MARGIN } from "@orb/kit/phrase-ban";
 import { expect, test } from "@orb/testkit/node";
 
 const LIMITS = { maxCuts: 8, maxCutsPerPosition: 2 };
@@ -125,4 +125,60 @@ test("of two phrases starting at one place the longer one is the match, and a bl
   const short: PhraseBanEntry = { phrase: "a testament", soft: false };
   const ban = createPhraseBan([{ phrase: "   ", soft: false }, short, BAN], LIMITS);
   expect(ban.check("It was a testament to grit", false, 0).cut?.match.entry).toBe(BAN);
+});
+
+test("every curly, reversed and modifier quote reads as its straight quote", () => {
+  const variants = [
+    ["‘", "'"],
+    ["’", "'"],
+    ["‛", "'"],
+    ["ʼ", "'"],
+    ["“", '"'],
+    ["”", '"'],
+    ["„", '"'],
+    ["‟", '"'],
+  ] as const;
+  for (const [variant, straight] of variants) {
+    expect(normalizePhrase(`${variant}yes${variant}`), variant).toBe(`${straight}yes${straight}`);
+  }
+});
+
+test("a phrase that ends on punctuation needs no word boundary after it", () => {
+  const ban = createPhraseBan([{ phrase: "wait,", soft: false }], LIMITS);
+  expect(ban.check("Oh wait,what", true, 0).cut?.match.start).toBe(3);
+});
+
+// A longer ban that starts before a shorter entry and completes after it, so its cut lands before the shorter one's.
+const WALKED: PhraseBanEntry = { phrase: "they walked on and on forever", soft: false };
+const WALKED_TEXT = "Hi. they walked on and on forever.";
+const BEFORE_WALKED_ENDS = "Hi. they walked on and on f";
+
+test("a cut forgets the push-downs made past it, so a soft entry written again there is pushed down again", () => {
+  const onAndOn: PhraseBanEntry = { phrase: "on and on", soft: true };
+  const ban = createPhraseBan([WALKED, onAndOn], LIMITS);
+  expect(ban.check(BEFORE_WALKED_ENDS, false, 0).cut?.match.entry).toBe(onAndOn);
+  expect(ban.check(WALKED_TEXT, true, 0).cut?.match.entry).toBe(WALKED);
+  expect(ban.check(BEFORE_WALKED_ENDS, false, 0).cut?.match.entry).toBe(onAndOn);
+});
+
+test("a cut forgets the matches kept past it, so an entry written again there is cut again", () => {
+  const onAndOn: PhraseBanEntry = { phrase: "on and on", soft: false };
+  const ban = createPhraseBan([WALKED, onAndOn], { maxCuts: 8, maxCutsPerPosition: 1 });
+  expect(ban.check(BEFORE_WALKED_ENDS, false, 0).cut?.match.entry).toBe(onAndOn);
+  expect(ban.check(BEFORE_WALKED_ENDS, false, 0).kept.map((kept) => kept.reason)).toEqual(["position-cap"]);
+  expect(ban.check(WALKED_TEXT, true, 0).cut?.match.entry).toBe(WALKED);
+  expect(ban.check(BEFORE_WALKED_ENDS, false, 0).cut?.match.entry).toBe(onAndOn);
+});
+
+test("a cut at a soft entry's own position keeps its push-down there", () => {
+  const onAndOn: PhraseBanEntry = { phrase: "on and on", soft: true };
+  const onAndOff: PhraseBanEntry = { phrase: "on and off", soft: false };
+  const ban = createPhraseBan([onAndOn, onAndOff], { maxCuts: 8, maxCutsPerPosition: 3 });
+  expect(ban.check(BEFORE_WALKED_ENDS, false, 0).cut?.at).toBe(15);
+  expect(ban.check("Hi. they walked on and off.", true, 0).cut).toEqual(
+    expect.objectContaining({ at: 15, match: expect.objectContaining({ entry: onAndOff }) }),
+  );
+  const again = ban.check(BEFORE_WALKED_ENDS, false, 0);
+  expect(again.cut).toBeNull();
+  expect(again.kept.map((kept) => kept.reason)).toEqual(["soft-once"]);
 });

@@ -167,7 +167,8 @@ function matchesAt<E extends PhraseBanEntry>(folded: string, start: number, list
   if (!folded.startsWith(listed.folded, start)) {
     return false;
   }
-  if (listed.wordStart && start > 0 && isWordUnit(folded.charAt(start - 1))) {
+  // At the start of the text `charAt(-1)` is "", which is no word unit.
+  if (listed.wordStart && isWordUnit(folded.charAt(start - 1))) {
     return false;
   }
   const end = start + listed.folded.length;
@@ -193,7 +194,7 @@ function cutPointOf(text: string, start: number, floor: number): number {
 export function createPhraseBan<E extends PhraseBanEntry>(entries: readonly E[], limits: PhraseBanLimits): PhraseBan<E> {
   const listed: Listed<E>[] = entries.flatMap((entry) => {
     const folded = normalizePhrase(entry.phrase);
-    return folded.length === 0 ? [] : [{ folded, entry, wordStart: isWordUnit(folded.charAt(0)), wordEnd: isWordUnit(folded.at(-1) ?? "") }];
+    return folded.length === 0 ? [] : [{ folded, entry, wordStart: isWordUnit(folded.charAt(0)), wordEnd: isWordUnit(folded.slice(-1)) }];
   });
   // Longest first, so of two phrases that start at one place the longer one is the match.
   listed.sort((left, right) => right.folded.length - left.folded.length);
@@ -209,8 +210,6 @@ export function createPhraseBan<E extends PhraseBanEntry>(entries: readonly E[],
   const softTried = new Set<string>();
   // The matches already kept, by start and phrase, so a rescan of held text never reports one twice.
   const keptAt = new Set<string>();
-  // The ends of the kept matches still in the text, so a later cut moving back over whitespace stops at one.
-  const keptEnds: number[] = [];
 
   // The first settled match at or after folded offset `from` that was not kept. A phrase that runs to the end of
   // unfinished text is not settled yet.
@@ -240,11 +239,8 @@ export function createPhraseBan<E extends PhraseBanEntry>(entries: readonly E[],
         }
       }
     }
-    keptEnds.splice(0, keptEnds.length, ...keptEnds.filter((end) => end <= at));
     scanFrom = Math.min(scanFrom, at);
   };
-
-  const keptEndBefore = (start: number): number => keptEnds.reduce((floor, end) => (end <= start ? Math.max(floor, end) : floor), 0);
 
   const keepReason = (match: PhraseMatch<E>, at: number, released: number, softKey: string): PhraseKeepReason | null => {
     if (match.start < released) {
@@ -266,8 +262,9 @@ export function createPhraseBan<E extends PhraseBanEntry>(entries: readonly E[],
       if (match === null) {
         return null;
       }
-      // Never back into released text, nor over the end of a match kept before this one.
-      const at = cutPointOf(text, match.start, Math.max(released, keptEndBefore(match.start)));
+      // Never back into released text. A kept match before this one needs no floor: it ends on a unit that is not
+      // whitespace, because a phrase is trimmed and only whitespace folds to a space, so the walk stops at its end.
+      const at = cutPointOf(text, match.start, released);
       const softKey = positionKey(at, match.entry.phrase);
       const reason = keepReason(match, at, released, softKey);
       if (reason === null) {
@@ -281,14 +278,14 @@ export function createPhraseBan<E extends PhraseBanEntry>(entries: readonly E[],
       }
       kept.push({ match, reason });
       keptAt.add(positionKey(match.start, match.entry.phrase));
-      keptEnds.push(match.end);
     }
   };
 
   return {
     check: (text, done, released): PhraseCheck<E> => {
       const folded = foldText(text);
-      // The caller's offset of the folded unit `units` back from the end of the folded text.
+      // The caller's offset of the folded unit `units` back from the end of the folded text, or 0 when the folded text
+      // is shorter than that.
       const offsetBack = (units: number): number => folded.from[folded.text.length - units] ?? 0;
       const unscanned = folded.from.findIndex((offset) => offset >= scanFrom);
       const kept: Kept<E>[] = [];
@@ -297,10 +294,8 @@ export function createPhraseBan<E extends PhraseBanEntry>(entries: readonly E[],
         return { cut, safe: released, kept };
       }
       // A position settles once every listed phrase starting there is whole and its end boundary is known.
-      if (folded.text.length > longest) {
-        scanFrom = Math.max(scanFrom, offsetBack(longest));
-      }
-      const held = folded.text.length > hold ? offsetBack(hold) : 0;
+      scanFrom = Math.max(scanFrom, offsetBack(longest));
+      const held = offsetBack(hold);
       return { cut: null, safe: Math.max(released, done ? text.length : held), kept };
     },
     cuts: (): number => cutCount,

@@ -15,7 +15,9 @@
 //   on the row's own tokenizer. A token a cut threw away is not spent against it, as on the antislop proxy. The turn's
 //   `tokensOut` reports every token the server generated, an aborted attempt's counted on the tokenizer too.
 // - The turn's reasoning and time to first token are the first attempt's, the one the reader watched stream, answered or
-//   cut. A later attempt continues mid-reply; its reasoning never streams and is never kept.
+//   cut. A later attempt continues mid-reply; its reasoning never streams and is never kept, so it asks with reasoning
+//   off. A cut at the reply's start leaves no prefix to continue, and with thinking on the step's one token would be a
+//   thought, not the reply's.
 // - The turn's stop strings stay on the wire, so the server ends an attempt on one inside its own output. A server checks
 //   only its own output, so a stop string that begins before an attempt and ends inside it is this file's: the reply
 //   ends where it begins, with finish `stop`. A cut can land anywhere from the matcher's safe point on, and such a stop
@@ -31,6 +33,7 @@ import { isBanEffect, NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/
 import type { PhraseBanEntry, PhraseBanLimits, PhraseCut, PhraseKeepReason } from "@orb/kit/phrase-ban";
 import { createPhraseBan } from "@orb/kit/phrase-ban";
 import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult, Resolved } from "#contract";
+import { EFFORT_OFF } from "#src/contract/compose.ts";
 import { generationOf, generationReadOf } from "#src/contract/resolved.ts";
 import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveChat } from "#src/plan/request.ts";
@@ -373,7 +376,8 @@ class BannedTurn {
     };
     const signal = AbortSignal.any([req.signal, controller.signal]);
     try {
-      const result = await run({ ...req, history: historyWithPrefix(req.history, accepted), signal, onDelta }, deps);
+      const params = first ? req.params : unthinking(req.params);
+      const result = await run({ ...req, params, history: historyWithPrefix(req.history, accepted), signal, onDelta }, deps);
       this.results.push(result);
       if (first) {
         this.firstAnswer = result;
@@ -445,6 +449,12 @@ function attemptParams(params: UserIntent, step: Readonly<Record<string, number>
     return { ...params, maxOutputTokens: STEP_TOKENS, logitBias: { ...params.logitBias, ...step } };
   }
   return remaining === undefined ? params : { ...params, maxOutputTokens: Math.max(remaining, STEP_TOKENS) };
+}
+
+// An attempt after the first asks with reasoning off: its reasoning is never shown or kept.
+function unthinking(params: UserIntent): UserIntent {
+  const { thinkingBudgetTokens: _budget, ...rest } = params;
+  return { ...rest, effort: EFFORT_OFF };
 }
 
 async function runBanned(

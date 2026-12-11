@@ -358,6 +358,26 @@ test("after a cut first attempt the turn keeps its reasoning and time to first t
   expect(result.ttftMs).toBe(firstWait);
 });
 
+test("a reply that opens on a banned phrase is asked again with thinking off, so the step's one token is the reply's", async () => {
+  // A cut at the reply's start leaves no prefix to continue, so no content prefill turns thinking off for the step.
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"] },
+    reasons: true,
+    replies: [{ reasoning: ["Plan."], pieces: words("A testament to love.") }, { pieces: ["Love"], finish: "length" }, { pieces: words(" won.") }],
+  });
+
+  expect(chats.map((body) => body["chat_template_kwargs"])).toStrictEqual([
+    undefined,
+    expect.objectContaining({ ["enable_thinking"]: false }),
+    expect.objectContaining({ ["enable_thinking"]: false }),
+  ]);
+  expect(prefillOf(chats[1] ?? {})).toBeUndefined();
+  expect(result.reply).toBe("Love won.");
+  expect(result.reasoning).toBe("Plan.");
+});
+
 // A SillyTavern stop string. vLLM holds streamed text back by its length less one while it watches for it, so the
 // text arrives in pieces that split words and phrases wherever the hold-back left them.
 const STOP = "\nNate:";
