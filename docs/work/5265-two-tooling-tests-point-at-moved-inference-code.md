@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-11
 priority: P3
 challenge: D
 scores: 1,0,0,1,0
 area: tooling
+lane: wt/agent-a27ae22252c572ab4
 plan: model-facts
 ---
 
