@@ -17,7 +17,7 @@ export function trackedFile(path: string): string {
   return path;
 }
 
-// A probe path names a glob, not a file: a `probe` directory, stem or stem prefix (`closed-union-dispatch-probe.ts`).
+// A probe path names a glob, not a file: a `probe` directory, stem or stem prefix, such as a rule name followed by `-probe`.
 const PROBE = /(^|[/-])probe([/.-]|$)/u;
 
 /** A rule-scope assertion's path: a probe path as written, any other path only when it is a tracked file. */
