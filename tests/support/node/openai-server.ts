@@ -32,6 +32,8 @@ export interface OpenAiReply {
   /** Reasoning streamed before the reply, one `reasoning_content` chunk per piece. */
   readonly reasoning?: readonly string[];
   readonly finish?: string;
+  /** Tool calls streamed after the content, one `tool_calls` chunk each; a reply with calls and no content streams none. */
+  readonly toolCalls?: readonly { readonly id: string; readonly name: string; readonly arguments: string }[];
   /** The vendor's per-generation model-mix fingerprint; absent unless scripted, so a fixture cannot invent one. */
   readonly fingerprint?: string;
   /** The `service_tier` every chunk reports, as OpenAI states the tier that served it; absent unless scripted. */
@@ -130,6 +132,28 @@ function framedStream(frames: readonly string[], signal: AbortSignal): ReadableS
   });
 }
 
+// A streamed answer's frames: its reasoning, its content pieces, its tool calls, the finish with its usage, and the end.
+function streamFrames(answer: OpenAiReply, content: string, finish: string, total: Record<string, unknown>): readonly string[] {
+  const pieces = answer.pieces ?? (answer.toolCalls === undefined || answer.content !== undefined ? [content] : []);
+  return [
+    ...(answer.reasoning ?? []).map((piece) => chunk({ index: 0, delta: { ["reasoning_content"]: piece }, ["finish_reason"]: null }, undefined, answer)),
+    ...pieces.map((piece) => chunk({ index: 0, delta: { role: "assistant", content: piece }, ["finish_reason"]: null }, undefined, answer)),
+    ...(answer.toolCalls ?? []).map((call, index) =>
+      chunk(
+        {
+          index: 0,
+          delta: { ["tool_calls"]: [{ index, id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } }] },
+          ["finish_reason"]: null,
+        },
+        undefined,
+        answer,
+      ),
+    ),
+    chunk({ index: 0, delta: {}, ["finish_reason"]: finish }, total, answer),
+    "data: [DONE]\n\n",
+  ];
+}
+
 /** Answer exactly `requests` chat calls from `reply`, streaming or not as the request asks; a further call throws and a call never made fails disposal. */
 export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<string, JsonValue>) => OpenAiReply, requests = 1): OpenAiServer {
   using construction = new DisposableStack();
@@ -157,14 +181,7 @@ export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<s
     const tokens = answer.usage ?? DEFAULT_USAGE;
     const total = { ...usageFrame(tokens), ["total_tokens"]: tokens.prompt + tokens.completion };
     if (body["stream"] === true) {
-      const frames = [
-        ...(answer.reasoning ?? []).map((piece) => chunk({ index: 0, delta: { ["reasoning_content"]: piece }, ["finish_reason"]: null }, undefined, answer)),
-        ...(answer.pieces ?? [content]).map((piece) =>
-          chunk({ index: 0, delta: { role: "assistant", content: piece }, ["finish_reason"]: null }, undefined, answer),
-        ),
-        chunk({ index: 0, delta: {}, ["finish_reason"]: finish }, total, answer),
-        "data: [DONE]\n\n",
-      ];
+      const frames = streamFrames(answer, content, finish, total);
       return Promise.resolve(new Response(framedStream(frames, request.signal), { status: 200, headers: { "content-type": "text/event-stream" } }));
     }
     const completion = {

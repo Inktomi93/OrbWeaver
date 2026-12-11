@@ -91,6 +91,8 @@ export interface ConnectionContext {
   readonly newBindingId: () => ConnectionBindingId;
   /** THE runtime (`createInferenceRuntime`) — resolution, catalogs, diagnostics and the registry execute there. */
   readonly runtime: InferenceRuntime;
+  /** Which of these Word lists names the owner's library holds. Bound to the word-lists domain. */
+  readonly heldWordLists: (ownerId: UserId, names: readonly string[]) => Promise<ReadonlySet<string>>;
   readonly audit: (entry: AuditEntry, at: number) => Promise<void>;
   /** The provider the caller's credential row was saved for, or undefined when it is not theirs. Bound to the credentials
    *  domain (only it reads its table). */

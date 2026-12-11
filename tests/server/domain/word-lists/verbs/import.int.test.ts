@@ -20,7 +20,8 @@ const SAMPLES: {
   text: {
     text: `# a comment\nshivers\n\n  ministrations  \nShivers\n${LONG}\n`,
     entries: ["shivers", "ministrations"],
-    skipped: { duplicate: 1, blank: 2, "too-long": 1 },
+    // One blank line between the phrases; the newline that ends the file opens no blank line after it.
+    skipped: { duplicate: 1, blank: 1, "too-long": 1 },
   },
   json: {
     text: JSON.stringify({ name: "Export", effect: -40, entries: ["shivers", 7, "shivers"] }),

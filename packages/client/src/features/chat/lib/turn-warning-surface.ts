@@ -23,7 +23,7 @@ import type { NotifyAction, NotifyNotice } from "#lib";
 import { isStopRowShown, noteServerStoppedScript } from "#lib";
 import type { PresetKnobTarget } from "#state";
 import { createTurnWarningCadence } from "./turn-warning-cadence.ts";
-import { regexNotAppliedNotice, turnDropsNotice, warningNotice } from "./warning-notice.ts";
+import { isKeptPhrase, regexNotAppliedNotice, turnDropsNotice, warningNotice } from "./warning-notice.ts";
 
 /** The next step a notice can offer, by what it is about: custom parameters are a connection property, and a
  *  Smart pick that fell back is fixed where its picker model is bound. */
@@ -150,7 +150,7 @@ const MAX_CONTEXT_KNOB = "maxContextTokens" satisfies PresetKnobTarget;
  *  reworded and a list the library does not hold is re-picked, both in the Words section, and a Max context past the
  *  model's window is lowered. */
 function knobToFix(warning: ChatWarning): PresetKnobTarget | undefined {
-  if (isUnbannablePhrases(warning) || isMissingList(warning) || isKeptAfterRetries(warning)) {
+  if (isUnbannablePhrases(warning) || isMissingList(warning) || isKeptPhrase(warning)) {
     return WORDS_TARGET;
   }
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.adjustment === WARNING_CODE.contextWindowClamped ? MAX_CONTEXT_KNOB : undefined;
@@ -164,11 +164,6 @@ function isUnbannablePhrases(warning: ChatWarning): boolean {
 /** A word list or slop list the preset names and the library does not hold. */
 function isMissingList(warning: ChatWarning): boolean {
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.cause === "missing-list";
-}
-
-/** A listed phrase Orbweaver's own ban kept after its retries: the list's phrases are what to change. */
-function isKeptAfterRetries(warning: ChatWarning): boolean {
-  return warning.code === SETTINGS_ADJUSTED_CODE && (warning.cause === "kept-after-retries" || warning.cause === "reply-out-of-retries");
 }
 
 /** Banned phrases the server's tokenizer could not check: the connection's tokenize endpoint is what to fix. */

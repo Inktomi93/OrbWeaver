@@ -3,7 +3,7 @@ import type { CollectionMemberId } from "@orb/client/lib";
 import { openConfigTo, selectCollectionMember, useSectionRegistry } from "@orb/client/state";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { WordListId } from "@orb/kit/ids";
-import { CtClientProviders } from "@orb/testkit/browser";
+import { CtClientProviders, CtUserBus } from "@orb/testkit/browser";
 import { Button } from "@orb/ui/button";
 import { Container, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
@@ -33,6 +33,20 @@ export function WordListsStory({ listId }: { readonly listId: WordListId | null 
       <Container className="block-dvh">
         <ConfigContent listId={listId} />
       </Container>
+    </CtClientProviders>
+  );
+}
+
+/** The Word lists library with the socket and the user bus the app root wires beside it, so the library's own write events reach
+ *  its census and rows. */
+export function WordListsBusStory(): ReactElement {
+  return (
+    <CtClientProviders>
+      <CtUserBus>
+        <Container className="block-dvh">
+          <ConfigContent listId={null} />
+        </Container>
+      </CtUserBus>
     </CtClientProviders>
   );
 }

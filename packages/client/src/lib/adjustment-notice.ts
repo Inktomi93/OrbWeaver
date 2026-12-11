@@ -40,13 +40,8 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
   switch (kind) {
     case "cache_control_adjusted":
       return "This connection can't apply all your cache controls. Provider-managed caching may still run.";
-    case "sampling_knob_dropped": {
-      const partial = partialDropOf(warning);
-      if (partial !== undefined) {
-        return `${ADJUSTED_KNOB_NAMES[partial.knob].label}: this model takes only ${String(partial.sent)} of the entries, so the rest are left out.`;
-      }
-      return `${knobLabel(warning.knob, "A generation setting")} isn't sent: ${samplingDropPreview(warning.knob, warning.cause)}`;
-    }
+    case "sampling_knob_dropped":
+      return knobDropPreview(warning);
     case "sampling_knob_conflict":
       return `${knobLabel(warning.knob, "A generation setting")} conflicts with ${knobLabel(warning.keptKnob, "another setting")}; this model takes only one of them, so ${knobLabel(warning.keptKnob, "the other")} is kept.`;
     case "sampling_knob_clamped":
@@ -108,14 +103,27 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
   }
 }
 
-// Why the slop list does not ride, in the preview's tense.
+const SLOP_NEEDS_NAMES_PREVIEW = "sent only in chats that name a character or persona.";
+
+// A dropped knob in the preview's tense. A slop list that needs names is sent where a chat names someone, so its line
+// says where, not that it is not sent.
+function knobDropPreview(warning: ChatSettingsAdjustedWarning): string {
+  const partial = partialDropOf(warning);
+  if (partial !== undefined) {
+    return `${ADJUSTED_KNOB_NAMES[partial.knob].label}: this model takes only ${String(partial.sent)} of the entries, so the rest are left out.`;
+  }
+  if (warning.knob === "slopList" && warning.cause === "no-names") {
+    return `${ADJUSTED_KNOB_NAMES.slopList.label}: ${SLOP_NEEDS_NAMES_PREVIEW}`;
+  }
+  return `${knobLabel(warning.knob, "A generation setting")} isn't sent: ${samplingDropPreview(warning.knob, warning.cause)}`;
+}
+
+// Why the slop list does not ride, in the preview's tense. A list that needs names is worded where it does ride.
 function slopDropPreview(cause: KnobDropCause | undefined): string {
   if (cause === "missing-list") {
     return "your Word lists library has no list by that name.";
   }
-  return cause === "no-names"
-    ? "this server pushes its phrases down only in a chat that names a character or persona, and does there."
-    : "this connection is a hosted service, or its model takes neither word bias nor a slop list.";
+  return cause === "no-names" ? SLOP_NEEDS_NAMES_PREVIEW : "this connection is a hosted service, or its model takes neither word bias nor a slop list.";
 }
 
 // Why the slop list did not ride on a sent reply.

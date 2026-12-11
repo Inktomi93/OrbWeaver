@@ -73,6 +73,11 @@ export const WORDS_ATTACH_EMPTY = "No word lists yet. Make one in Settings, Word
 export const WORDS_OPEN_LIBRARY_NAME = "Open Word lists";
 export const WORDS_MISSING_NOTE = "not in your library";
 /** The Words section's note on a slop list the library does not hold, off an antislop proxy. */
+/** The slop field's line on an antislop proxy, which holds its own list by the name. */
+export function antislopSlopLine(name: string): string {
+  return `Your antislop proxy uses its own list named ${name}. The phrases in your Word lists are not sent.`;
+}
+
 export function wordsSlopMissingTitle(name: string): string {
   return `No list named ${name} in your library`;
 }

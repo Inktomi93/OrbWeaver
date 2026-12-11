@@ -82,27 +82,35 @@ function expandedSlopName(knobs: WordKnobs, row: WordRow): string | undefined {
 
 /**
  * The preset screen's slop list on `row`, which states no names: where a turn expands the slop list itself, the preview
- * says it is pushed down only in a chat that states names, and removes the name so the route's planner does not call it
- * a knob the connection never takes.
+ * names the drop a turn with no names raises, and removes the name so the route's planner does not call it a knob the
+ * connection never takes. A list the library does not hold is named missing first, as the turn names it.
  */
 export function slopWithoutNames<K extends WordKnobs>(
   knobs: K,
   row: Omit<WordRow, "names">,
+  held: ReadonlySet<string>,
 ): { readonly knobs: Omit<K, "slopList">; readonly warnings: readonly ResolvedWarning[] } {
   const { slopList, ...rest } = knobs;
-  if (slopList === undefined || row.antislop || row.metered || !row.slopStated) {
+  if (slopList === undefined || !takesSlop(row)) {
     return { knobs, warnings: [] };
   }
-  return {
-    knobs: rest,
-    warnings: [SLOP_NEEDS_NAMES],
-  };
+  return { knobs: rest, warnings: [held.has(slopList) ? SLOP_NEEDS_NAMES : missingSlopList(slopList)] };
+}
+
+// Whether a turn on this row expands the slop list itself: an own server without the proxy that states the knob.
+function takesSlop(row: Omit<WordRow, "names">): boolean {
+  return !(row.antislop || row.metered) && row.slopStated;
+}
+
+function missingSlopList(name: string): ResolvedWarning {
+  return { code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "missing-list", message: missingList(name) };
 }
 
 /** The library lists a turn's expansion reads, by name. Empty when it reads none, so the caller skips the read. */
 export function wordListNamesOf(knobs: WordKnobs, row: WordRow): readonly string[] {
   const attached = row.metered || !row.listsStated ? [] : (knobs.wordLists ?? []);
-  const slop = expandedSlopName(knobs, row);
+  // The slop list is read even in a chat that states no names, so a list the library lacks is named missing there too.
+  const slop = takesSlop(row) ? knobs.slopList : undefined;
   return [...new Set(slop === undefined ? attached : [...attached, slop])];
 }
 
@@ -171,20 +179,21 @@ function addAttached({ ranking, byName, row, warnings }: Expansion, wordLists: r
 // The slop list's entries where this turn expands it, and the slop list name that still rides.
 function addSlop({ ranking, byName, row, warnings }: Expansion, knobs: WordKnobs): string | undefined {
   // A row that cannot take the slop list keeps the name, so the route's planner names its drop once.
-  if (row.antislop || row.metered || !row.slopStated) {
+  if (!takesSlop(row)) {
     return knobs.slopList;
   }
-  const slopName = expandedSlopName(knobs, row);
-  // No names stated: an own server without the proxy sends no slop list, as the proxy would not, and says so.
-  if (slopName === undefined) {
-    if (knobs.slopList !== undefined) {
-      warnings.push(SLOP_NEEDS_NAMES);
-    }
+  if (knobs.slopList === undefined) {
     return undefined;
   }
-  const list = byName.get(slopName);
+  // A list the library lacks is named missing first, whatever the names; the preview names it the same way.
+  const list = byName.get(knobs.slopList);
   if (list === undefined) {
-    warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "missing-list", message: missingList(slopName) });
+    warnings.push(missingSlopList(knobs.slopList));
+    return undefined;
+  }
+  // No names stated: an own server without the proxy sends no slop list, as the proxy would not, and says so.
+  if (expandedSlopName(knobs, row) === undefined) {
+    warnings.push(SLOP_NEEDS_NAMES);
     return undefined;
   }
   for (const phrase of list.entries) {

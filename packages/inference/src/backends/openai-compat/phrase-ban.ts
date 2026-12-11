@@ -18,6 +18,11 @@
 //   cut. A later attempt continues mid-reply; its reasoning never streams and is never kept, so it asks with reasoning
 //   off. A cut at the reply's start leaves no prefix to continue, and with thinking on the step's one token would be a
 //   thought, not the reply's.
+// - It runs on a turn that offers tools and judges the reply's text only. An attempt that ends in a tool call passes
+//   through as it stands. A retry from the reply's start keeps the tools offered; a continuation of a cut reply drops
+//   them where the route does not keep a prefill stamp beside tools (`prefillFitFor`): the server continues the
+//   assistant message, so no call can open there, and the planner would otherwise unstamp it. A stated limit: a reply
+//   the ban cuts continues as text, so a model that meant to call a tool after that point writes about it instead.
 // - The turn's stop strings stay on the wire, so the server ends an attempt on one inside its own output. A server checks
 //   only its own output, so a stop string that begins before an attempt and ends inside it is this file's: the reply
 //   ends where it begins, with finish `stop`. A cut can land anywhere from the matcher's safe point on, and such a stop
@@ -36,6 +41,7 @@ import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult, Resolved } from 
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import { generationOf, generationReadOf } from "#src/contract/resolved.ts";
 import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
+import { prefillFitFor } from "#src/plan/compose.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { OpenAiCompatChatDeps, TokenLexicon, TokenTarget } from "./contract.ts";
@@ -88,10 +94,21 @@ function nativeBanRowQualifies(connection: Resolved): boolean {
 }
 
 // Whether this turn runs the native ban: its row does (`nativeBanRowQualifies`), and the turn asks nothing a cut would
-// break (tools, a structured reply, token scores).
+// break (a structured reply, token scores). Tools do not stop it: a tool call is never text the ban reads.
 function nativeBanQualifies(req: ChatCompletionsRequest): boolean {
-  const asksMore = (req.tools?.length ?? 0) > 0 || req.responseFormat !== undefined || req.params.logprobs !== undefined;
+  const asksMore = req.responseFormat !== undefined || req.params.logprobs !== undefined;
   return !asksMore && nativeBanRowQualifies(req.connection);
+}
+
+// The request one attempt sends: the first asks as the turn does. A later one asks with reasoning off, and one that
+// continues a cut reply drops the tools where the route would otherwise unstamp the continuation.
+function attemptRequest(req: ChatCompletionsRequest, first: boolean, accepted: string): ChatCompletionsRequest {
+  if (first) {
+    return req;
+  }
+  const { tools, toolChoice: _choice, ...rest } = req;
+  const dropsTools = accepted.length > 0 && (tools?.length ?? 0) > 0 && !prefillFitFor(req.connection, { tools: "offered" }).honored;
+  return { ...(dropsTools ? rest : req), params: unthinking(req.params) };
 }
 
 // The turn's phrases the native ban takes, and the params left for the server: the bans, and each pushed-down word.
@@ -376,8 +393,7 @@ class BannedTurn {
     };
     const signal = AbortSignal.any([req.signal, controller.signal]);
     try {
-      const params = first ? req.params : unthinking(req.params);
-      const result = await run({ ...req, params, history: historyWithPrefix(req.history, accepted), signal, onDelta }, deps);
+      const result = await run({ ...attemptRequest(req, first, accepted), history: historyWithPrefix(req.history, accepted), signal, onDelta }, deps);
       this.results.push(result);
       if (first) {
         this.firstAnswer = result;
@@ -457,6 +473,26 @@ function unthinking(params: UserIntent): UserIntent {
   return { ...rest, effort: EFFORT_OFF };
 }
 
+// What one finished attempt means for the reply: a one-token step that ran out goes on from its token; an attempt that
+// ends in a tool call passes through as it stands, since its text was read as it streamed and a cut now would throw the
+// call away; any other finish ends the reply, which settles a phrase that ends it, unless a cut is due.
+type AttemptVerdict =
+  | { readonly kind: "stepped" }
+  | { readonly kind: "ends"; readonly stopped: boolean }
+  | { readonly kind: "cut"; readonly cut: PhraseCut<NativeEntry> };
+
+function verdictOf(turn: BannedTurn, end: AttemptEnd, stepping: boolean): AttemptVerdict {
+  if (end.cut === null && !end.stopped && stepping && end.result?.finishReason === "length") {
+    return { kind: "stepped" };
+  }
+  if (end.cut === null && (end.result?.toolCalls?.length ?? 0) > 0) {
+    return { kind: "ends", stopped: false };
+  }
+  // A stop already settled the text.
+  const cut = end.cut ?? (end.stopped ? null : turn.check(end.text, true));
+  return cut === null ? { kind: "ends", stopped: end.stopped } : { kind: "cut", cut };
+}
+
 async function runBanned(
   run: ChatCompletionsRunner,
   req: ChatCompletionsRequest,
@@ -477,20 +513,18 @@ async function runBanned(
       break;
     }
     const end = await turn.attempt(run, { ...req, params: attemptParams(req.params, step, remaining) }, deps, accepted);
-    // The one-token step ran out of its token: the reply goes on from it, still unsettled at its end.
-    const stepped = end.cut === null && !end.stopped && step !== null && end.result?.finishReason === "length";
+    const verdict = verdictOf(turn, end, step !== null);
     step = null;
-    if (stepped) {
+    if (verdict.kind === "stepped") {
       accepted = end.text;
       continue;
     }
-    // Any other finish ends the reply, which settles a phrase that ends it; a stop already settled it.
-    const cut = end.cut ?? (end.stopped ? null : turn.check(end.text, true));
-    if (cut === null) {
+    if (verdict.kind === "ends") {
       accepted = end.text;
-      stopped = end.stopped;
+      stopped = verdict.stopped;
       break;
     }
+    const { cut } = verdict;
     const next = await stepAfter(cut, end.text, { deps, target: native.target, signal: req.signal });
     accepted = end.text.slice(0, next.at);
     step = biasAtPosition(biasAt, next.at, next.bias);

@@ -858,6 +858,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     newConnectionId: minter(ID_PREFIX.userConnection, idSource),
     newBindingId: minter(ID_PREFIX.connectionBinding, idSource),
     runtime,
+    heldWordLists: async (ownerId, names) => new Set((await wordLists.readByNames(ownerId, names)).map((list) => list.name)),
     audit,
     ownedCredentialProvider: createOwnedCredentialProvider(db),
     relabelCredential: credentials.relabel,

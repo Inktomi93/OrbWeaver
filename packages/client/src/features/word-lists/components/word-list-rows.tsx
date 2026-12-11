@@ -14,16 +14,12 @@ import type { RowDeleteFocus } from "#components";
 import { LibraryRow, MutedLine, useRowDeleteFocus, WordEffectBadge } from "#components";
 import { useInvalidation, useRemoveWordList, useSuspenseQuery, useTRPC, useTRPCClient } from "#data";
 import type { CollectionListView } from "#lib";
-import { downloadTextFile, ESTIMATED_ROW_PX, notify, ROW_EXPORT_NAME, WORD_LIST_DELETE_DESCRIPTION, WORD_LISTS_GROUP_LABEL } from "#lib";
+import { downloadTextFile, ESTIMATED_ROW_PX, notify, phraseCount, ROW_EXPORT_NAME, WORD_LIST_DELETE_DESCRIPTION, WORD_LISTS_GROUP_LABEL } from "#lib";
 import { clearCollectionSelection } from "#state";
 import { WordListUsageLine } from "./word-list-usage.tsx";
 
 // The kebab is the row's one cluster slot.
 const WORD_LIST_CLUSTER_SLOTS = 1;
-
-function phraseCount(n: number): string {
-  return `${String(n)} phrase${n === 1 ? "" : "s"}`;
-}
 
 export function WordListRows({ view }: { readonly view: CollectionListView }): ReactElement {
   const trpc = useTRPC();

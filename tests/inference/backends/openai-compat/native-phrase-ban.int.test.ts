@@ -9,8 +9,10 @@ import type { ResolvedWarning } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
-import type { ChatEvent, ChatResult } from "@orb/inference";
+import type { ChatEvent, ChatResult, ChatToolDefinition } from "@orb/inference";
+import { toChatRequest } from "@orb/inference";
 import type { JsonValue } from "@orb/kit/json";
+import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -28,6 +30,15 @@ const SLOP_EFFECT = -30;
 const NAME = "Mary Jane";
 
 const contentSchema = z.object({ content: z.string() });
+
+const DRAW: ChatToolDefinition = {
+  type: "function",
+  name: "deck_draw",
+  description: "Draw cards from the oracle deck.",
+  inputSchema: projectJsonSchema(z.object({ count: z.int() })),
+  inputShape: { count: z.int() },
+};
+const DRAW_CALL = { id: "call-1", name: DRAW.name, arguments: '{"count":1}' };
 
 // llama.cpp's `/tokenize` answer with pieces, from the toy tokenizer a case can predict by hand.
 function llamaTokenize(content: string): Response {
@@ -60,6 +71,8 @@ interface TurnSpec {
   readonly clock?: ReturnType<typeof createFrozenClock>;
   /** Runs as the server takes chat request `index`, before it answers. */
   readonly atRequest?: (index: number) => void;
+  /** The turn offers {@link DRAW}. */
+  readonly offersTools?: boolean;
 }
 
 /** A reply as a server streams it: one piece per word, each with the whitespace that follows it. */
@@ -112,21 +125,29 @@ async function runTurn(spec: TurnSpec): Promise<Turn> {
   });
   let streamed = "";
   let streamedReasoning = "";
-  const result = await root.app.runtime.executor.runChatTurn({
-    signal: new AbortController().signal,
-    connection: transcriptConnection(connection),
-    params: spec.params,
-    systemPrompt: { static: "system", dynamic: "" },
-    history: [{ role: "user", content: [{ type: "text", text: "Tell me." }] }],
-    ...(spec.names === undefined ? {} : { slopAllowNames: spec.names }),
-    onDelta: (delta) => {
-      if (delta.kind === "text") {
-        streamed += delta.text;
-      } else {
-        streamedReasoning += delta.text;
-      }
-    },
-  });
+  const offer = {
+    definitions: [DRAW],
+    turnLimit: 1,
+    execute: (): Promise<{ readonly text: string; readonly isError: boolean }> => Promise.resolve({ text: "The Star.", isError: false }),
+  };
+  const result = await root.app.runtime.executor.runChatTurn(
+    toChatRequest({
+      signal: new AbortController().signal,
+      connection: transcriptConnection(connection),
+      params: spec.params,
+      systemPrompt: { static: "system", dynamic: "" },
+      history: [{ role: "user", content: [{ type: "text", text: "Tell me." }] }],
+      ...(spec.names === undefined ? {} : { slopAllowNames: spec.names }),
+      ...(spec.offersTools === true ? { tools: { offer } } : {}),
+      onDelta: (delta) => {
+        if (delta.kind === "text") {
+          streamed += delta.text;
+        } else {
+          streamedReasoning += delta.text;
+        }
+      },
+    }),
+  );
   return { result, chats: recorded.map(({ body }) => body), streamed, streamedReasoning };
 }
 
@@ -219,6 +240,19 @@ test("a turn that states no names sends no slop list, and names that drop with t
   expect(chats).toHaveLength(1);
   expect(chats[0]?.["logit_bias"]).toBeUndefined();
   expect(warningsOf(result.events)).toContainEqual(expect.objectContaining({ code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "no-names" }));
+});
+
+test("a turn with no names whose slop list the library lacks names it missing, as the readout and the Words section do", async () => {
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [],
+    params: { slopList: "Slop" },
+    replies: [{ content: "He spoke barely above a whisper." }],
+  });
+
+  expect(chats).toHaveLength(1);
+  const slopDrops = warningsOf(result.events).filter((warning) => warning.knob === "slopList");
+  expect(slopDrops).toStrictEqual([expect.objectContaining({ code: WARNING_CODE.samplingKnobDropped, cause: "missing-list" })]);
 });
 
 test("the turn's names are an allow list of whole entries: a listed name rides free, and a phrase that only holds one is cut", async () => {
@@ -451,4 +485,57 @@ test("a second phrase cut where the first was steers the next step off both, so 
   expect(result.reply).toBe("She was truly kind.");
   expect(chats[1]?.["logit_bias"]).toStrictEqual(stepBias(BANNED, WORD_EFFECT_BAN));
   expect(chats[3]?.["logit_bias"]).toStrictEqual({ ...stepBias(BANNED, WORD_EFFECT_BAN), ...stepBias(other, WORD_EFFECT_BAN) });
+});
+
+// The tool names a request offered, or `undefined` when it offered none.
+function offeredTools(body: Record<string, JsonValue>): readonly string[] | undefined {
+  const tools = z
+    .array(z.object({ function: z.object({ name: z.string() }) }))
+    .optional()
+    .parse(body["tools"]);
+  return tools?.map((tool) => tool.function.name);
+}
+
+test("a turn that offers tools still runs the ban, and a reply it cuts continues as text without them", async () => {
+  // A stated limit: this route continues the assistant message, so no call can open in a continuation, and the planner
+  // would unstamp one that rode beside tools. The retry from the reply's start keeps them offered.
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"] },
+    offersTools: true,
+    replies: [{ pieces: words("A testament to love. She smiled.") }, { pieces: ["Love"], finish: "length" }, { pieces: words(" won.") }],
+  });
+
+  expect(chats.map(offeredTools)).toStrictEqual([[DRAW.name], [DRAW.name], undefined]);
+  expect(prefillOf(chats[2] ?? {})).toBe("Love");
+  expect(result.reply).toBe("Love won.");
+});
+
+test("a route that keeps a prefill beside tools keeps them offered on the continuation of a cut reply", async () => {
+  const { chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"] },
+    offersTools: true,
+    declaredFeatures: { phraseBan: true, prefillWithTools: "honored" },
+    replies: [{ pieces: words("She smiled. A testament to love.") }, { pieces: [" The"], finish: "length" }, { pieces: words(" end.") }],
+  });
+
+  expect(chats.map(offeredTools)).toStrictEqual([[DRAW.name], [DRAW.name], [DRAW.name]]);
+});
+
+test("an attempt that ends in a tool call passes through as it stands, its call handed back whole", async () => {
+  // The listed phrase ends the attempt's text, unsettled until the reply is done: the call settles nothing, so it rides.
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"] },
+    offersTools: true,
+    replies: [{ pieces: words("I draw, a testament to"), toolCalls: [DRAW_CALL], finish: "tool_calls" }],
+  });
+
+  expect(chats).toHaveLength(1);
+  expect(result.reply).toBe("I draw, a testament to");
+  expect(result.toolCalls?.map(({ name, arguments: input }) => ({ name, input }))).toStrictEqual([{ name: DRAW.name, input: DRAW_CALL.arguments }]);
 });

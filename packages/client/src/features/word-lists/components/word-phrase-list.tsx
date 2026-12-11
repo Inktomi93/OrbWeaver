@@ -19,6 +19,7 @@ import { MutedLine } from "#components";
 import { listEntries, useInvalidation, useTRPC, useUpdateWordList, useWordStatus } from "#data";
 import {
   ESTIMATED_ROW_PX,
+  phraseCount,
   WORD_ADD_FIELD_HINT,
   WORD_ADD_FIELD_NAME,
   WORD_ADD_NAME,
@@ -143,7 +144,11 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
             // hidden from it), and a press on the row toggles it as the checkbox does.
             actions={
               selecting ? (
-                <Checkbox aria-label={selectActionName(`“${phrase}”`)} checked={selected.has(phrase)} onCheckedChange={(): void => toggle(phrase)} />
+                // The checkbox takes the cell the row's kebab takes out of bulk mode, so its focus ring stays inside the
+                // scroller's inline end and the column does not move between modes.
+                <Row align="center" className="shrink-0" height="controlMd" justify="center" width="controlMd">
+                  <Checkbox aria-label={selectActionName(`“${phrase}”`)} checked={selected.has(phrase)} onCheckedChange={(): void => toggle(phrase)} />
+                </Row>
               ) : (
                 <WordPhraseActions list={list} phrases={[phrase]} subject={phrase} />
               )
@@ -240,7 +245,7 @@ export function WordPhraseList({ list }: { readonly list: WordListView }): React
       {selecting && selected.size > 0 ? (
         <WordPhraseBulkBar
           list={list}
-          menuLabel={moreActionsName(`${String(selected.size)} phrases`)}
+          menuLabel={moreActionsName(phraseCount(selected.size))}
           onClear={clearSelection}
           onDone={(): void => {
             clearSelection();

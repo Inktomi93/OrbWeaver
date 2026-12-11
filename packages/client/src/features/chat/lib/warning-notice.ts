@@ -155,10 +155,15 @@ export function regexNotAppliedNotice(
   };
 }
 
+/** A listed phrase Orbweaver's own ban kept after its retries ran out: the ban ran, so it is never a dropped setting. */
+export function isKeptPhrase(warning: ChatWarning): boolean {
+  return warning.code === "settings_adjusted" && (warning.cause === "kept-after-retries" || warning.cause === "reply-out-of-retries");
+}
+
 /** A turn's drops as ONE notice (`turn-warning-cadence.ts`): a single drop keeps its own notice, and several
- *  share a title that counts them while the description lists each drop's own title. A list setting that partly
- *  rode counts apart from the settings that did not, and its line keeps how many were sent: it is not a thing the
- *  reply dropped. */
+ *  share a title that counts them while the description lists each drop's own title and why. A list setting that
+ *  partly rode counts apart from the settings that did not, and its line keeps how many were sent: it is not a thing
+ *  the reply dropped. A phrase the ban kept counts apart too, as a kept phrase. */
 export function turnDropsNotice(warnings: readonly ChatWarning[]): NotifyNotice {
   const [only] = warnings;
   if (warnings.length === 1 && only !== undefined) {
@@ -166,13 +171,15 @@ export function turnDropsNotice(warnings: readonly ChatWarning[]): NotifyNotice 
   }
   const partials = warnings.filter(isPartialDrop).length;
   const clamps = warnings.filter(isClamp).length;
-  const whole = warnings.length - partials - clamps;
+  const kept = warnings.filter(isKeptPhrase).length;
+  const whole = warnings.length - partials - clamps - kept;
   // The first clause counts settings; each later one counts the others, so the title never repeats the noun.
   const counted = (count: number, first: boolean): string => (first ? settingsCount(count) : othersCount(count));
   const dropped = whole === 0 ? [] : [`dropped ${settingsCount(whole)}`];
   const part = partials === 0 ? [] : [`used part of ${counted(partials, whole === 0)}`];
   const changed = clamps === 0 ? [] : [`changed ${counted(clamps, whole + partials === 0)}`];
-  const clauses = [...dropped, ...part, ...changed];
+  const keptPhrases = kept === 0 ? [] : [`kept ${kept === 1 ? "1 listed phrase" : `${String(kept)} listed phrases`}`];
+  const clauses = [...dropped, ...part, ...changed, ...keptPhrases];
   const last = clauses.pop();
   return {
     title: `This reply ${clauses.length === 0 ? "" : `${clauses.join(", ")} and `}${last ?? ""}`,
@@ -188,11 +195,12 @@ function othersCount(count: number): string {
   return count === 1 ? "1 other" : `${String(count)} others`;
 }
 
-/** One drop's line in a grouped description: its title, and for a partial drop how many were sent. */
+/** One drop's line in a grouped description: its title and why, and for a partial drop how many were sent. */
 function groupLine(warning: ChatWarning): string {
-  const title = warningNotice(warning).title;
+  const { title, description } = warningNotice(warning);
   const partial = warning.code === "settings_adjusted" ? partialDropOf(warning) : undefined;
-  return partial === undefined ? `${title}.` : `${title}. ${sentClause(partial.sent)}`;
+  const why = partial === undefined ? (description ?? "") : sentClause(partial.sent);
+  return why === "" ? `${title}.` : `${title}. ${why}`;
 }
 
 /** The classes that ran the setting at another value: the reply did not run without it. */

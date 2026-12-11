@@ -1473,6 +1473,10 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/credentials/lib/connection-route-scope.ts":
       "declaredFromRouteView: the feature-private write that puts the editor's route view back as the stored block the case parses",
   },
+  "tests/client/features/credentials/lib/native-ban-under-antislop.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-fact-model.ts":
+      "quirkFactRows: the feature-private fact rows, whose native-ban row the case reads inactive under an antislop proxy; no door forwards them",
+  },
   "tests/client/features/credentials/lib/connection-route-scope.test.ts": {
     "packages/client/src/features/credentials/lib/connection-route-scope.ts":
       "withRouteExtras, routeTransportPatch, withoutRouteEntry, staleRouteEntriesOf and routeChoicesOf: the feature-private route-scoped writes whose blocks the case parses through the contract's declared schema; no door forwards them",

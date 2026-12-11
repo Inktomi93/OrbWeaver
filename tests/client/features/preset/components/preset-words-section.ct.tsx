@@ -16,7 +16,14 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
-import { WORDS_EXTRAS_ADD_NAME, WORDS_METERED_NOTE, WORDS_MISSING_NOTE, wordsListCreateName, wordsSlopMissingTitle } from "#client/lib/word-lists-names.ts";
+import {
+  WORDS_EXTRAS_ADD_NAME,
+  WORDS_METERED_NOTE,
+  WORDS_MISSING_NOTE,
+  WORDS_OPEN_LIBRARY_NAME,
+  wordsListCreateName,
+  wordsSlopMissingTitle,
+} from "#client/lib/word-lists-names.ts";
 import { wordEffectText } from "#client/lib/word-vocabulary.ts";
 import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
 import type { PresetActionGroupsStory } from "./_preset-action-groups-stories.tsx";
@@ -146,14 +153,15 @@ test.describe("desktop", () => {
     await expect(chip(section, GONE)).not.toHaveAttribute("data-tone");
   });
 
-  test("a slop list the library lacks says so off a proxy, and its create action makes the list under that name", async ({ mount, page }) => {
+  test("a slop list the library lacks says so off a proxy, with one create door for its name, which makes the list", async ({ mount, page }) => {
     await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 17) });
     const caller = await root.internalCallerFor(root.ownerId);
     const slopName = "flashnext";
     const preset = await caller.preset.create({
       name: "Slop by name",
       kind: "generation",
-      config: { ...DEFAULT_PROMPT_CONFIG, params: { slopList: slopName } },
+      // The name is attached too, as after the list was deleted: one name, one create door.
+      config: { ...DEFAULT_PROMPT_CONFIG, params: { slopList: slopName, wordLists: [slopName] } },
     });
     const { local } = await seedConnections(caller);
     await bindChat(caller, local);
@@ -163,6 +171,8 @@ test.describe("desktop", () => {
 
     const note = section.getByText(wordsSlopMissingTitle(slopName), { exact: true });
     await expect(note).toBeVisible();
+    await expect(section.getByRole("button", { name: wordsListCreateName(slopName), exact: true })).toHaveCount(1);
+    await expect(section.getByRole("button", { name: WORDS_OPEN_LIBRARY_NAME, exact: true })).toHaveCount(0);
     await section.getByRole("button", { name: wordsListCreateName(slopName), exact: true }).click();
     await expect.poll(async () => (await caller.wordLists.list()).map((list) => list.name)).toEqual([slopName]);
     await expect(note).toHaveCount(0);

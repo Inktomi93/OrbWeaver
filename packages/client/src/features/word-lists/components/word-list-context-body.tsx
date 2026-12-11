@@ -20,7 +20,9 @@ import { listEntries, useSuspenseQuery, useTRPC, useWordStatus } from "#data";
 import {
   CHAT_ROLE_DOOR,
   connectionSummary,
+  isNativeCut,
   MODEL_ROLES_OPEN_NAME,
+  NATIVE_CUT_TOOLS_LINE,
   WORD_NAME_RULE,
   WORD_NO_CHAT_CONNECTION,
   WORD_ROUTE_WORDS,
@@ -133,6 +135,7 @@ function ConnectionStatusBody({
           </Stack>
         )}
         {status.metered ? null : <Text voice="gloss">{WORD_NAME_RULE}</Text>}
+        {counted.some(({ route }) => isNativeCut(route)) ? <Text voice="gloss">{NATIVE_CUT_TOOLS_LINE}</Text> : null}
         {status.antislop && usedAsSlop ? (
           <Text voice="gloss">{`Your antislop proxy uses its own list named ${list.name} as a slop list. The phrases here are not sent to it.`}</Text>
         ) : null}

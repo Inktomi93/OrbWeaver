@@ -74,11 +74,16 @@ function arrayOf(format: WordImportFormat, value: unknown, shape: string): reado
   return value;
 }
 
+// A text's lines. A line terminator ends a line, so the one that ends the file opens no blank line after it.
+function linesOf(text: string): readonly string[] {
+  const lines = text.split(/\r?\n/u);
+  return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
+}
+
 // One reader per format. A total table, so a new format fails `tsc` here until it has a reader.
 const READERS: { readonly [F in WordImportFormat]: (text: string) => readonly Candidate[] } = {
   text: (text) =>
-    text
-      .split(/\r?\n/u)
+    linesOf(text)
       .filter((line) => !line.trimStart().startsWith(TEXT_COMMENT_PREFIX))
       .map(phraseCandidate),
   // An array of phrases, or a list as this app writes one (`{ name, effect, entries }`).

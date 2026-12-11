@@ -64,6 +64,15 @@ export const WORD_ROUTE_WORDS = {
   unused: { count: "not used", line: "Not used." },
 } as const satisfies Record<WordRoute, RouteWords>;
 
+/** The stated limit of Orbweaver's own cut on a turn that offers tools: it runs, and a reply it cuts goes on as text. */
+export const NATIVE_CUT_TOOLS_LINE =
+  "In a chat with tools on, Orbweaver still cuts listed phrases. A reply it cuts goes on as text, so the model can call a tool only before the cut.";
+
+/** The routes that are Orbweaver's own cut. */
+export function isNativeCut(route: WordRoute): boolean {
+  return route === "native-ban" || route === "native-push";
+}
+
 // Why a phrase is not used. Total over the reasons, so a new one fails `tsc` until it has words.
 const WORD_REASON_WORDS = {
   metered: "this connection is a hosted service, and lists run only on your own server",
@@ -82,6 +91,11 @@ export function wordStatusLine(status: WordStatus): string {
     return `Not used: ${reason}.`;
   }
   return WORD_ROUTE_WORDS[status.route].line;
+}
+
+/** A count of phrases with its noun in number: "1 phrase", "3 phrases". */
+export function phraseCount(n: number): string {
+  return `${String(n)} phrase${n === 1 ? "" : "s"}`;
 }
 
 /** A count of unused phrases with the reason they share: "37 not used: this server's tokenizer didn't answer." */

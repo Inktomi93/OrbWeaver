@@ -126,6 +126,9 @@ export const ANTISLOP_NEEDS =
   "Needs an antislop proxy in front of this server, or this server to be one. Without it banned phrases are not enforced, and nothing warns you.";
 const PHRASE_BAN_NEEDS =
   "Needs a server that continues a reply it is given, takes token bias and names a tokenize endpoint. Each cut asks the server again, so a reply with a banned phrase takes longer.";
+/** Why the native ban row does nothing while the antislop row is on. */
+export const PHRASE_BAN_INACTIVE_WHY = "Your antislop proxy enforces listed phrases, so this does nothing while it is on.";
+
 /** Why the antislop row points at the phrase form row. */
 const ANTISLOP_PHRASE_FORM_WHY = "How the phrases are spelled:";
 /** The phrase form row's line: where the phrases it spells go. */
@@ -339,6 +342,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
       unset: "off: banned phrases go to the server itself",
       needs: PHRASE_BAN_NEEDS,
       ownServerFeature: "phraseBan",
+      inactiveWhile: { keys: ["antislop"], why: PHRASE_BAN_INACTIVE_WHY },
     },
   ],
   reasoningBudgetField: [

@@ -15,10 +15,11 @@ import { useState } from "react";
 import type { NewListOutcome } from "#components";
 import { NewListDialog, RowActionsMenu } from "#components";
 import { useCreateWordList, useInvalidation, useMoveWords, useRemoveWords, useTRPC, useUpdateWordList } from "#data";
-import { notify, WORD_MOVE_NEW_LIST_NAME, WORD_MOVE_TO_NAME, WORD_REMOVE_NAME, WORD_UNDO_NAME } from "#lib";
+import { notify, phraseCount, WORD_MOVE_NEW_LIST_NAME, WORD_MOVE_TO_NAME, WORD_REMOVE_NAME, WORD_UNDO_NAME } from "#lib";
 
-function phraseCount(n: number): string {
-  return `${String(n)} phrase${n === 1 ? "" : "s"}`;
+// What a move into a new list says it carries, the verb in number with its count.
+function moveIntoLine(n: number): string {
+  return `${phraseCount(n)} ${n === 1 ? "moves" : "move"} into it, at this list’s effect.`;
 }
 
 /** Remove phrases now, with Undo putting them back; Move phrases to another list, or to a new one. */
@@ -138,7 +139,7 @@ export function WordPhraseActions({
         <MoveToSubmenu list={list} onNew={(): void => setNaming(true)} onPick={(to, toName): void => verbs.move(phrases, to, toName)} />
       </RowActionsMenu>
       <NewListDialog
-        description={`${phraseCount(phrases.length)} move into it, at this list’s effect.`}
+        description={moveIntoLine(phrases.length)}
         onCreate={(name, outcome): void => verbs.moveToNew(phrases, name, outcome)}
         onOpenChange={setNaming}
         open={naming}
@@ -175,7 +176,7 @@ export function WordPhraseBulkBar({
         </RowActionsMenu>
       </SelectionBar>
       <NewListDialog
-        description={`${phraseCount(phrases.length)} move into it, at this list’s effect.`}
+        description={moveIntoLine(phrases.length)}
         onCreate={(name, outcome): void => verbs.moveToNew(phrases, name, outcome, onDone)}
         onOpenChange={setNaming}
         open={naming}

@@ -1,5 +1,6 @@
 // A library's Retry in the settings panes: one press recovers a failed read, and when the count and the rows both failed it recovers both.
 // A settings visit asks only the census of each library, never its rows.
+import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeTrpc, serveCorpusProcedures, trpcError, trpcHold } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -73,6 +74,8 @@ for (const library of LIBRARIES) {
       ...serveCorpusProcedures(caller, [library.rows], failWhileDown),
       ...serveCorpusProcedures(caller, [library.census], failWhileDown),
     });
+    // The corpus may hold no word list, and an empty library lands on its empty state, which has no rows to recover.
+    await caller.wordLists.create({ name: "Retry list", effect: WORD_EFFECT_BAN, entries: ["delve"] });
     await mount<typeof ConfigPanesStory>(STORY, { showList: false, initialGroup: library.group });
     const content = page.locator('[data-slot="config-content"]');
     const error = content.locator('[data-slot="query-error"]:visible');

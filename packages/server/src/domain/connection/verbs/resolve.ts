@@ -87,7 +87,9 @@ export function createResolvePresetPreview(ctx: ConnectionContext): ConnectionSe
     const cacheContext = cacheContextOf(resolved);
     const route = presetRouteOf(resolved, params.params, cacheContext);
     const { thinkingBudgetAddsToCap, outputCapRequired } = route.features;
-    const { carriage, refused } = presetCarriageOf(resolved, params.params, cacheContext);
+    const { slopList } = params.params;
+    const held = slopList === undefined ? new Set<string>() : await ctx.heldWordLists(params.principal.userId, [slopList]);
+    const { carriage, refused } = presetCarriageOf(resolved, params.params, cacheContext, held);
     // The readout names a refused axis by its code alone; the planner's sentences say which setting the route cannot
     // spell, and they are operator copy.
     for (const { axis, codes, reasons } of refused) {

@@ -71,6 +71,18 @@ import { CONFIG_MORE_LIBRARY_ACTIONS_NAME, collectionEmptyTitle, collectionFilte
 import { ConfigPaneGlance } from "./config-pane-glance.tsx";
 
 export function ConfigCollectionLanding({ group }: { readonly group: CollectionGroupDefinition }): ReactNode {
+  // THE IMPORT DIALOG MOUNTS ONCE, BESIDE THE ARMS AND NEVER INSIDE ONE. An import into an empty library writes
+  // its first member, the census flips from 0 to 1 and the arm swaps; a dialog mounted inside an arm would
+  // remount mid-import and lose its finished result.
+  return (
+    <>
+      <CollectionLandingArm group={group} />
+      {group.body.collection.importFile?.dialog?.()}
+    </>
+  );
+}
+
+function CollectionLandingArm({ group }: { readonly group: CollectionGroupDefinition }): ReactNode {
   const collection = group.body.collection;
   const census = collection.useCount?.();
   const count = census?.count;
@@ -116,7 +128,6 @@ export function ConfigCollectionLanding({ group }: { readonly group: CollectionG
           title={collectionEmptyTitle(group.label)}
           titleAs="p"
         />
-        {collection.importFile?.dialog?.()}
       </Stack>
     );
   }
@@ -147,7 +158,6 @@ export function ConfigCollectionLanding({ group }: { readonly group: CollectionG
           filter,
         })}
       </QueryBoundary>
-      {collection.importFile?.dialog?.()}
     </Stack>
   );
 }

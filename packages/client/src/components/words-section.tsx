@@ -22,6 +22,7 @@ import type { ReactElement, ReactNode, Ref } from "react";
 import { useState } from "react";
 import { useCreateWordList, useInvalidation, useTRPC, useUpdateWordList, useWordStatus } from "#data";
 import {
+  antislopSlopLine,
   notify,
   WORD_LISTS_GROUP_ID,
   WORD_MOVE_NEW_LIST_NAME,
@@ -98,7 +99,15 @@ export function WordsSection({
     <Section data-slot="preset-words" kicker={WORDS_SECTION_KICKER}>
       <Stack focusTarget={true} gap="block" ref={landingRef} tabIndex={-1}>
         {ready?.metered === true ? <Text voice="gloss">{WORDS_METERED_NOTE}</Text> : null}
-        {listsShown ? <AttachField attached={attached} lists={lists} onChange={onAttachedChange} /> : null}
+        {listsShown ? (
+          <AttachField
+            attached={attached}
+            // The slop field offers the create for its own missing name, so one name gets one create door.
+            createdBySlop={slopShown && ready?.antislop !== true ? slopList : undefined}
+            lists={lists}
+            onChange={onAttachedChange}
+          />
+        ) : null}
         {slopShown ? (
           <Stack gap="field">
             <SlopField antislop={ready?.antislop === true} lists={lists} onChange={onSlopListChange} value={slopList} />
@@ -127,16 +136,21 @@ interface LibraryRow {
 
 function AttachField({
   attached,
+  createdBySlop,
   lists,
   onChange,
 }: {
   readonly attached: readonly string[];
+  /** The slop list's name when the slop field offers its own create; this field offers none for it. */
+  readonly createdBySlop: string | undefined;
   readonly lists: readonly LibraryRow[] | undefined;
   readonly onChange: (next: readonly string[] | undefined) => void;
 }): ReactElement {
   const byName = new Map((lists ?? []).map((list) => [list.name, list]));
-  // An attached name the library lacks gets the same create action the slop list's does.
+  // An attached name the library lacks gets the same create action the slop list's does, once per name.
   const missing = lists === undefined ? [] : attached.filter((name) => !byName.has(name));
+  const creates = missing.filter((name) => name !== createdBySlop);
+  const slopCreates = createdBySlop !== undefined && lists !== undefined && !byName.has(createdBySlop);
   // A name the library does not hold says so in its own text; a held one says its effect.
   const chipDetail = (name: string): ComboboxChipDetail | undefined => {
     const list = byName.get(name);
@@ -156,14 +170,15 @@ function AttachField({
           onValueChange={(next): void => onChange(orUndefined(next))}
           value={attached}
         />
-        {missing.length === 0 ? null : (
+        {creates.length === 0 ? null : (
           <Row align="center" gap="field" wrap={true}>
-            {missing.map((name) => (
+            {creates.map((name) => (
               <CreateMissingList key={name} name={name} />
             ))}
           </Row>
         )}
-        {lists !== undefined && lists.length === 0 ? (
+        {/* An empty library's door to the library only where no create door is on screen: one way to make a list per view. */}
+        {lists !== undefined && lists.length === 0 && missing.length === 0 && !slopCreates ? (
           <Row align="center" gap="field" wrap={true}>
             <Text voice="gloss">{WORDS_ATTACH_EMPTY}</Text>
             <Button onClick={(): void => openConfigTo(WORD_LISTS_GROUP_ID)} size="sm" variant="ghost">
@@ -197,11 +212,9 @@ function SlopField({
     ...names.map((name) => ({ label: name, value: name })),
     ...(missing ? [{ label: `${value}, ${WORDS_MISSING_NOTE}`, value }] : []),
   ];
-  const hint =
-    antislop && value !== undefined ? `Your antislop proxy uses its own list named ${value}. The phrases in your Word lists are not sent.` : WORDS_SLOP_HINT;
   return (
     <Stack gap="field">
-      <Field hint={hint} label={WORDS_SLOP_NAME}>
+      <Field hint={WORDS_SLOP_HINT} label={WORDS_SLOP_NAME}>
         <Select
           aria-label={WORDS_SLOP_NAME}
           items={items}
@@ -209,6 +222,8 @@ function SlopField({
           value={value ?? SLOP_NONE_VALUE}
         />
       </Field>
+      {/* On a proxy the library's phrases are never sent, which changes what the pick means: said in view, not behind the hint. */}
+      {antislop && value !== undefined ? <Text voice="gloss">{antislopSlopLine(value)}</Text> : null}
       {/* An antislop proxy holds the list by name itself; anywhere else a name the library lacks pushes nothing down. */}
       {missing && !antislop ? <MissingSlopList name={value} /> : null}
     </Stack>

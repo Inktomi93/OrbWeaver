@@ -9,12 +9,13 @@ import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { WordListId } from "@orb/kit/ids";
 import { boxOf, resolvedLength } from "@orb/testkit/browser/spec";
-import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { moreActionsName, selectActionName } from "@orb/ui/lib";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Page } from "@playwright/test";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import {
   WORD_ADD_FIELD_HINT,
   WORD_ADD_FIELD_NAME,
@@ -24,6 +25,7 @@ import {
   WORD_IMPORT_HOW_NAME,
   WORD_IMPORT_REPLACE_NAME,
   WORD_IMPORT_REPLACE_SUBMIT_NAME,
+  WORD_IMPORT_SUBMIT_NAME,
   WORD_IMPORT_TARGET_NAME,
   WORD_LIST_IMPORT_NAME,
   WORD_LIST_RENAME_NAME,
@@ -37,9 +39,11 @@ import {
   WORD_SELECT_NAME,
   WORD_UNDO_NAME,
 } from "#client/lib/word-lists-names.ts";
-import type { SelectionTitleStory, WordListsStory } from "./_word-lists-stories.tsx";
+import { forwardUserEvent } from "../../../components/_forward-user-event.ts";
+import type { SelectionTitleStory, WordListsBusStory, WordListsStory } from "./_word-lists-stories.tsx";
 
 const STORY = "tests/client/features/word-lists/surfaces/_word-lists-stories/WordListsStory";
+const BUS_STORY = "tests/client/features/word-lists/surfaces/_word-lists-stories/WordListsBusStory";
 const TITLE_STORY = "tests/client/features/word-lists/surfaces/_word-lists-stories/SelectionTitleStory";
 const PROCEDURES = [
   ...SECTION_PROCEDURES,
@@ -193,6 +197,15 @@ test("in bulk mode each row's checkbox is a named control a screen reader reache
   await expect(page.getByRole("checkbox", { name: selectActionName("“tapestry”"), exact: true })).not.toBeChecked();
   await delve.click();
   await expect(delve).not.toBeChecked();
+  // The focus ring stands off the box by its offset and its weight; all of it stays inside the list's scroller.
+  const ring = await resolvedLength(
+    page,
+    `calc(var(${TOKENS["focus-ring.offset"].cssVar}) + var(${TOKENS["border-width.rule"].cssVar}))`,
+    page.locator("body"),
+  );
+  const box = await boxOf(delve);
+  const scroller = await boxOf(page.getByRole("list", { name: WORD_PHRASES_NAME, exact: true }));
+  expect(box.x + box.width + ring).toBeLessThanOrEqual(scroller.x + scroller.width);
 });
 
 test("the Settings title names the open list after another collection's member, and React logs no error on the switch", async ({ mount, page }) => {
@@ -296,16 +309,31 @@ test("the phrases fill the pane below the toolbar, so a long list shows as many 
   expect(paneScrolls).toBe(false);
 });
 
-test("an empty library offers the import beside the create, and the file lands in the import dialog", async ({ mount, page }) => {
+test("an empty library offers the import beside the create, and the import that fills it finishes on its result", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
+  await using cleanup = new AsyncDisposableStack();
   const caller = await root.internalCallerFor(root.ownerId);
-  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
-  await mount<typeof WordListsStory>(STORY, { listId: null });
+  await routeTrpc(page, {
+    ...serveCorpusProcedures(caller, PROCEDURES),
+    "stream.attach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
+    "stream.detach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
+  });
+  // The import's own write event refetches the census, which is what moves the library out of its empty arm.
+  await forwardUserEvent(page, root, "wordListsChanged", cleanup);
+  await mount<typeof WordListsBusStory>(BUS_STORY, {});
 
   const landing = page.locator('[data-collection="wordLists"]');
   await expect(landing.getByRole("button", { name: WORD_LIST_IMPORT_NAME, exact: true })).toBeVisible();
   await landing.locator('input[type="file"]').setInputFiles({ name: "slop.txt", mimeType: "text/plain", buffer: Buffer.from("delve\ntapestry") });
-  await expect(page.getByRole("dialog").locator('[data-slot="word-import-preview"]')).toContainText("Adds 2 phrases.");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator('[data-slot="word-import-preview"]')).toContainText("Adds 2 phrases.");
+  await dialog.getByRole("button", { name: WORD_IMPORT_SUBMIT_NAME, exact: true }).click();
+  // The first list flips the library out of its empty arm; the dialog lives through that and states what it did.
+  await expect(dialog.getByRole("status")).toContainText("Added 2 phrases");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  // Nothing is left to cancel: the finished dialog offers the list and its corner close, no Cancel.
+  await expect(dialog.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true })).toHaveCount(0);
+  expect((await caller.wordLists.list()).map((row) => row.name)).toEqual(["slop"]);
 });
 
 test.describe("phone", () => {

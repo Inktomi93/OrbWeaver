@@ -129,6 +129,8 @@ export interface FactRow {
   readonly needs?: string;
   /** What the row's resolved value costs, drawn under the row beside what it needs; present only for a value that carries one. */
   readonly caveat?: string;
+  /** Why the row does nothing while another row is on: its control is disabled and this reason is drawn under it. */
+  readonly inactive?: string;
   /** The heading the row reads under, beside the rows that only make sense together with it. */
   readonly group?: FactGroup;
   /** Another row this one depends on, which the row offers to move focus to, with why the reader would go there. */
@@ -155,6 +157,8 @@ export interface FactLeaf<Root> {
   readonly rowOnly?: true;
   /** Present ⇒ the row this one depends on, and why the reader would go there; offered only while that row is shown. */
   readonly seeAlso?: { readonly keys: KeyChain<Root>; readonly why: string };
+  /** Present ⇒ while the switch at `keys` is on this row does nothing, so its control is disabled with `why` under it. */
+  readonly inactiveWhile?: { readonly keys: KeyChain<Root>; readonly why: string };
 }
 
 /** The headings related fact rows gather under. A new member fails `tsc` until it has a heading in `FACT_GROUP_LABELS`. */

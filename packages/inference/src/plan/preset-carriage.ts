@@ -106,8 +106,8 @@ function controlOnConnection(knob: CapabilityKnob, routes: readonly [RouteAxes, 
 
 // The axes a preset composes to on one route, from the params a turn on the connection carries there. A preset states no
 // names, so the slop list a turn would push down itself is named as needing them rather than as a knob the route drops.
-function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyContext): RouteAxes {
-  const slop = slopWithoutNames(intent, wordRowOf(route, undefined));
+function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyContext, heldLists: ReadonlySet<string>): RouteAxes {
+  const slop = slopWithoutNames(intent, wordRowOf(route, undefined), heldLists);
   const report = presetAxesOf(route, slop.knobs, cacheContext);
   // `statedOnConnection` read every route's generation capability already, so this read never refuses.
   return { route, generation: generationOf(route), report: { ...report, warnings: [...slop.warnings, ...report.warnings] } };
@@ -115,16 +115,18 @@ function axesOn(route: Resolved, intent: UserIntent, cacheContext: CachePolicyCo
 
 /** The preset screen's read of a connection: each axis on the addressed route, every model control carried or refused
  *  across the offered routes, and the warnings the addressed route's turn names. `refused` holds the planner's reasons
- *  for each refused axis there; they never cross the wire, so the caller logs them. */
+ *  for each refused axis there; they never cross the wire, so the caller logs them. `heldLists` is which of the preset's
+ *  list names the owner's library holds, so a missing slop list is named as a turn names it. */
 export function presetCarriageOf(
   connection: Resolved,
   params: UserIntent,
   cacheContext: CachePolicyContext,
+  heldLists: ReadonlySet<string>,
 ): { readonly carriage: PresetCarriage; readonly refused: readonly AxisRefusalNote[] } {
   const intent = statedOnConnection(params, connection);
   const [first, ...rest] = routesOf(connection);
-  const addressed = axesOn(first, intent, cacheContext);
-  const routes: readonly [RouteAxes, ...RouteAxes[]] = [addressed, ...rest.map((route) => axesOn(route, intent, cacheContext))];
+  const addressed = axesOn(first, intent, cacheContext, heldLists);
+  const routes: readonly [RouteAxes, ...RouteAxes[]] = [addressed, ...rest.map((route) => axesOn(route, intent, cacheContext, heldLists))];
   return {
     carriage: {
       axes: axesCarriageOf(addressed.report),

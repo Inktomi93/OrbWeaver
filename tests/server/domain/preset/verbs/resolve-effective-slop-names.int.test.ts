@@ -1,6 +1,7 @@
 // The preset readout previews a turn that states no names. On the user's own server Orbweaver pushes the slop list's
 // phrases down itself, and only in a turn that states names, so the readout names that cause, never the cause-less drop
-// that reads as a connection which takes no slop list. An antislop proxy holds the list by name, so it names no drop.
+// that reads as a connection which takes no slop list. An antislop proxy holds the list by name, so it names no drop. A slop
+// list the library does not hold is named missing, the cause the Words section and a turn name too.
 // @subject packages/inference/src/plan/preset-carriage.ts
 // @subject packages/inference/src/plan/words.ts
 
@@ -54,4 +55,30 @@ test("on the user's own server the readout says the slop list needs a chat that 
     ],
   });
   expect(await drops()).toEqual([]);
+});
+
+test("a slop list the library does not hold is named missing, not as needing names", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: VLLM_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+  });
+  await root.services.connection.setBinding({ principal, task: "chat", connectionId: row.id });
+  const preset = await root.services.preset.create({
+    userId: root.ownerId,
+    name: "Gone slop",
+    kind: "custom",
+    config: { ...DEFAULT_PROMPT_CONFIG, params: { slopList: SLOP } },
+  });
+  const drops = async (): Promise<readonly ResolvedWarning[]> =>
+    slopDrops((await root.services.preset.resolveEffective({ principal, id: preset.id, signal: new AbortController().signal })).carriage.warnings);
+
+  expect(await drops()).toEqual([expect.objectContaining({ knob: "slopList", cause: "missing-list" })]);
+  // Positive control: once the library holds the list, the same preset needs names again.
+  await root.services.wordLists.create({ principal, name: SLOP, effect: -40, entries: ["delve"] });
+  expect(await drops()).toEqual([expect.objectContaining({ knob: "slopList", cause: "no-names" })]);
 });

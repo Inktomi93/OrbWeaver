@@ -285,6 +285,16 @@ test("a prior reply's dropped media says the reply's own media was not carried b
   expect(warningNotice({ code: "image_dropped" }).description).toContain("This model can't see images");
 });
 
+test("a grouped turn counts a phrase the ban kept as kept, not dropped, and keeps each line's reason", () => {
+  const kept: ChatWarning = { ...KNOB_DROPPED, knob: "bannedStrings", cause: "kept-after-retries" };
+  const skipped: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.reasoningDroppedForPrefill };
+  const grouped = turnDropsNotice([skipped, kept]);
+  expect(grouped.title).toBe("This reply dropped 1 setting and kept 1 listed phrase");
+  // The grouped line keeps what the kept notice says happened and how to change it, not only its title.
+  expect(grouped.description).toContain(warningNotice(kept).description);
+  expect(grouped.description).toContain(warningNotice(skipped).title);
+});
+
 test("a grouped turn counts a clamped setting as changed, not as one the reply dropped", () => {
   const drop: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped, knob: "topK" };
   const clamp: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.effortClamped, appliedEffort: "low" };

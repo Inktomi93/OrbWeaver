@@ -64,6 +64,8 @@ export interface FormDialogPopupProps<L extends string = string> extends DialogF
   readonly submit: DialogSubmit<L>;
   /** Controls that act on the form without committing it, led into the footer before Cancel. */
   readonly footerLead?: ReactNode;
+  /** The footer's way out; `corner` for a finished stage with nothing left to cancel, beside its corner close. @defaultValue "cancel" */
+  readonly exit?: CommitExit;
 }
 
 export type FormDialogProps<L extends string = string> = Omit<FormDialogRootProps, "children"> & FormDialogPopupProps<L>;
@@ -182,7 +184,7 @@ function SubmitButton<L extends string>({ submit, formId }: { readonly submit: D
 }
 
 /** The popup of a dialog that commits: its body is a form, and its footer is Cancel and the submit. */
-export function FormDialogPopup<L extends string>({ submit, footerLead, children, ...frame }: FormDialogPopupProps<L>): ReactElement {
+export function FormDialogPopup<L extends string>({ submit, footerLead, exit, children, ...frame }: FormDialogPopupProps<L>): ReactElement {
   const formId = useId();
   const titleId = useId();
   return (
@@ -190,7 +192,7 @@ export function FormDialogPopup<L extends string>({ submit, footerLead, children
       <CommitForm formId={formId} submit={submit} titleId={titleId}>
         {children}
       </CommitForm>
-      <CommitFooter formId={formId} footerLead={footerLead} submit={submit} />
+      <CommitFooter formId={formId} footerLead={footerLead} submit={submit} {...(exit === undefined ? {} : { exit })} />
     </DialogFrame>
   );
 }

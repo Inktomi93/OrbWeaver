@@ -77,7 +77,7 @@ export const PLAIN_BOOLEAN_LABELS: BooleanLabels = { yes: "yes", no: "no" };
 export const NOT_STATED = "not stated";
 
 /** What a row reads off its leaf, whatever root the leaf sits in. */
-type LeafReading = Omit<FactLeaf<unknown>, "keys" | "seeAlso">;
+type LeafReading = Omit<FactLeaf<unknown>, "keys" | "seeAlso" | "inactiveWhile">;
 
 const SET_DRAFT_SEPARATOR = ",";
 
@@ -278,7 +278,7 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
     if (value === undefined) {
       const unstated = unstatedQuirkRow(leaf, folded, ownServerFeatures, showUnset);
       if (unstated !== undefined) {
-        rows.push({ ...unstated, siblings, ...quirkGroup(leaf) });
+        rows.push({ ...unstated, siblings, ...quirkGroup(leaf), ...inactiveOf(leaf, folded) });
       }
       continue;
     }
@@ -298,9 +298,15 @@ export function quirkFactRows(provider: QuirkProvider, declaredFeatures: Endpoin
       siblings,
       ...needsOf(leaf),
       ...quirkGroup(leaf),
+      ...inactiveOf(leaf, folded),
     });
   }
   return withSeeAlso(rows);
+}
+
+// The reason a row does nothing, while the switch it yields to is on.
+function inactiveOf(leaf: QuirkLeaf, folded: EndpointFeatures): Pick<FactRow, "inactive"> {
+  return leaf.inactiveWhile !== undefined && valueAt(folded, leaf.inactiveWhile.keys) === true ? { inactive: leaf.inactiveWhile.why } : {};
 }
 
 /** Each shown row's pointer to the row it depends on, while that row is shown too: a pointer to a row the page does not

@@ -517,6 +517,7 @@ export { useRouterUrlReplace } from "./use-router-url-replace.ts";
 export { joinViewTransition, motionIsReduced, runAfterViewTransition, surfaceDeferredFailure } from "./view-transition.ts";
 export { WORD_LISTS_GROUP_ID } from "./word-lists-group-id.ts";
 export {
+  antislopSlopLine,
   WORD_ADD_FIELD_HINT,
   WORD_ADD_FIELD_NAME,
   WORD_ADD_NAME,
@@ -588,7 +589,10 @@ export {
 } from "./word-lists-names.ts";
 export type { WordScaleStep } from "./word-vocabulary.ts";
 export {
+  isNativeCut,
+  NATIVE_CUT_TOOLS_LINE,
   PRESET_USES_JOIN,
+  phraseCount,
   presetUseText,
   WORD_ROUTE_WORDS,
   WORD_SCALE_MARKS,

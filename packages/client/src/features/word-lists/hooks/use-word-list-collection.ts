@@ -7,14 +7,10 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { useQuery } from "@tanstack/react-query";
 import { useCollectionCount, useCreateWordList, useInvalidation, useTRPC } from "#data";
 import type { CollectionCount, CollectionInsight, CollectionMemberId } from "#lib";
-import { notify, readTextWithin, WORD_LISTS_GROUP_ID } from "#lib";
+import { notify, phraseCount, readTextWithin, WORD_LISTS_GROUP_ID } from "#lib";
 import { requestWordImport, selectCollectionMember, useCollectionSelection } from "#state";
 
 const wordListIdSchema = typeIdSchema(ID_PREFIX.wordList);
-
-function phraseCount(n: number): string {
-  return `${String(n)} phrase${n === 1 ? "" : "s"}`;
-}
 
 export function useWordListsCount(): CollectionCount {
   const trpc = useTRPC();

@@ -28,6 +28,7 @@ import { useState } from "react";
 import { ConfirmDialog, DialogFailure, FormDialog, WordEffectControl } from "#components";
 import { useImportWords, useInvalidation, useTRPC } from "#data";
 import {
+  phraseCount,
   WORD_IMPORT_CHANGE_FORMAT_NAME,
   WORD_IMPORT_EXISTING_LIST_NAME,
   WORD_IMPORT_FORMAT_LEGEND,
@@ -60,10 +61,6 @@ const MODE_NAMES = { merge: WORD_IMPORT_MERGE_NAME, replace: WORD_IMPORT_REPLACE
 
 const INTO_KINDS = ["new", "existing"] as const;
 type IntoKind = (typeof INTO_KINDS)[number];
-
-function phraseCount(n: number): string {
-  return `${String(n)} phrase${n === 1 ? "" : "s"}`;
-}
 
 // Each skip, led by the verb in the line's tense: "Skips" before the import, "Skipped" after it.
 function skipLine(skipped: ImportWordsPreview["skipped"], verb: "Skips" | "Skipped"): string | null {
@@ -309,8 +306,10 @@ function IntoChoice({
 /** The result: what the import added and skipped, and the door to the list it filled. */
 function ImportDone({ line, listId }: { readonly line: string; readonly listId: WordListId }): ReactElement {
   return (
+    // Nothing is left to cancel once the import is done: the corner closes it, and the footer offers the list.
     <FormDialog
       closeButton={true}
+      exit="corner"
       onOpenChange={(next): void => (next ? undefined : clearWordImportRequest())}
       open={true}
       submit={{
