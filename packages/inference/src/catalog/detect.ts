@@ -14,7 +14,7 @@ import { catalogReaderOf, foldFeatures, VLLM_PROVIDER_ID } from "@orb/contracts/
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import { authHeaders, deadlineSignal, isRedirect, MODELS_PATH, readCapped, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
+import { authHeaders, deadlineSignal, isRedirect, MODELS_PATH, readCapped, readSuccessBody, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
 import type { DetectArgs } from "../contract/catalog.ts";
 import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
@@ -95,7 +95,7 @@ async function answer(args: AnswerArgs, path: string, body: DetectionProbe["body
     return (await readCapped(res, TEXT_PROBE_LIMIT)).trim();
   }
   // A 2xx that is not JSON is a server that is not this one.
-  return parseJsonText(await res.text()) ?? null;
+  return parseJsonText(await readSuccessBody(res, "server detection")) ?? null;
 }
 
 /**

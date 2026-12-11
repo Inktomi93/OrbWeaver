@@ -39,6 +39,7 @@ import {
   parseOpenAiSse,
   readCapped,
   readCappedStream,
+  readSuccessBody,
   redactSecretsFromText,
   redirectRefusal,
   requestUrlOf,
@@ -245,7 +246,7 @@ async function reshapedResponse(res: Response, args: WrapFetchArgs): Promise<Res
   }
   if (contentType.includes(JSON_CONTENT_TYPE)) {
     // A declared-JSON 2xx that does not parse is a `server` error, never an empty success.
-    const text = await res.text();
+    const text = await readSuccessBody(res, args.label);
     const parsed = parseDeclaredJson(text, args.label);
     return new Response(JSON.stringify(reshapeEvent(parsed, args, false)), { status: res.status, statusText: res.statusText, headers: res.headers });
   }

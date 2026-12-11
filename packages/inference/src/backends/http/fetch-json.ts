@@ -26,7 +26,7 @@ import { parseJsonText } from "@orb/kit/json";
 import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
-import { overreadLimit, readCapped, scrubbedBodyText } from "./capped-body.ts";
+import { overreadLimit, readCapped, readSuccessBody, scrubbedBodyText } from "./capped-body.ts";
 import { classifyFailedAnswer, credentialDetail, refusalWords } from "./error-classify.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
@@ -164,7 +164,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   if (!res.ok) {
     throw await failedAnswer(args, res);
   }
-  const text = await res.text();
+  const text = await readSuccessBody(res, args.label);
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 

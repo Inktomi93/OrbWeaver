@@ -17,6 +17,8 @@ import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConn
 
 const LOCAL_URL = "http://box.local:8080/v1";
 const REQUEST_MS = 50;
+// The ruled image-generation default: one image can take minutes on a local server, so it is not the embed default.
+const IMAGE_DEFAULT_MS = 600_000;
 const WINDOW = 1000;
 const LOG_SCAN_LIMIT = 500;
 const REFERER_HEADER = "http-referer";
@@ -274,4 +276,57 @@ test("a chat-modalities image reply the model's filter blocked is a refusal, not
     root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" }),
   );
   expect(error).toMatchObject({ kind: "refused", retryable: false });
+});
+
+const imageConnection = (
+  root: ServerTestHarness,
+  images: "images-api" | "chat-modalities",
+  requestTimeoutMs?: number,
+): ReturnType<typeof wireConnection<"generateImage">> =>
+  wireConnection(root, {
+    task: "generateImage",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    baseUrl: LOCAL_URL,
+    model: "acme/picture-1",
+    capability: generationCapability({ output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
+    declaredFeatures: { images, ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs }) },
+  });
+
+test("an image generation whose row states no request timeout waits the image default, not the embed one", async () => {
+  const timer = observeRuntimeTimers();
+  await using root = await createRuntimeRoot({ providerFetch: hungHost(), timers: timer.timers });
+  const connection = await imageConnection(root, "images-api");
+  const cancel = new AbortController();
+  const outcome = settledProviderError(() => root.app.runtime.executor.generateImage({ signal: cancel.signal, connection, prompt: "a lake" }));
+  const window = await timer.next((requested) => requested.ms === IMAGE_DEFAULT_MS, cancel.signal);
+  window.fire();
+  const { error } = await outcome;
+  expect(error).toMatchObject({ kind: "server", retryable: true });
+});
+
+const noImageReplies = [
+  { name: "the images API", images: "images-api", reply: { created: 1, data: [] } },
+  {
+    name: "chat modalities",
+    images: "chat-modalities",
+    reply: {
+      id: "chatcmpl-1",
+      object: "chat.completion",
+      created: 1,
+      model: "acme/picture-1",
+      choices: [{ index: 0, message: { role: "assistant", content: "no" }, ["finish_reason"]: "stop" }],
+      usage: { ["prompt_tokens"]: 3, ["completion_tokens"]: 1, ["total_tokens"]: 4 },
+    },
+  },
+] as const;
+
+test.for(noImageReplies)("$name answering with no image is a final server error, never retried", async ({ images, reply }) => {
+  const providerFetch: typeof fetch = (input, init) =>
+    Promise.resolve(new Request(input, init).method === "POST" ? Response.json(reply) : Response.json({ object: "list", data: [] }));
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await imageConnection(root, images);
+  const { error } = await settledProviderError(() =>
+    root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" }),
+  );
+  expect(error).toMatchObject({ kind: "server", retryable: false });
 });

@@ -77,3 +77,22 @@ test("a 2xx reply that is not JSON keeps no raw parse error that quotes the body
   }
   expect(chain.join("\n")).not.toContain(SECRET);
 });
+
+test("a 2xx body that never ends is refused as a final server error and its stream is cancelled, not drained", async () => {
+  const ChunkChars = 1_048_576;
+  const MaxChunks = 128;
+  const chunk = new TextEncoder().encode(" ".repeat(ChunkChars));
+  const state = { pulled: 0 };
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller): void {
+      state.pulled += 1;
+      controller.enqueue(chunk);
+      if (state.pulled >= MaxChunks) {
+        controller.close();
+      }
+    },
+  });
+  const failure = await failureOf(() => new Response(endless, { headers: { "content-type": "application/json" } }));
+  expect(failure).toMatchObject({ kind: "server", retryable: false });
+  expect(state.pulled).toBeLessThan(MaxChunks);
+});

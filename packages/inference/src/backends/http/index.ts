@@ -3,7 +3,7 @@
 
 export { EMBED_CLAMPED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 export { deadlineSignal, flattenAbortSignal } from "./abort-flatten.ts";
-export { overreadLimit, readCapped, readCappedStream, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
+export { overreadLimit, readCapped, readCappedStream, readSuccessBody, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
 export { createWireCaptureScope } from "./capture-scope.ts";
 export {
   badRequestCodeOf,
@@ -67,8 +67,8 @@ export { runWithPreCommitRetry } from "./retry.ts";
 export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
 export { redactHeaders, redactSecretsFromText } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
-export { waitForTimeout } from "./timers.ts";
+export { abortableSleep } from "./timers.ts";
 export { finishedTurn } from "./turn-finish.ts";
-export { emitTurnSpanEvents } from "./turn-span.ts";
+export { cacheHitRatioOf, emitTurnSpanEvents } from "./turn-span.ts";
 export { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, MODELS_PATH, SSE_DONE, TRAILING_SLASH_RE } from "./wire-literals.ts";
 export { forEachConcurrent } from "./worker-pool.ts";

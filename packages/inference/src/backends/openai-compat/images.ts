@@ -16,7 +16,7 @@ import { fetchJson, openAiPath, providerErrorOf, requestDeadline, resolvedScrubS
 import { generatedImageOf, generationUsageOf, replyPriceOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { MeasuredCost } from "#backends/wire";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
-import { embedRequestTimeoutMs, ProviderError } from "#contract";
+import { imageRequestTimeoutMs, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { BASE64, CHAT_PART_TYPE, CONTENT_FILTER_FINISH, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
@@ -106,7 +106,6 @@ async function runRouterImages(
     images: parsed.data.map((image): GeneratedImage => ({ url: undefined, base64: image["b64_json"], mediaType: PNG_MEDIA_TYPE })),
     label: call.label,
     model: req.connection.model,
-    retryable: true,
   });
   return {
     images: reply.images,
@@ -158,7 +157,6 @@ async function runImagesApi(
     ),
     label: call.label,
     model: req.connection.model,
-    retryable: result.isRetryable ?? true,
   });
   return {
     images: reply.images,
@@ -205,7 +203,6 @@ async function runChatModalities(
     images: result.content.flatMap((part) => (part.type === "file" ? (generatedImageOf(part) ?? []) : [])),
     label: call.label,
     model: req.connection.model,
-    retryable: true,
   });
   const responseCache = speaksResponseReplay(req.connection) ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
   const usage = imageUsage(imageReplyAccounting({ usage: result.usage.raw }, "prompt-completion"), reportedCostOf(result.usage.raw), responseCache);
@@ -258,7 +255,7 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest<"op
     warnings,
     responseCache: { enabled: false },
   };
-  const deadline = requestDeadline(req.signal, embedRequestTimeoutMs(connection.features), deps.scheduleTimeout);
+  const deadline = requestDeadline(req.signal, imageRequestTimeoutMs(connection.features), deps.scheduleTimeout);
   try {
     return await sendPlan(plan, { ...req, signal: deadline.signal }, deps, call);
   } catch (err) {
