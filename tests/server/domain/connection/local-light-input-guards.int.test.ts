@@ -47,6 +47,12 @@ export const fetch = () => Promise.reject(new Error("the scripted kernel never f
 const HUB_ID_REFUSAL = { kind: "invalid", retryable: false, message: NOT_HUB_MODEL_ID_MESSAGE };
 const IMAGE_REFUSAL = { kind: "invalid", retryable: false, message: IMAGE_NOT_BYTES_MESSAGE };
 
+// A call that crossed into the worker fails as the backend's typed model fault, the library's own error its cause (an
+// error refuses and names its kind: `docs/law/inference-model-facts-detail.md`); a guard refusal is `invalid` instead.
+function modelFault(libraryMessage: string): object {
+  return { kind: "server", retryable: false, cause: { message: libraryMessage } };
+}
+
 async function scriptedRoot(construction: AsyncDisposableStack): Promise<ServerTestHarness> {
   const kernelDirectory = await ownedTempDir(construction, "orb-input-guard-kernel-");
   const kernelPath = join(kernelDirectory, "input-guard-kernel.mjs");
@@ -88,11 +94,12 @@ test("a stored model id that is a path or a URL is refused before the worker loa
   const embedAs = (model: string): Promise<unknown> =>
     root.app.runtime.executor.embed({ connection: { ...connection, model: modelIdSchema.parse(model) }, input: ["a lighthouse keeper"], signal });
 
-  // Control: the seeded Hub id passes the guard and reaches the worker's loader, which names it.
-  await expect(embedAs(connection.model)).rejects.toMatchObject({ message: `${PROCESSED}${connection.model}` });
+  // Control: the seeded Hub id passes the guard and reaches the worker's loader, which names it in the model fault the
+  // backend raises with the loader's error as its cause.
+  await expect(embedAs(connection.model)).rejects.toMatchObject(modelFault(`${PROCESSED}${connection.model}`));
   // A Hub id with every character class the rule admits (dots, dashes, underscores, digits) is admitted the same way.
   const punctuated = "Xenova/ms-marco-MiniLM-L-6_v2.1";
-  await expect(embedAs(punctuated)).rejects.toMatchObject({ message: `${PROCESSED}${punctuated}` });
+  await expect(embedAs(punctuated)).rejects.toMatchObject(modelFault(`${PROCESSED}${punctuated}`));
   for (const stored of STORED_PATH_IDS) {
     await expect(embedAs(stored), stored).rejects.toMatchObject(HUB_ID_REFUSAL);
   }
@@ -105,9 +112,7 @@ test("an image given as a URL or a path is refused before the worker reads it, a
   const { connection } = await root.app.embeddings.resolveGeneration(root.ownerId, "imageEmbed");
 
   // Control: bytes cross to the worker and reach the library's image reader.
-  await expect(connection.imageEmbed({ kind: "image", input: new Uint8Array([137, 80, 78, 71]) }, { signal })).rejects.toMatchObject({
-    message: READ_BYTES,
-  });
+  await expect(connection.imageEmbed({ kind: "image", input: new Uint8Array([137, 80, 78, 71]) }, { signal })).rejects.toMatchObject(modelFault(READ_BYTES));
   for (const image of ["https://example.com/avatar.png", "/etc/hostname", "file:///etc/hostname"]) {
     await expect(connection.imageEmbed({ kind: "image", input: image }, { signal }), image).rejects.toMatchObject(IMAGE_REFUSAL);
     // One string among bytes still refuses the whole batch: no element crosses on its own.
