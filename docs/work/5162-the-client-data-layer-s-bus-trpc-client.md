@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: client
+plan: package-and-domain-layering
 ---
 
 # The client data layer's bus, tRPC client and invalidation files form no import cycle

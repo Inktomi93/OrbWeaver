@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,0,0,1,1
 area: inference
+plan: model-facts
 ---
 
 # A top-level frame type the bundled runtime sends outside its own SDK union drops with no trace

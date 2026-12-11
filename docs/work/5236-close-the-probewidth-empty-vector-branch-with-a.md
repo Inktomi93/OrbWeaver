@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,0
 area: embeddings
+plan: model-facts
 ---
 
 # Close the probeWidth empty-vector branch with a type or delete it

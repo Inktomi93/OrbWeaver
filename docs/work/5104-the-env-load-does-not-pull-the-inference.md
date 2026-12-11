@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-08
+updated: 2026-12-11
 priority: P3
 challenge: B
 scores: 2,1,1,1,2
 area: server
+plan: package-and-domain-layering
 ---
 
 # The env load does not pull the inference package graph

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,0,1,1,1
 area: client
+plan: package-and-domain-layering
 ---
 
 # Client composition door sits between the router and the route component, and the tier ladder reads in import order

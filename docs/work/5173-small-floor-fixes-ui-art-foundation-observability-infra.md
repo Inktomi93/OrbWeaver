@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,0,0,1,1
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # Small floor fixes: ui art, foundation observability, infra network, a misnamed rule

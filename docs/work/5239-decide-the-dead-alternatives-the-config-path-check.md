@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # Decide the dead alternatives the config-path check keeps on purpose

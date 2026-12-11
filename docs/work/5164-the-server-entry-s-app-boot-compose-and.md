@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: server
+plan: package-and-domain-layering
 ---
 
 # The server entry's app, boot, compose and http modules form no import cycle

@@ -6,6 +6,7 @@ priority: P3
 challenge: D
 scores: 0,0,1,1,0
 area: inference
+plan: model-facts
 ---
 
 # The reply capture's display cap has a test

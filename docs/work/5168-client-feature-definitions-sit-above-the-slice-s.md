@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-11
 priority: P2
 challenge: B
 scores: 3,1,1,1,2
 area: client
+plan: package-and-domain-layering
 ---
 
 # Client feature definitions sit above the slice's components

@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-10
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,2,0,1,1
 area: tooling
+plan: test-enforcement
 ---
 
 # Test lints catch helper-derived expectations and re-implemented production logic

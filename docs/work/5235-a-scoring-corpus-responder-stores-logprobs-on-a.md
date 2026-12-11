@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,0,1,1
 area: testing
+plan: model-facts
 ---
 
 # A scoring corpus responder stores logprobs on a composed reply

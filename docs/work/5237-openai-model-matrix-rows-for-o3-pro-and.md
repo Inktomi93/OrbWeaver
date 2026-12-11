@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,0,1,0
 area: inference
+plan: model-facts
 ---
 
 # OpenAI model matrix rows for o3-pro and the codex ids

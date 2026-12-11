@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-08
+updated: 2026-12-11
 priority: P3
 challenge: B
 scores: 2,1,1,1,2
 area: ui
+plan: package-and-domain-layering
 ---
 
 # UI areas take their tier and shape from one table

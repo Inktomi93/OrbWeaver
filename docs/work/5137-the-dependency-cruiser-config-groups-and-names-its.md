@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-08
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,0,1,0,1
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # The dependency-cruiser config groups and names its rules by what they guard

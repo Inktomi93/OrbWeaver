@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-11
 priority: P2
 challenge: B
 scores: 2,1,1,1,2
 area: server
+plan: package-and-domain-layering
 ---
 
 # Server domain substrate holds pure helpers only, and subsystem mediation lives at the feature root

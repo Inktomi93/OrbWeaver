@@ -7,6 +7,7 @@ challenge: SS
 scores: 1,2,0,0,1
 override: SS
 area: ui
+plan: checked-law
 ---
 
 # UI-Density-Law §2's step tables read exhaustive while surviving steps sit untabled

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-11
 priority: P3
 challenge: C
 scores: 1,0,1,1,1
 area: contracts
+plan: package-and-domain-layering
 ---
 
 # Small contracts fixes: imagery modes, doors, in-file exports, databank bound name

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-08
+updated: 2026-12-11
 priority: P3
 challenge: B
 scores: 2,2,1,1,1
 area: testing
+plan: test-enforcement
 ---
 
 # Test-constant rows that drive a state production cannot reach are ruled
