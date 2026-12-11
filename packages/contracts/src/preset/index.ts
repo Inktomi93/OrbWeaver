@@ -30,6 +30,7 @@ import {
   capabilityTargetSchema,
   EFFORT_LEVELS,
   REASONING_DISPLAY_MODES,
+  REASONING_EXECUTION_MODES,
   routeKeySchema,
   samplerOrderSchema,
   userRoleHandlingSchema,
@@ -660,6 +661,9 @@ export const userIntentSchema = z.strictObject({
   effort: intentEffortLevelSchema.optional(),
   thinkingBudgetTokens: generationKnobSchemas.thinkingBudgetTokens,
   thinkingDisplay: z.enum(REASONING_DISPLAY_MODES).optional(),
+  // How the model EXECUTES the turn's reasoning, on a route that states the modes (`reasoning.executionModes`). Absent ⇒
+  // the route sends none, so the model runs its own default.
+  reasoningMode: z.enum(REASONING_EXECUTION_MODES).optional(),
   // How much of the model's own prior thinking rides back (§8.8). Absent ⇒ `CARRY_REASONING_DEFAULT`.
   carryReasoning: z.enum(CARRY_REASONING_MODES).optional(),
   // The authored chain of thought the model CONTINUES FROM on a prefilled reply (§8.8 seed): rule 5a stamps it
@@ -4452,6 +4456,7 @@ export const EFFECTIVE_KNOBS = [
   "effort",
   "thinkingBudgetTokens",
   "thinkingDisplay",
+  "reasoningMode",
   "maxOutputTokens",
   "verbosity",
   "replyMedia",

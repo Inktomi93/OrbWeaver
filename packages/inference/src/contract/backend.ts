@@ -12,6 +12,8 @@ import type {
   EndpointInspection,
   ImageEmbedResult,
   RerankResult,
+  SoleEmbedResult,
+  SoleImageEmbedResult,
   SummarizeResult,
   VerifyAuthResult,
 } from "@orb/contracts/providers";
@@ -24,6 +26,8 @@ import type {
   ImageGenerateRequest,
   ImageGenerateResult,
   RerankRequest,
+  SoleEmbedRequest,
+  SoleImageEmbedRequest,
   StructuredRequest,
   SummarizeRequest,
 } from "./roles.ts";
@@ -32,6 +36,9 @@ import type {
 interface MethodShapes<W extends Wire> {
   readonly runChatTurn: { readonly req: ChatRequestOn<Extract<W, ChatWire>>; readonly res: ChatResult };
   readonly embed: { readonly req: EmbedRequest<Extract<W, WiresServing<"embed">>>; readonly res: EmbedResult };
+  /** One text that is not blank: the backend parses its one vector out of the reply, so the answer has no null slot. */
+  readonly embedSole: { readonly req: SoleEmbedRequest<Extract<W, WiresServing<"embed">>>; readonly res: SoleEmbedResult };
+  readonly imageEmbedSole: { readonly req: SoleImageEmbedRequest<Extract<W, WiresServing<"imageEmbed">>>; readonly res: SoleImageEmbedResult };
   readonly rerank: { readonly req: RerankRequest<Extract<W, WiresServing<"rerank">>>; readonly res: RerankResult };
   readonly imageEmbed: { readonly req: ImageEmbedRequest<Extract<W, WiresServing<"imageEmbed">>>; readonly res: ImageEmbedResult };
   readonly summarize: { readonly req: SummarizeRequest<Extract<W, WiresServing<"summarize">>>; readonly res: SummarizeResult };
@@ -59,8 +66,12 @@ const TASK_METHOD = {
   rerank: "rerank",
 } as const satisfies Readonly<Record<Task, BackendMethod>>;
 
+// The method that answers one non-blank text for a task that embeds, which no task of its own names.
+const SOLE_METHOD = { embed: "embedSole", imageEmbed: "imageEmbedSole" } as const satisfies Readonly<Partial<Record<Task, BackendMethod>>>;
+type SoleMethodOf<T extends Task> = T extends keyof typeof SOLE_METHOD ? (typeof SOLE_METHOD)[T] : never;
+
 /** A server's checks that are no task: its key check, credit read, test request, sign-in check and model list. */
-export type Diagnostic = Exclude<BackendMethod, (typeof TASK_METHOD)[Task]>;
+export type Diagnostic = Exclude<BackendMethod, (typeof TASK_METHOD)[Task] | SoleMethodOf<Task>>;
 
 /** The diagnostics each wire's backend answers. A diagnostic is dispatched on the protocol the server states, so a
  *  wire's absence here is a refusal the caller can meet, read from this row. */
@@ -76,7 +87,9 @@ export const WIRE_DIAGNOSTICS = {
 export type WiresAnswering<D extends Diagnostic> = { [W in Wire]: D extends (typeof WIRE_DIAGNOSTICS)[W][number] ? W : never }[Wire];
 
 /** Every method wire `W`'s backend implements. */
-export type WireMethods = { readonly [W in Wire]: (typeof TASK_METHOD)[WireTask<W>] | (typeof WIRE_DIAGNOSTICS)[W][number] };
+export type WireMethods = {
+  readonly [W in Wire]: (typeof TASK_METHOD)[WireTask<W>] | SoleMethodOf<WireTask<W>> | (typeof WIRE_DIAGNOSTICS)[W][number];
+};
 
 /** The methods every wire of `W` implements. `WireMethods[W]` of a union is the union of its members' methods, so a
  *  dispatch on a union wire also takes this: a method one of its backends lacks fails `tsc` at the call. */
@@ -145,8 +158,10 @@ export type ReadOwnedExecutionConnection = (connectionId: UserConnection["id"], 
 export interface ProviderExecutor {
   readonly runChatTurn: (req: ChatRequest) => Promise<ChatResult>;
   readonly embed: (req: EmbedRequest) => Promise<EmbedResult>;
+  readonly embedSole: (req: SoleEmbedRequest) => Promise<SoleEmbedResult>;
   readonly rerank: (req: RerankRequest) => Promise<RerankResult>;
   readonly imageEmbed: (req: ImageEmbedRequest) => Promise<ImageEmbedResult>;
+  readonly imageEmbedSole: (req: SoleImageEmbedRequest) => Promise<SoleImageEmbedResult>;
   readonly summarize: (req: SummarizeRequest) => Promise<SummarizeResult>;
   readonly structured: (req: StructuredRequest) => Promise<SummarizeResult>;
   readonly generateImage: (req: ImageGenerateRequest) => Promise<ImageGenerateResult>;

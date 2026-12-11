@@ -205,7 +205,7 @@ export class SessionCache {
       }
       // Branch divergence (shares a prefix): fork under a new deterministic lineage, leaving the recorded
       // one intact so a later swipe-back re-derives + re-adopts it as a plain resume.
-      if (isBranchDivergence(rows, turns)) {
+      if (isBranchDivergence(rows, turns, seed[0]?.role === "assistant")) {
         return await this.seedFresh(chatId, connectionId, turns, "forked");
       }
       // Non-branch divergence (no shared prefix, e.g. window-slide): reseed in place — preserving the

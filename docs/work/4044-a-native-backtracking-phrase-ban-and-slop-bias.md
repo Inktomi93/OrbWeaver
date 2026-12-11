@@ -1,12 +1,12 @@
 ---
 kind: work
-status: open
-updated: 2026-12-09
+status: doing
+updated: 2026-12-11
 priority: P2
 challenge: S
 scores: 3,2,2,3,3
 area: inference
-blocked: owner
+lane: wt/agent-a9b48f3b0602a7799
 plan: model-facts
 ---
 

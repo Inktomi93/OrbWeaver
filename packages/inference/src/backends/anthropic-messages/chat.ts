@@ -88,7 +88,7 @@ import { spellSampling } from "#src/plan/sampling.ts";
 import type { AnthropicCall, AnthropicChatDeps } from "./contract.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
-import { billedAsOf, iterationUsageOf } from "./iterations.ts";
+import { billedAsOf, iterationUsageOf, servedTierNote } from "./iterations.ts";
 import { anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
 
@@ -451,6 +451,10 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
   const { route } = connection;
   const billedAs = billedAsOf(drain.usage?.raw);
+  const tierNote = servedTierNote(drain.usage?.raw, connection);
+  if (tierNote !== null) {
+    warnings.push(tierNote);
+  }
   const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), {
     at: finishedAt,
     cacheWriteTtl: composed.cache.prefix.ttl,

@@ -22,10 +22,12 @@ import {
   CONNECTION_LIMITS_KEEP_NAME,
   CONNECTION_SERVER_URL_FIELD_NAME,
   LIST_MODELS_NAME,
+  LIST_MODELS_NEEDS_URL,
   MODEL_FIELD_NAME,
   OWN_SERVER_COPY,
   PROTOCOL_PIN_FIELD_NAME,
   protocolSwitchLabel,
+  SAVED_KEY_FIELD_NAME,
 } from "#client/features/credentials/lib/credentials-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
@@ -54,6 +56,8 @@ const READS = [
 ] as const;
 const BOX_HOST = "box.example.com";
 const BOX_URL = `https://${BOX_HOST}/v1`;
+// A different host: a refusal of the box says nothing about it, which a path change on the same host would not show.
+const OTHER_URL = "https://other.example.com/v1";
 const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const MODEL = "box/served-model";
 const MESSAGES_MODEL = "box/served-by-messages";
@@ -434,7 +438,7 @@ for (const [name, moved, marked] of [
     refuse.now = true;
     await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
     if (moved) {
-      await url.fill(`https://${BOX_HOST}/elsewhere/v1`);
+      await url.fill(OTHER_URL);
     }
     gate.resolve();
     await answered;
@@ -442,6 +446,82 @@ for (const [name, moved, marked] of [
     expect((await url.getAttribute("aria-invalid")) === "true").toBe(marked);
   });
 }
+
+for (const [name, moved, marked] of [
+  ["a List models read refused after the user changed the address does not mark the new address refused", true, false],
+  // The control: the same refusal marks the field while the address is still the one it was asked about.
+  ["a List models read refused for the address still in the draft marks it refused", false, true],
+] as const) {
+  test(name, async ({ mount, page }) => {
+    const gate = Promise.withResolvers<void>();
+    const refuse = { now: true };
+    await using root = await boxRoot(llamaSwapBox, refusedOnceAsked(gate.promise, refuse));
+    const dialog = await openCustomDraft(root, page, mount);
+    const url = dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true });
+    const answered = page.waitForResponse(
+      (response) => response.url().includes("connection.draftCatalogModels") && !(response.request().postData() ?? "").includes('"model":'),
+    );
+    await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
+    if (moved) {
+      await url.fill(OTHER_URL);
+    }
+    gate.resolve();
+    await answered;
+    await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
+    expect((await url.getAttribute("aria-invalid")) === "true").toBe(marked);
+  });
+}
+
+for (const [name, moved, marked] of [
+  ["a save refused after the user changed the address does not mark the new address refused", true, false],
+  // The control: the same refusal marks the field while the address is still the one the save asked about.
+  ["a save refused for the address still in the draft marks it refused", false, true],
+] as const) {
+  test(name, async ({ mount, page }) => {
+    const gate = Promise.withResolvers<void>();
+    const refuse = { now: false };
+    await using root = await boxRoot(llamaSwapBox, refusedOnceAsked(gate.promise, refuse));
+    const dialog = await openCustomDialog(root, page, mount);
+    const url = dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true });
+    const requested = page.waitForRequest((request) => request.url().includes("connection.create"));
+    const answered = page.waitForResponse((response) => response.url().includes("connection.create"));
+    refuse.now = true;
+    await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+    await requested;
+    if (moved) {
+      await url.fill(OTHER_URL);
+    }
+    gate.resolve();
+    await answered;
+    await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
+    expect((await url.getAttribute("aria-invalid")) === "true").toBe(marked);
+  });
+}
+
+test("a Custom draft with no saved key asks for the key once, and List models says what it waits for until the address is typed", async ({ mount, page }) => {
+  await using root = await boxRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  const provider = (await caller.connection.providersAvailable()).find((entry) => entry.provider.id === CUSTOM)?.provider;
+  if (provider === undefined) {
+    throw new Error(`The root offers no ${CUSTOM} provider`);
+  }
+  await routeTrpc(page, serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]));
+  await mount<typeof ConnectionsListStory>(STORY, {});
+  await page.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: CONNECTION_PROVIDER_FIELD_NAME, exact: true }).click();
+  await page
+    .getByRole("option", { name: providerDisplayLabel(provider) })
+    .first()
+    .click();
+  // Positive control: the key field is drawn, so the missing choice of a saved key is the form's own.
+  await expect(dialog.getByLabel(/^API key/u)).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: SAVED_KEY_FIELD_NAME, exact: true })).toHaveCount(0);
+  const list = dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true });
+  await expect(list).toHaveAccessibleDescription(LIST_MODELS_NEEDS_URL);
+  await dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true }).fill(BOX_URL);
+  await expect(list).not.toHaveAccessibleDescription(LIST_MODELS_NEEDS_URL);
+});
 
 test("behind a proxy whose model is not loaded the dialog says why the server was not recognised", async ({ mount, page }) => {
   await using root = await boxRoot(twoLaneBox(Promise.resolve()));

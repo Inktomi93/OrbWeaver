@@ -2,7 +2,8 @@
 // The Presets readout says what the preset's turn on the readout connection would warn about, such as an effort whose
 // thinking can fill the reply cap, and says nothing where the turn warns of nothing.
 
-import { AXIS_TRAIT_WORDS, COMPOSE_AXIS_LABELS, resolvedWarningText, unsentSamplersLine } from "@orb/client/lib";
+import { AXIS_TRAIT_WORDS, axisCarriedLine, resolvedWarningText, unsentSamplersLine } from "@orb/client/lib";
+import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
@@ -12,7 +13,8 @@ import { makePromptConfig } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page, PlaywrightTestArgs } from "@playwright/test";
-import { PRESET_READOUT_OUTPUT_CAP_LABEL } from "#client/features/preset/lib/preset-names.ts";
+import { warningNotice } from "#client/features/chat/lib/warning-notice.ts";
+import { PRESET_MAX_OUTPUT_LABEL, PRESET_READOUT_OUTPUT_CAP_LABEL } from "#client/features/preset/lib/preset-names.ts";
 import type { PresetReadoutStory } from "./_preset-readout-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_preset-readout-stories/PresetReadoutStory";
@@ -64,12 +66,23 @@ async function openReadout(
   return previewed.carriage;
 }
 
-test("an effort that can think past the reply cap is named on the readout", async ({ mount, page }) => {
+test("an effort that can think past the reply cap lands on its own readout row, naming the output cap", async ({ mount, page }) => {
   await using root = await createServerHarness({ startJobs: false });
   const { warnings } = await openReadout({ page, mount }, root, { effort: "max", maxOutputTokens: 256 });
   // The plain OpenAI-compatible row spells no effort field either, so the turn names that drop beside the cap note.
   expect(warnings.map((warning) => warning.code)).toEqual([WARNING_CODE.effortMayFillOutputCap, WARNING_CODE.effortDropped]);
-  await expect(page.locator(TURN_WARNING)).toHaveText(warnings.map(resolvedWarningText));
+  const rows = page.locator(TURN_WARNING);
+  // Routing: each warning the server resolves lands on its own row, in the server's order. The sentence's wording is the
+  // preview tests' case; this row must carry the output-cap name the sentence is built with.
+  await expect(rows).toHaveText(warnings.map(resolvedWarningText));
+  await expect(rows.nth(0)).toContainText(PRESET_MAX_OUTPUT_LABEL);
+  // The turn has not run: the dropped-effort row is the readout's own present-tense line, not the room's past-tense notice
+  // a sent turn raises for the same warning.
+  const toast = warningNotice({ code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.effortDropped });
+  if (toast.description === undefined) {
+    throw new Error("The room's dropped-effort notice has no description");
+  }
+  await expect(rows.nth(1)).not.toContainText(toast.description);
 });
 
 test("a turn that warns of nothing shows no warning line beside its capability", async ({ mount, page }) => {
@@ -86,7 +99,11 @@ test("the readout names a carried axis's trait, and a quiet axis has no line", a
   const { axes } = await openReadout({ page, mount }, root, { effort: "high", temperature: 0.7 });
   // The turn's planners carried sampling with the user's settings, and every other axis at its quiet trait.
   expect(axes.sampling).toMatchObject({ status: "carried", trait: "stated", tag: "demanded" });
-  await expect(page.locator('[data-slot="capability-axis-carried"]')).toHaveText([`${COMPOSE_AXIS_LABELS.sampling}: ${AXIS_TRAIT_WORDS.sampling.stated}`]);
+  const stated = AXIS_TRAIT_WORDS.sampling.stated;
+  if (stated === null) {
+    throw new Error("The stated sampling trait has no words");
+  }
+  await expect(page.locator('[data-slot="capability-axis-carried"]')).toHaveText([axisCarriedLine("sampling", stated)]);
 });
 
 const UNSENT_LINE = '[data-slot="capability-unsent-samplers"]';

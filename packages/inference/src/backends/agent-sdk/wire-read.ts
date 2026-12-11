@@ -4,13 +4,22 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { AbortError } from "@anthropic-ai/claude-agent-sdk";
 import { generationUsageLegSchema, generationUsageSchema } from "@orb/contracts/inference";
 import { z } from "zod";
-import { compactionTriggerSchema, compactResultSchema, ProviderError, rateLimitStatusSchema, sdkActivityStatusSchema } from "#contract";
+import {
+  agentSdkSessionIdSchema,
+  compactionTriggerSchema,
+  compactResultSchema,
+  ProviderError,
+  rateLimitStatusSchema,
+  sdkActivityStatusSchema,
+} from "#contract";
 import { assertInitFrameShape } from "./verify.ts";
 import { MALFORMED_EXTERNAL_MESSAGE } from "./wire-read-copy.ts";
 
 const tokenCount = generationUsageSchema.options[0].shape.tokensIn.unwrap();
 const cost = generationUsageSchema.options[0].shape.costUsd;
-const headerSchema = z.object({ type: z.string(), subtype: z.string().optional(), session_id: z.string().optional() }).strip();
+const headerSchema = z
+  .object({ type: z.string(), subtype: z.string().optional(), session_id: z.union([z.literal(""), agentSdkSessionIdSchema]).optional() })
+  .strip();
 const blockHeaderSchema = z.object({ type: z.string() }).strip();
 const textBlockSchema = z.object({ text: z.string() }).strip();
 const thinkingBlockSchema = z.object({ thinking: z.string() }).strip();
@@ -227,6 +236,12 @@ export function unmodelledSystemSubtype(message: SystemFrame): string | undefine
     return undefined;
   }
   return typeof subtype === "string" ? subtype : MISSING_SUBTYPE;
+}
+
+/** The raw `type` of a frame outside the SDK's declared union, which a newer runtime sends. `assertSdkMessageRead` has
+ *  already refused a frame whose `type` is not a string, so the header read cannot fail here. */
+export function unmodelledFrameType(message: SDKMessage): string {
+  return headerSchema.parse(message).type;
 }
 
 // A frame with no subtype, or one a newer runtime adds, carries nothing this application reads.

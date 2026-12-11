@@ -6,7 +6,7 @@ import { credentialExecutionEvidenceOf } from "@orb/contracts/credentials";
 import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingCallTask } from "@orb/contracts/embeddings";
 import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
-import type { EmbedResult, ImageEmbedResult, SummarizeResult } from "@orb/contracts/providers";
+import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult, SummarizeResult } from "@orb/contracts/providers";
 import { judgesTheKey } from "#backends/http";
 import { runTask } from "../backends/dispatch.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
@@ -260,6 +260,20 @@ export function createProviderExecutor(args: {
           }),
         );
       }),
+    embedSole: (req): Promise<SoleEmbedResult> =>
+      execute(req, (refreshed) => {
+        const embeddingAccounting = begin(refreshed.connection, "embed");
+        return accounted(embeddingAccounting, () =>
+          runTask({
+            span,
+            registry,
+            task: "embed",
+            method: "embedSole",
+            signal: req.signal,
+            req: { ...refreshed, embeddingAccounting },
+          }),
+        );
+      }),
     rerank: (req) =>
       execute(req, (refreshed) => {
         const embeddingAccounting = begin(refreshed.connection, "rerank");
@@ -283,6 +297,20 @@ export function createProviderExecutor(args: {
             registry,
             task: "imageEmbed",
             method: "imageEmbed",
+            signal: req.signal,
+            req: { ...refreshed, embeddingAccounting },
+          }),
+        );
+      }),
+    imageEmbedSole: (req): Promise<SoleImageEmbedResult> =>
+      execute(req, (refreshed) => {
+        const embeddingAccounting = begin(refreshed.connection, "imageEmbed");
+        return accounted(embeddingAccounting, () =>
+          runTask({
+            span,
+            registry,
+            task: "imageEmbed",
+            method: "imageEmbedSole",
             signal: req.signal,
             req: { ...refreshed, embeddingAccounting },
           }),

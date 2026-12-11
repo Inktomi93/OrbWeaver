@@ -4,9 +4,10 @@
 // escapes and that straddles the cut leaves neither half in the message.
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { overreadLimit, readCappedStream, scrubbedWireText } from "#inference/backends/http/capped-body.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
 import { DEFAULT_SANITIZE_MAX_LEN, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
-import { PROBE_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
+import { ERROR_BODY_LIMIT, PROBE_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 
 const SECRET = "straddle-secret-7f3a91c2d4e5";
 
@@ -14,7 +15,7 @@ function escaped(value: string): string {
   return Array.from(value, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
 }
 
-test("a credential a JSON error body spells as escapes and that straddles the cut is redacted in the thrown message", async () => {
+test("a credential a JSON error body spells as escapes and that straddles the sanitizer's cut is redacted in the thrown message", async () => {
   const opening = '{"error":{"message":"';
   // The decoded secret starts half its length before the cut; its escaped spelling is six times as wide on the wire.
   // The thrown message is cut at the sanitizer's 500 units, well inside the read bound, so that is the cut that shows.
@@ -32,6 +33,44 @@ test("a credential a JSON error body spells as escapes and that straddles the cu
   expect(message).not.toContain(SECRET.slice(0, 8));
   expect(message).not.toContain(SECRET.slice(-8));
   expect(message).not.toContain(escaped(SECRET.slice(0, 8)));
+});
+
+test("a read the cap cut leaves no half of a credential behind, and a body that ended on its own keeps its whole tail", async () => {
+  const limit = 64;
+  const streamOf = (text: string): ReadableStream<Uint8Array> =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+  const cut = await readCappedStream(streamOf(`${"x".repeat(limit - SECRET.length / 2)}${SECRET}${"y".repeat(limit)}`), limit, [SECRET]);
+  expect(cut.text).toBe("x".repeat(limit - SECRET.length / 2));
+  // The control: the same credential ahead of the end of a body that fit keeps its tail, where the scrub removes it whole.
+  const whole = await readCappedStream(streamOf(`${"x".repeat(8)}${SECRET}`), limit, [SECRET]);
+  expect(whole.text).toBe(`${"x".repeat(8)}${SECRET}`);
+});
+
+test("a markup tag a JSON error body spells as escapes is read as the tag it is, so the sanitizer strips it from the thrown message", async () => {
+  const failure = await fetchJson({
+    fetch: () =>
+      Promise.resolve(
+        new Response(`{"error":{"message":"${escaped("<script>")}alert(1)${escaped("</script>")}"}}`, {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    url: "http://models.example.test/v1/models",
+    signal: new AbortController().signal,
+    secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
+    label: "credit read",
+    wire: "openai-compat",
+  }).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(ProviderError);
+  const message = failure instanceof Error ? failure.message : "";
+  expect(message).toContain("alert(1)");
+  expect(message).not.toContain("script");
+  expect(message).not.toContain("\\u003c");
 });
 
 test("a probe that answers on any status reads a huge body to its cap and cancels the rest", async () => {
@@ -92,4 +131,15 @@ test("a probe body that arrives in several chunks and ends under the cap is read
     answerAnyStatus: true,
   });
   expect(answer).toMatchObject({ status: 200, json: { first: "one", second: "two" } });
+});
+
+test("the display copy of a body longer than the cap, over-read as the reply capture reads it, is exactly the cap long", async () => {
+  const secrets = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
+  const body = new Response("x".repeat(ERROR_BODY_LIMIT * 2)).body;
+  if (body === null) {
+    throw new Error("a response built from text has a body");
+  }
+  const read = await readCappedStream(body, overreadLimit(secrets), [SECRET]);
+  expect(read.text.length, "the premise: the read ran past the display cap").toBeGreaterThan(ERROR_BODY_LIMIT);
+  expect(scrubbedWireText(read.text, secrets)).toBe("x".repeat(ERROR_BODY_LIMIT));
 });

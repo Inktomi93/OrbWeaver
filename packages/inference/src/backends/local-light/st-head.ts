@@ -2,6 +2,7 @@
 // CLS pooling → Dense (+ activation) → LayerNorm → Dense(1), read from the repo's module directories. The modules
 // are a few hundred KB of f32, so plain arithmetic here costs nothing next to the encoder pass.
 
+import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { DenseLayer, StHead } from "./contract.ts";
@@ -64,7 +65,7 @@ function parseSafetensors(bytes: Uint8Array): ReadonlyMap<string, Float32Array> 
   if (!Number.isSafeInteger(base) || base > bytes.byteLength) {
     throw headError("safetensors header is truncated");
   }
-  const parsedHeader = safetensorsHeaderSchema.safeParse(JSON.parse(new TextDecoder().decode(bytes.subarray(SAFETENSORS_HEADER_BYTES, base))));
+  const parsedHeader = safetensorsHeaderSchema.safeParse(parseJsonText(new TextDecoder().decode(bytes.subarray(SAFETENSORS_HEADER_BYTES, base))));
   if (!parsedHeader.success) {
     throw headError("safetensors header is not an object");
   }
@@ -94,7 +95,7 @@ function parseSafetensors(bytes: Uint8Array): ReadonlyMap<string, Float32Array> 
 }
 
 async function readJson<T>(read: RepoFileReader, file: string, schema: z.ZodType<T>): Promise<T> {
-  const parsed = schema.safeParse(JSON.parse(new TextDecoder().decode(await read(file))));
+  const parsed = schema.safeParse(parseJsonText(new TextDecoder().decode(await read(file))));
   if (!parsed.success) {
     throw headError(`${file} is malformed; expected ${schema.description ?? "valid fields"}`);
   }

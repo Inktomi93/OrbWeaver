@@ -9,7 +9,6 @@ import { ProviderError } from "@orb/inference";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
-import { EmbedFailedError } from "../contract/errors.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { landProvenTarget, pendingTargetMove, probeWidth, widthMismatchOf } from "../persistence/generation.ts";
 import { resolveImageSpace } from "../substrate/task-model.ts";
@@ -65,12 +64,8 @@ async function prove(
 }
 
 /** The refusal a failed width probe becomes, or `null` for a failure that is not the probe's answer. The provider's
- *  own failure is logged here; the probe's empty answer is already on record (`embedFailure` logged it where it was
- *  thrown). */
+ *  own failure is logged here. */
 function probeRefusal(ctx: EmbeddingsContext, error: unknown, scope: { readonly ownerId: UserId; readonly task: EmbeddingTask }): EmbedTargetRefusal | null {
-  if (error instanceof EmbedFailedError) {
-    return { kind: "unreachable" };
-  }
   if (!(error instanceof ProviderError)) {
     return null;
   }

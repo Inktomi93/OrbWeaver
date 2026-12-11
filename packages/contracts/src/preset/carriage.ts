@@ -4,8 +4,8 @@
 // carried control from its offer and omits a refused one (D68), so it never re-decides carriage from a capability.
 //
 // A carried control's offer is what the editor draws it with: a slider's range, the effort levels, the display modes,
-// the verbosity levels or the stages a server orders. It is read off the folded capability of the route that carries
-// the control, which on an `auto` connection may not be the first route.
+// the execution modes, the verbosity levels or the stages a server orders. It is read off the folded capability of the
+// route that carries the control, which on an `auto` connection may not be the first route.
 
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
@@ -14,6 +14,7 @@ import type {
   GenerationCapability,
   Range,
   ReasoningDisplayMode,
+  ReasoningExecutionMode,
   SamplerKnob,
   SamplerStage,
   Verbosity,
@@ -21,6 +22,7 @@ import type {
 import {
   EFFORT_LEVELS,
   REASONING_DISPLAY_MODES,
+  REASONING_EXECUTION_MODES,
   rangeSchema,
   SAMPLING_RANGE_KNOBS,
   samplerOrderSchema,
@@ -59,6 +61,7 @@ export type ControlOffer =
   | { readonly kind: "range"; readonly range: Range; readonly server?: SamplerServerOffer | undefined }
   | { readonly kind: "effort"; readonly levels: readonly EffortLevel[] }
   | { readonly kind: "display"; readonly modes: readonly ReasoningDisplayMode[] }
+  | { readonly kind: "modes"; readonly modes: readonly ReasoningExecutionMode[] }
   | { readonly kind: "verbosity"; readonly levels: readonly Verbosity[] }
   | { readonly kind: "stages"; readonly stages: readonly SamplerStage[] };
 export type ControlOfferKind = ControlOffer["kind"];
@@ -104,6 +107,10 @@ const NON_SAMPLER_OFFERS: { readonly [K in NonSamplerKnob]: (capability: Generat
     const modes = listOf(capability.reasoning.displayModes);
     return modes === undefined ? undefined : { kind: "display", modes };
   },
+  reasoningMode: (capability) => {
+    const modes = listOf(capability.reasoning.executionModes);
+    return modes === undefined ? undefined : { kind: "modes", modes };
+  },
   carryReasoning: () => PLAIN,
   reasoningSeed: () => PLAIN,
   providerContextCompression: () => PLAIN,
@@ -131,6 +138,7 @@ export function byCapabilityKnob<V>(of: (knob: CapabilityKnob) => V): Readonly<R
     effort: of("effort"),
     thinkingBudgetTokens: of("thinkingBudgetTokens"),
     thinkingDisplay: of("thinkingDisplay"),
+    reasoningMode: of("reasoningMode"),
     carryReasoning: of("carryReasoning"),
     reasoningSeed: of("reasoningSeed"),
     providerContextCompression: of("providerContextCompression"),
@@ -225,6 +233,7 @@ const controlOfferSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("effort"), levels: z.array(z.enum(EFFORT_LEVELS)).readonly() }),
   z.strictObject({ kind: z.literal("display"), modes: z.array(z.enum(REASONING_DISPLAY_MODES)).readonly() }),
+  z.strictObject({ kind: z.literal("modes"), modes: z.array(z.enum(REASONING_EXECUTION_MODES)).readonly() }),
   z.strictObject({ kind: z.literal("verbosity"), levels: z.array(z.enum(VERBOSITY_LEVELS)).readonly() }),
   z.strictObject({ kind: z.literal("stages"), stages: samplerOrderSchema.readonly() }),
 ]) satisfies z.ZodType<ControlOffer>;

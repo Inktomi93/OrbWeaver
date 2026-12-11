@@ -55,6 +55,20 @@ test("a system frame with a subtype this build does not name, or none, is witnes
   expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
 });
 
+test("a top-level frame type outside the SDK union is witnessed as a warning and the turn goes on, and a declared unread type passes in silence", {
+  tags: "slow",
+}, async () => {
+  const future = { type: "a_future_frame", ["session_id"]: INIT["session_id"] };
+  const run = await runTurn({ frames: [INIT, future, assistantFrame([{ type: "text", text: REPLY }]), resultFrame()] });
+  expect(run.turn.reply).toBe(REPLY);
+  const witnessed = run.turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField ? [event.key] : []));
+  expect(witnessed).toEqual(["a_future_frame"]);
+  // The control: a declared type the dispatch names as unread leaves no witness.
+  const declared = { type: "tool_progress", ["session_id"]: INIT["session_id"] };
+  const quiet = await runTurn({ frames: [INIT, declared, assistantFrame([{ type: "text", text: REPLY }]), resultFrame()] });
+  expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
+});
+
 test("an assistant tool block the wire reader cannot read refuses the turn whole, and the block with its fields runs", { tags: "slow" }, async () => {
   const block = { type: "tool_use", id: "toolu_1", name: "mcp__orbweaver__lookup", input: {} };
   const read = await runTurn({ frames: [INIT, assistantFrame([{ type: "text", text: REPLY }, block]), resultFrame()] });

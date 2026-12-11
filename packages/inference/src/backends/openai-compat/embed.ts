@@ -20,7 +20,7 @@ import type { OpenAICompatibleEmbeddingModelOptions } from "@ai-sdk/openai-compa
 import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
-import type { EmbedResult } from "@orb/contracts/providers";
+import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
@@ -35,8 +35,8 @@ import {
   speaksResponseReplay,
 } from "#backends/http";
 import { replyPriceOf, reportedCostOf } from "#backends/language-model";
-import { DEFAULT_INPUT_TYPES, embeddingCostOf, embeddingPrompt, fitToDim, INPUT_TYPE_KEY } from "#backends/wire";
-import type { EmbedRequest, Resolved } from "#contract";
+import { DEFAULT_INPUT_TYPES, embeddingCostOf, embeddingPrompt, fitToDim, INPUT_TYPE_KEY, soleOf } from "#backends/wire";
+import type { EmbedRequest, Resolved, SoleEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
 import { reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
@@ -82,25 +82,27 @@ function requireEmbedding(connection: Resolved, label: string): EmbeddingCapabil
   return connection.capability.embedding;
 }
 
-function selectInputs(
-  inputs: readonly string[],
-  req: EmbedRequest,
-  capability: EmbeddingCapability,
-  warn: (index: number, chars: number, clamped: number, budget: number) => void,
-): KeptInput[] {
+type ClampWarn = (index: number, chars: number, clamped: number, budget: number) => void;
+
+// One input's prompt: clamped to the window, then scaffolded. Only a non-blank text reaches it.
+function keepInput(at: { readonly index: number; readonly text: string }, req: EmbedRequest, capability: EmbeddingCapability, warn: ClampWarn): KeptInput {
+  const { index, text } = at;
   const budget = safeTokenWindow(capability.maxInputTokens) - PROMPT_SCAFFOLD_RESERVE_TOKENS;
+  const clamped = clampToTokenBudget(text, budget);
+  if (clamped.length !== text.length) {
+    warn(index, text.length, clamped.length, budget);
+  }
+  const prompt = embeddingPrompt(clamped, req, capability);
+  return { index, prompt, tokens: estimateTokens(prompt) };
+}
+
+function selectInputs(inputs: readonly string[], req: EmbedRequest, capability: EmbeddingCapability, warn: ClampWarn): KeptInput[] {
   const kept: KeptInput[] = [];
   for (let i = 0; i < inputs.length; i += 1) {
     const text = inputs[i] ?? "";
-    if (text.trim().length === 0) {
-      continue;
+    if (text.trim().length > 0) {
+      kept.push(keepInput({ index: i, text }, req, capability, warn));
     }
-    const clamped = clampToTokenBudget(text, budget);
-    if (clamped.length !== text.length) {
-      warn(i, text.length, clamped.length, budget);
-    }
-    const prompt = embeddingPrompt(clamped, req, capability);
-    kept.push({ index: i, prompt, tokens: estimateTokens(prompt) });
   }
   return kept;
 }
@@ -144,7 +146,7 @@ function postDeadlineMs(tokens: number, baseMs: number, floorTokensPerSec: numbe
   return floorTokensPerSec === undefined ? baseMs : Math.max(baseMs, Math.ceil((tokens / floorTokensPerSec) * MS_PER_SEC));
 }
 
-interface BatchRun {
+interface PostRun {
   readonly scheduleTimeout: ScheduleOp;
   readonly now: Clock;
   readonly req: EmbedRequest;
@@ -152,6 +154,9 @@ interface BatchRun {
   readonly label: string;
   readonly dimensions: number | undefined;
   readonly fit: VectorFit;
+}
+
+interface BatchRun extends PostRun {
   readonly vectors: (Float32Array<ArrayBuffer> | null)[];
 }
 
@@ -173,8 +178,9 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
   };
 }
 
-// ONE POST: the deadline sized by the batch's tokens, the count asserted, every vector fitted into its slot.
-async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<void> {
+// ONE POST: the deadline sized by the batch's tokens, the reply's observation recorded; the vectors it holds are the
+// caller's to count and fit.
+async function postBatch(run: PostRun, batch: readonly KeptInput[]): Promise<EmbeddingModelV4Result["embeddings"]> {
   const { req, model, label } = run;
   const { features } = req.connection;
   const tokens = batch.reduce((sum, item) => sum + item.tokens, 0);
@@ -193,18 +199,24 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
     });
     const observation = batchObservationOf(req, result, batch.length, run.now());
     ledgerSlot?.record(observation);
-    if (result.embeddings.length !== batch.length) {
-      throw embeddingCountRefusal(label, batch.length, result.embeddings.length);
-    }
-    for (const [j, vec] of result.embeddings.entries()) {
-      const slot = batch[j];
-      if (slot !== undefined) {
-        run.vectors[slot.index] = fitToDim(vec, run.fit, label);
-      }
-    }
+    return result.embeddings;
   } finally {
     ledgerSlot?.release();
     post.dispose();
+  }
+}
+
+// ONE POST of a batch: the count asserted, every vector fitted into its slot.
+async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<void> {
+  const embeddings = await postBatch(run, batch);
+  if (embeddings.length !== batch.length) {
+    throw embeddingCountRefusal(run.label, batch.length, embeddings.length);
+  }
+  for (const [j, vec] of embeddings.entries()) {
+    const slot = batch[j];
+    if (slot !== undefined) {
+      run.vectors[slot.index] = fitToDim(vec, run.fit, run.label);
+    }
   }
 }
 
@@ -214,13 +226,62 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
   const capability = requireEmbedding(connection, label);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const inputs: readonly string[] = typeof req.input === "string" ? [req.input] : req.input;
-  const kept = selectInputs(inputs, req, capability, (index, chars, clampedToChars, budget) =>
-    log.emit("warn", EMBED_CLAMPED_EVENT, { model: connection.model, index, chars, clampedToChars, budget }),
-  );
+  const kept = selectInputs(inputs, req, capability, clampWarning(log, connection.model));
   const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(inputs.length).fill(null);
   if (kept.length === 0) {
     return { vectors, model: connection.model };
   }
+  const { post, call, maxItems } = await prepareRun({ req, deps, label, capability });
+  const run: BatchRun = { ...post, vectors };
+  const batches = packBatches(kept, maxItems, connection.features.embedBatch?.maxTokens);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let i = next; i < batches.length; i = next) {
+      next += 1;
+      const batch = batches[i];
+      if (batch !== undefined) {
+        await runBatch(run, batch);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(connection.features.concurrency.embed, batches.length) }, () => worker()));
+  logTaskWarnings(log, connection.model, call.warnings);
+  return { vectors, model: connection.model };
+}
+
+/** One text that is not blank, embedded alone: its one POST is parsed down to the one vector the reply must hold. */
+export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-compat">, deps: EmbedDeps): Promise<SoleEmbedResult> {
+  const { connection } = req;
+  const label = `${connection.providerId} embed (${connection.model})`;
+  const capability = requireEmbedding(connection, label);
+  const log = providerLogger(deps.log, connection.wire, connection.providerId);
+  const kept = keepInput({ index: 0, text: req.input }, req, capability, clampWarning(log, connection.model));
+  const { post, call } = await prepareRun({ req, deps, label, capability });
+  const embeddings = await postBatch(post, [kept]);
+  const vector = fitToDim(
+    soleOf(embeddings, (got) => embeddingCountRefusal(label, 1, got)),
+    post.fit,
+    label,
+  );
+  logTaskWarnings(log, connection.model, call.warnings);
+  return { vectors: [vector], model: connection.model };
+}
+
+function clampWarning(log: ReturnType<typeof providerLogger>, model: string): ClampWarn {
+  return (index, chars, clampedToChars, budget) => log.emit("warn", EMBED_CLAMPED_EVENT, { model, index, chars, clampedToChars, budget });
+}
+
+interface PrepareArgs {
+  readonly req: EmbedRequest<"openai-compat">;
+  readonly deps: EmbedDeps;
+  readonly label: string;
+  readonly capability: EmbeddingCapability;
+}
+
+// The model call and the batch run both paths build over one request.
+async function prepareRun(args: PrepareArgs): Promise<{ readonly post: PostRun; readonly call: ModelCall; readonly maxItems: number }> {
+  const { req, deps, label, capability } = args;
+  const { connection } = req;
   const call: ModelCall = {
     connection,
     deps: deps.transport,
@@ -238,8 +299,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
   const model = embeddingModelFor(call);
   const maxPerCall = (await Promise.resolve(model.maxEmbeddingsPerCall)) ?? DEFAULT_CHUNK_ITEMS;
   const maxItems = Math.min(maxPerCall, DEFAULT_CHUNK_ITEMS, capability.maxBatchInputs ?? DEFAULT_CHUNK_ITEMS);
-  const batches = packBatches(kept, maxItems, connection.features.embedBatch?.maxTokens);
-  const run: BatchRun = {
+  const post: PostRun = {
     scheduleTimeout: deps.scheduleTimeout,
     now: deps.now,
     req,
@@ -247,19 +307,6 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
     label,
     dimensions: req.dimensions,
     fit: { dims: req.dimensions ?? capability.dims, mrl: capability.mrl },
-    vectors,
   };
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (let i = next; i < batches.length; i = next) {
-      next += 1;
-      const batch = batches[i];
-      if (batch !== undefined) {
-        await runBatch(run, batch);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(connection.features.concurrency.embed, batches.length) }, () => worker()));
-  logTaskWarnings(log, connection.model, call.warnings);
-  return { vectors, model: connection.model };
+  return { post, call, maxItems };
 }

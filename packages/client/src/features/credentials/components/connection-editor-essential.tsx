@@ -153,6 +153,7 @@ export function ModelField({
     >
       <ModelPicker
         error={error}
+        fitsRows={true}
         focusOnList={false}
         listOwner={listOwner}
         onValueChange={(next): void => {

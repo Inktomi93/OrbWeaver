@@ -38,6 +38,7 @@ import {
 } from "./reasoning.ts";
 
 const VERBOSITY_DROPPED_WARNING = "verbosity ignored: model does not expose a verbosity level";
+const REASONING_MODE_DROPPED_WARNING = "reasoning mode ignored: this model offers no reasoning mode on this route";
 const REPLY_MEDIA_DROPPED_WARNING = "reply pictures ignored: this model produces text only";
 const LOGPROBS_UNOFFERED_WARNING = "logprobs ignored: this route returns no token logprobs";
 const CONTEXT_COMPRESSION_DROPPED_WARNING = "provider chat shortening ignored: this route sends no context-compression plugin";
@@ -271,6 +272,23 @@ function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verb
   return wanted;
 }
 
+// The execution mode a route states (`reasoning.executionModes`). A mode no offered route states is dropped by name: the
+// route's own default runs instead, and the selector can still prefer a route that carries it.
+function resolveReasoningMode(
+  wanted: UserIntent["reasoningMode"],
+  modes: GenerationCapability["reasoning"]["executionModes"],
+  warnings: ResolvedWarning[],
+): UserIntent["reasoningMode"] {
+  if (wanted === undefined) {
+    return;
+  }
+  if (modes?.includes(wanted) !== true) {
+    warnings.push({ code: "reasoning_mode_dropped", message: REASONING_MODE_DROPPED_WARNING });
+    return;
+  }
+  return wanted;
+}
+
 // The provider's context compression rides only on a route that sends its plugin; an ask on any other route is a
 // stated drop, so the route selector never counts that route as carrying the turn.
 function resolveContextCompression(wanted: UserIntent["providerContextCompression"], capability: GenerationCapability, warnings: ResolvedWarning[]): boolean {
@@ -337,6 +355,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   const replayMaxOutputTokens = reasoning.offChosen === true ? sentOutputCap(capability, { mode: reasoning.mode, enabled: true }, sizing) : maxOutputTokens;
   const sampling = resolveSampling(intent, capability, reasoning, warnings);
   const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, warnings);
+  const reasoningMode = resolveReasoningMode(intent.reasoningMode, capability.reasoning.executionModes, warnings);
   const replyImages = resolveReplyImages(intent, capability, warnings);
   const contextCompression = resolveContextCompression(intent.providerContextCompression, capability, warnings);
   const carryReasoning = resolveCarryReasoning(intent, capability, warnings);
@@ -348,6 +367,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(replayMaxOutputTokens !== undefined ? { replayMaxOutputTokens } : {}),
     ...(verbosity !== undefined ? { verbosity } : {}),
+    ...(reasoningMode !== undefined ? { reasoningMode } : {}),
     ...(logprobs !== undefined ? { logprobs } : {}),
     replyImages,
     ...(contextCompression ? { contextCompression } : {}),

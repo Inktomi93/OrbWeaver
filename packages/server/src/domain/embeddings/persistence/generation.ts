@@ -8,13 +8,13 @@ import { embedGenerations, embedGenerationTargets } from "@orb/db";
 import type { VectorWidthMismatch } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
+import { nonBlankLiteral } from "@orb/kit/strings";
 import type { SQL } from "drizzle-orm";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { StoredGeneration } from "#primitives/embedding-generation";
 import { connectionFingerprint, generationIdOf, spaceFactsRecordOf, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type { EmbeddingConnectionSnapshot, EmbeddingsContext, PinnedGeneration, PinnedImageSpace } from "../contract/service.ts";
-import { embedFailure } from "../substrate/embed-failure.ts";
 import { resolveImageSpace } from "../substrate/task-model.ts";
 import { markGenerationComplete, switchTargetGeneration } from "./space-state.ts";
 
@@ -68,11 +68,11 @@ export async function landProvenTarget(
 }
 
 // What the width probe embeds.
-const WIDTH_PROBE_TEXT = "width check";
+const WIDTH_PROBE_TEXT = nonBlankLiteral("width check");
 
 /** Prove the new space's width within the runtime's route-specific bound before publishing or purging a generation. */
 export async function probeWidth(
-  ctx: Pick<EmbeddingsContext, "scheduleTimeout" | "logger">,
+  ctx: Pick<EmbeddingsContext, "scheduleTimeout">,
   connection: EmbeddingConnectionSnapshot,
   via: EmbeddingTask,
   dims: number,
@@ -81,13 +81,10 @@ export async function probeWidth(
   const cancelTimer = ctx.scheduleTimeout(() => bound.abort(), connection.execution.widthProbeTimeoutMs);
   const opts = { signal: bound.signal };
   const result = await (via === "embed"
-    ? connection.embed(WIDTH_PROBE_TEXT, opts)
-    : connection.imageEmbed({ kind: "text", input: WIDTH_PROBE_TEXT }, opts)
+    ? connection.embedSole(WIDTH_PROBE_TEXT, opts)
+    : connection.imageEmbedSole({ kind: "text", input: WIDTH_PROBE_TEXT }, opts)
   ).finally(cancelTimer);
-  const vector = result.vectors[0];
-  if (vector === null || vector === undefined) {
-    throw embedFailure(ctx, "width probe", result.model);
-  }
+  const [vector] = result.vectors;
   if (vector.length !== dims) {
     throw new SpaceMismatchError(result.model, dims, vector.length);
   }
@@ -250,20 +247,13 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
   const id = await generationFor(ctx, { prior, candidate, connection, via, adopt: true });
   const moves = movesTarget(prior, id);
   const fingerprint = vectorSpaceFingerprint(connection, via);
+  const spaceFacts = spaceFactsRecordOf(connection, via);
+  // The id is content-addressed over the connection's space-defining inputs, so a row already there that records no facts
+  // (minted before they were kept) is this same encoder: it gains today's facts, and a later move can name what changed.
   await ctx.db
     .insert(embedGenerations)
-    .values({
-      id,
-      ownerId,
-      task,
-      via,
-      connectionId: connection.connectionId,
-      connectionRef: connection.connectionId,
-      fingerprint,
-      space,
-      spaceFacts: spaceFactsRecordOf(connection, via),
-    })
-    .onConflictDoNothing();
+    .values({ id, ownerId, task, via, connectionId: connection.connectionId, connectionRef: connection.connectionId, fingerprint, space, spaceFacts })
+    .onConflictDoUpdate({ target: embedGenerations.id, set: { spaceFacts }, setWhere: isNull(embedGenerations.spaceFacts) });
   if (prior === undefined) {
     await ctx.db.insert(embedGenerationTargets).values({ ownerId, task, generationId: id, epoch: 1 }).onConflictDoNothing();
   } else if (moves) {

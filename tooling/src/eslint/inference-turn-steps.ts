@@ -65,7 +65,7 @@ export const TURN_STEP_TABLE = {
     },
     replyNotice: { skips: "no row on this wire states a reply spelling, and a finished reply carries the usage that the notice rule requires to be absent" },
     vendorTap: { skips: "it reads its own witness book through foldWitnesses; there is no raw tap on the Messages stream" },
-    servicePricing: { skips: "the route states no standard tier and records no cost at a tier; the Messages reply's own service_tier is not read yet" },
+    servicePricing: RUNS,
     finish: RUNS,
   },
   google: {

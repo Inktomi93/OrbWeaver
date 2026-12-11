@@ -21,6 +21,9 @@ type StatedProtocolRow = ProviderDefInput & { readonly features: { readonly diag
 /** The service tier an OpenAI reply reports when the standard price applies. */
 const OPENAI_STANDARD_TIER = "default";
 
+/** The service tier an Anthropic or Gemini reply reports when the standard price applies. */
+const STANDARD_TIER = "standard";
+
 /** What a chat-completions server serves as text: the set most rows state, so a task added to it is one edit. */
 const TEXT_TASKS = ["chat", "summarize", "structured", "buddy"] satisfies Task[];
 
@@ -47,7 +50,9 @@ export const BUILTIN_PROVIDER_ROWS = [
       {
         wire: "google-generative-ai",
         apis: ["google-generative-ai"],
-        features: { structuredMode: "gemini-schema" },
+        // The curated prices are the standard tier's (Flex bills at half of it, Priority above), so a turn another tier
+        // served warns that its cost is recorded at the standard rate.
+        features: { structuredMode: "gemini-schema", serviceTierStandard: STANDARD_TIER },
       },
       {
         // https://aistudio.google.com/docs/openai: `POST /v1beta/openai/chat/completions` with a bearer key.
@@ -169,7 +174,14 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://api.anthropic.com",
     apis: ["anthropic-messages"],
     // https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools: a tool's `input_examples` slot.
-    features: { diagnostics: "anthropic", catalogReader: "anthropic", structuredMode: "anthropic-format", toolInputExamples: true },
+    // The curated prices are the standard tier's, so a turn a priced tier served warns that its cost is recorded at it.
+    features: {
+      diagnostics: "anthropic",
+      catalogReader: "anthropic",
+      structuredMode: "anthropic-format",
+      toolInputExamples: true,
+      serviceTierStandard: STANDARD_TIER,
+    },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.claude.com/docs/en/home",

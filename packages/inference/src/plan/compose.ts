@@ -671,6 +671,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.adaptiveBudgetDropped]: "the thinking budget",
   [WARNING_CODE.displayDropped]: "the thinking display",
   [WARNING_CODE.verbosityDropped]: "verbosity",
+  [WARNING_CODE.reasoningModeDropped]: "the reasoning mode",
   [WARNING_CODE.prefillReasoningDropped]: "the reasoning seed",
   [WARNING_CODE.samplingKnobConflict]: null,
   [WARNING_CODE.samplingKnobClamped]: null,

@@ -136,6 +136,17 @@ The schema subset and ceilings are the Structured Outputs subset in `docs/law/op
 | G16 | none | none | | | no reasoning row | MATCH |
 | G17 | route refused | base model's set (DOCS) | | | the base model's effort rows take `-healthcare` | MATCH |
 
+### Execution mode
+
+`reasoning.mode` takes `standard` or `pro` and is independent of the effort. A `-pro` id is served in pro mode already and states no choice.
+
+| Group | Chat | Responses (tag) | Ours | State |
+| - | - | - | - | - |
+| G1-G6 | no field | `standard`, `pro` (DOCS `/guides/reasoning`, PROBE `resp-mode-pro-gpt-6-luna`: 200, echoed `mode: "pro"`) | `executionModes: ["standard", "pro"]` on the direct Responses route, `:516-531` | MATCH |
+| G7-G12, G14 | no field | refused (PROBE `resp-mode-pro-gpt-5.5`: 400 `reasoning.mode` is not supported with this model) | none stated; the mode drops by name where a route states modes | MATCH |
+| G13 | no field | served in pro mode by the id | none stated | MATCH |
+| G17 | no field | not named by DOCS; no probe | the row's id pattern matches the `-healthcare` ids | UNPROBED |
+
 - `max` exists only on Responses for G1-G6. Chat answers 400 `unsupported_value` and lists `xhigh` as the top. The OpenAI Responses route sets `effortMaxLiteral`, so Responses receives `max` and Chat `xhigh`. MATCH.
 - Thinking text is hidden on both routes. Responses returns a summary on request and an `encrypted_content` item for replay; Chat carries neither (`docs/law/openai-api-surface.md`). Our `replay: "signed"` row `:651-672` names no api.
 - A forced tool choice with thinking on is accepted on Responses: named and `required` on G5 and G1 (PROBE `resp-forced-named-low-gpt-6-luna`, `resp-forced-required-low-gpt-6-luna`, `resp-forced-named-low-gpt-6.2-sol`). On Chat the forced form follows the Tools table: allowed only where tools are allowed.
@@ -203,3 +214,16 @@ The per-generation cache behaviour, minimum and lifetimes are in the "Prompt cac
 | `stop` | every reasoning id | 400 `unsupported_parameter` (PROBE) | not offered |
 | any Chat request | G13, G14, G17 | 404 (PROBE `chat-effort-bogus-gpt-5.3-codex`; `docs/law/openai-api-surface.md`) | Chat offered |
 | more than 128 tools | every id | 400 `array_above_max_length` (PROBE) | G16 only |
+
+## Efforts of o3-pro and the codex ids
+
+These ids sit outside the inventory groups above. Each is Responses only (DOCS `/models/<id>`: Chat Completions "Not supported"). The OpenRouter route reads the same level set from the measured row. The probe key's direct Responses calls to `gpt-5.1-codex` and `gpt-5.2-codex` at effort `low` answered 404 (`req_42e98c5681004644addee0524ae46a72`, `req_5a37860d7b434b9a9dee1cd811ce74b3`), and direct `o3-pro` was not probed, so every direct cell below is read from the tags named, never measured on the direct route.
+
+| Id | Efforts (tag) | Default | Off | Ours | State |
+| - | - | - | - | - | - |
+| `o3-pro` | `low`, `medium`, `high` (PROBE through OpenRouter: `xhigh` answers 400 `Supported values are: 'low', 'medium', and 'high'`, `gen-1796754136-v7oXB6jcGMyfVAOZxfci`) | not stated | none | curated row `:707-714` and the OpenRouter-measured row `packages/inference/src/capability/sources/measured/openrouter.ts`: `low`..`high`, `mandatory` | MATCH |
+| `gpt-5.1-codex`, `gpt-5.1-codex-mini` | `low`, `medium`, `high`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:1135`, `sdk:1160`) | `medium` (OpenRouter list) | none | curated row `:715-722`: `low`..`high`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed, so no row offers it. |
+| `gpt-5.1-codex-max` | `low`..`xhigh`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:2360`); the model page states no efforts | `medium` (OpenRouter list) | none | curated row `:723-730`: `low`..`xhigh`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed. |
+| `gpt-5.2-codex` | `low`, `medium`, `high`, `xhigh` (DOCS `/models/gpt-5.2-codex`, SDK `sdk:2385`, OpenRouter list) | `medium` (OpenRouter list) | none | curated row `:723-730` | MATCH |
+
+The OpenRouter list is the models list read through `reports/inference-reasoning-audit/2026-12-08-verified.md`, finding C5. `o1-pro` has no row, because no route that the probe key reaches serves it.

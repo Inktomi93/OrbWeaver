@@ -1,6 +1,7 @@
 // The notice copy of a `settings_adjusted` chat warning: what the provider did with a setting the turn stated, in the user's
-// own words. The room's notice (`features/chat/lib/warning-notice.ts`) and the preset readout's lines for a turn's warnings
-// both read it, so a clamp or a drop is worded once; it lives here because one feature may not import another's copy.
+// own words. A clamp or a drop is worded twice: the room's notice (`features/chat/lib/warning-notice.ts`) says what a turn
+// that ran did, and the preset readout's line (`resolvedWarningText`) says what a turn not yet sent will do. Both live here
+// because one feature may not import another's copy.
 
 import type { AdjustedKnob, BannedPhraseCause, ChatSettingsAdjustedWarning } from "@orb/contracts/chat";
 import { ADJUSTED_KNOB_NAMES, PROVIDER_ADJUSTMENT_KINDS, settingsAdjustedOf } from "@orb/contracts/chat";
@@ -19,15 +20,151 @@ function pinnedRouteFellBackDescription(auto: string | null): string {
   return `This connection's Protocol gave up a setting for this reply. Auto would send it with ${instead} and keep every setting.`;
 }
 
-/** A resolver warning in the room notice's words, for a place that lists what a turn on a route would warn about. A class the
- *  room has copy for reads as its notice does, so the toast and the readout say one thing; any other keeps the resolver's text. */
+/** A resolver warning worded as a preview, for a place that lists what a turn on a route would warn about. A class the
+ *  room has copy for reads in the present or future tense, because that turn has not run; any other keeps the resolver's
+ *  text. The room's own notice, in the past tense, is {@link settingsAdjustedNotice}. */
 export function resolvedWarningText(warning: ResolvedWarning): string {
   const adjustment = PROVIDER_ADJUSTMENT_KINDS.find((kind) => kind === warning.code);
-  if (adjustment === undefined) {
-    return warning.message;
+  return adjustment === undefined ? warning.message : previewAdjustmentText(settingsAdjustedOf(adjustment, warning));
+}
+
+function knobLabel(knob: AdjustedKnob | undefined, fallback: string): string {
+  return knob === undefined ? fallback : ADJUSTED_KNOB_NAMES[knob].label;
+}
+
+/** One sentence per `settings_adjusted` class, in the tense of a turn not yet sent. Exhaustive by `assertNever`, so a new class
+ *  fails `tsc` until the preview has words for it. */
+function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
+  const kind = warning.adjustment;
+  switch (kind) {
+    case "cache_control_adjusted":
+      return "This connection can't apply all your cache controls. Provider-managed caching may still run.";
+    case "sampling_knob_dropped": {
+      const partial = partialDropOf(warning);
+      if (partial !== undefined) {
+        return `${ADJUSTED_KNOB_NAMES[partial.knob].label}: this model takes only ${String(partial.sent)} of the entries, so the rest are left out.`;
+      }
+      return `${knobLabel(warning.knob, "A generation setting")} isn't sent: ${samplingDropPreview(warning.knob)}`;
+    }
+    case "sampling_knob_conflict":
+      return `${knobLabel(warning.knob, "A generation setting")} conflicts with ${knobLabel(warning.keptKnob, "another setting")}; this model takes only one of them, so ${knobLabel(warning.keptKnob, "the other")} is kept.`;
+    case "sampling_knob_clamped":
+      return `${knobLabel(warning.knob, "A generation setting")} is outside what this server takes, so ${warning.appliedValue === undefined ? "the nearest value it takes" : String(warning.appliedValue)} is sent.`;
+    case "effort_dropped":
+      return "This model doesn't offer that effort level, so it reasons at its own.";
+    case "effort_clamped":
+      return `This model doesn't offer that effort level, so it reasons at ${warning.appliedEffort ?? "the nearest level it has"}.`;
+    case "adaptive_budget_dropped":
+      return "This model decides its own thinking budget, so yours isn't sent.";
+    case "display_dropped":
+      return "This model can't show its reasoning that way, so the display setting isn't sent.";
+    case "verbosity_dropped":
+      return "This model doesn't offer a verbosity level, so its replies run at their usual length.";
+    case "reasoning_mode_dropped":
+      return "This model doesn't offer that reasoning mode, so it reasons its own way.";
+    case "dynamic_context_demoted":
+      return "This model can't take updates mid-conversation, so they go into the system prompt instead.";
+    case "reasoning_mandatory_clamp":
+      return warning.appliedEffort === undefined
+        ? "Reasoning can't be switched off on this model, so the setting to turn it off isn't used."
+        : `Reasoning can't be switched off on this model, so the effort rises to ${warning.appliedEffort}.`;
+    case "reasoning_budget_clamped":
+      return warning.appliedBudget === undefined
+        ? "A budget that large leaves the reply no room, so it is reduced for the turn."
+        : `A budget that large leaves the reply no room, so it is cut to ${groupThousands(warning.appliedBudget)} tokens.`;
+    case "effort_may_fill_output_cap":
+      return `This model's thinking counts toward ${MAX_OUTPUT_NAME}, and at this effort it can use all of them, which leaves the reply empty. Raise ${MAX_OUTPUT_NAME} or pick a lower effort.`;
+    case "context_window_clamped":
+      return `${MAX_CONTEXT_NAME} is larger than this model's context window, so the window is used instead.`;
+    case "tool_result_error_dropped":
+      return "This connection can't mark a tool result as failed, so the model may read it as one that worked.";
+    case "reasoning_dropped_for_prefill":
+      return "Text for the model to continue can't go with reasoning, so the model continues your text and skips reasoning.";
+    case "prefill_reasoning_dropped":
+      return "Thinking you write rides only a reply you leave half-finished, so on this turn it isn't sent.";
+    case "prefill_suppressed_by_tools":
+      return `A reply the model continues can't also call a tool, so ${CHAT_CONTINUE_REPLY_NAME} sends the text as a finished message and the model writes a new reply.`;
+    case "prefill_continuation_lost":
+      return `This connection can't continue a reply, so ${CHAT_CONTINUE_REPLY_NAME} sends the text as a finished message and the model writes a new reply.`;
+    case "tool_choice_downgraded":
+      return "This model can't be made to call a tool, so the tools are offered and it chooses whether to use one.";
+    case "carry_reasoning_downgraded":
+      return "This connection can't protect a reply from an earlier edit, so the model keeps its thinking only within a reply's tool calls.";
+    case "row_reattach_skipped":
+      return "The connection's message converter changes how many messages it sends, so speaker names and the attachments of earlier replies stay off the request.";
+    case "history_reshaped_for_role_floor":
+      return "This model needs the conversation to take turns, so messages in a row from one side are joined and system notes go as user text.";
+    case "tool_call_cut_by_output_cap":
+      return `A tool call that reaches ${MAX_OUTPUT_NAME} is dropped and the reply ends where it stops. Raise ${MAX_OUTPUT_NAME} to let it finish.`;
+    case "provider_compatibility_mode":
+      return warning.knob === undefined
+        ? "This model spells one of your settings differently, so the provider uses its own value."
+        : `This model spells ${ADJUSTED_KNOB_NAMES[warning.knob].label} differently, so the provider uses its own value.`;
+    case "pinned_route_fell_back":
+      return `This connection's Protocol gives up a setting for this reply. Auto would send it with ${warning.autoApi === undefined ? "another protocol" : CHAT_API_LABELS[warning.autoApi]} and keep every setting.`;
+    default:
+      return assertNeverAdjustment(kind);
   }
-  const { title, description } = settingsAdjustedNotice(settingsAdjustedOf(adjustment, warning));
-  return `${title}. ${description}`;
+}
+
+/** Why a knob does not ride, in the preview's tense: the same two honest answers as the room's sentence. */
+function samplingDropPreview(knob: AdjustedKnob | undefined): string {
+  switch (knob) {
+    case "thinkingBudgetTokens":
+      return "this model reasons by effort level and has no thinking-budget setting.";
+    case "replyMedia":
+      return "this model writes text only.";
+    case "carryReasoning":
+      return "either the model won't take earlier thinking back, or thinking is off.";
+    case "logprobs":
+      return "either this model doesn't return token scores, or only does with thinking off.";
+    case "parallelToolCalls":
+      return "this connection's runtime has no parallel tool call setting.";
+    case "providerContextCompression":
+      return "this route can't ask the provider to shorten the chat, so the whole chat goes out.";
+    case "bannedStrings":
+      return "this connection doesn't take banned phrases, or this server can't ban them as written.";
+    case "slopList":
+    case "slopStrength":
+      return "only an antislop proxy takes it, and this connection uses none.";
+    case "temperature":
+    case "topP":
+    case "topK":
+    case "frequencyPenalty":
+    case "presencePenalty":
+    case "repetitionPenalty":
+    case "minP":
+    case "topA":
+    case "repetitionPenaltyRange":
+    case "typicalP":
+    case "topNSigma":
+    case "xtcProbability":
+    case "xtcThreshold":
+    case "dryMultiplier":
+    case "dryBase":
+    case "dryAllowedLength":
+    case "dryPenaltyLastN":
+    case "mirostatMode":
+    case "mirostatTau":
+    case "mirostatEta":
+    case "dynatempRange":
+    case "dynatempExponent":
+    case "smoothingFactor":
+    case "smoothingCurve":
+    case "adaptiveTarget":
+    case "adaptiveDecay":
+    case "minKeep":
+    case "banEos":
+    case "seed":
+    case "logitBias":
+    case "stop":
+    case "drySequenceBreakers":
+    case "samplerOrder":
+    case undefined:
+      return "this model doesn't offer the setting, so the reply uses the model's own value.";
+    default:
+      return assertNeverKnob(knob);
+  }
 }
 
 export interface PartialDrop {
@@ -139,6 +276,11 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): No
       return {
         description: "This model doesn't offer a verbosity level, so its replies run at their usual length.",
         title: "Your verbosity setting wasn't used",
+      };
+    case "reasoning_mode_dropped":
+      return {
+        description: "This model doesn't offer that reasoning mode, so this reply ran at its own mode.",
+        title: "Your reasoning mode wasn't used",
       };
     case "dynamic_context_demoted":
       return {

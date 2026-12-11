@@ -7,11 +7,12 @@ import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Capability, LocalTextEncoding } from "@orb/contracts/inference";
 import { unpricedCost } from "@orb/contracts/inference";
 
-import type { EmbedResult, ImageEmbedResult, RerankResult } from "@orb/contracts/providers";
+import type { EmbedResult, ImageEmbedResult, RerankResult, SoleEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, ImageInput, RerankQuery } from "@orb/contracts/role-clients";
 import type { ModelId } from "@orb/kit/ids";
 import { clampToTokenBudget } from "@orb/kit/tokens";
-import type { EmbedRequest, ImageEmbedRequest, RerankRequest } from "#contract";
+import { soleOf } from "#backends/wire";
+import type { EmbedRequest, ImageEmbedRequest, RerankRequest, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import { abortableWait } from "#src/contract/abort-wait.ts";
 import type { LocalLightModelCache } from "#src/contract/runtime.ts";
@@ -44,15 +45,29 @@ async function observeLocal(accounting: EmbeddingAccounting | undefined, inputCo
   });
 }
 
+function withInstruction(text: string, instruction: string | undefined): string {
+  return instruction === undefined || instruction.length === 0 ? text : `${instruction} ${text}`;
+}
+
 function selectInputs(inputs: readonly string[], instruction: string | undefined): KeptInput[] {
   const kept: KeptInput[] = [];
   for (let i = 0; i < inputs.length; i += 1) {
     const text = inputs[i] ?? "";
     if (text.trim().length > 0) {
-      kept.push({ index: i, text: instruction === undefined || instruction.length === 0 ? text : `${instruction} ${text}` });
+      kept.push({ index: i, text: withInstruction(text, instruction) });
     }
   }
   return kept;
+}
+
+// A model that answers other than one vector for one text is refused: no vector is read off a reply that is not the input's.
+function soleVectorRefusal(modelId: ModelId): (got: number) => ProviderError {
+  return (got) =>
+    new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: `local-light: the model "${modelId}" returned ${String(got)} vectors for one text`,
+    });
 }
 
 // A request for more dims than the model emits is refused: padding invents coordinates.
@@ -119,6 +134,26 @@ export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (mo
     const dims = req.dimensions ?? declaredMrlWidth(req.connection.capability);
     const vectors = scatter(inputs.length, kept, raw, (vec) => finalizeVector(vec, dims, modelId));
     return { vectors, model: spaceTag(modelId) };
+  };
+}
+
+/** One text that is not blank, embedded alone: the one vector its model answers, or a refusal. */
+export function createLocalLightEmbedSole(
+  cache: LocalLightModelCache,
+  spaceTag: (modelId: ModelId) => string,
+): (req: SoleEmbedRequest) => Promise<SoleEmbedResult> {
+  return async (req) => {
+    throwIfAborted(req.signal);
+    const modelId = req.connection.model;
+    const raw = await abortableWait(
+      cache.embedTexts(modelId, [withInstruction(req.input, req.instruction)], req.inputType, textEncoding(req.connection.capability)),
+      req.signal,
+      LOCAL_LIGHT_ABORTED_MESSAGE,
+    );
+    await observeLocal(req.embeddingAccounting, 1, false);
+    throwIfAborted(req.signal);
+    const dims = req.dimensions ?? declaredMrlWidth(req.connection.capability);
+    return { vectors: [finalizeVector(soleOf(raw, soleVectorRefusal(modelId)), dims, modelId)], model: spaceTag(modelId) };
   };
 }
 
@@ -262,6 +297,26 @@ function embedByKind(
       message: 'local-light jina-clip does not support joint image+text PAIR embedding; use kind "image" or "text", or a natively-multimodal endpoint',
     }),
   );
+}
+
+/** One text that is not blank, embedded alone into the image space through the clip text tower. */
+export function createLocalLightImageEmbedSole(
+  cache: LocalLightModelCache,
+  spaceTag: (modelId: ModelId) => string,
+): (req: SoleImageEmbedRequest) => Promise<SoleImageEmbedResult> {
+  return async (req) => {
+    throwIfAborted(req.signal);
+    const modelId = req.connection.model;
+    const raw = await abortableWait(
+      cache.embedClipTexts(modelId, [req.input.input], textEncoding(req.connection.capability)),
+      req.signal,
+      LOCAL_LIGHT_ABORTED_MESSAGE,
+    );
+    await observeLocal(req.embeddingAccounting, 1, false);
+    throwIfAborted(req.signal);
+    const vector = finalizeVector(soleOf(raw, soleVectorRefusal(modelId)), declaredMrlWidth(req.connection.capability), modelId);
+    return { vectors: [vector], model: spaceTag(modelId) };
+  };
 }
 
 export function createLocalLightImageEmbed(
