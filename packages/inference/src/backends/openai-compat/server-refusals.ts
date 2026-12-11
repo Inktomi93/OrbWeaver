@@ -147,12 +147,12 @@ function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | null {
     if (match !== null) {
       const serverFact = spelledFact(refusal, args.roleLevel);
       return new ProviderError({
+        ...args.classified.carried(),
         kind: refusal.kind,
         retryable: false,
         detail: spelling,
         message: `${args.label}: ${refusal.message} (the server said: ${match[0].slice(0, SERVER_DETAIL_LIMIT)})`,
-        ...(serverFact === undefined ? {} : { serverFact }),
-        ...(args.classified.apiErrorStatus !== undefined ? { apiErrorStatus: args.classified.apiErrorStatus } : {}),
+        serverFact,
         cause: args.classified,
       });
     }

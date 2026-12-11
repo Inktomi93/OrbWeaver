@@ -14,3 +14,8 @@ export function requestIdsFromHeaders(headers: Readonly<Record<string, string>> 
   });
   return found.length === 0 ? null : Object.fromEntries(found);
 }
+
+/** The one id a failure carries ({@link ProviderError.requestId}): the first listed header the response named. */
+export function requestIdOf(headers: Readonly<Record<string, string>> | undefined): string | undefined {
+  return Object.values(requestIdsFromHeaders(headers) ?? {})[0];
+}

@@ -12,14 +12,14 @@ import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { z } from "zod";
-import { fetchJson, openAiPath, providerErrorOf, resolvedScrubSet, responseCacheOf, speaksResponseReplay } from "#backends/http";
+import { fetchJson, openAiPath, providerErrorOf, requestDeadline, resolvedScrubSet, responseCacheOf, speaksResponseReplay } from "#backends/http";
 import { generatedImageOf, generationUsageOf, replyPriceOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { MeasuredCost } from "#backends/wire";
 import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
-import { ProviderError } from "#contract";
+import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-import { BASE64, CHAT_PART_TYPE, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CHAT_PART_TYPE, CONTENT_FILTER_FINISH, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
@@ -193,6 +193,14 @@ async function runChatModalities(
     ],
     abortSignal: req.signal,
   });
+  // A content-filtered reply is the vendor's refusal, never a server fault to retry; the same reading as Google's image path.
+  if (result.finishReason.unified === CONTENT_FILTER_FINISH) {
+    throw new ProviderError({
+      kind: "refused",
+      retryable: false,
+      message: `${call.label}: the model refused image generation (${result.finishReason.raw ?? result.finishReason.unified})`,
+    });
+  }
   const reply = imageReplyOf(plan, {
     images: result.content.flatMap((part) => (part.type === "file" ? (generatedImageOf(part) ?? []) : [])),
     label: call.label,
@@ -250,9 +258,12 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest<"op
     warnings,
     responseCache: { enabled: false },
   };
+  const deadline = requestDeadline(req.signal, embedRequestTimeoutMs(connection.features), deps.scheduleTimeout);
   try {
-    return await sendPlan(plan, req, deps, call);
+    return await sendPlan(plan, { ...req, signal: deadline.signal }, deps, call);
   } catch (err) {
     throw providerErrorOf(err, label, connection);
+  } finally {
+    deadline.dispose();
   }
 }

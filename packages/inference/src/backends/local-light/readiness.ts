@@ -6,6 +6,7 @@
 // with the load's own error rather than a downloading status that never ends; the request after it starts a fresh
 // download, which reports downloading again: only a load that finished marks the model whole on disk, never the files a
 // failed one left behind.
+import { errorMessage, toError } from "@orb/kit/error-message";
 import type { LocalLightPrefetchTarget, LocalLightReadiness, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
 import type { LocalLightReadinessDeps } from "./contract.ts";
 
@@ -33,7 +34,7 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
       await deps.cache().preload(slot, modelId, onnx);
     } catch (error) {
       load.state = "failed";
-      load.error = error instanceof Error ? error : new Error(String(error));
+      load.error = toError(error);
       deps.log.warn({ slot, modelId, err: load.error.message }, "local-light: model load failed");
       return;
     }
@@ -42,7 +43,7 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
       await deps.markCompleted(target);
     } catch (error) {
       // The marker only spares the next start a downloading answer, so a failed write is logged and the load stands.
-      deps.log.warn({ slot, modelId, err: error instanceof Error ? error.message : String(error) }, "local-light: could not record a finished model load");
+      deps.log.warn({ slot, modelId, err: errorMessage(error) }, "local-light: could not record a finished model load");
     }
   }
 

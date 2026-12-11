@@ -75,6 +75,7 @@ export interface EmbedDeps {
 }
 
 export interface ImageEmbedDeps {
+  readonly scheduleTimeout: ScheduleOp;
   readonly transport: TransportDeps;
   readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
@@ -82,6 +83,7 @@ export interface ImageEmbedDeps {
 }
 
 export interface ImagesDeps {
+  readonly scheduleTimeout: ScheduleOp;
   readonly transport: TransportDeps;
   readonly normalize: NormalizeImageBytes;
 }
@@ -175,6 +177,7 @@ export interface ReachabilityProber {
 }
 
 export interface RerankDeps {
+  readonly scheduleTimeout: ScheduleOp;
   readonly transport: TransportDeps;
   readonly now: Clock;
   readonly normalize: NormalizeImageBytes;
@@ -189,6 +192,8 @@ export interface TokenTarget {
   readonly secret: string | null;
   readonly headers?: Readonly<Record<string, string>> | undefined;
   readonly secrets: ProviderScrubSet;
+  /** How long one lookup request may take before the server reads as stuck. */
+  readonly timeoutMs: number;
 }
 
 /** What a lookup asks: the items, the word each one names, and the abort signal. */

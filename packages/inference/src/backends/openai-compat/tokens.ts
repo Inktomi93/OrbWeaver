@@ -7,10 +7,11 @@ import type { EndpointFeatures, ResolvedWarning, TokenizeApi, WordTokens } from 
 import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
+import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
-import { authHeaders, fetchJson, resolvedScrubSet, serverRootOf } from "#backends/http";
+import { authHeaders, fetchJson, requestDeadline, resolvedScrubSet, serverRootOf } from "#backends/http";
 import type { Resolved, ResolvedSampling } from "#contract";
-import { ProviderError } from "#contract";
+import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
 import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
@@ -83,6 +84,7 @@ function tokenTargetAt(endpoint: TokenizeEndpoint, connection: Resolved): TokenT
     secret: connection.credential.secret,
     headers: connection.transport?.headers,
     secrets: resolvedScrubSet(connection),
+    timeoutMs: embedRequestTimeoutMs(connection.features),
   };
 }
 
@@ -96,29 +98,40 @@ function tokenizeAbort(cause: unknown): ProviderError {
   return new ProviderError({ kind: "aborted", retryable: false, message: "tokenize: request aborted", cause });
 }
 
-async function requestTokens(fetchImpl: typeof fetch, target: TokenTarget, text: string, signal: AbortSignal): Promise<ReturnType<TokenizeSpec["read"]>> {
+interface TokenizeSend {
+  readonly fetch: typeof fetch;
+  readonly scheduleTimeout: ScheduleOp;
+}
+
+async function requestTokens(send: TokenizeSend, target: TokenTarget, text: string, signal: AbortSignal): Promise<ReturnType<TokenizeSpec["read"]>> {
   const spec = TOKENIZE_SPECS[target.api];
-  const result = await fetchJson({
-    fetch: fetchImpl,
-    url: `${serverRootOf(target.baseUrl)}${spec.path}`,
-    method: "POST",
-    headers: authHeaders(target.secret, target.headers),
-    body: spec.body(text, target.model),
-    secrets: target.secrets,
-    label: "tokenize",
-    wire: "openai-compat",
-    signal,
-  });
-  return spec.read(result.json);
+  // The count runs before the turn's own idle window is armed, so a stuck server holds the turn until this deadline.
+  const deadline = requestDeadline(signal, target.timeoutMs, send.scheduleTimeout);
+  try {
+    const result = await fetchJson({
+      fetch: send.fetch,
+      url: `${serverRootOf(target.baseUrl)}${spec.path}`,
+      method: "POST",
+      headers: authHeaders(target.secret, target.headers),
+      body: spec.body(text, target.model),
+      secrets: target.secrets,
+      label: "tokenize",
+      wire: "openai-compat",
+      signal: deadline.signal,
+    });
+    return spec.read(result.json);
+  } finally {
+    deadline.dispose();
+  }
 }
 
 /** The endpoint count plan's measurement on this connection. Chat text is private turn data; the persistent logit-bias
  *  lexicon must never retain it, so this asks uncached. */
-export function measureTokensFor(fetchImpl: typeof fetch, connection: Resolved): MeasureTokens {
-  return async (endpoint, text, signal) => (await requestTokens(fetchImpl, tokenTargetAt(endpoint, connection), text, signal)).ids.length;
+export function measureTokensFor(send: TokenizeSend, connection: Resolved): MeasureTokens {
+  return async (endpoint, text, signal) => (await requestTokens(send, tokenTargetAt(endpoint, connection), text, signal)).ids.length;
 }
 
-export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonly snapshotStore: SnapshotStore }): TokenLexicon {
+export function createTokenLexicon(deps: TokenizeSend & { readonly snapshotStore: SnapshotStore }): TokenLexicon {
   const held = new Map<string, Cached>();
 
   const load = async (key: string): Promise<Cached> => {
@@ -135,7 +148,7 @@ export function createTokenLexicon(deps: { readonly fetch: typeof fetch; readonl
 
   const ask = async (target: TokenTarget, word: string, signal: AbortSignal): Promise<WordTokens> => {
     try {
-      const read = await requestTokens(deps.fetch, target, word, signal);
+      const read = await requestTokens(deps, target, word, signal);
       return { ok: true, word, ids: read.ids, ...(read.pieces !== undefined ? { pieces: read.pieces } : {}) };
     } catch (err) {
       if (signal.aborted) {

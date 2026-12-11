@@ -12,9 +12,20 @@ export {
 } from "./cache-control.ts";
 export { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "./chat-request-witness.ts";
 export { contextCompressionBody } from "./context-compression.ts";
-export { embeddingCostOf } from "./embedding-cost.ts";
+export { embeddingCostOf, embeddingReplyShape } from "./embedding-cost.ts";
 export { decodeEmbeddingVector } from "./embedding-decode.ts";
-export { DEFAULT_INPUT_TYPES, DOC_INSTRUCTION, embeddingPrompt, fitToDim, INPUT_TYPE_KEY, QUERY_INSTRUCTION, soleOf } from "./embedding-input.ts";
+export type { EmbedClamp } from "./embedding-input.ts";
+export {
+  clampEmbedInput,
+  DEFAULT_INPUT_TYPES,
+  DOC_INSTRUCTION,
+  embeddingCountRefusal,
+  embeddingPrompt,
+  fitToDim,
+  INPUT_TYPE_KEY,
+  QUERY_INSTRUCTION,
+  soleOf,
+} from "./embedding-input.ts";
 export {
   namedItems,
   needsServerUrlReason,

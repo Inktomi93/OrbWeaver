@@ -1,4 +1,5 @@
 import type { EmbeddingCapability } from "@orb/contracts/inference";
+import { clampToTokenBudget, safeTokenWindow } from "@orb/kit/tokens";
 import { l2Normalize } from "@orb/kit/vector-math";
 import type { EmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
@@ -18,6 +19,36 @@ function toChatMlPrompt(text: string, instruction: string): string {
   return `<|im_start|>system\n${instruction}<|im_end|>\n<|im_start|>user\n${text}<|im_end|>\n<|im_start|>assistant\n`;
 }
 
+/** The refusal of a reply that holds a different number of vectors than the inputs it answers. */
+export function embeddingCountRefusal(label: string, expected: number, got: number): ProviderError {
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: `${label}: embedding count does not match the inputs — expected ${expected}, got ${got}`,
+  });
+}
+
+// What the estimate's proportional error and the model's own scaffold tokens leave out of the window.
+const EMBED_SCAFFOLD_RESERVE_TOKENS = 64;
+
+/** What a clamp cut, for the log line: the characters before and after, and the token budget it cut to. */
+export interface EmbedClamp {
+  readonly chars: number;
+  readonly clampedToChars: number;
+  readonly budget: number;
+}
+
+/** One input's text cut to the model's window, discounted by {@link safeTokenWindow} with room for the scaffold; `onClamp`
+ *  hears a cut, since a silently shortened embed changes what a vector means. */
+export function clampEmbedInput(text: string, capability: EmbeddingCapability, onClamp: (clamp: EmbedClamp) => void): string {
+  const budget = safeTokenWindow(capability.maxInputTokens) - EMBED_SCAFFOLD_RESERVE_TOKENS;
+  const clamped = clampToTokenBudget(text, budget);
+  if (clamped.length !== text.length) {
+    onClamp({ chars: text.length, clampedToChars: clamped.length, budget });
+  }
+  return clamped;
+}
+
 /** The one item a reply to a one-input request holds: parsed out of the reply, so a reply with none or several refuses
  *  by the caller's own words and no empty slot reaches a caller. */
 export function soleOf<Item>(items: readonly Item[], refusal: (got: number) => ProviderError): Item {
@@ -31,7 +62,7 @@ export function soleOf<Item>(items: readonly Item[], refusal: (got: number) => P
 /** Fit a returned vector to the space width: only an MRL model's longer vector is cut (its prefix is a valid
  *  shorter embedding); any other mismatch is refused, because padding invents coordinates and cutting a
  *  non-MRL vector discards meaning. */
-export function fitToDim(vec: readonly number[], fit: VectorFit, prefix: string): Float32Array<ArrayBuffer> {
+export function fitToDim(vec: readonly number[] | Float32Array, fit: VectorFit, prefix: string): Float32Array<ArrayBuffer> {
   if (vec.length !== fit.dims && !(fit.mrl && vec.length > fit.dims)) {
     throw new ProviderError({
       kind: "invalid",

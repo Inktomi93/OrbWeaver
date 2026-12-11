@@ -22,48 +22,44 @@ import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
 import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
+import { estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
 import {
-  deadlineSignal,
   EMBED_CLAMPED_EVENT,
+  forEachConcurrent,
   logTaskWarnings,
   providerErrorOf,
   providerLogger,
+  requestDeadline,
   resolvedScrubSet,
   responseCacheOf,
   speaksResponseReplay,
 } from "#backends/http";
 import { replyPriceOf, reportedCostOf } from "#backends/language-model";
-import { DEFAULT_INPUT_TYPES, embeddingCostOf, embeddingPrompt, fitToDim, INPUT_TYPE_KEY, soleOf } from "#backends/wire";
+import type { EmbedClamp } from "#backends/wire";
+import {
+  clampEmbedInput,
+  DEFAULT_INPUT_TYPES,
+  embeddingCostOf,
+  embeddingCountRefusal,
+  embeddingPrompt,
+  embeddingReplyShape,
+  fitToDim,
+  INPUT_TYPE_KEY,
+  soleOf,
+} from "#backends/wire";
 import type { EmbedRequest, Resolved, SoleEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
-import { reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { EmbedDeps, ModelCall } from "./contract.ts";
 import { EMBED_API, embeddingModelFor } from "./model.ts";
 
 // An embed that names no side is a document, as the native Google embed reads it.
 const DOCUMENT_INPUT = "document" satisfies NonNullable<EmbedRequest["inputType"]>;
-const PROMPT_SCAFFOLD_RESERVE_TOKENS = 64;
 const DEFAULT_CHUNK_ITEMS = 128;
 const MS_PER_SEC = 1000;
-const embeddingResponseSchema = z
-  .object({
-    model: z.string().min(1).nullish().catch(null),
-    usage: z.looseObject({ prompt_tokens: reportedCountSchema, total_tokens: reportedCountSchema }).nullish().catch(null),
-  })
-  .strip();
-
-/** The refusal of a reply that holds a different number of vectors than the inputs it answers. */
-export function embeddingCountRefusal(label: string, expected: number, got: number): ProviderError {
-  return new ProviderError({
-    kind: "invalid",
-    retryable: false,
-    message: `${label}: embedding count does not match the inputs — expected ${expected}, got ${got}`,
-  });
-}
+const embeddingResponseSchema = z.object(embeddingReplyShape).strip();
 
 interface KeptInput {
   readonly index: number;
@@ -82,16 +78,12 @@ function requireEmbedding(connection: Resolved, label: string): EmbeddingCapabil
   return connection.capability.embedding;
 }
 
-type ClampWarn = (index: number, chars: number, clamped: number, budget: number) => void;
+type ClampWarn = (index: number, clamp: EmbedClamp) => void;
 
 // One input's prompt: clamped to the window, then scaffolded. Only a non-blank text reaches it.
 function keepInput(at: { readonly index: number; readonly text: string }, req: EmbedRequest, capability: EmbeddingCapability, warn: ClampWarn): KeptInput {
   const { index, text } = at;
-  const budget = safeTokenWindow(capability.maxInputTokens) - PROMPT_SCAFFOLD_RESERVE_TOKENS;
-  const clamped = clampToTokenBudget(text, budget);
-  if (clamped.length !== text.length) {
-    warn(index, text.length, clamped.length, budget);
-  }
+  const clamped = clampEmbedInput(text, capability, (clamp) => warn(index, clamp));
   const prompt = embeddingPrompt(clamped, req, capability);
   return { index, prompt, tokens: estimateTokens(prompt) };
 }
@@ -184,7 +176,11 @@ async function postBatch(run: PostRun, batch: readonly KeptInput[]): Promise<Emb
   const { req, model, label } = run;
   const { features } = req.connection;
   const tokens = batch.reduce((sum, item) => sum + item.tokens, 0);
-  const post = deadlineSignal(req.signal, postDeadlineMs(tokens, embedRequestTimeoutMs(features), features.embedBatch?.floorTokensPerSec), run.scheduleTimeout);
+  const post = requestDeadline(
+    req.signal,
+    postDeadlineMs(tokens, embedRequestTimeoutMs(features), features.embedBatch?.floorTokensPerSec),
+    run.scheduleTimeout,
+  );
   // Reserved before the send: concurrent workers' answers land in provider order, but the ledger follows send order.
   const ledgerSlot = req.embeddingAccounting?.reserveBatch();
   try {
@@ -234,17 +230,12 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
   const { post, call, maxItems } = await prepareRun({ req, deps, label, capability });
   const run: BatchRun = { ...post, vectors };
   const batches = packBatches(kept, maxItems, connection.features.embedBatch?.maxTokens);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (let i = next; i < batches.length; i = next) {
-      next += 1;
-      const batch = batches[i];
-      if (batch !== undefined) {
-        await runBatch(run, batch);
-      }
+  await forEachConcurrent(batches.length, connection.features.concurrency.embed, async (i) => {
+    const batch = batches[i];
+    if (batch !== undefined) {
+      await runBatch(run, batch);
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(connection.features.concurrency.embed, batches.length) }, () => worker()));
+  });
   logTaskWarnings(log, connection.model, call.warnings);
   return { vectors, model: connection.model };
 }
@@ -268,7 +259,7 @@ export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-com
 }
 
 function clampWarning(log: ReturnType<typeof providerLogger>, model: string): ClampWarn {
-  return (index, chars, clampedToChars, budget) => log.emit("warn", EMBED_CLAMPED_EVENT, { model, index, chars, clampedToChars, budget });
+  return (index, clamp) => log.emit("warn", EMBED_CLAMPED_EVENT, { model, index, ...clamp });
 }
 
 interface PrepareArgs {

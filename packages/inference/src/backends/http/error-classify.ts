@@ -18,6 +18,7 @@ import type { ErrorClassification, HttpAnswerContext, HttpErrorDiagnostic, Schem
 import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
+import { requestIdOf } from "./request-ids.ts";
 import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
 
@@ -185,8 +186,8 @@ function refusalProse(body: unknown): string {
 }
 
 // Whether an HTTP failure is a prompt past the window: the structured type first, then the vendors' prose.
-function overflowsContext(error: unknown): boolean {
-  const body = bodyData(readBody(error));
+function overflowsContext(bodyText: string | undefined): boolean {
+  const body = bodyData(bodyText);
   const typed = refusalTypeSchema.safeParse(body);
   if (typed.success && typed.data.error.type === CONTEXT_OVERFLOW_TYPE) {
     return true;
@@ -367,9 +368,32 @@ export function refusalWords(body: unknown, secrets: ProviderScrubSet): string |
   return words === "" ? undefined : words;
 }
 
-function isModerationBlock(error: unknown): boolean {
-  const reasons = moderationReasons(readBody(error));
+function isModerationBlock(bodyText: string | undefined): boolean {
+  const reasons = moderationReasons(bodyText);
   return Array.isArray(reasons) && reasons.length > 0;
+}
+
+/** A failed answer as the reader sees it: its status, its raw body text and its headers. */
+export interface FailedAnswer {
+  readonly status: number | undefined;
+  readonly bodyText: string | undefined;
+  readonly headers: Readonly<Record<string, string>> | undefined;
+}
+
+/**
+ * The one reading of a failed answer, for the SDK's `APICallError` and a plain-fetch answer alike: a moderation block,
+ * then the status table over the parsed body, then a prompt past the window.
+ */
+export function classifyFailedAnswer(answer: FailedAnswer, wire: Wire): ErrorClassification {
+  const { status, bodyText, headers } = answer;
+  if (isModerationBlock(bodyText)) {
+    return { kind: "moderation", retryable: false };
+  }
+  const table = classifyHttpAnswer(status, bodyText === undefined ? undefined : parseJsonText(bodyText), wire, headers);
+  if (table.kind === "invalid" && status !== undefined && CONTEXT_OVERFLOW_STATUSES.has(status) && overflowsContext(bodyText)) {
+    return { kind: "context_overflow", retryable: false };
+  }
+  return table;
 }
 
 // The full HTTP-runner classification path: moderation block → status table → transport-name fallback → `unknown`
@@ -386,16 +410,10 @@ function classifyHttpError(error: unknown, wire: Wire): ErrorClassification & { 
   if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) {
     return { kind: "invalid", retryable: false, status };
   }
-  if (isModerationBlock(error)) {
-    return { kind: "moderation", retryable: false, status };
-  }
-  if (status !== undefined) {
+  const bodyText = readBody(error);
+  if (status !== undefined || isModerationBlock(bodyText)) {
     const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
-    const table = classifyHttpAnswer(status, upstreamBody(error), wire, headers);
-    if (table.kind === "invalid" && CONTEXT_OVERFLOW_STATUSES.has(status) && overflowsContext(error)) {
-      return { kind: "context_overflow", retryable: false, status };
-    }
-    return { ...table, status };
+    return { ...classifyFailedAnswer({ status, bodyText, headers }, wire), status };
   }
   const unreachable = classifyUnreachable(error);
   if (unreachable !== null) {
@@ -473,12 +491,10 @@ function rejectionViolation(row: SchemaRejectionRow, match: RegExpExecArray, mod
 // The refusal as the plan's typed violation, keeping the failure's provenance (status, request id) on the outer error.
 function schemaRejected(failure: ProviderError, violation: WireSchemaViolation, model: ModelId): ProviderError {
   return new ProviderError({
+    ...failure.carried(),
     kind: "invalid",
     retryable: false,
     message: failure.message,
-    ...(failure.apiErrorStatus !== undefined ? { apiErrorStatus: failure.apiErrorStatus } : {}),
-    ...(failure.requestId !== undefined ? { requestId: failure.requestId } : {}),
-    ...(failure.terminalReason !== undefined ? { terminalReason: failure.terminalReason } : {}),
     model,
     detail: SCHEMA_REJECTED_DETAIL,
     violations: [violation],
@@ -556,6 +572,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
   const resetsAt = kind === "rate_limit" && now !== undefined && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
+  const requestId = requestIdOf(headers);
   // Every failure's message is the body's own words where it carries any: the SDK keeps only the status text for a
   // bare-string `error`, so a refusal would otherwise show its label alone.
   const words = refusalWords(upstreamBody(error), secrets);
@@ -575,6 +592,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
     ...(status !== undefined ? { apiErrorStatus: status } : {}),
     ...credentialDetail(kind, upstreamBody(error), wire),
     ...(resetsAt !== undefined ? { resetsAt } : {}),
+    ...(requestId !== undefined ? { requestId } : {}),
     cause,
   });
 }
