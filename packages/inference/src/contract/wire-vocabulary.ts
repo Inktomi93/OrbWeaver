@@ -73,6 +73,10 @@ export type Witness = "carried" | DroppedVerdict | RefusedVerdict;
  *  decides where the bag sits. The extractor writes it and the bag reader reads it. */
 export const SYSTEM_FINGERPRINT_BAG_FIELD = "systemFingerprint";
 
+/** The reply key an OpenAI-shaped server states its fingerprint under: read by the compatible chat route's metadata hook,
+ *  its raw-chunk tap and the response-map rebuild. */
+export const SYSTEM_FINGERPRINT_WIRE_KEY = "system_fingerprint";
+
 /** A token count a vendor reports: a malformed or absent one reads as unreported (`null`), never as a failed reply. */
 export const reportedCountSchema = z.number().int().nonnegative().nullish().catch(null);
 

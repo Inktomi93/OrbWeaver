@@ -85,6 +85,8 @@ A Chat request with `reasoning_effort: "bogus"` answers 400 `unsupported_value` 
 {"probe":"resp-schema-tools-forced-low-gpt-6.2-sol","status":200,"id":"req_8eb962c5486b4af7843438df5fe5c96b","toolChoice":"required","toolCall":true}
 {"probe":"chat-effort-max-gpt-6-luna","status":400,"id":"req_63932cd24d8f425891d2667c9e26507c","param":"reasoning_effort","code":"unsupported_value"}
 {"probe":"resp-effort-max-gpt-6-luna","status":200,"id":"req_5b384795a4a8417897d13032d26e8f05","incomplete":"max_output_tokens"}
+{"probe":"resp-mode-pro-gpt-6-luna","status":200,"id":"req_9029269e2f8a4511afc74635df92e44a","echoedMode":"pro"}
+{"probe":"resp-mode-pro-gpt-5.5","status":400,"id":"req_04f6f12e6ab444129963898c35789bfb","param":"reasoning.mode"}
 {"probe":"chat-effort-max-gpt-5.4-nano","status":400,"id":"req_3dce3e676c1744448911a45d06a411c8","param":"reasoning_effort","code":"unsupported_value"}
 {"probe":"resp-effort-max-gpt-5.4-nano","status":400,"id":"req_caede6af8ebe4bb58c4ee728940b7031","param":"reasoning.effort","code":"unsupported_value"}
 {"probe":"chat-effort-minimal-gpt-6-luna","status":400,"id":"req_17d3d984b92b41b0a5dfe14a84d14f45","param":"reasoning_effort","code":"unsupported_value"}

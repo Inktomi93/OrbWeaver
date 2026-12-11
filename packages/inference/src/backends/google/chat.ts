@@ -56,16 +56,12 @@ import { GOOGLE_OPTION_KEY, GOOGLE_THINKING_KEY, GOOGLE_WIRE, googleOptions } fr
 import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleServiceTierOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
-// The tier every route price states. Flex bills at half of it and Priority above it, and no price carries a tier, so a
-// turn another tier served records the Standard rate.
-const STANDARD_TIER = "standard";
-
 // The note a turn carries when a tier other than Standard served it: the tier the reply names, else the one the
 // connection's `extras` asked for when the reply names none. `null` on a Standard turn.
 function servedTierNote(raw: unknown, connection: GoogleChatRequest["connection"]): ResolvedWarning | null {
   const asked = connection.extras?.[GOOGLE_OPTION_KEY.serviceTier];
   const tier = googleServiceTierOf(raw) ?? (typeof asked === "string" ? asked : null);
-  return servedTierWarning(tier, STANDARD_TIER, connection);
+  return servedTierWarning(tier, connection);
 }
 
 // One Gemini turn as compose plans it, beside the prompt layout its ask read.

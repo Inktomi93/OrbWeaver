@@ -331,7 +331,16 @@ const SPELLING_CASES: { readonly [C in ReasoningChannel]: (root: Root) => Promis
     expect(unlistedMinimal.warnings).toEqual([
       { code: WARNING_CODE.effortClamped, message: expect.stringContaining(`"minimal" sent as "low"`), appliedEffort: "low" },
     ]);
-    expect(first("agent-sdk", unlisted, {}).warnings).toEqual([]);
+    // The catalog's own default is minimal, so an unstated effort resolves to minimal and rides as low; the turn never asked,
+    // so it carries no clamp warning (the guard on `effortAsked`).
+    const defaulted = await planRoute(root, {
+      providerId: "claude-sub",
+      model: "claude-minimal-default",
+      capability: { reasoning: { mode: "effort", enabled: true, effortLevels: ["minimal", "low"], defaultEffort: "minimal" } },
+    });
+    const unstated = first("agent-sdk", defaulted, {});
+    expect(unstated.option.spelling).toMatchObject({ effort: "low" });
+    expect(unstated.warnings).toEqual([]);
     expect(first("agent-sdk", sub, { effort: "none" }).option.spelling).toEqual({
       channel: "agent-sdk-thinking",
       thinking: { type: "disabled" },

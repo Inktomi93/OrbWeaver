@@ -406,9 +406,10 @@ test("a turn the service ran in fast mode or pinned to the US pays that rate, an
 });
 
 test("a turn the reply says a priced tier served notes the standard-rate cost with that tier, and a standard or unnamed tier says nothing", async () => {
-  const noteOf = async (serviceTier: BilledUsage["serviceTier"]): Promise<readonly unknown[]> => {
+  const noteOf = async (serviceTier: BilledUsage["serviceTier"], server?: ProviderDef): Promise<readonly unknown[]> => {
     const { turn } = await drive({
       model: "claude-opus-5-5",
+      ...(server === undefined ? {} : { server }),
       reply: (model) => [
         messageStart(model, { input: 10, ...(serviceTier === undefined ? {} : { serviceTier }) }),
         ...textBlock(0, "ok"),
@@ -421,6 +422,9 @@ test("a turn the reply says a priced tier served notes the standard-rate cost wi
   expect(await noteOf("batch")).toEqual(["batch"]);
   expect(await noteOf("standard")).toEqual([]);
   expect(await noteOf(undefined)).toEqual([]);
+  // A router on the same wire states no standard tier: it bills and reports the tier it was asked for, so the note would
+  // claim a rate the router did not charge.
+  expect(await noteOf("priority", OPENROUTER_MESSAGES)).toEqual([]);
 });
 
 test("a connection's fast-mode extra rides only to a model that runs fast mode, and drops loudly elsewhere", async () => {

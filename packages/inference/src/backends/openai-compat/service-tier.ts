@@ -11,17 +11,11 @@ export const SERVICE_TIER_KEY = "service_tier";
 // states the tier that served it.
 const PROJECT_TIER = "auto";
 
-/** The warning for a turn priced at the standard rate while another tier served it, or none. Only a route that states
- *  its standard tier (`features.serviceTierStandard`) prices one tier; a router bills and reports the tier it was asked
- *  for. The reply's reported tier is the truth; with no report, the tier the connection's merged `extras` asked for
- *  stands in. */
+/** The warning for a turn priced at the standard rate while another tier served it, or none. The reply's reported tier is
+ *  the truth; with no report, the tier the connection's merged `extras` asked for stands in. */
 export function servicePricedStandard(reported: string | undefined, connection: Pick<Resolved, "extras" | "features" | "route">): readonly ResolvedWarning[] {
-  const standard = connection.features.serviceTierStandard;
-  if (standard === undefined) {
-    return [];
-  }
   const asked = connection.features.mergesExtras ? connection.extras?.[SERVICE_TIER_KEY] : undefined;
   const tier = reported ?? (typeof asked === "string" && asked !== PROJECT_TIER ? asked : undefined);
-  const warning = servedTierWarning(tier, standard, connection);
+  const warning = servedTierWarning(tier, connection);
   return warning === null ? [] : [warning];
 }

@@ -67,14 +67,13 @@ export function billedAsOf(raw: unknown): BilledAs {
   return { ...(parsed.data.speed === FAST_SPEED ? { fast: true } : {}), ...(region === undefined ? {} : { region }) };
 }
 
-const STANDARD_TIER = "standard";
 const servedTierSchema = z.looseObject({ ["service_tier"]: z.string().min(1).optional().catch(undefined) });
 
 /** The note a turn carries when the reply names a tier other than Standard: no route price carries a tier, so the cost
  *  is recorded at the Standard rate. `null` on a Standard turn and on a reply that names none. */
-export function servedTierNote(raw: unknown, connection: Pick<Resolved, "route">): ResolvedWarning | null {
+export function servedTierNote(raw: unknown, connection: Pick<Resolved, "route" | "features">): ResolvedWarning | null {
   const tier = servedTierSchema.safeParse(raw).data?.["service_tier"];
-  return servedTierWarning(tier, STANDARD_TIER, connection);
+  return servedTierWarning(tier, connection);
 }
 
 function costOfIterations(
