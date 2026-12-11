@@ -2,7 +2,7 @@
 // @subject packages/inference/src/plan/words.ts
 // A banned-phrase drop reaches the room as one durable `settings_adjusted` notice that carries how many phrases were
 // dropped, how many were sent and the closed cause, and never the phrases: the chat bus reaches every member. A ban on a
-// name in the room is skipped (D358) and says so the same way, once per place the ban lives, naming no list. The
+// name in the room is skipped (D358) and says so the same way, once per place the ban lives, naming a list by id only. The
 // server's own tokenizer is scripted; the resolver, the engine's warning translation and the bus are the shipped ones.
 
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
@@ -41,12 +41,12 @@ test("a partial banned-phrase drop reaches the room as counts and a cause, with 
   }
 });
 
-test("a ban on a name in the room is skipped with a named drop per source, and the bus names neither the list nor the phrase", async () => {
+test("a ban on a name in the room is skipped with a drop per source that names its list by id, and the bus carries neither the list's name nor the phrase", async () => {
   await using h = await samplerRoom({
     params: { wordLists: [PRIVATE_LIST], wordExtras: [{ phrase: CHARACTER, effect: WORD_EFFECT_BAN }] },
     edge: tokenizerEdge,
   });
-  await h.caller.wordLists.create({ name: PRIVATE_LIST, effect: WORD_EFFECT_BAN, entries: [CHARACTER.toLowerCase(), "her spine"] });
+  const list = await h.caller.wordLists.create({ name: PRIVATE_LIST, effect: WORD_EFFECT_BAN, entries: [CHARACTER.toLowerCase(), "her spine"] });
   await declareChat(h, BAD_WORDS);
   const sent = await wireOf(h, () => h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Hello." }));
   // The positive control: the list's other ban rode, and the name rode in no ban.
@@ -57,7 +57,10 @@ test("a ban on a name in the room is skipped with a named drop per source, and t
   );
   expect(events).toMatchObject([
     { adjustment: WARNING_CODE.samplingKnobDropped, knob: "bannedStrings", cause: "name-in-room" },
-    { adjustment: WARNING_CODE.samplingKnobDropped, knob: "wordLists", cause: "name-in-room" },
+    { adjustment: WARNING_CODE.samplingKnobDropped, knob: "wordLists", cause: "name-in-room", wordListId: list.id },
   ]);
+  // The preset's own phrases are no library list, so their drop names none.
+  expect(events[0]?.wordListId).toBeUndefined();
   expect(JSON.stringify(events)).not.toContain(PRIVATE_LIST);
+  expect(JSON.stringify(events)).not.toContain(CHARACTER.toLowerCase());
 });

@@ -9,7 +9,7 @@
 
 import type { TurnAbortReason } from "@orb/contracts/chat";
 import type { RegexScriptRow } from "@orb/contracts/regex";
-import type { ChatId, PresetId, RegexScriptId } from "@orb/kit/ids";
+import type { ChatId, PresetId, RegexScriptId, WordListId } from "@orb/kit/ids";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -131,6 +131,15 @@ export function ChatContent({ surfaceContributors, toolRenderers }: ChatContentP
       },
     );
   const viewerIsHost = (chatId: ChatId): boolean => peekQueryData(queryClient, roomRosterOptions(trpc, { chatId }).queryKey)?.viewerIsHost === true;
+  // A skipped ban names its list by id: the viewer's own library names it, and a refused or retired read names none.
+  const wordListNames = (): Promise<ReadonlyMap<WordListId, string>> =>
+    queryClient.query(trpc.wordLists.list.queryOptions()).then(
+      (lists) => new Map(lists.map((list) => [list.id, list.name])),
+      (error: unknown) => {
+        rethrowUnlessTrpcFailure(error);
+        return new Map<WordListId, string>();
+      },
+    );
   // The preset the host's turns run is the host's own default; only the host's client can read it, so a member's room has none.
   const presetOf = (chatId: ChatId): PresetId | null =>
     viewerIsHost(chatId) ? seedPresetId(peekQueryData(queryClient, trpc.settings.getUserSettings.queryOptions().queryKey)?.config.seeds.defaultPresetId) : null;
@@ -170,6 +179,8 @@ export function ChatContent({ surfaceContributors, toolRenderers }: ChatContentP
       presetOf,
       openParams,
       scriptOf,
+      viewerIsHost,
+      wordListNames,
     }),
   );
   useRegexStopNoticeDoor(isLanding(handle) ? null : handle.id, openScriptRow);

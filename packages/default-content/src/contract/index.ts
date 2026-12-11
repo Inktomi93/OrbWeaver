@@ -55,6 +55,9 @@ export interface SeedBackgroundPlate {
 export interface SeedEmbeddingResult {
   readonly model: string;
   readonly vector: Float32Array<ArrayBuffer>;
+  /** The local text encoding version a card-text vector was made under, or `null` for an image vector. A text seed
+   *  substitutes only on an encoder that runs the same version, so a new windowing recipe misses the seed. */
+  readonly textEncodingVersion: number | null;
 }
 
 export const SEED_VECTOR_KINDS = ["card-text", "image-raw"] as const;

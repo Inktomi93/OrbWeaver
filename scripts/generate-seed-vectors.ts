@@ -50,19 +50,20 @@ const built = await createServices({
   share: NO_SHARE_RELAY,
   providerSeams: { localLight: { cacheDir: process.argv[2], device: "cpu", embedDtype: "q8", allowRemoteModels: false } },
 });
-const rows: { kind: SeedVectorKind; source: string; hash: string; model: string; dim: number; vector: number[] }[] = [];
+const rows: { kind: SeedVectorKind; source: string; hash: string; model: string; dim: number; textEncodingVersion: number | null; vector: number[] }[] = [];
 const hash = (content: string | Uint8Array): string => createHash("sha256").update(content).digest("hex");
+// `textEncodingVersion` is the encoder's text windowing recipe for a card-text row and `null` for an image row: the store
+// serves a text seed only to an encoder that runs the same recipe.
 function add(
-  kind: SeedVectorKind,
-  source: string,
-  content: string | Uint8Array,
+  seed: { readonly kind: SeedVectorKind; readonly source: string; readonly content: string | Uint8Array; readonly textEncodingVersion: number | null },
   result: { readonly model: string; readonly vectors: readonly (Float32Array | null)[] },
 ): void {
+  const { kind, source, content, textEncodingVersion } = seed;
   const vector = result.vectors[0];
   if (vector === null || vector === undefined || vector.length !== BUILT_IN_EMBED_DIMS || !vector.every(Number.isFinite)) {
     throw new Error(`No complete seed vector for ${source}`);
   }
-  rows.push({ kind, source, hash: hash(content), model: result.model, dim: vector.length, vector: [...vector] });
+  rows.push({ kind, source, hash: hash(content), model: result.model, dim: vector.length, textEncodingVersion, vector: [...vector] });
   process.stdout.write(`${kind} ${source} ${result.model} ${vector.length}\n`);
 }
 // A one-shot build script: nothing above it cancels, so its model calls share one signal that never aborts.
@@ -77,6 +78,7 @@ try {
   if (encoder === null || user === null) {
     throw new Error("The isolated seed account has no local encoder");
   }
+  const textEncoding = encoder.capability.kind === "embedding" ? (encoder.capability.embedding.localTextEncoding?.version ?? null) : null;
   await built.services.connection.setBinding({
     principal: author,
     task: "imageEmbed",
@@ -90,7 +92,7 @@ try {
       scenario: card.input.scenario ?? null,
       greetings: card.input.greetings ?? [],
     });
-    add("card-text", card.input.handle, text, await roles.embed(text, { signal }));
+    add({ kind: "card-text", source: card.input.handle, content: text, textEncodingVersion: textEncoding }, await roles.embed(text, { signal }));
   }
   const avatars = [...DEFAULT_CHARACTER_CARDS.map((card) => card.input.handle), castId<CharacterHandle>("persona-you")];
   // Image embedding runs through the executor, as every production image embed does.
@@ -107,9 +109,7 @@ try {
       throw new Error(`Missing shipped avatar ${handle}`);
     }
     add(
-      "image-raw",
-      handle,
-      avatar.bytes,
+      { kind: "image-raw", source: handle, content: avatar.bytes, textEncodingVersion: null },
       await built.runtime.executor.imageEmbed({
         signal,
         connection: imageEncoder,

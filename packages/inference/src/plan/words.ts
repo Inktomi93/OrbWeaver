@@ -12,8 +12,9 @@
 // - The names the turn states (the room's characters and the user) are an allow list: an entry that is one of them, by
 //   `wordPhraseKey`, never rides. An entry that only holds a name inside it does ("always" for a character named Al).
 //   A ban skipped that way is a named drop (`name-in-room`), one per attached list and one for the preset's own phrases,
-//   since the user asked for that ban by hand; a slop list's skip is its design and stays quiet. The drop names the
-//   list only in its message: the room hears the knob and the cause.
+//   since the user asked for that ban by hand; a slop list's skip is its design and stays quiet. The room hears the
+//   knob, the cause and the list's id, never its name or a phrase: a list name is the host's free text, so the host's
+//   client names the list from its own library.
 // - On a model that takes neither word bias nor banned phrases, the lists and the extras are hidden controls, and a
 //   hidden stored value leaves the turn as if unset (D68). A slop list the row cannot take keeps riding by name, so the
 //   route's planner names its drop as it always has.
@@ -128,7 +129,7 @@ function slopEffect(effect: number): number {
 }
 
 // Where an entry came from: an attached list by its name, the preset's own phrases, or the slop list.
-type EntrySource = { readonly kind: "list"; readonly name: string } | { readonly kind: "extras" } | { readonly kind: "slop" };
+type EntrySource = { readonly kind: "list"; readonly list: Pick<WordListView, "id" | "name"> } | { readonly kind: "extras" } | { readonly kind: "slop" };
 
 const FROM_EXTRAS: EntrySource = { kind: "extras" };
 const FROM_SLOP: EntrySource = { kind: "slop" };
@@ -140,7 +141,8 @@ function nameInRoomDrop(source: Exclude<EntrySource, { readonly kind: "slop" }>)
         code: WARNING_CODE.samplingKnobDropped,
         knob: "wordLists",
         cause: "name-in-room",
-        message: `word list "${source.name}": a ban was skipped because its phrase names someone in this chat`,
+        wordListId: source.list.id,
+        message: `word list "${source.list.name}": a ban was skipped because its phrase names someone in this chat`,
       }
     : {
         code: WARNING_CODE.samplingKnobDropped,
@@ -168,7 +170,7 @@ class EntryRanking {
     }
     if (this.#nameKeys.has(key)) {
       if (isBanEffect(entry.effect) && source.kind !== "slop") {
-        const sourceKey = source.kind === "list" ? `list:${source.name}` : source.kind;
+        const sourceKey = source.kind === "list" ? `list:${source.list.id}` : source.kind;
         this.nameDrops.set(sourceKey, this.nameDrops.get(sourceKey) ?? nameInRoomDrop(source));
       }
       return;
@@ -206,7 +208,7 @@ function addAttached({ ranking, byName, row, warnings }: Expansion, wordLists: r
       continue;
     }
     for (const phrase of list.entries) {
-      ranking.add({ phrase, effect: list.effect }, { kind: "list", name });
+      ranking.add({ phrase, effect: list.effect }, { kind: "list", list });
     }
   }
 }

@@ -117,7 +117,12 @@ export type FindSeedEmbeddingOp = (
   hash: string,
   space: string,
   kind: StoreParams["lens"],
-) => { readonly model: string; readonly vector: Float32Array<ArrayBuffer> } | null;
+) => {
+  readonly model: string;
+  readonly vector: Float32Array<ArrayBuffer>;
+  /** The `localTextEncoding` version a text vector was made under; `null` for an image vector. */
+  readonly textEncodingVersion: number | null;
+} | null;
 
 /** A precomputed vector for these bytes on this resolved encoder, or `null` to embed live. */
 export type PrecomputedEmbeddingOp = (

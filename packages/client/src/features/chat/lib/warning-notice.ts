@@ -38,10 +38,11 @@ import type {
 } from "@orb/contracts/chat";
 import type { ImageDropField, OwnServerFeature } from "@orb/contracts/inference";
 import { IMAGE_DROP_FIELDS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
-import type { NotifyNotice } from "#lib";
+import type { NoticeReader, NotifyNotice } from "#lib";
 import {
   ANTISLOP_NAME,
   BUG_REPORT_NAME,
+  HOST_READER,
   OWN_SERVER_OPTIONS_LABEL,
   PHRASE_BAN_NAME,
   partialDropOf,
@@ -58,15 +59,16 @@ import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-c
  *
  *  It takes the whole PAYLOAD rather than the code because `settings_adjusted` is one code over ten
  *  provider-degradation classes: the class, the dropped knob, and the value the provider actually
- *  used are the notice, and none of them can be recovered from the code. */
-export function warningNotice(warning: ChatWarning): NotifyNotice {
+ *  used are the notice, and none of them can be recovered from the code. `reader` says whether the host reads it, and
+ *  names the host's word lists a skipped ban can point at. */
+export function warningNotice(warning: ChatWarning, reader: NoticeReader = HOST_READER): NotifyNotice {
   // THE CARRIER LEAVES FIRST, and the split is not stylistic: biome's type service does not narrow a
   // property read on a DISCRIMINATED UNION, so a single switch over `warning.code` has every arm flagged
   // `noUnnecessaryConditions` (off in `tooling/src/biome-config/policy.config.ts`) "unreachable" while tsc is fine (the same family as a
   // cross-module tuple union). Handing the plain switch a plain union keeps it legible to both checkers,
   // and it is also the honest shape — one of these notices is written from a payload, the rest from a code.
   if (warning.code === "settings_adjusted") {
-    return settingsAdjustedNotice(warning);
+    return settingsAdjustedNotice(warning, reader);
   }
   if (warning.code === "image_feature_dropped") {
     return imageFeatureDroppedNotice(warning);
@@ -164,10 +166,10 @@ export function isKeptPhrase(warning: ChatWarning): boolean {
  *  share a title that counts them while the description lists each drop's own title and why. A list setting that
  *  partly rode counts apart from the settings that did not, and its line keeps how many were sent: it is not a thing
  *  the reply dropped. A phrase the ban kept counts apart too, as a kept phrase. */
-export function turnDropsNotice(warnings: readonly ChatWarning[]): NotifyNotice {
+export function turnDropsNotice(warnings: readonly ChatWarning[], reader: NoticeReader = HOST_READER): NotifyNotice {
   const [only] = warnings;
   if (warnings.length === 1 && only !== undefined) {
-    return warningNotice(only);
+    return warningNotice(only, reader);
   }
   const partials = warnings.filter(isPartialDrop).length;
   const clamps = warnings.filter(isClamp).length;
@@ -183,7 +185,7 @@ export function turnDropsNotice(warnings: readonly ChatWarning[]): NotifyNotice 
   const last = clauses.pop();
   return {
     title: `This reply ${clauses.length === 0 ? "" : `${clauses.join(", ")} and `}${last ?? ""}`,
-    description: warnings.map(groupLine).join(" "),
+    description: warnings.map((warning) => groupLine(warning, reader)).join(" "),
   };
 }
 
@@ -199,8 +201,8 @@ function othersCount(count: number): string {
  *  many were sent. Each drop's full reason stays in its own notice: the toast viewport is capped at
  *  `--dimension-shell-notice-cap`, and on a 1280x800 desktop two titles with even one reason sentence each outgrow it, so
  *  the sticky door lands over the text. */
-function groupLine(warning: ChatWarning): string {
-  const { title } = warningNotice(warning);
+function groupLine(warning: ChatWarning, reader: NoticeReader): string {
+  const { title } = warningNotice(warning, reader);
   const partial = warning.code === "settings_adjusted" ? partialDropOf(warning) : undefined;
   return partial === undefined ? `${title}.` : `${title}. ${sentClause(partial.sent)}`;
 }

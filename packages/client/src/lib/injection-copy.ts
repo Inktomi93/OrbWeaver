@@ -8,7 +8,10 @@ import type { ChatControlMode } from "./contribution-contracts.ts";
 import { REVOKED_KEY_COPY } from "./revoked-key-copy.ts";
 import { HOST_KEY_REVOKED_COPY, HOST_UNAVAILABLE_COPY } from "./turn-refusal-copy.ts";
 
-export const ASSISTANT_PREFILL_WARNING = "Assistant role at depth 0 is a response prefill. Unsupported across providers. Use depth ≥ 1, or role system/user.";
+/** What the editors and the room's notices call an assistant row at depth 0. */
+export const RESPONSE_PREFILL_NAME = "response prefill";
+
+export const ASSISTANT_PREFILL_WARNING = `Assistant role at depth 0 is a ${RESPONSE_PREFILL_NAME}. Unsupported across providers. Use depth ≥ 1, or role system/user.`;
 
 // `DRAFT_UNLOCK_AFTER_SEND` ("Available after you send the first message") was DELETED 2026-08-14: it was the
 // #8 grey-out reason for every ⋯ action a rowless room could not perform (rename, delete, message selection).
