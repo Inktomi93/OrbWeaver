@@ -77,12 +77,13 @@ export async function readCapped(res: Response, limit: number, secrets: readonly
   return read.text;
 }
 
-/** A successful reply's whole body, bounded at {@link SUCCESS_BODY_LIMIT}. A body that runs past it is refused rather than
- *  cut: a cut JSON body would parse as a different failure, and the same server answers the same way on a retry. */
-export async function readSuccessBody(res: Response, label: string): Promise<string> {
-  const text = await readCapped(res, SUCCESS_BODY_LIMIT + 1);
-  if (text.length > SUCCESS_BODY_LIMIT) {
-    throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the reply body ran past ${SUCCESS_BODY_LIMIT} characters` });
+/** A successful reply's whole body, bounded at `limit`, {@link SUCCESS_BODY_LIMIT} unless the call's reply is larger by
+ *  nature. A body that runs past it is refused rather than cut: a cut JSON body would parse as a different failure, and
+ *  the same server answers the same way on a retry. */
+export async function readSuccessBody(res: Response, label: string, limit: number = SUCCESS_BODY_LIMIT): Promise<string> {
+  const text = await readCapped(res, limit + 1);
+  if (text.length > limit) {
+    throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the reply body ran past ${limit} characters` });
   }
   return text;
 }

@@ -159,7 +159,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   if (!res.ok) {
     throw await failedAnswer(args, res);
   }
-  const text = await readSuccessBody(res, args.label);
+  const text = await readSuccessBody(res, args.label, args.successLimit);
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 

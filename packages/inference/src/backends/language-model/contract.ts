@@ -44,6 +44,8 @@ export interface WrapFetchArgs {
   /** A reply as the SDK reads it: a native chat route's translation (`ollama-native.ts`) or a row's response map
    *  (`openai-compat/response-map.ts`), applied AFTER the reply tap so the capture holds the bytes the server sent. */
   readonly translateResponse?: ((res: Response) => Promise<Response>) | undefined;
+  /** The most of a successful JSON reply read whole ({@link replyBodyLimitOf}); `SUCCESS_BODY_LIMIT` when unset. */
+  readonly successLimit?: number | undefined;
   readonly capture?:
     | {
         readonly sink: WireCaptureSink;

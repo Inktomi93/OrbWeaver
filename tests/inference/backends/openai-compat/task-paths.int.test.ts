@@ -11,7 +11,7 @@ import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
-import { SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
+import { IMAGE_REPLY_BODY_LIMIT, SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { EMBED_CLAMPED_EVENT } from "#inference/contract/provider-events.ts";
 import { embedRequestTimeoutMs, imageRequestTimeoutMs } from "#inference/contract/roles.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
@@ -325,10 +325,26 @@ const noImageReplies = [
   },
 ] as const;
 
-test("an images-API reply body past the success bound is refused as a final server error, and its stream is cancelled, not drained", async () => {
+test("an images-API reply of several large pictures past the chat success bound reaches the caller with every picture", async () => {
+  const picture = "A".repeat(24 * BODY_CHUNK_CHARS);
+  const body = JSON.stringify({ created: 1, data: Array.from({ length: 4 }, () => ({ ["b64_json"]: picture })) });
+  expect(body.length, "the reply outgrows the chat success bound").toBeGreaterThan(SUCCESS_BODY_LIMIT);
+  const providerFetch: typeof fetch = (input, init) =>
+    Promise.resolve(
+      new Request(input, init).method === "POST"
+        ? new Response(body, { headers: { "content-type": "application/json" } })
+        : Response.json({ object: "list", data: [] }),
+    );
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await imageConnection(root, "images-api");
+  const result = await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "four lakes", n: 4 });
+  expect(result.images.map((image) => image.base64?.length)).toStrictEqual([picture.length, picture.length, picture.length, picture.length]);
+});
+
+test("an images-API reply body past the image reply bound is refused as a final server error, and its stream is cancelled, not drained", async () => {
   const chunk = new TextEncoder().encode(" ".repeat(BODY_CHUNK_CHARS));
   // Twice the bound: a reader that drains the body pulls every chunk.
-  const chunks = (2 * SUCCESS_BODY_LIMIT) / BODY_CHUNK_CHARS;
+  const chunks = 2 * Math.ceil(IMAGE_REPLY_BODY_LIMIT / BODY_CHUNK_CHARS);
   const state = { pulled: 0 };
   const providerFetch: typeof fetch = (input, init) => {
     if (new Request(input, init).method !== "POST") {
@@ -351,6 +367,7 @@ test("an images-API reply body past the success bound is refused as a final serv
     root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" }),
   );
   expect(error).toMatchObject({ kind: "server", retryable: false });
+  expect(state.pulled, "the read reached the image reply bound").toBeGreaterThanOrEqual(Math.floor(IMAGE_REPLY_BODY_LIMIT / BODY_CHUNK_CHARS));
   expect(state.pulled).toBeLessThan(chunks);
 });
 
@@ -385,6 +402,40 @@ test("a text embed reply body past the success bound is refused as a final serve
   const { error } = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a lake" }));
   expect(error).toMatchObject({ kind: "server", retryable: false });
   expect(state.pulled).toBeLessThan(chunks);
+});
+
+test("a text embed reply the socket resets mid-body is a final failure that keeps the 200 it answered, never a retried connect failure", async () => {
+  const reset = new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+  const posts = { count: 0 };
+  const providerFetch: typeof fetch = (input, init) => {
+    if (!isEmbeddingsPost(new Request(input, init))) {
+      return Promise.resolve(Response.json({ ["is_sleeping"]: false, data: [] }));
+    }
+    posts.count += 1;
+    const parts = [new TextEncoder().encode('{"data":[{"embedding":[0.1,')];
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller): void {
+        const part = parts.shift();
+        if (part === undefined) {
+          controller.error(reset);
+        } else {
+          controller.enqueue(part);
+        }
+      },
+    });
+    return Promise.resolve(new Response(body, { headers: { "content-type": "application/json" } }));
+  };
+  await using root = await createRuntimeRoot({ providerFetch });
+  const connection = await wireConnection(root, {
+    task: "embed",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    baseUrl: LOCAL_URL,
+    model: "text-embedder",
+    capability: { kind: "embedding", embedding: { ...JOINT.embedding, input: ["text"] } },
+  });
+  const { error } = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a lake" }));
+  expect(error).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("cut off") });
+  expect(posts.count, "the billed send is not re-sent").toBe(1);
 });
 
 test.for(noImageReplies)("$name answering with no image is a final server error, never retried", async ({ images, reply }) => {

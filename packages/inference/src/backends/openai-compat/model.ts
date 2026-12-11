@@ -34,7 +34,7 @@ import {
   withoutEmptyKeyHeader,
 } from "#backends/http";
 import type { WrapFetchArgs } from "#backends/language-model";
-import { captureOf, wrapFetch } from "#backends/language-model";
+import { captureOf, replyBodyLimitOf, wrapFetch } from "#backends/language-model";
 import type { MetadataTable } from "#backends/wire";
 import { upstreamEchoOf, VENDOR_METADATA_WITNESS, withResponsesLogprobs } from "#backends/wire";
 import type { Resolved } from "#contract";
@@ -99,6 +99,7 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
       responseMapTranslation({ responseMap: connection.transport?.responseMap, reasoningKeys: connection.features.reasoningKeys, label: call.label }),
     ),
     capture: captureOf(deps, call),
+    successLimit: replyBodyLimitOf(call.api),
   };
 }
 
