@@ -1,5 +1,5 @@
-// The words a caller reads when the local-light backend refuses an input or cannot create its model cache. Zero imports,
-// so a test reads the same copy production throws.
+// The words a caller reads when the local-light backend refuses an input or cannot create its model cache, and the bound
+// on a downloaded head file. Zero imports, so a test reads the same copy and bound production applies.
 
 export const NOT_HUB_MODEL_ID_MESSAGE = 'local-light: a model id must be a Hugging Face "owner/repo" id, never a path or a URL';
 
@@ -11,6 +11,10 @@ export const CACHE_DIR_NOT_CREATABLE_MESSAGE =
 
 /** Raised, retryable, when a worker already holds its full queue of calls. */
 export const INFERENCE_QUEUE_FULL_MESSAGE = "local-light: the inference queue is full";
+
+/** The most bytes one reranker head file may download as. A head layer is a few dense matrices over the encoder's
+ *  width; the largest built-in one is about 1 MiB, and a 2048-wide encoder's head stays well under this 64 MiB. */
+export const HEAD_FILE_LIMIT_BYTES = 67_108_864;
 
 /** The aborted words of a request the caller cancelled while the model ran: the work cannot be stopped, only the wait. */
 export const LOCAL_LIGHT_ABORTED_MESSAGE = "local-light request aborted";

@@ -10,18 +10,7 @@ import { DEFAULT_SLEEPING_KEY } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
-import {
-  abortableSleep,
-  authHeaders,
-  deadlineSignal,
-  fetchJson,
-  MODELS_PATH,
-  NO_PROVIDER_SECRETS,
-  openAiPath,
-  SERVER_READ_TIMEOUT_MS,
-  serverRootOf,
-  transportError,
-} from "#backends/http";
+import { abortableSleep, authHeaders, deadlineSignal, fetchJson, MODELS_PATH, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
 import type { Reachability } from "#contract";
 import { ProviderError } from "#contract";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "./contract.ts";
@@ -63,7 +52,7 @@ async function readJson(
       fetch: deps.fetch,
       url,
       headers: authHeaders(target.secret, target.headers),
-      secrets: NO_PROVIDER_SECRETS,
+      secrets: target.secrets,
       label,
       wire: "openai-compat",
       signal: read.signal,
@@ -190,24 +179,29 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
   const wakeOnce = async (target: SleepTarget, signal: AbortSignal): Promise<boolean> => {
     invalidate(target.baseUrl);
     const post = deadlineSignal(signal, SERVER_READ_TIMEOUT_MS, deps.scheduleTimeout);
-    // A wake POST the endpoint never takes (the network, its deadline, a refused endpoint) is a transport failure, read
-    // as `transportError` reads the probe's. It falls through to the bounded probe loop below, whose final `false` makes
-    // `wakeBeforeSend` (openai-compat/index.ts) throw a retryable `model_unavailable` ProviderError. A cancel of this
-    // task's own signal throws `wakeAborted` at once.
-    const refused = await deps
-      .fetch(sleepUrl(target.baseUrl, target.sleep.wakePath), {
-        method: "POST",
-        headers: authHeaders(target.secret, target.headers),
-        redirect: "manual",
-        signal: post.signal,
-      })
+    // The poll below decides whether the server woke, so the POST's answer is never read for meaning: `answerAnyStatus`
+    // keeps any status, the host pin still refuses to follow a redirect, and the reply body is read capped and dropped. A
+    // wake POST the endpoint never takes (the network, its deadline, a refused endpoint) is the door's transport failure.
+    // It falls through to the bounded probe loop below, whose final `false` makes `wakeBeforeSend` (openai-compat/index.ts)
+    // throw a retryable `model_unavailable` ProviderError. A cancel of this task's own signal throws `wakeAborted` at once.
+    const refused = await fetchJson({
+      fetch: deps.fetch,
+      url: sleepUrl(target.baseUrl, target.sleep.wakePath),
+      method: "POST",
+      headers: authHeaders(target.secret, target.headers),
+      secrets: target.secrets,
+      label: "wake",
+      wire: "openai-compat",
+      signal: post.signal,
+      answerAnyStatus: true,
+    })
       .then(
-        (): ProviderError | null => null,
-        (error: unknown) => transportError({ label: "wake", signal: post.signal }, error),
+        (): { readonly error: unknown } | null => null,
+        (error: unknown) => ({ error }),
       )
       .finally(post.dispose);
     if (refused !== null && signal.aborted) {
-      throw wakeAborted(refused);
+      throw wakeAborted(refused.error);
     }
     const deadline = deps.now() + WAKE_TIMEOUT_MS;
     while (deps.now() < deadline) {

@@ -2458,6 +2458,24 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       files: ["packages/inference/src/backends/**/*.ts"],
       rules: { "orb/no-route-identity-branch": ["error", { scope: "backend" }] },
     },
+    // The inference HTTP door (tooling/src/eslint/inference-http.ts): a reply body is read capped, a backend sends through
+    // the door, and provider error text and causes are scrubbed through the shared helpers. Each home is the one file or
+    // folder that owns the pattern.
+    {
+      files: ["packages/inference/src/**/*.{ts,tsx}"],
+      ignores: homes("packages/inference/src/backends/http/capped-body.ts"),
+      rules: { "orb/no-unbounded-reply-read": "error" },
+    },
+    {
+      files: ["packages/inference/src/backends/**/*.{ts,tsx}"],
+      ignores: ["packages/inference/src/backends/http/**"],
+      rules: { "orb/no-raw-injected-fetch": "error" },
+    },
+    {
+      files: ["packages/inference/src/**/*.{ts,tsx}"],
+      ignores: homes("packages/inference/src/backends/http/sanitize.ts"),
+      rules: { "orb/no-hand-built-scrub": "error" },
+    },
     // The inference contracts own the protocol tables, so they read tables and total switches freely (the `inference`
     // scope) and never compare a wire, api, dialect or catalog reader with a name.
     {

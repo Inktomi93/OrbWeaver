@@ -78,6 +78,28 @@ test("a 2xx reply that is not JSON keeps no raw parse error that quotes the body
   expect(chain.join("\n")).not.toContain(SECRET);
 });
 
+// The parser's own error quotes the body's opening characters, a cut of the key that matches no spelling the scrub knows.
+test("a 2xx reply that opens with a long key keeps no fragment of it down the chain, only the typed not-JSON refusal", async () => {
+  const key = "synthetic-long-connection-key-0123456789";
+  const failure = await fetchJson({
+    fetch: () => Promise.resolve(new Response(`${key} is not a valid key`, { status: 200 })),
+    url: "http://models.example.test/v1/models",
+    signal: new AbortController().signal,
+    secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
+    label: "models",
+    wire: "openai-compat",
+  }).catch((error: unknown) => error);
+  if (!(failure instanceof ProviderErrorClass)) {
+    throw new Error("the call was expected to fail with a ProviderError");
+  }
+  expect(failure).toMatchObject({ kind: "server", apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
+  const chain: string[] = [];
+  for (let at: unknown = failure; at instanceof Error; at = at.cause) {
+    chain.push(at.message);
+  }
+  expect(chain.filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
+});
+
 test("a keyed transport failure keeps its error class and system code down the cause chain, and drops the key and every other field", async () => {
   const refused = Object.assign(new Error(`connect ECONNREFUSED for ${SECRET}`), { code: "ECONNREFUSED", responseBody: SECRET });
   const failure = await fetchJson({
