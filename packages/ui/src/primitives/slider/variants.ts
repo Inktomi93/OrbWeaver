@@ -40,6 +40,11 @@ export const sliderVariants = tv({
     // A disabled slider never dims: its rail takes the muted fill, and the `tone` arms move the range and the knob to the muted ink.
     track: ["relative grow overflow-hidden rounded-full bg-input block-field inline-full data-invalid:bg-tone-tint-active", DISABLED_SELECTION],
     indicator: "rounded-full data-invalid:bg-destructive",
+    // The named stops under the rail share the Control's half-thumb inset, so a stop's percentage lands under the
+    // thumb at that value. Each stop is a zero-width box at its position whose word overflows it centred, so the
+    // word sits under the value with no resting transform; the end stops keep their word inside the rail.
+    marks: `relative mx-(--size-slider-inset) block-(--leading-label) ${CAPTION}`,
+    mark: "absolute flex justify-center whitespace-nowrap inline-0 data-[edge=end]:justify-end data-[edge=start]:justify-start",
     thumb: [
       // Base UI's Thumb is a decorative div wrapping the real (visually-clipped) native range input and
       // stamps its focus state as `data-focused` — but ONLY when wrapped in a Field.Root (else setFocused

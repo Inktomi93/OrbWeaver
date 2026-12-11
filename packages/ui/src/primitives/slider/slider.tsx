@@ -55,7 +55,34 @@ export interface SliderProps<Value extends number | readonly number[] = number>
   thumbValueText?: string | undefined;
   showValue?: boolean;
   formatValue?: (formattedValues: readonly string[], values: readonly number[]) => ReactNode;
+  /**
+   * Named stops drawn under the rail, each word under its value: the scale's own vocabulary ("Ban", "No effect",
+   * "Boost"), visible at every pointer. They are hidden from assistive tech, which reads the thumb; pair them with a
+   * `thumbValueText` that names the current value in the same words.
+   */
+  marks?: readonly SliderMark[];
 }
+
+/** One named stop under a slider's rail. */
+export interface SliderMark {
+  readonly value: number;
+  readonly label: string;
+}
+
+const PERCENT = 100;
+
+// Where a stop sits along the rail, as a percentage of the inset Control, and which end its word keeps to.
+function markPlace(value: number, min: number, max: number): { readonly percent: number; readonly edge: "start" | "end" | "middle" } {
+  const percent = ((value - min) / (max - min)) * PERCENT;
+  if (percent <= 0) {
+    return { percent: 0, edge: "start" };
+  }
+  return percent >= PERCENT ? { percent: PERCENT, edge: "end" } : { percent, edge: "middle" };
+}
+
+// Base UI's own range defaults, so a slider that states no bounds places its stops where its thumb goes.
+const BASE_MIN = 0;
+const BASE_MAX = 100;
 
 /**
  * Single or range: pass a scalar for one thumb, or an array (`value={[lo, hi]}`) for a range.
@@ -65,7 +92,7 @@ export interface SliderProps<Value extends number | readonly number[] = number>
  * magnitude claim about a value you did not set; §4.1).
  */
 export function Slider<Value extends number | readonly number[] = number>(props: SliderProps<Value>): ReactElement {
-  const { className, label, thumbLabels, thumbDescribedBy, thumbValueText, showValue = false, formatValue, tone, ...rootProps } = props;
+  const { className, label, thumbLabels, thumbDescribedBy, thumbValueText, showValue = false, formatValue, tone, marks, ...rootProps } = props;
   const slots = sliderVariants({ tone });
   const { name } = useFieldIdentity(undefined, rootProps.name);
   const count = thumbCount(rootProps.value ?? rootProps.defaultValue);
@@ -121,6 +148,24 @@ export function Slider<Value extends number | readonly number[] = number>(props:
           />
         ))}
       </BaseSlider.Control>
+      {marks === undefined || marks.length === 0 ? null : (
+        <div aria-hidden={true} className={slots.marks()} data-slot="slider-marks">
+          {marks.map((mark) => {
+            const place = markPlace(mark.value, rootProps.min ?? BASE_MIN, rootProps.max ?? BASE_MAX);
+            return (
+              <span
+                className={slots.mark()}
+                data-edge={place.edge}
+                data-slot="slider-mark"
+                key={mark.value}
+                style={place.edge === "end" ? { insetInlineEnd: 0 } : { insetInlineStart: `${String(place.percent)}%` }}
+              >
+                {mark.label}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </BaseSlider.Root>
   );
 }

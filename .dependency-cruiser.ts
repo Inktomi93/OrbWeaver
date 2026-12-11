@@ -145,6 +145,9 @@ const MOUNT_HELPER_FILES = {
   "^tests/client/components/page-template-cases\\.ts$": "the seed and density matrix the page-template stories mount and their spec reads",
   "^tests/ui/primitives/pixel-scene/pixel-scene-stage\\.ts$": "the stage and actor box the pixel-scene story draws and its spec measures",
   "^tests/ui/primitives/sprite/sprite-story-pack\\.ts$": "the pose table the sprite story plays and its spec reads each row's offset and timing from",
+  "^tests/ui/primitives/slider/marks-cases\\.ts$": "the named stops the slider marks story draws and its spec reads in order",
+  "^tests/ui/primitives/combobox/suggestions-only-cases\\.ts$":
+    "the suggestions and chip values the suggestions-only story holds and its spec presses and reads",
   "^tests/client/components/_described-menu-item-labels\\.ts$": "the command labels the described-menu story authors and its spec presses",
   "^tests/client/components/_entry-list-labels\\.ts$": "the add label the entry-list rebase story authors and its spec finds the button by",
   "^tests/client/components/_form-dialog-labels\\.ts$": "the title the form dialog create story authors and its spec finds the dialog by",
