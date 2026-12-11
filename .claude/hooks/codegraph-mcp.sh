@@ -5,6 +5,8 @@
 set -euo pipefail
 # shellcheck source=cloud-pins.sh
 source "$(dirname "${BASH_SOURCE[0]}")/cloud-pins.sh"
+# The server records every tool call as a usage stat unless told not to.
+export CODEGRAPH_TELEMETRY=0
 if command -v codegraph >/dev/null 2>&1; then
   exec codegraph serve --mcp -p .
 fi

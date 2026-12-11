@@ -25,6 +25,9 @@ CI=1 pnpm install --frozen-lockfile >&2 || FAILED+=("pnpm install --frozen-lockf
 # The recon skill, the scout agent and the lanes search with ast-grep and CodeGraph.
 # shellcheck source=cloud-pins.sh
 source .claude/hooks/cloud-pins.sh
+# CodeGraph sends usage stats unless told not to. Exported here for the index build; written to CLAUDE_ENV_FILE below
+# for every later Bash command. codegraph-mcp.sh sets it for the MCP server.
+export CODEGRAPH_TELEMETRY=0
 command -v ast-grep >/dev/null 2>&1 ||
   npm install --global --no-fund --no-audit "$AST_GREP_PACKAGE" >&2 || FAILED+=("npm install --global $AST_GREP_PACKAGE")
 command -v codegraph >/dev/null 2>&1 ||
@@ -49,6 +52,8 @@ else
   CODEGRAPH_PPID_POLL_MS=0 nohup setsid sh -c 'codegraph init -y . && touch "$1"' sh "$INDEX_DONE" </dev/null >"$INDEX_LOG" 2>&1 &
   INDEX_NOTE="--- codegraph: the index is building in the background (log: $INDEX_LOG). Until it finishes, use rg and ast-grep."
 fi
+
+[ -n "${CLAUDE_ENV_FILE:-}" ] && echo 'export CODEGRAPH_TELEMETRY=0' >>"$CLAUDE_ENV_FILE"
 
 NODE_BIN=$(readlink -f node_modules/.bin/node 2>/dev/null || true)
 if [ -n "$NODE_BIN" ] && [ -x "$NODE_BIN" ] && [ -n "${CLAUDE_ENV_FILE:-}" ]; then
