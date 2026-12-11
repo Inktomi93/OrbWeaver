@@ -85,10 +85,7 @@ const META_KEYWORDS = ["$schema", "$id"] as const;
 // Pure annotations, no validation semantics. `description` is never one: it is the model's instructions.
 const ANNOTATION_KEYWORDS = ["title", "default", "examples"] as const;
 
-/** Keys whose value is a `{ name → schema }` map: the names are data, never keywords. */
-export const NAME_MAP_KEYWORDS: ReadonlySet<string> = new Set<string>(["properties", "$defs", "definitions"]);
-export const DEF_MAP_KEYWORDS: ReadonlySet<string> = new Set<string>(["$defs", "definitions"]);
-const ITEM_KEYWORDS: ReadonlySet<string> = new Set<string>(["items", "prefixItems", "contains"]);
+const DEF_MAP_KEYWORD_NAMES = ["$defs", "definitions"] as const;
 const UNION_KEYWORDS = ["anyOf", "oneOf"] as const;
 
 // Keywords a wire may refuse beyond the bound, meta and annotation ones above.
@@ -133,12 +130,18 @@ const NULL_TYPE = "null";
 const LOCAL_REF_PREFIX = "#";
 
 // The keywords a node refusal reads beside the stripped vocabulary: the node's own shape and its references.
-const SHAPE_KEYWORDS = ["type", "properties", "additionalProperties", "anyOf", "enum", "format", "$ref"] as const;
+const SHAPE_KEYWORDS = ["type", "properties", "additionalProperties", "items", ...UNION_KEYWORDS, ...DEF_MAP_KEYWORD_NAMES, "enum", "format", "$ref"] as const;
 type ShapeKeyword = (typeof SHAPE_KEYWORDS)[number];
 
 /** Every keyword a node test may read. A test reads a node only through `hasKeyword` and `keywordOf`, so a misspelt
  *  keyword fails `tsc` instead of never matching. */
 type NodeKeyword = JsonSchemaKeyword | ShapeKeyword;
+
+/** Keys whose value is a `{ name → schema }` map: the names are data, never keywords. Typed with the node vocabulary, so a
+ *  misspelt member fails `tsc` instead of never matching. */
+export const NAME_MAP_KEYWORDS: ReadonlySet<string> = new Set<NodeKeyword>(["properties", ...DEF_MAP_KEYWORD_NAMES]);
+export const DEF_MAP_KEYWORDS: ReadonlySet<string> = new Set<NodeKeyword>(DEF_MAP_KEYWORD_NAMES);
+const ITEM_KEYWORDS: ReadonlySet<string> = new Set<NodeKeyword>(["items", "prefixItems", "contains"]);
 
 const REF_KEYWORD = "$ref" satisfies NodeKeyword;
 const PATTERN_KEYWORD = "pattern" satisfies NodeKeyword;

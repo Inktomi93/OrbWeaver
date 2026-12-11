@@ -9,17 +9,19 @@ import type { ResolvedRouteFeatures, Task } from "@orb/contracts/inference";
 const CHAT_POSTURES = ["chat", "side-gen"] as const;
 export type ChatPosture = (typeof CHAT_POSTURES)[number];
 
-/** What a posture changes about a turn. A posture added to the union fails this table until it states both. */
+/** What a posture changes about a turn. A posture added to the union fails this table until it states every fact. */
 export interface PostureFacts {
   /** The output cap grows by the room reasoning that runs may take. */
   readonly growsOutputCap: boolean;
   /** Nothing waits on the item, so a wedged turn takes the idle ceiling the HTTP wires use. */
   readonly idleBounded: boolean;
+  /** A turn that states no reasoning runs it off, through the mandatory clamp, instead of at the model's default. */
+  readonly reasoningOffUnstated: boolean;
 }
 
 const POSTURE_FACTS = {
-  chat: { growsOutputCap: false, idleBounded: false },
-  "side-gen": { growsOutputCap: true, idleBounded: true },
+  chat: { growsOutputCap: false, idleBounded: false, reasoningOffUnstated: false },
+  "side-gen": { growsOutputCap: true, idleBounded: true, reasoningOffUnstated: true },
 } as const satisfies Record<ChatPosture, PostureFacts>;
 
 /** The posture a request runs under: the one it states, else a delivered chat turn. The entry that reads a request calls

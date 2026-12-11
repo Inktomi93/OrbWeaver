@@ -352,14 +352,15 @@ export function postureIntent(params: UserIntent, capability: GenerationCapabili
   const r = capability.reasoning;
   const explicitOff = params.effort === EFFORT_OFF;
   const choseLevel = params.effort !== undefined && !explicitOff;
+  const { reasoningOffUnstated } = postureFactsOf(posture);
   // A side-generation `none` alone is the task posture's floor; beside a budget it is the role preset's own off.
-  if (choseLevel || (explicitOff && (posture === "chat" || params.thinkingBudgetTokens !== undefined))) {
+  if (choseLevel || (explicitOff && (!reasoningOffUnstated || params.thinkingBudgetTokens !== undefined))) {
     return params;
   }
   if (params.thinkingBudgetTokens !== undefined) {
-    return posture === "chat" && r.mode === "adaptive" ? params : { ...params, ...budgetIntent(capability, params.thinkingBudgetTokens, warnings) };
+    return !reasoningOffUnstated && r.mode === "adaptive" ? params : { ...params, ...budgetIntent(capability, params.thinkingBudgetTokens, warnings) };
   }
-  if (posture === "chat") {
+  if (!reasoningOffUnstated) {
     return params;
   }
   return {

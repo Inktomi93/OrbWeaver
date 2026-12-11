@@ -16,8 +16,12 @@ const TRACKED: readonly string[] = execFileSync("git", ["ls-files"], { encoding:
 
 // Build output exists only after a build, so a rule naming it is outside this check.
 const BUILD_OUTPUT = "/dist/";
-// A pattern that names one file or directory: anchored, with no regex syntax but escaped dots.
-const CONCRETE = /^\^(?:[\w/@-]|\\\.)+\$?$/u;
+// A `$1` reaches back into the `from` match, so the pattern is only a path once a dependency has bound it.
+const BACKREFERENCE = /\$\d/u;
+// A `to` pattern that names a module specifier, not a tracked file: an npm package path, a Node builtin or a sandbox scheme.
+const MODULE_SPECIFIER = /node_modules|^\^\(\??:?(?:node:)?|^\^(?:node:|codemod:|@jitl\/)/u;
+// Rules whose subject file does not exist yet; native-package-test-mirror.test.ts plants one to prove the rule judges it.
+const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set(["tests-client-type-contracts-tier-doors"]);
 // An identifier-shaped name in a reason's head: a constant, or a camelCase or PascalCase symbol.
 const SYMBOL = /^(?:[A-Z][A-Z0-9_]+|[a-z]+[A-Z][\w$]*|[A-Z][a-z]+[A-Z][\w$]*)$/u;
 
@@ -27,6 +31,18 @@ function names(entry: string): boolean {
     return TRACKED.some((path) => pattern.test(path));
   }
   return TRACKED.some((path) => path === entry || path.startsWith(`${entry}/`));
+}
+
+function matchesTracked(pattern: string): boolean {
+  const regex = new RegExp(pattern, "u");
+  return TRACKED.some((path) => regex.test(path));
+}
+
+// Whether a rule's pattern is a repository path: a build output, a `$1` backreference, a `to` module specifier and a rule
+// whose subject a planting test creates all name nothing the tree can show.
+function judgedAgainstTree(rule: IForbiddenRuleType, sideKey: "from" | "to", pattern: string): boolean {
+  const moduleSpecifier = sideKey === "to" && MODULE_SPECIFIER.test(pattern);
+  return !(PLANTED_ONLY.has(rule.name) || pattern.includes(BUILD_OUTPUT) || BACKREFERENCE.test(pattern) || moduleSpecifier);
 }
 
 // A rule side names its patterns under `path` or `pathNot`; a side or either key may be absent.
@@ -46,12 +62,12 @@ test("every path an admission table names is tracked", () => {
   expect(stale).toEqual([]);
 });
 
-test("every rule path that names one file or directory matches a tracked file", () => {
+test("every rule path pattern matches a tracked file", () => {
   const stale = FORBIDDEN.flatMap((rule) =>
     (["from", "to"] as const).flatMap((sideKey) =>
       (["path", "pathNot"] as const).flatMap((key) =>
         patternsOf(fieldOf(fieldOf(rule, sideKey), key))
-          .filter((pattern) => CONCRETE.test(pattern) && !pattern.includes(BUILD_OUTPUT) && !names(pattern))
+          .filter((pattern) => judgedAgainstTree(rule, sideKey, pattern) && !matchesTracked(pattern))
           .map((pattern) => `${rule.name} ${key}: ${pattern}`),
       ),
     ),
