@@ -25,8 +25,9 @@ Every multiplier that touches a line box, re-derived from the tree:
 1. **`--appearance-font-scale`** — `packages/ui/src/styles/primitives.css` `:root { font-size: calc(100% *
    var(--appearance-font-scale)) }`, a registered number from the client appearance channel; a continuous slider, min 0.8 / max 1.5 (`FONT_SCALE`, `packages/kit/src/font-scale/index.ts:7`) / step 0.05
    (`packages/client/src/features/app-shell/lib/appearance-bounds.ts:19`, contract clamp
-   `packages/contracts/src/settings/appearance.ts:154`), tested at scales {1, 1.25}
-   (`tests/tooling/floor/appearance/appearance.test.ts:67-69`). 12 of its 15 stops produce a non-integer root
+   `packages/contracts/src/settings/appearance.ts:154`), tested: the projection at scale 1.25
+   (`tests/tooling/floor/appearance/appearance.test.ts:67-71`); the default scale rides the schema
+   (`:226-236`). 12 of its 15 stops produce a non-integer root
    (16×0.85 = 13.6px), so it stays continuous and needs the `round()` guard (§3b).
 2. **Density** — spacing only (`tiers.css` density blocks map the four `--spacing-*` vars); density
    never touches type. No constraint.
@@ -192,12 +193,15 @@ D333 ends custom static line-box certification, whole-corpus checks and exemptio
 
 ## 6. Instrument coherence — ramp.ts stays derived
 
-`tooling/src/ui-audit/lib/ramp.ts:21` derives `LEADING_FLOOR = Number(TOKENS["leading.label"].value)`.
-Once `leading.*` values are `snapped` dimensions, that expression reads a CSS string
-(`round(1rem, 1px)`) instead of a number and returns NaN — every `tight-leading` comparison silently
-passes. `ramp.ts` must re-derive the floor from the numeric companion surface (§3b), staying
-ramp-bound exactly as the file's own comment demands ("ours is ramp-bound so ratified label-voice
-text stays legal"):
+`tooling/src/ui-audit/lib/ramp.ts:33` derives `LEADING_FLOOR` from the numeric companion surface, and
+the re-derivation §6 demanded has LANDED. The previous spelling `Number(TOKENS["leading.label"].value)`
+reads a CSS string (`round(1rem, 1px)`) once `leading.*` values are `snapped` dimensions and returns
+NaN; measured, NaN does not silence the rule, it FLOODS it — `checkTightLeading` bails when
+`ratio >= LEADING_FLOOR - EPSILON`, every comparison against NaN is false, so the bail never fires and
+every qualifying paragraph is filed as `tight-leading` against a floor printed as "NaN".
+`tests/tooling/ui-audit/lib/ramp.test.ts` is the tripwire that caught it and keeps it caught.
+`ramp.ts` stays ramp-bound exactly as the file's own comment demands ("ours is ramp-bound so
+ratified label-voice text stays legal"):
 
 ```ts
 export const LEADING_FLOOR = LENGTH_BASE_PX["leading.label"] / (Number.parseFloat(TOKENS["text.label"].value) * REM_PX);
@@ -207,9 +211,9 @@ export const LEADING_FLOOR = LENGTH_BASE_PX["leading.label"] / (Number.parseFloa
 it). `TEXT_MICRO_PX` and `RAMP_FONT_FACES` are unaffected (their tokens keep numeric/list values).
 `LEADING_FLOOR_EPSILON`'s truncation allowance still holds for non-token line-heights the walker
 meets (reading surface, inherited ratios) — it must NOT shrink on the strength of integer tokens
-alone. `ramp.ts` sits outside this gate's own scope: this edit routes through the orchestrator, not
-made by this lane, and it must land in the same era as the `snapped` leading tokens, or the
-tight-leading check goes blind.
+alone. `ramp.ts` sits outside this gate's own scope: this edit routed through the orchestrator, not
+made by this lane, and it landed in the same era as the `snapped` leading tokens — the tripwire test
+above pins the re-derived form.
 
 ## 7. Current test source
 

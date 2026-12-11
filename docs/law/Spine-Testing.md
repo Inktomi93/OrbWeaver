@@ -30,7 +30,7 @@ Measurement-budget qualification follows [D308](../adr/0308-hardware-scoped-timi
 | `.ct.tsx` | DOM + Node | Playwright CT | Rendered component behavior |
 | `.spec.ts` | DOM + Node | Playwright E2E | Full-stack behavior |
 
-`.repo.int.test.ts` marks integration tests that use shared repository resources. `.suite.test.ts`, `.suite.int.test.ts` and `.suite.ct.tsx` mark a property spanning multiple source modules. They use the same executor as their family and may sit in any directory of their package tree.
+`.repo.int.test.ts` marks integration tests that use shared repository resources; `.suite.repo.int.test.ts` is its registered multi-module combination. `.suite.test.ts`, `.suite.int.test.ts` and `.suite.ct.tsx` mark a property spanning multiple source modules. They use the same executor as their family and may sit in any directory of their package tree.
 
 Compiler world follows the contract being checked. Component props, element identities, refs and browser events require real DOM declarations. A successful Node compile alone is insufficient: React provides fallback DOM declarations that can make distinct browser types indistinguishable. Pure logic can remain Node-owned even inside a UI package. Do not classify every test by package directory or maintain per-component exceptions.
 

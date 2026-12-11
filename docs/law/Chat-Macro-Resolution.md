@@ -83,6 +83,7 @@ resolveRowMacros(
   stamps: { characterId: CharacterId | null; personaId: PersonaId | null },
   ctx: { characterNamesById; personaNamesById; speakerCharName?; cast?;
          fallbackPersonaName?; fallbackPersonaDescription?; },
+  postProcess?: (value: string) => string,
 ): string
 ```
 

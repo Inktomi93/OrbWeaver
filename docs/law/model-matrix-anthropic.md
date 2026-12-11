@@ -163,7 +163,7 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | Structured + prefill | 400; on 4.6 and later the prefill alone is refused | PROBE Haiku 5.5; DOCS | `nativeFormatRefusedByPrefill: true` (`features.ts:731`) | MATCH |
 | Prefill + thinking, 4.5 and earlier | refused | DOCS \[/build-with-claude/thinking] | `prefillRefusedWhileThinking: true` (`features.ts:732`) | MATCH |
 | `disabled` + effort `xhigh` or `max` | 400 `output_config.effort 'xhigh' is not supported when thinking is disabled on this model.` | PROBE Haiku 5.5; DOCS for Opus 5 | an off turn sends no effort (`packages/inference/src/plan/reasoning.ts:488-496`) | MATCH |
-| `between_tools` + effort above high | 400 | curated cite at `anthropic.ts:567` | an off turn sends no effort | MATCH |
+| `between_tools` + effort above high | 400 | curated cite at `anthropic.ts:594` | an off turn sends no effort | MATCH |
 | Samplers + thinking, Opus 4.6, Sonnet 4.6, Opus 4.5, Haiku 4.5 | `temperature` other than 1 answers 400 under `enabled` and under adaptive; `top_k` answers 400; `top_p` 0.95 to 1 answers 200 | PROBE Haiku 4.5, Sonnet 4.6; DOCS \[/build-with-claude/thinking] | `packages/inference/src/capability/sources/measured/anthropic.ts` states `offOnlySamplers: ["temperature", "topK"]`: a thinking turn drops both with `sampling_knob_dropped`, and a turn that does not think keeps them | MATCH |
 
 - `@ai-sdk/anthropic` strips `temperature`, `topK` and `topP` on any thinking turn, with an `unsupported` warning, so the sampler row above sends no 400. It also strips `topP` when `temperature` is set without thinking. SDK (the `isThinking` branch of the request builder)

@@ -504,7 +504,7 @@ siblings) take `transition-colors duration-(--motion-fast) ease-out-expo` from `
 newly revealed word of a streaming message fades in
 (opacity-only keyframe `orb-word-reveal`, `--motion-base` + `--ease-out-expo`, `fill both`) via the
 markdown seal's own rehype plugin (`packages/ui/src/markdown/reveal-plugin.ts` → `[data-orb-reveal]` spans in
-`packages/ui/src/styles/globals.css`). Fade progress is anchored to the word's REVEAL TIME through a negative
+`packages/ui/src/styles/primitives.css`). Fade progress is anchored to the word's REVEAL TIME through a negative
 `animation-delay`, so the hot-loop re-renders of a streaming block resume a mid-flight fade instead
 of restarting or snapping it — that anchoring is what makes a per-word fade safe on a
 high-frequency surface. Reduced-motion is REMOVE per §3.9 (no spans injected under the OS query;

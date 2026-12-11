@@ -29,8 +29,8 @@ const ADR_INDEX_PREAMBLE =
  *  paths: every planted tree renders this index, and a path a planted tree cannot hold would read as a dead
  *  reference. */
 const LAW_INDEX_PREAMBLE =
-  "The locked principles are the first section of Core-0, the enforcement catalog is the active-gates doc, " +
-  "and decisions are the ADR tree beside this one.\n\n";
+  "The locked principles are the first section of Core-0, the static assurance behind the laws lives in " +
+  "Core-0 itself, and decisions are the ADR tree beside this one.\n\n";
 
 function head(title: string, note: string): string {
   return `${renderFrontmatter(GENERATED_FIELDS)}\n# ${title}\n\n${NOTE}; ${note}\n\n`;

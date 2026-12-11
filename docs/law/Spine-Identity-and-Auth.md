@@ -28,9 +28,9 @@ Code comments cite the numbered invariants below as "invariant N":
    into two classes: **row-derived** (`createHostPrincipalResolver` reads `users.role` in
    `packages/server/src/entry/compose/services.ts`, which also carries the role-clients binder `roleClientsFor` —
    `packages/server/src/entry/compose/world-info.ts`, which builds its own `resolveOwnerPrincipal =
-   createHostPrincipalResolver(deps.sessions)` (world-info.ts:125) — `packages/server/src/entry/lifecycle.ts`'s boot seed)
+   createHostPrincipalResolver(deps.sessions)` (world-info.ts:142) — `packages/server/src/entry/lifecycle.ts`'s boot seed)
    and **the fail-closed floor** (a synthetic `role:"user"` for role-irrelevant host-ops in
-   `packages/server/src/entry/compose/chat.ts`, `packages/server/src/entry/compose/search-discovery.ts`). No entry
+   `packages/server/src/entry/compose/chat.ts`). No entry
    site stamps a role that grants authority. A new synthetic-Principal site must land in one of these
    two classes and name which; a third class is a defect.
 2. **Resolve once.** Everything below the seam reads `Principal.userId`. Nothing re-resolves or
@@ -465,7 +465,8 @@ client does when a resolved session goes stale.
   never folded (D257, `@orb/kit/handle-key`).
 - Credential AAD binds `${userId}|${provider}` — single production site
   `packages/server/src/domain/credentials/persistence/aad.ts`; `SecretBox` carries the AAD, never derives it.
-- A connection's `transport.headers`, `transport.includeBody` and `extras` are the owner's own typed values,
-  stored as plain text in `user_connections` and returned only to that owner. They are not credentials:
+- A connection's `transport.headers` and its declared-override body pair (`includeBody`, `extras`) are
+  the owner's own typed values, stored as plain-text JSON in `user_connections` and returned only to that
+  owner. They are not credentials:
   `SecretBox` holds the provider key, and log scrubbing still treats these values as secrets. A new header
   that must stay secret from the browser belongs in `SecretBox`, not in these fields.

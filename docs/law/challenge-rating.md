@@ -66,9 +66,9 @@ Each example names a board item by its title and shows its scores in axis order:
 | - | - | - | - | - |
 | "Cover the OIDC redirect allowlist parsing in the auth config" | 1, 0, 1, 0, 0 | 2 | none: a test-only change in an auth path | D |
 | "Mask session-status page URLs by pair name as well as by value" | 1, 0, 2, 0, 0 | 3 | none: secret handling in dev tooling, not a shipped path | C |
-| "The refused-key copy names the provider once and allows for a typo" | 1, 0, 1, 2, 0 | 4 | none | C |
+| "The refused-key copy names the provider once and allows for a typo" | 1, 1, 1, 2, 2 | 7 | none | B |
 | "Work items carry a challenge rank from a scored rubric, and the doc CLI sets, checks and filters it" | 2, 2, 0, 1, 1 | 6 | none | B |
 | "With the phone keyboard open the chat screen can still be dragged and scrolled" | 2, 3, 1, 3, 2 | 11 | none: the owner check is Proof 3 | A |
 | "The plugin UI guest Worker keeps network and cross-context storage after its boot strip" | 1, 1, 3, 3, 0 | 8 | the plugin sandbox path | S |
-| "Decide one home for the chat book host predicate" | 2, 2, 2, 1, 1 | 8 | a design fork, an injected op or a shared predicate, with no ADR | SS |
+| "Decide one home for the chat book host predicate" | 2, 3, 2, 1, 2 | 10 | the owner's product ruling, which overrides the band | SSS |
 | "Decide whether the chat composer shares the transcript's text column or spans the whole track" | 2, 1, 1, 2, 1 | 7 | an owner product ruling on the layout | SSS |

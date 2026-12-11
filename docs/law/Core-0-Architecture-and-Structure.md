@@ -216,11 +216,11 @@ cross-feature op in its `contract`; the runtime op is wired at the composition r
 An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type passed between server domains lives in a server ports tier, one file per lower domain, never in `@orb/contracts`, which keeps only the wire. The tier table and its checks are not yet built: `docs/plans/package-and-domain-layering/design.md`.
 
 **Feature-root files are locked** to `index.ts` / `service.ts` / `context.ts` / `guard.ts` /
-`workload-contributions.ts` (the ratified cross-domain 10th slot, D117) — plus a
-handful of individually-sanctioned domain singletons (chat's `bus.ts` / `active-turns.ts`, rpg's
-`bus.ts` / `staging.ts` / `flush-barrier.ts`, preset/settings' `constants.ts` + seed files) that fit no
-verb/substrate/subsystem. The allowlist lives in `tests/server/layout.suite.test.ts`; anything else at the root
-is RED.
+`teaching-contribution.ts` / `workload-contributions.ts` — the three root slots any domain may carry
+are the `can()` authority seam, the model-teaching seam and the background-work seam (D117 ratified
+the last as the cross-domain tenth slot) — plus individually-sanctioned domain singletons that fit no
+verb/substrate/subsystem. The complete allowlist, always-allowed set included, lives in
+`tests/server/layout.suite.test.ts`; anything else at the root is RED.
 
 ---
 
