@@ -30,6 +30,7 @@ import type { SettingsService } from "#domain/settings";
 import type { ShareService } from "#domain/share";
 import type { StatsService } from "#domain/stats";
 import type { TagService } from "#domain/tag";
+import type { WordListsService } from "#domain/word-lists";
 import type { WorkloadService } from "#domain/workloads";
 import type { WorldInfoService } from "#domain/world-info";
 import type { BugReportDiagnosticsRead, Logger, TraceRing } from "#foundation/observability";
@@ -73,6 +74,8 @@ export interface Services {
   readonly workloads: WorkloadService;
   readonly regex: RegexService;
   readonly worldInfo: WorldInfoService;
+  /** The Word lists library (D358). */
+  readonly wordLists: WordListsService;
 }
 
 /** The inputs the rate-limit gate decides on. Which bucket is the injected implementation's concern;

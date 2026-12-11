@@ -53,6 +53,7 @@ export const ADJUSTED_KNOB_NAMES: Readonly<Record<AdjustedKnob, { readonly label
   topNSigma: { label: "Top-nσ", plural: false },
   topP: { label: "Top-P", plural: false },
   typicalP: { label: "Typical-P", plural: false },
+  wordLists: { label: "Word lists", plural: true },
   xtcProbability: { label: "XTC chance", plural: false },
   xtcThreshold: { label: "XTC threshold", plural: false },
 };

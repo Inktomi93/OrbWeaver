@@ -5,6 +5,7 @@
 
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
 import { vllmTokenizeResponse } from "@orb/testkit/node/helpers";
 import { z } from "zod";
@@ -24,7 +25,7 @@ async function tokenizerEdge(request: Request): Promise<Response | undefined> {
 }
 
 test("a partial banned-phrase drop reaches the room as counts and a cause, with no phrase on the bus", async () => {
-  await using h = await samplerRoom({ params: { bannedStrings: PHRASES }, edge: tokenizerEdge });
+  await using h = await samplerRoom({ params: { wordExtras: PHRASES.map((phrase) => ({ phrase, effect: WORD_EFFECT_BAN })) }, edge: tokenizerEdge });
   await declareChat(h, BAD_WORDS);
   await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Hello." });
   const warnings = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).flatMap(({ event }) =>

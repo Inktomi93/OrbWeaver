@@ -1311,8 +1311,8 @@ test("a metered row's turn names only the own-server features its connection dec
   const openai = providerIdSchema.parse(OPENAI_PROVIDER_ID);
   const only = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { antislop: true } });
   expect(ownServerNotices(only.events)).toEqual([["antislop"]]);
-  // Both declared: one notice names both, in the order the features are listed.
-  const both = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { antislop: true, ...ENVELOPE } });
+  // Every one declared: one notice names them all, in the order the features are listed.
+  const both = await send({ providerId: openai, capability: generationCapability(), declaredFeatures: { antislop: true, phraseBan: true, ...ENVELOPE } });
   expect(ownServerNotices(both.events)).toEqual([OWN_SERVER_FEATURES]);
 
   // Control: a declaration with no own-server feature on the same row raises nothing, so the notice above is the feature's.

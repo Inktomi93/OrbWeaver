@@ -68,7 +68,9 @@ function partialDropNotice({ knob, dropped, sent }: PartialDrop, cause: BannedPh
       ? `This server's tokenizer couldn't check ${one ? "that one" : "those"}.`
       : `This server can't ban ${one ? "that one" : "those"} mid-sentence the way ${one ? "it was" : "they were"} written.`;
   const way =
-    cause === "tokenizer" ? "Check this connection's tokenize endpoint." : `Reword ${one ? "it" : "them"}, or put an antislop proxy in front of this server.`;
+    cause === "tokenizer"
+      ? "Check this connection's tokenize endpoint."
+      : `Reword ${one ? "it" : "them"}, or turn on Orbweaver's own phrase ban in this connection's Advanced settings.`;
   return {
     description: `${cannot} ${sentClause(sent)} ${way}`,
     title: `${ADJUSTED_KNOB_NAMES[knob].label}: ${droppedClause} used for this reply`,
@@ -287,7 +289,10 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPh
       return "This reply went out on a route that can't ask the provider to shorten the chat, so the whole chat was sent.";
     case "bannedStrings":
       return bannedPhrasesDropDescription(cause);
+    case "wordLists":
+      return "A word list wasn't used: this connection is a hosted service, where lists don't run, or your Word lists library has no list by that name.";
     case "slopList":
+      return "The slop list wasn't used: this connection is a hosted service, where lists don't run, or your Word lists library has no list by that name.";
     case "slopStrength":
       return "Only an antislop proxy takes this, and this connection doesn't use one, so nothing was sent.";
     case "temperature":
@@ -336,7 +341,7 @@ function samplingDropDescription(knob: AdjustedKnob | undefined, cause: BannedPh
 function bannedPhrasesDropDescription(cause: BannedPhraseCause | undefined): string {
   switch (cause) {
     case "sequence":
-      return "This server can't ban phrases mid-sentence the way you wrote them, so none were sent. Reword them, or put an antislop proxy in front of this server.";
+      return "This server can't ban phrases mid-sentence the way you wrote them, so none were sent. Reword them, or turn on Orbweaver's own phrase ban in this connection's Advanced settings.";
     case "tokenizer":
       return "This server's tokenizer couldn't check the phrases, so none were sent. Check this connection's tokenize endpoint.";
     case undefined:

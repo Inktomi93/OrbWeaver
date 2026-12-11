@@ -17,6 +17,7 @@ import { accountCredits, inspectOpenAiCompatEndpoint, probeOpenAiCompat } from "
 import { runOpenAiCompatEmbed } from "./embed.ts";
 import { runOpenAiCompatImageEmbed } from "./image-embed.ts";
 import { runOpenAiCompatGenerateImage } from "./images.ts";
+import { withNativePhraseBan } from "./phrase-ban.ts";
 import { createReachabilityProber } from "./reachability.ts";
 import { runOpenAiCompatRerank } from "./rerank.ts";
 import { runOpenAiCompatResponsesTurn } from "./responses.ts";
@@ -28,7 +29,8 @@ type OpenAiCompatApi = WireApi<typeof OPENAI_COMPAT_WIRE>;
 
 // The runner of each protocol this wire speaks, keyed by the connection's api; each takes only its own protocol's turn.
 const CHAT_RUNNERS: { readonly [A in OpenAiCompatApi]: (req: ChatRequestOnApi<A>, deps: OpenAiCompatChatDeps) => Promise<ChatResult> } = {
-  "chat-completions": runOpenAiCompatChatTurn,
+  // The native phrase ban wraps the chat-completions turn alone: it needs the trailing-row continuation this protocol has.
+  "chat-completions": withNativePhraseBan(runOpenAiCompatChatTurn),
   responses: runOpenAiCompatResponsesTurn,
 };
 

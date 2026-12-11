@@ -39,7 +39,16 @@ import type {
 import type { ImageDropField, OwnServerFeature } from "@orb/contracts/inference";
 import { IMAGE_DROP_FIELDS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
 import type { NotifyNotice } from "#lib";
-import { ANTISLOP_NAME, BUG_REPORT_NAME, OWN_SERVER_OPTIONS_LABEL, partialDropOf, SAMPLER_ENVELOPE_NAME, sentClause, settingsAdjustedNotice } from "#lib";
+import {
+  ANTISLOP_NAME,
+  BUG_REPORT_NAME,
+  OWN_SERVER_OPTIONS_LABEL,
+  PHRASE_BAN_NAME,
+  partialDropOf,
+  SAMPLER_ENVELOPE_NAME,
+  sentClause,
+  settingsAdjustedNotice,
+} from "#lib";
 import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-copy.ts";
 
 /** The user-visible notice for a chat `warning` — honest, plain-language copy voiced like the
@@ -101,7 +110,11 @@ function imageFeatureDroppedNotice(warning: ChatImageFeatureDroppedWarning): Not
 
 /** What the notice calls each own-server feature: the name its row in the connection's Advanced settings carries. Total
  *  over the features, so a new one fails `tsc` until it has a name. */
-const OWN_SERVER_FEATURE_NAMES: Readonly<Record<OwnServerFeature, string>> = { samplerEnvelope: SAMPLER_ENVELOPE_NAME, antislop: ANTISLOP_NAME };
+const OWN_SERVER_FEATURE_NAMES: Readonly<Record<OwnServerFeature, string>> = {
+  samplerEnvelope: SAMPLER_ENVELOPE_NAME,
+  antislop: ANTISLOP_NAME,
+  phraseBan: PHRASE_BAN_NAME,
+};
 
 /** The own-server features a paid connection dropped, each by its row's name, so the user turns off only what they set. */
 function ownServerFeaturesNotice(warning: ChatOwnServerFeaturesIgnoredWarning): NotifyNotice {

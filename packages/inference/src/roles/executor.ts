@@ -6,7 +6,7 @@ import { credentialExecutionEvidenceOf } from "@orb/contracts/credentials";
 import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingCallTask } from "@orb/contracts/embeddings";
 import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
-import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
+import type { EmbedResult, ImageEmbedResult, SummarizeResult } from "@orb/contracts/providers";
 import { judgesTheKey } from "#backends/http";
 import { runTask } from "../backends/dispatch.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
@@ -23,6 +23,7 @@ import { routedChatRequest } from "../route/index.ts";
 import { fitAttachmentsToRoute } from "./attachment-fit.ts";
 import type { DocumentUploads } from "./document-upload.ts";
 import { unavailableRefusal } from "./role-clients.ts";
+import { chatTurnWithWords, sideGenWithWords } from "./words.ts";
 
 // The tool-count ceiling (`GenerationCapability.maxToolDefinitions`) a chat turn is refused past, naming both
 // counts. A vendor answers a 400 for the whole `tools` array, so the guard is the difference between a named refusal
@@ -116,6 +117,8 @@ export function createProviderExecutor(args: {
   readonly log: InferenceDeps["log"];
   readonly onAuthFailed?: InferenceDeps["onAuthFailed"];
   readonly documents: DocumentUploads;
+  readonly readWordLists: InferenceDeps["readWordLists"];
+  readonly now: InferenceDeps["now"];
 }): ProviderExecutor {
   const { registry, span, beginEmbeddingAccounting } = args;
   const begin = (connection: Resolved, task: EmbeddingCallTask): EmbeddingAccounting =>
@@ -185,6 +188,15 @@ export function createProviderExecutor(args: {
     }
   };
 
+  // A side generation's result has no events, so the drops its word lists name are logged where an operator reads them.
+  const sideGenWords = async <R extends Parameters<typeof sideGenWithWords>[1]>(asked: R): Promise<R> => {
+    const { req, warnings } = await sideGenWithWords(args.readWordLists, asked);
+    for (const warning of warnings) {
+      args.log.info({ task: req.connection.task, warning }, "inference: a side generation dropped a word list");
+    }
+    return req;
+  };
+
   return {
     runChatTurn: async (asked): Promise<ChatResult> => {
       // The route and the tool ceiling are decided here, not at the projection: `toChatRequest` is one of several
@@ -192,7 +204,9 @@ export function createProviderExecutor(args: {
       // ceiling from a 400. The attachments are fitted to the chosen route, which can take less than the leading route
       // the caller admitted them for. The declared parameters join the extras first, so whichever route is chosen
       // carries them.
-      const req = hidingReasoning(fitAttachmentsToRoute(routedChatRequest(withServerParamsOf(asked))));
+      // The word lists expand before the route is chosen, so the selector weighs the knobs they become.
+      const worded = await chatTurnWithWords(args.readWordLists, withServerParamsOf(asked));
+      const req = hidingReasoning(fitAttachmentsToRoute(routedChatRequest(worded.req)));
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {
         throw refusal;
@@ -228,7 +242,9 @@ export function createProviderExecutor(args: {
           });
         }
       });
-      return withoutReasoningText(req, result);
+      const at = args.now();
+      const listed = worded.warnings.map((warning) => ({ kind: "warning" as const, at, ...warning }));
+      return withoutReasoningText(req, listed.length === 0 ? result : { ...result, events: [...listed, ...result.events] });
     },
     embed: (req): Promise<EmbedResult> =>
       execute(req, (refreshed) => {
@@ -272,8 +288,14 @@ export function createProviderExecutor(args: {
           }),
         );
       }),
-    summarize: (req) => execute(req, (refreshed) => runTask({ span, registry, task: "summarize", method: "summarize", signal: req.signal, req: refreshed })),
-    structured: (req) => execute(req, (refreshed) => runTask({ span, registry, task: "structured", method: "structured", signal: req.signal, req: refreshed })),
+    summarize: async (asked): Promise<SummarizeResult> => {
+      const req = await sideGenWords(asked);
+      return await execute(req, (refreshed) => runTask({ span, registry, task: "summarize", method: "summarize", signal: req.signal, req: refreshed }));
+    },
+    structured: async (asked): Promise<SummarizeResult> => {
+      const req = await sideGenWords(asked);
+      return await execute(req, (refreshed) => runTask({ span, registry, task: "structured", method: "structured", signal: req.signal, req: refreshed }));
+    },
     generateImage: (req) =>
       execute(req, (refreshed) => runTask({ span, registry, task: "generateImage", method: "generateImage", signal: req.signal, req: refreshed })),
   };
