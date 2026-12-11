@@ -77,8 +77,9 @@ export function wordPhraseKey(phrase: string): string {
   return normalizePhrase(phrase);
 }
 
-/** Where a shipped list comes from: the work, its author, its home and its licence. Only the seed of a shipped list sets
- *  it, and a backup carries it; no input a user sends can. */
+/** Where a shipped list comes from: the work, its author, its home and its licence. The seed of a shipped list sets it,
+ *  and a backup restore carries it back as the bundle holds it, so the owner's own round trip stays faithful. The
+ *  single-list import reads phrases only, so a shared file never presents itself as a shipped, licensed list. */
 export const wordListSourceSchema = z.strictObject({
   name: z.string().min(1),
   author: z.string().min(1),

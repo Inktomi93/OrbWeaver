@@ -3,7 +3,7 @@
 // The Word lists library's portable file (D358): the backup bundle carries every list and restores it onto another box;
 // a list equal to one the owner holds is reused; a file whose name the owner uses for other content lands beside it under
 // a free name and never changes the held list. The single-list export door writes the same file, which the one import
-// path reads back as JSON.
+// path reads back as JSON. A restore keeps a shipped list's source; a single shared file brings phrases only.
 import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import type { WorkloadStatus } from "@orb/contracts/workloads";
@@ -62,4 +62,25 @@ test("the single-list export writes the file the one import path reads back", as
   const file = await caller.wordLists.exportList({ id: list.id });
   const landed = await caller.wordLists.importWords({ format: "json", text: file.fileText, into: { kind: "new", name: "Copy", effect: list.effect } });
   expect((await caller.wordLists.get({ id: landed.list.id })).entries).toEqual(list.entries);
+});
+
+test("a shared file of a shipped list imports as the user's own list: its phrases land and its source does not", async () => {
+  await using box = await signedInBox();
+  const caller = await box.internalCallerFor(box.ownerId);
+  const shipped = (await caller.wordLists.list()).find((list) => list.source !== null);
+  if (shipped === undefined) {
+    throw new Error("the owner's seed landed no shipped list");
+  }
+  const file = await caller.wordLists.exportList({ id: shipped.id });
+  // The premise: the shared file names the source, as a hand-edited one could.
+  expect(file.fileText).toContain(shipped.source?.url);
+
+  const landed = await caller.wordLists.importWords({
+    format: "json",
+    text: file.fileText,
+    into: { kind: "new", name: "Shared copy", effect: shipped.effect },
+  });
+  const copy = await caller.wordLists.get({ id: landed.list.id });
+  expect(copy.entries).toEqual((await caller.wordLists.get({ id: shipped.id })).entries);
+  expect(copy.source).toBeNull();
 });

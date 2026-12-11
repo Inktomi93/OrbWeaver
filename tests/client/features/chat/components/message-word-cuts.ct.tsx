@@ -69,7 +69,6 @@ interface CutRoom {
   readonly cleanId: MessageId;
 }
 
-/** A room whose preset bans {@link BANNED}, on an own server that runs the native ban, after a cut turn and a clean one. */
 /** The own server's answers, one per chat request in order. */
 function inOrder(): () => OpenAiReply {
   let next = 0;
@@ -80,6 +79,7 @@ function inOrder(): () => OpenAiReply {
   };
 }
 
+/** A room whose preset bans {@link BANNED}, on an own server that runs the native ban, after a cut turn and a clean one. */
 async function cutRoom(stack: AsyncDisposableStack, server: OpenAiServer, chats: readonly RecordedRequest[]): Promise<CutRoom> {
   const corpus = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],

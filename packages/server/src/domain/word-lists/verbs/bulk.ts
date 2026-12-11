@@ -113,7 +113,8 @@ export function createImportWords(ctx: WordListsContext): WordListsService["impo
     let id: WordListId;
     if (target.kind === "new") {
       id = ctx.newWordListId();
-      await insertRow(ctx.db, { id, ownerId, name: target.name, effect: target.effect, entries: read.entries, createdAt: at, updatedAt: at });
+      // A shared file reads as phrases only and never names a source, so it cannot pass as a shipped, licensed list.
+      await insertRow(ctx.db, { id, ownerId, name: target.name, effect: target.effect, entries: read.entries, source: null, createdAt: at, updatedAt: at });
     } else {
       id = target.id;
       await updateRow(ctx.db, ownerId, id, { entries: read.entries, updatedAt: at });

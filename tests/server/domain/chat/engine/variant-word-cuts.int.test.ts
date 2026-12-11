@@ -2,10 +2,12 @@
 // @subject packages/server/src/domain/chat/persistence/queries.ts
 // @subject packages/server/src/domain/chat/persistence/canon-write.ts
 // @subject packages/inference/src/backends/openai-compat/phrase-ban.ts
+// @subject packages/server/src/domain/chat/verbs/fork.ts
 // A reply the native phrase ban cut says so: every member reads how many phrases were cut and why, on the committed
 // message and on the bus, and only the host's wire record names the phrases, since they are the host's preset text. A
 // reply the ban never cut carries no count at all. The server's chat stream and tokenizer are the scripted edge; the
-// ban, the engine, the store and the bus are the shipped ones.
+// ban, the engine, the store and the bus are the shipped ones. A member's fork drops the phrases, as it drops every
+// host-plane field.
 
 import type { MessageView } from "@orb/contracts/chat";
 import { CHAT_NOT_HOST_OP_CODE } from "@orb/contracts/chat";
@@ -13,6 +15,7 @@ import type { Principal } from "@orb/contracts/identity";
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import type { WordCut } from "@orb/contracts/word-lists";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
+import type { ChatId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -143,4 +146,29 @@ test("a reply the ban never cut carries no count, on the message, the bus or the
   expect(await busText(room, room.member)).not.toContain("wordCuts");
   const wire = await room.h.root.services.chat.getVariantWire({ principal: room.h.owner, chatId: room.h.chatId, variantId: room.reply.selectedVariantId });
   expect(wire.wordCuts).toBeNull();
+});
+
+/** The fork's copy of the room's one assistant reply, as `principal` reads its wire record. */
+async function forkedCuts(h: ChatRoot, principal: Principal, forkId: ChatId): Promise<readonly WordCut[] | null> {
+  const { messages } = await h.root.services.chat.listMessages({ principal, chatId: forkId });
+  const copied = present(messages.find((message) => message.role === "assistant"));
+  return (await h.root.services.chat.getVariantWire({ principal, chatId: forkId, variantId: copied.selectedVariantId })).wordCuts;
+}
+
+test("a fork keeps the cut phrases for the room's host and drops them for a member, who never read them", async () => {
+  const chats: RecordedRequest[] = [];
+  const replies: readonly OpenAiReply[] = [{ content: "She smiled. A testament to love." }, { content: " The", finish: "length" }, { content: " end." }];
+  using server = openAiServer(chats, inOrder(replies), replies.length);
+  await using h = await bannedRoom(server);
+  const room = await cutTurn(h);
+  const cut: readonly WordCut[] = [{ phrase: BANNED, reason: "ban" }];
+
+  // The control: the host's own fork copies them.
+  const hostFork = await h.root.services.chat.forkChat({ principal: h.owner, chatId: h.chatId });
+  expect(await forkedCuts(h, h.owner, hostFork.chat.id)).toStrictEqual(cut);
+
+  // A member forks only once the host has left; the fork makes them its host, who reads every byte of it.
+  await h.root.services.chat.selfLeave({ principal: h.owner, chatId: h.chatId });
+  const memberFork = await h.root.services.chat.forkChat({ principal: room.member, chatId: h.chatId });
+  expect(await forkedCuts(h, room.member, memberFork.chat.id)).toBeNull();
 });
