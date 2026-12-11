@@ -29,7 +29,7 @@ import type {
   RateLimitSnapshot,
   ToolCallInput,
 } from "#contract";
-import { agentSdkSessionIdSchema, ProviderError, STREAM_TRUNCATED_REASON } from "#contract";
+import { agentSdkSessionIdSchema, ProviderError, retryRefused, STREAM_TRUNCATED_REASON } from "#contract";
 import type { AgentSdkTerminalReason } from "#src/contract/agent-sdk-native.ts";
 import { UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-native.ts";
 import { assertNever } from "#src/contract/errors.ts";
@@ -380,11 +380,9 @@ class TurnAccumulator {
       return error;
     }
     const sessionId = this.errorSessionId;
-    const { kind, retryable } = this.ctx.failureClassOf(error);
     const safe = this.ctx.safeErrorMessage(error);
     return new ProviderError({
-      kind,
-      retryable,
+      ...this.ctx.failureClassOf(error),
       message: safe,
       model: this.ctx.model,
       ...(sessionId !== undefined ? { sessionId } : {}),
@@ -537,8 +535,7 @@ function handleApiRetry(acc: TurnAccumulator, message: Narrow<"system"> & { subt
   // Fail-fast: the runtime sometimes retries a non-retryable failure with exponential backoff.
   if (runtimeRetryIsFutile(message.error)) {
     throw new ProviderError({
-      kind: cls.kind,
-      retryable: false,
+      ...retryRefused(cls),
       message: futileRetryMessage(cls.kind),
       model: acc.ctx.model,
       detail: message.error,
@@ -780,8 +777,7 @@ function buildResultError(acc: TurnAccumulator, message: Narrow<"result">): Prov
   acc.failureLabel = label;
   const text = failureText(message, acc.ctx.secrets);
   return new ProviderError({
-    kind: classified.kind,
-    retryable: classified.retryable,
+    ...classified,
     message: text.length > 0 ? text : label,
     model: acc.ctx.model,
     detail,

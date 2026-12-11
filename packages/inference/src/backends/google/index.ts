@@ -1,3 +1,4 @@
+import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Resolved, StructuredRequest, SummarizeRequest } from "#contract";
@@ -6,7 +7,6 @@ import { runGoogleChat } from "./chat.ts";
 import type { GoogleBackend, GoogleBackendDeps } from "./contract.ts";
 import { runGoogleEmbed, runGoogleEmbedSole, runGoogleImageEmbed, runGoogleImageEmbedSole } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
-import { GOOGLE_WIRE } from "./options.ts";
 
 export { googleBaseUrl } from "./model.ts";
 
@@ -31,8 +31,8 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
   const logged = createWitnessLog();
   const normalize = imageNormalizerFor(deps.imageToPng);
   const runChatTurn = (req: GoogleChatRequest): Promise<ChatResult> => runGoogleChat(req, deps, logged);
-  const sideGen = (req: SummarizeRequest<typeof GOOGLE_WIRE> | StructuredRequest<typeof GOOGLE_WIRE>): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { chatTurns: { [GOOGLE_WIRE]: runChatTurn }, normalize });
+  const sideGen = (req: SummarizeRequest<typeof WIRE.googleGenerativeAi> | StructuredRequest<typeof WIRE.googleGenerativeAi>): Promise<SummarizeResult> =>
+    deps.runSideGen(req, { chatTurns: { [WIRE.googleGenerativeAi]: runChatTurn }, normalize });
   return {
     runChatTurn,
     summarize: sideGen,

@@ -15,7 +15,7 @@
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsTurnScopedSystem, reasoningUsageOf, WARNING_CODE } from "@orb/contracts/inference";
+import { acceptsTurnScopedSystem, reasoningUsageOf, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { InferenceTurnId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -78,7 +78,6 @@ import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";
 import type { AnthropicCall, AnthropicChatDeps } from "./contract.ts";
-import { ANTHROPIC_WIRE } from "./contract.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { anthropicServedTierOf, billedAsOf, iterationUsageOf } from "./iterations.ts";
@@ -158,7 +157,7 @@ function nativeSchemaOf(plan: StructuredPlan | undefined): Record<string, unknow
 
 function anthropicOptions(
   req: AnthropicChatRequest,
-  turn: ComposedTurn<typeof ANTHROPIC_WIRE>,
+  turn: ComposedTurn<typeof WIRE.anthropicMessages>,
   warnings: ResolvedWarning[],
   model: {
     readonly toolCache: SharedV4ProviderOptions | undefined;
@@ -257,7 +256,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
 interface AnthropicTurnPlan {
   readonly plan: WirePlan;
   readonly rowWarnings: readonly ResolvedWarning[];
-  readonly composed: ComposedTurn<typeof ANTHROPIC_WIRE> | ComposeRefusal;
+  readonly composed: ComposedTurn<typeof WIRE.anthropicMessages> | ComposeRefusal;
 }
 
 /** Compose a Messages turn without sending it. The runner sends this plan, and the route selector composes the same
@@ -280,7 +279,7 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
     request: req.responseCache,
     requestedDepth: req.cacheBreakpointDepth,
   });
-  const composed = composeTurn(ANTHROPIC_WIRE, connection, generation, composeAskOf(req, plan, cache));
+  const composed = composeTurn(WIRE.anthropicMessages, connection, generation, composeAskOf(req, plan, cache));
   return { plan: replayedPlan(plan, composed), rowWarnings, composed };
 }
 
@@ -301,7 +300,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const warnings: ResolvedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[ANTHROPIC_WIRE][ANTHROPIC_WIRE]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.anthropicMessages][WIRE.anthropicMessages]),
     ...rowWarnings,
     ...priorReplyMediaWithheld(plan, NO_ASSISTANT_MEDIA),
   ];

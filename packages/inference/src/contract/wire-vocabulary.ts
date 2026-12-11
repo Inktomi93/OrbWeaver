@@ -4,6 +4,7 @@
 
 import type { LanguageModelV4FinishReason } from "@ai-sdk/provider";
 import type { BeltOwnedBodyKey, PlannedBodyKey } from "@orb/contracts/inference";
+import { CHAT_DELTA_KEY } from "@orb/contracts/inference";
 import { z } from "zod";
 
 /** The `providerOptions` and `providerMetadata` namespace each SDK provider files under. */
@@ -44,7 +45,7 @@ export const CHAT_BODY_KEY = {
 /** The openai-compatible body and delta keys the wire writes or reads beside the planner's: the reasoning text a delta or a
  *  continue row carries, the cache directive, and the prompt-cache fields the route resolves. */
 export const CHAT_WIRE_KEY = {
-  reasoningContent: "reasoning_content",
+  reasoningContent: CHAT_DELTA_KEY.reasoningContent,
   cacheControl: "cache_control",
   promptCacheRetention: "prompt_cache_retention",
   promptCacheKey: "prompt_cache_key",

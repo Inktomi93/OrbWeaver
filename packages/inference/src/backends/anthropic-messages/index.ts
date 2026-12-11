@@ -3,6 +3,7 @@
 // `GET /v1/models` reader (`packages/inference/src/catalog/readers/anthropic.ts`), which the composition root injects.
 // It has no agent path (the Claude Code loop belongs to the subscription wire), no embeddings and no images.
 
+import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { AnthropicChatRequest, Backend, ChatResult, ListModelsRequest, ModelsDial, StructuredRequest, SummarizeRequest } from "#contract";
@@ -10,7 +11,6 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
 import type { AnthropicBackendDeps, AnthropicTransportDeps } from "./contract.ts";
-import { ANTHROPIC_WIRE } from "./contract.ts";
 
 export { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "./model.ts";
 
@@ -25,7 +25,7 @@ function dialOf(req: ListModelsRequest): ModelsDial {
   });
 }
 
-export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<typeof ANTHROPIC_WIRE> {
+export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<typeof WIRE.anthropicMessages> {
   const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: AnthropicTransportDeps = {
     fetch: deps.fetch,
@@ -45,8 +45,8 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<type
     routePricing: deps.routePricing,
   };
   const runChatTurn = (req: AnthropicChatRequest): Promise<ChatResult> => runAnthropicChatTurn(req, chatDeps);
-  const sideGen = (req: SummarizeRequest<typeof ANTHROPIC_WIRE> | StructuredRequest<typeof ANTHROPIC_WIRE>): Promise<SummarizeResult> =>
-    deps.runSideGen(req, { chatTurns: { [ANTHROPIC_WIRE]: runChatTurn }, normalize });
+  const sideGen = (req: SummarizeRequest<typeof WIRE.anthropicMessages> | StructuredRequest<typeof WIRE.anthropicMessages>): Promise<SummarizeResult> =>
+    deps.runSideGen(req, { chatTurns: { [WIRE.anthropicMessages]: runChatTurn }, normalize });
   return {
     runChatTurn,
     summarize: sideGen,

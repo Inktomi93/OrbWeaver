@@ -48,7 +48,7 @@ import type { ImageEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
-import { CHAT_PART_TYPE, imageUrlPart } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, CHAT_PART_TYPE, imageUrlPart } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ImageEmbedDeps, ModelCall } from "./contract.ts";
@@ -68,7 +68,7 @@ const embeddingsResponseSchema = z.looseObject({
 });
 type EmbeddingsResponse = z.infer<typeof embeddingsResponseSchema>;
 
-type Body = Readonly<Record<string, unknown>>;
+type Body = Readonly<Record<string, unknown>> | MessagesBody;
 
 function toMessages(instruction: string, content: ChatContentPart[]): WireMessage[] {
   return [
@@ -104,12 +104,18 @@ async function toContents(
   return await Promise.all(pairs.map(async (pair, index) => await pairParts({ ...pair, text: clamp(pair.text, index) }, normalize)));
 }
 
-function messagesBody(input: ImageEmbedInput, content: string | ChatContentPart[]): Body {
+// The chat-shaped embed body, keyed by the chat body keys so a misspelled key fails `tsc`.
+interface MessagesBody {
+  readonly [CHAT_BODY_KEY.addGenerationPrompt]: true;
+  readonly [CHAT_BODY_KEY.messages]: readonly WireMessage[];
+}
+
+function messagesBody(input: ImageEmbedInput, content: string | ChatContentPart[]): MessagesBody {
   const messages =
     typeof content === "string"
       ? toMessages(input.instruction ?? QUERY_INSTRUCTION, [{ type: CHAT_PART_TYPE.text, text: content }])
       : toMessages(DOC_INSTRUCTION, content);
-  return { add_generation_prompt: true, messages };
+  return { [CHAT_BODY_KEY.addGenerationPrompt]: true, [CHAT_BODY_KEY.messages]: messages };
 }
 
 function itemBody(embedding: EmbeddingCapability, imageItem: EmbeddingImageItem, content: string | ChatContentPart[]): Body {

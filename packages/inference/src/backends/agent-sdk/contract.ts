@@ -1,7 +1,6 @@
 import type { ApiKeySource } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
-import type { AgentSdkAuth, AgentSdkModel, Wire } from "@orb/contracts/inference";
-import { WIRE } from "@orb/contracts/inference";
+import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { everyMember } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
@@ -14,15 +13,12 @@ import { AGENT_SDK_TERMINAL_REASONS, UNRECOGNIZED_SDK_VALUE } from "#src/contrac
 import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
 import type { AgentSdkLifetime } from "#src/contract/backend-lifetimes.ts";
 import type { ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
-import type { ProviderError, ProviderScrubSet } from "#src/contract/errors.ts";
-import type { ErrorClassification, ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
+import type { ProviderError, ProviderErrorClass, ProviderScrubSet } from "#src/contract/errors.ts";
+import type { ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
 import type { AgentSdkSessionId } from "#src/contract/identity.ts";
 import type { AddSpanEvent, InferenceDeps, InferenceLog, SpawnIdentity } from "#src/contract/runtime.ts";
 import type { RunSideGen } from "#src/contract/side-gen.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
-
-/** The wire this backend serves, for its records and its side-generation chat turns. */
-export const AGENT_SDK_WIRE = WIRE.agentSdk satisfies Wire;
 
 /** Per-turn knobs written into the subprocess env. Boolean fields opt OUT with `=== false`, distinguishing
  *  "unset" from "explicitly off". */
@@ -248,7 +244,7 @@ export interface AgentSdkQueryLease extends AsyncDisposable {
   /** A failure as a `cause` may keep it: `scrubbedError` over this spawn's credential literals, worded as {@link AgentSdkQueryLease.safeErrorMessage}. */
   readonly safeCause: (error: unknown) => Error;
   /** How a failure the query raised that is no {@link ProviderError} classifies: a cancel, the child exiting, or the floor. */
-  readonly failureClassOf: (error: unknown) => ErrorClassification;
+  readonly failureClassOf: (error: unknown) => ProviderErrorClass;
 }
 
 export interface AgentSdkExecution extends AgentSdkLifetime {

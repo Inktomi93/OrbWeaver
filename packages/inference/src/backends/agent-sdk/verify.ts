@@ -7,8 +7,8 @@ import type { SDKAssistantMessage, SDKAssistantMessageError, SDKResultError, Ter
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { ANTHROPIC_STOP_WORDS } from "#src/contract/chat.ts";
+import type { ProviderErrorClass } from "#src/contract/errors.ts";
 import { ProviderError } from "#src/contract/errors.ts";
-import type { ErrorClassification } from "#src/contract/http.ts";
 import { initFrameMissingMessage } from "./wire-read-copy.ts";
 
 /**
@@ -31,7 +31,7 @@ export function assertInitFrameShape(message: unknown): void {
  * error code is a `tsc` error here, not a silent collapse to "server". `overloaded` is transient capacity
  * pressure; `max_output_tokens` is not retryable: a resend runs under the same cap and re-buys the same cut, as on every wire.
  */
-export function classifyAssistantError(code: SDKAssistantMessageError): ErrorClassification {
+export function classifyAssistantError(code: SDKAssistantMessageError): ProviderErrorClass {
   switch (code) {
     case "authentication_failed":
     case "oauth_org_not_allowed":
@@ -78,7 +78,7 @@ export function runtimeRetryIsFutile(code: SDKAssistantMessageError): boolean {
  * `SDKResultError["subtype"]`. `error_max_turns` maps to `aborted` (a tool loop hit its ceiling — not a
  * server fault and not worth retrying as-is).
  */
-export function classifyResultSubtype(subtype: SDKResultError["subtype"]): ErrorClassification {
+export function classifyResultSubtype(subtype: SDKResultError["subtype"]): ProviderErrorClass {
   switch (subtype) {
     case "error_during_execution":
       return { kind: "server", retryable: true };
@@ -143,7 +143,7 @@ export function agentSdkFinishReasonOf(raw: string | null): NormalizedFinishReas
  * breaker (retry after backoff). Both keep `kind:"rate_limit"`; the member rides `terminalReason` and `detail`, so a
  * consumer tells them apart without a new error kind.
  */
-export function classifyTerminalReason(reason: TerminalReason): ErrorClassification {
+export function classifyTerminalReason(reason: TerminalReason): ProviderErrorClass {
   switch (reason) {
     case "blocking_limit":
       return { kind: "rate_limit", retryable: false };
@@ -201,6 +201,6 @@ export function namesFlattenedCause(reason: TerminalReason): boolean {
 
 // Compile-time exhaustiveness guard — a new SDK union member makes `value` non-`never` (a `tsc` error).
 // Falls back to the conservative non-retryable "unknown" if ever reached at runtime.
-function assertNeverClassification(_value: never): ErrorClassification {
+function assertNeverClassification(_value: never): ProviderErrorClass {
   return { kind: "unknown", retryable: false };
 }

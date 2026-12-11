@@ -32,7 +32,7 @@ import { jsonValueSchema, parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { classifyHttpStatus } from "#backends/http";
 import type { CutToolCall, DrainCallbacks, StreamDrain, WitnessBook, WitnessKind } from "#backends/wire";
-import type { GeneratedImage, ToolCallInput } from "#contract";
+import type { GeneratedImage, ProviderErrorClass, ToolCallInput } from "#contract";
 import { mediaKindOfType, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -554,8 +554,8 @@ function frameFailure(error: unknown, callbacks: DrainCallbacks): ProviderError 
   const words = callbacks.errorWords?.(error);
   const message = words === undefined ? "the stream carried an error part" : `the stream failed: ${words}`;
   const status = errorPartStatusSchema.safeParse(error).data?.status;
-  const table = status === undefined ? { kind: "server" as const, retryable: true } : classifyHttpStatus(status);
-  const classified = table.kind === "auth_failed" ? { kind: "invalid" as const, retryable: false } : table;
+  const table: ProviderErrorClass = status === undefined ? { kind: "server", retryable: true } : classifyHttpStatus(status);
+  const classified: ProviderErrorClass = table.kind === "auth_failed" ? { kind: "invalid", retryable: false } : table;
   return new ProviderError({
     ...classified,
     message: `${callbacks.label}: ${message}`,

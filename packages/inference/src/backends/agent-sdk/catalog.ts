@@ -63,9 +63,9 @@ function queryError(err: unknown, lease: AgentSdkQueryLease, operation: string):
     return err;
   }
   const safe = lease.safeErrorMessage(err);
-  const { kind, retryable } = lease.failureClassOf(err);
-  const message = kind === "aborted" ? `agent-sdk ${operation} was cancelled` : `agent-sdk ${operation} failed: ${safe}`;
-  return new ProviderError({ kind, retryable, message, cause: lease.safeCause(err) });
+  const failureClass = lease.failureClassOf(err);
+  const message = failureClass.kind === "aborted" ? `agent-sdk ${operation} was cancelled` : `agent-sdk ${operation} failed: ${safe}`;
+  return new ProviderError({ ...failureClass, message, cause: lease.safeCause(err) });
 }
 
 // The daemon's rows the catalog can read. The SDK's types describe what the daemon is meant to send, not what a given CLI

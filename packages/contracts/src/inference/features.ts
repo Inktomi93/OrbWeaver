@@ -318,6 +318,8 @@ export const STRICT_JSON_MODES = ["default-on", "declared-only", "never"] as con
 
 /** How a generic effort level is spelled on this server's wire, if at all. */
 export const EFFORT_SPELLINGS = ["reasoning_effort", "none"] as const;
+/** Each effort spelling by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const EFFORT_SPELLING = { reasoningEffort: "reasoning_effort", none: "none" } as const satisfies MemberMap<(typeof EFFORT_SPELLINGS)[number]>;
 
 /** How a turn tells the server's chat template whether to think. `chat_template_kwargs` = `enable_thinking`
  *  in the template kwargs, `false` on a reasoning-off turn and `true` on a reasoning-on one (Qwen3-style
@@ -325,6 +327,43 @@ export const EFFORT_SPELLINGS = ["reasoning_effort", "none"] as const;
  *  switch, so a turn the template must not think on sends `reasoning_effort: "none"` even with the preset unset
  *  (Ollama, which reads it as `think: false`); `none` = no switch beyond the effort field. */
 export const THINKING_OFF_SPELLINGS = ["chat_template_kwargs", "reasoning_effort", "none"] as const;
+/** Each thinking-switch spelling by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const THINKING_OFF_SPELLING = {
+  chatTemplateKwargs: "chat_template_kwargs",
+  reasoningEffort: "reasoning_effort",
+  none: "none",
+} as const satisfies MemberMap<(typeof THINKING_OFF_SPELLINGS)[number]>;
+
+/** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to send:
+ *  the raw-chunk tap's verdict tables are keyed by it, and a built-in row's reasoning spellings are drawn from it. */
+export const CHAT_DELTA_KEYS = [
+  "role",
+  "content",
+  "reasoning_content",
+  "reasoning",
+  "tool_calls",
+  "refusal",
+  "reasoning_details",
+  "images",
+  "annotations",
+  "extra_content",
+  "index",
+] as const;
+export type ChatDeltaKey = (typeof CHAT_DELTA_KEYS)[number];
+/** Each delta key by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const CHAT_DELTA_KEY = {
+  role: "role",
+  content: "content",
+  reasoningContent: "reasoning_content",
+  reasoning: "reasoning",
+  toolCalls: "tool_calls",
+  refusal: "refusal",
+  reasoningDetails: "reasoning_details",
+  images: "images",
+  annotations: "annotations",
+  extraContent: "extra_content",
+  index: "index",
+} as const satisfies MemberMap<ChatDeltaKey>;
 
 /** Which image-generation arm the server exposes: the images API (`imageModel(id)` against
  *  `/v1/images/generations` + `/edits`) or chat-with-image-output (`modalities: ["text","image"]`). */

@@ -73,20 +73,22 @@ function contentOf(content: unknown, label: string): { readonly text: string; re
   return { text, images };
 }
 
-// Bytes that do not parse cannot heal on a retry: the destination would send the same bytes again.
-function notJson(message: string, cause: unknown): ProviderError {
-  return new ProviderError({ kind: "invalid", retryable: false, message, cause });
+// Bytes that do not parse cannot heal on a retry: the destination would send the same bytes again. No cause: the parser's
+// error quotes the text's opening characters, a server line's or a model-written argument's, and a logger folds a cause's
+// message into its line.
+function notJson(message: string): ProviderError {
+  return new ProviderError({ kind: "invalid", retryable: false, message });
 }
 
 function parsedArguments(raw: unknown): unknown {
   if (typeof raw !== "string") {
     return raw ?? {};
   }
-  try {
-    return JSON.parse(raw);
-  } catch (cause) {
-    throw notJson("a replayed tool call carries arguments that are not JSON", cause);
+  const parsed = parseJsonText(raw);
+  if (parsed === undefined) {
+    throw notJson("a replayed tool call carries arguments that are not JSON");
   }
+  return parsed;
 }
 
 function nativeToolCalls(calls: unknown): Json[] | undefined {
@@ -390,13 +392,11 @@ const ollamaChatResponseSchema = z.looseObject({
 });
 
 function parseLine(text: string, label: string): Json {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (cause) {
+  const parsed = parseJsonText(text);
+  if (parsed === undefined) {
     // Not retryable, so a malformed body never spends the turn three times. A TRUNCATED body is the transient case, and
     // it is refused retryable elsewhere (`Ollama answered with no body`).
-    throw notJson(`${label}: Ollama sent a line that is not JSON`, cause);
+    throw notJson(`${label}: Ollama sent a line that is not JSON`);
   }
   const result = ollamaChatResponseSchema.safeParse(parsed);
   if (!result.success) {

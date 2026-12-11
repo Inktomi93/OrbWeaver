@@ -62,6 +62,53 @@ export const PROVIDER_ERROR_KINDS = [
 ] as const;
 export type ProviderErrorKind = (typeof PROVIDER_ERROR_KINDS)[number];
 
+/** Whether a retry of a failure could succeed: `never` and `always` are fixed by the kind, `per-case` is the producer's
+ *  call (a hard rate-limit block, a sleeping server that did not wake, a body past its bound). */
+const RETRY_POLICIES = ["never", "always", "per-case"] as const;
+type RetryPolicy = (typeof RETRY_POLICIES)[number];
+
+// The one retry policy per kind: `ProviderErrorClass` derives from it, so a producer cannot mint a fixed kind with the
+// other answer, and `retryRefused` reads it.
+const PROVIDER_ERROR_RETRY = {
+  ["rate_limit"]: "per-case",
+  ["auth_failed"]: "never",
+  billing: "never",
+  moderation: "never",
+  refused: "never",
+  forbidden: "never",
+  invalid: "never",
+  ["model_unavailable"]: "per-case",
+  server: "per-case",
+  truncated: "always",
+  ["max_output"]: "never",
+  ["context_overflow"]: "never",
+  uncomposable: "never",
+  aborted: "never",
+  unknown: "never",
+} as const satisfies Record<ProviderErrorKind, RetryPolicy>;
+
+// The answer a fixed policy gives; `per-case` takes the producer's.
+type RetryableUnder<P extends RetryPolicy> = { never: false; always: true; ["per-case"]: boolean }[P];
+
+/** A failure's kind with the retry answer its policy allows: `false` or `true` where the kind fixes it, either where it
+ *  does not. A pair read off a held error's two fields does not fit, so {@link ProviderError.carried} is the one source
+ *  a re-mint copies the pair from. */
+export type ProviderErrorClass = {
+  readonly [K in ProviderErrorKind]: { readonly kind: K; readonly retryable: RetryableUnder<(typeof PROVIDER_ERROR_RETRY)[K]> };
+}[ProviderErrorKind];
+
+type PerCaseKind = { [K in ProviderErrorKind]: (typeof PROVIDER_ERROR_RETRY)[K] extends "per-case" ? K : never }[ProviderErrorKind];
+
+function retryIsPerCase(error: ProviderErrorClass): error is Extract<ProviderErrorClass, { readonly kind: PerCaseKind }> {
+  return PROVIDER_ERROR_RETRY[error.kind] === "per-case";
+}
+
+/** The class with no retry, where its producer decides one: a vendor that says not to retry, or a runtime that retries in
+ *  vain. A kind whose policy fixes the answer keeps it. */
+export function retryRefused(error: ProviderErrorClass): ProviderErrorClass {
+  return retryIsPerCase(error) ? { ...error, retryable: false } : error;
+}
+
 /** The `invalid` detail of a structured schema the planner or the provider refused; `violations` say why. */
 export const SCHEMA_REJECTED_DETAIL = "schema_rejected";
 
@@ -71,12 +118,8 @@ export interface ImageRefusalReason {
   readonly message: string;
 }
 
-export interface ProviderErrorInit {
-  readonly kind: ProviderErrorKind;
-  /** Whether a retry could plausibly succeed (rate_limit/server → true; forbidden/invalid → false). */
-  readonly retryable: boolean;
-  /** Operator-facing, secret-free description. */
-  readonly message: string;
+/** What a failure carries beside its class, its message and its cause. */
+export interface ProviderErrorDetail {
   /** Epoch-ms at which a rate-limit window resets, when the provider reports it. */
   readonly resetsAt?: number | undefined;
   readonly apiErrorStatus?: number | undefined;
@@ -106,7 +149,41 @@ export interface ProviderErrorInit {
   /** A request the server refused for a fact about itself, read from a structured refusal: the fix a caller offers to
    *  save on the connection. */
   readonly serverFact?: ServerFactFix | undefined;
-  readonly cause?: unknown;
+}
+
+export type ProviderErrorInit = ProviderErrorClass &
+  ProviderErrorDetail & {
+    /** Operator-facing, secret-free description. */
+    readonly message: string;
+    readonly cause?: unknown;
+  };
+
+/** Every field a failure carries as constructor input, but its message and cause: its class, and each detail field
+ *  present, even when `undefined`. */
+export type CarriedProviderError = ProviderErrorClass & { readonly [K in keyof ProviderErrorDetail]-?: ProviderErrorDetail[K] };
+
+// The class of an init, without the rest of it: a rest of the discriminated union keeps each member's own pair, where a
+// pair read field by field would not. A detail field the list misses stays in the rest and fails the `satisfies`.
+function classOf(init: ProviderErrorInit): ProviderErrorClass {
+  const {
+    message: _message,
+    cause: _cause,
+    resetsAt: _resetsAt,
+    apiErrorStatus: _apiErrorStatus,
+    model: _model,
+    terminalReason: _terminalReason,
+    detail: _detail,
+    sessionId: _sessionId,
+    requestId: _requestId,
+    width: _width,
+    violations: _violations,
+    imageRefusals: _imageRefusals,
+    partialItems: _partialItems,
+    uncomposable: _uncomposable,
+    serverFact: _serverFact,
+    ...failureClass
+  } = init;
+  return failureClass satisfies { readonly [K in Exclude<keyof typeof failureClass, keyof ProviderErrorClass>]: never };
 }
 
 /** The width a connection states for its vectors, and the width the model actually returned. */
@@ -133,12 +210,15 @@ export class ProviderError extends Error {
   // A private field, never an own enumerable property: an error serializer copies every enumerable field, and an
   // item's text is model output that must not reach a log line.
   readonly #partialItems: readonly (SummarizeResultItem | undefined)[] | undefined;
+  readonly #class: ProviderErrorClass;
 
   constructor(init: ProviderErrorInit) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause });
     this.name = "ProviderError";
-    this.kind = init.kind;
-    this.retryable = init.retryable;
+    this.#class = classOf(init);
+    this.kind = this.#class.kind;
+    // The kind's policy answers a fixed kind; the producer answers only a per-case one.
+    this.retryable = this.#class.retryable;
     this.resetsAt = init.resetsAt;
     this.apiErrorStatus = init.apiErrorStatus;
     this.model = init.model;
@@ -154,7 +234,7 @@ export class ProviderError extends Error {
     this.#partialItems = init.partialItems;
   }
 
-  /** {@link ProviderErrorInit.partialItems}: read only by a caller re-sending a failed batch. */
+  /** {@link ProviderErrorDetail.partialItems}: read only by a caller re-sending a failed batch. */
   get partialItems(): readonly (SummarizeResultItem | undefined)[] | undefined {
     return this.#partialItems;
   }
@@ -189,12 +269,12 @@ export class ProviderError extends Error {
   }
 
   /** Every field this error carries as constructor input, but its message and cause chain. The one list `toLog`, the
-   *  re-mint helpers and the local-light worker boundary read; its type is total over {@link ProviderErrorInit}, so
-   *  a field added there fails `tsc` here until it is read. */
-  carried(): { readonly [K in Exclude<keyof ProviderErrorInit, "message" | "cause">]-?: ProviderErrorInit[K] } {
+   *  re-mint helpers and the local-light worker boundary read; its type is total over {@link ProviderErrorDetail}, so
+   *  a field added there fails `tsc` here until it is read, and its class is the pair this error was minted with, the
+   *  one kind and retry answer a re-mint can copy. */
+  carried(): CarriedProviderError {
     return {
-      kind: this.kind,
-      retryable: this.retryable,
+      ...this.#class,
       resetsAt: this.resetsAt,
       apiErrorStatus: this.apiErrorStatus,
       model: this.model,

@@ -1,9 +1,11 @@
 // @subject packages/inference/src/backends/http/sse.ts
 // The one place an OpenAI-dialect `data:` stream is split. The reader yields each JSON payload and stops at `[DONE]`;
-// a data line that is not JSON is a protocol error that names its head, a line past the buffer limit is refused, and a
-// last line the server never terminated is still read. The frame transform rewrites the frames it is asked to and
+// a data line that is not JSON is a final protocol error that quotes none of it, a line past the buffer limit is refused,
+// and a last line the server never terminated is still read. The frame transform rewrites the frames it is asked to and
 // forwards every other byte as sent, including a tail that outgrew the limit.
 
+import { ProviderError } from "@orb/inference";
+import { errorChainMessages } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseFrameTransform } from "#inference/backends/http/sse.ts";
 
@@ -53,20 +55,23 @@ test("a data line split across chunks is read whole, and a last line the server 
   expect(await eventsOf('data: {"n"', ":1}\n\ndata: ", '{"n":2}')).toStrictEqual([{ n: 1 }, { n: 2 }]);
 });
 
-test("a data line that is not JSON is a protocol error naming its head, cut at 200 characters", async () => {
-  // The protocol error carries the parser's own failure and the payload's head: the whole of a short one.
-  await expect(eventsOf('data: {"n":1}\n\ndata: {oops\n\n')).rejects.toMatchObject({
-    cause: expect.any(SyntaxError),
-    message: expect.stringContaining("{oops"),
-  });
-
-  const long = `{${"x".repeat(300)}`;
-  const cut = await eventsOf(`data: ${long}\n\n`).then(
-    () => undefined,
+// The parser's own error quotes the payload's opening characters, a cut of a key that matches no spelling the scrub knows.
+test("a data line that opens with a key is a final protocol error that keeps no fragment of it down the chain", async () => {
+  const key = "synthetic-long-connection-key-0123456789";
+  const events: unknown[] = [];
+  const failure = await (async (): Promise<void> => {
+    for await (const event of parseOpenAiSse(streamOf(`data: {"n":1}\n\ndata: ${key} is not a valid key\n\n`))) {
+      events.push(event);
+    }
+  })().then(
+    () => null,
     (error: unknown) => error,
   );
-  expect(cut).toMatchObject({ cause: expect.any(SyntaxError), message: expect.stringContaining(long.slice(0, 200)) });
-  expect(cut).not.toMatchObject({ message: expect.stringContaining(long.slice(0, 201)) });
+  // The control: the line before the broken one was read.
+  expect(events).toStrictEqual([{ n: 1 }]);
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "invalid", retryable: false });
+  expect(errorChainMessages(failure).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 test("a line past the buffer limit is refused with the limit named, and one at the limit is read", async () => {
