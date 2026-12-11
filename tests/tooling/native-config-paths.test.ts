@@ -19,9 +19,56 @@ const BUILD_OUTPUT = "/dist/";
 // A `$1` reaches back into the `from` match, so the pattern is only a path once a dependency has bound it.
 const BACKREFERENCE = /\$\d/u;
 // A `to` pattern that names a module specifier, not a tracked file: an npm package path, a Node builtin or a sandbox scheme.
-const MODULE_SPECIFIER = /node_modules|^\^\(\??:?(?:node:)?|^\^(?:node:|codemod:|@jitl\/)/u;
+const MODULE_SPECIFIER = /node_modules|node:|^\^(?:codemod:|@jitl\/)/u;
 // Rules whose subject file does not exist yet; native-package-test-mirror.test.ts plants one to prove the rule judges it.
-const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set(["tests-client-type-contracts-tier-doors"]);
+const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set(["tests-client-type-contracts-tier-doors", "tests-server-type-contracts-tier-doors"]);
+
+// A dead pattern or alternative the config keeps on purpose, each with the reason, keyed `<rule> <path|pathNot>: <text>`.
+const KEPT_DEAD: ReadonlyMap<string, string> = new Map(
+  (
+    [
+      {
+        rules: [
+          ["browser-tests-no-server-runtime", "path"],
+          ["node-tests-no-browser-helpers", "path"],
+          ["node-test-side-no-browser-helpers", "path"],
+          ["node-tests-closed-test-side-imports", "pathNot"],
+          ["browser-mounts-no-node-or-server", "path"],
+          ["browser-mounts-closed-imports", "path"],
+        ],
+        dead: "scripts",
+        why: "no scripts/ file is a .tsx today; one that appears is a browser mount like a tests/ one",
+      },
+      {
+        rules: [
+          ["playwright-runner-no-env-loader", "pathNot"],
+          ["not-to-test", "path"],
+          ["not-to-dev-dep", "pathNot"],
+        ],
+        dead: "\\.suite\\.corpus\\.int\\.test\\.ts",
+        why: "a test kind tooling/src/floor/testing/test-kinds.ts declares and Spine-Testing.md names, with no suite written yet",
+      },
+      {
+        rules: [
+          ["inference-sibling-door", "pathNot"],
+          ["inference-loose-file-sibling-door", "pathNot"],
+        ],
+        dead: "roles",
+        why: "roles is the top inference tier, so no sibling imports it and it has no front door",
+      },
+      {
+        rules: [["credential-firewall-openrouter-not-agent-sdk", "path"]],
+        dead: "/",
+        why: "an OpenRouter directory keeps its modules in scope on a move; today OpenRouter modules are files",
+      },
+      {
+        rules: [["package-subpath-crossing", "path"]],
+        dead: "packages/server/src/(?!(?:entry|transport|domain|infra|foundation|primitives)/)[^/]+/",
+        why: "catches a server area no tier names; the tree has none",
+      },
+    ] as const
+  ).flatMap(({ rules, dead, why }) => rules.map(([rule, key]) => [`${rule} ${key}: ${dead}`, why] as const)),
+);
 // An identifier-shaped name in a reason's head: a constant, or a camelCase or PascalCase symbol.
 const SYMBOL = /^(?:[A-Z][A-Z0-9_]+|[a-z]+[A-Z][\w$]*|[A-Z][a-z]+[A-Z][\w$]*)$/u;
 
@@ -33,9 +80,112 @@ function names(entry: string): boolean {
   return TRACKED.some((path) => path === entry || path.startsWith(`${entry}/`));
 }
 
+// Rules repeat one pattern, so each is judged once.
+const MATCHED = new Map<string, boolean>();
+
 function matchesTracked(pattern: string): boolean {
+  const known = MATCHED.get(pattern);
+  if (known !== undefined) {
+    return known;
+  }
   const regex = new RegExp(pattern, "u");
-  return TRACKED.some((path) => regex.test(path));
+  const matched = TRACKED.some((path) => regex.test(path));
+  MATCHED.set(pattern, matched);
+  return matched;
+}
+
+interface Group {
+  readonly start: number;
+  readonly end: number;
+  // The pattern text of each top-level alternative inside the group; the whole pattern is one implicit group.
+  readonly branches: readonly string[];
+}
+
+interface Token {
+  readonly kind: "open" | "close" | "bar";
+  readonly at: number;
+  // An `open` that is a lookaround, which holds a condition and not a list of paths.
+  readonly lookaround: boolean;
+}
+
+// The group and alternation marks of a pattern. An escape and a character class are skipped, so their `(`, `)` and `|` are text.
+function tokensOf(pattern: string): readonly Token[] {
+  const tokens: Token[] = [];
+  let inClass = false;
+  for (let at = 0; at < pattern.length; at += 1) {
+    const char = pattern[at];
+    if (char === "\\") {
+      at += 1;
+    } else if (inClass) {
+      inClass = char !== "]";
+    } else if (char === "[") {
+      inClass = true;
+    } else if (char === "(") {
+      tokens.push({ kind: "open", at, lookaround: pattern.startsWith("(?", at) && !pattern.startsWith("(?:", at) });
+    } else if (char === ")") {
+      tokens.push({ kind: "close", at, lookaround: false });
+    } else if (char === "|") {
+      tokens.push({ kind: "bar", at, lookaround: false });
+    }
+  }
+  return tokens;
+}
+
+// The text between consecutive cuts, each cut being a mark's position.
+function betweenCuts(pattern: string, cuts: readonly number[]): readonly string[] {
+  return cuts.slice(1).map((cut, index) => pattern.slice((cuts[index] ?? 0) + 1, cut));
+}
+
+// The group closed at `at` when it lists alternatives; one with an empty alternative is an optional part, not a list of paths.
+function listOf(pattern: string, group: { readonly start: number; readonly cuts: readonly number[] }, at: number): Group | undefined {
+  const branches = betweenCuts(pattern, [...group.cuts, at]);
+  return branches.length > 1 && !branches.includes("") ? { start: group.start, end: at + 1, branches } : undefined;
+}
+
+interface OpenGroup {
+  readonly start: number;
+  readonly lookaround: boolean;
+  readonly cuts: number[];
+}
+
+// Pops the group a `)` at `at` closes; only an outermost group that is no lookaround can list paths.
+function closeGroup(pattern: string, stack: OpenGroup[], at: number): Group | undefined {
+  const group = stack.pop();
+  return group === undefined || stack.length > 0 || group.lookaround ? undefined : listOf(pattern, group, at);
+}
+
+// Every outermost group of a pattern that holds an alternation, and the pattern itself when it alternates at the top. A
+// group with an empty alternative is an optional part, not a list of paths.
+function alternations(pattern: string): readonly Group[] {
+  const groups: Group[] = [];
+  const stack: OpenGroup[] = [];
+  const top: number[] = [-1];
+  for (const token of tokensOf(pattern)) {
+    if (token.kind === "open") {
+      stack.push({ start: token.at, lookaround: token.lookaround, cuts: [token.at + (pattern.startsWith("(?:", token.at) ? 2 : 0)] });
+    } else if (token.kind === "bar") {
+      (stack.at(-1)?.cuts ?? top).push(token.at);
+    } else {
+      const closed = closeGroup(pattern, stack, token.at);
+      if (closed !== undefined) {
+        groups.push(closed);
+      }
+    }
+  }
+  if (top.length > 1) {
+    groups.push({ start: 0, end: pattern.length, branches: betweenCuts(pattern, [...top, pattern.length]) });
+  }
+  return groups;
+}
+
+// The pattern with one alternative of one alternation kept and its siblings dropped.
+function withBranch(pattern: string, group: Group, branch: string): string {
+  return `${pattern.slice(0, group.start)}(?:${branch})${pattern.slice(group.end)}`;
+}
+
+// Every alternative of every alternation in the pattern that names no tracked file once the others are dropped.
+function deadBranches(pattern: string): readonly string[] {
+  return alternations(pattern).flatMap((group) => group.branches.filter((branch) => !matchesTracked(withBranch(pattern, group, branch))));
 }
 
 // Whether a rule's pattern is a repository path: a build output, a `$1` backreference, a `to` module specifier and a rule
@@ -43,6 +193,11 @@ function matchesTracked(pattern: string): boolean {
 function judgedAgainstTree(rule: IForbiddenRuleType, sideKey: "from" | "to", pattern: string): boolean {
   const moduleSpecifier = sideKey === "to" && MODULE_SPECIFIER.test(pattern);
   return !(PLANTED_ONLY.has(rule.name) || pattern.includes(BUILD_OUTPUT) || BACKREFERENCE.test(pattern) || moduleSpecifier);
+}
+
+// What of a pattern names no tracked file: the whole pattern, or each alternative of an alternation that names none alone.
+function stalePartsOf(pattern: string): readonly string[] {
+  return matchesTracked(pattern) ? deadBranches(pattern) : [pattern];
 }
 
 // A rule side names its patterns under `path` or `pathNot`; a side or either key may be absent.
@@ -67,8 +222,10 @@ test("every rule path pattern matches a tracked file", () => {
     (["from", "to"] as const).flatMap((sideKey) =>
       (["path", "pathNot"] as const).flatMap((key) =>
         patternsOf(fieldOf(fieldOf(rule, sideKey), key))
-          .filter((pattern) => judgedAgainstTree(rule, sideKey, pattern) && !matchesTracked(pattern))
-          .map((pattern) => `${rule.name} ${key}: ${pattern}`),
+          .filter((pattern) => judgedAgainstTree(rule, sideKey, pattern))
+          .flatMap((pattern) => stalePartsOf(pattern))
+          .map((dead) => `${rule.name} ${key}: ${dead}`)
+          .filter((line) => !KEPT_DEAD.has(line)),
       ),
     ),
   );
