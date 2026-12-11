@@ -116,6 +116,7 @@ switching tools costs a turn. Two of those shortcuts are not allowed:
 - **Read files with the `Read` tool, never `cat`/`head`/`sed -n`.** `head -50 file` is a partial
   read wearing a disguise — it is exactly the excerpt-instead-of-reading failure above, smuggled
   in through the shell. If the evidence rules say read it in full, use `Read` with no range.
+
 - **A standalone literal search goes through the `Grep` tool, not shell `grep`.** It is
   ripgrep-backed and selects by extension, so it sidesteps the `-l ts`/`-l tsx` trap entirely.
   Reaching for `grep -rn` when you just want "where does this string appear" is the reflex to

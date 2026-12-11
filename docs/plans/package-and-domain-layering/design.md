@@ -47,7 +47,7 @@ Order of operations. It changes who owns what first, moves each type once, enfor
 ## Test plan
 
 - Order: the steps in Shape; each item's blocker points at the step before it.
-- Each dependency-cruiser rule refuses a planted edge: a use edge upward, an implement edge downward, an op or port type outside its lower domain's ports file.ts`.
+- Each dependency-cruiser rule refuses a planted edge: a use edge upward, an implement edge downward, an op or port type outside its lower domain's ports file.
 - A census over `packages/server/src/entry/compose` lists every op passed between domains with its tier pair; it reads zero edges that the table does not allow.
 - The domain graph built from ports-tier imports holds no cycle (folder-scope rule, 5165).
 - Measuring traps found while drafting this plan: file-level cycles are already refused (`no-circular` arrives through `extends: recommended-strict` in `.dependency-cruiser.ts`, so a text search for the rule name misses it), and the tangles are folder-level, which only a `scope: "folder"` rule sees; a dependency-cruiser JSON export collapsed to two directory levels hides deeper edges, so measure at every depth; confirm every zero with a planted control.
