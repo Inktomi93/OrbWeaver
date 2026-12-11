@@ -18,6 +18,7 @@ import { authHeaders, deadlineSignal, isRedirect, MODELS_PATH, readCapped, SERVE
 import type { DetectArgs } from "../contract/catalog.ts";
 import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
+import { POSITIVE_INT } from "./endpoint-read.ts";
 import { llamaCppPropsSchema, namesLlamaCpp } from "./llama-cpp-props.ts";
 
 const KOBOLDCPP_RESULT = "KoboldCpp";
@@ -50,8 +51,8 @@ const llamaSwapLanesSchema = z.looseObject({
   data: z.array(
     z.looseObject({
       id: listedIdSchema,
-      ["context_length"]: z.number().int().positive().nullable().optional(),
-      ["context_window"]: z.number().int().positive().nullable().optional(),
+      ["context_length"]: POSITIVE_INT.nullable().optional(),
+      ["context_window"]: POSITIVE_INT.nullable().optional(),
       meta: z
         .looseObject({ llamaswap: z.looseObject({ aliases: z.array(z.string()).optional() }).optional() })
         .optional()

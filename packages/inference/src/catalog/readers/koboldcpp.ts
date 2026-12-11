@@ -3,7 +3,7 @@
 
 import type { ModelKind } from "@orb/contracts/inference";
 import { z } from "zod";
-import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, versionAtLeast, withStated } from "#src/catalog/endpoint-read.ts";
+import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, POSITIVE_INT, versionAtLeast, withStated } from "#src/catalog/endpoint-read.ts";
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 
@@ -18,11 +18,11 @@ const koboldCppVersionSchema = z.looseObject({
   jinja: z.boolean().optional(),
 });
 const koboldCppPropsSchema = z.looseObject({
-  n_ctx: z.number().int().positive().optional(),
-  default_generation_settings: z.looseObject({ n_ctx: z.number().int().positive().optional() }).optional(),
+  n_ctx: POSITIVE_INT.optional(),
+  default_generation_settings: z.looseObject({ n_ctx: POSITIVE_INT.optional() }).optional(),
   chat_template: z.string().nullable().optional(),
 });
-const koboldCppValueSchema = z.looseObject({ value: z.number().int().positive() });
+const koboldCppValueSchema = z.looseObject({ value: POSITIVE_INT });
 // The release that added `response_format` with a JSON schema to the OpenAI chat endpoint.
 const KOBOLDCPP_STRUCTURED_FLOOR = "1.90";
 // Without `--jinja_tools` the server picks ONE tool itself and grammar-forces it; with it, the choice is ignored

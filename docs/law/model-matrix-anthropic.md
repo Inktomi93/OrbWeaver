@@ -272,4 +272,7 @@ Endpoint `https://api.anthropic.com/v1/messages`, `anthropic-version: 2023-06-01
 {"name":"opus5-updates","model":"claude-opus-5","status":200,"requestId":"req_011Chn3xZtRXoSYFfedEQRED","content":["text"]}
 {"name":"opus48-fast","model":"claude-opus-4-8","status":400,"requestId":"req_011Chn3xfsayXA2pc6RiddoV","error":"'claude-opus-4-8' does not support the `speed` parameter. This feature is only available on supported models."}
 {"name":"opus46-fast","model":"claude-opus-4-6","status":200,"requestId":"req_011Chn3xgPLsWTd4yBPahSt6","usage.speed":"standard"}
+{"name":"h45-system-row-first","model":"claude-haiku-4-5","status":400,"requestId":"req_011CfKhZ8ALv97q91yH4eqep","error":"every system row is refused, a tail row and a mid-array row alike; h45-system-row repeats it"}
+{"dated":"2026-12-06","note":"tail system row 'reply with only the word PELICAN' after an unrelated question, direct, effort low, max_tokens 1024"}
+{"name":"tail-f52","model":"claude-fable-5-2","status":[200,200,200],"requestIds":["req_011ChmFvxUZEkpKU9UPHK5VM","req_011ChmFw5ob8q4LYRDwt6biE","req_011ChmFwFobdaSBButsQnZho"],"obeyed":"3/3"}
 ```

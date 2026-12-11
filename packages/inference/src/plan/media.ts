@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { GeneratedImage, ImageGenerateRequest, Resolved } from "#contract";
 import type { ImageRefusalReason } from "#src/contract/errors.ts";
 import { assertNever, ProviderError } from "#src/contract/errors.ts";
+import { cacheAxesOf } from "#src/contract/usage-frame.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { BASE64, DROPPED_PREFIX, dataUrlOf, PNG_MEDIA_TYPE, REFUSED_PREFIX, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
@@ -470,6 +471,8 @@ const imageReplyUsageSchema = z
     ["output_tokens_details"]: imageTokenDetailSchema,
     ["prompt_tokens_details"]: imageTokenDetailSchema,
     ["completion_tokens_details"]: imageTokenDetailSchema,
+    ["cache_read_input_tokens"]: reportedCountSchema,
+    ["cache_creation_input_tokens"]: reportedCountSchema,
   })
   .nullish()
   .catch(null);
@@ -527,13 +530,19 @@ export function imageReplyAccounting(reply: unknown, spelling: ImageUsageSpellin
   const output = usage?.[keys.outputDetails];
   const inputDetails = imageTokenDetails(input);
   const outputDetails = imageTokenDetails(output);
+  const cache = cacheAxesOf({
+    detailRead: input?.cached_tokens,
+    detailWrite: input?.cache_write_tokens,
+    topRead: usage?.cache_read_input_tokens,
+    topWrite: usage?.cache_creation_input_tokens,
+  });
   return {
     usage,
     tokens: {
       tokensIn: usage?.[keys.input] ?? null,
       tokensOut: usage?.[keys.output] ?? null,
-      cacheReadTokens: input?.cached_tokens ?? null,
-      cacheWriteTokens: input?.cache_write_tokens ?? null,
+      cacheReadTokens: cache.read,
+      cacheWriteTokens: cache.write,
       reasoningTokens: output?.reasoning_tokens ?? null,
       tokenDetails:
         inputDetails === undefined && outputDetails === undefined

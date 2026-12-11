@@ -19,7 +19,7 @@ import type {
   SamplingRangeKnob,
   Verbosity,
 } from "@orb/contracts/inference";
-import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
+import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResolveChatOptions } from "../contract/chat-posture.ts";
 import { postureOfRequest } from "../contract/chat-posture.ts";
@@ -36,6 +36,7 @@ import {
   resolveReasoning,
   UNSTATED_ALLOWANCE_EFFORT,
 } from "./reasoning.ts";
+import { droppedKnob } from "./sampling.ts";
 
 const VERBOSITY_DROPPED_WARNING = "verbosity ignored: model does not expose a verbosity level";
 const REASONING_MODE_DROPPED_WARNING = "reasoning mode ignored: this model offers no reasoning mode on this route";
@@ -58,7 +59,7 @@ function resolveNumeric(label: SamplingRangeKnob, value: number | undefined, ran
   if (range === undefined) {
     // An off for a knob the server never applies loses nothing, so only a value that would have changed the output is named.
     if (value !== SAMPLER_MEANINGS[label].off) {
-      warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: model does not expose a ${label} range` });
+      warnings.push(droppedKnob(label, `${label} ignored: model does not expose a ${label} range`));
     }
     return;
   }
@@ -68,7 +69,7 @@ function resolveNumeric(label: SamplingRangeKnob, value: number | undefined, ran
   const clamped = clampRange(value, range);
   if (clamped !== value) {
     warnings.push({
-      code: "sampling_knob_clamped",
+      code: WARNING_CODE.samplingKnobClamped,
       knob: label,
       value: clamped,
       message: `${label} ${String(value)} sent as ${String(clamped)}: the server takes ${String(range.min)} to ${String(range.max)}`,
@@ -82,7 +83,7 @@ function resolveFlag<T>(label: AdjustedKnob, value: T | undefined, supported: bo
     return;
   }
   if (supported !== true) {
-    warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: model does not support ${label}` });
+    warnings.push(droppedKnob(label, `${label} ignored: model does not support ${label}`));
     return;
   }
   return value;
@@ -91,7 +92,7 @@ function resolveFlag<T>(label: AdjustedKnob, value: T | undefined, supported: bo
 // A stated sampler the model takes only with reasoning off, on a turn that does not send reasoning off.
 function dropWithheld(label: SamplerKnob, value: unknown, warnings: ResolvedWarning[]): undefined {
   if (value !== undefined) {
-    warnings.push({ code: "sampling_knob_dropped", knob: label, message: `${label} ignored: this model takes ${label} only with reasoning off` });
+    warnings.push(droppedKnob(label, `${label} ignored: this model takes ${label} only with reasoning off`));
   }
 }
 
@@ -137,7 +138,7 @@ function trimToCeiling(values: readonly string[] | undefined, ceiling: number | 
   }
   const dropped = values.length - ceiling;
   warnings.push({
-    code: "sampling_knob_dropped",
+    code: WARNING_CODE.samplingKnobDropped,
     knob: "stop",
     partial: { dropped, sent: ceiling },
     message: `stop cut from ${values.length} to ${ceiling}: this model accepts at most ${ceiling} stop sequences, so the last ${dropped} were not sent`,
@@ -156,7 +157,7 @@ function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["ex
     if (out.get(keep) !== undefined && out.get(drop) !== undefined) {
       out.delete(drop);
       warnings.push({
-        code: "sampling_knob_conflict",
+        code: WARNING_CODE.samplingKnobConflict,
         knob: drop,
         keptKnob: keep,
         message: `${drop} ignored: this model rejects ${keep} and ${drop} together — ${keep} kept`,
@@ -247,13 +248,13 @@ function resolveSamplerOrder(
     return;
   }
   if (orderable === undefined) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "samplerOrder", message: "samplerOrder ignored: this model's server takes no sampler order" });
+    warnings.push(droppedKnob("samplerOrder", "samplerOrder ignored: this model's server takes no sampler order"));
     return;
   }
   const unorderable = wanted.filter((stage) => !orderable.includes(stage));
   if (unorderable.length > 0) {
     warnings.push({
-      code: "sampling_knob_dropped",
+      code: WARNING_CODE.samplingKnobDropped,
       knob: "samplerOrder",
       message: `samplerOrder stages ${unorderable.join(", ")} ignored: this model's server cannot order them`,
     });
@@ -261,12 +262,18 @@ function resolveSamplerOrder(
   return completeSamplerOrder(wanted, orderable);
 }
 
-function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verbosity[] | undefined, warnings: ResolvedWarning[]): Verbosity | undefined {
+// A level rides only where the model lists it and the route's request has a verbosity field to carry it.
+function resolveVerbosity(
+  wanted: UserIntent["verbosity"],
+  levels: readonly Verbosity[] | undefined,
+  hasField: boolean,
+  warnings: ResolvedWarning[],
+): Verbosity | undefined {
   if (wanted === undefined) {
     return;
   }
-  if (levels?.includes(wanted) !== true) {
-    warnings.push({ code: "verbosity_dropped", message: VERBOSITY_DROPPED_WARNING });
+  if (!hasField || levels?.includes(wanted) !== true) {
+    warnings.push({ code: WARNING_CODE.verbosityDropped, message: VERBOSITY_DROPPED_WARNING });
     return;
   }
   return wanted;
@@ -283,7 +290,7 @@ function resolveReasoningMode(
     return;
   }
   if (modes?.includes(wanted) !== true) {
-    warnings.push({ code: "reasoning_mode_dropped", message: REASONING_MODE_DROPPED_WARNING });
+    warnings.push({ code: WARNING_CODE.reasoningModeDropped, message: REASONING_MODE_DROPPED_WARNING });
     return;
   }
   return wanted;
@@ -296,7 +303,7 @@ function resolveContextCompression(wanted: UserIntent["providerContextCompressio
     return false;
   }
   if (capability.contextCompression !== true) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "providerContextCompression", message: CONTEXT_COMPRESSION_DROPPED_WARNING });
+    warnings.push(droppedKnob("providerContextCompression", CONTEXT_COMPRESSION_DROPPED_WARNING));
     return false;
   }
   return true;
@@ -309,7 +316,7 @@ function resolveReplyImages(params: UserIntent, capability: GenerationCapability
     return false;
   }
   if (!capability.output.modalities.includes("image")) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "replyMedia", message: REPLY_MEDIA_DROPPED_WARNING });
+    warnings.push(droppedKnob("replyMedia", REPLY_MEDIA_DROPPED_WARNING));
     return false;
   }
   return true;
@@ -328,11 +335,11 @@ function resolveLogprobs(
   }
   const offered = capability.logprobs;
   if (offered === undefined) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "logprobs", message: LOGPROBS_UNOFFERED_WARNING });
+    warnings.push(droppedKnob("logprobs", LOGPROBS_UNOFFERED_WARNING));
     return;
   }
   if (offered.offOnly === true && reasoning.offChosen !== true) {
-    warnings.push({ code: "sampling_knob_dropped", knob: "logprobs", message: LOGPROBS_REASONING_WARNING });
+    warnings.push(droppedKnob("logprobs", LOGPROBS_REASONING_WARNING));
     return;
   }
   return Math.min(wanted, offered.maxDepth);
@@ -354,7 +361,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   // Where the wire refuses a chosen off and the model then reasons at its own default, the cap a replay sends.
   const replayMaxOutputTokens = reasoning.offChosen === true ? sentOutputCap(capability, { mode: reasoning.mode, enabled: true }, sizing) : maxOutputTokens;
   const sampling = resolveSampling(intent, capability, reasoning, warnings);
-  const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, warnings);
+  const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, options.route.features.verbosityField, warnings);
   const reasoningMode = resolveReasoningMode(intent.reasoningMode, capability.reasoning.executionModes, warnings);
   const replyImages = resolveReplyImages(intent, capability, warnings);
   const contextCompression = resolveContextCompression(intent.providerContextCompression, capability, warnings);

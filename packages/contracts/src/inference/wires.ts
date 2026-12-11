@@ -207,6 +207,16 @@ export const WIRE_ADDS_THINKING_BUDGET: Readonly<Record<Wire, boolean>> = {
   "local-light": false,
 };
 
+/** Wires whose request carries a verbosity field. The Messages and Gemini wires spell none, so a level a row states for a
+ *  model there never reaches it: the funnel drops it once, by name. */
+export const WIRE_HAS_VERBOSITY_FIELD: Readonly<Record<Wire, boolean>> = {
+  "openai-compat": true,
+  "anthropic-messages": false,
+  "google-generative-ai": false,
+  "agent-sdk": false,
+  "local-light": false,
+};
+
 /** Wires whose body must state an output cap: the Messages API requires `max_tokens`, and `@ai-sdk/anthropic` fills an
  *  absent one from its own model table, which overrides the route's stated ceiling. The bundled Claude runtime does the
  *  same with an unset `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The funnel sends that ceiling. */

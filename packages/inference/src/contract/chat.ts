@@ -781,6 +781,20 @@ export function prefillSeedDrop(channel: string, route: string): ResolvedWarning
   };
 }
 
+/** The drop when the plan stamps no continue row for the seed: the array must end on the assistant, the prefill must be
+ *  allowed, and the messages must be ours. */
+export const NO_STAMP_SEED_DROP: ResolvedWarning = {
+  code: WARNING_CODE.prefillReasoningDropped,
+  message:
+    "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
+};
+
+/** The drop when the plan stamps a continue row and the converted messages hold no assistant row to land it on. */
+export const STAMP_UNLANDED_SEED_DROP: ResolvedWarning = {
+  code: WARNING_CODE.prefillReasoningDropped,
+  message: "prefill reasoning dropped: the converted messages do not end on the assistant row the plan stamps",
+};
+
 /** The result every chat backend returns. No session id — the session is backend-internal. */
 export interface ChatResult {
   readonly reply: string;

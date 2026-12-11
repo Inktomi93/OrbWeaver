@@ -20,6 +20,8 @@ const NATIVE_IMPLICIT_CACHE_IDS =
 const EXTENDED_CACHE_IDS = "gpt-4\\.1|gpt-5|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4)";
 // The OpenAI fact matrix's probe record, which the measured cells below cite.
 const MATRIX = "docs/law/model-matrix-openai-2.md";
+// OpenAI refuses a turn past this many tool definitions, and the routers that forward its ids enforce the same ceiling.
+const OPENAI_MAX_TOOL_DEFINITIONS = 128;
 // The long breakpoint lifetime GPT-5.6 and later take on Responses.
 const TWELVE_HOURS_SECONDS = 43_200;
 const EXPLICIT_CACHE = {
@@ -316,7 +318,7 @@ export const openaiRows = [
   // OpenAI refuses a turn past 128 tool definitions on both routes, for every chat model.
   {
     match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", model: `^(?!${NO_CHAT_FAMILIES})(gpt-|o[13]|chatgpt|chat-latest)` },
-    generation: { maxToolDefinitions: 128 },
+    generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-06",
       cite: `developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: \`tools\` \`maxItems: 128\`; ${MATRIX} probes chat-tools-129-gpt-5.4-nano and chat-tools-129-gpt-6-luna answer 400 'array_above_max_length … maximum length 128'`,
@@ -326,7 +328,7 @@ export const openaiRows = [
   // states its own.
   {
     match: { provider: OPENROUTER_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
-    generation: { maxToolDefinitions: 128 },
+    generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
       cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: `tools` `maxItems: 128`; OpenRouter forwards the openai/ ids to that endpoint",
@@ -336,7 +338,7 @@ export const openaiRows = [
   // gpt-4o-mini:payg, so it states none.
   {
     match: { provider: NANOGPT_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
-    generation: { maxToolDefinitions: 128 },
+    generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
       cite: "Probe 2026-12-09 on NanoGPT chat completions: openai/gpt-4o and openai/gpt-4.1 answer 200 with 128 tools and 400 `too_many_tools` ('The declared tool catalog is too large') with 129; docs/law/nanogpt-api-surface.md: 'some models take fewer' than the 1,024-tool ceiling. LiteRouter probe, same day: gpt-4o and gpt-4o-mini:payg answer 200 with 129 tools, and gpt-4.1 is not served there",

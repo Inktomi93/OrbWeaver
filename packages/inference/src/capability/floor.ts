@@ -28,7 +28,7 @@ import type {
   ResolvedRouteFeatures,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, ESTIMABLE_TURNS, isTurnSuggestion, TOOL_CHOICE_CELLS, TOOL_CHOICE_FORMS, TURNS_FLOOR } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, ESTIMABLE_TURNS, isTurnSuggestion, refusedToolCells, TOOL_CHOICE_CELLS, TURNS_FLOOR } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 import { LEAF_PICKS } from "../contract/capability.ts";
 import type { CapabilityRecord, Restatement } from "./record.ts";
@@ -109,13 +109,9 @@ export function applyServerToolChoice(capability: Capability, toolChoice: Server
   if (capability.kind !== "generation" || tools === undefined || toolChoice === undefined) {
     return { capability };
   }
-  const stated: Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm] | "parallelControl", false>> = {};
-  for (const form of TOOL_CHOICE_FORMS) {
-    const cell = TOOL_CHOICE_CELLS[form];
-    if (!(toolChoice[form] || cell in tools)) {
-      stated[cell] = false;
-    }
-  }
+  const stated: Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm] | "parallelControl", false>> = refusedToolCells(
+    (form) => !(toolChoice[form] || TOOL_CHOICE_CELLS[form] in tools),
+  );
   if (!(toolChoice.parallel || "parallelControl" in tools)) {
     stated.parallelControl = false;
   }

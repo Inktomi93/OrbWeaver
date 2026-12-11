@@ -461,20 +461,6 @@ export const googleRows = [
     },
   }),
   ...onCompat({
-    match: {
-      model: "^(models/)?gemini-(3[-.]|2[-.]5-pro)(?!.*-image)",
-    },
-    generation: {
-      reasoning: {
-        mandatory: true,
-      },
-    },
-    evidence: {
-      dated: "2026-09-25",
-      cite: "aistudio.google.com/docs/openai: 'you can set reasoning_effort to \"none\" for 2.5 models. Reasoning cannot be turned off for Gemini 2.5 Pro or 3 models.'",
-    },
-  }),
-  ...onCompat({
     match: { model: "^(models/)?gemini-4(?!.*(image|transcribe|tts|live))" },
     generation: {
       reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium", replay: "none" },
@@ -644,22 +630,14 @@ export const googleRows = [
       cite: "https://aistudio.google.com/api-reference/generate-content/generate-content: generationConfig names presencePenalty and frequencyPenalty. The native rows below restate the set without them: the raw API answers 400 to both (docs/law/google-gemini-api-surface.md)",
     },
   },
-  // Google's OpenAI-compatible layer refuses `top_k`, `seed` and both penalties, so every Gemini set loses them on that
-  // route; the Gemini 3 row restates the set because the all-route Gemini 3 set above names the penalties.
+  // Google's OpenAI-compatible layer refuses `top_k`, `seed` and both penalties, so every Gemini set, Gemini 3's included,
+  // loses them on that route: this row replaces the all-route Gemini 3 set above.
   ...onCompat({
     match: { model: "^(models/)?gemini-(?!embedding)" },
     generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
     evidence: {
       dated: "2026-12-06",
       cite: "the hosted-families probe sweep, Gemini OpenAI-compat samplers: top_k, min_p, repetition_penalty and top_a each 400 'Unknown name' on every model (gemini-2.5-* and 3.1-pro-preview included). docs/law/model-matrix-google-gemini.md (probes C9, C10, C23): frequency_penalty and seed answer 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; lane probe 2026-12-06: seed 400 'Unknown name \"seed\"' on gemini-3.1-flash-lite",
-    },
-  }),
-  ...onCompat({
-    match: { model: "^(models/)?gemini-3(?!.*-image)" },
-    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
-    evidence: {
-      dated: "2026-12-06",
-      cite: "docs/law/model-matrix-google-gemini.md (probes C9, C10): both penalties answer 400 on every Gemini 3 model through the OpenAI-compatible layer; the hosted-families probe sweep: top_k 400 'Unknown name' on every Gemini 3 id",
     },
   }),
   {

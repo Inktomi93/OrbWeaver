@@ -9,7 +9,7 @@ import type { ModelId } from "@orb/kit/ids";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
 import type { ProxyReadiness } from "#backends/openai-compat";
 import { proxySilentLine } from "#backends/openai-compat";
-import { scrubbedReason } from "#backends/wire";
+import { modelsDialOf, scrubbedReason } from "#backends/wire";
 import {
   detectServer,
   fetchAnthropicModels,
@@ -28,6 +28,7 @@ import {
 import { findModel } from "#identity";
 import { abortableWait } from "#src/contract/abort-wait.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
+import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { DetectedServer, EndpointModel, InferenceDeps, MirrorWarm, SpawnIdentity } from "../contract/runtime.ts";
@@ -107,6 +108,7 @@ async function fillStatedLane(args: {
   readonly probe: DetectArgs;
   readonly model: ModelId;
   readonly mirror: Mirror<EndpointModel[]>;
+  readonly secrets: ProviderScrubSet;
   readonly warn: (message: string) => void;
 }): Promise<void> {
   if (!args.warm.ok || args.detected?.proxy === undefined || statesWindow(args.warm.value, args.model)) {
@@ -116,7 +118,7 @@ async function fillStatedLane(args: {
   try {
     lane = await fetchProxyLane({ ...args.probe, model: args.model });
   } catch (error) {
-    args.warn(`the engine's lane list did not answer: ${errorMessage(error)}`);
+    args.warn(`the engine's lane list did not answer: ${scrubbedReason(error, args.secrets)}`);
     return;
   }
   if (lane !== undefined) {
@@ -221,7 +223,9 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     try {
       return (await proxyModelReady(args, model)) ? "ready" : "stopped";
     } catch (error) {
-      warn(`${proxySilentLine(model)}: ${errorMessage(error)}`);
+      warn(
+        `${proxySilentLine(model)}: ${scrubbedReason(error, resolvedScrubSet({ credential: { secret }, transport: headers === undefined ? null : { headers } }))}`,
+      );
       return "silent";
     }
   };
@@ -274,13 +278,18 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     const sources: Readonly<Record<CatalogSource, WarmSource>> = {
       "openai-compat": { ...endpointRows, probesModels: true },
       "google-generative-ai": {
-        fetch: (warmSignal) => fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: warmSignal, warn }, fetchImpl, provider.id),
+        fetch: (warmSignal) =>
+          fetchGoogleModels(
+            { baseUrl, secret, secrets, label: "Google models", signal: warmSignal, warn, headers: connection.transport?.headers },
+            fetchImpl,
+            provider.id,
+          ),
         probesModels: false,
       },
       "anthropic-messages": {
         fetch: (warmSignal) =>
           fetchAnthropicModels(
-            { baseUrl, secret, secrets, label: "Anthropic models", signal: warmSignal, warn, headers: connection.transport?.headers },
+            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: "Anthropic models", signal: warmSignal, warn }),
             fetchImpl,
           ),
         probesModels: false,
@@ -323,6 +332,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       },
       model: connection.model,
       mirror,
+      secrets,
       warn,
     });
     // A list warmed for another model on this server, or without probes, carries none of this model's own.

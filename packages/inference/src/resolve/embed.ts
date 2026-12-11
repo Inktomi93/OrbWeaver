@@ -5,6 +5,7 @@
 // only where the capability says the model honours them.
 
 import type { EmbeddingCapability, ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { EmbedOptions } from "../contract/api.ts";
 import type { ResolvedEmbedKnobs } from "../contract/resolve.ts";
 
@@ -15,7 +16,7 @@ export function resolveEmbed(opts: EmbedOptions, capability: EmbeddingCapability
   const warnings: ResolvedWarning[] = [];
   const instructionAware = capability.instructionAware;
   if (opts.instruction !== undefined && !instructionAware) {
-    warnings.push({ code: "sampling_knob_dropped", message: EMBED_INSTRUCTION_IGNORED });
+    warnings.push({ code: WARNING_CODE.samplingKnobDropped, message: EMBED_INSTRUCTION_IGNORED });
   }
   return {
     ...(capability.mrl ? { dimensions: capability.dims } : {}),
