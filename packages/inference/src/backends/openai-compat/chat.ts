@@ -3,42 +3,17 @@
 // the placer decides the cache breakpoints, the dialect's option builder (`chat-shapes.ts`) emits what the SDK models
 // natively, the transport's hooks shape the rest of the body, the shared reducer drains the stream, and the result
 // mapper folds usage, cost and finish onto the one `ChatResult`.
-// Pre-commit retry and the openrouter mandatory-reasoning strip-and-replay-once ride `runWithPreCommitRetry`; every
-// degrade is a `warning` event (D41).
+// The attempt, its pre-commit retry, the receipts and the settle ride the shared turn choreography
+// (`language-model/turn.ts`); the openrouter mandatory-reasoning strip-and-replay-once rides inside the retried attempt.
+// Every degrade is a `warning` event (D41).
 
-import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers } from "@ai-sdk/provider";
-import type { RequestIds } from "@orb/contracts/chat";
-import type { GenerationCapability, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
-import { cacheMinTokensOf, DEFAULT_ATTACHMENT_QUALITY, WARNING_CODE } from "@orb/contracts/inference";
+import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
+import type { ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
-import type { Clock, ScheduleOp } from "@orb/kit/time";
-import {
-  cachePolicyContextOf,
-  createLiveEvents,
-  emitTurnSpanEvents,
-  finishedTurn,
-  providerLogger,
-  rateLimitFromHeaders,
-  refusalWords,
-  requestIdsFromHeaders,
-  resolvedScrubSet,
-  responseCacheOf,
-  responseReplaySupportedFor,
-  runWithPreCommitRetry,
-  speaksResponseReplay,
-  turnAbortSignal,
-} from "#backends/http";
-import type { WirePlan } from "#backends/language-model";
-import {
-  buildWirePlan,
-  cutCallWarnings,
-  drainStream,
-  emitTurnReceipts,
-  replayedPlan,
-  reportedCostOf,
-  sdkWarnings,
-  toChatResult,
-} from "#backends/language-model";
+import { cachePolicyContextOf, providerLogger, refusalWords, resolvedScrubSet, responseReplaySupportedFor } from "#backends/http";
+import type { HostedTurn, WirePlan } from "#backends/language-model";
+import { buildWirePlan, cutCallWarnings, openHostedTurn, replayedPlan, reportedCostOf, sdkWarnings, toChatResult } from "#backends/language-model";
 import type { LogprobTap, StreamDrain } from "#backends/wire";
 import {
   automaticCachePlan,
@@ -49,17 +24,16 @@ import {
   placeExplicitCacheMarkers,
   requestFieldWarnings,
 } from "#backends/wire";
-import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, RateLimitSnapshot } from "#contract";
+import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
-import type { ProviderLogger } from "#src/contract/http.ts";
-import type { CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
+import type { ProviderScrubSet } from "#src/contract/errors.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf, plannedChatBody } from "#src/plan/compose.ts";
 import { mergesSameRole } from "#src/plan/role-floor.ts";
 import { samplerKnobOfKey, spellSampling } from "#src/plan/sampling.ts";
 import type { OpenRouterSpelling, TurnKnobs, TurnShape } from "./chat-shapes.ts";
-import { appliedEffortOf, chatShapeOf, prefixOptions } from "./chat-shapes.ts";
+import { appliedEffortOf, chatShapeOf, imageDetailOf, prefixOptions } from "./chat-shapes.ts";
 import type { ModelCall, OpenAiCompatChatDeps } from "./contract.ts";
 import { languageModelFor, sdkKeyOf, transportFactsOf } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
@@ -69,96 +43,40 @@ import { spelledReplyRefusal, turnFailureClassifier } from "./server-refusals.ts
 import { servicePricedStandard } from "./service-tier.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
-interface CachePlacement {
-  readonly patches: ReadonlyMap<number, JSONObject>;
-  readonly written: CacheWriteReceipt;
-}
-
-// Place only markers admitted by the resolved route and connection settings.
-function placeCache(args: {
-  readonly plan: WirePlan;
-  readonly req: OpenAiCompatChatRequest;
-  readonly cachePlan: ExplicitCachePlan | null;
-  readonly generation: GenerationCapability;
-  readonly log: ProviderLogger;
-  readonly automaticCache: ExplicitCachePlan | null;
-}): CachePlacement {
-  const { plan, req, generation, log } = args;
-  const placed = placeExplicitCacheMarkers({
-    plan: args.cachePlan,
-    systemMinTokens: generation.turns?.marksUnderCacheMinimum === true ? 0 : cacheMinTokensOf(generation),
-    rows: plan.rows,
-    staticSystem: req.systemPrompt.static.trim(),
-    generation,
-    log,
-  });
-  return {
-    patches: placed.patches,
-    // The explicit-cache routes mark no tool.
-    written: { historyDepths: placed.historyDepths, systemBlocks: placed.systemBlocks, toolBlocks: 0, requestBlocks: args.automaticCache === null ? 0 : 1 },
-  };
-}
-
 interface StreamOnceArgs {
-  readonly scheduleTimeout: ScheduleOp;
+  readonly turn: HostedTurn;
   readonly call: ModelCall;
-  readonly options: LanguageModelV4CallOptions;
-  readonly req: OpenAiCompatChatRequest;
-  readonly label: string;
-  readonly now: Clock;
+  readonly options: Omit<LanguageModelV4CallOptions, "abortSignal">;
   readonly markCommitted: () => void;
+  readonly secrets: ProviderScrubSet;
   // The attempt's raw-chunk tap: reads the vendor's refusal and witnesses a delta key no table names.
-  readonly onRaw: RawTap["onRaw"];
-  readonly claimsText: RawTap["claimsText"];
-  // The attempt's witness book, which a stream part type no table names is added to as well.
-  readonly book: RawTap["book"];
-  readonly onFirstDelta: (at: number) => void;
-  // The response headers the V4 stream result exposes — before the first part, once per attempt.
-  readonly onResponse: (headers: SharedV4Headers | undefined) => void;
+  readonly tap: RawTap;
+  readonly logprobs: LogprobTap;
   // The body the SDK built for the attempt, before the wire.
   readonly onRequest: (body: unknown) => void;
 }
 
-async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
-  const { call, req, label, markCommitted } = args;
-  const onDelta = req.onDelta;
-  const idle = turnAbortSignal(req.signal, req.connection.features.requestTimeoutMs, args.scheduleTimeout);
-  let first = true;
-  const commit = (): void => {
-    if (first) {
-      first = false;
-      args.onFirstDelta(args.now());
-    }
-    markCommitted();
-  };
-  try {
-    const model = languageModelFor(call);
-    const { stream, response, request } = await model.doStream({ ...args.options, includeRawChunks: true, abortSignal: idle.signal });
-    args.onRequest(request?.body);
-    args.onResponse(response?.headers);
-    return await drainStream(
-      stream,
-      {
-        label,
-        // The SDK hands over a chunk's `error` object as the part's payload; it carries `message` as a refusal body does.
-        errorWords: (payload) => refusalWords({ error: payload }, resolvedScrubSet(req.connection)),
-        onRaw: args.onRaw,
-        claimsText: args.claimsText,
-        onPart: idle.reset,
-        onText: (text): void => {
-          commit();
-          onDelta?.({ kind: "text", text });
-        },
-        onReasoning: (text): void => {
-          commit();
-          onDelta?.({ kind: "reasoning", text });
-        },
+function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
+  const { tap, logprobs } = args;
+  const model = languageModelFor(args.call);
+  return args.turn.attempt(
+    args.markCommitted,
+    async (abortSignal) => {
+      const result = await model.doStream({ ...args.options, includeRawChunks: true, abortSignal });
+      args.onRequest(result.request?.body);
+      return result;
+    },
+    {
+      // The SDK hands over a chunk's `error` object as the part's payload; it carries `message` as a refusal body does.
+      errorWords: (payload) => refusalWords({ error: payload }, args.secrets),
+      onRaw: (raw) => {
+        tap.onRaw(raw);
+        logprobs.onRaw(raw);
       },
-      args.book,
-    );
-  } finally {
-    idle.dispose();
-  }
+      claimsText: tap.claimsText,
+    },
+    tap.book,
+  );
 }
 
 // The openrouter mandatory-reasoning strip-and-replay-once: where the plan names the replay (an `effort:"none"`
@@ -231,8 +149,6 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const generation = generationOf(connection, label);
   const transport = transportFactsOf(connection);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
-  const startedAt = deps.now();
-  let firstDeltaAt: number | undefined;
   // What the answering attempt established. A box, not `let`s: the fields are assigned inside callbacks, and TypeScript
   // narrows a `let` read after an `await` to its initializer. The mandatory-reasoning replay rebuilds the shape without
   // the reasoning block, so the applied effort is read off this box, never the first attempt's intent.
@@ -240,18 +156,12 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
     shape: TurnShape | undefined;
     nativeBody: Readonly<Record<string, unknown>> | undefined;
     sentBody: unknown;
-    rateLimit: RateLimitSnapshot | null;
-    requestIds: RequestIds | null;
-    responseCache: ResponseCache | undefined;
     tap: RawTap | undefined;
     logprobs: LogprobTap | undefined;
   } = {
     shape: undefined,
     nativeBody: undefined,
     sentBody: undefined,
-    rateLimit: null,
-    requestIds: null,
-    responseCache: undefined,
     tap: undefined,
     logprobs: undefined,
   };
@@ -263,7 +173,6 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   }
   const { policy, prefix, plan } = planned;
   const composed = planned.composed;
-  const cachePlan = explicitCachePlan(policy.plan);
   const automaticCache = automaticCachePlan(policy.plan);
   const { knobs, structured } = composed;
   const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
@@ -275,7 +184,16 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   if (plan.toolResultErrorDropped) {
     warnings.push(TOOL_RESULT_ERROR_DROPPED);
   }
-  const cache = placeCache({ plan, req, cachePlan, generation, log, automaticCache });
+  // The explicit-cache routes mark no tool.
+  const cache = placeExplicitCacheMarkers({
+    plan: explicitCachePlan(policy.plan),
+    rows: plan.rows,
+    staticSystem: req.systemPrompt.static.trim(),
+    generation,
+    toolBlocks: 0,
+    requestBlocks: automaticCache === null ? 0 : 1,
+    log,
+  });
   const prompt = plan.prompt;
   const classify = turnFailureClassifier({
     connection,
@@ -287,15 +205,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
     roleHandling: req.params.advanced?.roleHandling,
     now: deps.now,
   });
-  const live = createLiveEvents(req.onEvent, deps.now);
-  const retryOpts = {
-    onRetry: live.onRetry,
-    scheduleTimeout: deps.scheduleTimeout,
-    signal: req.signal,
-    now: deps.now,
-    random: deps.random,
-    ...(deps.addSpanEvent !== undefined ? { addSpanEvent: deps.addSpanEvent } : {}),
-  };
+  const turn = openHostedTurn({ req, deps, label, classify, cachePolicy: composed.cache, secrets });
 
   // A word-keyed logit bias and the banned phrases resolve once per turn, from the cache where held (one tokenize
   // call per new word).
@@ -320,83 +230,61 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   // A model that states the pair it writes its reasoning under splits by that pair: it is what the reply carries, where a
   // preset's or side generation's pair is a guess for a model that states none.
   const reasoningTags = generation.reasoning.inlineTags ?? req.reasoningTags;
+  const imageDetail = imageDetailOf(req, generation);
   const run = (includeReasoning: boolean): Promise<StreamDrain> =>
-    runWithPreCommitRetry(
-      (markCommitted) => {
-        // The planner chose the spelling; the route's transport chose the SDK that writes it.
-        const shape = chatShapeOf({ req, turn: turnKnobs, spelling, transport, prefix, key: providerMetadataKey, includeReasoning });
-        attempt.shape = shape;
-        const call: ModelCall = {
-          cachePolicy: policy.plan,
-          responseCache: req.responseCache,
-          responseCacheSettings: req.params.responseCache,
-          connection,
-          deps: deps.transport,
-          label,
-          api: req.connection.api,
-          chatId: req.chatId,
-          buddyStep: req.buddyStep,
-          turnId,
-          plan,
-          chatBody,
-          onNativeBody,
-          foldSameRole: mergesSameRole(req),
-          replyImages: knobs.replyImages,
-          ...(generation.image?.detail === true ? { imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail } : {}),
-          warnings,
-          extraBody: shape.extraBody,
-          cacheMarkers: cache.patches,
-          ...(reasoningTags !== undefined ? { reasoningTags } : {}),
-        };
-        // Per attempt: a redial must not inherit the first attempt's words.
-        const tap = chatCompletionsTap({
-          handling: transport.deltaHandling,
-          fingerprint: transport.fingerprint,
-          reasoningKeys: connection.features.reasoningKeys,
-          samplerKnobOfKey: (key) => samplerKnobOfKey(connection.features, key),
-        });
-        attempt.tap = tap;
-        const logprobs = logprobTap("chat-completions", knobs.logprobs);
-        attempt.logprobs = logprobs;
-        return streamOnce({
-          scheduleTimeout: deps.scheduleTimeout,
-          call,
-          options: { ...shape.options, prompt },
-          req,
-          label,
-          now: deps.now,
-          markCommitted,
-          onRaw: (raw) => {
-            tap.onRaw(raw);
-            logprobs.onRaw(raw);
-          },
-          claimsText: tap.claimsText,
-          book: tap.book,
-          onFirstDelta: (at) => {
-            firstDeltaAt = at;
-          },
-          onRequest: (body) => {
-            attempt.sentBody = body;
-          },
-          onResponse: (headers) => {
-            attempt.rateLimit = rateLimitFromHeaders(headers, deps.now());
-            attempt.requestIds = requestIdsFromHeaders(headers);
-            live.onResponse();
-            attempt.responseCache = speaksResponseReplay(connection) ? responseCacheOf(headers, secrets) : undefined;
-          },
-        });
-      },
-      classify,
-      retryOpts,
-    );
+    turn.retry((markCommitted) => {
+      // The planner chose the spelling; the route's transport chose the SDK that writes it.
+      const shape = chatShapeOf({ req, turn: turnKnobs, spelling, transport, prefix, key: providerMetadataKey, includeReasoning });
+      attempt.shape = shape;
+      const call: ModelCall = {
+        cachePolicy: policy.plan,
+        responseCache: req.responseCache,
+        responseCacheSettings: req.params.responseCache,
+        connection,
+        deps: deps.transport,
+        label,
+        api: req.connection.api,
+        chatId: req.chatId,
+        buddyStep: req.buddyStep,
+        turnId,
+        plan,
+        chatBody,
+        onNativeBody,
+        foldSameRole: mergesSameRole(req),
+        replyImages: knobs.replyImages,
+        ...(imageDetail === undefined ? {} : { imageDetail }),
+        warnings,
+        extraBody: shape.extraBody,
+        cacheMarkers: cache.patches,
+        ...(reasoningTags !== undefined ? { reasoningTags } : {}),
+      };
+      // Per attempt: a redial must not inherit the first attempt's words.
+      const tap = chatCompletionsTap({
+        handling: transport.deltaHandling,
+        fingerprint: transport.fingerprint,
+        reasoningKeys: connection.features.reasoningKeys,
+        samplerKnobOfKey: (key) => samplerKnobOfKey(connection.features, key),
+      });
+      attempt.tap = tap;
+      const logprobs = logprobTap("chat-completions", knobs.logprobs);
+      attempt.logprobs = logprobs;
+      return streamOnce({
+        turn,
+        call,
+        options: { ...shape.options, prompt },
+        markCommitted,
+        secrets,
+        tap,
+        logprobs,
+        onRequest: (body) => {
+          attempt.sentBody = body;
+        },
+      });
+    });
 
-  // The typed-failure boundary. `runWithPreCommitRetry` re-throws the original error, so the replay in `drainWithReplay`
-  // reads it before any classification. Classifying here, after the replay and before the error leaves the package, keeps the one error class
-  // `packages/inference/src/contract/errors.ts` promises: a cancelled turn would otherwise surface a bare AbortError
-  // where the other wires surface `ProviderError{kind:"aborted"}`. `classify` passes an existing `ProviderError` through.
-  const drained = await drainWithReplay(run, spelling.channel === "openrouter-block" ? spelling.replay : undefined, warnings).catch((err: unknown): never => {
-    throw classify(err);
-  });
+  // `turn.retry` re-throws the original error, so the replay in `drainWithReplay` reads it before the typed boundary
+  // classifies it.
+  const drained = await turn.typed(drainWithReplay(run, spelling.channel === "openrouter-block" ? spelling.replay : undefined, warnings));
   const finishedAt = deps.now();
   // The vendor's refusal rides its own channel the SDK strips, and a delta key no table names is witnessed here.
   const { drain, events: refusals } = foldTap({
@@ -420,6 +308,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   // The SDK's own drops, folded into the same array as the funnel's before the result is built.
   warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
   warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
+  const response = turn.response();
   const folded = toChatResult(drain, {
     model: connection.model,
     wire: connection.wire,
@@ -428,61 +317,33 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
     providerMetadataKey,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,
-    startedAt,
-    firstDeltaAt,
+    startedAt: turn.startedAt,
+    firstDeltaAt: turn.firstDeltaAt(),
     now: finishedAt,
     measuredCost: reportedCostOf(drain.usage?.raw),
-    responseCache: attempt.responseCache,
+    responseCache: response.responseCache,
     pricing: connection.features.pricing,
     cacheWriteTtl: composed.cache.prefix.ttl,
     // The provider's response id: OpenRouter's `gen-…` (the cost-settlement key) or an endpoint's own
     // `chatcmpl-…` — both opaque provenance on the row.
     generationId: drain.responseId ?? null,
     appliedEffort: appliedEffortOf(attempt.shape, spelling.channel, attempt.nativeBody, attempt.sentBody),
-    rateLimit: attempt.rateLimit,
-    requestIds: attempt.requestIds,
+    rateLimit: response.rateLimit,
+    requestIds: response.requestIds,
     warnings,
     logprobs: attempt.logprobs?.tokens(),
   });
-  const turn = await finishedTurn({ req, folded, structured, refusals, rateLimit: attempt.rateLimit, finishedAt, log, turnId });
-  // The receipt's gate is the placement, not the dialect: `placeCache` runs for every dialect whose resolved plan says
-  // markers (curated openai rows spell `prompt_cache_breakpoint` themselves; OpenRouter rides the SDK's `cache_control`
-  // path).
-  const breakpointsPlaced = cache.written.systemBlocks + cache.written.historyDepths.length + cache.written.toolBlocks + cache.written.requestBlocks;
-  emitTurnReceipts({
+  return await turn.finish({
+    folded,
+    structured,
+    refusals,
+    finishedAt,
     log,
     turnId,
     knobs,
     generation,
-    api: req.connection.api,
-    providerId: req.connection.providerId,
-    requestedModel: req.connection.model,
-    requestedParams: { ...req.params },
-    usage: turn.usage,
     warnings,
-    ...(breakpointsPlaced > 0
-      ? {
-          cache: {
-            breakpointsPlaced,
-            breakpointOffsets: cache.written.historyDepths,
-          },
-        }
-      : {}),
-    ...(knobs.verbosity !== undefined ? { sentVerbosity: knobs.verbosity } : {}),
+    cache: cache.written,
+    sentVerbosity: knobs.verbosity,
   });
-  // The turn's timeline, same three events as the direct wire (the trace must read the same on both).
-  emitTurnSpanEvents({
-    addSpanEvent: deps.addSpanEvent,
-    turnId,
-    model: connection.model,
-    startedAt,
-    firstDeltaAt,
-    turn,
-    cache: {
-      breakpointsPlaced,
-      readTokens: turn.usage.cacheReadTokens,
-      writeTokens: turn.usage.cacheWriteTokens,
-    },
-  });
-  return live.settle(turn);
 }

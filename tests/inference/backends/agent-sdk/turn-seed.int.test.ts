@@ -168,25 +168,65 @@ test.for(Object.entries(OMITTED_ASSISTANT_PARTS))(
   },
 );
 
-const OMITTED_MEDIA = {
-  image: { mediaType: "image/png", marker: DROPPED_MEDIA_COPY.image },
-  video: { mediaType: "video/mp4", marker: DROPPED_MEDIA_COPY.video },
-  audio: { mediaType: "audio/mpeg", marker: DROPPED_MEDIA_COPY.audio },
-  file: { mediaType: "application/pdf", marker: DROPPED_MEDIA_COPY.file },
-} satisfies Record<keyof typeof DROPPED_MEDIA_COPY, { mediaType: string; marker: string }>;
+// The Messages API image block a user-row PNG rides as, in the seed and in the prompt alike.
+const PNG_BLOCK = { type: "image", source: { type: "base64", ["media_type"]: "image/png", data: IMAGE_BYTES.data } };
 
-test.for(Object.entries(OMITTED_MEDIA))(
-  "a %s attachment in history names its kind in the frame, and an unclassifiable one says file",
+// A user-row image rides as an image block, since the runtime records the prompt's images in its session; every other kind
+// has no block on the Messages API, so it leaves its marker and the turn names it withheld.
+const HISTORY_MEDIA = {
+  image: { mediaType: "image/png", content: [text("look "), PNG_BLOCK], withheld: null },
+  video: { mediaType: "video/mp4", content: [text(`look ${DROPPED_MEDIA_COPY.video}`)], withheld: WARNING_CODE.videoWithheld },
+  audio: { mediaType: "audio/mpeg", content: [text(`look ${DROPPED_MEDIA_COPY.audio}`)], withheld: WARNING_CODE.audioWithheld },
+  file: { mediaType: "application/pdf", content: [text(`look ${DROPPED_MEDIA_COPY.file}`)], withheld: WARNING_CODE.fileWithheld },
+} satisfies Record<
+  keyof typeof DROPPED_MEDIA_COPY,
+  { mediaType: string; content: readonly Record<string, unknown>[]; withheld: (typeof WARNING_CODE)[keyof typeof WARNING_CODE] | null }
+>;
+
+test.for(Object.entries(HISTORY_MEDIA))(
+  "a %s attachment in a seeded user row rides as its block or names its kind, and a withheld one is warned",
   { tags: "slow" },
-  async ([, { mediaType, marker }]) => {
-    const seeded = await seedOf([
+  async ([, { mediaType, content, withheld }]) => {
+    const history: ChatHistoryMessage[] = [
       { role: "user", content: [{ type: "text", text: "look " }, file(mediaType)] },
       assistantRow({ type: "text", text: "seen" }),
       userRow("next"),
-    ]);
-    expect(seeded.frames[0]).toEqual({ role: "user", content: [text(`look ${marker}`)] });
+    ];
+    const seeded = await seedOf(history);
+    expect(seeded.frames[0]).toEqual({ role: "user", content });
+    const warned = (await runTurn({ request: { history } })).turn.events.flatMap((event) => (event.kind === "warning" ? [event.code] : []));
+    // The control rides the same turn: an image no warning names, so the warning list is read and empty for the right reason.
+    expect(warned).toEqual(withheld === null ? [] : [withheld]);
   },
 );
+
+test("an image the assistant row carries has no block on the Messages API, so it leaves its marker and is warned", { tags: "slow" }, async () => {
+  const history: ChatHistoryMessage[] = [userRow("draw"), assistantRow({ type: "text", text: "here " }, file("image/png")), userRow("next")];
+  const seeded = await seedOf(history);
+  expect(seeded.frames[1]).toEqual({ role: "assistant", content: [text(`here ${DROPPED_MEDIA_COPY.image}`)] });
+  const run = await runTurn({ request: { history } });
+  expect(run.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.imageWithheld }));
+});
+
+test("an image in the last user row rides the prompt as an image block beside its text", { tags: "slow" }, async () => {
+  const run = await runTurn({
+    scenario: { reportPrompt: true },
+    request: { history: [{ role: "user", content: [{ type: "text", text: "what is this" }, file("image/png")] }] },
+  });
+  expect(run.edge.prompts.map(({ message }) => message)).toEqual([{ role: "user", content: [text("what is this"), PNG_BLOCK] }]);
+  expect(run.turn.events.filter((event) => event.kind === "warning")).toEqual([]);
+});
+
+test("a seeded history holding an image resumes the one seeded session on every regenerate", { tags: "slow" }, async () => {
+  const history: ChatHistoryMessage[] = [
+    { role: "user", content: [{ type: "text", text: "look " }, file("image/png")] },
+    assistantRow({ type: "text", text: "seen" }),
+    userRow("next"),
+  ];
+  const sessions = await resumeSessionsOfRepeats({ request: { history } }, 3);
+  expect(sessions[0]).toBeDefined();
+  expect(new Set(sessions).size).toBe(1);
+});
 
 test("a media type no kind covers leaves the generic file marker", { tags: "slow" }, async () => {
   const seeded = await seedOf([

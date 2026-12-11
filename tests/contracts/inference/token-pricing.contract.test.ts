@@ -65,6 +65,7 @@ function usageRow(pricing: TokenPricing): GenerationUsage {
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
     reasoningTokens: null,
+    reasoningTokenProvenance: "unrecorded",
     servedModel: null,
     tokenDetails: null,
     costUsd: 0.01,
@@ -533,4 +534,24 @@ test("fast mode and a region apply over the dated step in force, which cannot st
   const step = { from: STEP_FROM, inputPerMTok: 2, outputPerMTok: 8 };
   expect(tokenPricingSchema.safeParse({ ...FLAT, datedSteps: [{ ...step, fast: { inputPerMTok: 3, outputPerMTok: 10 } }] }).success).toBe(false);
   expect(tokenPricingSchema.safeParse({ ...FLAT, datedSteps: [{ ...step, regionMultipliers: { us: 1.1 } }] }).success).toBe(false);
+});
+
+test("a turn's reasoning count is an estimate when any call's is, unknown when any call's is, and a stored row without the mark reads unrecorded", () => {
+  const counted = (reasoningTokens: number | null, reasoningTokenProvenance: GenerationUsage["reasoningTokenProvenance"]): GenerationUsage => ({
+    ...usageRow(FLAT),
+    reasoningTokens,
+    reasoningTokenProvenance,
+  });
+  expect(projectGenerationUsage([counted(3, "measured"), counted(4, "measured")])).toMatchObject({ reasoningTokens: 7, reasoningTokenProvenance: "measured" });
+  expect(projectGenerationUsage([counted(3, "measured"), counted(4, "estimated")])).toMatchObject({
+    reasoningTokens: 7,
+    reasoningTokenProvenance: "estimated",
+  });
+  // One call with no count leaves the sum unknown, and an unknown sum names no source.
+  expect(projectGenerationUsage([counted(3, "estimated"), counted(null, "unrecorded")])).toMatchObject({
+    reasoningTokens: null,
+    reasoningTokenProvenance: "unrecorded",
+  });
+  const { reasoningTokenProvenance: _unmarked, ...stored } = usageRow(FLAT);
+  expect(storedGenerationUsageSchema.parse({ ...stored, reasoningTokens: 5 })).toMatchObject({ reasoningTokens: 5, reasoningTokenProvenance: "unrecorded" });
 });

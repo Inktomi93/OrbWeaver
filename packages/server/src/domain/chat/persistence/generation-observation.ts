@@ -312,7 +312,8 @@ async function attachGenerationObservations(
       and ${messageVariants.tokenDetails} is ${stored.rawTokenDetails} and ${messageVariants.responseCache} is ${stored.rawResponseCache}
       and ${messageVariants.tokensIn} is ${variant.tokensIn} and ${messageVariants.tokensOut} is ${variant.tokensOut}
       and ${messageVariants.cacheReadTokens} is ${variant.cacheReadTokens} and ${messageVariants.cacheWriteTokens} is ${variant.cacheWriteTokens}
-      and ${messageVariants.reasoningTokens} is ${variant.reasoningTokens} and ${messageVariants.costUsd} is ${variant.costUsd}
+      and ${messageVariants.reasoningTokens} is ${variant.reasoningTokens}
+      and ${messageVariants.reasoningTokenProvenance} = ${variant.reasoningTokenProvenance} and ${messageVariants.costUsd} is ${variant.costUsd}
       and ${messageVariants.costProvenance} = ${variant.costProvenance} and ${messageVariants.tokenProvenance} = ${variant.tokenProvenance}
       and ${messageVariants.servedModel} is ${variant.servedModel} and ${messageVariants.model} is ${variant.model}
       and ${messageVariants.provider} is ${variant.provider} and ${messageVariants.idx} = ${variant.idx}
@@ -332,6 +333,7 @@ async function attachGenerationObservations(
           tokensIn: usage.tokensIn,
           tokensOut: usage.tokensOut,
           reasoningTokens: usage.reasoningTokens,
+          reasoningTokenProvenance: usage.reasoningTokenProvenance,
           cacheReadTokens: usage.cacheReadTokens,
           cacheWriteTokens: usage.cacheWriteTokens,
           costUsd: usage.costUsd,

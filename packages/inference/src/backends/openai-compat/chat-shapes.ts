@@ -5,8 +5,8 @@
 import type { OpenAILanguageModelChatOptions } from "@ai-sdk/openai";
 import type { OpenAICompatibleLanguageModelChatOptions } from "@ai-sdk/openai-compatible";
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { CachePolicy, GenerationCapability } from "@orb/contracts/inference";
-import { PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
+import type { CachePolicy, GenerationCapability, ImageDetail } from "@orb/contracts/inference";
+import { DEFAULT_ATTACHMENT_QUALITY, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatPromptCacheFields } from "#backends/http";
@@ -19,7 +19,7 @@ import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import { nativeFormatOf } from "#src/contract/structured.ts";
 import type { ExplicitCachePlan } from "#src/contract/wire.ts";
-import { CHAT_BODY_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_BODY_KEY, CHAT_WIRE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import type { transportFactsOf } from "./model.ts";
 import { OLLAMA_THINK_KEY } from "./ollama-native.ts";
@@ -41,9 +41,15 @@ export interface TurnKnobs<S extends ChatCompletionsReasoningSpelling = ChatComp
   readonly parallelOff: boolean;
 }
 
-// The planned response format's strictness, where one rides natively.
-function plannedStrict(plan: StructuredPlan): boolean | undefined {
+/** The planned response format's strictness, where one rides natively. */
+export function plannedStrict(plan: StructuredPlan): boolean | undefined {
   return nativeFormatOf(plan)?.strict;
+}
+
+/** The detail level each image of the turn carries, on both apis: the request's, else the house default, and only on a
+ *  model the capability says honours `detail`. */
+export function imageDetailOf(req: OpenAiCompatChatRequest, generation: GenerationCapability): ImageDetail | undefined {
+  return generation.image?.detail === true ? (req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail) : undefined;
 }
 
 export interface TurnShape {
@@ -146,7 +152,7 @@ function openRouterShape(req: OpenAiCompatChatRequest, turn: TurnKnobs<OpenRoute
       ...sampling.body,
       // The reasoning block stays outside the SDK's options: it sends `max`, which no typed effort set holds (`openRouterBlock`).
       ...(includeReasoning && turn.reasoning.block !== undefined ? { reasoning: { ...turn.reasoning.block } } : {}),
-      ...(turn.automaticCache === null ? {} : { cache_control: { ...turn.automaticCache.directive } }),
+      ...(turn.automaticCache === null ? {} : { [CHAT_WIRE_KEY.cacheControl]: { ...turn.automaticCache.directive } }),
       ...(knobs.verbosity !== undefined ? { verbosity: knobs.verbosity } : {}),
       ...upstreamRoutingBody(connection, req.chatId),
       ...contextCompressionBody(connection, knobs),
@@ -220,12 +226,12 @@ export function prefixOptions(
 ): { readonly splitSystem: boolean; readonly body: Record<string, unknown>; readonly implicit: ChatPromptCacheFields } {
   const implicit = implicitPromptCacheFields(policy, generation, chatId, "chat-completions");
   const common = {
-    ...(implicit.retention === null ? {} : { prompt_cache_retention: implicit.retention }),
-    ...(implicit.key === null ? {} : { prompt_cache_key: implicit.key }),
+    ...(implicit.retention === null ? {} : { [CHAT_WIRE_KEY.promptCacheRetention]: implicit.retention }),
+    ...(implicit.key === null ? {} : { [CHAT_WIRE_KEY.promptCacheKey]: implicit.key }),
   };
   // A marker plan splits the system prompt so its static part can carry its own marker.
   const splitSystem = policy.prefix.action === "markers";
   return implicit.breakpoint === null
     ? { splitSystem, body: common, implicit }
-    : { splitSystem, body: { ...common, prompt_cache_options: implicit.breakpoint }, implicit };
+    : { splitSystem, body: { ...common, [CHAT_WIRE_KEY.promptCacheOptions]: implicit.breakpoint }, implicit };
 }

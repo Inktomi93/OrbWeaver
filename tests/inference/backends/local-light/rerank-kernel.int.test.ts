@@ -13,11 +13,13 @@ import { ProviderError } from "@orb/inference";
 import { brandedId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
+import { RERANK_CLAMPED_EVENT } from "#inference/contract/provider-events.ts";
 import { createRuntimeRoot, runtimeConnection } from "../../roles/runtime.fixtures.ts";
 
 // The earlier default reranker: a sequence-classification head, served over a 512-token window.
 const MINILM = modelIdSchema.parse("Xenova/ms-marco-MiniLM-L-6-v2");
 const WINDOW = 512;
+const LOG_SCAN_LIMIT = 200;
 // A pair adds `[CLS]`, `[SEP]` and `[SEP]` to its two texts.
 const SPECIALS = 3;
 
@@ -128,7 +130,7 @@ async function reranked(
   documents: readonly string[],
   query: string,
   quirk: Quirk = "none",
-): Promise<{ readonly scores: readonly (number | undefined)[]; readonly record: readonly string[] }> {
+): Promise<{ readonly scores: readonly (number | undefined)[]; readonly record: readonly string[]; readonly log: readonly string[] }> {
   await using construction = new AsyncDisposableStack();
   const directory = await ownedTempDir(construction, "orb-rerank-kernel-");
   const recordPath = join(directory, "record.log");
@@ -136,7 +138,7 @@ async function reranked(
   await mkdir(directory, { recursive: true });
   await writeFile(recordPath, "");
   await writeFile(kernelPath, kernelSource(recordPath, quirk));
-  const root = construction.use(await createRuntimeRoot({ logLevel: "error", modelKernelModule: pathToFileURL(kernelPath).href }));
+  const root = construction.use(await createRuntimeRoot({ logLevel: "warn", modelKernelModule: pathToFileURL(kernelPath).href }));
   const connection = await runtimeConnection(root, "rerank", { providerId: "local-light", model: MINILM, baseUrl: null, allowBackground: true });
   const result = await root.app.runtime.executor.rerank({
     signal: new AbortController().signal,
@@ -148,6 +150,7 @@ async function reranked(
   return {
     scores: documents.map((_, index) => byId.get(`doc-${String(index)}`)),
     record: (await readFile(recordPath, "utf8")).split("\n").filter((line) => line.length > 0),
+    log: root.observability.logLines(LOG_SCAN_LIMIT),
   };
 }
 
@@ -167,13 +170,16 @@ test("a rerank groups pairs by length under the token budget, and each document 
 });
 
 test("a pair past the window is cut to it in the model's own tokens: the query to half the budget, the document to the rest", async () => {
-  const { scores, record } = await reranked(["d".repeat(900)], "q".repeat(600));
+  const { scores, record, log } = await reranked(["d".repeat(900)], "q".repeat(600));
   // Budget 512 - 3 = 509: the query keeps floor(509 / 2) = 254, the document keeps 509 - 254 = 255.
   expect(pairsOf(record)).toEqual(["tokenizer:pair:254:255"]);
   expect(scores).toEqual([WINDOW]);
-  // The control: a pair inside the window reaches the tokenizer whole.
+  // Each cut side is logged, as the hosted rerank logs its cut.
+  expect(log.filter((line) => line.includes(RERANK_CLAMPED_EVENT))).toHaveLength(2);
+  // The control: a pair inside the window reaches the tokenizer whole and logs no cut.
   const inside = await reranked(["d".repeat(20)], "q".repeat(10));
   expect(pairsOf(inside.record)).toEqual(["tokenizer:pair:10:20"]);
+  expect(inside.log.filter((line) => line.includes(RERANK_CLAMPED_EVENT))).toEqual([]);
 });
 
 async function refusalOf(attempt: Promise<unknown>): Promise<unknown> {

@@ -312,6 +312,7 @@ function cutCallLeg(prep: TurnPrep, estimate: StoppedCallEstimate, end: { readon
     cacheReadTokens: null,
     cacheWriteTokens: null,
     reasoningTokens: null,
+    reasoningTokenProvenance: "unrecorded",
     servedModel: null,
     tokenDetails: null,
     ...cutCallCost(estimate, end.at),
@@ -451,6 +452,7 @@ function variantPayloadOf(
     // that folds into `params`. The two economics sidecars every wire normalizes ride beside it.
     reasoningEffort: e?.reasoningEffort ?? null,
     reasoningTokens: e?.reasoningTokens ?? null,
+    reasoningTokenProvenance: e?.reasoningTokenProvenance,
     costDetails: e?.costDetails ?? null,
     ...replayMaterialOf(e),
     logprobs: e?.logprobs ?? null,

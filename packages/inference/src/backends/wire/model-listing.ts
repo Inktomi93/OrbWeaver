@@ -10,7 +10,7 @@ import { keyNeedOf } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ZodType } from "zod";
 import { z } from "zod";
-import { judgesTheKey, redactSecretsFromText, resolvedScrubSet, sanitizeApiError } from "#backends/http";
+import { judgesTheKey, resolvedScrubSet, scrubbedText } from "#backends/http";
 import { curatedUnlisted } from "#capability";
 import type { DiagnosticRequestCommon, ModelsDial, ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
@@ -91,7 +91,7 @@ export function listEnvelopeOf<T>(schema: ZodType<T>, json: unknown, label: stri
  *  `sanitizeApiError` can cut a secret in half (the order `fetch-json.ts` states), so a reflected key
  *  never reaches the pane. */
 export function scrubbedReason(err: unknown, secrets: ProviderScrubSet): string {
-  return sanitizeApiError(redactSecretsFromText(errorMessage(err), secrets));
+  return scrubbedText(errorMessage(err), secrets);
 }
 
 /** A failed dial as a listing. A refusal that judges the key ({@link judgesTheKey}, under the row's

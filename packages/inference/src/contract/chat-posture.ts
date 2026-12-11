@@ -9,6 +9,9 @@ import type { ResolvedRouteFeatures, Task } from "@orb/contracts/inference";
 const CHAT_POSTURES = ["chat", "side-gen"] as const;
 export type ChatPosture = (typeof CHAT_POSTURES)[number];
 
+/** The posture of a summarize or structured item, and of a diagnostic ping that must not spend reasoning. */
+export const SIDE_GEN_POSTURE = "side-gen" satisfies ChatPosture;
+
 /** What a posture changes about a turn. A posture added to the union fails this table until it states every fact. */
 export interface PostureFacts {
   /** The output cap grows by the room reasoning that runs may take. */

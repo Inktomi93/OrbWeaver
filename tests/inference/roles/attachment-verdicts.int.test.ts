@@ -61,3 +61,15 @@ test("a composer offers a type beside pictures and video only where the route se
   // A model that sees no file still gets its text files read, and no more.
   expect(await offered("anthropic", SEES_PICTURES)).toEqual([PLAIN_TEXT_MIME]);
 });
+
+// The Messages API takes four picture types and answers 400 to any other, while the SDK converter passes every `image/*`
+// part through; a type outside the four is withheld before the converter sees it.
+test("a picture type the Messages API refuses is withheld on its wire and carried where the converter takes any image", async () => {
+  await using root = await createRuntimeRoot();
+  const verdictsOn = async (providerId: Provider): Promise<readonly string[]> => {
+    const route = await planRoute(root, { providerId, capability: SEES_PICTURES });
+    return ["image/webp", "image/avif", "image/apng"].map((type) => attachmentVerdictOf(route.connection, type));
+  };
+  expect(await verdictsOn("anthropic")).toEqual(["carried", "withheld", "withheld"]);
+  expect(await verdictsOn("google")).toEqual(["carried", "carried", "carried"]);
+});

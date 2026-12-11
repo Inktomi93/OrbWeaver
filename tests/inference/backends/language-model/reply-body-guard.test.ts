@@ -1,4 +1,5 @@
 // @subject packages/inference/src/backends/language-model/fetch.ts
+// @subject packages/inference/src/backends/openai-compat/response-map.ts
 // A reply that declares itself JSON is read before the SDK sees it. One that does not parse is the endpoint's fault, a
 // retryable server error that keeps the parser's own failure, never an empty success. One that carries the vendor's own error
 // object under the connection's error path reaches the SDK as an OpenAI-shaped error, with the vendor's words and code, so
@@ -16,6 +17,7 @@ import { overreadLimit } from "#inference/backends/http/capped-body.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { ERROR_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
+import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
 
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -27,9 +29,8 @@ function send(body: string, headers: Record<string, string>): Promise<Response> 
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers })),
     secrets: NO_PROVIDER_SECRETS,
     label: "body guard",
-    responseMap: MAP,
     upstreamEcho: null,
-    reasoningKeys: undefined,
+    translateResponse: responseMapTranslation({ responseMap: MAP, reasoningKeys: undefined, label: "body guard" }),
   });
   return provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
 }
@@ -63,9 +64,7 @@ async function failedWith(status: number, body: ConstructorParameters<typeof Res
     fetch: () => Promise.resolve(new Response(body, { status, headers: { "content-type": "text/plain" } })),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: "body guard",
-    responseMap: undefined,
     upstreamEcho: null,
-    reasoningKeys: undefined,
   });
   return await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
 }
@@ -134,9 +133,7 @@ function capturing(response: () => Response, entries: CaptureRow[]): ReturnType<
     fetch: () => Promise.resolve(response()),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: "wire literal",
-    responseMap: undefined,
     upstreamEcho: null,
-    reasoningKeys: undefined,
     capture: {
       sink: (row) => entries.push(row),
       chatId: undefined,

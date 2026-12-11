@@ -56,7 +56,7 @@ function catalogHost(down: ReadonlySet<ListName>): typeof fetch {
 }
 
 /** A chat row one field past what the schema reads: the update a vendor ships without warning. */
-const UNREADABLE_CHAT_ROW = { id: "vendor/unreadable-model", ["supported_parameters"]: "tools" };
+const UNREADABLE_CHAT_ROW = { id: ["vendor/unreadable-model"] };
 
 /** The same host with one chat row the schema cannot read beside the good one. */
 function catalogHostWithUnreadableChat(): typeof fetch {
@@ -103,7 +103,7 @@ test("a chat row the schema cannot read is skipped and reported, and never costs
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
   // The line ends in the schema's own words for the field, so the case pins everything before them.
-  expect(warnings).toEqual([expect.stringContaining(skippedRowsLine(LIST_LABEL, 1, 2, "vendor/unreadable-model: supported_parameters: "))]);
+  expect(warnings).toEqual([expect.stringContaining(skippedRowsLine(LIST_LABEL, 1, 2, "row 1: id: "))]);
 });
 
 test("a chat row stating a window of zero lists with its window assumed, and the warn line names it", async () => {

@@ -70,6 +70,9 @@ export const BUILTIN_PROVIDER_ROWS = [
           // the model has one (docs/law/model-matrix-google-gemini.md, Thinking).
           effort: "reasoning_effort",
           thinkingOff: "reasoning_effort",
+          // No probe shows the layer honouring the chat-completions `verbosity` field, so a stated level drops by name
+          // here as it does on the native route, and a verbosity setting never moves a Gemini turn off its native wire.
+          verbosityField: false,
         },
       },
     ],

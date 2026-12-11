@@ -6,11 +6,11 @@
 // server runs when a request leaves a knob unset. Everything else is curated or declared.
 
 import type { EmbeddingCapability, EndpointFeatures, ModelKind } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 import { LEAF_PICKS } from "#src/contract/capability.ts";
-import { isModelEffortLevel, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
+import { effortLevelsOf, isModelEffortLevel, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
 // A stated window, else the server's floor for an unstated one.
 function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "contextFloor">): Pick<GenerationPatch, "context"> {
@@ -47,7 +47,7 @@ function advertisedOutput(entry: Pick<EndpointModel, "maxCompletionTokens" | "st
     ...(entry.structured === undefined ? {} : { structured: schemaShapes(entry.structured) }),
     ...(entry.output === undefined ? {} : { modalities: [...entry.output] }),
   };
-  if (cap === null || cap === undefined || cap < 1) {
+  if (cap === null || cap === undefined) {
     return Object.keys(stated).length === 0 ? {} : { output: stated };
   }
   return { output: { maxTokens: { min: MIN_OUTPUT_TOKENS, max: cap }, ...stated } };
@@ -101,7 +101,8 @@ function advertisedReasoning(entry: Pick<EndpointModel, "thinks" | "thinking">):
     reasoning: {
       mode: "effort",
       enabled: true,
-      effortLevels: EFFORT_LEVELS.filter((level) => descriptor.values.includes(level)),
+      // The descriptor is the server's whole list: a switch with no level word states no levels, which an on/off-only model needs.
+      effortLevels: effortLevelsOf(descriptor.values) ?? [],
       ...(descriptor.values.includes(false) ? {} : { mandatory: true }),
       ...(descriptor.default === undefined ? {} : { defaultEnabled: descriptor.default !== false }),
       ...(descriptor.default !== undefined && isModelEffortLevel(descriptor.default) ? { defaultEffort: descriptor.default } : {}),

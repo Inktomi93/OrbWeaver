@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-12-07
+updated: 2026-12-11
 ---
 
 # LiteRouter API surface — vendor facts for every route
@@ -115,6 +115,7 @@ Docs \[/model-naming]
 - Probe: the notice fires before the plan check; an ultimate-tier `:metered` id gave the same notice.
 - Probe: the notice's text is fixed apart from the model id. Its first line is `**Chat memory setup required for this model**`. The probe log holds the full text for `gpt-4o-mini`.
 - Probe: a streamed notice is one content chunk, then a `stop` chunk and `[DONE]`, with no usage frame even when `stream_options.include_usage` is sent. Its headers, `id`, `model` and `finish_reason` match a real reply's. Whether a real stream sends a usage frame depends on the upstream (see Streaming), so on a stream only the text marks the notice.
+- Probe: the notice is a chat-completions answer only. The same `:metered` Claude and Gemini ids that drew it on `/v1/chat/completions` answered with a real model reply and real usage on `/v1/messages` and on Gemini's `streamGenerateContent` (2026-12-11 lines in "Probe log"). The Claude notice names the "Claude models tab" of the dashboard, the others the "General models tab".
 - Probe: a `:free` id trims. A chat of about 5,400 prompt tokens arrived as 940 prompt tokens, and the model no longer saw the first message. `:full-context` and `:32k-context` sent the whole chat (5,366 prompt tokens) and answered from the first message.
 
 ## Server-side prompt changes
@@ -204,7 +205,7 @@ Docs \[/errors]
 
 ## Probe log
 
-Each line is one live call with an operator key on an ultimate-tier account; values are the recorded answer, with ids left out. The long chat is 12 notes of about 400 tokens each, the code word in the first, then a question about it.
+Each line is one live call with an operator key on an ultimate-tier account; values are the recorded answer, with ids left out unless a line records the reply's own id. The long chat is 12 notes of about 400 tokens each, the code word in the first, then a question about it.
 
 ```jsonl
 {"dated":"2026-12-06","base":"https://api.literouter.com/v1"}
@@ -225,6 +226,11 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"request":"POST /chat/completions","model":"gpt-4o-mini:metered","stream":true,"include_usage":true,"status":200,"chunks":["role and the whole notice","stop"],"usage_chunk":false}
 {"request":"POST /chat/completions","model":"gpt-4o-mini:metered:full-context","stream":true,"include_usage":true,"status":200,"usage_chunk":false,"every_chunk_usage":null,"last_finish_reason":"stop"}
 {"request":"POST /chat/completions","model":"claude-opus-5.5-cheap:metered","stream":true,"include_usage":true,"status":200,"chunks":["role and the whole notice","stop"],"usage_chunk":false}
+{"dated":"2026-12-11","note":"chat-memory notice by route: the same metered ids on Messages, Gemini and chat completions, one short user turn each, dashboard sliders at their default; ids are the reply's own"}
+{"request":"POST /messages","model":"claude-haiku-4.5:metered","stream":true,"status":200,"id":"msg_011ChukhSW3ij4MaRwHsWCEC","stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":12},"text":"Hello! How can I help you today?","notice":false}
+{"request":"POST /v1beta/models/gemini-3.5-flash-lite:metered:streamGenerateContent?alt=sse","status":200,"responseId":"kssba5X0EKupytMP2ry-wA4","finishReason":"STOP","usage":{"promptTokenCount":4,"candidatesTokenCount":9},"text":"Hello! How can I help you today?","notice":false}
+{"request":"POST /chat/completions","model":"claude-haiku-4.5:metered","stream":false,"status":200,"id":"chatcmpl-6wnlu2kueds","finish_reason":"stop","usage":{"prompt_tokens":0,"completion_tokens":0},"content":"**Chat memory setup required for this model** ... (Claude models tab) ...","notice":true}
+{"request":"POST /chat/completions","model":"gemini-3.5-flash-lite:metered","stream":false,"status":200,"id":"chatcmpl-twk27gucx7q","finish_reason":"stop","usage":{"prompt_tokens":0,"completion_tokens":0},"content":"**Chat memory setup required for this model** ... (General models tab) ...","notice":true}
 {"request":"POST /chat/completions","model":"deepseek-v4-flash:free","stream":true,"include_usage":true,"status":200,"usage_chunk":true,"usage":{"prompt_tokens":36,"completion_tokens":24}}
 {"dated":"2026-12-07","request":"POST /chat/completions","model":"gpt-6-luna:full-context","stream":true,"include_usage":true,"max_tokens":16,"status":200,"usage_chunk":true,"usage":{"prompt_tokens":29,"completion_tokens":12,"total_tokens":41},"usage_chunk_choices":[]}
 {"dated":"2026-12-07","request":"POST /chat/completions","model":"kimi-k3.1-pro:full-context","stream":true,"include_usage":true,"max_tokens":32,"stop":["PELICAN"],"streams":30,"status_502":2,"finish_length_no_content":8,"delta_index_streams":3,"delta_keys":["role","content","index","reasoning","reasoning_content"]}

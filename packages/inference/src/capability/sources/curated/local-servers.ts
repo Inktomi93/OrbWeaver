@@ -5,6 +5,7 @@
 
 import type { Range, SamplerSpellings } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { MIROSTAT_MODE, MIROSTAT_TAU, OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
@@ -14,21 +15,16 @@ const DATED = "2026-10-03";
 const SPELLINGS_DATED = "2026-12-07";
 
 // Shared spans. A server that clamps nothing still needs a slider span; these are the spans the clamp holds.
-const PROBABILITY: Range = { min: 0, max: 1 };
-const PENALTY: Range = { min: -2, max: 2 };
 // A repetition penalty multiplies or divides logits: llama.cpp divides by it (src/llama-sampler.cpp), so 0 is a
 // division by zero, and vLLM refuses it (`> 0`). Every server's span starts just above.
 const REPETITION: Range = { min: 0.01, max: 2 };
 const LOCAL_TEMPERATURE: Range = { min: 0, max: 5 };
-const OPENAI_TEMPERATURE: Range = { min: 0, max: 2 };
 const TOP_K: Range = { min: 0, max: 200 };
 const TOKEN_WINDOW: Range = { min: 0, max: 8192 };
 const TOP_N_SIGMA: Range = { min: 0, max: 5 };
 const DRY_MULTIPLIER: Range = { min: 0, max: 5 };
 const DRY_BASE: Range = { min: 1, max: 4 };
 const DRY_ALLOWED_LENGTH: Range = { min: 0, max: 20 };
-const MIROSTAT_MODE: Range = { min: 0, max: 2 };
-const MIROSTAT_TAU: Range = { min: 0, max: 10 };
 const DYNATEMP_RANGE: Range = { min: 0, max: 5 };
 const DYNATEMP_EXPONENT: Range = { min: 0, max: 10 };
 const SMOOTHING_FACTOR: Range = { min: 0, max: 10 };

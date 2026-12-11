@@ -20,6 +20,8 @@ const NATIVE_IMPLICIT_CACHE_IDS =
 const EXTENDED_CACHE_IDS = "gpt-4\\.1|gpt-5|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4)";
 // The OpenAI fact matrix's probe record, which the measured cells below cite.
 const MATRIX = "docs/law/model-matrix-openai-2.md";
+// OpenAI refuses a turn past this many tool definitions, and the routers that forward its ids enforce the same ceiling.
+const OPENAI_MAX_TOOL_DEFINITIONS = 128;
 // The long breakpoint lifetime GPT-5.6 and later take on Responses.
 const TWELVE_HOURS_SECONDS = 43_200;
 const EXPLICIT_CACHE = {
@@ -168,6 +170,8 @@ const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: Per
 
 // The direct ids that return token logprobs at every turn, and the reasoning ids that return them only at effort
 // `none`. gpt-5, gpt-5-mini, gpt-6.1-sol and gpt-6.2-sol take no `none`, so they return none.
+// The GPT-4 chat families (4.1 and 4o, each with its mini and nano), as the routed-prefix rows read them.
+const GPT4_FAMILY_IDS = "gpt-4(\\.1|o)(-mini|-nano)?";
 const NON_REASONING_LOGPROB_IDS = "gpt-4(\\.1|o)(-mini)?";
 const OFF_ONLY_LOGPROB_IDS = "gpt-(5\\.(1|2|4(-mini|-nano)?|5|6-(luna|terra|sol))|6-(luna|sol)|6\\.1-terra)";
 const LOGPROB_PROBE_DATED = "2026-12-06";
@@ -316,7 +320,7 @@ export const openaiRows = [
   // OpenAI refuses a turn past 128 tool definitions on both routes, for every chat model.
   {
     match: { provider: OPENAI_PROVIDER_ID, wire: "openai-compat", model: `^(?!${NO_CHAT_FAMILIES})(gpt-|o[13]|chatgpt|chat-latest)` },
-    generation: { maxToolDefinitions: 128 },
+    generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-06",
       cite: `developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: \`tools\` \`maxItems: 128\`; ${MATRIX} probes chat-tools-129-gpt-5.4-nano and chat-tools-129-gpt-6-luna answer 400 'array_above_max_length … maximum length 128'`,
@@ -325,8 +329,8 @@ export const openaiRows = [
   // OpenRouter forwards the non-reasoning GPT ids to OpenAI, whose ceiling is the same. A Custom endpoint proxying them
   // states its own.
   {
-    match: { provider: OPENROUTER_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
-    generation: { maxToolDefinitions: 128 },
+    match: { provider: OPENROUTER_PROVIDER_ID, model: `^openai/${GPT4_FAMILY_IDS}$` },
+    generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
       cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create: `tools` `maxItems: 128`; OpenRouter forwards the openai/ ids to that endpoint",
@@ -335,8 +339,8 @@ export const openaiRows = [
   // NanoGPT enforces the same ceiling on these ids with its own refusal. LiteRouter does not: it served 129 tools on gpt-4o and
   // gpt-4o-mini:payg, so it states none.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, model: "^openai/gpt-4(\\.1|o)(-mini|-nano)?$" },
-    generation: { maxToolDefinitions: 128 },
+    match: { provider: NANOGPT_PROVIDER_ID, model: `^openai/${GPT4_FAMILY_IDS}$` },
+    generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
       cite: "Probe 2026-12-09 on NanoGPT chat completions: openai/gpt-4o and openai/gpt-4.1 answer 200 with 128 tools and 400 `too_many_tools` ('The declared tool catalog is too large') with 129; docs/law/nanogpt-api-surface.md: 'some models take fewer' than the 1,024-tool ceiling. LiteRouter probe, same day: gpt-4o and gpt-4o-mini:payg answer 200 with 129 tools, and gpt-4.1 is not served there",
@@ -393,7 +397,7 @@ export const openaiRows = [
   // The non-reasoning chat ids take OpenAI's own sampler set and nothing else: a Custom endpoint proxying them
   // would otherwise be offered vLLM's extras, which OpenAI refuses by name.
   {
-    match: { model: "^(openai/)?gpt-4(\\.1|o)(-mini|-nano)?$", wire: "openai-compat" },
+    match: { model: `^(openai/)?${GPT4_FAMILY_IDS}$`, wire: "openai-compat" },
     generation: {
       sampling: {
         temperature: { min: 0, max: 2 },

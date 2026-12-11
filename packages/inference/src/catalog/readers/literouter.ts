@@ -4,9 +4,9 @@
 import type { ChatApi, EffortLevel } from "@orb/contracts/inference";
 import { z } from "zod";
 import { MODELS_PATH } from "#backends/http";
-import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_FLAG, STATED_PRICE, STATED_TEXT } from "#src/catalog/endpoint-hosted.ts";
+import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_PRICE } from "#src/catalog/endpoint-hosted.ts";
 import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
-import { reportUnknownModalities, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
+import { reportUnknownModalities, STATED_FLAG, STATED_LIMIT, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";

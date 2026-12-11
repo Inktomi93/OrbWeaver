@@ -25,11 +25,10 @@ export interface CacheMarkerRow {
 }
 
 /** What a turn's placement wrote: the wire-array patches (index → the message's `cacheControl` option) and the
- *  receipt counts the runners log. */
+ *  receipt the runners log. */
 export interface CacheMarkerPlacement {
   readonly patches: ReadonlyMap<number, JSONObject>;
-  readonly historyDepths: readonly number[];
-  readonly systemBlocks: number;
+  readonly written: CacheWriteReceipt;
 }
 
 /** The width a returned vector must have, and whether the model's vectors may be cut down to it. */

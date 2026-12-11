@@ -254,6 +254,64 @@ test("a runtime retry of a non-retryable failure aborts the turn at once, and a 
   expect(capped.reply).toBe("scripted reply");
 });
 
+test("a capped output the runtime gave up retrying fails as a cap no resend of ours can cure", { tags: "slow" }, async () => {
+  const error = await failureOf([INIT, RETRY("max_output_tokens"), assistant(), ERRORED("error_during_execution")]);
+  expect(error).toMatchObject({ kind: "max_output", retryable: false, detail: "max_output_tokens" });
+});
+
+// A ban-risk block and a prompt over the window are flattened by the runtime into a generic code or a rate-limit event, so
+// the terminal reason that names them outranks both.
+test("a terminal reason that names the cause outranks the code and the rate-limit event it was flattened into", { tags: "slow" }, async () => {
+  const overflow = await failureOf([INIT, errorNotice("invalid_request"), FLAGGED({ ["terminal_reason"]: "prompt_too_long" })]);
+  expect(overflow).toMatchObject({ kind: "context_overflow", retryable: false, detail: "prompt_too_long" });
+  const rejected = {
+    type: "rate_limit_event",
+    ["rate_limit_info"]: { status: "rejected", resetsAt: RESETS_AT_SECONDS, rateLimitType: "five_hour", isUsingOverage: false },
+  };
+  const blocked = await failureOf([INIT, rejected, errorNotice("rate_limit"), FLAGGED({ ["terminal_reason"]: "blocking_limit" })]);
+  expect(blocked).toMatchObject({ kind: "rate_limit", retryable: false, detail: "blocking_limit", resetsAt: RESETS_AT_SECONDS * 1000 });
+  // The control: a terminal reason that names no flattened cause leaves the code in charge.
+  const coded = await failureOf([INIT, errorNotice("invalid_request"), FLAGGED({ ["terminal_reason"]: "api_error" })]);
+  expect(coded).toMatchObject({ kind: "invalid", detail: "invalid_request" });
+});
+
+test("a spawn that throws before any child runs fails unclassified and is not retried, and the same spawn left whole runs the turn", {
+  tags: "slow",
+}, async () => {
+  const MissingExecutable = "spawn claude ENOENT";
+  let refuse = false;
+  const scripted = scriptedSdkSpawner(() => ({ kind: "frames", frames: [INIT, assistant(), result({ subtype: "success", result: "scripted reply" })] }));
+  const spawn: typeof scripted = (input) => {
+    if (refuse) {
+      throw new Error(MissingExecutable);
+    }
+    return scripted(input);
+  };
+  await using root = await conformanceRoot({ sdkSpawn: spawn });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const connection = await wireConnection(root, { task: "chat", providerId: "claude-sub", model: MODEL, api: "agent-sdk" });
+  const turn = (): Promise<ChatResult> =>
+    root.app.runtime.executor.runChatTurn(
+      toChatRequest({
+        connection,
+        params: {},
+        systemPrompt: { static: "You are a fixture.", dynamic: "" },
+        history: [{ role: "user", content: [{ type: "text", text: "Say something." }] }],
+        chatId,
+        signal: new AbortController().signal,
+      }),
+    );
+  await expect(turn()).resolves.toMatchObject({ reply: "scripted reply" });
+  refuse = true;
+  const error = await turn().then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error).toMatchObject({ kind: "unknown", retryable: false });
+  expect(error instanceof ProviderError ? error.message : "").toContain(MissingExecutable);
+});
+
 test("a failed result carries its own words, or the turn's label when the runtime wrote none", { tags: "slow" }, async () => {
   const worded = await failureOf([INIT, assistant(), ERRORED("error_during_execution", { errors: ["the tool server fell over", "twice"] })]);
   expect(worded.message).toBe("the tool server fell over; twice");

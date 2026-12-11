@@ -6,43 +6,60 @@ import type { HookCallback, Options, SDKMessage, SDKUserMessage } from "@anthrop
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
-import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { isIdleTrip, observeChatResult, resolvedScrubSet, turnAbortSignal } from "#backends/http";
-import { captureOf, emitTurnReceipts } from "#backends/language-model";
+import { emitTurnSpanEvents, isIdleTrip, observeChatResult, resolvedScrubSet, turnAbortSignal } from "#backends/http";
+import { captureOf, emitTurnReceipts, warningEvents } from "#backends/language-model";
 import { CHAT_REQUEST_WITNESS, foldUnnamedFields, ownServerRefusals, requestFieldWarnings, toAnthImageBlock, witnessBook } from "#backends/wire";
-import type { AgentSdkChatRequest, AgentSdkSessionId, AgentSdkSessionTotals, AnthImageBlock, ChatEvent, ChatResult, Resolved } from "#contract";
+import type {
+  AgentSdkChatRequest,
+  AgentSdkSessionId,
+  AgentSdkSessionTotals,
+  AnthImageBlock,
+  ChatEvent,
+  ChatResult,
+  FinishedChatResult,
+  Resolved,
+} from "#contract";
 import { generationReadOf, ProviderError, postureFactsOf, postureOfRequest } from "#contract";
 import type { IdleAbort, WitnessLog } from "#src/contract/http.ts";
-import type { PlannedResponseFormat } from "#src/contract/structured.ts";
+import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
+import { structuredChatResult } from "#src/plan/reply.ts";
 import { requireStructuredPlan } from "#src/plan/structured.ts";
 import { planParallelControl } from "#src/plan/tools.ts";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision } from "./contract.ts";
 import type { SessionCache } from "./session/index.ts";
 import { NO_SAVED_TOTALS } from "./session/index.ts";
 import { terminalToolOptions } from "./terminal-tools.ts";
-import { buildSystemPrompt, disciplineOptions, hookContextOf, MCP_NAMESPACE, tailSystemOptions, toSdkGeneration } from "./translate.ts";
+import { buildSystemPrompt, disciplineOptions, hookContextOf, MCP_NAMESPACE, mcpToolPrefix, tailSystemOptions, toSdkGeneration } from "./translate.ts";
 import { TURN_CANCELLED_MESSAGE } from "./turn-failure-copy.ts";
 import { consumeTurnStream } from "./turn-stream.ts";
 
-// The SDK query options for a turn's structured request: the planned schema as `outputFormat`, refused before
-// the spawn when it does not fit, and nothing for a turn that asks for none. The agent-sdk carries only the native
-// format, so the plan's vehicle is always `response-format`.
-function sdkOutputFormatOf(
+// The turn's structured plan: the payload schema and the terminal tools, refused before the spawn when they do not
+// fit, and nothing for a turn that asks for neither. The planned schema rides as `outputFormat` (the agent-sdk carries
+// only the native format, so the payload's vehicle is always `response-format`), and the planned tools are what the
+// terminal mount declares.
+function sdkStructuredPlanOf(
   connection: Resolved,
-  format: ResponseFormat | undefined,
+  req: Pick<AgentSdkChatRequest, "responseFormat" | "terminalTools">,
   label: string,
-): { readonly options: { outputFormat?: { type: "json_schema"; schema: Record<string, unknown> } }; readonly planned: PlannedResponseFormat | undefined } {
-  if (format === undefined) {
-    return { options: {}, planned: undefined };
+): { readonly options: { outputFormat?: { type: "json_schema"; schema: Record<string, unknown> } }; readonly plan: StructuredPlan | undefined } {
+  const formats = req.responseFormat === undefined ? [] : [req.responseFormat];
+  const tools = req.terminalTools ?? [];
+  if (formats.length === 0 && tools.length === 0) {
+    return { options: {}, plan: undefined };
   }
-  const planned = requireStructuredPlan(connection, { formats: [format] }, label).responseFormat;
-  if (planned === undefined) {
+  const plan = requireStructuredPlan(connection, { formats, tools }, label);
+  const planned = plan.responseFormat;
+  if (formats.length > 0 && planned === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the structured plan carried no payload`, model: connection.model });
   }
-  return { options: { outputFormat: { type: "json_schema", schema: planned.schema } }, planned };
+  return { options: planned === undefined ? {} : { outputFormat: { type: "json_schema", schema: planned.schema } }, plan };
+}
+
+function foldedAgainst(result: ChatResult, plan: StructuredPlan | undefined): ChatResult {
+  return plan === undefined ? result : structuredChatResult(result, plan);
 }
 
 // chatId-derived metadata label only — never the user's chat title text.
@@ -90,7 +107,7 @@ function chatToolOptions(req: AgentSdkChatRequest, turnId: InferenceTurnId, log:
   );
   return {
     mcpServers: { [MCP_NAMESPACE]: req.toolServer },
-    allowedTools: [`mcp__${MCP_NAMESPACE}__*`],
+    allowedTools: [`${mcpToolPrefix(MCP_NAMESPACE)}*`],
     ...(req.toolRoundGate === undefined ? {} : { hooks: { ["PostToolBatch"]: [{ hooks: [roundGateHook(req.toolRoundGate)] }] } }),
   };
 }
@@ -145,8 +162,17 @@ export interface AgentSdkTurnState {
   readonly logged: WitnessLog;
 }
 
-function roleFloorWarnings(req: AgentSdkChatRequest): readonly ResolvedWarning[] {
-  return req.roleFloor ?? [];
+// What the request gives up before the spawn: the translator's drops, the server's own refusals, the tool, field and
+// role-floor drops, and the plan's downgrades.
+function requestWarnings(req: AgentSdkChatRequest, generationWarnings: readonly ResolvedWarning[], plan: StructuredPlan | undefined): ResolvedWarning[] {
+  return [
+    ...generationWarnings,
+    ...ownServerRefusals(req.connection),
+    ...parallelToolWarnings(req),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"]),
+    ...(req.roleFloor ?? []),
+    ...(plan?.downgrades ?? []),
+  ];
 }
 
 export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, state: AgentSdkTurnState, log: AgentSdkLog): Promise<ChatResult> {
@@ -157,6 +183,9 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   }
   const generation = connection.capability.generation;
   const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
+  const startedAt = deps.now();
+  const label = `agent-sdk chat (${connection.model})`;
+  const structured = sdkStructuredPlanOf(connection, req, label);
   const gen = toSdkGeneration(connection, generation, {
     params: req.params,
     posture: postureOfRequest(req.posture),
@@ -165,21 +194,14 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     endsOnAssistant: false,
     prefillReasoning: req.prefillReasoning,
   });
-  const warnings = [
-    ...gen.warnings,
-    ...ownServerRefusals(connection),
-    ...parallelToolWarnings(req),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"]),
-    ...roleFloorWarnings(req),
-  ];
+  const warnings = requestWarnings(req, gen.warnings, structured.plan);
   const { systemPrompt, dynamicHook } = systemChannels(req);
   const { resume, disposition, savedTotals } = await resolveResume(req, sessions);
   logSessionDecision(req.chatId, resume, disposition, log);
 
   using abort = turnAbortOf(req, deps.scheduleIdleTimeout);
   const chatId = req.chatId;
-  const terminal = terminalToolOptions(req.terminalTools ?? [], turnId, log);
-  const structured = sdkOutputFormatOf(connection, req.responseFormat, `agent-sdk chat (${connection.model})`);
+  const terminal = terminalToolOptions(structured.plan?.tools ?? [], turnId, log);
   captureAgentSdkWire(req, deps, { systemPrompt, dynamicHook, resume, gen, turnId, terminalMounted: terminal !== null });
   await using lease = deps.execution.open(
     connection,
@@ -205,7 +227,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   const stream = lease.query;
 
   const witnessed = witnessBook();
-  const result = await consumeTurnStream(
+  const consumed = await consumeTurnStream(
     abort.bound(stream),
     {
       turnId,
@@ -214,12 +236,14 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       savedTotals,
       disposition,
       now: deps.now,
-      structured: structured.planned,
+      expectsStructured: req.responseFormat !== undefined,
       captureTerminalTools: terminal !== null,
       // What the runtime was TOLD: thinking off is `none`; a set effort is the word; nothing set is unrecorded.
       appliedEffort: gen.options.thinking?.type === "disabled" ? "none" : (gen.options.effort ?? null),
       stderrTail: lease.stderrTail,
       safeErrorMessage: lease.safeErrorMessage,
+      safeCause: lease.safeCause,
+      failureClassOf: lease.failureClassOf,
       settleExecution: () => lease[Symbol.asyncDispose](),
       signal: lease.signal,
       ...(chatId !== undefined ? { chatId } : {}),
@@ -235,8 +259,10 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     log,
     witnessed,
   );
+  // The observer saw the turn as the runtime answered it; the caller receives it folded against the plan, as every wire's.
+  const result = foldedAgainst(consumed, structured.plan);
   // A runtime frame no table names rides as a warning; the answer comes by other frames, so it never fails the turn.
-  foldUnnamedFields(witnessed.report(), { label: `agent-sdk chat (${connection.model})`, route: connection.route, warnings, log: log.base, logged });
+  foldUnnamedFields(witnessed.report(), { label, route: connection.route, warnings, log: log.base, logged });
   // The warnings array is final HERE (the funnel's drops, the translator's second gate, the tool and prefill drops,
   // the witnessed frames), so the emit waits only for `result.usage`; a turn that throws before its result emits nothing.
   emitTurnReceipts({
@@ -251,7 +277,34 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     usage: result.usage,
     warnings,
   });
+  emitAgentSdkSpanEvents(deps, { turnId, model: connection.model, startedAt, turn: result });
   return appendWarnings(result, warnings, deps.now(), req.onEvent);
+}
+
+// The turn's trace events through the shared emitter. The runtime reports its own time to first token, so the first
+// delta is placed that far after the turn's start; it places its own cache markers, so no breakpoint is ours to count.
+// A turn whose runtime named no stop or terminal word has no finish to report.
+function emitAgentSdkSpanEvents(
+  deps: Pick<AgentSdkDeps, "addSpanEvent">,
+  args: { readonly turnId: InferenceTurnId; readonly model: ModelId; readonly startedAt: number; readonly turn: ChatResult },
+): void {
+  const { turn } = args;
+  if (!isFinished(turn)) {
+    return;
+  }
+  emitTurnSpanEvents({
+    addSpanEvent: deps.addSpanEvent,
+    turnId: args.turnId,
+    model: args.model,
+    startedAt: args.startedAt,
+    firstDeltaAt: turn.ttftMs === null ? undefined : args.startedAt + turn.ttftMs,
+    turn,
+    cache: { breakpointsPlaced: 0, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
+  });
+}
+
+function isFinished(turn: ChatResult): turn is FinishedChatResult {
+  return turn.finishReason !== null;
 }
 
 // The abort a turn's subprocess takes, and the frames the turn reads. A side-generation item often has no caller
@@ -401,7 +454,7 @@ function appendWarnings(result: ChatResult, warnings: readonly ResolvedWarning[]
   if (warnings.length === 0) {
     return result;
   }
-  const events = warnings.map((warning): ChatEvent => ({ kind: "warning", at, ...warning }));
+  const events = warningEvents(warnings, at);
   for (const event of events) {
     onEvent?.(event);
   }

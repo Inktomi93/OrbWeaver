@@ -29,6 +29,7 @@ import {
   openAiPath,
   resolvedScrubSet,
   responseCacheHeaders,
+  responseReplaySupportedFor,
   speaksResponseReplay,
   withoutEmptyKeyHeader,
 } from "#backends/http";
@@ -46,6 +47,7 @@ import type { ModelCall, ShapeArgs } from "./contract.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import type { ChatDeltaHandling } from "./raw-tap.ts";
 import { COMPATIBLE_DELTA_HANDLING, OPENAI_DELTA_HANDLING, ROUTER_DELTA_HANDLING } from "./raw-tap.ts";
+import { responseMapTranslation } from "./response-map.ts";
 import { responsesFrameStream } from "./responses-dialect.ts";
 import { routerFramesMiddleware } from "./router-frames.ts";
 import { systemFingerprintExtractor } from "./system-fingerprint.ts";
@@ -75,6 +77,14 @@ function shapeArgs(call: ModelCall): ShapeArgs {
 /** The {@link ModelCall.api} an embeddings call names. */
 export const EMBED_API = "embed" satisfies Task;
 
+// A native route's own translation first, then the row's response map over the reply it produced.
+function replyTranslation(native: WrapFetchArgs["translateResponse"], mapped: WrapFetchArgs["translateResponse"]): WrapFetchArgs["translateResponse"] {
+  if (native === undefined || mapped === undefined) {
+    return native ?? mapped;
+  }
+  return async (res) => await mapped(await native(res));
+}
+
 function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): WrapFetchArgs {
   const { connection, deps } = call;
   return {
@@ -82,11 +92,12 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
     fetch: withoutEmptyKeyHeader(deps.fetch, BEARER_HEADER),
     secrets: resolvedScrubSet(connection),
     label: call.label,
-    responseMap: connection.transport?.responseMap,
-    reasoningKeys: connection.features.reasoningKeys,
     upstreamEcho: upstreamEchoOf(connection),
     shapeBody,
-    translateResponse: call.translateResponse,
+    translateResponse: replyTranslation(
+      call.translateResponse,
+      responseMapTranslation({ responseMap: connection.transport?.responseMap, reasoningKeys: connection.features.reasoningKeys, label: call.label }),
+    ),
     capture: captureOf(deps, call),
   };
 }
@@ -96,11 +107,12 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
  *  as on every SDK route. The reply is no chat body, so no chat-reply reshape runs on it. */
 export function taskPostFetch(call: ModelCall): typeof fetch {
   const args = shapeArgs(call);
-  return wrapFetch({
-    ...fetchArgs(call, (body) => applyRowExtras(body, args)),
-    responseMap: undefined,
-    reasoningKeys: undefined,
-  });
+  return wrapFetch({ ...fetchArgs(call, (body) => applyRowExtras(body, args)), translateResponse: call.translateResponse });
+}
+
+/** The headers a task's own JSON POST sends, as its route's transport states them. */
+export function taskHeadersOf(call: ModelCall): Record<string, string> {
+  return TRANSPORTS[call.connection.dialect].headers(call);
 }
 
 // The `providerOptions` key the openai-compatible SDK reads for a provider named `name`. The SDK accepts both the raw
@@ -138,6 +150,9 @@ interface Transport {
   readonly language: (call: ModelCall) => LanguageModelV4;
   readonly embedding: (call: ModelCall) => EmbeddingModelV4;
   readonly image: (call: ModelCall) => ImageModelV4;
+  // The headers a task's own JSON POST carries (rerank, image embed): the key and the row's headers, and on the router
+  // its attribution pair and replay controls.
+  readonly headers: (call: ModelCall) => Record<string, string>;
   // The `providerOptions` key: the vendor package's fixed one, or the row's camel id for the compatible package.
   readonly sdkKey: (providerId: ProviderId) => string;
   // `openai`: the vendor package models the turn's options natively. `compatible`: the compatible body carries them.
@@ -357,6 +372,7 @@ const COMPATIBLE_TRANSPORT: Transport = {
   language: (call) => openAiCompatibleProvider(call).chatModel(call.connection.model),
   embedding: (call) => openAiCompatibleProvider(call).embeddingModel(call.connection.model),
   image: (call) => openAiCompatibleProvider(call).imageModel(call.connection.model),
+  headers: (call) => authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
   sdkKey: providerOptionsKey,
   chatOptions: "compatible",
   fingerprint: "extractor",
@@ -389,6 +405,7 @@ const TRANSPORTS: Record<Dialect, Transport> = {
       }),
     embedding: (call) => routerProvider(call, true).embeddingModel(call.connection.model),
     image: (call) => routerProvider(call, false).imageModel(call.connection.model),
+    headers: (call) => routerHeadersOf(call, responseReplaySupportedFor(call.connection)),
   },
 };
 

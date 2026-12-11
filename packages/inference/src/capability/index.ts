@@ -17,6 +17,7 @@ export { advertisedFromAnthropic } from "./sources/advertised/anthropic.ts";
 export { advertisedFromGoogle } from "./sources/advertised/google.ts";
 export { advertisedFromOpenAiCompat, advertisedStatesInput } from "./sources/advertised/openai-compat.ts";
 export { advertisedFromOpenRouter } from "./sources/advertised/openrouter.ts";
+export { effortLevelsOf } from "./sources/advertised/shared.ts";
 export { NANOGPT_SAMPLER_SPANS } from "./sources/curated/hosted-routers.ts";
 export { curatedIdsFor, curatedKind, curatedOutputModalities, curatedPricing, curatedRows, curatedUnlisted } from "./sources/curated/loader.ts";
 export { measuredRows } from "./sources/measured/loader.ts";

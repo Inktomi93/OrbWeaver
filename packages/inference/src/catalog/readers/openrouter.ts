@@ -27,6 +27,7 @@ import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { deadlineSignal, fetchJson, MODELS_PATH, NO_PROVIDER_SECRETS, SERVER_READ_TIMEOUT_MS, TRAILING_SLASH_RE } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import { plausiblePerMillion } from "#src/catalog/endpoint-hosted.ts";
 import type { LimitField, UnknownModalities } from "#src/catalog/rows.ts";
 import {
   refusedLimits,
@@ -37,7 +38,10 @@ import {
   reportUnservedRows,
   retirementOf,
   STATED_DATE,
+  STATED_FLAG,
   STATED_LIMIT,
+  STATED_NUMBER,
+  STATED_TEXT,
   statedLimits,
 } from "#src/catalog/rows.ts";
 import type { MirrorFetch } from "#src/contract/runtime.ts";
@@ -45,63 +49,69 @@ import type { MirrorFetch } from "#src/contract/runtime.ts";
 const rowSchema = z.looseObject({
   id: z.string(),
   /** A floating alias (`~vendor/family-latest`) names what it currently redirects to. */
-  alias_target: z.looseObject({ slug: z.string() }).nullable().optional(),
-  name: z.string().optional(),
+  alias_target: z.looseObject({ slug: z.string() }).nullable().optional().catch(undefined),
+  name: STATED_TEXT,
   context_length: STATED_LIMIT,
   pricing: z
     .looseObject({
-      prompt: z.string().optional(),
-      completion: z.string().optional(),
-      input_cache_read: z.string().optional(),
-      input_cache_write: z.string().optional(),
+      prompt: STATED_TEXT,
+      completion: STATED_TEXT,
+      input_cache_read: STATED_TEXT,
+      input_cache_write: STATED_TEXT,
       /** The one-hour cache-write rate, on a vendor that bills that retention apart from `input_cache_write`. */
-      input_cache_write_1h: z.string().optional(),
-      internal_reasoning: z.string().optional(),
+      input_cache_write_1h: STATED_TEXT,
+      internal_reasoning: STATED_TEXT,
       /** A flat fee per request beside the token rates; on a rerank row, the fee per search unit. */
-      request: z.string().optional(),
+      request: STATED_TEXT,
       /** Audio input per token, and its cached read. */
-      audio: z.string().optional(),
-      input_audio_cache: z.string().optional(),
+      audio: STATED_TEXT,
+      input_audio_cache: STATED_TEXT,
       /** The fraction off every price part. */
-      discount: z.number().optional(),
+      discount: STATED_NUMBER,
       /** The conditional exceptions to the base price: a prompt-length threshold, or a UTC time-of-day window on some
        *  weekdays (`HHMM` clock numbers, the end exclusive). */
       overrides: z
         .array(
           z.looseObject({
-            min_prompt_tokens: z.number().optional(),
-            utc_start: z.number().optional(),
-            utc_end: z.number().optional(),
-            utc_days: z.array(z.string()).optional(),
-            prompt: z.string().optional(),
-            completion: z.string().optional(),
-            input_cache_read: z.string().optional(),
-            input_cache_write: z.string().optional(),
-            input_cache_write_1h: z.string().optional(),
-            audio: z.string().optional(),
-            input_audio_cache: z.string().optional(),
+            min_prompt_tokens: STATED_NUMBER,
+            utc_start: STATED_NUMBER,
+            utc_end: STATED_NUMBER,
+            utc_days: z.array(z.string()).optional().catch(undefined),
+            prompt: STATED_TEXT,
+            completion: STATED_TEXT,
+            input_cache_read: STATED_TEXT,
+            input_cache_write: STATED_TEXT,
+            input_cache_write_1h: STATED_TEXT,
+            audio: STATED_TEXT,
+            input_audio_cache: STATED_TEXT,
           }),
         )
-        .optional(),
+        .optional()
+        .catch(undefined),
     })
-    .optional(),
-  architecture: z.looseObject({ input_modalities: z.array(z.string()).optional(), output_modalities: z.array(z.string()).optional() }).optional(),
-  supported_parameters: z.array(z.string()).optional(),
+    .optional()
+    .catch(undefined),
+  architecture: z
+    .looseObject({ input_modalities: z.array(z.string()).optional().catch(undefined), output_modalities: z.array(z.string()).optional().catch(undefined) })
+    .optional()
+    .catch(undefined),
+  supported_parameters: z.array(z.string()).optional().catch(undefined),
   /** The request paths that serve the model, rooted at the host (`/api/v1/chat/completions`). Absent ⇒ not stated. */
-  endpoints: z.array(z.string()).optional(),
+  endpoints: z.array(z.string()).optional().catch(undefined),
   /** The date after which the model may be removed; `null` when none is announced. */
   expiration_date: STATED_DATE,
-  top_provider: z.looseObject({ max_completion_tokens: STATED_LIMIT }).optional(),
+  top_provider: z.looseObject({ max_completion_tokens: STATED_LIMIT }).optional().catch(undefined),
   reasoning: z
     .looseObject({
-      mandatory: z.boolean().optional(),
-      default_enabled: z.boolean().optional(),
-      supported_efforts: z.array(z.string().nullable()).nullable().optional(),
-      default_effort: z.string().nullable().optional(),
-      supports_max_tokens: z.boolean().optional(),
+      mandatory: STATED_FLAG,
+      default_enabled: STATED_FLAG,
+      supported_efforts: z.array(z.string().nullable()).nullable().optional().catch(null),
+      default_effort: z.string().nullable().optional().catch(undefined),
+      supports_max_tokens: STATED_FLAG,
     })
     .nullable()
-    .optional(),
+    .optional()
+    .catch(undefined),
 });
 
 const catalogSchema = z.looseObject({ data: z.array(z.unknown()) });
@@ -213,7 +223,7 @@ type StatedRates = Pick<PriceTier, "inputPerMTok" | "outputPerMTok" | "cacheRead
 // A per-token price string as the rate per million tokens after the row's discount, or `null` where it states none.
 function perMTokOrNull(value: string | undefined, scale: number): number | null {
   const perToken = toNumberOrNull(value);
-  return perToken === null ? null : perToken * TOKENS_PER_MTOK * scale;
+  return perToken === null ? null : (plausiblePerMillion(perToken * TOKENS_PER_MTOK * scale) ?? null);
 }
 
 // The share of a stated price the row charges: `discount` is a fraction off every price part.

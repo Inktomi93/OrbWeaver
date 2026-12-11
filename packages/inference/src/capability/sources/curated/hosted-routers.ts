@@ -9,26 +9,22 @@
 
 import type { Range, SamplingCapability } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { MIROSTAT_MODE, MIROSTAT_TAU, OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
 const DATED = "2026-11-15";
 
-const PROBABILITY: Range = { min: 0, max: 1 };
-const PENALTY: Range = { min: -2, max: 2 };
-const TEMPERATURE: Range = { min: 0, max: 2 };
 // NanoGPT states `top_k` as "1+" with no ceiling; 200 is the slider span the local-server rows use.
 const NANOGPT_TOP_K: Range = { min: 1, max: 200 };
 const NANOGPT_REPETITION: Range = { min: 0, max: 2 };
-const MIROSTAT_MODE: Range = { min: 0, max: 2 };
 // NanoGPT states no span for Mirostat's tau or eta; these are the local-server rows' spans.
-const MIROSTAT_TAU: Range = { min: 0, max: 10 };
 
 /** Every sampler NanoGPT's chat page names, with its span. The row offers all of them on a model the list does not
  *  declare; a declared model takes the ones its `sampling_parameters` names, each at this span unless the list states
  *  its own (`catalog/endpoint.ts`). */
 export const NANOGPT_SAMPLER_SPANS = {
-  temperature: TEMPERATURE,
+  temperature: OPENAI_TEMPERATURE,
   topP: PROBABILITY,
   topK: NANOGPT_TOP_K,
   // The page gives `top_a` no span; OpenRouter's catalog reader offers the same 0 to 1.
@@ -71,7 +67,7 @@ export const hostedRouterRows = [
   {
     match: { model: ANY_MODEL, provider: LITEROUTER_PROVIDER_ID },
     // The Making Requests page names one sampler; a model whose list row states its parameters takes those instead.
-    generation: { sampling: { temperature: TEMPERATURE } },
+    generation: { sampling: { temperature: OPENAI_TEMPERATURE } },
     evidence: {
       dated: DATED,
       cite: "docs.literouter.com/making-requests, Request body: temperature, 0-2, optional (default 1)",

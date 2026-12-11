@@ -14,9 +14,9 @@ import type { ZodRawShape } from "zod";
 import type { ChatTool, ToolCallInput } from "#contract";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
 import type { AgentSdkLog } from "./contract.ts";
-import { TERMINAL_MCP_NAMESPACE } from "./translate.ts";
+import { mcpToolPrefix, TERMINAL_MCP_NAMESPACE } from "./translate.ts";
 
-const TERMINAL_TOOL_PREFIX = `mcp__${TERMINAL_MCP_NAMESPACE}__`;
+const TERMINAL_TOOL_PREFIX = mcpToolPrefix(TERMINAL_MCP_NAMESPACE);
 const TERMINAL_DENY_REASON = "orbweaver recorded this state call off the completion; the turn ends here (no tool round is run).";
 const TERMINAL_ACK = { content: [{ type: "text" as const, text: "recorded" }] };
 

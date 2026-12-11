@@ -60,7 +60,7 @@ test("a vendor-reported cache_write_tokens reaches the usage record on a NON-ope
   expect(turn.usage.tokensOut).toBe(40);
   expect(turn.usage.cacheReadTokens).toBe(800);
   expect(turn.usage.cacheWriteTokens).toBe(256);
-  expect(turn.usage.reasoningTokens).toBe(16);
+  expect(turn.usage).toMatchObject({ reasoningTokens: 16, reasoningTokenProvenance: "measured" });
 });
 
 test("the curated openai spelling keeps what the retired overlay read, beside the axes the default already carried", async () => {
@@ -118,7 +118,7 @@ test("an axis the frame does not carry stays absent: reasoning folds null, the c
   const turn = await send({}, { prompt: 300, completion: 12 });
   expect(turn.usage.tokensIn).toBe(300);
   expect(turn.usage.tokensOut).toBe(12);
-  expect(turn.usage.reasoningTokens).toBeNull();
+  expect(turn.usage).toMatchObject({ reasoningTokens: null, reasoningTokenProvenance: "unrecorded" });
   expect(turn.usage.cacheReadTokens).toBe(0);
   expect(turn.usage.cacheWriteTokens).toBe(0);
 });

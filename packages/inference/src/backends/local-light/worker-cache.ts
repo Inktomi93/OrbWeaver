@@ -5,12 +5,14 @@
 import { Worker } from "node:worker_threads";
 import { isHubModelId } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
+import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { InferenceLog, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
 import type { LocalLightBackendDeps, WorkerModelCache } from "./contract.ts";
-import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
+import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
+import { IMAGE_NOT_BYTES_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
 import type {
   LocalLightHostMessage,
   LocalLightWorkerCall,
@@ -22,8 +24,6 @@ import type {
 // How long `close` waits for the worker to exit: one embed or rerank run returns well inside it. A model load
 // in progress can outlast it; the process exit then tears the worker down mid-run and aborts (exit 134).
 const LOCAL_LIGHT_WORKER_CLOSE_MS = 10_000;
-// Calls one worker may hold, queued or running, before new ones are refused: room for overlapping seeds, a stop for a flood.
-const LOCAL_LIGHT_WORKER_MAX_PENDING = 64;
 
 interface WorkerModelCacheConfig extends LocalLightWorkerOptions {
   readonly scheduleTimeout: ScheduleOp;
@@ -38,7 +38,7 @@ export function toWorkerFailure(err: unknown): LocalLightWorkerFailure {
   if (err instanceof ProviderError) {
     return { kind: "provider", init: { ...err.carried(), message: err.message } };
   }
-  return { kind: "error", message: err instanceof Error ? err.message : String(err) };
+  return { kind: "error", message: errorMessage(err) };
 }
 
 function fromWorkerFailure(failure: LocalLightWorkerFailure): Error {
@@ -98,7 +98,7 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     cacheDir: config.cacheDir,
     allowRemoteModels: config.allowRemoteModels,
   };
-  const maxPending = config.maxPending ?? LOCAL_LIGHT_WORKER_MAX_PENDING;
+  const maxPending = config.maxPending ?? LOCAL_LIGHT_MAX_PENDING;
   const failedModels = new Set<ModelId>();
   let live: Live | null = null;
   let closed = false;
@@ -178,9 +178,7 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
       return Promise.reject(new ProviderError({ kind: "aborted", retryable: false, message: "local-light: the inference worker is closed for shutdown" }));
     }
     if (live !== null && live.pending.size >= maxPending) {
-      return Promise.reject(
-        new ProviderError({ kind: "server", retryable: true, message: `local-light: ${String(maxPending)} calls already wait on the inference worker` }),
-      );
+      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: INFERENCE_QUEUE_FULL_MESSAGE }));
     }
     live ??= start();
     const state = live;

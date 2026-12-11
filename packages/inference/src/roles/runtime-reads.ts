@@ -192,19 +192,23 @@ export function tokenReads(
       passageCounterOf(
         planTokenCount(resolved),
         measureTokensFor(
-          use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
-            ? deps.sdkFetch
-            : whileLoaded(
-                {
-                  fetch: deps.sdkFetch,
-                  baseUrl: resolved.baseUrl,
-                  secret: resolved.credential.secret,
-                  headers: resolved.transport?.headers,
-                  scheduleTimeout: deps.scheduleTimeout,
-                  signal: sharedWarmSignal(),
-                },
-                resolved.model,
-              ),
+          {
+            fetch:
+              use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
+                ? deps.sdkFetch
+                : whileLoaded(
+                    {
+                      fetch: deps.sdkFetch,
+                      baseUrl: resolved.baseUrl,
+                      secret: resolved.credential.secret,
+                      headers: resolved.transport?.headers,
+                      scheduleTimeout: deps.scheduleTimeout,
+                      signal: sharedWarmSignal(),
+                    },
+                    resolved.model,
+                  ),
+            scheduleTimeout: deps.scheduleTimeout,
+          },
           resolved,
         ),
       ),

@@ -180,6 +180,7 @@ function outputStatement(
         tokensIn: sql`${execution.usage.tokensIn}`.as("tokens_in"),
         tokensOut: sql`${execution.usage.tokensOut}`.as("tokens_out"),
         reasoningTokens: sql`${execution.usage.reasoningTokens}`.as("reasoning_tokens"),
+        reasoningTokenProvenance: sql`${execution.usage.reasoningTokenProvenance}`.as("reasoning_token_provenance"),
         cacheReadTokens: sql`${execution.usage.cacheReadTokens}`.as("cache_read_tokens"),
         cacheWriteTokens: sql`${execution.usage.cacheWriteTokens}`.as("cache_write_tokens"),
         costProvenance: sql`${execution.usage.costProvenance}`.as("cost_provenance"),

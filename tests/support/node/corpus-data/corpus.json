@@ -8039,7 +8039,13 @@
                 "apis": ["chat-completions"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "path": "/v1beta/openai",
-                "features": { "prefill": "native", "structuredMode": "hosted-common", "effort": "reasoning_effort", "thinkingOff": "reasoning_effort" }
+                "features": {
+                  "prefill": "native",
+                  "structuredMode": "hosted-common",
+                  "effort": "reasoning_effort",
+                  "thinkingOff": "reasoning_effort",
+                  "verbosityField": false
+                }
               }
             ]
           },

@@ -1,7 +1,7 @@
 // @subject packages/inference/src/backends/openai-compat/ollama-native.ts
 // Ollama's native chat route streams one JSON object per line. A line that is not JSON is a destination that already
 // answered, so asking again receives the same bytes: the turn refuses as `invalid` and is never retried, where a
-// transient cut would be a retryable `server`.
+// transient cut would be a retryable `server`. A line that never ends is cut at the stream's line bound, not buffered.
 import { setImmediate } from "node:timers/promises";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { makeGenerationCapability } from "@orb/testkit/iso";
@@ -16,7 +16,7 @@ const MAX_SETTLE_TURNS = 20;
 const SETTLE_STEP_MS = 1000;
 
 /** The turn through Ollama's native route; `asked.chat` counts the requests that reached `/api/chat`, so a retry shows. */
-async function nativeSummary(body: string, asked: { chat: number }): Promise<SummarizeResult> {
+async function nativeSummary(body: string | ReadableStream<Uint8Array>, asked: { chat: number }): Promise<SummarizeResult> {
   await using root = await createRuntimeRoot({
     providerFetch: (input): Promise<Response> => {
       const url = new URL(input instanceof Request ? input.url : String(input));
@@ -76,4 +76,24 @@ test("a native line that is not JSON refuses as invalid and never retries, where
     message: expect.stringContaining("Ollama sent a line that is not JSON"),
   });
   expect(refused.chat).toBe(1);
+});
+
+test("a native line that never ends is refused as a final server error without reading the whole body", async () => {
+  const ChunkChars = 65_536;
+  const MaxChunks = 1024;
+  const chunk = new TextEncoder().encode("a".repeat(ChunkChars));
+  const state = { pulled: 0 };
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller): void {
+      state.pulled += 1;
+      controller.enqueue(chunk);
+      if (state.pulled >= MaxChunks) {
+        controller.close();
+      }
+    },
+  });
+  const asked = { chat: 0 };
+  await expect(nativeSummary(endless, asked)).rejects.toMatchObject({ kind: "server", retryable: false });
+  expect(asked.chat).toBe(1);
+  expect(state.pulled).toBeLessThan(MaxChunks);
 });

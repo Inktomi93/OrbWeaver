@@ -3,10 +3,12 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { errorMessage } from "@orb/kit/error-message";
-import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError } from "#backends/http";
+import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedText } from "#backends/http";
 import { ProviderError } from "#contract";
+import type { ErrorClassification } from "#src/contract/http.ts";
 import type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "./contract.ts";
 import { SdkStderr } from "./stderr.ts";
+import { isQueryAbort } from "./wire-read.ts";
 
 /** Publish ownership before native query construction, including deferred spawns and construction failures. */
 export function createAgentSdkExecution(deps: AgentSdkExecutionDeps): AgentSdkExecution {
@@ -74,6 +76,8 @@ class OwnedQuery {
     this.deps = deps;
     this.recordFailure = recordFailure;
     this.release = release;
+    // `transport: null` is a fact about this wire: the spawn authenticates only through the credential env
+    // (`buildClaudeSdkEnv`), so no user-authored header or key-in-body field exists to scrub.
     this.secrets = resolvedScrubSet({ credential: connection.credential, transport: null });
     this.stderr = new SdkStderr(this.secrets, input.options?.stderr);
     this.privateStderr = new SdkStderr(this.secrets);
@@ -119,7 +123,7 @@ class OwnedQuery {
                 this.deps.native?.onNativeProcessCreated?.(child);
               },
               onNativeProcessCleanupError: (error: unknown): void => {
-                this.recordFailure(new Error(this.safeErrorMessage(error)));
+                this.recordFailure(this.safeCause(error));
               },
             }
           : { spawnClaudeCodeProcess: this.spawn(spawn) }),
@@ -130,12 +134,14 @@ class OwnedQuery {
         signal: this.controller.signal,
         stderrTail: (): string => this.stderr.tail(),
         safeErrorMessage: (error: unknown): string => this.safeErrorMessage(error),
+        safeCause: (error: unknown): Error => this.safeCause(error),
+        failureClassOf: (error: unknown): ErrorClassification => this.failureClassOf(error),
         [Symbol.asyncDispose]: (): Promise<void> => this.close(),
       };
     } catch (error) {
       this.controller.abort();
       this.closing ??= this.finish();
-      throw error;
+      throw this.constructionFailure(error);
     } finally {
       this.constructed.resolve();
     }
@@ -151,7 +157,7 @@ class OwnedQuery {
       const decoder = new StringDecoder("utf8");
       child.stderr.on("data", (chunk: Buffer) => this.stderr.append(decoder.write(chunk)));
       child.stderr.on("error", (error: Error) => {
-        this.recordFailure(new Error(sanitizeApiError(redactSecretsFromText(error.message, this.secrets))));
+        this.recordFailure(scrubbedError(error, this.secrets));
       });
       child.stderr.once("close", () => {
         this.stderr.append(decoder.end());
@@ -167,6 +173,29 @@ class OwnedQuery {
     this.closing ??= this.finish();
   }
 
+  // The SDK exports no error class but its abort, so the one failure besides a cancel that a re-run can cure is the one
+  // this query saw its child exit with. Anything else is the `unknown` floor the HTTP classifier keeps
+  // (`../http/error-classify.ts`): a fault in this process re-run is a second bill for the same fault.
+  private failureClassOf(error: unknown): ErrorClassification {
+    if (isQueryAbort(error)) {
+      return { kind: "aborted", retryable: false };
+    }
+    return error instanceof Error && this.exitFailures.has(error) ? { kind: "server", retryable: true } : { kind: "unknown", retryable: false };
+  }
+
+  // The SDK spawns while the query is built, so a spawn fault (a missing executable) throws here, before any lease
+  // exists to classify it; it leaves as the same classified, scrubbed error a lease would have made of it.
+  private constructionFailure(error: unknown): ProviderError {
+    if (error instanceof ProviderError) {
+      return error;
+    }
+    return new ProviderError({ ...this.failureClassOf(error), message: this.safeErrorMessage(error), cause: this.safeCause(error) });
+  }
+
+  private safeCause(error: unknown): Error {
+    return scrubbedError(error, this.secrets, this.safeErrorMessage(error));
+  }
+
   private safeErrorMessage(error: unknown): string {
     const child = this.physicalChild;
     if (error instanceof Error && this.exitFailures.has(error) && child !== undefined) {
@@ -174,7 +203,7 @@ class OwnedQuery {
       const tail = this.stderr.tail();
       return sanitizeApiError(`agent-sdk process exited with ${status}${tail.length === 0 ? "" : `: ${tail}`}`);
     }
-    return sanitizeApiError(redactSecretsFromText(errorMessage(error), this.secrets));
+    return scrubbedText(errorMessage(error), this.secrets);
   }
 
   close(): Promise<void> {
@@ -188,7 +217,7 @@ class OwnedQuery {
       this.query?.close();
       await this.query?.return(undefined);
     } catch (error) {
-      this.recordFailure(new Error(this.safeErrorMessage(error)));
+      this.recordFailure(this.safeCause(error));
     } finally {
       await Promise.all(this.children);
       this.stderr.end();

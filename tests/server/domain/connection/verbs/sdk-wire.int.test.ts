@@ -187,7 +187,8 @@ test("native SDK metadata projects actual events and deltas without changing pai
     }),
   );
   expect(result.usage.costUsd).toBe(3);
-  expect(result.usage.reasoningTokens).toBe(1);
+  // The runtime's `thinking_tokens` frame is its own guess, so the count is marked as an estimate.
+  expect(result.usage).toMatchObject({ reasoningTokens: 1, reasoningTokenProvenance: "estimated" });
   expect([...new Set(events)].toSorted()).toEqual(["api_retry", "auth_status", "compaction", "model_downgrade", "rate_limit", "refusal", "status"]);
   expect(result.events).toContainEqual(expect.objectContaining({ kind: "compaction", trigger: "auto", preTokens: 3, postTokens: 2 }));
   expect(result.events).toContainEqual(expect.objectContaining({ kind: "refusal", retried: true, fallbackModel: `${MODEL}-fallback` }));

@@ -119,7 +119,8 @@ function only(option: ToolsOption, trait: ToolTrait, warnings: readonly Resolved
   return { ok: true, candidates };
 }
 
-function isForced(choice: LanguageModelV4ToolChoice | undefined): choice is ForcedChoice {
+/** Whether a tool choice forces a call: the model must call a tool, or one named tool. */
+export function isForced(choice: LanguageModelV4ToolChoice | undefined): choice is ForcedChoice {
   return choice?.type === "required" || choice?.type === "tool";
 }
 

@@ -19,6 +19,7 @@ import {
   bareCatalogEntry,
   failedListing,
   listingOf,
+  modelsDialOf,
   needsServerUrlReason,
   runtimeAbsentReason,
   savedCredentialOnlyReason,
@@ -146,13 +147,18 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     }
   };
 
+  // A list's warn line, named by the provider it read.
+  const warnOf =
+    (provider: ProviderDef) =>
+    (message: string): void => {
+      deps.warn({ providerId: provider.id }, message);
+    };
+
   // Where a draft's list is read: the provider's leading route, whose list every route shares.
   const doorOf = (provider: ProviderDef): ListingDoor => ({
     route: leadingRouteKey(provider),
     label: `${provider.id} models`,
-    warn: (message): void => {
-      deps.warn({ providerId: provider.id }, message);
-    },
+    warn: warnOf(provider),
   });
 
   const credentialFor = (draft: CatalogDraft, provider: ProviderDef, credentialId: ResolvedSecret["credentialId"]): Promise<ResolvedSecret> =>
@@ -178,15 +184,14 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       if ("key" in draft.secret) {
         // A key typed into the add dialog, before anything is saved: a plain read, no row and no decrypt.
         const { key } = draft.secret;
-        const dial = {
+        const dial = modelsDialOf({
           baseUrl: provider.baseUrl ?? draft.baseUrl,
           secret: key,
-          secrets: resolvedScrubSet({ credential: { secret: key }, transport: draft.headers === undefined ? null : { headers: draft.headers } }),
+          transport: draft.headers === undefined ? null : { headers: draft.headers },
           label: `${provider.id} models`,
           signal: draft.signal,
-          headers: draft.headers,
-          warn: (message: string): void => deps.warn({ providerId: provider.id }, message),
-        };
+          warn: warnOf(provider),
+        });
         return await listTyped(dial, deps.fetch, provider.id);
       }
       const credential = await credentialFor(draft, provider, draft.secret.credentialId);
@@ -267,9 +272,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         secrets,
         signal: draft.signal,
         modelInfoApi: serverFeaturesOf(provider).modelInfoApi,
-        warn: (message) => {
-          deps.warn({ providerId: provider.id }, message);
-        },
+        warn: warnOf(provider),
       });
       const listing = await withKeyVerdict(listingOf(rows.map(endpointCatalogEntry), doorOf(provider)), {
         provider,

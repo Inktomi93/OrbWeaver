@@ -10,7 +10,7 @@ import { CARRIED_ONLY_ATTACHMENT_TYPES } from "@orb/contracts/assets";
 import type { ChatApi, NativeChatApi } from "@orb/contracts/inference";
 import { transportFactsOf } from "#backends/openai-compat";
 import type { AssistantContentPart, ChatHistoryMessage, ChatRequest, HistoryMediaKind, Resolved, UserContentPart } from "#contract";
-import { carriesHistory, mediaKindOf, mediaKindOfType } from "#contract";
+import { ANTH_IMAGE_MEDIA_TYPES, carriesHistory, mediaKindOf, mediaKindOfType } from "#contract";
 import { baseMediaTypeOf, isCarriedAudio, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 
 // What each converter does with each attachment media type a history file part can carry. The converter is the SDK
@@ -58,10 +58,11 @@ const CONVERTER_TAKES = {
   // The compatible converter first, then `ollama-native.ts` `contentOf`, which keeps only the text parts and the
   // `image_url` parts: a text file is a text part by then, and every other part would vanish without a word.
   "ollama-native": (type, kind) => (kind === "image" || (kind === "file" && type !== PDF_MEDIA_TYPE) ? "carried" : "withheld"),
-  // `@ai-sdk/anthropic` dist, the user file arm: an image block, or a document of a PDF or `text/plain`; any
-  // other type throws `media type:`.
+  // `@ai-sdk/anthropic` dist, the user file arm: an image block of any `image/*` type, or a document of a PDF or
+  // `text/plain`; any other type throws `media type:`. The Messages API answers 400 to a picture outside
+  // `ANTH_IMAGE_MEDIA_TYPES` (`docs/law/anthropic-api-surface-replies.md`, Multimodal input, documents and citations), so only those ride.
   anthropic: (type, kind) => {
-    if (kind === "image" || type === PDF_MEDIA_TYPE || type === PLAIN_TEXT) {
+    if (kind === "image" ? ANTH_IMAGE_MEDIA_TYPES.some((accepted) => accepted === type) : type === PDF_MEDIA_TYPE || type === PLAIN_TEXT) {
       return "carried";
     }
     return kind === "file" ? "as-text" : "withheld";
@@ -69,8 +70,9 @@ const CONVERTER_TAKES = {
   // `@ai-sdk/google` dist `convertToGoogleMessages`, the user file arm: every data part rides as `inlineData`
   // under its own media type.
   google: () => "carried",
-  // The runtime's prompt carries text and the turn's images (`promptImages`); the projection renders any other file
-  // part as its marker (`agent-sdk/turn-input.ts`), so only a picture reaches the model.
+  // The runtime takes a user turn's pictures as image blocks, beside the prompt (`promptImages`) or in the session seed;
+  // the projection renders any other file part as its marker and names its kind on `withheldAttachments`
+  // (`agent-sdk/turn-input.ts`), so only a picture reaches the model.
   "agent-runtime": (_type, kind) => (kind === "image" ? "carried" : "withheld"),
 } as const satisfies Readonly<Record<MediaConverter, (type: string, kind: HistoryMediaKind) => AttachmentVerdict>>;
 

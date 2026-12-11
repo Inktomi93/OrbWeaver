@@ -28,7 +28,7 @@ import type {
   ResolvedRouteFeatures,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, ESTIMABLE_TURNS, isTurnSuggestion, TOOL_CHOICE_CELLS, TOOL_CHOICE_FORMS, TURNS_FLOOR } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, ESTIMABLE_TURNS, isTurnSuggestion, refusedToolCells, TOOL_CHOICE_CELLS, TURNS_FLOOR } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 import { LEAF_PICKS } from "../contract/capability.ts";
 import type { CapabilityRecord, Restatement } from "./record.ts";
@@ -109,13 +109,9 @@ export function applyServerToolChoice(capability: Capability, toolChoice: Server
   if (capability.kind !== "generation" || tools === undefined || toolChoice === undefined) {
     return { capability };
   }
-  const stated: Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm] | "parallelControl", false>> = {};
-  for (const form of TOOL_CHOICE_FORMS) {
-    const cell = TOOL_CHOICE_CELLS[form];
-    if (!(toolChoice[form] || cell in tools)) {
-      stated[cell] = false;
-    }
-  }
+  const stated: Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm] | "parallelControl", false>> = refusedToolCells(
+    (form) => !(toolChoice[form] || TOOL_CHOICE_CELLS[form] in tools),
+  );
   if (!(toolChoice.parallel || "parallelControl" in tools)) {
     stated.parallelControl = false;
   }
@@ -174,7 +170,7 @@ function steeredMode(reasoning: ReasoningCapability, budget: boolean, effort: bo
 export interface RouteFacts {
   readonly features: Pick<
     ResolvedRouteFeatures,
-    "contextCompression" | "prefill" | "antislop" | "parallelToolControl" | "samplerCarriage" | "reasoningChannel" | "thinkingReads"
+    "contextCompression" | "prefill" | "antislop" | "parallelToolControl" | "samplerCarriage" | "reasoningChannel" | "thinkingReads" | "verbosityField"
   >;
 }
 
@@ -186,6 +182,8 @@ export interface RouteFacts {
  *  • `sampling.slopList` and `sampling.slopStrength`: only a route with a sampler body whose connection declares the
  *    antislop proxy sends them (`plan/sampling.ts`).
  *  • `tools.parallelControl: false` on a route whose `features.parallelToolControl` is `none`: it carries no switch.
+ *  • `verbosity` emptied on a route whose request has no verbosity field (`features.verbosityField`), so the preset screen
+ *    and the funnel both read the same answer.
  *  • `reasoning` narrowed to the Messages reasoning fields the route hands its model (`features.thinkingReads`).
  *  `leaves` are the generation facts the capability was projected from, which say whether the prefill cell is a guess. */
 export function markRouteFacts(capability: Capability, route: RouteFacts, leaves: GenerationLeaves | undefined): Restatement {
@@ -194,7 +192,7 @@ export function markRouteFacts(capability: Capability, route: RouteFacts, leaves
   }
   const generation = capability.generation;
   const { features } = route;
-  const { contextCompression: _replacedCompression, ...rest } = generation;
+  const { contextCompression: _replacedCompression, verbosity, ...rest } = generation;
   const { slopList: _replacedSlopList, slopStrength: _replacedSlopStrength, ...sampling } = generation.sampling;
   const { antislop } = features;
   const { seedable: _replacedSeed, ...reasoning } = generation.reasoning;
@@ -208,6 +206,7 @@ export function markRouteFacts(capability: Capability, route: RouteFacts, leaves
         sampling: antislop ? { ...sampling, slopList: true, slopStrength: true } : sampling,
         reasoning: reasoningOnRoute(seedable ? { ...reasoning, seedable: true } : reasoning, features),
         ...(features.contextCompression ? { contextCompression: true } : {}),
+        ...(verbosity === undefined ? {} : { verbosity: features.verbosityField ? verbosity : [] }),
         ...(tools === undefined ? {} : { tools }),
       },
     },

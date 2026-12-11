@@ -441,6 +441,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   ],
   thinkingBudgetAddsToCap: [{ keys: ["thinkingBudgetAddsToCap"], name: "thinking budget adds to the output cap", edit: { kind: "boolean" }, unset: NOT_SET }],
   outputCapRequired: [{ keys: ["outputCapRequired"], name: "output cap required", edit: { kind: "boolean" }, unset: NOT_SET }],
+  verbosityField: [{ keys: ["verbosityField"], name: "verbosity field", edit: { kind: "boolean" }, unset: NOT_SET }],
   mergesExtras: [{ keys: ["mergesExtras"], name: "merges request extras", edit: { kind: "boolean" }, unset: NOT_SET }],
   contextCompression: [{ keys: ["contextCompression"], name: "context compression", edit: { kind: "boolean" }, unset: NOT_SET }],
   // A fact of the provider row: which of its routes the server's list gates, never a connection setting.

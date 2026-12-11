@@ -1,7 +1,7 @@
 // "Request & response shaping" (= `transport`) — the Diagnostics tier's ENDPOINT-ROW-ONLY block (inference
 // program §5.3a · the step-3b mock `editor.html` Board C). For a server that does not speak plain OpenAI:
 // headers that go out with the request, body fields that must not, body fields to add or replace (applied
-// after Extra request fields and before the exclusions, `openai-body.ts::applyIncludeExclude`), and a
+// after Extra request fields and before the exclusions, `packages/inference/src/backends/wire/user-body.ts`), and a
 // dot-path map that reads a reply putting things in different places.
 //
 // THE SAMPLE-RESPONSE PREVIEW IS §5.3a's ONE NAMED AUTHORING AID, and it is here for a reason a reader can

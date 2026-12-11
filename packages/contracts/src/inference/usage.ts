@@ -28,7 +28,7 @@ import { stableStringify } from "@orb/kit/stable-stringify";
 import { MS_PER_HOUR, MS_PER_MINUTE } from "@orb/kit/time";
 import { z } from "zod";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
-import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
+import { combineTokenProvenance, tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import { normalizedFinishReasonSchema } from "./finish-reasons.ts";
 import type { Modality } from "./modalities.ts";
 import { isModality, modalitySchema } from "./modalities.ts";
@@ -315,13 +315,13 @@ function promptPriceOf(usage: PricedUsage & Readonly<Record<"tokensIn" | "cacheR
 
 /** A cost no provider reported and no price could establish, with the reason. */
 export function unpricedCost(unpricedReason: UnpricedReason): UnpricedCostUsage {
-  return { costUsd: null, costDetails: { unpricedReason }, costProvenance: UNRECORDED_COST_PROVENANCE };
+  return { costUsd: null, costDetails: { unpricedReason }, costProvenance: UNRECORDED_PROVENANCE };
 }
 
 /** A cost from loose stored columns: a figure with a priced provenance keeps its breakdown; anything else is unrecorded,
  *  for the reason its sidecar gives or, written before reasons were kept, `unstated`. */
 export function costUsageOf(costUsd: number | null, costProvenance: TokenProvenance, costDetails: CostDetails | null): CostUsage {
-  if (costUsd === null || costProvenance === UNRECORDED_COST_PROVENANCE) {
+  if (costUsd === null || costProvenance === UNRECORDED_PROVENANCE) {
     return unpricedCost(unpricedReasonOf(costDetails) ?? UNSTATED_REASON);
   }
   return { costUsd, costProvenance, costDetails: costDetails !== null && "unpricedReason" in costDetails ? null : costDetails };
@@ -408,9 +408,9 @@ export function unpricedReasonOf(details: CostDetails | null): UnpricedReason | 
   return details !== null && "unpricedReason" in details ? details.unpricedReason : null;
 }
 
-const UNRECORDED_COST_PROVENANCE = "unrecorded" satisfies TokenProvenance;
+const UNRECORDED_PROVENANCE = "unrecorded" satisfies TokenProvenance;
 // A provenance added to the tuple must be placed on one cost arm or the other before this compiles.
-const PRICED_COST_PROVENANCES = everyMember<Exclude<TokenProvenance, typeof UNRECORDED_COST_PROVENANCE>>()(["measured", "estimated"]);
+const PRICED_COST_PROVENANCES = everyMember<Exclude<TokenProvenance, typeof UNRECORDED_PROVENANCE>>()(["measured", "estimated"]);
 
 const pricedCostShape = {
   costUsd: usd,
@@ -420,13 +420,13 @@ const pricedCostShape = {
 const unpricedCostShape = {
   costUsd: z.null(),
   costDetails: unpricedCostDetailsSchema,
-  costProvenance: z.literal(UNRECORDED_COST_PROVENANCE),
+  costProvenance: z.literal(UNRECORDED_PROVENANCE),
 };
 
 /** A cost and where it came from: a recorded figure with its breakdown, or no figure and the reason. */
 export const costUsageSchema = z.discriminatedUnion("costProvenance", [z.strictObject(pricedCostShape), z.strictObject(unpricedCostShape)]);
 export type CostUsage = Readonly<z.infer<typeof costUsageSchema>>;
-export type UnpricedCostUsage = Extract<CostUsage, { readonly costProvenance: typeof UNRECORDED_COST_PROVENANCE }>;
+export type UnpricedCostUsage = Extract<CostUsage, { readonly costProvenance: typeof UNRECORDED_PROVENANCE }>;
 
 // Rows and files written before an unrecorded cost carried its reason read as `unstated`; such a row's cost figure, if
 // any, was never trusted, so it reads as none. A priced provenance with no figure states nothing either, and reads the same.
@@ -435,12 +435,12 @@ function withStatedReason(value: unknown): unknown {
     return value;
   }
   const figureless = !("costUsd" in value) || value.costUsd === null;
-  if (value.costProvenance !== UNRECORDED_COST_PROVENANCE && !figureless) {
+  if (value.costProvenance !== UNRECORDED_PROVENANCE && !figureless) {
     return value;
   }
   const details = "costDetails" in value ? value.costDetails : null;
   const stated = typeof details === "object" && details !== null && "unpricedReason" in details;
-  return { ...value, costUsd: null, costProvenance: UNRECORDED_COST_PROVENANCE, costDetails: stated ? details : { unpricedReason: UNSTATED_REASON } };
+  return { ...value, costUsd: null, costProvenance: UNRECORDED_PROVENANCE, costDetails: stated ? details : { unpricedReason: UNSTATED_REASON } };
 }
 
 type CostArms<Shape extends z.ZodRawShape, Mode extends z.core.$ZodObjectConfig> = z.ZodDiscriminatedUnion<
@@ -467,8 +467,30 @@ export const tokenUsageSchema = z.strictObject({
   /** Billable cache-creation count, which may overlap cached reads; not physical writes or storage fees. */
   cacheWriteTokens: z.int().nonnegative().nullable(),
   reasoningTokens: z.int().nonnegative().nullable(),
+  /** Where `reasoningTokens` came from: `measured` from the wire's own count, `estimated` from a runtime's guess (the
+   *  agent-sdk's `thinking_tokens` frame), `unrecorded` with no count. A row stored before the mark reads `unrecorded`. */
+  reasoningTokenProvenance: tokenProvenanceSchema.default(UNRECORDED_PROVENANCE),
 });
 export type TokenUsage = Readonly<z.infer<typeof tokenUsageSchema>>;
+
+/** A reasoning count with its mark. A count no wire reported is `unrecorded`, so a mark never names an absent figure. */
+export function reasoningUsageOf(
+  count: number | null | undefined,
+  provenance: Exclude<TokenProvenance, typeof UNRECORDED_PROVENANCE>,
+): Pick<TokenUsage, "reasoningTokens" | "reasoningTokenProvenance"> {
+  return count === null || count === undefined
+    ? { reasoningTokens: null, reasoningTokenProvenance: UNRECORDED_PROVENANCE }
+    : { reasoningTokens: count, reasoningTokenProvenance: provenance };
+}
+
+/** The mark a stored reasoning count carries: `unrecorded` with no count, else the stated mark, and a count no mark was
+ *  stated for is the wire's own (`measured`), as an unmarked token count reads. */
+export function reasoningMarkOf(count: number | null | undefined, stated: TokenProvenance | undefined): TokenProvenance {
+  return count === null || count === undefined ? UNRECORDED_PROVENANCE : (stated ?? "measured");
+}
+
+// The count axes of a call's usage; the reasoning mark beside them is no count.
+type TokenCountKey = Exclude<keyof TokenUsage, "reasoningTokenProvenance">;
 
 /** One modality's share of a side of a call's tokens, as the provider reported it. */
 export const modalityTokensSchema = z.strictObject({ modality: modalitySchema, tokens: z.int().nonnegative() });
@@ -547,7 +569,7 @@ export function isNotionalLeg(leg: Pick<GenerationUsageLeg, "route" | "wire">): 
   return wire !== null && isNotionalWire(wire);
 }
 
-function countSum(rows: readonly GenerationUsage[], key: keyof TokenUsage): number | null {
+function countSum(rows: readonly GenerationUsage[], key: TokenCountKey): number | null {
   let sum = 0;
   let known = false;
   for (const row of rows) {
@@ -602,11 +624,11 @@ function projectedCost(rows: readonly (GenerationUsage | GenerationUsageLeg)[]):
     return unpricedCost("mixed-cost-bases");
   }
   // One unpriced call leaves the whole sum unknown, for the reason that call gives.
-  const unpriced = rows.find((row): row is Extract<typeof row, UnpricedCostUsage> => row.costProvenance === UNRECORDED_COST_PROVENANCE);
+  const unpriced = rows.find((row): row is Extract<typeof row, UnpricedCostUsage> => row.costProvenance === UNRECORDED_PROVENANCE);
   if (unpriced !== undefined) {
     return unpricedCost(unpriced.costDetails.unpricedReason);
   }
-  const known = rows.filter((row): row is PricedRow => row.costProvenance !== UNRECORDED_COST_PROVENANCE);
+  const known = rows.filter((row): row is PricedRow => row.costProvenance !== UNRECORDED_PROVENANCE);
   if (known.length === 0) {
     return unpricedCost("count-unknown");
   }
@@ -649,6 +671,15 @@ function projectedDetails(rows: readonly GenerationUsage[]): TokenDetails | null
   return Object.keys(detail).length === 0 ? null : detail;
 }
 
+// The summed reasoning count marked as its legs combine: one estimated leg makes the sum an estimate.
+function projectedReasoning(rows: readonly GenerationUsage[]): Pick<TokenUsage, "reasoningTokens" | "reasoningTokenProvenance"> {
+  const reasoningTokens = countSum(rows, "reasoningTokens");
+  if (reasoningTokens === null) {
+    return { reasoningTokens, reasoningTokenProvenance: UNRECORDED_PROVENANCE };
+  }
+  return { reasoningTokens, reasoningTokenProvenance: rows.map((row) => row.reasoningTokenProvenance).reduce(combineTokenProvenance) };
+}
+
 /** An absent paid axis is unknown, not zero: one unknown leg makes that axis of the total unknown. */
 export function projectGenerationUsage(rows: readonly (GenerationUsage | GenerationUsageLeg)[]): GenerationUsage {
   const served = rows[0]?.servedModel ?? null;
@@ -657,7 +688,7 @@ export function projectGenerationUsage(rows: readonly (GenerationUsage | Generat
     tokensOut: countSum(rows, "tokensOut"),
     cacheReadTokens: countSum(rows, "cacheReadTokens"),
     cacheWriteTokens: countSum(rows, "cacheWriteTokens"),
-    reasoningTokens: countSum(rows, "reasoningTokens"),
+    ...projectedReasoning(rows),
     servedModel: served !== null && rows.every((row) => row.servedModel === served) ? served : null,
     tokenDetails: projectedDetails(rows),
     ...projectedCost(rows),
@@ -696,7 +727,7 @@ export function foldTokenUsage(usage: NestedUsage | undefined): TokenUsage {
     tokensOut: usage?.outputTokens?.total ?? null,
     cacheReadTokens: usage?.inputTokens?.cacheRead ?? 0,
     cacheWriteTokens: usage?.inputTokens?.cacheWrite ?? 0,
-    reasoningTokens: usage?.outputTokens?.reasoning ?? null,
+    ...reasoningUsageOf(usage?.outputTokens?.reasoning, "measured"),
   };
 }
 

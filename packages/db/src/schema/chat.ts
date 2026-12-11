@@ -519,6 +519,9 @@ export const messageVariants = sqliteTable(
     // OpenRouter `completion_tokens_details.reasoning_tokens`, the agent-sdk `thinking_tokens` frame); NULL when
     // unreported — never a fabricated 0.
     reasoningTokens: integer("reasoning_tokens"),
+    // Where `reasoningTokens` came from, the SAME tuple as `token_provenance`: the agent-sdk's count is the runtime's
+    // estimate, a hosted wire's is measured, and no count is `unrecorded`.
+    reasoningTokenProvenance: text("reasoning_token_provenance", { enum: TOKEN_PROVENANCES }).$type<TokenProvenance>().notNull().default("unrecorded"),
     costUsd: real("cost_usd"),
     // WHERE `costUsd` came from — the SAME tuple as `token_provenance` (never a second vocabulary): `measured` =
     // the transport's metadata (OR usage cost); `estimated` = catalog pricing × tokens, or the subscription's
@@ -586,7 +589,8 @@ export const messageVariants = sqliteTable(
     // `parseVariantMetadata` (the `$type` states the contract; the parse proves it). Closing this type makes
     // the stats rollups' `json_extract(metadata, '$.reasoning_duration')` read a declared key.
     metadata: text("metadata", { mode: "json" }).$type<VariantMetadata>(),
-    createdAt: stampColumn("created_at"),
+    // Rebuilt by migration 0063, so the stored wall-clock default goes (db.md rule 9); every insert states the stamp.
+    createdAt: integer("created_at").notNull(),
   },
   (t) => [
     // The swipe set + its position; idx is unique within a message.
@@ -597,6 +601,7 @@ export const messageVariants = sqliteTable(
     // The SET-NULL parent scan on a connection delete (FK-index test).
     index("message_variants_connection_idx").on(t.connectionId),
     check("message_variants_token_provenance_check", sql.raw(`token_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
+    check("message_variants_reasoning_token_provenance_check", sql.raw(`reasoning_token_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("message_variants_cost_provenance_check", sql.raw(`cost_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("message_variants_finish_reason_check", sql.raw(`finish_reason is null or finish_reason in (${checkList(NORMALIZED_FINISH_REASONS)})`)),
     check("message_variants_reasoning_effort_check", sql.raw(`reasoning_effort is null or reasoning_effort in (${checkList(INTENT_EFFORT_LEVELS)})`)),
@@ -1138,6 +1143,7 @@ export const chatGenerationObservations = sqliteTable(
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
     reasoningTokens: integer("reasoning_tokens"),
+    reasoningTokenProvenance: text("reasoning_token_provenance", { enum: TOKEN_PROVENANCES }).$type<TokenProvenance>().notNull().default("unrecorded"),
     cacheReadTokens: integer("cache_read_tokens"),
     cacheWriteTokens: integer("cache_write_tokens"),
     // An aborted call's counts are the engine's estimate: no provider reported usage for a stream it never finished.
@@ -1170,6 +1176,7 @@ export const chatGenerationObservations = sqliteTable(
     // A call's cost basis reads the wire its route or its history names (`isNotionalLeg`), so a row states one.
     check("chat_generation_observations_route_or_wire", sql.raw("route is not null or wire is not null")),
     check("chat_generation_observations_cost_provenance_check", sql.raw(`cost_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
+    check("chat_generation_observations_reasoning_token_provenance_check", sql.raw(`reasoning_token_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("chat_generation_observations_token_provenance_check", sql.raw(`token_provenance in (${checkList(TOKEN_PROVENANCES)})`)),
     check("chat_generation_observations_finish_reason_check", sql.raw(`finish_reason is null or finish_reason in (${checkList(NORMALIZED_FINISH_REASONS)})`)),
   ],

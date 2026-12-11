@@ -1,18 +1,23 @@
-import { toError } from "@orb/kit/error-message";
 import type { ScheduleOp } from "@orb/kit/time";
+import { ProviderError } from "#contract";
 
-/** Wait in the same timer scope as the request; cancellation removes both the timer and signal listener. */
-export function waitForTimeout(ms: number, signal: AbortSignal, scheduleTimeout: ScheduleOp): Promise<void> {
-  if (signal.aborted) {
-    return Promise.reject(toError(signal.reason));
+/** Wait `ms` in the same timer scope as the request. An aborting `signal` rejects with a non-retryable `aborted`
+ *  `ProviderError` and removes the timer and the listener, so a backoff or a poll never outlives its turn. */
+export function abortableSleep(ms: number, signal: AbortSignal, scheduleTimeout: ScheduleOp): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
   }
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject): void => {
+    const aborted = (): ProviderError => new ProviderError({ kind: "aborted", retryable: false, message: "wait aborted", cause: signal.reason });
+    if (signal.aborted) {
+      reject(aborted());
+      return;
+    }
     const onAbort = (): void => {
       cancelTimer();
-      signal.removeEventListener("abort", onAbort);
-      reject(toError(signal.reason));
+      reject(aborted());
     };
-    const cancelTimer = scheduleTimeout(() => {
+    const cancelTimer = scheduleTimeout((): void => {
       signal.removeEventListener("abort", onAbort);
       resolve();
     }, ms);

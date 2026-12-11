@@ -12,6 +12,7 @@ const CLAUDE_FAMILY = "^(anthropic/)?claude[-/]";
 // legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
 // fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
 // model key. haiku-4-5 is absent: it 400s any system row.
+const OPUS_4_8 = "opus-4[-.]8";
 const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5([-.]5)?|opus-4[-.]8|haiku-5[-.]5)$";
 
 // The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
@@ -203,10 +204,10 @@ export const anthropicRows = [
   },
   {
     match: { model: CLAUDE_FAMILY, wire: "anthropic-messages" },
-    generation: { turns: { promptCacheFormat: "cache-control" } },
+    generation: { turns: { promptCacheFormat: "cache-control", marksUnderCacheMinimum: true } },
     evidence: {
-      dated: "2026-10-05",
-      cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a Claude model on the Messages API caches the prefix up to a block's `cache_control` marker",
+      dated: "2026-12-11",
+      cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a Claude model on the Messages API caches the prefix up to a block's `cache_control` marker, and a prefix under the minimum cacheable length is processed uncached with no error (docs/law/anthropic-api-surface.md, prompt caching)",
     },
   },
   {
@@ -291,7 +292,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "docs/law/model-matrix-anthropic.md, Turn order and roles: roleHandlingFloor strict on the family base. midConversationSystem/historySystemRows stay false on the family cell as the fail-closed default: docs/law/model-matrix-anthropic.md, Turn order and roles, measured a tail and a legal mid-array system row at 200 on opus-5, opus-5-5, fable-5, fable-5-1, sonnet-5 and opus-4-8 (the SYSTEM_ROW_MODELS rows below), 400 on haiku-4-5 for any system row (req_011CfKhZ8ALv97q91yH4eqep), and opus-5 failing a mid-array row on OpenRouter (the OpenRouter opus-5 row below). Where a system row folds, SHAPE sends the note bare: a fold inside the history leads the user message it joins, at its depth, and a trailing fold follows the latest user text (OR-11, the OpenRouter probe sweep). Depth-2 note that must end the reply with a canary word, direct: bare before the user text sonnet-5 12/15, opus-4-8 15/15 against 9/15 and 10/15 for the framed fold after it; haiku-4-5 a next-reply note 10/10 (req_011CfNequm73NFZ9tBhNJB4g…) against 2/10, a standing note 0/10 in every placement, the latest message included. structuredLimitsFrom: platform.claude.com/docs/en/build-with-claude/structured-outputs 'Schema complexity limits' (24 optional parameters, 16 parameters with union types per request, fetched 2026-10-03); live 2026-10-03 OpenRouter anthropic/claude-sonnet-5.5 pinned to Anthropic, the rpg structured state round schema: 41 optional -> 400 'too many optional parameters (41) ... limit: 24' (req_011CffjcY1wYWAdWZwDY7zPs), strict-compatible 41 unions -> 400 'limit: 16 parameters with unions' (req_011CffjcWiZm184n3SZN3B1A)",
+      cite: "docs/law/model-matrix-anthropic.md, Turn order and roles: roleHandlingFloor strict on the family base. midConversationSystem/historySystemRows stay false on the family cell as the fail-closed default: docs/law/model-matrix-anthropic.md, Turn order and roles, measured a tail and a legal mid-array system row at 200 on opus-5, opus-5-5, fable-5, fable-5-1, sonnet-5 and opus-4-8, with fable-5-2, haiku-5-5 and sonnet-5-5 measured on the SYSTEM_ROW_MODELS rows below, whose cites carry each id, 400 on haiku-4-5 for any system row (req_011CfKhZ8ALv97q91yH4eqep), and opus-5 failing a mid-array row on OpenRouter (the OpenRouter opus-5 row below). Where a system row folds, SHAPE sends the note bare: a fold inside the history leads the user message it joins, at its depth, and a trailing fold follows the latest user text (OR-11, the OpenRouter probe sweep). Depth-2 note that must end the reply with a canary word, direct: bare before the user text sonnet-5 12/15, opus-4-8 15/15 against 9/15 and 10/15 for the framed fold after it; haiku-4-5 a next-reply note 10/10 (req_011CfNequm73NFZ9tBhNJB4g…) against 2/10, a standing note 0/10 in every placement, the latest message included. structuredLimitsFrom: platform.claude.com/docs/en/build-with-claude/structured-outputs 'Schema complexity limits' (24 optional parameters, 16 parameters with union types per request, fetched 2026-10-03); live 2026-10-03 OpenRouter anthropic/claude-sonnet-5.5 pinned to Anthropic, the rpg structured state round schema: 41 optional -> 400 'too many optional parameters (41) ... limit: 24' (req_011CffjcY1wYWAdWZwDY7zPs), strict-compatible 41 unions -> 400 'limit: 16 parameters with unions' (req_011CffjcWiZm184n3SZN3B1A)",
     },
   },
   // The Messages API reads a PDF as a `document` block; the OpenAI-compatible surface refuses a file part, so only the
@@ -403,7 +404,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*opus-4[-.]8",
+      model: `^(anthropic/)?claude[-/].*${OPUS_4_8}`,
     },
     generation: {
       reasoning: {
@@ -430,7 +431,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Probe)",
+      cite: "sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
     },
   },
   {
@@ -462,7 +463,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Probe)",
+      cite: "sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
     },
   },
   {
@@ -845,8 +846,8 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*opus-4[-.]8",
-      api: "agent-sdk",
+      model: `^(anthropic/)?claude[-/].*${OPUS_4_8}`,
+      wire: "agent-sdk",
     },
     generation: {
       turns: {

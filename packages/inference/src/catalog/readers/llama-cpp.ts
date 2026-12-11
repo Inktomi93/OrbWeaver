@@ -14,6 +14,7 @@ import {
   nativeRead,
   nativeReader,
   OPENAI_EMBEDDINGS_PATH,
+  POSITIVE_INT,
   prefillOf,
   probeNative,
   unknownInputWords,
@@ -31,7 +32,7 @@ import { serverDefaultValueSchema } from "#src/contract/runtime.ts";
 // mode the per-model modalities (stated without loading the model). `meta.n_embd` is the hidden size, never read
 // as an embedding width.
 const llamaCppRowSchema = z.looseObject({
-  meta: z.looseObject({ n_ctx: z.number().int().positive().optional(), n_ctx_train: z.number().int().positive().optional() }).optional(),
+  meta: z.looseObject({ n_ctx: POSITIVE_INT.optional(), n_ctx_train: POSITIVE_INT.optional() }).optional(),
   architecture: z.looseObject({ input_modalities: z.array(z.string()).optional() }).optional(),
 });
 const llamaCppErrorSchema = z.looseObject({ error: z.looseObject({ message: z.string(), type: z.string().optional() }) });

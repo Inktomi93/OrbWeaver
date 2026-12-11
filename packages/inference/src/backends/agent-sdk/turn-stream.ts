@@ -13,34 +13,45 @@
 import type { SDKAssistantMessageError, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { ChatUsage } from "@orb/contracts/inference";
-import { unpricedCost } from "@orb/contracts/inference";
+import { reasoningUsageOf, unpricedCost } from "@orb/contracts/inference";
 import { secondsToMs } from "@orb/kit/time";
 import type { z } from "zod";
-import { classifyHttpStatus, redactSecretsFromText, sanitizeApiError } from "#backends/http";
+import { classifyHttpStatus, scrubbedText } from "#backends/http";
 import type { WitnessBook, WitnessKind } from "#backends/wire";
 import { agentSdkVariantMetadata } from "#backends/wire";
-import type { AgentSdkSessionId, AgentSdkSessionTotals, ChatEvent, ChatResult, ProviderScrubSet, RateLimitSnapshot, ToolCallInput } from "#contract";
+import type {
+  AgentSdkSessionId,
+  AgentSdkSessionTotals,
+  ANTHROPIC_STOP_WORDS,
+  ChatEvent,
+  ChatResult,
+  ProviderScrubSet,
+  RateLimitSnapshot,
+  ToolCallInput,
+} from "#contract";
 import { agentSdkSessionIdSchema, ProviderError, STREAM_TRUNCATED_REASON } from "#contract";
 import type { AgentSdkTerminalReason } from "#src/contract/agent-sdk-native.ts";
 import { UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-native.ts";
 import { assertNever } from "#src/contract/errors.ts";
-import { normalizeStructuredValue } from "#src/plan/reply.ts";
 import type { AgentSdkApiKeySource, AgentSdkLog, TurnStreamContext } from "./contract.ts";
 import { agentSdkApiKeySourceSchema, agentSdkTerminalReasonSchema } from "./contract.ts";
 import { isTerminalToolCall, toTerminalCall } from "./terminal-tools.ts";
 import { futileRetryMessage, TURN_CANCELLED_MESSAGE, turnFailedLabel } from "./turn-failure-copy.ts";
-import { agentSdkFinishReasonOf, classifyAssistantError, classifyResultSubtype, classifyTerminalReason } from "./verify.ts";
-import { assertSdkMessageRead, isQueryAbort, isReadSystemFrame, unmodelledFrameType, unmodelledSystemSubtype } from "./wire-read.ts";
+import {
+  agentSdkFinishReasonOf,
+  classifyAssistantError,
+  classifyResultSubtype,
+  classifyTerminalReason,
+  namesFlattenedCause,
+  runtimeRetryIsFutile,
+} from "./verify.ts";
+import { assertSdkMessageRead, isReadSystemFrame, unmodelledFrameType, unmodelledSystemSubtype } from "./wire-read.ts";
 
 const ANTHROPIC_PREFIX_RE = /^anthropic\//u;
 
 const OUTPUT_CAP_ERROR: SDKAssistantMessageError = "max_output_tokens";
-// The Messages API's own stop word for a capped reply; the shared finish fold maps it to `length`.
-const OUTPUT_CAP_STOP_REASON = "max_tokens";
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+// The Messages API's own stop word for a capped reply, a key of the one stop-word table, which maps it to `length`.
+const OUTPUT_CAP_STOP_REASON = "max_tokens" satisfies keyof typeof ANTHROPIC_STOP_WORDS;
 
 /** Reduce an SDK message stream into a `ChatResult`; throws `ProviderError` on any failure result. A stream
  *  that ends without a `result` frame is a TRUNCATED turn and a retryable provider fault. */
@@ -88,7 +99,7 @@ export async function consumeTurnStream(
     );
   }
   // A structured turn's payload is the `structured_output` frame; the prose beside it is never read as the payload.
-  if (ctx.structured !== undefined && acc.structuredOutput === undefined) {
+  if (ctx.expectsStructured && acc.structuredOutput === undefined) {
     return finishTurnWithError(
       acc,
       new ProviderError({
@@ -236,7 +247,8 @@ class TurnAccumulator {
       servedModel: this.meta.servedModel,
       tokenDetails: null,
       ...this.usageAcc,
-      reasoningTokens: this.reasoningTokens,
+      // The runtime's `thinking_tokens` frame states its own guess, never a count the API billed.
+      ...reasoningUsageOf(this.reasoningTokens, "estimated"),
       // A subscription's SDK-computed price is notional — no invoice exists.
       ...(this.usageAcc.costUsd === null
         ? unpricedCost("sdk-unreported")
@@ -294,12 +306,13 @@ class TurnAccumulator {
 
   finish(): ChatResult {
     this.logTurn(true);
-    return this.snapshot(true);
+    return this.snapshot();
   }
 
-  snapshot(normalize = false): ChatResult {
-    const planned = normalize ? this.ctx.structured : undefined;
-    const structuredReply = planned === undefined ? undefined : JSON.stringify(normalizeStructuredValue(this.structuredOutput, planned));
+  // The turn as the runtime answered it. A structured turn's reply is its `structured_output` payload, never the prose
+  // beside it; the runner folds that payload against the plan as every wire folds its reply.
+  snapshot(): ChatResult {
+    const toolCalls = this.ctx.captureTerminalTools === true ? this.terminalToolCalls : undefined;
     // The subscription's own facts, narrowed to the closed per-wire sidecar the variant stores
     // (`packages/inference/src/backends/wire/provider-metadata.ts`). `apiKeySource` stays OUT of the record on purpose:
     // it is a turn-LOG canary (sub vs key) with no meaning on a stored generation.
@@ -317,13 +330,14 @@ class TurnAccumulator {
       resultUsage: this.resultUsage,
     });
     return {
-      reply: structuredReply ?? this.reply.trim(),
-      ...(this.ctx.captureTerminalTools === true ? { toolCalls: this.terminalToolCalls } : {}),
+      reply: this.ctx.expectsStructured && this.structuredOutput !== undefined ? JSON.stringify(this.structuredOutput) : this.reply.trim(),
+      ...(toolCalls !== undefined ? { toolCalls } : {}),
       reasoning: this.reasoning,
       reasoningRedacted: this.redactedThinkingBlocks > 0,
       stopReason: this.stopReason,
       terminalReason: this.terminalReason,
-      finishReason: agentSdkFinishReasonOf(this.stopReason ?? this.terminalReason),
+      // Surfaced calls are the finish signal on every wire (`language-model/result.ts`), whatever word the runtime stopped on.
+      finishReason: toolCalls !== undefined && toolCalls.length > 0 ? "tool" : agentSdkFinishReasonOf(this.stopReason ?? this.terminalReason),
       ttftMs: this.ttftMs,
       durationApiMs: this.durationApiMs,
       apiErrorStatus: this.apiErrorStatus,
@@ -366,15 +380,15 @@ class TurnAccumulator {
       return error;
     }
     const sessionId = this.errorSessionId;
-    const kind = isQueryAbort(error) ? "aborted" : "server";
-    const safe = this.ctx.safeErrorMessage?.(error) ?? sanitizeApiError(redactSecretsFromText(messageOf(error), this.ctx.secrets));
+    const { kind, retryable } = this.ctx.failureClassOf(error);
+    const safe = this.ctx.safeErrorMessage(error);
     return new ProviderError({
       kind,
-      retryable: kind === "server",
+      retryable,
       message: safe,
       model: this.ctx.model,
       ...(sessionId !== undefined ? { sessionId } : {}),
-      cause: new Error(safe),
+      cause: this.ctx.safeCause(error),
     });
   }
 }
@@ -521,7 +535,7 @@ function handleApiRetry(acc: TurnAccumulator, message: Narrow<"system"> & { subt
     authFailure: cls.kind === "auth_failed",
   });
   // Fail-fast: the runtime sometimes retries a non-retryable failure with exponential backoff.
-  if (!cls.retryable) {
+  if (runtimeRetryIsFutile(message.error)) {
     throw new ProviderError({
       kind: cls.kind,
       retryable: false,
@@ -583,7 +597,7 @@ function handleRateLimitEvent(acc: TurnAccumulator, message: Narrow<"rate_limit_
 // The runtime's auth error is its own prose about the credential, and the event is spilled to disk with the turn's
 // outcome, so it is scrubbed of the credential like every other runtime text this runner keeps.
 function handleAuthStatus(acc: TurnAccumulator, message: Narrow<"auth_status">): void {
-  const error = message.error === undefined ? undefined : sanitizeApiError(redactSecretsFromText(message.error, acc.ctx.secrets));
+  const error = message.error === undefined ? undefined : scrubbedText(message.error, acc.ctx.secrets);
   acc.emit({ kind: "auth_status", at: acc.ctx.now(), isAuthenticating: message.isAuthenticating, error });
   acc.log.warn({ isAuthenticating: message.isAuthenticating, authError: error }, "agent-sdk: auth status change");
 }
@@ -720,11 +734,15 @@ function handleResult(acc: TurnAccumulator, message: Narrow<"result">): void {
 // Classify a failed turn, most specific evidence first. A `success` result flagged `is_error` is the runtime's
 // synthetic API-error turn (a model its CLI version cannot serve, a model that does not exist): the assistant
 // frame before it names the SDK error code, and the result carries the upstream HTTP status. `unknown` is the
-// code the runtime stamps when it has no better word, so the status outranks it.
+// code the runtime stamps when it has no better word, so the status outranks it. A terminal reason that names a cause
+// those flatten (a ban-risk block, a prompt over the window) outranks them all.
 function classifyResult(
   acc: TurnAccumulator,
   message: Narrow<"result">,
 ): { readonly classified: ReturnType<typeof classifyAssistantError>; readonly detail: string } {
+  if (message.terminal_reason !== undefined && namesFlattenedCause(message.terminal_reason)) {
+    return { classified: classifyTerminalReason(message.terminal_reason), detail: message.terminal_reason };
+  }
   const rateLimited = acc.rateLimit?.status === "rejected" || acc.lastRetryError === "rate_limit";
   const specific: SDKAssistantMessageError | undefined = rateLimited ? "rate_limit" : (acc.assistantError ?? acc.lastRetryError);
   if (specific !== undefined && specific !== "unknown") {
@@ -751,7 +769,7 @@ function classifyResult(
 // revoke audit row.
 function failureText(message: Narrow<"result">, secrets: ProviderScrubSet): string {
   const parts = message.subtype === "success" ? [message.result] : message.errors;
-  return sanitizeApiError(redactSecretsFromText(parts.filter((part) => part.length > 0).join("; "), secrets));
+  return scrubbedText(parts.filter((part) => part.length > 0).join("; "), secrets);
 }
 
 function buildResultError(acc: TurnAccumulator, message: Narrow<"result">): ProviderError {

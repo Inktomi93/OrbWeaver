@@ -317,6 +317,9 @@ async function scriptedTurn(scriptPath: string, message: SdkUserInput, writer: W
       event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: script.deltaThinking } },
     });
   }
+  if (script.thinkingTokens !== undefined) {
+    writer.writeAs("thinking-tokens", { type: "system", subtype: "thinking_tokens", ["estimated_tokens"]: script.thinkingTokens });
+  }
   const assistant = writer.write({
     type: "assistant",
     ...(script.failed ? { error: "invalid_request" } : {}),
@@ -391,7 +394,9 @@ interface ControlProbe {
   readonly begin: () => string | null;
   readonly answer: (reply: unknown) => string | null;
 }
-const toolsListSchema = z.object({ result: z.object({ tools: z.array(z.looseObject({ name: z.string(), description: z.string().optional() })) }) });
+const toolsListSchema = z.object({
+  result: z.object({ tools: z.array(z.looseObject({ name: z.string(), description: z.string().optional(), inputSchema: z.json().optional() })) }),
+});
 const toolsCallSchema = z.object({ result: z.json() });
 
 type McpCalls = NonNullable<SdkFrames["mcpCalls"]>;
@@ -448,7 +453,12 @@ function mcpProbe(names: readonly string[], calls: McpCalls): ControlProbe {
       }
       const offered = steps.flatMap((step, index) =>
         step.method === "tools/list"
-          ? [{ server: step.server, tools: toolsListSchema.parse(replies[index]).result.tools.map(({ name, description }) => ({ name, description })) }]
+          ? [
+              {
+                server: step.server,
+                tools: toolsListSchema.parse(replies[index]).result.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+              },
+            ]
           : [],
       );
       return JSON.stringify(offered);
@@ -575,6 +585,16 @@ async function reportSeed(session: FramesSession): Promise<void> {
   receipt({ kind: "import", sessionId: input.sdkSessionId, resume, frames: imported.frames.map((frame) => z.json().parse(frame)) });
 }
 
+// What a user message tells a scenario that asks: the prompt it carries, and on the first one the seed it resumed.
+async function reportUserMessage(session: FramesSession, message: z.infer<typeof framesInputSchema>): Promise<void> {
+  if (session.scenario.reportPrompt === true) {
+    receipt({ kind: "prompt", message: z.json().parse(message["message"]) });
+  }
+  if (!session.seedReported) {
+    await reportSeed(session);
+  }
+}
+
 // The probe a scenario asks for, or null when it asks for none.
 function probeOf(session: FramesSession): ControlProbe | null {
   const { scenario } = session;
@@ -615,9 +635,7 @@ async function framesLine(session: FramesSession, line: string): Promise<boolean
   if (message.type !== "user") {
     throw new Error("unscripted physical SDK scenario input");
   }
-  if (!session.seedReported) {
-    await reportSeed(session);
-  }
+  await reportUserMessage(session, message);
   session.probe = probeOf(session);
   if (session.probe !== null) {
     const report = session.probe.begin();

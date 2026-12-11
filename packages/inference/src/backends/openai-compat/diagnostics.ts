@@ -22,12 +22,13 @@ import {
   redactSecretsFromText,
   requestUrlOf,
   resolvedScrubSet,
-  sanitizeApiError,
+  scrubbedText,
   turnAbortSignal,
 } from "#backends/http";
 import { credentialHealthOfList } from "#backends/wire";
-import type { ChatPosture, DiagnosticRequest, ProviderScrubSet, Resolved, ResolvedOn } from "#contract";
+import type { DiagnosticRequest, ProviderScrubSet, Resolved, ResolvedOn } from "#contract";
 import { generationReadOf, ProviderError } from "#contract";
+import { SIDE_GEN_POSTURE } from "#src/contract/chat-posture.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
@@ -41,7 +42,6 @@ const PING_MAX_TOKENS = 16;
 const BODY_PREVIEW_LIMIT = 4000;
 const INSPECT_LABEL = "endpoint inspector";
 const INSPECT_API = WIRE_INSPECT_API["openai-compat"];
-const PING_POSTURE = "side-gen" satisfies ChatPosture;
 
 const openRouterCreditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
 
@@ -152,10 +152,10 @@ function pingSizing(connection: Resolved): Pick<LanguageModelV4CallOptions, "max
   }
   const params = { maxOutputTokens: PING_MAX_TOKENS };
   const read = generationReadOf(connection, INSPECT_LABEL);
-  const knobs = resolveChat(params, read, { posture: PING_POSTURE, route: connection });
+  const knobs = resolveChat(params, read, { posture: SIDE_GEN_POSTURE, route: connection });
   const { spelling } = demandedReasoningOf(INSPECT_API, connection, read.generation, {
     params,
-    posture: PING_POSTURE,
+    posture: SIDE_GEN_POSTURE,
     terminalToolsAttached: false,
     knobs,
   }).option;
@@ -196,7 +196,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai
     });
     return await inspectionOf(observed, secrets);
   } catch (err) {
-    return { ...(await inspectionOf(observed, secrets)), ok: false, error: sanitizeApiError(redactSecretsFromText(errorMessage(err), secrets)) };
+    return { ...(await inspectionOf(observed, secrets)), ok: false, error: scrubbedText(errorMessage(err), secrets) };
   } finally {
     idle.dispose();
   }
