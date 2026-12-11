@@ -26,6 +26,7 @@ import { CHAT_PART_TYPE } from "#src/contract/wire-vocabulary.ts";
 import { toImageUrl } from "#src/plan/media.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ImageEmbedDeps, ModelCall } from "./contract.ts";
+import { embeddingCountRefusal } from "./embed.ts";
 import { taskPostFetch } from "./model.ts";
 
 const EMBEDDINGS_PATH = "/embeddings";
@@ -134,11 +135,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddingsResponse> {
 function soleItem(response: EmbeddingsResponse, label: string): EmbeddingsResponse["data"][number] {
   const [item] = response.data;
   if (item === undefined || response.data.length !== 1) {
-    throw new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: `${label}: embedding count does not match the inputs — expected 1, got ${response.data.length}`,
-    });
+    throw embeddingCountRefusal(label, 1, response.data.length);
   }
   return item;
 }

@@ -13,6 +13,7 @@
 import type { ChatApi, ModelCatalogEntry, ModelKind, PriceWeekday, ProviderDef, TokenPricing } from "@orb/contracts/inference";
 import {
   coherentApis,
+  DEFAULT_MODEL_KIND,
   OPENROUTER_PROVIDER_ID,
   PRICE_WEEKDAYS,
   parseModalities,
@@ -155,7 +156,7 @@ const NON_CHAT_OUTPUTS = [
 ] as const satisfies readonly { readonly word: string; readonly kind: Exclude<ModelKind, "generation"> }[];
 
 function kindOf(outputModalities: readonly string[]): ModelKind {
-  return NON_CHAT_OUTPUTS.find(({ word }) => outputModalities.includes(word))?.kind ?? "generation";
+  return NON_CHAT_OUTPUTS.find(({ word }) => outputModalities.includes(word))?.kind ?? DEFAULT_MODEL_KIND;
 }
 
 type RawRow = z.infer<typeof rowSchema>;

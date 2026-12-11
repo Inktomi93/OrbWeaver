@@ -144,6 +144,21 @@ test.for(Object.entries(REFUSES))("a candidate finishing %s with no words refuse
   }
 });
 
+// Each blocking reason says why in its own words, so a reason whose text was copied from another's reads as the other.
+test("every blocking finish reason's explanation is its own", async () => {
+  const blocking = Object.entries(REFUSES).flatMap(([reason, refuses]) => (refuses ? [reason] : []));
+  const explanations = await Promise.all(
+    blocking.map(async (reason) => {
+      const { turn } = await googleChatTurn([{ candidates: [{ finishReason: reason }] }]);
+      return turn?.events.find((event): event is RefusalEvent => event.kind === "refusal")?.explanation;
+    }),
+  );
+  expect(blocking.length, "the premise: the table blocks more than one reason").toBeGreaterThan(1);
+  expect(explanations).not.toContain(undefined);
+  expect(explanations).not.toContain(null);
+  expect(new Set(explanations).size).toBe(blocking.length);
+});
+
 // The SDK files a prompt blocked as OTHER under `content-filter`, so the turn is refused although the table's OTHER verdict is no
 // block: the explanation states only what the vendor said, never the verdict's "nothing says the turn was refused".
 test("a prompt blocked as OTHER is a refusal whose explanation does not say nothing refused it", async () => {

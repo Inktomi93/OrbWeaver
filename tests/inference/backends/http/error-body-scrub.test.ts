@@ -65,3 +65,31 @@ test("a probe that answers on any status reads a huge body to its cap and cancel
   // The cap plus the chunks the stream had queued ahead of the reader, never the whole stream.
   expect(pulled).toBeLessThan(8);
 });
+
+test("a probe body that arrives in several chunks and ends under the cap is read whole", async () => {
+  const encoder = new TextEncoder();
+  const chunks = ['{"first":', '"one","second":', '"two"}'].map((text) => encoder.encode(text));
+  const answer = await fetchJson({
+    fetch: () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              for (const chunk of chunks) {
+                controller.enqueue(chunk);
+              }
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    url: "http://models.example.test/v1/models",
+    signal: new AbortController().signal,
+    secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
+    label: "probe",
+    wire: "openai-compat",
+    answerAnyStatus: true,
+  });
+  expect(answer).toMatchObject({ status: 200, json: { first: "one", second: "two" } });
+});
