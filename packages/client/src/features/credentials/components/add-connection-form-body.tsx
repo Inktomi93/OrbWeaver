@@ -177,8 +177,13 @@ export function AddConnectionFormBody({
   };
 
   /** A refusal of the Server URL itself goes on that field, where it is fixed; editing the URL clears it. A
-   *  private host this deployment does not admit is also offered to the owner to admit, under the field. */
-  const markUrlRefused = (err: unknown): void => {
+   *  private host this deployment does not admit is also offered to the owner to admit, under the field. `asked` is the
+   *  address the refused request named: a refusal for an address the draft has left says nothing about the one it holds now,
+   *  for the detection read, List models and the save alike. */
+  const markUrlRefused = (err: unknown, asked: string): void => {
+    if (form.state.values.baseUrl.trim() !== asked) {
+      return;
+    }
     form.setFieldMeta("baseUrl", (prev) => ({ ...prev, isTouched: true, errorMap: { ...prev.errorMap, onServer: errorMessage(err) } }));
     setRefusedAuthority(trpcErrorReason(err) === CONNECTION_OP_CODES.baseUrlRefused ? endpointAuthorityOf(form.state.values.baseUrl.trim()) : null);
   };
@@ -284,7 +289,7 @@ export function AddConnectionFormBody({
     } catch (err) {
       const reason = trpcErrorReason(err);
       if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
-        markUrlRefused(err);
+        markUrlRefused(err, values.baseUrl.trim());
       }
       placeRefusal(refusalOf(err, values.providerId));
       throw err;

@@ -87,7 +87,7 @@ export interface ProviderFieldsProps {
   /** What the draft's last list said about the server behind the URL: a model proxy is asked again for each model picked, and says when the model is not loaded. */
   readonly detection: { readonly proxy: boolean; readonly modelNotLoaded: boolean };
   /** The server refused the Server URL (the caught error, whose reason says why). */
-  readonly onUrlRefusal: (err: unknown) => void;
+  readonly onUrlRefusal: (err: unknown, asked: string) => void;
   readonly onUrlEdited: () => void;
   /** The endpoint authority the server refused as a private address this deployment does not admit, or `null`. */
   readonly refusedAuthority: string | null;

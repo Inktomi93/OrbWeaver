@@ -56,6 +56,8 @@ const READS = [
 ] as const;
 const BOX_HOST = "box.example.com";
 const BOX_URL = `https://${BOX_HOST}/v1`;
+// A different host: a refusal of the box says nothing about it, which a path change on the same host would not show.
+const OTHER_URL = "https://other.example.com/v1";
 const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;
 const MODEL = "box/served-model";
 const MESSAGES_MODEL = "box/served-by-messages";
@@ -436,7 +438,7 @@ for (const [name, moved, marked] of [
     refuse.now = true;
     await dialog.getByRole("option", { name: new RegExp(MODEL, "u") }).click();
     if (moved) {
-      await url.fill(`https://${BOX_HOST}/elsewhere/v1`);
+      await url.fill(OTHER_URL);
     }
     gate.resolve();
     await answered;
@@ -461,7 +463,33 @@ for (const [name, moved, marked] of [
     );
     await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
     if (moved) {
-      await url.fill(`https://${BOX_HOST}/elsewhere/v1`);
+      await url.fill(OTHER_URL);
+    }
+    gate.resolve();
+    await answered;
+    await page.evaluate(() => new Promise((settled) => requestAnimationFrame(() => requestAnimationFrame(settled))));
+    expect((await url.getAttribute("aria-invalid")) === "true").toBe(marked);
+  });
+}
+
+for (const [name, moved, marked] of [
+  ["a save refused after the user changed the address does not mark the new address refused", true, false],
+  // The control: the same refusal marks the field while the address is still the one the save asked about.
+  ["a save refused for the address still in the draft marks it refused", false, true],
+] as const) {
+  test(name, async ({ mount, page }) => {
+    const gate = Promise.withResolvers<void>();
+    const refuse = { now: false };
+    await using root = await boxRoot(llamaSwapBox, refusedOnceAsked(gate.promise, refuse));
+    const dialog = await openCustomDialog(root, page, mount);
+    const url = dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true });
+    const requested = page.waitForRequest((request) => request.url().includes("connection.create"));
+    const answered = page.waitForResponse((response) => response.url().includes("connection.create"));
+    refuse.now = true;
+    await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+    await requested;
+    if (moved) {
+      await url.fill(OTHER_URL);
     }
     gate.resolve();
     await answered;

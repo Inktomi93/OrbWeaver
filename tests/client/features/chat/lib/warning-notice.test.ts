@@ -1,6 +1,6 @@
 // @subject packages/client/src/features/chat/lib/warning-notice.ts
 // What a dropped-setting notice follows: the cause the server raised, the knob's own number, and the counts it was given.
-// Each case reads the notice for a warning and compares it with another notice or with the input; the preview cases spell the sentences they pin.
+// Each case reads the notice for a warning and compares it with another notice or with the input; the preview cases check the tense and the data a sentence carries, never its wording.
 
 import { resolvedWarningText } from "@orb/client/lib";
 import type { AdjustedKnob, BannedPhraseCause, ChatWarning, PlainChatWarningCode } from "@orb/contracts/chat";

@@ -65,8 +65,9 @@ export interface DraftModelsCheckProps {
   /** The model the user picked from this draft's list, `null` until one is: behind a model proxy the server is the model's, so
    *  the pick re-asks which server the draft names. */
   readonly pickedModel: string | null;
-  /** A refusal of the URL itself (the caught error) — the dialog puts it on the Server URL field. */
-  readonly onUrlRefusal: (err: unknown) => void;
+  /** A refusal of the URL itself (the caught error) and the address the read asked about — the dialog puts it on the Server
+   *  URL field only while the draft still holds that address. */
+  readonly onUrlRefusal: (err: unknown, asked: string) => void;
   /** The protocols the endpoint answers and the server type picked, when the draft states them: the list is read through
    *  the reader the leading protocol names, as the saved connection's is. */
   readonly ownServer: Pick<DeclaredCapability, "ownRoutes" | "serverType"> | undefined;
@@ -116,11 +117,10 @@ export function DraftModelsCheck({
   const needsUrlId = useId();
   const forDraft = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer });
   const named = parseHeaders(headers);
-  // What a read's answer or refusal is about: the address, headers and key. Not the server type the draft holds, which an
-  // answer can itself set.
-  const addressKey = draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer: undefined });
-  // A detection answer is also about the model picked.
-  const detectKey = `${addressKey}|${pickedModel ?? ""}`;
+  // What a detection answer is about: the address, headers, key and the model picked. Not the server type the draft holds.
+  const detectKey = `${draftKeyOf({ providerId, baseUrl: baseUrl ?? "", headers, key: keyValue, credentialId: heldCredentialId, ownServer: undefined })}|${pickedModel ?? ""}`;
+  // The address a read dials, which a refusal of it is about.
+  const askedUrl = (baseUrl ?? "").trim();
 
   /** Reads the list for the draft `draft` names (`draftKeyOf`): the answer is filed under it. */
   const runCheck = (draft: string): void => {
@@ -128,7 +128,6 @@ export function DraftModelsCheck({
       return;
     }
     const retry = (): void => runCheck(draft);
-    const asked = addressKey;
     onListing({ forDraft: draft, source: { status: "loading" }, ...NO_DETECTION });
     void list
       .mutateAsync({
@@ -141,10 +140,9 @@ export function DraftModelsCheck({
       .then((result): void => onListing({ forDraft: draft, source: modelListSource(result, retry), ...detectionOf(result) }))
       .catch((err: unknown): void => {
         onListing({ forDraft: draft, source: failedCatalogSource(err, retry), ...NO_DETECTION });
-        // A refusal for an address the draft has left says nothing about the one it holds now.
         const reason = trpcErrorReason(err);
-        if (latest.current.addressKey === asked && reason !== null && URL_REFUSAL_CODES.has(reason)) {
-          onUrlRefusal(err);
+        if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
+          onUrlRefusal(err, askedUrl);
         }
       })
       // The answer now lives in the listing; drop the mutation's retained variables, which carry the draft key.
@@ -173,18 +171,17 @@ export function DraftModelsCheck({
         }
       })
       .catch((err: unknown): void => {
-        // A refusal for an address the draft has left says nothing about the one it holds now.
         const reason = trpcErrorReason(err);
-        if (latest.current.detectKey === asked && reason !== null && URL_REFUSAL_CODES.has(reason)) {
-          onUrlRefusal(err);
+        if (reason !== null && URL_REFUSAL_CODES.has(reason)) {
+          onUrlRefusal(err, askedUrl);
         }
       })
       .finally(list.clearError);
   };
 
-  const latest = useRef({ forDraft, addressKey, detectKey });
+  const latest = useRef({ forDraft, detectKey });
   useLayoutEffect(() => {
-    latest.current = { forDraft, addressKey, detectKey };
+    latest.current = { forDraft, detectKey };
   });
   const hosted = baseUrl === null;
   const detectNow = useEffectEvent(detectFor);
