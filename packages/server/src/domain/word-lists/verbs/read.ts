@@ -1,11 +1,15 @@
-// verbs: list, get, usage and readByNames — the reads. Owner-scoped in every WHERE; a read writes no audit.
+// verbs: list, count, get, usage and readByNames — the reads. Owner-scoped in every WHERE; a read writes no audit.
 
 import { WordListNotFoundError } from "../contract/errors.ts";
 import type { WordListsContext, WordListsService } from "../contract/service.ts";
-import { listOwnedRows, loadOwnedRow, loadOwnedRowsByName, loadOwnedView, summaryOf, viewOf } from "../persistence/queries.ts";
+import { countOwnedRows, listOwnedRows, loadOwnedRow, loadOwnedRowsByName, loadOwnedView, summaryOf, viewOf } from "../persistence/queries.ts";
 
 export function createList(ctx: WordListsContext): WordListsService["list"] {
   return async ({ principal }) => (await listOwnedRows(ctx.db, principal.userId)).map(summaryOf);
+}
+
+export function createCount(ctx: WordListsContext): WordListsService["count"] {
+  return async ({ principal }) => await countOwnedRows(ctx.db, principal.userId);
 }
 
 export function createGet(ctx: WordListsContext): WordListsService["get"] {

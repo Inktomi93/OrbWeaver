@@ -69,7 +69,7 @@ async function prepare(
       "worldInfo.listBooksWithUsage",
       "rosterPreset.count",
       "rosterPreset.list",
-      "wordLists.list",
+      "wordLists.count",
       "plugin.list",
     ]),
     "stream.attach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),

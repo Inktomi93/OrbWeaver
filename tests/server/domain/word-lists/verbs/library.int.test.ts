@@ -38,6 +38,9 @@ test("a neighbour's list answers as missing to every verb, and the owner's write
   await expect(services.wordLists.moveWords({ principal: owner, from: mine.id, to: theirs.id, phrases: ["mine"] })).rejects.toBeInstanceOf(DomainNotFoundError);
   await expect(services.wordLists.remove({ principal: owner, id: theirs.id })).rejects.toBeInstanceOf(DomainNotFoundError);
   expect(await services.wordLists.readByNames(owner.userId, ["Theirs", "Mine"])).toMatchObject([{ name: "Mine" }]);
+  // The census counts the caller's lists alone.
+  expect(await services.wordLists.count({ principal: owner })).toBe(1);
+  expect(await services.wordLists.count({ principal: neighbor })).toBe(1);
 
   await services.wordLists.update({ principal: owner, id: mine.id, add: ["more"] });
   expect(await services.wordLists.get({ principal: neighbor, id: theirs.id })).toMatchObject({ entries: ["kept"], effect: WORD_EFFECT_BAN });
@@ -72,11 +75,14 @@ test("bulk remove drops the named phrases, and a move writes both lists so a phr
   });
 });
 
-test("a removed list is gone from the library, and its name is free again", async ({ harness, services }) => {
+test("a removed list is gone from the library and its count, and its name is free again", async ({ harness, services }) => {
   const owner = await principal(harness, (await harness.actor()).id);
+  const caller = await harness.internalCallerFor(owner.userId);
   const list = await services.wordLists.create({ principal: owner, name: "Once", effect: WORD_EFFECT_DEFAULT, entries: ["x"] });
+  expect(await caller.wordLists.count()).toBe(1);
   await services.wordLists.remove({ principal: owner, id: list.id });
   expect(await services.wordLists.list({ principal: owner })).toEqual([]);
+  expect(await caller.wordLists.count()).toBe(0);
   await expect(services.wordLists.create({ principal: owner, name: "Once", effect: WORD_EFFECT_DEFAULT, entries: [] })).resolves.toMatchObject({
     name: "Once",
   });

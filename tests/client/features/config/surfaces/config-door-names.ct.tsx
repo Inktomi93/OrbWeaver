@@ -16,7 +16,7 @@ const COLLECTION_READS = [
   "worldInfo.listBooksWithUsage",
   "rosterPreset.count",
   "rosterPreset.list",
-  "wordLists.list",
+  "wordLists.count",
   "plugin.list",
 ] as const;
 

@@ -55,6 +55,12 @@ const CASES: readonly {
   },
   { read: "the library", procedure: "wordLists.list", open: (runtime) => observe(runtime, runtime.trpcProxy.wordLists.list.queryOptions()), by: [LISTS] },
   {
+    read: "the library's census",
+    procedure: "wordLists.count",
+    open: (runtime) => observe(runtime, runtime.trpcProxy.wordLists.count.queryOptions()),
+    by: [LISTS],
+  },
+  {
     read: "a list's Used by",
     procedure: "wordLists.usage",
     open: (runtime) => observe(runtime, runtime.trpcProxy.wordLists.usage.queryOptions({ id: LIST_ID })),

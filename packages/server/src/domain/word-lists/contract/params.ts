@@ -11,6 +11,8 @@ interface WordListsActorParams {
 
 export type ListWordListsParams = WordListsActorParams;
 
+export type CountWordListsParams = WordListsActorParams;
+
 export interface GetWordListParams extends WordListsActorParams {
   readonly id: WordListId;
 }

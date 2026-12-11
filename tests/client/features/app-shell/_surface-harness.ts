@@ -31,6 +31,7 @@ const SERVED = [
   "rosterPreset.count",
   "worldInfo.countBooks",
   "regex.countScripts",
+  "wordLists.count",
   "wordLists.list",
   "automation.getOwnerBudgets",
   "imagery.readProvenance",

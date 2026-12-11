@@ -10,6 +10,7 @@ import { REGEX_GROUP_LABEL } from "#client/features/regex/lib/regex-names.ts";
 import { ROSTER_GROUP_LABEL } from "#client/features/roster-preset/lib/roster-names.ts";
 import { WORLD_INFO_GROUP_LABEL } from "#client/features/world-info/lib/world-info-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
+import { WORD_LISTS_GROUP_LABEL } from "#client/lib/word-lists-names.ts";
 import type { ConfigPanesStory } from "./_list-stories.tsx";
 
 const STORY = "tests/client/features/config/surfaces/_list-stories/ConfigPanesStory";
@@ -22,6 +23,7 @@ const LIBRARIES = [
   { group: "worldInfo", label: WORLD_INFO_GROUP_LABEL, census: "worldInfo.countBooks", rows: "worldInfo.listBooksWithUsage", alongside: [] },
   { group: "regex", label: REGEX_GROUP_LABEL, census: "regex.countScripts", rows: "regex.listScripts", alongside: ["regex.listUnattached"] },
   { group: "rosterPreset", label: ROSTER_GROUP_LABEL, census: "rosterPreset.count", rows: "rosterPreset.list", alongside: [] },
+  { group: "wordLists", label: WORD_LISTS_GROUP_LABEL, census: "wordLists.count", rows: "wordLists.list", alongside: [] },
 ] as const;
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
@@ -94,9 +96,7 @@ test("a settings visit asks each library's census and never its rows", async ({ 
     "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
     "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
     "settings.getAppSettingsWithOverrides": () => trpcHold<"settings.getAppSettingsWithOverrides">(),
-    // The Word lists library's census is its list read itself (`useWordListsCount`): its summaries carry no phrases, so it has
-    // no rows read apart from its census, and it stands outside the census-never-rows count below.
-    ...serveCorpusProcedures(caller, ["persona.list", "plugin.list", "settings.getVersion", "wordLists.list"]),
+    ...serveCorpusProcedures(caller, ["persona.list", "plugin.list", "settings.getVersion"]),
     ...serveCorpusProcedures(
       caller,
       LIBRARIES.map((library) => library.census),

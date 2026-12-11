@@ -24,6 +24,8 @@ import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const wordListsRouter = t.router({
   list: authedProcedure.output(z.array(wordListSummarySchema)).query(({ ctx }) => ctx.services.wordLists.list({ principal: ctx.auth })),
+  // The Settings census: how many lists, never the rows.
+  count: authedProcedure.output(z.int().nonnegative()).query(({ ctx }) => ctx.services.wordLists.count({ principal: ctx.auth })),
 
   get: authedProcedure
     .output(wordListViewSchema)

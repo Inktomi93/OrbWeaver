@@ -5,13 +5,14 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { WordListsAssemblyContext, WordListsContext, WordListsService } from "./contract/service.ts";
 import { createImportWords, createMoveWords, createPreviewImport, createRemoveWords } from "./verbs/bulk.ts";
 import { createExportFiles, createExportList, createImportFile } from "./verbs/portability.ts";
-import { createGet, createList, createReadByNames, createUsage } from "./verbs/read.ts";
+import { createCount, createGet, createList, createReadByNames, createUsage } from "./verbs/read.ts";
 import { createCreate, createRemove, createRename, createUpdate } from "./verbs/write.ts";
 
 export function createWordListsService(input: WordListsAssemblyContext): WordListsService {
   const ctx: WordListsContext = { ...input, db: databaseForOwner(input.db) };
   return {
     list: createList(ctx),
+    count: createCount(ctx),
     get: createGet(ctx),
     usage: createUsage(ctx),
     create: createCreate(ctx),

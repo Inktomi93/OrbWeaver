@@ -9,7 +9,7 @@ import { batchLed, batchMany } from "@orb/db/query";
 import type { StatementToken } from "@orb/db/wiring";
 import { statementForOwner } from "@orb/db/wiring-owner";
 import type { UserId, WordListId } from "@orb/kit/ids";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { WordListNotFoundError } from "../contract/errors.ts";
 
@@ -54,6 +54,12 @@ export async function loadOwnedRow(db: Db, ownerId: UserId, id: WordListId): Pro
 /** The owner's lists, name-sorted (a preset picks a list by name). */
 export async function listOwnedRows(db: Db, ownerId: UserId): Promise<WordListRow[]> {
   return await db.select().from(wordLists).where(eq(wordLists.ownerId, ownerId)).orderBy(asc(wordLists.name), asc(wordLists.id));
+}
+
+/** How many lists the owner holds: the Settings census, which never reads the rows. */
+export async function countOwnedRows(db: Db, ownerId: UserId): Promise<number> {
+  const rows = await db.select({ total: count() }).from(wordLists).where(eq(wordLists.ownerId, ownerId));
+  return rows[0]?.total ?? 0;
 }
 
 /** The owner's lists with these names. */

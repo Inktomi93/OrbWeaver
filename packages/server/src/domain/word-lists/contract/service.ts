@@ -14,6 +14,7 @@ import type { UserId, WordListId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
 import type {
+  CountWordListsParams,
   CreateWordListParams,
   ExportWordListParams,
   GetWordListParams,
@@ -56,6 +57,8 @@ export interface WordListFileText {
 export interface WordListsService {
   /** The caller's lists, name-sorted, without their entries. */
   readonly list: (params: ListWordListsParams) => Promise<WordListSummary[]>;
+  /** How many lists the caller holds, read without the rows (the Settings census). */
+  readonly count: (params: CountWordListsParams) => Promise<number>;
   /** One owned list with its entries. */
   readonly get: (params: GetWordListParams) => Promise<WordListView>;
   /** The owner's presets that name one list. */

@@ -1,8 +1,7 @@
 // The Word lists collection's host-facing hooks (the `CollectionContribution` seam): the census, the landing facts, the
-// member title, the create verb and the import door. The census reads the list read itself: a summary row carries no
-// phrases, so the whole library is one small read the rows share.
+// member title, the create verb and the import door. The census is the count read, as every library's is: a Settings
+// visit asks how many, never the rows.
 
-import type { WordListSummary } from "@orb/contracts/word-lists";
 import { isBanEffect, WORD_EFFECT_DEFAULT, WORD_IMPORT_TEXT_MAX } from "@orb/contracts/word-lists";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { useQuery } from "@tanstack/react-query";
@@ -19,8 +18,7 @@ function phraseCount(n: number): string {
 
 export function useWordListsCount(): CollectionCount {
   const trpc = useTRPC();
-  const census = useQuery({ ...trpc.wordLists.list.queryOptions(), select: (rows: readonly WordListSummary[]): number => rows.length });
-  return useCollectionCount(census, trpc.wordLists.list.queryFilter());
+  return useCollectionCount(useQuery(trpc.wordLists.count.queryOptions()), trpc.wordLists.list.queryFilter());
 }
 
 /** The landing's library facts: how many lists sit at the ban end, and how many phrases the library holds. */
