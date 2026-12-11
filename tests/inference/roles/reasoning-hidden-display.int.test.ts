@@ -2,8 +2,8 @@
 // A turn whose reasoning display is the hide mode shows and stores no reasoning text, whatever the route streams back:
 // OpenRouter's `reasoning.exclude` is ignored by several upstream models, so the executor drops what still arrives.
 
-import type { ModelDelta } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import type { Capability, ModelDelta } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatResult } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -44,7 +44,10 @@ function reasoningThenReply(): Response {
   ]);
 }
 
-async function turn(params: Pick<UserIntent, "thinkingDisplay">): Promise<{
+async function turn(
+  params: Pick<UserIntent, "thinkingDisplay">,
+  route: { readonly providerId: string; readonly capability: Capability } = { providerId: OPENROUTER_PROVIDER_ID, capability: CAPABILITY },
+): Promise<{
   readonly recorded: readonly RecordedRequest[];
   readonly deltas: readonly ModelDelta[];
   readonly result: ChatResult;
@@ -54,10 +57,10 @@ async function turn(params: Pick<UserIntent, "thinkingDisplay">): Promise<{
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: OPENROUTER_PROVIDER_ID,
-    model: "anthropic/claude-sonnet-4.6",
+    providerId: route.providerId,
+    model: "vendor/chat-model",
     api: "chat-completions",
-    capability: CAPABILITY,
+    capability: route.capability,
   });
   const deltas: ModelDelta[] = [];
   const result = await root.app.runtime.executor.runChatTurn({
@@ -88,4 +91,14 @@ test("a shown display keeps the reasoning the route streams back", async () => {
   const { deltas, result } = await turn({ thinkingDisplay: "summarized" });
   expect(deltas.filter((delta) => delta.kind === "reasoning").map((delta) => delta.text)).toEqual(["Weighing it.", " Checking."]);
   expect(result.reasoning).toBe("Weighing it. Checking.");
+});
+
+// NanoGPT's route offers no hide, so the stated mode never reaches the wire; the hide still holds, and nothing reports
+// it as ignored, because the drop is what honours it.
+test("a route that offers no hide still shows no reasoning, and says nothing was ignored", async () => {
+  const noHide = generationCapability({ reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } });
+  const { deltas, result } = await turn({ thinkingDisplay: "omitted" }, { providerId: NANOGPT_PROVIDER_ID, capability: noHide });
+  expect(deltas.filter((delta) => delta.kind === "reasoning")).toEqual([]);
+  expect(result.reasoning).toBe("");
+  expect(result.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.displayDropped)).toEqual([]);
 });

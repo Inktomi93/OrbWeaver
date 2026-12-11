@@ -1233,3 +1233,21 @@ test("Mythos Preview sends a medium effort as asked, where its row once listed m
   expect(sent.body["output_config"]).toEqual({ effort: "medium" });
   expect(turn.appliedEffort).toBe("medium");
 });
+
+test("a hidden display keeps a signed thinking block's provenance for the tool loop and blanks its text", async () => {
+  const { turn } = await drive({
+    model: "claude-opus-5-5",
+    reply: thinkingToolReply,
+    tools: [WEATHER],
+    params: { effort: "high", thinkingDisplay: "omitted" },
+  });
+  expect(turn.reasoning).toBe("");
+  expect(turn.reasoningParts).toEqual([{ type: "reasoning", text: "", meta: { anthropic: { signature: SIGNATURE } } }]);
+  const shown = await drive({
+    model: "claude-opus-5-5",
+    reply: thinkingToolReply,
+    tools: [WEATHER],
+    params: { effort: "high", thinkingDisplay: "summarized" },
+  });
+  expect(shown.turn.reasoningParts).toEqual([{ type: "reasoning", text: THINKING, meta: { anthropic: { signature: SIGNATURE } } }]);
+});

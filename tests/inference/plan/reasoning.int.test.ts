@@ -344,15 +344,17 @@ test("a thinking display the route's reasoning field cannot carry is dropped by 
     effortLevels: ["low", "medium", "high"],
     displayModes: ["summarized", "omitted"],
   };
-  const ask: UserIntent = { effort: "medium", thinkingDisplay: "omitted" };
+  const ask: UserIntent = { effort: "medium", thinkingDisplay: "summarized" };
   // One model's capability on two servers: the effort word has no display field, the Messages thinking block has one.
   const effortWord = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: adaptive } });
   const dropped = first("chat-completions", effortWord, ask);
   expect(dropped.warnings).toContainEqual({ code: WARNING_CODE.displayDropped, message: expect.stringMatching(/\S/u) });
   const messages = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: { reasoning: adaptive } });
   const carried = first("anthropic-messages", messages, ask);
-  expect(carried.option.spelling).toMatchObject({ thinking: { type: "adaptive", display: "omitted" } });
+  expect(carried.option.spelling).toMatchObject({ thinking: { type: "adaptive", display: "summarized" } });
   expect(codes(carried)).not.toContain(WARNING_CODE.displayDropped);
+  // The hide is honoured by the executor's drop on every route, so a route with no field for it reports nothing ignored.
+  expect(codes(first("chat-completions", effortWord, { effort: "medium", thinkingDisplay: "omitted" }))).not.toContain(WARNING_CODE.displayDropped);
   // The control: a turn that asks no display is told nothing on the route that has no field for one.
   expect(codes(first("chat-completions", effortWord, { effort: "medium" }))).not.toContain(WARNING_CODE.displayDropped);
 });
