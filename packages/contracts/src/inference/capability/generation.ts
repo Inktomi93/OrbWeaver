@@ -60,6 +60,12 @@ const reasoningOffModeSchema = z.enum(REASONING_OFF_MODES) satisfies z.ZodType<R
 /** The off spelling of a model that states none: `disabled`, which every model takes unless its row says otherwise. */
 export const REASONING_OFF_DEFAULT = "disabled" as const satisfies ReasoningOffMode;
 
+// How a reasoning model executes a turn: OpenAI's `reasoning.mode` on the Responses API, where `pro` spends more model
+// work before the answer. Independent of the effort level (`docs/law/openai-api-surface.md`), so it is its own axis.
+export const REASONING_EXECUTION_MODES = ["standard", "pro"] as const;
+export type ReasoningExecutionMode = (typeof REASONING_EXECUTION_MODES)[number];
+const reasoningExecutionModeSchema = z.enum(REASONING_EXECUTION_MODES) satisfies z.ZodType<ReasoningExecutionMode>;
+
 // The Anthropic-only reasoning-display knob.
 export const REASONING_DISPLAY_MODES = ["summarized", "omitted", "updates"] as const;
 export type ReasoningDisplayMode = (typeof REASONING_DISPLAY_MODES)[number];
@@ -396,6 +402,9 @@ const reasoningCapabilitySchema = z
     /** The on/off axis (NOT `effort:'none'`). */
     enabled: z.boolean(),
     effortLevels: z.array(effortLevelSchema).optional(),
+    /** The execution modes this model offers on this route ({@link REASONING_EXECUTION_MODES}), sent as the request's
+     *  reasoning mode. Absent ⇒ the route's body spells no mode, and an asked one drops by name. */
+    executionModes: z.array(reasoningExecutionModeSchema).optional(),
     budgetRange: rangeSchema.optional(),
     /** The effort levels a `budget` model takes beside its thinking budget (Anthropic's `output_config.effort` on Opus
      *  4.5). Absent ⇒ none, and a budget turn sends no effort: the vendor answers a 400 for a model that takes none. */

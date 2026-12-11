@@ -47,6 +47,7 @@ const rolesArray = z.array(z.object({ role: z.string(), content: z.unknown() }))
 const formatArm = z.object({ format: z.record(z.string(), jsonValueSchema) });
 const wireSchema = z.object({ required: z.array(z.string()), properties: z.record(z.string(), z.record(z.string(), jsonValueSchema)) });
 const toolsArray = z.array(z.object({ name: z.string(), type: z.string().optional() }));
+const reasoningArmSchema = z.object({ reasoning: z.object({ effort: z.string().optional(), mode: z.string().optional() }).optional() });
 
 // The vendor's raw-reasoning delta event type, named once for the tape arms below.
 const DELTA_FRAME_TYPE = "response.reasoning_text.delta";
@@ -546,6 +547,22 @@ test("the row's extras and includeBody/excludeBody ride the Responses body — e
   expect(sent.body["vendorFlag"], "extras merged into the Responses body").toBe(true);
   expect(sent.body["store"], "includeBody overrode the SDK's store:false").toBe(true);
   expect(sent.body["temperature"], "excludeBody removed the modelled sampler").toBeUndefined();
+});
+
+// The body's `reasoning.mode` is a curated fact, not an SDK default: `@ai-sdk/openai` gates its own `mode` write on a
+// model catalog that is stale for these ids, so the runner merges it into the arm beside the effort. A route that states
+// no modes drops the ask by name and sends no mode, rather than letting the SDK's catalog decide.
+test("a stated reasoning mode rides the body's reasoning arm, and a route that states none drops the ask by name", async () => {
+  const capability = generationCapability({
+    reasoning: { mode: "adaptive", enabled: true, effortLevels: ["low", "medium", "high"], executionModes: ["standard", "pro"] },
+  });
+  const stated = await send({ capability }, { params: { reasoningMode: "pro", effort: "high" } });
+  expect(reasoningArmSchema.parse(stated.body)["reasoning"]).toMatchObject({ effort: "high", mode: "pro" });
+
+  // Control: the same ask on the fixture's own capability, which states no execution modes.
+  const silent = await send({}, { params: { reasoningMode: "pro", effort: "high" } });
+  expect(reasoningArmSchema.parse(silent.body)["reasoning"]?.["mode"], "the mode is never sent where the route states none").toBeUndefined();
+  expect(silent.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.reasoningModeDropped }));
 });
 
 /** The last `provider.*` line of this event the root ring holds, fields parsed off the JSON line. */

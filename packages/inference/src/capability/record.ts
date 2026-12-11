@@ -132,6 +132,7 @@ type CellsOf<Node> = Extract<Node, Cells<unknown>>["cells"];
 type ReasoningValues = LevelValues<
   CellsOf<GenerationFacts["reasoning"]>,
   | "effortLevels"
+  | "executionModes"
   | "budgetRange"
   | "budgetEffortLevels"
   | "displayModes"

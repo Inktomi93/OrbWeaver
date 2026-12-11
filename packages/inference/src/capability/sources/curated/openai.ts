@@ -512,6 +512,23 @@ export const openaiRows = [
       cite: "developers.openai.com/api/docs/models/{gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-sol,gpt-6-luna,gpt-6.1-terra} 'reasoning.effort supports none, low, medium (default), high, xhigh, and max'; gpt-6-astra 'supports low, medium, high, xhigh, and max'; developers.openai.com/api/docs/guides/deployment-checklist (read 2026-12-03): GPT-6.2 Astra and GPT-6.2 Sol support low, medium, high, xhigh, and max, and neither supports none",
     },
   },
+  // The Responses-only execution mode. `-pro` ids are served with mode pro already, so they state no choice.
+  {
+    match: {
+      model: "^(?!.*-pro)(openai/)?gpt-(5\\.6|6)([.-]|$)",
+      provider: OPENAI_PROVIDER_ID,
+      api: "responses",
+    },
+    generation: {
+      reasoning: {
+        executionModes: ["standard", "pro"],
+      },
+    },
+    evidence: {
+      dated: "2026-12-10",
+      cite: "developers.openai.com/api/docs/guides/reasoning (fetched 2026-12-10): 'GPT-5.6 and GPT-6 models support standard and pro reasoning modes in the Responses API. standard is the default. Set reasoning.mode to pro for difficult tasks that need more model work and can tolerate higher latency and token usage', and 'Reasoning mode and reasoning effort are independent'; the same page: 'Chat Completions takes only reasoning_effort; it has no summary, mode, context or encrypted replay'; 'Existing Pro model IDs keep their current behavior and pricing' (docs/law/openai-api-surface.md, Reasoning)",
+    },
+  },
   // The ids whose model page names `medium` as the default effort: a turn with no preset effort reasons at medium
   // there, so the plan sends it and asks for the summary. The ids whose default is `none` state no default.
   {

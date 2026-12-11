@@ -12,8 +12,8 @@
 // DESCRIPTOR-driven sampling/reasoning/verbosity vocab is NOT here (it lives in capability-panel-model.ts,
 // iterated from `ModelCapabilityView` — the panel GATE).
 
-import type { ReasoningDisplayMode } from "@orb/contracts/inference";
-import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+import type { ReasoningDisplayMode, ReasoningExecutionMode } from "@orb/contracts/inference";
+import { REASONING_DISPLAY_MODES, REASONING_EXECUTION_MODES } from "@orb/contracts/inference";
 import type { CarryReasoning, CompactionMode, ContinuePostfix, NamesBehavior, PromptSectionId } from "@orb/contracts/preset";
 import { CARRY_REASONING_MODES, COMPACTION_MODES, CONTINUE_POSTFIX_TYPES, NAMES_BEHAVIOR } from "@orb/contracts/preset";
 import type { SelectItems, SelectOption } from "@orb/ui/select/items";
@@ -78,6 +78,26 @@ export function thinkingDisplayItems(offered: readonly ReasoningDisplayMode[], s
  *  than a fabricated label — the read stays the authority on its own vocabulary. */
 export const thinkingDisplayLabel = (value: string): string =>
   value in THINKING_DISPLAY_LABELS ? THINKING_DISPLAY_LABELS[value as ReasoningDisplayMode] : value;
+
+// How a reasoning model executes a turn: its own standard path, or OpenAI's `pro`, which spends more model work
+// before the answer (docs/law/openai-api-surface.md, Reasoning).
+const REASONING_MODE_LABELS: Record<ReasoningExecutionMode, string> = {
+  standard: "Standard",
+  pro: "Pro",
+};
+const UNOFFERED_REASONING_MODE_GLOSS = "This model doesn't offer it on this route, so it isn't sent.";
+
+/** The execution-mode items for the modes a model offers on this route (`reasoning.executionModes`). A stored mode
+ *  the route lacks (a preset made on another model) stays listed, disabled, so the select names it. */
+export function reasoningModeItems(offered: readonly ReasoningExecutionMode[], stored?: string): readonly SelectOption[] {
+  return REASONING_EXECUTION_MODES.filter((value) => offered.includes(value) || value === stored).map((value) =>
+    offered.includes(value)
+      ? { value, label: REASONING_MODE_LABELS[value] }
+      : { value, label: REASONING_MODE_LABELS[value], disabled: true, description: UNOFFERED_REASONING_MODE_GLOSS },
+  );
+}
+/** The label an UNSET Reasoning-mode select GHOSTS: the value the effective read resolved, printed by its own name. */
+export const reasoningModeLabel = (value: string): string => (value in REASONING_MODE_LABELS ? REASONING_MODE_LABELS[value as ReasoningExecutionMode] : value);
 
 const CARRY_REASONING_LABELS: Record<CarryReasoning, string> = {
   off: "Off",

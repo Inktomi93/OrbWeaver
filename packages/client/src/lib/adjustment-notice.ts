@@ -59,6 +59,8 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
       return "This model can't show its reasoning that way, so the display setting isn't sent.";
     case "verbosity_dropped":
       return "This model doesn't offer a verbosity level, so its replies run at their usual length.";
+    case "reasoning_mode_dropped":
+      return "This model doesn't offer that reasoning mode, so it reasons its own way.";
     case "dynamic_context_demoted":
       return "This model can't take updates mid-conversation, so they go into the system prompt instead.";
     case "reasoning_mandatory_clamp":
@@ -271,6 +273,11 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): No
       return {
         description: "This model doesn't offer a verbosity level, so its replies run at their usual length.",
         title: "Your verbosity setting wasn't used",
+      };
+    case "reasoning_mode_dropped":
+      return {
+        description: "This model doesn't offer that reasoning mode, so this reply ran at its own mode.",
+        title: "Your reasoning mode wasn't used",
       };
     case "dynamic_context_demoted":
       return {

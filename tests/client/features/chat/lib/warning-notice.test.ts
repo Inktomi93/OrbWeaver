@@ -223,6 +223,7 @@ const PREVIEWED: Readonly<Record<Extract<(typeof PROVIDER_ADJUSTMENT_KINDS)[numb
   [WARNING_CODE.adaptiveBudgetDropped]: { code: WARNING_CODE.adaptiveBudgetDropped, message: "x" },
   [WARNING_CODE.displayDropped]: { code: WARNING_CODE.displayDropped, message: "x" },
   [WARNING_CODE.verbosityDropped]: { code: WARNING_CODE.verbosityDropped, message: "x" },
+  [WARNING_CODE.reasoningModeDropped]: { code: WARNING_CODE.reasoningModeDropped, message: "x" },
   [WARNING_CODE.dynamicContextDemoted]: { code: WARNING_CODE.dynamicContextDemoted, message: "x" },
   [WARNING_CODE.reasoningMandatoryClamp]: { code: WARNING_CODE.reasoningMandatoryClamp, message: "x", appliedEffort: "high" },
   [WARNING_CODE.reasoningBudgetClamped]: { code: WARNING_CODE.reasoningBudgetClamped, message: "x", appliedBudget: 4096 },

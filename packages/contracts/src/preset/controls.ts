@@ -125,6 +125,15 @@ export const PRESET_CONTROLS = controlTable({
     reportsDrop: false,
     states: (capability) => capability.reasoning.mode !== "none" && (capability.reasoning.displayModes?.length ?? 0) > 0,
   },
+  // A route states the execution modes it takes (the Responses body's `reasoning.mode`); the turned value rides a
+  // warning of its own, so the `sampling_knob_dropped` list does not name it.
+  reasoningMode: {
+    kind: "intent",
+    carriedBy: "capability",
+    scope: "chat",
+    reportsDrop: false,
+    states: (capability) => (capability.reasoning.executionModes?.length ?? 0) > 0,
+  },
   carryReasoning: {
     kind: "intent",
     carriedBy: "reasoning",
