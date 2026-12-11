@@ -317,6 +317,9 @@ async function scriptedTurn(scriptPath: string, message: SdkUserInput, writer: W
       event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: script.deltaThinking } },
     });
   }
+  if (script.thinkingTokens !== undefined) {
+    writer.writeAs("thinking-tokens", { type: "system", subtype: "thinking_tokens", ["estimated_tokens"]: script.thinkingTokens });
+  }
   const assistant = writer.write({
     type: "assistant",
     ...(script.failed ? { error: "invalid_request" } : {}),

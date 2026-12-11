@@ -403,6 +403,7 @@ function importedUsageColumns(
   | "tokensIn"
   | "tokensOut"
   | "reasoningTokens"
+  | "reasoningTokenProvenance"
   | "cacheReadTokens"
   | "cacheWriteTokens"
   | "costUsd"
@@ -417,6 +418,7 @@ function importedUsageColumns(
     tokensIn: usage === undefined ? (v.tokensIn ?? null) : usage.tokensIn,
     tokensOut: usage === undefined ? v.tokensOut : usage.tokensOut,
     reasoningTokens: usage?.reasoningTokens ?? null,
+    reasoningTokenProvenance: usage?.reasoningTokenProvenance ?? "unrecorded",
     cacheReadTokens: usage?.cacheReadTokens ?? null,
     cacheWriteTokens: usage?.cacheWriteTokens ?? null,
     costUsd: usage?.costUsd ?? null,

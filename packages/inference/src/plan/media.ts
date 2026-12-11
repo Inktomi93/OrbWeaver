@@ -9,7 +9,7 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { IMAGE_ARMS, ImageSizeTier, ImageSpelling, ResolvedWarning, TokenDetails, TokenUsage } from "@orb/contracts/inference";
-import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, WARNING_CODE } from "@orb/contracts/inference";
+import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, reasoningUsageOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { sniffMime } from "@orb/kit/image-sniff";
 import { z } from "zod";
@@ -534,7 +534,7 @@ export function imageReplyAccounting(reply: unknown, spelling: ImageUsageSpellin
       tokensOut: usage?.[keys.output] ?? null,
       cacheReadTokens: input?.cached_tokens ?? null,
       cacheWriteTokens: input?.cache_write_tokens ?? null,
-      reasoningTokens: output?.reasoning_tokens ?? null,
+      ...reasoningUsageOf(output?.reasoning_tokens, "measured"),
       tokenDetails:
         inputDetails === undefined && outputDetails === undefined
           ? null

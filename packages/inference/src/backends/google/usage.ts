@@ -1,7 +1,7 @@
 // GenerateContent usage is parsed before the SDK's absent-field → zero conversion. Its reported total
 // includes prompt, candidates and thoughts; modality lists are partial and cannot substitute for totals.
 import type { TokenDetails, TokenUsage } from "@orb/contracts/inference";
-import { modalitySchema } from "@orb/contracts/inference";
+import { modalitySchema, reasoningUsageOf } from "@orb/contracts/inference";
 import { z } from "zod";
 
 const count = z.number().int().nonnegative().optional().catch(undefined);
@@ -48,7 +48,7 @@ export function googleTokenUsageOf(raw: unknown): TokenUsage {
   return {
     tokensIn: prompt === undefined ? null : prompt + (toolPrompt ?? 0),
     tokensOut: candidates !== undefined && thoughts !== undefined ? candidates + thoughts : derivedOutput,
-    reasoningTokens: thoughts ?? null,
+    ...reasoningUsageOf(thoughts, "measured"),
     cacheReadTokens: usage?.cachedContentTokenCount ?? null,
     // GenerateContent reports implicit reads, not cache-creation billing. Explicit cache storage is a
     // separate endpoint and must not become an invented write charge on this generation.

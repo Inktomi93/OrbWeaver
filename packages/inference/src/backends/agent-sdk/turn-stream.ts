@@ -13,7 +13,7 @@
 import type { SDKAssistantMessageError, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { ChatUsage } from "@orb/contracts/inference";
-import { unpricedCost } from "@orb/contracts/inference";
+import { reasoningUsageOf, unpricedCost } from "@orb/contracts/inference";
 import { secondsToMs } from "@orb/kit/time";
 import type { z } from "zod";
 import { classifyHttpStatus, scrubbedText } from "#backends/http";
@@ -247,7 +247,8 @@ class TurnAccumulator {
       servedModel: this.meta.servedModel,
       tokenDetails: null,
       ...this.usageAcc,
-      reasoningTokens: this.reasoningTokens,
+      // The runtime's `thinking_tokens` frame states its own guess, never a count the API billed.
+      ...reasoningUsageOf(this.reasoningTokens, "estimated"),
       // A subscription's SDK-computed price is notional — no invoice exists.
       ...(this.usageAcc.costUsd === null
         ? unpricedCost("sdk-unreported")

@@ -43,6 +43,8 @@ export const sdkScriptedReplySchema = z.object({
   cost: z.number(),
   thinking: z.string().optional(),
   deltaThinking: z.string().optional(),
+  /** The runtime's own guess at the turn's thinking, written as its `thinking_tokens` frame. */
+  thinkingTokens: z.int().nonnegative().optional(),
 });
 export type SdkScriptedReply = z.infer<typeof sdkScriptedReplySchema>;
 
