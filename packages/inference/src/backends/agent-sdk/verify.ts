@@ -6,21 +6,22 @@
 import type { SDKAssistantMessage, SDKAssistantMessageError, SDKResultError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { ProviderError } from "#src/contract/errors.ts";
 import type { ErrorClassification } from "#src/contract/http.ts";
 import { initFrameMissingMessage } from "./wire-read-copy.ts";
 
 /**
  * The init-frame shape guard. The SDK's `system/init` frame carries the `session_id` every later resume lookup is keyed
  * by, plus `apiKeySource` (the subscription-versus-key canary). If an SDK release drops or renames either, every later
- * `session_id`-keyed lookup would silently corrupt, so the first turn throws loudly instead.
+ * `session_id`-keyed lookup would silently corrupt, so the first turn refuses as a non-retryable malformed message instead.
  */
 export function assertInitFrameShape(message: unknown): void {
   const init = isPlainObject(message) ? message : {};
   if (typeof init["session_id"] !== "string" || init["session_id"].length === 0) {
-    throw new Error(initFrameMissingMessage("session_id"));
+    throw new ProviderError({ kind: "invalid", retryable: false, message: initFrameMissingMessage("session_id") });
   }
   if (typeof init["apiKeySource"] !== "string") {
-    throw new Error(initFrameMissingMessage("apiKeySource"));
+    throw new ProviderError({ kind: "invalid", retryable: false, message: initFrameMissingMessage("apiKeySource") });
   }
 }
 
