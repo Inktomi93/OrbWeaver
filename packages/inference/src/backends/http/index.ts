@@ -26,7 +26,6 @@ export {
   requestUrlOf,
   SERVER_READ_TIMEOUT_MS,
   serverRootOf,
-  transportError,
   withoutEmptyKeyHeader,
 } from "./fetch-json.ts";
 export { observeChatResult } from "./generation-observation.ts";
@@ -70,5 +69,15 @@ export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseData
 export { abortableSleep } from "./timers.ts";
 export { finishedTurn } from "./turn-finish.ts";
 export { cacheHitRatioOf, emitTurnSpanEvents } from "./turn-span.ts";
-export { CONTENT_TYPE, ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, MODELS_PATH, SSE_DONE, TRAILING_SLASH_RE } from "./wire-literals.ts";
+export {
+  CONTENT_TYPE,
+  ERROR_BODY_LIMIT,
+  EVENT_STREAM,
+  IMAGE_REPLY_BODY_LIMIT,
+  JSON_CONTENT_TYPE,
+  MODELS_PATH,
+  SSE_DONE,
+  SUCCESS_BODY_LIMIT,
+  TRAILING_SLASH_RE,
+} from "./wire-literals.ts";
 export { forEachConcurrent } from "./worker-pool.ts";

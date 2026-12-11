@@ -21,6 +21,7 @@ import {
   requireBuiltinProvider,
   serverFeaturesOf,
   TOKENS_PER_MTOK,
+  WIRE,
 } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ScheduleOp } from "@orb/kit/time";
@@ -400,7 +401,7 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}${list.query}`,
     secrets: NO_PROVIDER_SECRETS,
     label: list.label,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     signal: args.signal,
   });
   const listed = listEnvelopeOf(catalogSchema, result.json, list.label).data;
@@ -505,7 +506,7 @@ export async function fetchOpenRouterUpstreams(args: UpstreamFetchArgs, model: s
       url,
       secrets: NO_PROVIDER_SECRETS,
       label: UPSTREAMS_LABEL,
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       signal: deadline.signal,
     });
     return { url, endpoints: upstreamListSchema.parse(result.json).data.endpoints.map(toUpstream) };

@@ -1,6 +1,7 @@
 import type { ApiKeySource } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel, Wire } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { everyMember } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
@@ -21,7 +22,7 @@ import type { RunSideGen } from "#src/contract/side-gen.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 
 /** The wire this backend serves, for its records and its side-generation chat turns. */
-export const AGENT_SDK_WIRE = "agent-sdk" satisfies Wire;
+export const AGENT_SDK_WIRE = WIRE.agentSdk satisfies Wire;
 
 /** Per-turn knobs written into the subprocess env. Boolean fields opt OUT with `=== false`, distinguishing
  *  "unset" from "explicitly off". */

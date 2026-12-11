@@ -3,12 +3,12 @@
 // `docs/law/literouter-api-surface.md`. No row states a reasoning replay: the route dropped a replayed
 // `reasoning_content` for every family probed.
 
-import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const measuredLiteRouterRows = [
   {
-    match: { provider: LITEROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^grok-4\\.7(?![0-9])" },
+    match: { provider: LITEROUTER_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^grok-4\\.7(?![0-9])" },
     generation: { tools: { parallel: true } },
     evidence: {
       dated: "2026-12-06",
@@ -17,7 +17,7 @@ export const measuredLiteRouterRows = [
   },
   // Grok 4.3 calls tools in parallel here, but `parallel_tool_calls: false` never reaches it.
   {
-    match: { provider: LITEROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^grok-4\\.3(?![0-9])" },
+    match: { provider: LITEROUTER_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^grok-4\\.3(?![0-9])" },
     generation: { tools: { parallel: true, parallelControl: false } },
     evidence: {
       dated: "2026-12-06",
@@ -26,7 +26,7 @@ export const measuredLiteRouterRows = [
   },
   // The list states `structured_output: false` for Kimi K3, but a strict json_schema turn came back as conforming JSON.
   {
-    match: { provider: LITEROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^kimi-k3(?![0-9.])" },
+    match: { provider: LITEROUTER_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^kimi-k3(?![0-9.])" },
     generation: { output: { structured: ["schema"] } },
     evidence: {
       dated: "2026-12-06",
@@ -36,7 +36,7 @@ export const measuredLiteRouterRows = [
   // The list states no structured output for GLM 5.4, but a strict json_schema turn came back as conforming JSON. GLM 5.3
   // Flash keeps none: its answer to the same turn broke the schema.
   {
-    match: { provider: LITEROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^glm-5\\.4(?![0-9])" },
+    match: { provider: LITEROUTER_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^glm-5\\.4(?![0-9])" },
     generation: { output: { structured: ["schema"] } },
     evidence: {
       dated: "2026-12-07",
@@ -46,7 +46,7 @@ export const measuredLiteRouterRows = [
   // The list states no structured output for Hy4, but a strict json_schema turn came back as conforming JSON. Hy4 Flash
   // and MiniMax M3.1 Flash keep none: their answers to the same turn broke the schema.
   {
-    match: { provider: LITEROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^hy4(?![-.0-9a-z])" },
+    match: { provider: LITEROUTER_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^hy4(?![-.0-9a-z])" },
     generation: { output: { structured: ["schema"] } },
     evidence: {
       dated: "2026-12-07",
@@ -55,7 +55,7 @@ export const measuredLiteRouterRows = [
   },
   // These always reason here: effort none is refused for Kimi K2.7 Code and ignored for MiniMax M4.
   {
-    match: { provider: LITEROUTER_PROVIDER_ID, wire: "openai-compat", api: "chat-completions", model: "^(kimi-k2\\.7-code|minimax-m4)(?![-.0-9a-z])" },
+    match: { provider: LITEROUTER_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^(kimi-k2\\.7-code|minimax-m4)(?![-.0-9a-z])" },
     generation: { reasoning: { mandatory: true } },
     evidence: {
       dated: "2026-12-07",

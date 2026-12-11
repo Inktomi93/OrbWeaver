@@ -23,6 +23,7 @@ import type {
 } from "@orb/contracts/inference";
 import {
   catalogReaderOf,
+  DIALECT,
   declaredRouteKeyOf,
   declaredRouteOf,
   declaresTurns,
@@ -254,7 +255,7 @@ export function connectionCapability(
   const declaredRoute = declaredRouteOf(connection.declared, declaredRouteKeyOf(selectedRoute, api));
   const declared = declaredPatchesOf(connection, declaredRoute);
   const wire = selectedRoute.wire;
-  const dialect = selectedRoute.dialect ?? "openai-compatible";
+  const dialect = selectedRoute.dialect ?? DIALECT.openaiCompatible;
   // The agent-sdk daemon runs a short alias (`opus`) as a versioned id, and the turn sends that id.
   const sdkRow = READER_FACTS[catalogReaderOf(provider)].daemonCatalog
     ? agentSdkRowFor(connection.model, agentSdkRowsOf(ctx, provider, connection))

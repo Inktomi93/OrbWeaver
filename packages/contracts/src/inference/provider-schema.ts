@@ -10,6 +10,7 @@
 
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { isPlainObject } from "@orb/kit/guards";
+import type { MemberMap } from "@orb/kit/strings";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
@@ -27,6 +28,8 @@ import { CATALOG_READER_DEFS, WIRE_DEFS, WIRES } from "./wires.ts";
  *  other OpenAI-shaped server takes; `openrouter` is the compatible package with OpenRouter's router frames and headers. */
 export const DIALECTS = ["openai", "openai-compatible", "openrouter"] as const;
 export type Dialect = (typeof DIALECTS)[number];
+/** Each dialect by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const DIALECT = { openai: "openai", openaiCompatible: "openai-compatible", openrouter: "openrouter" } as const satisfies MemberMap<Dialect>;
 
 /** How a row authenticates. `endpoint` = a base URL + an OPTIONAL bearer (vLLM `--api-key`, LM Studio, a
  *  proxied Ollama); `oauthToken` = a pasted `claude setup-token`; `none` = in-process. */

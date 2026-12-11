@@ -4,6 +4,8 @@
 // every row edit and every new protocol default moves it. Each table is the output of the code that minted the fingerprints,
 // run through its own resolve and generation write, never derived from the code under test. A library whose owner declared a
 // feature beyond the ones `legacyFeatureSets` reads, or whose server was detected, hashed another set and is re-indexed once.
+// FROZEN[NARROWING_BUILD_FEATURES]: stored fingerprints hash exactly these values; an edit re-indexes every library.
+// FROZEN[RELEASE_0_7_1_FEATURES]: stored fingerprints hash exactly these values; an edit re-indexes every library.
 
 /** The build that hashed every resolved feature beside the space facts of its capability. */
 export const NARROWING_BUILD_FEATURES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {

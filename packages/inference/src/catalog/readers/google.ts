@@ -1,6 +1,7 @@
 // Native discovery contributes API-advertised limits and methods; curated rows own model capabilities. Each row
 // of the list decodes alone: one the schema cannot read is skipped and reported, never fatal to the page.
 import type { ModelCatalogEntry, ModelListing, ProviderId, Wire } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { googleBaseUrl } from "#backends/google";
 import { bareCatalogEntry, decodeRows, failedListing, listBaseUrl, listHeaders, listingOf, readPagedList, reportSkipped } from "#backends/wire";
@@ -11,7 +12,7 @@ import type { ModelsDial } from "#src/contract/diagnostics.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import { googleModelId } from "#src/contract/google-model.ts";
 
-const GOOGLE_WIRE: Wire = "google-generative-ai";
+const GOOGLE_WIRE: Wire = WIRE.googleGenerativeAi;
 
 // The fields of one listed model this reader keeps.
 const modelRowSchema = z

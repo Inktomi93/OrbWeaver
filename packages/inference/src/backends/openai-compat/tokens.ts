@@ -4,7 +4,7 @@
 
 import type { KnobDropCause } from "@orb/contracts/chat";
 import type { EndpointFeatures, ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
-import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
+import { TOKEN_ID_KEY, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { WordStatusReason } from "@orb/contracts/word-lists";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
@@ -117,7 +117,7 @@ async function requestTokens(send: TokenizeSend, target: TokenTarget, text: stri
       body: spec.body(text, target.model),
       secrets: target.secrets,
       label: "tokenize",
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       signal: deadline.signal,
     });
     return spec.read(result.json);

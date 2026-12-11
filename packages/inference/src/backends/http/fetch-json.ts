@@ -79,10 +79,10 @@ export function redirectRefusal(args: Pick<FetchJsonArgs, "label" | "secrets">, 
   });
 }
 
-/** A thrown `fetch` → the typed error, cancellation bound to THIS request's signal (never the error's text). Every
- *  rejection of an injected fetch is its transport's answer, a refused endpoint included: inference cannot name the
- *  server's egress refusal. */
-export function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, cause: unknown): ProviderError {
+// A thrown `fetch` → the typed error, cancellation bound to THIS request's signal (never the error's text). Every
+// rejection of an injected fetch is its transport's answer, a refused endpoint included: inference cannot name the
+// server's egress refusal.
+function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, cause: unknown): ProviderError {
   // A request deadline that tripped is a stalled server, not the caller's cancel (`./idle-timeout.ts`).
   if (isIdleTrip(args.signal.reason)) {
     return new ProviderError({ kind: "server", retryable: true, message: `${args.label}: ${errorMessage(args.signal.reason)}`, cause });
@@ -93,22 +93,23 @@ export function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, ca
   return new ProviderError({ kind: "server", retryable: true, message: `${args.label}: transport failure`, cause });
 }
 
-function notJsonError(args: FetchJsonArgs, status: number, cause: unknown): ProviderError {
+// No cause: the parser's error quotes the body's opening characters, which can be a cut of a credential that matches no
+// spelling the by-value scrub knows, and a logger folds a cause's message into its line.
+function notJsonError(args: FetchJsonArgs, status: number): ProviderError {
   return new ProviderError({
     kind: "server",
     retryable: true,
     message: `${args.label}: the endpoint answered ${status} with a body that is not JSON`,
     apiErrorStatus: status,
-    cause: scrubbedCause(cause, args.secrets),
   });
 }
 
 function parseJson(args: FetchJsonArgs, status: number, text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw notJsonError(args, status, cause);
+  const json = parseJsonText(text);
+  if (json === undefined) {
+    throw notJsonError(args, status);
   }
+  return json;
 }
 
 // A non-2xx answer as the typed failure: classified by the same reader as an SDK failure, worded by the service's own words
@@ -159,7 +160,7 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
   if (!res.ok) {
     throw await failedAnswer(args, res);
   }
-  const text = await readSuccessBody(res, args.label);
+  const text = await readSuccessBody(res, args.label, args.successLimit);
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 

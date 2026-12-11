@@ -12,7 +12,16 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { CatalogRefreshOutcome, CatalogSource, ModelCatalogEntry, ModelKind, ModelListing, ProviderDef, ProviderId } from "@orb/contracts/inference";
-import { catalogSourceOf, catalogWire, leadingRouteKey, providerDialect, serverFeaturesOf, serverTypeRowOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import {
+  catalogSourceOf,
+  catalogWire,
+  DIALECT,
+  leadingRouteKey,
+  providerDialect,
+  serverFeaturesOf,
+  serverTypeRowOf,
+  TOOLS_PARAMETER,
+} from "@orb/contracts/inference";
 import { authHeaders, deadlineSignal, fetchJson, judgesTheKey, keyCheckUrl, resolvedScrubSet, SERVER_READ_TIMEOUT_MS } from "#backends/http";
 import type { ListingDoor } from "#backends/wire";
 import {
@@ -198,7 +207,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       return deps.listModels({
         connection: {
           wire: catalogWire(provider),
-          dialect: providerDialect(provider) ?? "openai-compatible",
+          dialect: providerDialect(provider) ?? DIALECT.openaiCompatible,
           ownerId: draft.principal.userId,
           providerId: provider.id,
           provider,

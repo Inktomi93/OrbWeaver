@@ -4,7 +4,9 @@
 // `features`, `extras` and `transport` are the whole configuration.
 
 import type { Wire, WireApi } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
+import { resolvedScrubSet } from "#backends/http";
 import { createWitnessLog } from "#backends/wire";
 import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
 import { ProviderError } from "#contract";
@@ -23,7 +25,7 @@ import { runOpenAiCompatRerank } from "./rerank.ts";
 import { runOpenAiCompatResponsesTurn } from "./responses.ts";
 import { createTokenLexicon } from "./tokens.ts";
 
-const OPENAI_COMPAT_WIRE = "openai-compat" satisfies Wire;
+const OPENAI_COMPAT_WIRE = WIRE.openaiCompat satisfies Wire;
 
 type OpenAiCompatApi = WireApi<typeof OPENAI_COMPAT_WIRE>;
 
@@ -55,6 +57,7 @@ function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) =>
       baseUrl: connection.baseUrl,
       secret: connection.credential.secret,
       headers: connection.transport?.headers,
+      secrets: resolvedScrubSet(connection),
       sleep,
     };
     if (!(await reachability.asleep(target, signal))) {

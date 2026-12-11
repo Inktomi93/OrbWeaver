@@ -5,7 +5,8 @@
 // config or Biome's schema holds; a TSDoc link names a declared symbol; an enforcement claim names a checker that exists.
 // Comments are read by each language's own parser: the TypeScript scanner's comment ranges for scripts, PostCSS comment
 // nodes (through stylelint) for sheets. A cite inside a string literal or JSX text is a fixture or copy, never a citation.
-// A law document also cites a directory-qualified path from the repo root, so a moved file turns its citation red.
+// A law document also cites a directory-qualified path from the repo root, so a moved file turns its citation red. A
+// curated or measured capability row's `evidence.cite` is read as a comment of its row file, since the explain view shows it.
 import { execFileSync } from "node:child_process";
 import { basename, dirname, extname, join, posix } from "node:path";
 import { execPath } from "node:process";
@@ -123,6 +124,66 @@ async function staleCitations(sources: readonly Source[], tracked: Tracked): Pro
     }
   }
   return findings;
+}
+
+// The capability rows whose `evidence.cite` the explain view shows a user: a repo path in one names a file as a comment's
+// does, and a vendor URL is stripped before the path grammar reads the line.
+const EVIDENCE_ROOTS = ["packages/inference/src/capability/sources/curated/", "packages/inference/src/capability/sources/measured/"] as const;
+const CITE_KEY = "cite";
+
+/** The text a string expression holds: a literal, a same-file constant, or a template or `+` of those; `undefined` for
+ *  any other spelling. */
+function stringValue(node: ts.Expression, constants: ReadonlyMap<string, ts.Expression>): string | undefined {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return node.text;
+  }
+  if (ts.isIdentifier(node)) {
+    const initializer = constants.get(node.text);
+    return initializer === undefined ? undefined : stringValue(initializer, constants);
+  }
+  if (ts.isTemplateExpression(node)) {
+    const spans = node.templateSpans.map((span) => [stringValue(span.expression, constants), span.literal.text] as const);
+    return spans.some(([value]) => value === undefined) ? undefined : `${node.head.text}${spans.map(([value, tail]) => `${value ?? ""}${tail}`).join("")}`;
+  }
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const [left, right] = [stringValue(node.left, constants), stringValue(node.right, constants)];
+    return left === undefined || right === undefined ? undefined : `${left}${right}`;
+  }
+  return ts.isParenthesizedExpression(node) ? stringValue(node.expression, constants) : undefined;
+}
+
+/** A row file's evidence cites as a comment source: each cite on the line the row states it, so a finding names the row. A
+ *  cite built from constants is read through them; any other spelling is refused, because an unread cite passes. */
+function evidenceSource(source: Source): Source {
+  const file = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true);
+  const constants = new Map<string, ts.Expression>();
+  const cites: { readonly line: number; readonly node: ts.Expression }[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined) {
+      constants.set(node.name.text, node.initializer);
+    }
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === CITE_KEY) {
+      cites.push({ line: file.getLineAndCharacterOfPosition(node.initializer.getStart(file)).line, node: node.initializer });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  const lines = source.text.split("\n").map(() => "");
+  for (const { line, node } of cites) {
+    const text = stringValue(node, constants);
+    if (text === undefined) {
+      throw new Error(`${source.path}:${String(line + 1)} spells its cite in a form this reader cannot resolve: ${node.getText(file)}`);
+    }
+    lines[line] = `${lines[line] ?? ""} // ${text.replaceAll("\n", " ")}`;
+  }
+  return { path: source.path, text: lines.join("\n") };
+}
+
+/** The evidence cites of every tracked capability row file. */
+function evidenceSources(tracked: Tracked, read: (path: string) => string = readFromRepo): Source[] {
+  return [...tracked.paths]
+    .filter((path) => EVIDENCE_ROOTS.some((root) => path.startsWith(root)) && extname(path) === ".ts")
+    .map((path) => evidenceSource({ path, text: read(path) }));
 }
 
 /** Every tracked source under the scanned roots or among the root config files, in a language this reads, that names a
@@ -562,7 +623,10 @@ describe("the real tree", () => {
       expect.arrayContaining([".ts", ".yaml", JSONC_EXT]),
     );
     expect([".ts", ".tsx", CSS_EXT, MARKDOWN].filter((ext) => !sources.some((source) => source.path.endsWith(ext)))).toStrictEqual([]);
-    expect(await staleCitations([...sources, reasonSource(LEDGER_CITES)], tracked)).toStrictEqual([]);
+    const evidence = evidenceSources(tracked);
+    // A reader that missed the rows' cites would pass every one: both tiers are read, and they cite repo files.
+    expect(EVIDENCE_ROOTS.filter((root) => !evidence.some((source) => source.path.startsWith(root) && source.text.match(ROOTED) !== null))).toStrictEqual([]);
+    expect(await staleCitations([...sources, ...evidence, reasonSource(LEDGER_CITES)], tracked)).toStrictEqual([]);
   });
 });
 
@@ -634,6 +698,33 @@ describe("the reader", () => {
       ".claude/hooks/guard.mjs:1 docs/law/Gone.md",
       "packages/x/tsconfig.json:2 docs/law/Gone.md",
     ]);
+  });
+
+  test("refuses a dead repo path a capability row's evidence cites, read through a constant too, and passes a tracked one and a vendor URL", async () => {
+    const row = "packages/inference/src/capability/sources/curated/vendor.ts";
+    const text = [
+      'const PROBE_CITE = "docs/law/Gone-Probe.md, probe 7: the field is refused";',
+      "export const rows = [",
+      '  { evidence: { dated: "2026-12-01", cite: "docs/law/Spine-Testing.md: the probe ran" } },',
+      '  { evidence: { dated: "2026-12-01", cite: "https://vendor.example/docs/law/Gone.md and https://vendor.example/api/tool_guide.md" } },',
+      '  { evidence: { dated: "2026-12-01", cite: "packages/x/src/gone.ts reads the field; gone-sibling.ts writes it" } },',
+      '  { evidence: { dated: "2026-12-01", cite: PROBE_CITE } },',
+      '  { evidence: { dated: "2026-12-01", cite: "packages/x/src/real.ts, " + PROBE_CITE } },',
+      "];",
+    ].join("\n");
+    const files: Tracked = { paths: new Set([row]), basenames: new Set() };
+    expect(
+      await staleCitations(
+        evidenceSources(files, () => text),
+        tracked,
+      ),
+    ).toStrictEqual([`${row}:5 packages/x/src/gone.ts`, `${row}:5 gone-sibling.ts`, `${row}:6 docs/law/Gone-Probe.md`, `${row}:7 docs/law/Gone-Probe.md`]);
+  });
+
+  test("refuses a capability row's cite spelled in a form the reader cannot resolve", () => {
+    const row = "packages/inference/src/capability/sources/measured/vendor.ts";
+    const files: Tracked = { paths: new Set([row]), basenames: new Set() };
+    expect(() => evidenceSources(files, () => 'export const rows = [{ evidence: { cite: citeOf("docs/law/Gone.md") } }];')).toThrow(`${row}:1`);
   });
 
   test("passes a tracked path, a string, JSX text, a URL and a glob", async () => {

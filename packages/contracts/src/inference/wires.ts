@@ -3,6 +3,7 @@
 // `serves` is the policy CEILING for every provider on the wire (a provider row may narrow it, never
 // widen it).
 
+import type { MemberMap } from "@orb/kit/strings";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
@@ -10,6 +11,14 @@ import type { Task } from "./tasks.ts";
 
 export const WIRES = ["openai-compat", "anthropic-messages", "google-generative-ai", "agent-sdk", "local-light"] as const;
 export type Wire = (typeof WIRES)[number];
+/** Each wire by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
+export const WIRE = {
+  openaiCompat: "openai-compat",
+  anthropicMessages: "anthropic-messages",
+  googleGenerativeAi: "google-generative-ai",
+  agentSdk: "agent-sdk",
+  localLight: "local-light",
+} as const satisfies MemberMap<Wire>;
 export const wireSchema = z.enum(WIRES) satisfies z.ZodType<Wire>;
 
 /** Which model list a server's facts read: OpenRouter's shared catalog, the Agent SDK daemon's list, Google's

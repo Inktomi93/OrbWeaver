@@ -10,6 +10,7 @@ import type { SendAvailability, UnavailableCause, Wire } from "@orb/contracts/in
 import { canFund, WIRE_DEFS } from "@orb/contracts/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import type { ModelId } from "@orb/kit/ids";
+import { resolvedScrubSet } from "#backends/http";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#src/contract/abort-wait.ts";
 import type { BackendRegistry } from "../contract/backend.ts";
 import type { ProviderError } from "../contract/errors.ts";
@@ -89,6 +90,7 @@ function endpointVerdict(probe: ReachabilityProbe | undefined, resolved: Resolve
     baseUrl: resolved.baseUrl,
     secret: resolved.credential.secret,
     headers: resolved.transport?.headers,
+    secrets: resolvedScrubSet(resolved),
     sleep: resolved.features.sleep,
   }).then((state) => {
     const asleepWithoutWake = state === "asleep" && resolved.features.sleep === undefined;

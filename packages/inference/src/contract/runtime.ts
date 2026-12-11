@@ -42,7 +42,7 @@ import { z } from "zod";
 import type { SessionEntryWriter } from "./agent.ts";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, ReplaceableSessionStore } from "./agent-sdk-native.ts";
 import type { WireCaptureSink } from "./backend.ts";
-import type { ProviderErrorKind } from "./errors.ts";
+import type { ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
 import type { EmbedRequest, RoleClientsWithSignal } from "./roles.ts";
 import type { ImageToPng } from "./wire.ts";
@@ -120,6 +120,7 @@ export type ReachabilityProbe = (args: {
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
+  readonly secrets: ProviderScrubSet;
   readonly sleep: ResolvedRouteFeatures["sleep"];
 }) => Promise<Reachability>;
 
