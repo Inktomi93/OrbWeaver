@@ -22,6 +22,8 @@ Both fail on main, so the side-generation sampling seal may no longer guard the 
 ## Done when
 
 - [ ] Both suites pass on main, the seal covers the current fold code with its planted literal refused, and the naming site is fixed or its exception recorded with the reason.
+- [ ] Every scope assertion in an enforcement-rule test names a file that exists (found from the code, never typed by hand), so a move fails loudly or still passes.
+- [ ] Every test that guards an enforcement rule's scope runs in the `repo-integrity` set in `lefthook.yml`, so a stale scope blocks the push.
 
 ## Evidence
 
