@@ -2,6 +2,7 @@
 // The fork-or-reseed rule over a chat that opens with the character's greeting: a transcript that shares nothing with the
 // recorded one past the session-only user stub is rewritten under the recorded id, and one that shares the greeting forks.
 
+import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeChatId } from "@orb/testkit/node/helpers";
@@ -12,7 +13,9 @@ import { EPHEMERAL } from "#inference/contract/wire.ts";
 
 const log = { debug: (): void => undefined, info: (): void => undefined, warn: (): void => undefined, error: (): void => undefined };
 const CHAT = makeChatId();
-const CONNECTION = createSeededIds(FIXTURE_ID_CURSOR).typeId("user_connection");
+const IDS = createSeededIds(FIXTURE_ID_CURSOR);
+const CONNECTION = IDS.typeId("user_connection");
+const OTHER_CONNECTION = IDS.typeId("user_connection");
 const MODEL = "claude-sonnet-5";
 
 const turn = (role: AgentSeedTurn["role"], value: string): AgentSeedTurn => ({ role, content: [{ type: "text", text: value }] });
@@ -60,15 +63,15 @@ test("a fork carries the runtime's own context reminders right after its first f
     throw new Error("the first seed made no session");
   }
   const key = { projectKey: "orbweaver", sessionId: first.sessionId };
-  // What the runtime appends after a turn: its whole environment reminder, an update that amends it, and an
-  // Orbweaver-authored note, which is not the runtime's to carry.
-  await cache
-    .turnStore(first.sessionId, undefined, { type: EPHEMERAL }, MODEL)
-    .store.append(key, [
-      ENVIRONMENT,
-      runtimeAttachment("environment", "# Environment update", { snapshot: { platform: "linux" }, changes: [] }),
-      runtimeAttachment(ORB_NOTE_ATTACHMENT, "a note"),
-    ]);
+  // What the runtime appends after a turn: its whole environment reminder, an update that amends it, an
+  // Orbweaver-authored note, which is not the runtime's to carry, and a kind the carry does not admit.
+  await cache.turnStore(first.sessionId, undefined, { type: EPHEMERAL }, { connectionId: CONNECTION, model: MODEL }).store.append(key, [
+    ENVIRONMENT,
+    runtimeAttachment("environment", "# Environment update", { snapshot: { platform: "linux" }, changes: [] }),
+    runtimeAttachment(ORB_NOTE_ATTACHMENT, "a note"),
+    // A kind outside the carried set stays in its own session, whatever it holds.
+    runtimeAttachment("skill_listing", "# Skills"),
+  ]);
   const forked = await cache.ensureSeededSession(CHAT, CONNECTION, [greeting, turn("user", "hi"), turn("assistant", "another take")], MODEL);
   expect(forked.disposition).toBe("forked");
   const frames = (await cache.store.load({ projectKey: "orbweaver", sessionId: forked.sessionId ?? first.sessionId })) ?? [];
@@ -98,7 +101,7 @@ test("only the first fork after a fresh process moves the context reminder: the 
     throw new Error("the first seed made no session");
   }
   await cache
-    .turnStore(first.sessionId, undefined, { type: EPHEMERAL }, MODEL)
+    .turnStore(first.sessionId, undefined, { type: EPHEMERAL }, { connectionId: CONNECTION, model: MODEL })
     .store.append({ projectKey: "orbweaver", sessionId: first.sessionId }, [ENVIRONMENT]);
   const framesOf = async (sessionId: string | null): Promise<SessionStoreEntryLike[]> =>
     (await cache.store.load({ projectKey: "orbweaver", sessionId: sessionId ?? first.sessionId })) ?? [];
@@ -113,4 +116,25 @@ test("only the first fork after a fresh process moves the context reminder: the 
   // Every frame above the replaced reply is byte-equal between the two forks.
   expect(two.slice(0, -1)).toEqual(one.slice(0, -1));
   expect(two.at(-1)).not.toBe(one.at(-1));
+});
+
+test("the context one owner's runtime wrote never seeds another owner's session on the same model", async () => {
+  const cache = new SessionCache(log);
+  const ownerA = await cache.ensureSeededSession(CHAT, CONNECTION, [turn("user", "hi"), turn("assistant", "hello")], MODEL);
+  if (ownerA.sessionId === null) {
+    throw new Error("owner A's seed made no session");
+  }
+  const secret = runtimeAttachment("environment", "OWNER A ONLY", { snapshot: { platform: "linux" } });
+  await cache
+    .turnStore(ownerA.sessionId, undefined, { type: EPHEMERAL }, { connectionId: CONNECTION, model: MODEL })
+    .store.append({ projectKey: "orbweaver", sessionId: ownerA.sessionId }, [secret]);
+  const seedOf = async (chatId: ChatId, connectionId: UserConnectionId): Promise<string[]> => {
+    const decision = await cache.ensureSeededSession(chatId, connectionId, [turn("user", "another chat"), turn("assistant", "ok")], MODEL);
+    const frames = (await cache.store.load({ projectKey: "orbweaver", sessionId: decision.sessionId ?? ownerA.sessionId })) ?? [];
+    return frames.map((frame) => frame.type);
+  };
+  // Owner B, on a connection of its own: nothing owner A's runtime wrote.
+  expect(await seedOf(makeChatId(), OTHER_CONNECTION)).toEqual(["user", "assistant"]);
+  // Positive control: owner A's next chat on the same connection carries it.
+  expect(await seedOf(makeChatId(), CONNECTION)).toEqual(["user", "attachment", "assistant"]);
 });

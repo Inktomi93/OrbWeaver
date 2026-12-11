@@ -3,13 +3,13 @@
 // backend seeds frames before any spawn, so replicating the SDK's cwd-derived projectKey would couple us to a wrapper internal.
 
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
-import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedTurn, SessionEntryWriter } from "#contract";
 import type { ReplaceableSessionStore } from "#src/contract/agent-sdk-native.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 import type { AnthropicCacheDirective } from "#src/contract/wire.ts";
 import type { SeededSessionDecision } from "../contract.ts";
+import type { RuntimeContextEntry, RuntimeContextKind } from "./frames.ts";
 import {
   buildSeedFrames,
   isBranchDivergence,
@@ -22,6 +22,12 @@ import {
   toSeedTurns,
   withCachePin,
 } from "./frames.ts";
+
+/** Whose runtime context a seed may carry: one connection, which one owner holds, on one model. */
+export interface ContextScope {
+  readonly connectionId: UserConnectionId;
+  readonly model: string;
+}
 
 // "" is internal-only for the main transcript's subpath — never handed back to the SDK, where "" is invalid.
 const MAIN_TRANSCRIPT_SUBPATH = "";
@@ -191,7 +197,7 @@ export class SessionCache {
   async ensureSeededSession(chatId: ChatId, connectionId: UserConnectionId, seed: readonly AgentSeedTurn[], model: string): Promise<SeededSessionDecision> {
     const cacheKey = chatConnectionKey(chatId, connectionId);
     const turns = toSeedTurns(seed);
-    const context = this.contextFor(model);
+    const context = this.contextFor({ connectionId, model });
     if (turns.length === 0) {
       this.byChatConnection.delete(cacheKey);
       return { sessionId: null, disposition: "cleared" };
@@ -303,7 +309,7 @@ export class SessionCache {
     sessionId: AgentSdkSessionId,
     seed: readonly AgentSeedTurn[] | undefined,
     directive: AnthropicCacheDirective,
-    model: string,
+    scope: ContextScope,
   ): { readonly store: SessionStore; readonly marked: () => boolean } {
     const { store } = this;
     const run = seed === undefined ? null : pinnedRunOf(toSeedTurns(seed));
@@ -318,31 +324,33 @@ export class SessionCache {
       return view.entries;
     };
     const append = (key: SessionKey, entries: SessionStoreEntry[]): Promise<void> => {
-      this.learnContext(model, runtimeContextOf(entries));
+      this.learnContext(scope, runtimeContextOf(entries));
       return store.append(key, entries);
     };
     const remove = store.delete?.bind(store);
     return { store: { append, load, ...(remove === undefined ? {} : { delete: remove }) }, marked: (): boolean => marked };
   }
 
-  // The runtime's latest whole context attachment of each kind, per model: the model reminder names the model, so two
+  // The runtime's latest whole context attachment of each kind, per connection and model. The connection belongs to one
+  // owner, so nothing one owner's runtime wrote reaches another owner's seed; the model reminder names the model, so two
   // models never share one. A newer entry of a kind replaces the older in place, which keeps the seed's order.
-  private readonly context = new Map<string, Map<unknown, SessionStoreEntry>>();
+  private readonly context = new Map<UserConnectionId, Map<string, Map<RuntimeContextKind, SessionStoreEntry>>>();
 
-  private learnContext(model: string, entries: readonly SessionStoreEntry[]): void {
+  private learnContext(scope: ContextScope, entries: readonly RuntimeContextEntry[]): void {
     if (entries.length === 0) {
       return;
     }
-    const known = this.context.get(model) ?? new Map<unknown, SessionStoreEntry>();
-    for (const entry of entries) {
-      const attachment = entry["attachment"];
-      known.set(isPlainObject(attachment) ? attachment["type"] : entry.uuid, entry);
+    const models = this.context.get(scope.connectionId) ?? new Map<string, Map<RuntimeContextKind, SessionStoreEntry>>();
+    const known = models.get(scope.model) ?? new Map<RuntimeContextKind, SessionStoreEntry>();
+    for (const { kind, entry } of entries) {
+      known.set(kind, entry);
     }
-    this.context.set(model, known);
+    models.set(scope.model, known);
+    this.context.set(scope.connectionId, models);
   }
 
-  private contextFor(model: string): readonly SessionStoreEntry[] {
-    return [...(this.context.get(model)?.values() ?? [])];
+  private contextFor(scope: ContextScope): readonly SessionStoreEntry[] {
+    return [...(this.context.get(scope.connectionId)?.get(scope.model)?.values() ?? [])];
   }
 
   /** The spend totals the session's transcript saved, which the runtime carries into its next result. */

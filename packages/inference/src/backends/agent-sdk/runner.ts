@@ -313,7 +313,7 @@ function turnSessionStore(
   if (resume === undefined) {
     return { store: sessions.store, breakpoints: (): number => prompt };
   }
-  const view = sessions.turnStore(resume, req.seed, RUNTIME_CACHE_DIRECTIVE, req.connection.model);
+  const view = sessions.turnStore(resume, req.seed, RUNTIME_CACHE_DIRECTIVE, { connectionId: req.connection.connectionId, model: req.connection.model });
   return { store: view.store, breakpoints: (): number => prompt + (view.marked() ? 1 : 0) };
 }
 
