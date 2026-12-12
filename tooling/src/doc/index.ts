@@ -55,7 +55,7 @@ export { changesFromLog, describedDoc, dueDocs, earliestUpdated } from "./lib/du
 export { duplicateWarning, similarItems } from "./lib/duplicates.ts";
 export { parseFrontmatter } from "./lib/frontmatter.ts";
 export { renderFrontmatter, sectionsOf, splitDocument, titleOf, withFields } from "./lib/frontmatter-write.ts";
-export { allItems, expectedGeneratedFiles } from "./lib/generated.ts";
+export { allItems, expectedGeneratedFiles, indexFacts } from "./lib/generated.ts";
 export { RULE_HINTS, withFixHint } from "./lib/hints.ts";
 export { parseIdSpec } from "./lib/id-spec.ts";
 export { isGeneratedPath, planSlugOf, renderAdrIndex, renderPlanIndex, renderTasks, renderWorkIndex } from "./lib/indexes.ts";

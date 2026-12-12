@@ -62,6 +62,6 @@ export class RoleModelUnsetError extends DomainOperationError {
 export class ConnectionNotFoundError extends DomainOperationError {
   declare readonly code: typeof CONNECTION_OP_CODES.notFound;
   constructor(connectionId: UserConnectionId) {
-    super(CONNECTION_OP_CODES.notFound, connectionNotFoundMessage(connectionId));
+    super(CONNECTION_OP_CODES.notFound, connectionNotFoundMessage(connectionId, String.raw));
   }
 }

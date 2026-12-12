@@ -36,8 +36,6 @@ import type {
 } from "@orb/contracts/chat";
 import type { AttachmentQuality, GenerationUsage, ModelDelta, ReasoningReplayMode, SystemRowFacts } from "@orb/contracts/inference";
 import {
-  acceptsAssistantPrefill,
-  coEmitsProseWithTools,
   costUsageOf,
   maxInputTokensOf,
   outputCeilingOf,
@@ -62,18 +60,20 @@ import type {
   Resolved,
   ResolvedWarning,
   ToolCallInput,
+  TurnRoute,
+  TurnStructured,
+  WordedIntentOp,
 } from "@orb/inference";
 import {
-  attachmentVerdictOf,
-  carriesOfferedTools,
   generationOf,
   generationReadOf,
-  prefillFitFor,
   reasoningPartsFor,
   replayableReasoningParts,
   resolveCarryReasoning,
   statedOnConnection,
   supportsManagedCompaction,
+  turnAttachmentVerdict,
+  turnRouteOf,
   withPresetWindow,
 } from "@orb/inference";
 import type { CharacterId, ChatId, MessageId, PersonaId, WorldEntryId } from "@orb/kit/ids";
@@ -154,6 +154,7 @@ interface RunTurnPipelineArgs {
   readonly passageCounter: EngineContext["passageCounter"];
   readonly onFitNotice: (notice: NonNullable<Awaited<ReturnType<typeof shapeConvertFit>>["notice"]>) => void | Promise<void>;
   readonly runChatTurn: RunChatTurnOp;
+  readonly wordedIntent: WordedIntentOp;
   /** The turn's clock (`ChatContext.now`) — the pipeline's ONE time source, used to measure the reasoning
    *  stream window. Injected, never ambient: no `Date.now()` in a verb (determinism law). */
   readonly now: Clock;
@@ -752,11 +753,9 @@ async function applyDynamicTransform(args: RunTurnPipelineArgs, built: Assembled
   return dynamic === built.dynamic ? built : { ...built, dynamic };
 }
 
-/** THIS turn's prefill verdict. A trailing assistant row is continued only where the model continues one
- *  (`acceptsAssistantPrefill`) and the route keeps the stamp beside the turn's tools. Whether a route keeps it is
- *  inference's answer ({@link prefillFitFor}, the fact the compose row `prefill-stamp-with-tools` holds on), so the
- *  pipeline and the turn's compose agree. Both tool channels count: `attachedToolNames` (the executed set) and
- *  `terminalTools` (the folded set, attached `tool_choice:"auto"`).
+/** THIS turn's prefill verdict, read off the route the turn is sent on ({@link TurnRoute}): a trailing assistant row is
+ *  continued only where that route's model continues one and the route keeps the stamp beside the tools that ride with
+ *  it, the fact the compose row `prefill-stamp-with-tools` holds on, so the pipeline and the turn's compose agree.
  *
  *  The verdict's loud half: a continuation that only the tools stood down carries the route's warning, so it never
  *  vanishes silently. A Continue raises the route's own drop, which names that action; any other turn whose authored
@@ -765,27 +764,25 @@ async function applyDynamicTransform(args: RunTurnPipelineArgs, built: Assembled
  *  never sees a chat turn's stamp and cannot raise the Continue's drop itself. A model that cannot continue at all stays
  *  quiet; the tools changed nothing there. */
 function prefillVerdictOf(
+  turn: TurnRoute,
   args: RunTurnPipelineArgs,
   inChatInjections: readonly ChatInjection[],
   presetSections: readonly ChatInjection[],
 ): { readonly honored: boolean; readonly warning: ResolvedWarning | null } {
-  if (!acceptsAssistantPrefill(generationReadOf(args.connection))) {
-    return { honored: false, warning: null };
-  }
-  const fit = prefillFitFor(args.connection, { tools: turnCarriesTools(args) ? "offered" : "absent" });
-  if (fit.warning === undefined) {
-    return { honored: fit.honored, warning: null };
+  const { honored, warning } = turn.prefill;
+  if (warning === undefined) {
+    return { honored, warning: null };
   }
   if (args.kind === "continue") {
-    return { honored: fit.honored, warning: fit.warning };
+    return { honored, warning };
   }
   if (!inChatInjections.some(isTailPrefill)) {
-    return { honored: fit.honored, warning: null };
+    return { honored, warning: null };
   }
   const home = prefillHomeOf(inChatInjections, presetSections);
   return {
-    honored: fit.honored,
-    warning: { code: WARNING_CODE.tailPrefillSuppressedByTools, message: fit.warning.message, ...(home === undefined ? {} : { prefillHome: home }) },
+    honored,
+    warning: { code: WARNING_CODE.tailPrefillSuppressedByTools, message: warning.message, ...(home === undefined ? {} : { prefillHome: home }) },
   };
 }
 
@@ -853,6 +850,11 @@ function logMacroRefusals(args: RunTurnPipelineArgs, diagnostics: Parameters<typ
   }
 }
 
+// The structured payload a turn asks its route for: its response format, when it sends one.
+function structuredNeedOf(format: RunTurnPipelineArgs["responseFormat"]): TurnStructured | undefined {
+  return format === undefined ? undefined : { format };
+}
+
 /** Executes one single-speaker turn: BUILD → SHAPE → FIT → REQUEST → REDUCE. Pure orchestration of
  *  injected ops; persists nothing. */
 export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnPipelineResult> {
@@ -871,8 +873,6 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   const effectiveIntent = materializeMaxOutput(
     withLiteralBreakers(statedOnConnection(foldGenerationParams(ctx.promptConfig.params, input.extraStopSequences), input.connection), ctx, input),
   );
-  // The window this turn sends and fits, ONE value: on a route whose request sets it (Ollama's native `num_ctx`), the
-  // effective Max context; every read of `args.connection` below, the request included, sees it.
   let streamedText = "";
   let nextToolOrdinal = 0;
   let nextReceiptEvent = 0;
@@ -893,9 +893,32 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     exchangeEnds.set(first, endEvent ?? event + count);
     return first;
   };
+  // BUILD — the system-prompt halves + the after-history (in_chat) section splices — then the D50
+  // `assembled_dynamic` PromptTransform point: rewrite the dynamic half only (static is untransformable).
+  const built = buildPrompt(layout.promptConfig, layout, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random });
+  logMacroRefusals(input, built.trace.macroDiagnostics);
+  const assembled = await applyDynamicTransform(input, built);
+  const inChatInjections: ChatInjection[] = [...(ctx.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
+
+  // ROUTE — the route the selector sends this turn on, asked with the turn's own needs before its request exists. Every
+  // pre-turn read below (the window and its fit, the turn cells SHAPE reads, the carry and replay facts, the attachment
+  // verdicts, whether the tools and a continued row ride) is that route's, never the connection's first offered route.
+  // The window rides every offered route: on a route whose request sets it (Ollama's native `num_ctx`), the effective
+  // Max context, so the fit and the request read one value.
+  // The turn's word lists expand here, once: the route is asked with the knobs they become, and the request sends that
+  // same value, so the probe and the send weigh one set of knobs (D358).
+  const sent = await input.wordedIntent(input.connection, effectiveIntent, turnSpeakerNames(ctx));
+  const turn = turnRouteOf(withPresetWindow(input.connection, effectiveIntent.maxContextTokens), {
+    params: sent,
+    tools: offersTools(input),
+    terminal: (input.terminalTools?.length ?? 0) > 0,
+    continues: input.kind === "continue" || inChatInjections.some(isTailPrefill),
+    prefillReasoning: seedRideOf(effectiveIntent).prefillReasoning,
+    structured: structuredNeedOf(input.responseFormat),
+  });
   const args: RunTurnPipelineArgs = {
     ...input,
-    connection: withPresetWindow(input.connection, effectiveIntent.maxContextTokens),
+    connection: turn.connection,
     onDelta: (delta) => {
       if (delta.kind === "text") {
         streamedText += delta.text;
@@ -904,28 +927,21 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     },
   };
 
-  // BUILD — the system-prompt halves + the after-history (in_chat) section splices — then the D50
-  // `assembled_dynamic` PromptTransform point: rewrite the dynamic half only (static is untransformable).
-  const built = buildPrompt(layout.promptConfig, layout, { registry: args.macroRegistry ?? globalMacroRegistry, random: args.random });
-  logMacroRefusals(args, built.trace.macroDiagnostics);
-  const assembled = await applyDynamicTransform(args, built);
-
   // SHAPE — the wire history + the cache breakpoint.
-  const inChatInjections: ChatInjection[] = [...(ctx.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
   const speakers = {
     user: userSpeakerName(ctx.activePersona),
     assistant: args.shape?.speakerName ?? ctx.character.name,
   };
   // THE TURN'S PREFILL VERDICT — one value, two readers: SHAPE (keep an assistant@depth-0 injection at depth 0
   // and skip the continuation nudge) and {@link shapeTail} (drop the continue verb's fallback row).
-  const { honored: prefillHonored, warning: prefillWarning } = prefillVerdictOf(args, inChatInjections, assembled.afterHistory);
+  const { honored: prefillHonored, warning: prefillWarning } = prefillVerdictOf(turn, args, inChatInjections, assembled.afterHistory);
 
   // §8.8 REASONING CARRY — resolved HERE, once, off the ONE funnel policy (`resolveCarryReasoning`): SHAPE reads it
   // for the cue replay and the CONVERT step below for the carried thinking, both upstream of every wire call. The
   // warnings sink is deliberately a THROWAWAY: the backend's own `resolveChat` raises the drop on the turn stream,
   // and raising it twice would show the user two notices for one decision.
   const carryReasoning = resolveCarryReasoning(effectiveIntent, generationOf(args.connection), []);
-  const cueReplay = await cueReplayFor(generationOf(args.connection), carryReasoning, args.loadCues);
+  const cueReplay = await cueReplayFor(turn.systemRows, carryReasoning, args.loadCues);
 
   // REQUEST (conversion half) — the one seam where the shaped string body becomes content-parts (§3.5, the WIRE plane of the
   // content-class visibility registry): tokenize each row's spans, resolve USER-ATTACHMENT media refs by
@@ -945,9 +961,9 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   const systemTokens = estimateTokens([assembled.static, assembled.dynamic].join("\n\n"));
   const budget = fitBudget(args, effectiveIntent, systemTokens);
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
-    attachmentVerdict: (mediaType) => attachmentVerdictOf(args.connection, mediaType),
+    attachmentVerdict: (mediaType) => turnAttachmentVerdict(turn, mediaType),
     attachmentRoomTokens: historyRoomTokens(budget),
-    toolsOk: carriesOfferedTools(args.connection),
+    toolsOk: turn.carriesTools,
     carryToolReasoning: carryReasoning === "conversation",
     reasoningReplay: reasoningReplayOf(generationOf(args.connection)),
     resolveImageUrl: args.resolveImageUrl,
@@ -998,7 +1014,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
         // contract helper — never a second spelling of the capability field. Neither touches narrator canon rows
         // (owner ruling: group narration is the assistant's own voice).
         ...turnsLevelFor(generationReadOf(args.connection), effectiveIntent.advanced?.roleHandling),
-        replayToolMessageIds: replayToolMessageIds(args.canon, carriesOfferedTools(args.connection)),
+        replayToolMessageIds: replayToolMessageIds(args.canon, turn.carriesTools),
         squashSystemMessages: effectiveIntent.advanced?.squashSystemMessages,
         // The room host's note frames (PROSE-1) rode onto the ctx at build; SHAPE frames the spliced injections.
         prose: ctx.prose,
@@ -1038,6 +1054,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     prompt: { ...assembled, afterHistory: shaped.sentInjections },
     history,
     intent: effectiveIntent,
+    sent,
     kind: args.kind,
     cacheBreakpointFromEnd,
     // The F-table "Adopt" row: the preset's tag pair rides ONLY when the user asked for auto-parse, so a
@@ -1054,11 +1071,11 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
 
   // REDUCE + the tool-recurse loop. The two request-builder gates chain (they touch disjoint fields, and by
   // construction a turn sets tools OR responseFormat, never both — 04 §8).
-  const attach = await attachTools(args, baseRequest, () => streamedText.length, reserveToolOrdinals);
+  const attach = await attachTools(args, turn, baseRequest, { textOffset: () => streamedText.length, reserveToolOrdinals });
   // The REGISTRY names that actually rode this turn — the left half of the tool-identity partition.
   // Empty when no set resolved (unwired ops / no capability), which is exactly when nothing may execute.
   const registryNames: ReadonlySet<string> = new Set(attach.execute === null ? [] : args.attachedToolNames);
-  const terminal = attachTerminalTools(args, attach.request, registryNames);
+  const terminal = attachTerminalTools(args, turn, attach.request, registryNames);
   const structured = attachResponseFormat(args, terminal.request);
   // RECEIVE, applied once over the depth-cumulative text (prose flows across recursion depths into one variant).
   // A stopped loop takes the same pass over what it kept (`receiveStopped`), so a kept reply is stored as a finished one would be.
@@ -1187,17 +1204,14 @@ function pipelineResult(input: {
   };
 }
 
-/** Whether THIS turn ships wire tools — either channel. ST's `hasAnyTools` in our vocabulary; read by the
- *  prefill gate above, which must not end the prompt on an assistant row while the model is also being asked
- *  to emit a tool call. Deliberately does NOT consult the route's carriage (`carriesOfferedTools`): an
- *  attached-but-uncarried set is dropped downstream, and a prefill suppressed on a turn that then runs tool-less is a
- *  strictly safer miss than a prefill shipped alongside tools that DO ride. */
-function turnCarriesTools(args: RunTurnPipelineArgs): boolean {
-  return (args.attachedToolNames.length > 0 && args.tools !== null) || (args.terminalTools?.length ?? 0) > 0;
+/** Whether THIS turn offers tools it executes: names were gather-contributed AND the ops are wired. The route asks it
+ *  before it chooses, so a turn that offers tools is sent where they ride. */
+function offersTools(args: Pick<RunTurnPipelineArgs, "attachedToolNames" | "tools">): boolean {
+  return args.attachedToolNames.length > 0 && args.tools !== null;
 }
 
-// Tools ride only when names were gather-contributed AND the ops are wired AND the route carries them
-// (`carriesOfferedTools`) — attached-but-uncarried drops them (runs tool-less) and flags tools_unsupported. A
+// Tools ride only when the turn offers them ({@link offersTools}) AND the turn's route carries them
+// (`TurnRoute.toolsRide`) — offered-but-uncarried drops them (runs tool-less) and flags tools_unsupported. A
 // tool-less request carries no tools field. The offer is BACKEND-NEUTRAL (D177): the
 // resolved set as definitions, the round ceiling, and ONE `execute` callback over the ONE execute path.
 // `@orb/inference` decides the delivery: an array wire declares them in `tools[]` and hands the calls back for
@@ -1210,22 +1224,23 @@ function turnCarriesTools(args: RunTurnPipelineArgs): boolean {
 // throw would reach the model as tool-result text and leave no record.
 async function attachTools(
   args: RunTurnPipelineArgs,
+  turn: TurnRoute,
   baseRequest: TurnRequest,
-  textOffset: () => number,
-  reserveToolOrdinals: (count: number, events?: readonly number[], endEvent?: number) => number,
+  counters: {
+    readonly textOffset: () => number;
+    readonly reserveToolOrdinals: (count: number, events?: readonly number[], endEvent?: number) => number;
+  },
 ): Promise<{
   request: TurnRequest;
   execute: BoundToolExecution | null;
   unsupported: boolean;
   offerRecords: readonly ToolCallRecord[];
 }> {
-  const wantTools = args.attachedToolNames.length > 0 && args.tools !== null;
-  const toolsSupported = carriesOfferedTools(args.connection);
-  // Aliased narrowing: `!wantTools` returning implies `args.tools !== null` below (tsc 5.5+).
-  if (!wantTools) {
+  const { textOffset, reserveToolOrdinals } = counters;
+  if (args.tools === null || !offersTools(args)) {
     return { request: baseRequest, execute: null, unsupported: false, offerRecords: [] };
   }
-  if (!toolsSupported) {
+  if (!turn.toolsRide) {
     return { request: baseRequest, execute: null, unsupported: true, offerRecords: [] };
   }
   // Resolved on the TURN HOST's shelf — the same identity the teaching contributions enumerated the
@@ -1282,13 +1297,12 @@ async function executeOfferedCall(input: {
  *  passenger, and a passenger may never crash the vehicle.
  *
  *  ELIGIBILITY is a CAPABILITY question, never a WIRE one (the honest degrade — the contributor is told by the
- *  `null` on the way back out):
- *   • the route must carry offered tools (`carriesOfferedTools`, the gate `attachTools` gives registry tools);
- *   • the wire must CO-EMIT prose alongside those calls (`coEmitsProseWithTools`) — a wire that answers
- *     `content: null` the moment tools ride (the local vLLM engine, measured 36/36) would trade the whole
- *     narrative for the passenger, and the passenger may never crash the vehicle. The contributor gates its own
- *     mount on the same capability fact; this is the WIRE's truth, so it holds even if the turn ends up routed
- *     somewhere the contributor's resolve didn't predict.
+ *  `null` on the way back out), answered for the route the turn is sent on (`TurnRoute.terminalRides`):
+ *   • the route must carry offered tools, the gate `attachTools` gives registry tools;
+ *   • the route must CO-EMIT prose alongside those calls — a wire that answers `content: null` the moment tools ride
+ *     (the local vLLM engine, measured 36/36) would trade the whole narrative for the passenger, and the passenger
+ *     may never crash the vehicle. The contributor gates its own mount on the same capability fact; this is the
+ *     route's truth, so it holds even if the turn ends up routed somewhere the contributor's resolve didn't predict.
  *  Ineligible ⇒ the request is byte-identical to a tool-less one and `attached:false` flows back, so the
  *  contributor runs its own fallback instead of silently losing state.
  *
@@ -1326,11 +1340,12 @@ async function executeOfferedCall(input: {
  *  ride anyway. */
 function attachTerminalTools(
   args: RunTurnPipelineArgs,
+  turn: TurnRoute,
   baseRequest: TurnRequest,
   registryNames: ReadonlySet<string>,
 ): { request: TurnRequest; attached: boolean; names: ReadonlySet<string>; collided: readonly string[] } {
   const requested = args.terminalTools ?? [];
-  if (requested.length === 0 || !coEmitsProseWithTools(generationOf(args.connection))) {
+  if (requested.length === 0 || !turn.terminalRides) {
     return { request: baseRequest, attached: false, names: new Set(), collided: [] };
   }
   const collided = requested.filter((tool) => registryNames.has(tool.name)).map((tool) => tool.name);

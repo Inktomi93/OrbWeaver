@@ -391,7 +391,7 @@ async function bindPrefillRefusedBesideTools(h: ChatRoot): Promise<void> {
 }
 
 // The other half of the prefill verdict: on a route whose `prefillWithTools` is `refused` (the OpenAI-shaped
-// default), TOOLS stand a tail prefill down — the route answers `prefillFitFor` with not-honored and the notice.
+// default), TOOLS stand a tail prefill down — the turn route answers its prefill with not-honored and the notice.
 // The authored row still rides, normalized to a plain message; the CONTINUATION intent drops, and the author is
 // told — the same no-silent-vanish ruling as `prefill_reasoning_dropped`. A plain send is no Continue, so the notice is
 // the authored prefill's own and never the Continue verb's.

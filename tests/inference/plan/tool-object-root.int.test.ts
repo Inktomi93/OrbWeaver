@@ -2,13 +2,17 @@
 // A tool's input root is one object of named fields on every wire. A payload the plan would carry as a tool, whose
 // root is a union or not an object, is refused by name before the request; and the RPG extraction schema of a game with
 // several write groups now fits the Anthropic grammar the agent-sdk plan holds it to. On a guided-decoding route the
-// batched state tools all keep strict input, so the engine compiles the per-group pinning into its grammar.
+// batched state tools all keep strict input, so the engine compiles the per-group pinning into its grammar, and a
+// strict tool holding a regex feature or string format xgrammar cannot compile goes out non-strict, named.
+// @subject packages/contracts/src/inference/wire-subset.ts
 
-import { describeWireSchemaViolation, OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { describeWireSchemaViolation, OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema, rpgGameConfigSchema } from "@orb/contracts/rpg";
+import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
@@ -89,3 +93,44 @@ test("on a guided-decoding route the two-group state tools all go out strict wit
     properties: { party: { items: { anyOf: [{ properties: { targetRef: { enum: ["player"] } } }, { properties: { targetRef: { enum: ["Mira"] } } }] } } },
   });
 });
+
+// vLLM checks the features xgrammar cannot compile only on `response_format`; a strict tool's structural tag skips that
+// check, so the engine would compile past them and ignore the constraint. The plan names each before the call and sends
+// that tool without strict input, so no grammar claims a constraint it does not hold.
+const XGRAMMAR_REFUSED = [
+  { construct: "a lookahead", field: { type: "string", pattern: "^(?=.*[a-z])[a-z0-9-]+$" }, label: "regex feature xgrammar cannot compile" },
+  { construct: "a word boundary", field: { type: "string", pattern: "^\\bgrit\\b$" }, label: "regex feature xgrammar cannot compile" },
+  { construct: "a Unicode property escape", field: { type: "string", pattern: "^\\p{L}+$" }, label: "regex feature xgrammar cannot compile" },
+  { construct: "a format outside the compiled list", field: { type: "string", format: "ulid" }, label: "string format xgrammar cannot compile" },
+] as const;
+
+test.for(XGRAMMAR_REFUSED)(
+  "a strict tool on a guided-decoding route whose input holds $construct goes out without strict input, the construct named",
+  async ({ field, label }) => {
+    await using root = await createRuntimeRoot();
+    const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: STRUCTURED_CAPABILITY });
+    const toolWith = (slug: object): ChatTool => ({
+      type: "function",
+      name: "record_slug",
+      description: "Record the slug.",
+      inputSchema: present(toolInputOf({ type: "object", properties: { slug }, required: ["slug"], additionalProperties: false })),
+    });
+    const refused = planStructuredFor(route.connection, { tools: [toolWith(field)], toolChoice: { type: "required" } });
+    expect(refused).toMatchObject({
+      ok: true,
+      tools: [{ name: "record_slug", strict: false }],
+      downgrades: [
+        {
+          code: WARNING_CODE.sdkUnsupportedTool,
+          message: `tool "record_slug" sent without strict input: ${label} at slug is not expressible under guided-decoding`,
+        },
+      ],
+    });
+    // Positive control: an anchored plain pattern and a compiled format ride strict on the same route.
+    const plain = planStructuredFor(route.connection, {
+      tools: [toolWith({ type: "string", pattern: "^[a-z0-9-]+$", format: "uuid" })],
+      toolChoice: { type: "required" },
+    });
+    expect(plain).toMatchObject({ ok: true, mode: "guided-decoding", downgrades: [] });
+  },
+);

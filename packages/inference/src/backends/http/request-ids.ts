@@ -4,6 +4,8 @@
 
 import type { RequestIds } from "@orb/contracts/chat";
 import { REQUEST_ID_HEADERS } from "@orb/contracts/chat";
+import type { ProviderScrubSet, ScrubbedText } from "#contract";
+import { scrubbedText } from "#src/contract/sanitize.ts";
 
 /** The listed headers a response carried, or `null` when it carried none of them. */
 export function requestIdsFromHeaders(headers: Readonly<Record<string, string>> | undefined): RequestIds | null {
@@ -16,6 +18,7 @@ export function requestIdsFromHeaders(headers: Readonly<Record<string, string>> 
 }
 
 /** The one id a failure carries ({@link ProviderError.requestId}): the first listed header the response named. */
-export function requestIdOf(headers: Readonly<Record<string, string>> | undefined): string | undefined {
-  return Object.values(requestIdsFromHeaders(headers) ?? {})[0];
+export function requestIdOf(headers: Readonly<Record<string, string>> | undefined, secrets: ProviderScrubSet): ScrubbedText | undefined {
+  const id = Object.values(requestIdsFromHeaders(headers) ?? {})[0];
+  return id === undefined ? undefined : scrubbedText(id, secrets);
 }

@@ -7,8 +7,8 @@
 import { PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
-import { attachableTypesOf, attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { attachableTypesOf, attachmentVerdictOf } from "#inference/roles/attachment-fit.ts";
 import { planRoute } from "../plan/plan.fixtures.ts";
 import { createRuntimeRoot } from "./runtime.fixtures.ts";
 

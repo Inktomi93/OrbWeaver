@@ -9,8 +9,7 @@
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -34,8 +33,8 @@ const LOOKUP: ChatTool = {
 };
 const MODEL_DECIDES: ToolChoice = { type: "auto" };
 const NAMED: ToolChoice = { type: "tool", toolName: LOOKUP.name };
-const THINKING_OFF = { effort: "none" } satisfies UserIntent;
-const THINKING_ON = { effort: "high" } satisfies UserIntent;
+const THINKING_OFF = { effort: "none" } satisfies SentIntent;
+const THINKING_ON = { effort: "high" } satisfies SentIntent;
 
 /** An OpenRouter catalog row in the live shape, trimmed, with one upstream that takes the same parameters. */
 function routerModel(id: string, parameters: readonly string[], reasoning?: Readonly<Record<string, unknown>>): RecordedModel {
@@ -83,7 +82,7 @@ interface Turn {
 }
 
 /** One tool turn on an OpenRouter connection to `model`, through the real resolver and executor. */
-async function routerTurn(model: RecordedModel, toolChoice: ToolChoice = MODEL_DECIDES, params: UserIntent = {}): Promise<Turn> {
+async function routerTurn(model: RecordedModel, toolChoice: ToolChoice = MODEL_DECIDES, params: SentIntent = {}): Promise<Turn> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ content: "Found it." }));
   const lists = routerHost([LLAMA_WITHOUT_TOOLS, LLAMA_COLD, LLAMA_WITH_TOOLS, KIMI_K2_6]);

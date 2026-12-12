@@ -37,7 +37,7 @@ import type {
   UserConnection,
   Wire,
 } from "@orb/contracts/inference";
-import type { ResolvePresetPreviewOp } from "@orb/contracts/preset";
+import type { ResolveChatRolePresetParams, ResolvePresetPreviewOp } from "@orb/contracts/preset";
 import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
@@ -93,6 +93,8 @@ export interface ConnectionContext {
   readonly runtime: InferenceRuntime;
   /** Which of these Word lists names the owner's library holds. Bound to the word-lists domain. */
   readonly heldWordLists: (ownerId: UserId, names: readonly string[]) => Promise<ReadonlySet<string>>;
+  /** The params the owner's Chat-role turn sends outside any one room. Bound to the preset domain. */
+  readonly resolveChatRolePresetParams: ResolveChatRolePresetParams;
   readonly audit: (entry: AuditEntry, at: number) => Promise<void>;
   /** The provider the caller's credential row was saved for, or undefined when it is not theirs. Bound to the credentials
    *  domain (only it reads its table). */

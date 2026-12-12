@@ -7,11 +7,12 @@
 // Model ids: the rows are Google's recorded list, which names retired ids beside served ones (gemini-2.5-*, gemini-4-argon), so the list reader's skip and drop paths meet the ids the vendor lists.
 import type { CatalogUnlisted, ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerIdSchema, UNLISTED_REASONS } from "@orb/contracts/inference";
+import { ownText } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchGoogleModels } from "#inference/catalog/readers/google.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { recordedGoogleModelsPage } from "./google-models-list.fixtures.ts";
 import { unlistedEntriesOf, unlistedReasonsOf } from "./unlisted-line.fixtures.ts";
@@ -68,7 +69,7 @@ test("a Google row the schema cannot read is skipped and reported, and never cos
       baseUrl: googleBaseUrl(),
       secret: RUNTIME_KEY,
       secrets: NO_PROVIDER_SECRETS,
-      label: GOOGLE_LIST_LABEL,
+      label: ownText`${GOOGLE_LIST_LABEL}`,
       signal: new AbortController().signal,
       warn: (message) => warnings.push(message),
     },
@@ -175,7 +176,14 @@ const PROVIDER_ID = providerIdSchema.parse(GOOGLE_PROVIDER);
 /** Read Google's list over `host` with `secret`, naming the page tokens the reader asked for. */
 function readList(host: typeof fetch, secret: string | null): ReturnType<typeof fetchGoogleModels> {
   return fetchGoogleModels(
-    { baseUrl: googleBaseUrl(), secret, secrets: NO_PROVIDER_SECRETS, label: GOOGLE_LIST_LABEL, signal: new AbortController().signal, warn: () => undefined },
+    {
+      baseUrl: googleBaseUrl(),
+      secret,
+      secrets: NO_PROVIDER_SECRETS,
+      label: ownText`${GOOGLE_LIST_LABEL}`,
+      signal: new AbortController().signal,
+      warn: () => undefined,
+    },
     host,
     PROVIDER_ID,
   );

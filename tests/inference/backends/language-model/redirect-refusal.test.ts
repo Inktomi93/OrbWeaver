@@ -3,11 +3,11 @@
 // type it as the Server URL. A relative target resolves against the request, and a host the server chose that carries our
 // credential is scrubbed from the line.
 
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
-import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
+import { resolvedScrubSet } from "#inference/contract/sanitize.ts";
 
 const SECRET = "redirect-secret-9c41e7";
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
@@ -21,7 +21,7 @@ async function refusedSend(status: number, location: string): Promise<ProviderEr
       return Promise.resolve(new Response(null, { status, headers: { location } }));
     },
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "redirect test",
+    label: ownText`redirect test`,
     upstreamEcho: null,
   });
   const failure = await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }).then(

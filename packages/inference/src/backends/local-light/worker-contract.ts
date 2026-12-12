@@ -4,7 +4,7 @@
 import type { LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { ProviderErrorInit } from "#src/contract/errors.ts";
-import type { InferenceLog, LocalLightModelSlot, LocalLightRerankServing } from "#src/contract/runtime.ts";
+import type { InferenceLog, LocalLightModelSlot, LocalLightRerankServing, LogFields } from "#src/contract/runtime.ts";
 
 export type LocalLightLogLevel = keyof InferenceLog;
 
@@ -44,4 +44,4 @@ export type LocalLightHostMessage = { readonly type: "call"; readonly id: number
 export type LocalLightWorkerMessage =
   | ({ readonly type: "reply"; readonly id: number; readonly loadFailed: boolean } & LocalLightWorkerValue)
   | { readonly type: "failure"; readonly id: number; readonly loadFailed: boolean; readonly failure: LocalLightWorkerFailure }
-  | { readonly type: "log"; readonly level: LocalLightLogLevel; readonly fields: Record<string, unknown>; readonly message: string };
+  | { readonly type: "log"; readonly level: LocalLightLogLevel; readonly fields: LogFields; readonly message: string };

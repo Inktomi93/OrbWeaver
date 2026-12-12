@@ -2,7 +2,6 @@
 // choreography (`packages/inference/src/backends/language-model/turn.ts`). The wire places no cache breakpoint and states
 // no response replay, so its cache policy context says so.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { cachePolicyContextOf, providerLogger, resolvedScrubSet, typedTurnFailure } from "#backends/http";
@@ -27,7 +26,7 @@ import {
   servedTierWarnings,
   witnessBook,
 } from "#backends/wire";
-import type { ChatResult, GoogleChatRequest, ProviderError } from "#contract";
+import type { ChatResult, GoogleChatRequest, ProviderError, ScrubbedWarning } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import { googleModelId } from "#src/contract/google-model.ts";
@@ -81,7 +80,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const composed = planned.composed;
   const { knobs, structured } = composed;
   const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
-  const warnings: ResolvedWarning[] = [
+  const warnings: ScrubbedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.googleGenerativeAi][WIRE.googleGenerativeAi]),
@@ -125,9 +124,9 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       );
     }),
   );
-  warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
+  warnings.push(...sdkWarnings(drain.warnings, secrets), ...cutCallWarnings(drain, composed.chosen, label, secrets));
   // `serviceTier` is no placed option: it rides the user's own body, which this wire always merges.
-  warnings.push(...servedTierWarnings(googleServedTierOf(drain.providerMetadata), connection.extras?.[GOOGLE_OPTION_KEY.serviceTier], connection));
+  warnings.push(...servedTierWarnings(googleServedTierOf(drain.providerMetadata), connection.extras?.[GOOGLE_OPTION_KEY.serviceTier], connection, secrets));
   const finishedAt = deps.now();
   const refusal = googleRefusalOf(drain, connection.model, finishedAt);
   foldWitnesses({
@@ -135,6 +134,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     answered: refusal !== null || hasOutcome(drain),
     label,
     route: connection.route,
+    secrets,
     warnings,
     log,
     logged,

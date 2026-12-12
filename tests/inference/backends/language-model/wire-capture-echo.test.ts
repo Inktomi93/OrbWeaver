@@ -10,10 +10,11 @@ import { wireCaptureSchema } from "@orb/contracts/debug";
 import type { EchoSpelling } from "@orb/contracts/inference";
 import { ECHO_SPELLINGS } from "@orb/contracts/inference";
 import type { InferenceDeps } from "@orb/inference";
+import { ownText } from "@orb/inference";
 import { present, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
+import { resolvedScrubSet } from "#inference/contract/sanitize.ts";
 
 const MODEL = testModelId("echo-model");
 const PROVIDER = testProviderId("echo-provider");
@@ -65,7 +66,7 @@ function scripted(
   const args: Parameters<typeof wrapFetch>[0] = {
     fetch: async () => new Response(stream, { headers: { "content-type": "text/event-stream" } }),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "echo test",
+    label: ownText`echo test`,
     upstreamEcho: echo,
     capture: {
       sink: (entry) => entries.push(entry),

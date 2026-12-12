@@ -6,6 +6,7 @@ import type { UnmeasuredCause } from "@orb/contracts/inference";
 import { UNMEASURED_CAUSES } from "@orb/contracts/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { Resolved } from "#contract";
+import { ownText } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { MeasureTokens, PlannedPassageCounter, TokenCountPlan } from "#src/contract/token-count.ts";
 
@@ -35,6 +36,6 @@ export function passageCounterOf(plan: TokenCountPlan, measure: MeasureTokens): 
     case "quad-chars":
       return { ...plan, count: (text) => Promise.resolve({ tokens: estimateTokens(text) }) };
     default:
-      return assertNever(plan, "passageCounterOf");
+      return assertNever(plan, ownText`passageCounterOf`);
   }
 }

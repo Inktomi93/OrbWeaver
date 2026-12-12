@@ -25,8 +25,9 @@ import {
 } from "@orb/contracts/preset";
 import { envNameKey } from "@orb/kit/env-file";
 import type { UserCredentialId } from "@orb/kit/ids";
-import type { ClaudeRuntimeScope, SpawnIdentity } from "#contract";
-import { ProviderError } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import type { ClaudeRuntimeScope, ScrubbedText, SpawnIdentity } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { ClaudeChildCredential, ClaudeRuntimeOverrides, ClaudeSdkEnvArgs } from "./contract.ts";
 
 // The host conveniences the bundled runtime actually needs. This allowlist is the whole host baseline: an app secret,
@@ -152,7 +153,10 @@ function claudeUserEnv(userOverrides: Record<string, string | null> | undefined)
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: `agent-sdk env: unsafe runtime environment key "${key}" is forbidden (only Claude runtime knobs may be set from a preset)`,
+        message: quotedText(
+          `agent-sdk env: unsafe runtime environment key "${key}" is forbidden (only Claude runtime knobs may be set from a preset)`,
+          NO_PROVIDER_SECRETS,
+        ),
       });
     }
     out[key] = value ?? undefined;
@@ -168,10 +172,7 @@ function claudeRuntimeLayer(overrides: ClaudeRuntimeOverrides): Record<string, s
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message:
-        `agent-sdk env: ${ENV_DISABLE_AUTO_COMPACT} and ${ENV_MAX_CONTEXT_TOKENS} cannot both be set — the runtime honours a ` +
-        "context cap BY compacting, so with auto-compaction off it fails the turn instead. Set one: keep the cap and leave " +
-        "compaction on (preset compaction mode `auto`), or disable compaction and drop the cap.",
+      message: ownText`agent-sdk env: ${ENV_DISABLE_AUTO_COMPACT} and ${ENV_MAX_CONTEXT_TOKENS} cannot both be set — the runtime honours a context cap BY compacting, so with auto-compaction off it fails the turn instead. Set one: keep the cap and leave compaction on (preset compaction mode \`auto\`), or disable compaction and drop the cap.`,
     });
   }
   return merged;
@@ -208,9 +209,9 @@ export function claudeRuntimeScopeOf(
 }
 
 // What a sign-in with no saved secret tells its owner to supply.
-const MISSING_SECRET: Readonly<Record<AgentSdkAuth, string>> = {
-  oauthToken: "agent-sdk: the connection carries no subscription token (paste one from `claude setup-token`)",
-  apiKey: "agent-sdk: the connection carries no Anthropic API key",
+const MISSING_SECRET: Readonly<Record<AgentSdkAuth, ScrubbedText>> = {
+  oauthToken: ownText`agent-sdk: the connection carries no subscription token (paste one from \`claude setup-token\`)`,
+  apiKey: ownText`agent-sdk: the connection carries no Anthropic API key`,
 };
 
 /**
@@ -224,7 +225,7 @@ export function claudeChildCredential(identity: SpawnIdentity): { readonly crede
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `agent-sdk: a row signing in with "${auth}" cannot authorize the Claude runtime; it takes a subscription token or an Anthropic API key`,
+      message: ownText`agent-sdk: a row signing in with "${auth}" cannot authorize the Claude runtime; it takes a subscription token or an Anthropic API key`,
     });
   }
   const { credential } = identity;

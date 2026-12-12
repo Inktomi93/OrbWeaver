@@ -11,7 +11,6 @@ import type {
   FactsReach,
   ModelCatalogEntry,
   ModelKind,
-  ModelListing,
   ModelRetirement,
   OwnServerFeature,
   PassageCounter,
@@ -23,6 +22,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { WordEntry, WordStatus } from "@orb/contracts/word-lists";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { ProviderExecutor, WireCaptureControl } from "./backend.ts";
@@ -32,7 +32,8 @@ import type { ProviderDiagnostics } from "./diagnostics.ts";
 import type { ProviderRegistry } from "./registry.ts";
 import type { ResolvedEmbedKnobs } from "./resolve.ts";
 import type { EmbeddingExecution } from "./roles.ts";
-import type { BindRoleClients, CatalogDraft } from "./runtime.ts";
+import type { BindRoleClients, CatalogDraft, WordedIntentOp } from "./runtime.ts";
+import type { ScrubbedListing } from "./scrubbed.ts";
 import type { ResolveArgs, ResolveOutcome } from "./task-resolution.ts";
 
 /** What an embed request asks beside its input, which the embed knobs resolve against the encoder's capability. */
@@ -87,6 +88,8 @@ export interface InferenceRuntime {
    *  held. Reads the mirrors a `held` {@link modelTasks} read reads: nothing is dialed. */
   readonly modelRetirement: (connection: UserConnection) => Promise<ModelRetirement | undefined>;
   readonly executor: ProviderExecutor;
+  /** A chat turn's word lists expanded once, for its turn-route door and its send ({@link WordedIntentOp}). */
+  readonly wordedIntent: WordedIntentOp;
   /** Which turns the wire-capture sink sees, armed per connection or route. Present only on a runtime built with
    *  `captureWireScoped`; the server-wide switch has no control because it captures everything. */
   readonly wireCapture: WireCaptureControl | undefined;
@@ -119,7 +122,7 @@ export interface InferenceRuntime {
     /** What a provider can list, for a connection being authored or a saved row read through the same draft
      *  (`packages/inference/src/catalog/listing.ts` owns the strategy arms). A failed or empty list is `listed: false`
      *  with its reason — the pane's typed-id fallback; a credential the caller does not hold is a thrown refusal. */
-    readonly models: (draft: CatalogDraft) => Promise<ModelListing>;
+    readonly models: (draft: CatalogDraft) => Promise<ScrubbedListing>;
     /** A `builtin` provider's closed model set (the curated rows), or `null` for a `url` provider, whose list
      *  can lag the provider and so admits a typed id. The write seam refuses an id outside a closed set. */
     readonly builtin: (providerId: ProviderId, viewer: UserId) => readonly ModelCatalogEntry[] | null;
@@ -139,10 +142,16 @@ export interface InferenceRuntime {
     /** What each word tokenizes to on a resolved connection's server, through the same cache a turn reads (the
      *  logit-bias editor's live display). A row with no tokenize endpoint answers `available: false`, no words. */
     readonly tokenize: (resolved: ResolveOutcome["resolved"], words: readonly string[], signal: AbortSignal) => Promise<TokenizeResult>;
-    /** What a turn on a resolved connection does with each word-list entry (D358), the turn's own rules read ahead. Like
-     *  {@link InferenceRuntime.catalogs.tokenize} it never starts a stopped model behind a proxy: a word it cannot tokenize
-     *  for that reason reads as not tokenized. */
-    readonly wordStatus: (resolved: ResolveOutcome["resolved"], entries: readonly WordEntry[], signal: AbortSignal) => Promise<readonly WordStatus[]>;
+    /** What a turn on a resolved chat connection does with each word-list entry (D358), the turn's own rules read ahead
+     *  on the route a turn sending `intent` with those entries beside its own words is sent on, and whether the row's
+     *  antislop proxy takes the slop list. Like {@link InferenceRuntime.catalogs.tokenize} it never starts a stopped model
+     *  behind a proxy: a word it cannot tokenize for that reason reads as not tokenized. */
+    readonly wordStatus: (
+      resolved: ResolveOutcome<"chat">["resolved"],
+      intent: UserIntent,
+      entries: readonly WordEntry[],
+      signal: AbortSignal,
+    ) => Promise<{ readonly antislop: boolean; readonly entries: readonly WordStatus[] }>;
     /** An uncached passage counter for the resolved model under its count plan: the route's tokenize endpoint, or the
      *  labelled estimate with each cause the route cannot measure. Every count names its mechanism.
      *  @param use - `turn` only for a call that is itself about to send this model a generation request: it counts at

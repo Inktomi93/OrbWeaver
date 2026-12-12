@@ -4,6 +4,8 @@
 // backends' own list readers (the agent-sdk daemon catalog) decode rows the same way the catalog readers do.
 import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
+import { quotedText } from "#backends/http";
+import type { ListReportSink } from "#contract";
 import { namedItems, skippedRowsLine, unlistedModelsLine } from "./list-copy.ts";
 
 // A list's rows as the schema read them, and a line per row it could not.
@@ -47,17 +49,17 @@ export function decodeRows<T>(raw: readonly unknown[], schema: ZodType<T>): Deco
 /** Report the models one list left off because a curated row says no task this app sends serves them, and why each.
  *  Every one is named, unlike a skip line: the set is bounded by the curated rows, and a model left off a list must
  *  never go unnamed. */
-export function reportUnlisted(warn: ((message: string) => void) | undefined, label: string, total: number, unlisted: readonly string[]): void {
-  if (warn === undefined || unlisted.length === 0) {
+export function reportUnlisted(sink: ListReportSink, label: string, total: number, unlisted: readonly string[]): void {
+  if (sink.warn === undefined || unlisted.length === 0) {
     return;
   }
-  warn(unlistedModelsLine(label, total, unlisted));
+  sink.warn(quotedText(unlistedModelsLine(label, total, unlisted), sink.secrets));
 }
 
 /** Report one list's skips: how many of how many rows the schema could not read, and why each. */
-export function reportSkipped(warn: ((message: string) => void) | undefined, label: string, total: number, skipped: readonly string[]): void {
-  if (warn === undefined || skipped.length === 0) {
+export function reportSkipped(sink: ListReportSink, label: string, total: number, skipped: readonly string[]): void {
+  if (sink.warn === undefined || skipped.length === 0) {
     return;
   }
-  warn(skippedRowsLine(label, skipped.length, total, namedItems(skipped)));
+  sink.warn(quotedText(skippedRowsLine(label, skipped.length, total, namedItems(skipped)), sink.secrets));
 }

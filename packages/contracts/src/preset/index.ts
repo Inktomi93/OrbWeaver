@@ -877,6 +877,10 @@ export type ResolveUtilityPresetParams = (userId: UserId) => Promise<RolePresetP
  *  buddy loop takes it as an injected op and folds it exactly as a chat turn folds a preset. */
 export type ResolveBuddyPresetParams = (userId: UserId) => Promise<RolePresetParams | undefined>;
 
+/** The params a user's Chat-role turn sends outside any one room: their active preset's, or the built-in's. The preset
+ *  domain owns the verb; a read that previews a chat turn with no room behind it takes it as an injected op. */
+export type ResolveChatRolePresetParams = (userId: UserId) => Promise<UserIntent>;
+
 /** A user's preset prompt config by id, or `null` when the preset is absent. */
 export type ReadOptionalPresetConfig = (userId: UserId, id: PresetId) => Promise<PromptConfig | null>;
 

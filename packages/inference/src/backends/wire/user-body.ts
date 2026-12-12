@@ -5,24 +5,33 @@
 // they ride once, through the SDK's typed spelling. A name every object already has (`FORBIDDEN_KEYS`) is no request
 // field, in `extras` or the row's `includeBody`: it drops at any depth with a warning naming where it sat.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { forbiddenBodyKeyText, isBeltOwnedBodyKey, WARNING_CODE } from "@orb/contracts/inference";
 import { deepMergeRequestBody, isForbiddenKey } from "@orb/kit/custom-parameters";
 import type { JsonObject } from "@orb/kit/json";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import type { ScrubbedWarning } from "#contract";
 import type { ConnectionTransport } from "#src/contract/resolved.ts";
 
 /** The warning for an `extras` key the wire did not send, with the reason in the message. */
-export function customParameterIgnored(key: string, why: string): ResolvedWarning {
-  return { code: WARNING_CODE.customParametersIgnored, key, message: `extras key "${key}" ignored: ${why}` };
+export function customParameterIgnored(key: string, why: string): ScrubbedWarning {
+  return {
+    code: WARNING_CODE.customParametersIgnored,
+    key: quotedText(key, NO_PROVIDER_SECRETS),
+    message: quotedText(`extras key "${key}" ignored: ${why}`, NO_PROVIDER_SECRETS),
+  };
 }
 
 const USER_BODY_FIELDS = ["extras", "includeBody"] as const;
 type UserBodyField = (typeof USER_BODY_FIELDS)[number];
 
 // The warning for a key at `path` in the user's `field` that no request field can use.
-function forbiddenKeyIgnored(field: UserBodyField, path: string): ResolvedWarning {
+function forbiddenKeyIgnored(field: UserBodyField, path: string): ScrubbedWarning {
   const key = path.slice(path.lastIndexOf(".") + 1);
-  return { code: WARNING_CODE.customParametersIgnored, key: path, message: `${field} key "${path}" ignored: ${forbiddenBodyKeyText(key)}` };
+  return {
+    code: WARNING_CODE.customParametersIgnored,
+    key: quotedText(path, NO_PROVIDER_SECRETS),
+    message: quotedText(`${field} key "${path}" ignored: ${forbiddenBodyKeyText(key)}`, NO_PROVIDER_SECRETS),
+  };
 }
 
 // `body` with the user's `extras` merged over it. A belt-owned key drops loudly; a key in `placed` already rode.
@@ -30,7 +39,7 @@ function mergeUserBody(
   body: Record<string, unknown>,
   extras: Readonly<JsonObject> | null,
   placed: readonly string[],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): Record<string, unknown> {
   if (extras === null) {
     return body;
@@ -52,7 +61,7 @@ function mergeUserBody(
 }
 
 // The row's `includeBody` with every forbidden key dropped at any depth, each told on `warnings`.
-function admittedIncludeBody(includeBody: Readonly<Record<string, unknown>> | null, warnings: ResolvedWarning[]): Record<string, unknown> | null {
+function admittedIncludeBody(includeBody: Readonly<Record<string, unknown>> | null, warnings: ScrubbedWarning[]): Record<string, unknown> | null {
   return includeBody === null ? null : deepMergeRequestBody({}, includeBody, (path) => warnings.push(forbiddenKeyIgnored("includeBody", path)));
 }
 
@@ -78,7 +87,7 @@ export function userBodyOf(
   body: Record<string, unknown>,
   user: { readonly extras: Readonly<JsonObject> | null; readonly transport: Pick<ConnectionTransport, "includeBody" | "excludeBody"> | null | undefined },
   placed: readonly string[],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): Record<string, unknown> {
   return applyIncludeExclude(
     mergeUserBody(body, user.extras, placed, warnings),

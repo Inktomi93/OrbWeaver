@@ -61,7 +61,16 @@ export function namesWithParts(names: readonly string[]): readonly string[] {
   return [...new Set(names.flatMap((name) => nameWithParts(name.trim())).filter((name) => name !== ""))];
 }
 
+/** The names a word list must leave alone on a turn: each present character's and the user's, with their words; a turn
+ *  with no persona speaks as the user's default name. */
+export function speakerNamesFrom(characterNames: readonly string[], personaName: string | undefined): readonly string[] {
+  return namesWithParts([...characterNames, personaName ?? DEFAULT_PERSONA_NAME]);
+}
+
 /** The names a word list must leave alone this turn: each present character's and the user's, with their words. */
 export function speakerNamesOf(ctx: AssembleContext): readonly string[] {
-  return namesWithParts([...(ctx.characters ?? [ctx.character]).map((character) => character.name), ctx.activePersona?.name ?? DEFAULT_PERSONA_NAME]);
+  return speakerNamesFrom(
+    (ctx.characters ?? [ctx.character]).map((character) => character.name),
+    ctx.activePersona?.name,
+  );
 }

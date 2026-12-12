@@ -1,5 +1,6 @@
-import type { BuddyStepRef, ModelCatalogEntry, ModelListing, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { BuddyStepRef, ModelCatalogEntry, ProviderId } from "@orb/contracts/inference";
 import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
+import type { ScrubbedListing, ScrubbedText, ScrubbedWarning } from "#contract";
 import type { Backend, WireCaptureScope } from "#src/contract/backend.ts";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
 import type { CallApi } from "#src/contract/http.ts";
@@ -11,7 +12,7 @@ export interface GoogleBackendDeps {
   /** The catalog's Google listing, injected for the same reason as the side-gen loop: the wire composes, it does not
    *  reach up. */
   readonly fetchGoogleModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ModelCatalogEntry[]>;
-  readonly listGoogleModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ModelListing>;
+  readonly listGoogleModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ScrubbedListing>;
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
   readonly now: InferenceDeps["now"];
@@ -30,7 +31,7 @@ export interface GoogleBackendDeps {
 export interface GoogleCall {
   readonly connection: ResolvedOn<"google-generative-ai">;
   readonly deps: GoogleBackendDeps;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly api: CallApi;
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
@@ -40,7 +41,7 @@ export interface GoogleCall {
   /** The logprob depth the funnel granted this turn (`ResolvedChatKnobs.logprobs`); absent on every call that asks none. */
   readonly logprobs?: number | undefined;
   /** The call's warnings sink: the user's own body (D311) reports here each key the app owns that it dropped. */
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
 }
 
 export type GoogleBackend = Backend<"google-generative-ai">;

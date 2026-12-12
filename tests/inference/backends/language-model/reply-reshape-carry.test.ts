@@ -3,10 +3,11 @@
 // id the server answered as and its system fingerprint still reach the SDK, in a JSON body and in a stream. A reply that
 // carries none of them reshapes as before.
 
+import { ownText } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
 const CARRIED = { model: "served-model", ["system_fingerprint"]: "fp_reshape_9c1" };
@@ -16,9 +17,9 @@ function send(body: string, contentType: string, responseMap: Record<string, str
   const provider = wrapFetch({
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers: { "content-type": contentType } })),
     secrets: NO_PROVIDER_SECRETS,
-    label: "carry",
+    label: ownText`carry`,
     upstreamEcho: null,
-    translateResponse: responseMapTranslation({ responseMap, reasoningKeys: undefined, label: "carry" }),
+    translateResponse: responseMapTranslation({ responseMap, reasoningKeys: undefined, label: ownText`carry` }),
   });
   return provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
 }

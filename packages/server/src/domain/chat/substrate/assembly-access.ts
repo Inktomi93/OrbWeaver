@@ -27,7 +27,7 @@ import {
   renderMacros as renderMacrosImpl,
   resolveNudgeText as resolveNudgeTextImpl,
 } from "../assembly/macros.ts";
-import { namesWithParts, resolvedSequenceBreakers, speakerNamesOf } from "../assembly/sampler-names.ts";
+import { namesWithParts, resolvedSequenceBreakers, speakerNamesFrom, speakerNamesOf } from "../assembly/sampler-names.ts";
 import { shape, toShapeCanon as toShapeCanonImpl } from "../assembly/shape.ts";
 import {
   shapeContextForSpeaker as shapeContextForSpeakerImpl,
@@ -46,6 +46,11 @@ export function resolveSequenceBreakers(...args: Parameters<typeof resolvedSeque
 /** REQUEST: the room's character and user names, with their words, for a server's word list to leave alone. */
 export function turnSpeakerNames(...args: Parameters<typeof speakerNamesOf>): ReturnType<typeof speakerNamesOf> {
   return speakerNamesOf(...args);
+}
+
+/** REQUEST: the names a turn states, from its characters' names and its persona's, read before the turn assembles. */
+export function speakerNamesBeforeAssembly(...args: Parameters<typeof speakerNamesFrom>): ReturnType<typeof speakerNamesFrom> {
+  return speakerNamesFrom(...args);
 }
 
 /** REQUEST: names a side turn already holds, with their words, for a server's word list to leave alone. */

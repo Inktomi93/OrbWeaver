@@ -673,6 +673,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/contracts/src/prose-slot/index.ts": "proseOverrideFromLegacy: the legacy text lift",
   "packages/contracts/src/rpg/actor.ts":
     "rpgActorIdentitySchema, rpgActorVolatileSchema, rpgInventoryItemSchema and rpgRelationshipSchema: the actor part parsers",
+  "packages/contracts/src/rpg/extraction.ts":
+    "RPG_TOOL_ROUND_TOOL_NAMES: the tool round's state-writing tool names, which the per-entry judge reads and the structured-patch and round suites enumerate",
   "packages/contracts/src/rpg/snapshot.ts": "RPG_PLOT_ACTS_MAX: the plot act maximum the stored plot and the scene patch share",
   "packages/contracts/src/rpg/structured-round.ts": "RPG_STATE_CHANGES_FIELD: the structured round's state field",
   "packages/contracts/src/rpg/trace.ts": "rpgTraceEventSchema: the trace event parser",
@@ -987,8 +989,10 @@ const TEST_CONSTANT_HOMES = {
     "PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
   "packages/inference/src/contract/provider-events.ts":
     "EMBED_CLAMPED_EVENT and RERANK_CLAMPED_EVENT: the log events of a text cut to a model's window, which the embed and rerank suites read back from the log ring by event name",
-  "packages/inference/src/backends/http/sanitize.ts":
-    "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
+  "packages/inference/src/contract/sanitize.ts":
+    "NO_PROVIDER_SECRETS, resolvedScrubSet, scrubbedText and scrubbedError: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted, and the scrubber's mints, which a suite driving a seam that takes only scrubbed words or a scrubbed cause mints its fixture through",
+  "packages/inference/src/contract/scrubbed.ts":
+    "ScrubbedText, ScrubbedWarning and the other scrubbed shapes, ownText and joinedText: the brand a failure's words, a warning and a diagnostics read accept, which the type suite pins field by field and the warning suites type their sinks with",
   "packages/inference/src/backends/local-light/local-light-copy.ts":
     "NOT_HUB_MODEL_ID_MESSAGE, IMAGE_NOT_BYTES_MESSAGE, CACHE_DIR_NOT_CREATABLE_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE and HEAD_FILE_LIMIT_BYTES: the words the local-light worker host throws for a path-shaped model id or a string image, the model cache throws for a directory it cannot create and the scheduler throws for a full queue, which the input-guard, cache-directory and kernel suites assert, and the head-file download bound the download-cap suite serves one byte past",
   "packages/inference/src/backends/openai-compat/tokenize-copy.ts":
@@ -1094,7 +1098,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/compose.ts":
     "ANTHROPIC_EFFORTS, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption, ToolsProposal and REPLAY_DROP_FIELD: the conflict row and the composed turn's shape the compose suites walk, and the history field an item-replay drop warning names, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
-    "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
+    "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn; prefillFitFor: the stamp-beside-tools fact one route answers, which the door asks through turnRouteOf only",
+  "packages/inference/src/roles/attachment-fit.ts":
+    "attachmentVerdictOf and attachableTypesOf: what one route does with each attachment type, which the attachment suites drive per route and which no door forwards, because a caller asks them of the route its turn is sent on through turnRouteOf",
+  "packages/inference/src/roles/chat-rounds.ts":
+    "carriesOfferedTools: whether one route carries offered tools, which the round and turn-route suites read per route and which no door forwards, because a caller asks it of the route its turn is sent on through turnRouteOf",
   "packages/inference/src/route/select.ts":
     "chooseRoute, routedChatRequest, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
   "packages/inference/src/contract/resolved.ts":
@@ -1804,9 +1812,6 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/preset/components/template-drill-in-kind.ct.tsx": {
     "packages/client/src/features/preset/lib/template-rows.ts": "TEMPLATE_KIND_LABEL: the display word a template's kind chip and its list kicker print",
-  },
-  "tests/client/features/preset/components/preset-advanced-reach.ct.tsx": {
-    "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the Word bias group's accessible name",
   },
   "tests/client/features/preset/components/sampler-order-grip-pairing.ct.tsx": {
     "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the sampler order list's accessible name",

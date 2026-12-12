@@ -29,6 +29,7 @@ import { getLog } from "#foundation/observability";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
 import type { BlockSpan, DigestRow, MemoryConfig, MemoryPassCounts, MemoryScope, Tier0Counts, WitnessInterval } from "#src/domain/chat/contract/memory.ts";
+import type { SideGenRoute } from "#src/domain/chat/contract/side-gen.ts";
 import { allowedNameWords } from "#src/domain/chat/substrate/assembly-access.ts";
 import { resolveCfg } from "../constants.ts";
 import { loadCanonThroughSeq, loadChatMeta, loadDigestHashes, loadDigestSpeakers, loadDigestsForScope, loadTranscriptNames } from "../persistence/queries.ts";
@@ -59,9 +60,6 @@ interface GenerateDigestsArgs {
   readonly embedOwnerId: ConsentingHostId;
 }
 
-/** The summarize call options for the FUNDER's memory build: their Utility-role preset params folded over the
- *  `memory_digest` posture (D304). The posture always carries an output cap, which hard-caps a looping model and
- *  is the SAME value `outputReserve` fits the input against. Read per call, so a changed choice applies next. */
 /** Whose summarize connection a batch spends, and the cancel of the build or sweep that asked for it. */
 export interface SummarizeFunder {
   readonly funderUserId: UserId;
@@ -78,10 +76,38 @@ function transcriptSpeakerNames(names: RowMacroNameContext): readonly string[] {
   return allowedNameWords([...[...names.characterNamesById.values()].map(({ name }) => name), ...(personas.length === 0 ? [DEFAULT_PERSONA_NAME] : personas)]);
 }
 
-async function summarizerOpts(ctx: ChatContext, { funderUserId, signal }: SummarizeFunder): Promise<RolePresetParams> {
-  const resolved = resolveSideGenSampling(SIDE_GEN_POSTURES.memory_digest, await ctx.resolveUtilityPresetParams(funderUserId));
-  const requested = resolved.maxOutputTokens ?? DEFAULT_OUTPUT_RESERVE_TOKENS;
-  return { ...resolved, maxOutputTokens: clampOutputReserve(requested, await ctx.summarizerContextTokens(funderUserId, signal)) };
+/** A summarize call as the memory build fits and sends it: the window of the route it goes out on, and its options. */
+interface SummarizeCall {
+  readonly funderUserId: UserId;
+  readonly contextTokens: number;
+  readonly opts: RolePresetParams & {
+    readonly signal: AbortSignal;
+    readonly slopAllowNames?: readonly string[];
+    readonly words: SideGenRoute["words"];
+  };
+}
+
+/**
+ * The summarize call for the FUNDER's memory build: their Utility-role preset params folded over the `memory_digest`
+ * posture (D304), asked of the route with the names the call states. The posture always carries an output cap, which
+ * hard-caps a looping model and is the SAME value the token guard fits the input against. The call sends the word
+ * expansion its route was asked with, so the window it fits and the send weigh one value. Read per call, so a changed
+ * choice applies next.
+ */
+async function summarizeCall(ctx: ChatContext, { funderUserId, signal, slopAllowNames }: SummarizeFunder): Promise<SummarizeCall> {
+  const params = resolveSideGenSampling(SIDE_GEN_POSTURES.memory_digest, await ctx.resolveUtilityPresetParams(funderUserId));
+  const route = await ctx.summarizerRoute(funderUserId, { params, names: slopAllowNames ?? null }, signal);
+  const maxOutputTokens = clampOutputReserve(params.maxOutputTokens ?? DEFAULT_OUTPUT_RESERVE_TOKENS, route.contextTokens);
+  return {
+    funderUserId,
+    contextTokens: route.contextTokens,
+    opts: { ...params, maxOutputTokens, signal, words: route.words, ...(slopAllowNames === undefined ? {} : { slopAllowNames }) },
+  };
+}
+
+/** The output reserve the token guard fits against: the SAME `max_tokens` the summarize request sends. */
+function outputReserve(call: SummarizeCall): number {
+  return call.opts.maxOutputTokens ?? DEFAULT_OUTPUT_RESERVE_TOKENS;
 }
 
 /**
@@ -101,17 +127,14 @@ async function summarizerOpts(ctx: ChatContext, { funderUserId, signal }: Summar
  */
 async function summarizeBatchIsolated(
   ctx: ChatContext,
-  { funderUserId, signal, slopAllowNames }: SummarizeFunder,
+  callFor: () => Promise<SummarizeCall>,
   inputs: readonly SummarizeInput[],
   onItemError: (index: number, err: unknown) => void,
 ): Promise<(string | null)[]> {
   if (inputs.length === 0) {
     return [];
   }
-  const call = {
-    funderUserId,
-    opts: { ...(await summarizerOpts(ctx, { funderUserId, signal })), signal, ...(slopAllowNames === undefined ? {} : { slopAllowNames }) },
-  };
+  const call = await callFor();
   // the handler re-runs each unfinished item alone through
   // `summarizeAlone`, and an item that fails alone reaches `onItemError`, which all three callers log with
   // `getLog(ctx.logger).error`. Items the batch finished are kept from `partialItems`. Ends if a caller stops logging `onItemError`.
@@ -131,12 +154,7 @@ async function summarizeBatchIsolated(
 }
 
 /** One item's isolated summarize after its batch failed; `null` when it fails alone too. */
-async function summarizeAlone(
-  ctx: ChatContext,
-  call: { readonly funderUserId: UserId; readonly opts: RolePresetParams & { readonly signal: AbortSignal; readonly slopAllowNames?: readonly string[] } },
-  input: SummarizeInput,
-  onError: (err: unknown) => void,
-): Promise<string | null> {
+async function summarizeAlone(ctx: ChatContext, call: SummarizeCall, input: SummarizeInput, onError: (err: unknown) => void): Promise<string | null> {
   // `onError(err)` is `onItemError` from `summarizeBatchIsolated`, which all three
   // callers (`summarizeDigestBatch`, `consolidateOneTier`, `summarizeConsolidationBatch`) implement as `getLog(ctx.logger).error`
   // with `err`. The `null` is the retried-next-pass result the store steps read. Ends if a caller stops logging.
@@ -147,12 +165,6 @@ async function summarizeAlone(
     onError(err);
     return null;
   }
-}
-
-/** The token-guard output reserve — the SAME `max_tokens` the summarize request sends (the one-home rule so
- *  the fit and the request can't diverge). */
-async function outputReserve(ctx: ChatContext, funder: SummarizeFunder): Promise<number> {
-  return (await summarizerOpts(ctx, funder)).maxOutputTokens ?? DEFAULT_OUTPUT_RESERVE_TOKENS;
 }
 
 /** A consolidation pass's fold. `skippedEmpty` counts BOTH a blank summarizer result AND a bodyless arc (the
@@ -201,6 +213,8 @@ interface DigestPlan {
   readonly signal: AbortSignal;
   /** The room's names its digests tell; the live path sends them, the corpus backfill's mixed batch does not. */
   readonly slopAllowNames: readonly string[];
+  /** The live path's tier-0 summarize call, asked with those names: the window the blocks were fitted to. */
+  readonly call: SummarizeCall;
 }
 
 export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): Promise<DigestPlan | null> {
@@ -217,16 +231,17 @@ export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): 
     logBuild(ctx, args.scope, { startedAt, counts: EMPTY_TIER0_COUNTS, note: "no aged-out block" });
     return null;
   }
+  const canon = await loadCanonThroughSeq(ctx.db, chatId, cutoff);
+  const macroNames = await loadTranscriptNames(ctx.db, canon);
+  const slopAllowNames = transcriptSpeakerNames(macroNames);
   // Read only once a block has aged out: a funder with no Utility model has no window, and a pass with
-  // nothing to digest must still complete.
-  const summarizerContextTokens = await ctx.summarizerContextTokens(args.funderUserId, args.signal);
-  if (summarizerContextTokens < SUMMARIZER_CONTEXT_FLOOR) {
+  // nothing to digest must still complete. The window is the route's the call is sent on, asked with its names.
+  const call = await summarizeCall(ctx, { funderUserId: args.funderUserId, signal: args.signal, slopAllowNames });
+  if (call.contextTokens < SUMMARIZER_CONTEXT_FLOOR) {
     logBuild(ctx, args.scope, { startedAt, counts: EMPTY_TIER0_COUNTS, note: "summarizer context below floor" });
   }
   const embedSpace = await ctx.resolveMemoryEmbedSpace(args.embedOwnerId);
 
-  const canon = await loadCanonThroughSeq(ctx.db, chatId, cutoff);
-  const macroNames = await loadTranscriptNames(ctx.db, canon);
   const allBlocks = sliceBlocks(canon, cfg.blockSize);
   const blocks = args.witnessing === undefined ? allBlocks : allBlocks.filter((b) => spanWitnessed(b.seqStart, b.seqEnd, args.witnessing ?? []));
   // THE SHRINK RECLAIM, before anything reads the stored rows (see `blockCeilings`). It runs FIRST — not in
@@ -237,7 +252,7 @@ export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): 
   await ctx.embeddingsPruneBlocks({ lens: "digest", chatId, scopedCharacterId, keepPerTier: blockCeilings(allBlocks.length, cfg.fanOut, cfg.maxTier) });
   const existing = await loadDigestHashes(ctx.db, chatId, scopedCharacterId, embedSpace.generationId);
 
-  const collected = await collectTier0(ctx, args, { blocks, existing, macroNames });
+  const collected = await collectTier0(ctx, args, { blocks, existing, macroNames, call });
   return {
     embedSpace,
     scope: args.scope,
@@ -249,7 +264,8 @@ export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): 
     skipped: collected.skipped,
     skippedTokenGuard: collected.skippedTokenGuard,
     signal: args.signal,
-    slopAllowNames: transcriptSpeakerNames(macroNames),
+    slopAllowNames,
+    call,
   };
 }
 
@@ -282,7 +298,11 @@ async function commitDigestPlan(ctx: ChatContext, plan: DigestPlan, texts: reado
  *  (the content-hash self-heal retries it next pass). Length-sort the inputs before this for the big backfill
  *  batch — similar-length sequences pack with less ragged-batch padding waste. */
 export function summarizeDigestBatch(ctx: ChatContext, funder: SummarizeFunder, inputs: readonly SummarizeInput[]): Promise<(string | null)[]> {
-  return summarizeBatchIsolated(ctx, funder, inputs, (i, err) =>
+  return summarizeDigestCall(ctx, () => summarizeCall(ctx, funder), inputs);
+}
+
+function summarizeDigestCall(ctx: ChatContext, callFor: () => Promise<SummarizeCall>, inputs: readonly SummarizeInput[]): Promise<(string | null)[]> {
+  return summarizeBatchIsolated(ctx, callFor, inputs, (i, err) =>
     getLog(ctx.logger).error({ err, index: i }, "memory digest: block summarize FAILED (isolated — the block retries next pass)"),
   );
 }
@@ -294,9 +314,9 @@ export async function generateDigests(ctx: ChatContext, args: GenerateDigestsArg
   if (plan === null) {
     return { written: 0 };
   }
-  const texts = await summarizeDigestBatch(
+  const texts = await summarizeDigestCall(
     ctx,
-    { funderUserId: plan.funderUserId, signal: plan.signal, slopAllowNames: plan.slopAllowNames },
+    () => Promise.resolve(plan.call),
     plan.pending.map((p) => p.input),
   );
   return commitDigestPlan(ctx, plan, texts);
@@ -335,6 +355,7 @@ async function collectTier0(
     readonly blocks: readonly BlockSpan[];
     readonly existing: ReadonlyMap<string, string>;
     readonly macroNames: RowMacroNameContext;
+    readonly call: SummarizeCall;
   },
 ): Promise<{ pending: Tier0Pending[]; skipped: number; skippedTokenGuard: number }> {
   const { chatId, scopedCharacterId } = args.scope;
@@ -344,8 +365,7 @@ async function collectTier0(
   // token guard fits against the RESOLVED text (a longer override must shrink the block, not overflow it).
   const systemPrompt = digestSystemPrompt(await ctx.resolveChatProse(chatId));
   const systemPromptTokens = estimateTokens(systemPrompt);
-  const summarizerContextTokens = await ctx.summarizerContextTokens(args.funderUserId, args.signal);
-  const reserve = await outputReserve(ctx, { funderUserId: args.funderUserId, signal: args.signal });
+  const reserve = outputReserve(env.call);
   const pending: Tier0Pending[] = [];
   for (const block of env.blocks) {
     args.signal.throwIfAborted();
@@ -355,7 +375,7 @@ async function collectTier0(
       continue;
     }
     const fitted = fitBlockToBudget(block.rows, env.macroNames, {
-      contextTokens: summarizerContextTokens,
+      contextTokens: env.call.contextTokens,
       systemPromptTokens,
       outputReserveTokens: reserve,
     });
@@ -518,6 +538,8 @@ interface ConsolidationTierPlan {
   readonly speakerMap: ReadonlyMap<string, CharacterId[]>;
   readonly skipped: number;
   readonly signal: AbortSignal;
+  /** The tier's summarize call: the window its parents were fitted to. */
+  readonly call: SummarizeCall;
 }
 
 /** Walk tiers 0..maxTier-1, consolidating each complete `fanOut`-group of tier-k digests into a tier-(k+1)
@@ -575,7 +597,7 @@ async function consolidateOneTier(
   // so it uses `summarizeConsolidationBatch` (flat index). Same summaries, same opts — only the error tag differs.
   const texts = await summarizeBatchIsolated(
     ctx,
-    { funderUserId: args.funderUserId, signal: args.signal, slopAllowNames: args.slopAllowNames },
+    () => Promise.resolve(plan.call),
     plan.pending.map((p) => p.input),
     (i, err) =>
       getLog(ctx.logger).error(
@@ -602,6 +624,8 @@ export async function collectConsolidationTier(
     readonly signal: AbortSignal;
     readonly funderUserId: UserId;
     readonly embedSpace: MemoryEmbedSpace;
+    /** {@link SummarizeFunder.slopAllowNames}. */
+    readonly slopAllowNames?: readonly string[] | undefined;
   },
 ): Promise<ConsolidationTierPlan | null> {
   const { tier, existing, signal } = args;
@@ -622,10 +646,11 @@ export async function collectConsolidationTier(
   // the summarizer context. Feeding only anchor+keywords starved it of the actual facts and it CONFABULATED
   // relations by changing who did what. The budget
   // is resolved ONCE per tier (the system prompt + output reserve are the same for every parent this pass).
+  const call = await summarizeCall(ctx, { funderUserId: args.funderUserId, signal, slopAllowNames: args.slopAllowNames });
   const consolidationBudget = {
-    contextTokens: await ctx.summarizerContextTokens(args.funderUserId, signal),
+    contextTokens: call.contextTokens,
     systemPromptTokens: estimateTokens(consolidationSystem),
-    outputReserveTokens: await outputReserve(ctx, { funderUserId: args.funderUserId, signal }),
+    outputReserveTokens: outputReserve(call),
   } as const;
   const pending: ConsPending[] = [];
   let skipped = 0;
@@ -660,15 +685,18 @@ export async function collectConsolidationTier(
       },
     });
   }
-  return { embedSpace: args.embedSpace, existing, cfg, parentTier, pending, speakerMap, skipped, signal };
+  return { embedSpace: args.embedSpace, existing, cfg, parentTier, pending, speakerMap, skipped, signal, call };
 }
 
 /** The consolidation summarize batch (per-item-isolated on failure) — same wire home as `summarizeDigestBatch`
  *  but its own error tag. In the corpus backfill the flat batch loses per-parent context, so the log carries
  *  only the flat index; the content-hash self-heal retries the dropped parent next pass regardless. */
 export function summarizeConsolidationBatch(ctx: ChatContext, funder: SummarizeFunder, inputs: readonly SummarizeInput[]): Promise<(string | null)[]> {
-  return summarizeBatchIsolated(ctx, funder, inputs, (i, err) =>
-    getLog(ctx.logger).error({ err, index: i }, "memory digest: consolidation summarize FAILED (isolated — the parent retries next pass)"),
+  return summarizeBatchIsolated(
+    ctx,
+    () => summarizeCall(ctx, funder),
+    inputs,
+    (i, err) => getLog(ctx.logger).error({ err, index: i }, "memory digest: consolidation summarize FAILED (isolated — the parent retries next pass)"),
   );
 }
 

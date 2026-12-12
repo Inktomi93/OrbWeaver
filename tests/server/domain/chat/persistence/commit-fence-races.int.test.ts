@@ -140,12 +140,14 @@ test("an actual competing public canon write forces one SQLite seq retry without
 });
 
 test("a physical provider error named AbortError remains a fault when the actual turn signal is live", async () => {
+  const failure = new Error("controlled provider fault named AbortError");
+  failure.name = "AbortError";
   let observed: AbortSignal | undefined;
+  let abortedAtFault: boolean | undefined;
   await using h = await coreHttpRoom([
     (request): Response => {
       observed = request.signal;
-      const failure = new Error("controlled provider fault named AbortError");
-      failure.name = "AbortError";
+      abortedAtFault = request.signal.aborted;
       throw failure;
     },
   ]);
@@ -168,7 +170,10 @@ test("a physical provider error named AbortError remains a fault when the actual
   if (observed === undefined) {
     throw new Error("the native provider boundary was never reached");
   }
-  expect(observed.aborted).toBe(false);
+  // The request was live when the provider failed. The failed turn then ends its own request with the fault as the
+  // reason; a cancelled turn would have aborted it first, with the turn's own reason.
+  expect(abortedAtFault).toBe(false);
+  expect(observed.reason).toBe(failure);
   expect(events.filter((event) => event.type === "turnAborted")).toMatchObject([{ reason: "error" }]);
   expect(events.map((event) => event.type)).not.toContain("turnCompleted");
   expect(await h.root.db.select().from(messages).where(eq(messages.chatId, h.chatId))).toEqual([]);

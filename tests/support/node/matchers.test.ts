@@ -4,7 +4,7 @@
 // named "TRPCError" carrying a string `code`) — exactly what the matcher detects at runtime; the REAL
 // tRPC ladder path is proven end-to-end by `fixtures.int.test.ts` (anonCaller → UNAUTHORIZED).
 
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { describe } from "vitest";
 import { expect, test } from "./fixtures.ts";
 
@@ -38,12 +38,12 @@ describe("toThrowTRPCError", () => {
 
 describe("toThrowProviderError", () => {
   test("passes on a ProviderError with the matching kind", async () => {
-    const err = new ProviderError({ kind: "rate_limit", retryable: true, message: "throttled" });
+    const err = new ProviderError({ kind: "rate_limit", retryable: true, message: ownText`throttled` });
     await expect(Promise.reject(err)).toThrowProviderError("rate_limit");
   });
 
   test("fails on the wrong kind", async () => {
-    const err = new ProviderError({ kind: "invalid", retryable: false, message: "bad pairing" });
+    const err = new ProviderError({ kind: "invalid", retryable: false, message: ownText`bad pairing` });
     await expect(Promise.reject(err)).not.toThrowProviderError("auth_failed");
   });
 

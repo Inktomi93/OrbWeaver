@@ -1,11 +1,10 @@
 // The host resync model call (§1.3): resolves the room connection AS THE HOST and re-derives the tracked state from
 // the story window.
 
-import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgGameConfig, RpgSnapshotState, RpgToolCall } from "@orb/contracts/rpg";
 import { buildStructuredRoundTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
-import type { Resolved } from "@orb/inference";
-import { carriesForcedToolRound, GenerationObservationPersistenceError, generationOf, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
+import type { Resolved, WordFreeIntent } from "@orb/inference";
+import { GenerationObservationPersistenceError, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -13,13 +12,13 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { ExtractCtx, PromptInputs, RpgRoundsAssemblyDeps, RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
-import { fallbackStateRound, hasStructuredWriter, hasToolWriter, primaryStateRound } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { fallbackStateRound, hasStructuredWriter, primaryStateRound, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundRequestText } from "./delivery.ts";
 import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs, toolRoundSystem } from "./prompts.ts";
-import { extractStructured, roomWindowed, stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
+import { extractStructured, roomWindowed, stateRoundIntent, stateRoundWindowOf, withGenerationObservation } from "./round-connection.ts";
 import {
   logExtractionOutcome,
   logStrippedKeys,
@@ -70,7 +69,7 @@ const RESYNC_FAILED_REASON = "the model call failed, so nothing was rebuilt:";
 // button is not, and was ruled out explicitly.
 //
 // The STRUCTURED arm survives as the degrade, unchanged: a connection that cannot carry a forced tool round
-// (`carriesForcedToolRound` — the terminal-tools channel is a CHAT-pipeline mount, not a state-round vehicle)
+// (`toolRoundRoute`'s `forcedRound` — the terminal-tools channel is a CHAT-pipeline mount, not a state-round vehicle)
 // rides the structured extraction with the projected schema. Same delta either way — the shared-plane proof.
 
 /** The resync's own log namespace for every round it drives, so a catch-up's losses stay on the resync's trail. */
@@ -86,7 +85,7 @@ async function resyncViaToolRound(
   deps: RpgRoundsDeps,
   args: {
     readonly chatId: ChatId;
-    /** A connection that carries a forced tool round (`carriesForcedToolRound`); any other takes the structured
+    /** A connection whose round route carries a forced tool round (`toolRoundRoute`); any other takes the structured
      *  degrade instead. */
     readonly conn: Resolved<"chat">;
     readonly baseState: RpgSnapshotState;
@@ -95,13 +94,15 @@ async function resyncViaToolRound(
     readonly signal: AbortSignal;
   },
 ): Promise<ResyncRoundResult> {
-  const { chatId, conn, inputs, userPrompt } = args;
+  const { chatId, inputs, userPrompt } = args;
   const { refs, config, prose } = inputs;
   const roundTools = buildStructuredRoundTools(refs, config, prose);
   const tools = roundTools.union;
   const params = await stateRoundIntent(deps, chatId);
+  const route = toolRoundRoute(args.conn, params);
+  const conn = route.connection;
   const shapes = structuredShapes(conn, refs, roundTools, params);
-  const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
+  const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
   const lead = { lead: toolRoundSystem(inputs), prose };
   if (primary !== null) {
     return await resyncViaStructuredRound(deps, {
@@ -115,7 +116,7 @@ async function resyncViaToolRound(
   try {
     const result = await deps.executor.runChatTurn(
       toForcedToolRoundRequest({
-        connection: conn,
+        route,
         // Same correlation key as the in-turn round (see `ExtractCtx.chatId`) — a host-clicked resync is exactly
         // the moment an operator is reading the wire ring for that chat.
         chatId,
@@ -139,7 +140,7 @@ async function resyncViaToolRound(
     deps.logger.warn({ event: RESYNC_EVENTS.failed, chatId, model: conn.model, api: conn.api, err }, "rpg resync tool round failed");
     return { ok: false, reason: `${RESYNC_FAILED_REASON} ${errorMessage(err)}` };
   }
-  const fallback = fallbackStateRound(conn, calls, shapes.plans);
+  const fallback = fallbackStateRound(calls, shapes.plans);
   if (fallback !== null) {
     logStructuredFallback({
       logger: deps.logger,
@@ -207,7 +208,7 @@ function resyncNeededTokens(
   conn: Resolved<"chat">,
   inputs: PromptInputs,
   userPrompt: string,
-  mode: { readonly toolRound: boolean; readonly params: UserIntent },
+  mode: { readonly toolRound: boolean; readonly params: WordFreeIntent },
 ): number {
   const { toolRound, params } = mode;
   const primary = stateRoundNeededTokens(stateRoundRequestText(conn, inputs, userPrompt, { vehicle: toolRound ? "resync-tools" : "extraction", params }));
@@ -216,11 +217,11 @@ function resyncNeededTokens(
   }
   const roundTools = buildStructuredRoundTools(inputs.refs, inputs.config, inputs.prose);
   const shapes = structuredShapes(conn, inputs.refs, roundTools, params);
-  if (primaryStateRound(inputs.config.stateCaptureVehicle, conn, shapes.plans) !== null) {
+  if (primaryStateRound(inputs.config.stateCaptureVehicle, shapes.plans) !== null) {
     return primary;
   }
   // Empty calls describe the possible retry; a forced round or unsupported format has no retry to reserve.
-  const fallback = fallbackStateRound(conn, [], shapes.plans);
+  const fallback = fallbackStateRound([], shapes.plans);
   if (fallback === null) {
     return primary;
   }
@@ -239,8 +240,12 @@ async function fitResyncPrompt(
   },
 ): Promise<{ readonly ok: true; readonly userPrompt: string } | { readonly ok: false; readonly reason: string }> {
   const { conn, inputs, toolRound } = args;
-  const windowTokens = generationOf(conn).context.window;
   const params = await stateRoundIntent(deps, args.chatId);
+  const windowTokens = stateRoundWindowOf(conn, {
+    toolRound,
+    params,
+    extractionSchema: constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), inputs.refs),
+  });
   const price = (candidate: string): number => resyncNeededTokens(conn, inputs, candidate, { toolRound, params });
   const fixedTokens = price(buildExtractionUserPrompt([], args.baseState, inputs.config, inputs.prose));
   if (fixedTokens >= windowTokens) {
@@ -294,8 +299,9 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     // so it keys on the capability directly, mirroring the flush's F2 posture: a resync on a manual-steering
     // connection would predictably fail and, on hosted creds, cost real spend). TWO vehicles satisfy it now:
     // wire tools (the catch-up round) or the structured writer (the degrade where no forced round is carried).
-    const toolRound = carriesForcedToolRound(conn) && hasToolWriter(conn);
-    if (!(toolRound || hasStructuredWriter(conn))) {
+    const roundParams = await stateRoundIntent(deps, chatId);
+    const toolRound = toolRoundRoute(conn, roundParams).forcedRound;
+    if (!(toolRound || hasStructuredWriter(conn, roundParams))) {
       deps.logger.warn({ event: "rpg.resync.readonly", chatId, model: conn.model, api: conn.api }, "rpg resync: connection has no state writer — no rebuild");
       return { ok: false, reason: RESYNC_READONLY_REASON };
     }

@@ -100,9 +100,13 @@ export type UserConnection = z.infer<typeof userConnectionSchema>;
  *  someone else's" and "there is no such row") must be one indistinguishable answer, or the pair is an existence oracle
  *  for any id a caller can type. The error kind is already collapsed, but `invalid` is the one kind the transport lets
  *  carry its own message to the caller (`packages/server/src/transport/trpc/error-mapping.ts`), so the words are half
- *  of the answer. The distinction survives inward, in the `securityEvent` the owner-mismatch arm records. */
-export function connectionNotFoundMessage(connectionId: UserConnection["id"]): string {
-  return `connection ${connectionId} not found`;
+ *  of the answer. The distinction survives inward, in the `securityEvent` the owner-mismatch arm records. The caller's
+ *  tag mints the sentence: `String.raw` for plain text, or a brand's own-words mint where the reader takes one. */
+export function connectionNotFoundMessage<Text>(
+  connectionId: UserConnection["id"],
+  words: (sentence: TemplateStringsArray, id: UserConnection["id"]) => Text,
+): Text {
+  return words`connection ${connectionId} not found`;
 }
 
 /** One actor's pick of a connection for ONE routable task. Exactly one of the three actor ids is set,

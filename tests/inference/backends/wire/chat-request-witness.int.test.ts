@@ -27,7 +27,7 @@ import type {
   ChatTurnInput,
   HistoryMediaKind,
 } from "@orb/inference";
-import { attachmentVerdictOf, mediaPart, toChatRequest } from "@orb/inference";
+import { mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import type { MessageRole } from "@orb/kit/message-role";
 import { forEachNonEmpty } from "@orb/testkit/iso";
@@ -42,6 +42,7 @@ import {
   HISTORY_MESSAGE_WITNESS,
   ownDropCode,
 } from "#inference/backends/wire/chat-request-witness.ts";
+import { attachmentVerdictOf } from "#inference/roles/attachment-fit.ts";
 import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
 import { chatCapability, driveRouteTurn, modelForWire } from "../../conformance/runtime.fixtures.ts";
 import { OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -330,7 +331,8 @@ async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKi
       return stateEverything(
         {
           ...common,
-          params: PARAMS,
+          // The turn's lists expand once, through the runtime's own mint, as a chat turn expands them.
+          params: await root.app.runtime.wordedIntent(connection, PARAMS, [NAME_MARK]),
           history: setup.history,
           attachmentQuality: { imageDetail: "low", videoMaxResolution: "720" },
           cacheBreakpointDepth: 1,

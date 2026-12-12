@@ -3,7 +3,6 @@
 import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
-import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { jsonValueSchema } from "@orb/kit/json";
 import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -11,6 +10,7 @@ import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, readRoomCanon } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
+import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import type { CoreWireReply } from "./core-physical.ts";
 import { coreFrame, coreHttpRoom, coreSse } from "./core-physical.ts";

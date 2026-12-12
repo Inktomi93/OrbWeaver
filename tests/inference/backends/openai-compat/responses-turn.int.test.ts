@@ -13,9 +13,8 @@ import {
   VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved, SentIntent } from "@orb/inference";
 import { mediaPart, ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
@@ -30,6 +29,7 @@ import {
   PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT,
   PROVIDER_CAPABILITY_EVENT,
   PROVIDER_SAMPLING_EVENT,
+  PROVIDER_UNMODELLED_EVENT,
 } from "#inference/backends/http/provider-log.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { INVALID_ENCRYPTED_CONTENT_CODE } from "#inference/contract/wire-vocabulary.ts";
@@ -107,7 +107,7 @@ async function send(
   row: Partial<Connection> = {},
   options: {
     readonly reply?: ResponsesReply;
-    readonly params?: UserIntent;
+    readonly params?: SentIntent;
     readonly history?: readonly ChatHistoryMessage[];
     readonly responseFormat?: ResponseFormat;
     readonly tools?: ChatTool[];
@@ -180,7 +180,7 @@ test("system rows ride in place on this protocol — leading AND mid-conversatio
 });
 
 test("a plain turn POSTs a stateless body to <base>/v1/responses and folds the terminal receipt", async () => {
-  const sent = await send({}, { params: { maxOutputTokens: 1024 } satisfies UserIntent, reply: { kind: "text", text: "Here you go.", cachedTokens: 384 } });
+  const sent = await send({}, { params: { maxOutputTokens: 1024 } satisfies SentIntent, reply: { kind: "text", text: "Here you go.", cachedTokens: 384 } });
   // The deepseek row's own base URL is fixed (an apiKey row may not name one), so this also pins that
   // `responsesModelFor` hangs `/responses` off the row's versioned root, not a re-derived path.
   expect(sent.url).toBe("https://api.deepseek.com/v1/responses");
@@ -201,7 +201,7 @@ test("a plain turn POSTs a stateless body to <base>/v1/responses and folds the t
 });
 
 test("an effort request rides `reasoning.effort` despite the SDK catalog — the body seam injects what the converter drops", async () => {
-  const sent = await send({}, { params: { effort: "medium" } satisfies UserIntent, reply: { kind: "text", text: "Medium." } });
+  const sent = await send({}, { params: { effort: "medium" } satisfies SentIntent, reply: { kind: "text", text: "Medium." } });
   // `deepseek-v4-pro` is off `@ai-sdk/openai`'s own regex catalog, so the converter gates the whole
   // `reasoning` arm off the body; the shapeBody seam writes it back (red without the injection).
   expect(sent.body["reasoning"]).toEqual({ effort: "medium" });
@@ -216,7 +216,7 @@ test("an effort request rides `reasoning.effort` despite the SDK catalog — the
 test("samplers the Responses body does not model drop loudly under their own knob name; temperature rides", async () => {
   // The capability exposes topK, so the funnel resolves it and only the route rule can drop it.
   const capability = generationCapability({ sampling: { temperature: { min: 0, max: 1 }, topK: { min: 1, max: 100 } } });
-  const sent = await send({ capability }, { params: { temperature: 0.7, topK: 40 } satisfies UserIntent });
+  const sent = await send({ capability }, { params: { temperature: 0.7, topK: 40 } satisfies SentIntent });
   expect(sent.body["temperature"]).toBe(0.7);
   expect(sent.body).not.toHaveProperty("top_k");
   const dropped = sent.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
@@ -230,7 +230,7 @@ test("OpenRouter's Responses route sends top_k and both penalties in the body, w
   const capability = generationCapability({
     sampling: { temperature: { min: 0, max: 2 }, topK: { min: 1, max: 100 }, frequencyPenalty: range, presencePenalty: range },
   });
-  const params = { temperature: 0.7, topK: 5, frequencyPenalty: 0.1, presencePenalty: 0.2 } satisfies UserIntent;
+  const params = { temperature: 0.7, topK: 5, frequencyPenalty: 0.1, presencePenalty: 0.2 } satisfies SentIntent;
   const sent = await send({ providerId: OPENROUTER_PROVIDER_ID, model: "openai/gpt-oss-20b", capability, declaredFeatures: {} }, { params });
   expect({
     temperature: sent.body["temperature"],
@@ -250,7 +250,7 @@ const OPENROUTER_CLAUDE: Connection = {
 };
 
 test("Claude on OpenRouter's Responses route sends its stop sequences in the body, where the SDK would drop them", async () => {
-  const sent = await send(OPENROUTER_CLAUDE, { params: { stop: ["PELICAN"] } satisfies UserIntent });
+  const sent = await send(OPENROUTER_CLAUDE, { params: { stop: ["PELICAN"] } satisfies SentIntent });
   expect(sent.body["stop"]).toEqual(["PELICAN"]);
   const dropped = sent.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting ? [event.message] : []));
   expect(dropped).toEqual([]);
@@ -418,7 +418,7 @@ test("the row's raw-reasoning dialect folds onto reasoning deltas; another spell
     return Promise.resolve(new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } }));
   };
   // The row's own feature (`responsesReasoningStream: "text"`) rides — an empty declared override keeps it.
-  const folded = await send({ declaredFeatures: {} }, { fetch: rawFetch, params: { effort: "medium" } satisfies UserIntent });
+  const folded = await send({ declaredFeatures: {} }, { fetch: rawFetch, params: { effort: "medium" } satisfies SentIntent });
   expect(folded.turn.reasoning).toBe("Thinking hard.");
   expect(folded.turn.reply).toBe("391");
   expect(folded.turn.appliedEffort).toBe("medium");
@@ -448,7 +448,7 @@ test("the row's raw-reasoning dialect folds onto reasoning deltas; another spell
       { declaredFeatures: {} },
       {
         fetch: () => Promise.resolve(new Response(frames.map((f) => render(f)).join(""), { status: 200, headers: { "content-type": "text/event-stream" } })),
-        params: { effort: "medium" } satisfies UserIntent,
+        params: { effort: "medium" } satisfies SentIntent,
       },
     );
     expect(variant.turn.reasoning, `reasoning lost on the ${spelling} spelling`).toBe("Thinking hard.");
@@ -743,6 +743,23 @@ test("a turn error never carries the key, even inside a frame type the route doe
   expect(refused.message).not.toContain(RUNTIME_KEY);
 });
 
+// A turn that still has content completes, and the witness reports the unknown frame type as a warning event and a log
+// line, beside the error path above.
+test("a frame type named after the key is witnessed by a warning and a log line that do not carry the key", async () => {
+  if (CREATED_FRAME === undefined) {
+    throw new Error("the raw reasoning tape opens with its created frame");
+  }
+  const keyed = { type: `response.${RUNTIME_KEY}.delta`, ["item_id"]: "new-1", delta: "something new" };
+
+  const sent = await send({}, { fetch: frameTape([CREATED_FRAME, keyed, ...MESSAGE_FRAMES]) });
+
+  const witnessed = sent.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField);
+  expect(witnessed).toMatchObject([{ key: expect.stringMatching(/^response\..+\.delta$/u), route: { provider: "deepseek", api: "responses" } }]);
+  expect(nonEmpty(sent.receipts.filter((line) => line.includes(PROVIDER_UNMODELLED_EVENT))).join("\n")).toMatch(/response\..+\.delta/u);
+  expect(JSON.stringify(sent.events)).not.toContain(RUNTIME_KEY);
+  expect(sent.receipts.join("\n")).not.toContain(RUNTIME_KEY);
+});
+
 test("a tape made only of table frames folds the turn, so the witness above is the unknown name", async () => {
   // Positive control: the SAME machinery on a tape made only of allowlisted frames folds the turn. Two of those
   // frames (`response.content_part.added`, `response.output_text.done`) are ones the SDK itself drops by name —
@@ -799,7 +816,7 @@ function reasoningInput(body: RecordedRequest["body"]): z.infer<typeof reasoning
 
 test("an encrypting route asks for the item encrypted and keeps it on the reasoning part; another route asks nothing", async () => {
   const reply: ResponsesReply = { kind: "text", text: "Aye.", reasoning: "Weighing the oath.", encryptedContent: ENCRYPTED };
-  const asked = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies UserIntent });
+  const asked = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies SentIntent });
   expect(asked.body["store"]).toBe(false);
   expect(asked.body["include"]).toEqual(["reasoning.encrypted_content"]);
   // The item names the route and connection it came from, so only that connection takes it back.
@@ -818,7 +835,7 @@ test("an encrypting route asks for the item encrypted and keeps it on the reason
   ]);
 
   // The same reply on a route that states no encrypted replay: nothing is asked, so nothing comes back to keep.
-  const plain = await send({}, { reply, params: { effort: "medium" } satisfies UserIntent });
+  const plain = await send({}, { reply, params: { effort: "medium" } satisfies SentIntent });
   expect(plain.body).not.toHaveProperty("include");
   expect(plain.turn.reasoningParts ?? []).toEqual([]);
   // A route that takes none back names no drop when the history stored nothing to drop.
@@ -828,7 +845,7 @@ test("an encrypting route asks for the item encrypted and keeps it on the reason
 /** The encrypted item a first turn on the OpenAI route keeps, as the next turn's history carries it. */
 async function storedOpenAiItem(): Promise<ChatHistoryMessage[]> {
   const reply: ResponsesReply = { kind: "text", text: "Aye.", reasoning: "Weighing the oath.", encryptedContent: ENCRYPTED };
-  const first = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies UserIntent });
+  const first = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { reply, params: { effort: "medium" } satisfies SentIntent });
   return [
     USER_LINE,
     { role: "assistant", content: [...(first.turn.reasoningParts ?? []).map(reasoningPart), { type: "text", text: "Aye." }] },
@@ -842,11 +859,11 @@ function replayDrops(events: readonly ChatEvent[], field: string): readonly Chat
 
 test("a later turn sends the encrypted item back on its own route, and a route of another origin drops it by name", async () => {
   const history = await storedOpenAiItem();
-  const carried = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { history, params: { effort: "medium" } satisfies UserIntent });
+  const carried = await send({ providerId: OPENAI, model: OFF_CATALOG_MODEL }, { history, params: { effort: "medium" } satisfies SentIntent });
   expect(reasoningInput(carried.body)).toEqual([expect.objectContaining({ type: "reasoning", id: "rs-1", ["encrypted_content"]: ENCRYPTED })]);
   expect(replayDrops(carried.events, REPLAY_DROP_FIELD.encryptedReasoning)).toEqual([]);
 
-  const refused = await send({}, { history, params: { effort: "medium" } satisfies UserIntent });
+  const refused = await send({}, { history, params: { effort: "medium" } satisfies SentIntent });
   expect(JSON.stringify(refused.body["input"])).not.toContain(ENCRYPTED);
   expect(replayDrops(refused.events, REPLAY_DROP_FIELD.encryptedReasoning)).toMatchObject([{ route: { provider: "deepseek", api: "responses" } }]);
 });
@@ -855,7 +872,7 @@ test("an OpenAI route stated to take no encrypted item sends the stored one nowh
   const history = await storedOpenAiItem();
   const refused = await send(
     { providerId: OPENAI, model: OFF_CATALOG_MODEL, declaredFeatures: { reasoningItemReplay: "none" } },
-    { history, params: { effort: "medium" } satisfies UserIntent },
+    { history, params: { effort: "medium" } satisfies SentIntent },
   );
   const input = JSON.stringify(refused.body["input"]);
   expect(input).not.toContain(ENCRYPTED);
@@ -877,7 +894,7 @@ test("an encrypted item goes back only on the connection whose key produced it; 
     await root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
       connection: transcriptConnection(connection),
-      params: { effort: "medium" } satisfies UserIntent,
+      params: { effort: "medium" } satisfies SentIntent,
       systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
       history: rows,
     });
@@ -926,7 +943,7 @@ async function replayAgainst(
     .runChatTurn({
       signal: new AbortController().signal,
       connection: transcriptConnection(connection),
-      params: { effort: "medium" } satisfies UserIntent,
+      params: { effort: "medium" } satisfies SentIntent,
       systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
       history: sent,
     })

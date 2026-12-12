@@ -6,10 +6,10 @@
 import type { WireApi } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
-import { resolvedScrubSet } from "#backends/http";
+import { resolvedScrubSet, scrubbedText } from "#backends/http";
 import { createWitnessLog } from "#backends/wire";
 import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, StructuredRequest, SummarizeRequest } from "#contract";
-import { ProviderError } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { DiagnosticRequest } from "#src/contract/diagnostics.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
@@ -65,7 +65,7 @@ function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) =>
       throw new ProviderError({
         kind: "model_unavailable",
         retryable: true,
-        message: `the server at ${connection.baseUrl} was asleep and did not wake in time`,
+        message: ownText`the server at ${scrubbedText(connection.baseUrl, target.secrets)} was asleep and did not wake in time`,
         model: connection.model,
       });
     }

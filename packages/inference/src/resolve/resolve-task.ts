@@ -24,7 +24,6 @@ import type {
   ModelRetirement,
   ProviderDef,
   RequirementVerdict,
-  ResolvedWarning,
   RouteKey,
   Task,
   UserConnection,
@@ -43,8 +42,11 @@ import {
   WIRE_DEFS,
 } from "@orb/contracts/inference";
 import { explainOf, restate, valuesOf } from "#capability";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#src/contract/abort-wait.ts";
 import { resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ModelTasksRead } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
@@ -61,7 +63,7 @@ import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
 import { NoServerUrlError, routeAddress } from "./route-address.ts";
 
 export class NoConnectionError extends ProviderError {
-  constructor(message: string) {
+  constructor(message: ScrubbedText) {
     super({ kind: "invalid", retryable: false, message });
     this.name = "NoConnectionError";
   }
@@ -90,22 +92,22 @@ async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<U
   let connectionId = args.connectionId ?? null;
   connectionId ??= await foldBindings(ctx.deps.bindings, { task: args.task, funder, ...(args.actor !== undefined ? { actor: args.actor } : {}) });
   if (connectionId === null) {
-    throw new NoConnectionError(`no connection is bound for "${args.task}"`);
+    throw new NoConnectionError(ownText`no connection is bound for "${args.task}"`);
   }
   const connection = await ctx.deps.connections.get(connectionId);
   if (connection === null) {
-    throw new NoConnectionError(connectionNotFoundMessage(connectionId));
+    throw new NoConnectionError(connectionNotFoundMessage(connectionId, ownText));
   }
   if (connection.ownerId !== funder) {
     // A binding may only point at a row its derived owner holds, which the writer verb enforces; reaching here is a
     // domain bug, and serving it would spend a stranger's key. Refuse and record.
     ctx.deps.securityEvent?.("connection_owner_mismatch", { task: args.task, connectionId, funder, owner: connection.ownerId });
     // The same text as the missing-row arm above, on purpose; `connectionNotFoundMessage` states why.
-    throw new NoConnectionError(connectionNotFoundMessage(connectionId));
+    throw new NoConnectionError(connectionNotFoundMessage(connectionId, ownText));
   }
   const preview = args.previewConnection;
   if (preview !== undefined && (preview.ownerId !== funder || preview.id !== connectionId)) {
-    throw new NoConnectionError(connectionNotFoundMessage(connectionId));
+    throw new NoConnectionError(connectionNotFoundMessage(connectionId, ownText));
   }
   return preview ?? connection.parse();
 }
@@ -127,7 +129,7 @@ function withLocalLightEmbedDtype(
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `local-light embedding dtype "${declaredDtype}" is not served by this deployment (served dtype: "${servedDtype}")`,
+      message: ownText`local-light embedding dtype "${quotedText(declaredDtype, NO_PROVIDER_SECRETS)}" is not served by this deployment (served dtype: "${servedDtype}")`,
     });
   }
   return { ...capability, embedding: { ...capability.embedding, dtype: servedDtype } };
@@ -278,7 +280,7 @@ async function resolveTaskFold<T extends Task>(
   const provider = connectionRow(ctx.registry, connection);
   if (provider === undefined) {
     throw new NoConnectionError(
-      `provider "${connection.providerId}" is not registered (a plugin provider reads no-connection unless one of the owner's enabled plugins contributes it)`,
+      ownText`provider "${connection.providerId}" is not registered (a plugin provider reads no-connection unless one of the owner's enabled plugins contributes it)`,
     );
   }
   // Every fact read below goes through the behaved row; identity (`providerId`, `provider`, the credential and every
@@ -289,10 +291,11 @@ async function resolveTaskFold<T extends Task>(
   const baselineKind = includeBaseline ? kindOf(ctx, { task: args.task, provider: behaved, connection, includeDeclared: false }) : undefined;
   const served = connectionTasks(provider, kind);
   if (!served.includes(args.task)) {
+    const task: Task = args.task;
     throw new ProviderError({
       kind: "forbidden",
       retryable: false,
-      message: `connection "${connection.label}" (${provider.id}, ${kind}) cannot serve "${args.task}"`,
+      message: ownText`connection "${quotedText(connection.label, NO_PROVIDER_SECRETS)}" (${provider.id}, ${kind}) cannot serve "${task}"`,
     });
   }
   const foldOf = (slot: SelectedRoute): ReturnType<typeof connectionCapability> =>
@@ -386,11 +389,11 @@ async function resolveTaskFold<T extends Task>(
   });
   const routed = offering(resolved, carrying, { candidate: chosen, own }, sliceOf);
   const offered = pinned ? unpinning(routed, others.filter((candidate) => candidate.api !== selected.api).map(sliceOf)) : routed;
-  const warnings: ResolvedWarning[] = [...synthesisWarnings];
+  const warnings: ScrubbedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {
     warnings.push({
       code: WARNING_CODE.backgroundTaskDegraded,
-      message: `"${args.task}" is a background task and connection "${connection.label}" does not allow background work`,
+      message: quotedText(`"${args.task}" is a background task and connection "${connection.label}" does not allow background work`, NO_PROVIDER_SECRETS),
     });
   }
   return { outcome: baseline === undefined ? { resolved: offered, warnings } : { resolved: offered, warnings, baseline }, route };

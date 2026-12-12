@@ -8,10 +8,9 @@
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, EstimableTurn, GenerationCapability } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, generationLeavesOf, turnSuggestionOf, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import { THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
+import type { ChatRequest, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { appendedBy, present } from "@orb/testkit/iso";
@@ -38,7 +37,7 @@ const ANSWER: ResponseFormat = {
   name: "answer",
   schema: projectJsonSchema(z.object({ answer: z.string() })),
 };
-const SAMPLER_ASK = { seed: 7, frequencyPenalty: 0.5, presencePenalty: 0.5, topK: 20 } satisfies UserIntent;
+const SAMPLER_ASK = { seed: 7, frequencyPenalty: 0.5, presencePenalty: 0.5, topK: 20 } satisfies SentIntent;
 const REFUSED_COMPAT_FIELDS = ["seed", "frequency_penalty", "presence_penalty", "top_k"] as const;
 
 function generation(capability: Capability): GenerationCapability {
@@ -90,7 +89,7 @@ async function turnOn(
   root: Root,
   providerId: Route,
   model: string,
-  ask: Partial<Pick<HistoryTurn, "tools" | "toolChoice" | "responseFormat" | "reasoningTags">> & { readonly params?: UserIntent } = {},
+  ask: Partial<Pick<HistoryTurn, "tools" | "toolChoice" | "responseFormat" | "reasoningTags">> & { readonly params?: SentIntent } = {},
 ): Promise<ChatResult> {
   const { params = {}, ...rest } = ask;
   return await root.app.runtime.executor.runChatTurn({
@@ -276,7 +275,7 @@ test("the built-in row's compatible route reads a bare Gemma 4 id as Google's, w
 test("Gemma 4 sends the samplers each route honours and none it answers 400 to", async () => {
   const host = googleHost();
   await using root = await createRuntimeRoot({ providerFetch: host.fetch });
-  const asked = { ...SAMPLER_ASK, temperature: 0.4, topP: 0.9, stop: ["END"] } satisfies UserIntent;
+  const asked = { ...SAMPLER_ASK, temperature: 0.4, topP: 0.9, stop: ["END"] } satisfies SentIntent;
   expect(Object.keys((await factsOn(root, "google", "gemma-4-31b-it")).sampling).toSorted()).toEqual(["seed", "stop", "temperature", "topK", "topP"]);
   const native = (await appendedBy(host.sent, () => turnOn(root, "google", "gemma-4-31b-it", { params: asked }))).newest.body;
   expect(native).toMatchObject({ generationConfig: { temperature: 0.4, topP: 0.9, topK: 20, seed: 7, stopSequences: ["END"] } });

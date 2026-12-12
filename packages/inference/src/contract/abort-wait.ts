@@ -1,10 +1,12 @@
 import { addAbortListener } from "node:events";
 import { ProviderError } from "./errors.ts";
+import type { ScrubbedText } from "./scrubbed.ts";
+import { ownText } from "./scrubbed.ts";
 
-export const RESOLUTION_ABORTED_MESSAGE = "connection resolution aborted";
+export const RESOLUTION_ABORTED_MESSAGE = ownText`connection resolution aborted`;
 
 /** Stop waiting without cancelling shared work; the race retains its rejection handler after abort. */
-export async function abortableWait<T>(work: Promise<T>, signal: AbortSignal, message: string): Promise<T> {
+export async function abortableWait<T>(work: Promise<T>, signal: AbortSignal, message: ScrubbedText): Promise<T> {
   const aborted = Promise.withResolvers<never>();
   const onAbort = (): void => {
     aborted.reject(new ProviderError({ kind: "aborted", retryable: false, message }));

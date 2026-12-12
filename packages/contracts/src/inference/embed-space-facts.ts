@@ -10,12 +10,12 @@ import { embedLeafLabel, embedLeafReason } from "./capability/embedding.ts";
 export const embedSpaceFactsSchema = z.record(z.string(), z.string());
 export type EmbedSpaceFacts = z.infer<typeof embedSpaceFactsSchema>;
 
-/** The connection members recorded beside the embedding leaves. */
-export const EMBED_IDENTITY_FACT_NAMES = ["model", "provider", "api", "wire", "endpoint"] as const;
+// The connection members recorded beside the embedding leaves.
+const EMBED_IDENTITY_FACT_NAMES = ["model", "provider", "api", "wire", "endpoint"] as const;
 export type EmbedIdentityFact = (typeof EMBED_IDENTITY_FACT_NAMES)[number];
 
-/** The identity fact a route with no chat protocol records as {@link ENCODER_IDENTITY_NO_API}. */
-export const EMBED_API_FACT = "api" satisfies EmbedIdentityFact;
+// The identity fact a route with no chat protocol records as `ENCODER_IDENTITY_NO_API`.
+const EMBED_API_FACT = "api" satisfies EmbedIdentityFact;
 
 // What a change of each identity fact does to a vector.
 const EMBED_IDENTITY_FACTS = {

@@ -45,7 +45,6 @@ import type {
   ProviderGenerationId,
   ReasoningItemOrigin,
   ReasoningReplayMode,
-  ResolvedWarning,
   RouteOrigin,
   SessionChatApi,
   StructuredVehicle,
@@ -57,7 +56,7 @@ import type {
   WiresServing,
 } from "@orb/contracts/inference";
 import { carriesTranscript, ROLE_MERGE_SEPARATOR, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
+import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { WordCut } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
@@ -71,7 +70,11 @@ import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
+import { NO_PROVIDER_SECRETS, quotedText } from "./sanitize.ts";
+import type { ScrubbedWarning } from "./scrubbed.ts";
+import { ownText } from "./scrubbed.ts";
 import { dataUrlOf, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, parseDataUrl, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
+import type { SentIntent } from "./words.ts";
 
 /** `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
  *  ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
@@ -215,7 +218,7 @@ export function mediaUrlOf(part: LanguageModelV4FilePart): string | null {
     case "text":
       return null;
     default:
-      return assertNever(part.data, "mediaUrlOf");
+      return assertNever(part.data, ownText`mediaUrlOf`);
   }
 }
 
@@ -564,7 +567,8 @@ export interface ChatRequestBase {
   /** The buddy build step this turn runs for; absent on a chat turn, which has a `chatId` instead. Every backend stamps
    *  it on the wire capture, so a build's request carries the same ref its own trace record does. */
   readonly buddyStep?: BuddyStepRef | undefined;
-  readonly params: UserIntent;
+  /** The turn's params with its word lists expanded once, before its route is chosen ({@link SentIntent}). */
+  readonly params: SentIntent;
   /** How the turn's reasoning resolves ({@link ChatPosture}); absent is a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;
   /** Split system prompt: a stable static prefix + a volatile dynamic tail (cache placement). */
@@ -591,7 +595,7 @@ interface HistoryArm {
   readonly tools?: readonly ChatTool[] | undefined;
   readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   readonly responseFormat?: ResponseFormat | undefined;
-  /** The structured vehicles the caller will not let `responseFormat` ride, the same set its `carriesStructured` gate
+  /** The structured vehicles the caller will not let `responseFormat` ride, the same set its turn-route gate
    *  judged, so the turn sends exactly the vehicle the gate allowed. Absent withholds none. */
   readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The attachment kinds the executor took out of the history because the chosen route's converter has no part for
@@ -657,7 +661,7 @@ interface SessionArm {
   readonly slopAllowNames?: readonly string[] | undefined;
   /** What the role-floor step changed in the history this request seeds from; the runner reports it beside its other
    *  warnings. Absent ⇒ the history passed untouched. */
-  readonly roleFloor?: readonly ResolvedWarning[] | undefined;
+  readonly roleFloor?: readonly ScrubbedWarning[] | undefined;
 }
 
 // The arm each chat wire's backend reads, keyed by wire, so a wire's arm follows its protocol's transcript home.
@@ -733,7 +737,7 @@ export type ChatTurnInput = ChatRequestCommon & {
  */
 export interface StructuredChatInput {
   readonly connection: Resolved<"chat">;
-  /** The vehicles the caller withholds, the same set it asked `carriesStructured` with. */
+  /** The vehicles the caller withholds, the same set it asked its turn route with. */
   readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The wire-capture correlation key; only the backends whose request carries a chat id stamp it. */
   readonly chatId: ChatId;
@@ -742,25 +746,7 @@ export interface StructuredChatInput {
   readonly responseFormat: ResponseFormat;
   /** The caller's generation params. The call runs under the side-generation posture: an effort left unset runs
    *  reasoning off, and a level or budget the caller states stands. `{}` states nothing. */
-  readonly params: UserIntent;
-  readonly signal: AbortSignal;
-}
-
-/**
- * A state-only TOOL ROUND on a CHAT connection: one request whose model MUST answer with tool calls
- * (`toolChoice: required`), no prose expected. `toForcedToolRoundRequest` (`roles/chat-rounds.ts`) projects it; a
- * backend with no wire `tools[]` cannot carry it, which `carriesForcedToolRound` answers before the caller builds one.
- */
-export interface ForcedToolRoundInput {
-  readonly onObservedResult?: GenerationObservationCallback | undefined;
-  readonly connection: Resolved<"chat">;
-  readonly chatId: ChatId;
-  readonly systemPrompt: string;
-  readonly history: readonly ChatHistoryMessage[];
-  readonly tools: readonly ChatTool[];
-  /** The caller's generation params. The round runs under the chat posture: an effort left unset rides the model's
-   *  default, so a caller that must not think states `effort: "none"`. `{}` states nothing. */
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly signal: AbortSignal;
 }
 
@@ -810,25 +796,24 @@ export function finishReasonOfV4({ unified, raw }: LanguageModelV4FinishReason):
 /** The authored chain of thought (`prefillReasoning`) has no channel on a wire without a continue row: the
  *  seed can only ride a row the model is told to extend. One home for the drop, read by every runner whose
  *  protocol models no continuation — a stated seed never vanishes silently. */
-export function prefillSeedDrop(channel: string, route: string): ResolvedWarning {
+export function prefillSeedDrop(channel: string, route: string): ScrubbedWarning {
   return {
     code: WARNING_CODE.prefillReasoningDropped,
-    message: `prefill reasoning dropped: ${channel} on ${route} has no continue row to seed`,
+    message: quotedText(`prefill reasoning dropped: ${channel} on ${route} has no continue row to seed`, NO_PROVIDER_SECRETS),
   };
 }
 
 /** The drop when the plan stamps no continue row for the seed: the array must end on the assistant, the prefill must be
  *  allowed, and the messages must be ours. */
-export const NO_STAMP_SEED_DROP: ResolvedWarning = {
+export const NO_STAMP_SEED_DROP: ScrubbedWarning = {
   code: WARNING_CODE.prefillReasoningDropped,
-  message:
-    "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
+  message: ownText`prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)`,
 };
 
 /** The drop when the plan stamps a continue row and the converted messages hold no assistant row to land it on. */
-export const STAMP_UNLANDED_SEED_DROP: ResolvedWarning = {
+export const STAMP_UNLANDED_SEED_DROP: ScrubbedWarning = {
   code: WARNING_CODE.prefillReasoningDropped,
-  message: "prefill reasoning dropped: the converted messages do not end on the assistant row the plan stamps",
+  message: ownText`prefill reasoning dropped: the converted messages do not end on the assistant row the plan stamps`,
 };
 
 /** The result every chat backend returns. No session id — the session is backend-internal. */

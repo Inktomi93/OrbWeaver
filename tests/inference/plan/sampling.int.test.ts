@@ -12,6 +12,7 @@ import {
   WHOLE_CONTEXT_WINDOW,
 } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import type { ScrubbedWarning } from "#inference/contract/scrubbed.ts";
 import type { SamplingValues, SpelledSampling } from "#inference/plan/sampling.ts";
 import { knobRides, planSampling, samplerBodyKeys, spellSampling } from "#inference/plan/sampling.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
@@ -25,9 +26,9 @@ type ResolvedSampling = Parameters<typeof planSampling>[1];
  *  sampler no V4 option models. */
 const MIXED: ResolvedSampling = { temperature: 0.7, topP: 0.9, topK: 40, minP: 0.05 };
 
-function spell(route: PlanRoute, values: Partial<SamplingValues> & Pick<SamplingValues, "sampling">): SpelledSampling & { warnings: ResolvedWarning[] } {
+function spell(route: PlanRoute, values: Partial<SamplingValues> & Pick<SamplingValues, "sampling">): SpelledSampling & { warnings: ScrubbedWarning[] } {
   const [planned] = planSampling(route.connection, values.sampling);
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const spelled = spellSampling(planned.option, { thinking: false, ...values }, warnings);
   return { ...spelled, warnings };
 }

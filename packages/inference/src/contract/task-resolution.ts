@@ -1,20 +1,11 @@
-import type {
-  AgentSdkModel,
-  ModelCatalogEntry,
-  ModelInfoApi,
-  ModelKind,
-  ProviderDef,
-  ResolvedWarning,
-  ResolveTaskParams,
-  Task,
-  UserConnection,
-} from "@orb/contracts/inference";
+import type { AgentSdkModel, ModelCatalogEntry, ModelInfoApi, ModelKind, ProviderDef, ResolveTaskParams, Task, UserConnection } from "@orb/contracts/inference";
 import type { ModelId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { Mirror } from "./catalog.ts";
 import type { ProviderRegistry } from "./registry.ts";
 
 import type { Resolved } from "./resolved.ts";
 import type { DetectedServer, EndpointModel, InferenceDeps, SpawnIdentity } from "./runtime.ts";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 
 /** The slice of the resolver context detection reads: the per-URL detect cache. */
 export interface DetectCache {
@@ -77,5 +68,5 @@ export interface ResolverContext {
 
 export interface ResolveOutcome<T extends Task = Task> {
   readonly resolved: Resolved<T>;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }

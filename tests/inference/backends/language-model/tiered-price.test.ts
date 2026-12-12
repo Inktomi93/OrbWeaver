@@ -8,12 +8,14 @@
 // `pricing.overrides[].min_prompt_tokens` (openrouter.ai/docs/guides/overview/models), each read 2026-12-04.
 import type { TokenPricing } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { ownText } from "@orb/inference";
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeResolvedView } from "@orb/testkit/node/helpers";
 import { toChatResult } from "#inference/backends/language-model/result.ts";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
 import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type ResultContext = Parameters<typeof toChatResult>[1];
@@ -48,7 +50,7 @@ async function costOf(
         controller.close();
       },
     }),
-    { label: "fixture" },
+    { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS },
     witnessBook(),
   );
   const context: ResultContext = {

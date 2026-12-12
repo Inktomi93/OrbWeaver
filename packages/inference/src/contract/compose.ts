@@ -20,7 +20,6 @@ import type {
   EffortLevel,
   ReasoningDisplayMode,
   ReasoningItemOrigin,
-  ResolvedWarning,
   RouteOrigin,
   ToolTrait,
   WireSchemaViolation,
@@ -29,6 +28,7 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "./chat.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 import type { StructuredPlan } from "./structured.ts";
 
 // ── reasoning spellings, one arm per reasoning channel ─────────────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ export type OpenRouterReasoningBlock =
  *  or carries none (`bare`). A word the user's own body set is translated as written and reads neither. */
 export interface NativeThinkPlan {
   readonly bare: true | undefined;
-  readonly leveled: { readonly value: EffortLevel | true; readonly warning?: ResolvedWarning | undefined };
+  readonly leveled: { readonly value: EffortLevel | true; readonly warning?: ScrubbedWarning | undefined };
 }
 
 /** The `openrouter-block` channel: OpenRouter's nested `reasoning` block. */
@@ -61,7 +61,7 @@ interface OpenRouterBlockSpelling {
   readonly block: OpenRouterReasoningBlock | undefined;
   /** Present where a mandatory-reasoning endpoint may refuse this turn's off: the one replay drops the block and the
    *  turn carries this warning. */
-  readonly replay: { readonly warning: ResolvedWarning } | undefined;
+  readonly replay: { readonly warning: ScrubbedWarning } | undefined;
 }
 
 /** The `effort-word` channel: the effort word, the route's budget field and the template switches of an OpenAI-shaped
@@ -104,8 +104,8 @@ export type AnthropicThinking =
 export const ENABLE_THINKING_KWARG = "enable_thinking";
 /** The `chat_template_kwargs` key a template reads to keep or drop the prior turns' reasoning. */
 export const PRESERVE_REASONING_KWARG = "preserve_reasoning";
-/** The `chat_template_kwargs` keys a turn writes, by their wire names. */
-export type TemplateKwargs = Readonly<Partial<Record<typeof ENABLE_THINKING_KWARG | typeof PRESERVE_REASONING_KWARG, boolean>>>;
+// The `chat_template_kwargs` keys a turn writes, by their wire names.
+type TemplateKwargs = Readonly<Partial<Record<typeof ENABLE_THINKING_KWARG | typeof PRESERVE_REASONING_KWARG, boolean>>>;
 
 /** The effort words the Anthropic SDK spells. */
 export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -264,7 +264,7 @@ export interface Candidate<Option, Trait> {
   readonly option: Option;
   readonly trait: Trait;
   /** What this candidate's spelling raised; only the chosen candidate's warnings reach the turn. */
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 /** A planner's candidates: the demanded one first, then its fallbacks in preference order. */
@@ -365,7 +365,7 @@ export interface ComposedTurn<A extends ChatApi> {
   readonly fallbacks: readonly Fallback[];
   /** Every warning the chosen combination raised: the knob funnel's, the cache policy's, the chosen candidates', the
    *  structured downgrades and one per fallback, naming the row that required it. */
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 /** A collision compose could not resolve: the row and the axes it names. */
@@ -399,7 +399,7 @@ export type AxisReport<A extends ComposeAxis> =
  *  policy's, which the preset screen reads from its own cache resolve. */
 export type PresetAxesReport = { readonly [A in ComposeAxis]: AxisReport<A> } & {
   readonly samplingPlan: SamplingPlan | null;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 };
 
 /** A refused axis on the route a preset's turn is addressed by, with the planner's reasons, for the operator's log. */

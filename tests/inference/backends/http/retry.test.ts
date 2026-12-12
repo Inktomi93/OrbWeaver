@@ -3,9 +3,10 @@
 // and tries again; a failure after a delta streamed, a non-retryable one or the last attempt is thrown as it came.
 // Every decision lands on the request span, and an abort in the middle of a backoff ends the wait at once.
 
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { runWithPreCommitRetry } from "#inference/backends/http/retry.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#inference/contract/sanitize.ts";
 
 const MIDPOINT = (): number => 0.5;
 const CLOCK_AT = 1_000_000;
@@ -29,9 +30,9 @@ function instantTimers(): { readonly scheduleTimeout: (fn: () => void, ms: numbe
 }
 
 const rateLimited = (resetsAt?: number): ProviderError =>
-  new ProviderError({ kind: "rate_limit", retryable: true, message: "slow down", ...(resetsAt === undefined ? {} : { resetsAt }) });
+  new ProviderError({ kind: "rate_limit", retryable: true, message: ownText`slow down`, ...(resetsAt === undefined ? {} : { resetsAt }) });
 const classify = (err: unknown): ProviderError =>
-  err instanceof ProviderError ? err : new ProviderError({ kind: "server", retryable: true, message: String(err) });
+  err instanceof ProviderError ? err : new ProviderError({ kind: "server", retryable: true, message: scrubbedText(String(err), NO_PROVIDER_SECRETS) });
 
 /** An op that throws each of `failures` in turn, then returns "done". */
 function failingThenDone(failures: readonly Error[]): { readonly op: () => Promise<string>; readonly calls: () => number } {
@@ -156,7 +157,7 @@ test("a non-retryable failure and the last attempt each stop the loop with their
   const timers = instantTimers();
   const base = { scheduleTimeout: timers.scheduleTimeout, signal: new AbortController().signal, random: MIDPOINT, addSpanEvent };
 
-  const invalid = new ProviderError({ kind: "invalid", retryable: false, message: "bad request" });
+  const invalid = new ProviderError({ kind: "invalid", retryable: false, message: ownText`bad request` });
   const refused = failingThenDone([invalid]);
   await expect(runWithPreCommitRetry(refused.op, classify, base)).rejects.toBe(invalid);
   expect(refused.calls()).toBe(1);
@@ -207,4 +208,23 @@ test("a stop that arrived before the backoff begins fails the turn as aborted wi
     retryable: false,
   });
   expect(timers.delays).toStrictEqual([]);
+});
+
+// An abort reason is any thrown value, so a reason that quotes a credential reaches the aborted failure's cause scrubbed.
+test("a stop whose reason quotes a bearer token fails the turn as aborted with the reason's words and without the token", async () => {
+  const token = "synthetic-abort-fixture-token";
+  const controller = new AbortController();
+  controller.abort(new Error(`upstream said Bearer ${token}`));
+  const { op } = failingThenDone([rateLimited()]);
+
+  const failure = await runWithPreCommitRetry(op, classify, {
+    scheduleTimeout: instantTimers().scheduleTimeout,
+    signal: controller.signal,
+    random: MIDPOINT,
+  }).then(
+    () => "resolved",
+    (err: unknown) => err,
+  );
+  expect(failure).toMatchObject({ kind: "aborted", cause: { message: expect.stringContaining("upstream said Bearer") } });
+  expect(failure instanceof ProviderError ? failure.cause?.message : "not a provider error").not.toContain(token);
 });

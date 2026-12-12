@@ -5,10 +5,12 @@
 
 import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { ProviderError } from "@orb/inference";
+import { ownText } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { errors } from "undici";
 import { assertSdkMessageRead } from "#inference/backends/agent-sdk/wire-read.ts";
 import { classifyHttpAnswer, judgesTheKey, providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 /** llama.cpp's recorded refusal, served by llama-server 2026-02-21 (ggml-org/llama.cpp issue 19774; commits
  *  d08f91a and 8c1c4ea): HTTP 400 with the structured `type` first. `n_prompt_tokens`/`n_ctx` are its own fields. */
@@ -50,7 +52,7 @@ class ForeignStatusError extends Error {
 }
 
 function kindOf(error: unknown): ProviderError["kind"] {
-  return providerErrorFromHttp(error, "llama.cpp", ENDPOINT_ANSWER).kind;
+  return providerErrorFromHttp(error, ownText`llama.cpp`, ENDPOINT_ANSWER).kind;
 }
 
 test("llama.cpp's structured exceed_context_size_error classifies as a context overflow", () => {
@@ -73,10 +75,10 @@ test("a 400 whose echoed request mentions the context window stays invalid", () 
 });
 
 test("a status field on an error the SDK did not throw is not a provider's status", () => {
-  const foreign = providerErrorFromHttp(new ForeignStatusError("socket hang up"), "fixture", ENDPOINT_ANSWER);
+  const foreign = providerErrorFromHttp(new ForeignStatusError("socket hang up"), ownText`fixture`, ENDPOINT_ANSWER);
   expect({ kind: foreign.kind, status: foreign.apiErrorStatus }).toEqual({ kind: "unknown", status: undefined });
   // Positive control: the same status on the SDK's own failure is a rate limit.
-  const sdk = providerErrorFromHttp(refused(429, { error: "slow down" }), "fixture", ENDPOINT_ANSWER);
+  const sdk = providerErrorFromHttp(refused(429, { error: "slow down" }), ownText`fixture`, ENDPOINT_ANSWER);
   expect({ kind: sdk.kind, status: sdk.apiErrorStatus }).toEqual({ kind: "rate_limit", status: 429 });
 });
 
@@ -92,10 +94,10 @@ const OPENROUTER_MODERATION = {
 const CREDENTIAL_FORBIDDEN = { error: { code: 403, message: "Key is disabled" } };
 
 test("a 403 whose body names moderation reasons stays a moderation refusal and strikes no key, and a plain 403 strikes", () => {
-  const moderated = providerErrorFromHttp(refused(403, OPENROUTER_MODERATION), "openrouter", ENDPOINT_ANSWER);
+  const moderated = providerErrorFromHttp(refused(403, OPENROUTER_MODERATION), ownText`openrouter`, ENDPOINT_ANSWER);
   expect({ kind: moderated.kind, strikes: judgesTheKey(moderated, false) }).toEqual({ kind: "moderation", strikes: false });
   // Positive control: the same status without reasons is a credential refusal, which the key check and a turn strike.
-  const credential = providerErrorFromHttp(refused(403, CREDENTIAL_FORBIDDEN), "openrouter", ENDPOINT_ANSWER);
+  const credential = providerErrorFromHttp(refused(403, CREDENTIAL_FORBIDDEN), ownText`openrouter`, ENDPOINT_ANSWER);
   expect({ kind: credential.kind, strikes: judgesTheKey(credential, false) }).toEqual({ kind: "auth_failed", strikes: true });
   // An empty reasons list flags nothing.
   const empty = { error: { ...OPENROUTER_MODERATION.error, metadata: { ...OPENROUTER_MODERATION.error.metadata, reasons: [] } } };
@@ -105,11 +107,15 @@ test("a 403 whose body names moderation reasons stays a moderation refusal and s
 // A body that does not parse or validate is malformed whatever its bytes say: the SDK quotes the provider reply in its
 // message, so a refusal reading "upstream timeout" must not be retried as a transient fault. The class decides.
 test("a malformed provider body is non-retryable whatever its text says", () => {
-  const parse = providerErrorFromHttp(new JSONParseError({ text: '{"message":"upstream timeout"}', cause: new Error("bad json") }), "fixture", ENDPOINT_ANSWER);
+  const parse = providerErrorFromHttp(
+    new JSONParseError({ text: '{"message":"upstream timeout"}', cause: new Error("bad json") }),
+    ownText`fixture`,
+    ENDPOINT_ANSWER,
+  );
   expect({ kind: parse.kind, retryable: parse.retryable }).toEqual({ kind: "invalid", retryable: false });
   const validation = providerErrorFromHttp(
     new TypeValidationError({ value: { message: "connection reset" }, cause: new Error("schema") }),
-    "fixture",
+    ownText`fixture`,
     ENDPOINT_ANSWER,
   );
   expect({ kind: validation.kind, retryable: validation.retryable }).toEqual({ kind: "invalid", retryable: false });
@@ -148,7 +154,7 @@ const STATUS_TABLE = [
 ] as const satisfies readonly { status: number; kind: ProviderError["kind"]; retryable: boolean }[];
 
 test.for(STATUS_TABLE)("a $status answer reads as $kind and retries: $retryable", ({ status, kind, retryable }) => {
-  const failure = providerErrorFromHttp(refused(status, ""), "fixture", ENDPOINT_ANSWER);
+  const failure = providerErrorFromHttp(refused(status, ""), ownText`fixture`, ENDPOINT_ANSWER);
   expect({ kind: failure.kind, retryable: failure.retryable, status: failure.apiErrorStatus }).toEqual({ kind, retryable, status });
 });
 
@@ -161,8 +167,8 @@ test("a 503 the vendor says not to retry is not retried, and the same answer wit
     responseBody: "",
     responseHeaders: { ["x-should-retry"]: "false" },
   });
-  expect(providerErrorFromHttp(withHeader, "fixture", ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: false });
-  expect(providerErrorFromHttp(refused(503, ""), "fixture", ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
+  expect(providerErrorFromHttp(withHeader, ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: false });
+  expect(providerErrorFromHttp(refused(503, ""), ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
 });
 
 test("the vendor's retry refusal is read in any spelling of its header name and of its value, and a retry it allows changes nothing", () => {
@@ -193,17 +199,65 @@ const UNREACHABLE_TABLE = [
 ] as const;
 
 test.for(UNREACHABLE_TABLE)("an endpoint that fails with $code is a server fault and retries: $retryable", ({ code, retryable }) => {
-  const failure = providerErrorFromHttp(unreachable(code), "fixture", ENDPOINT_ANSWER);
+  const failure = providerErrorFromHttp(unreachable(code), ownText`fixture`, ENDPOINT_ANSWER);
   expect({ kind: failure.kind, retryable: failure.retryable, status: failure.apiErrorStatus }).toEqual({ kind: "server", retryable, status: undefined });
 });
 
 test("a system error code the table does not name stays unknown, transport words read as transient, and an abort is never retried whatever its message says", () => {
   // An unnamed code on a plain error is not an outage, so a bug in our own code is never re-billed as one.
   const other = new TypeError("fetch failed", { cause: Object.assign(new Error("denied"), { code: "EACCES" }) });
-  expect(providerErrorFromHttp(other, "fixture", ENDPOINT_ANSWER)).toMatchObject({ kind: "unknown", retryable: false });
-  expect(providerErrorFromHttp(new Error("network is down"), "fixture", ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
-  expect(providerErrorFromHttp(new Error("The server is overloaded"), "fixture", ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
-  // An abort whose message names a connection is still a cancel: the name decides first.
-  const aborted = Object.assign(new Error("connection closed by the caller"), { name: "AbortError" });
-  expect(providerErrorFromHttp(aborted, "fixture", ENDPOINT_ANSWER)).toMatchObject({ kind: "aborted", retryable: false });
+  expect(providerErrorFromHttp(other, ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "unknown", retryable: false });
+  expect(providerErrorFromHttp(new Error("network is down"), ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
+  expect(providerErrorFromHttp(new Error("The server is overloaded"), ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
+  // An abort whose message names a connection is still a cancel: the class decides first.
+  const aborted = new DOMException("connection closed by the caller", "AbortError");
+  expect(providerErrorFromHttp(aborted, ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "aborted", retryable: false });
+});
+
+const STOPPED = "stopped";
+
+/** The transport classes a fetch raises with no HTTP status, each in the shape it arrives in: a platform abort or timeout
+ *  as the rejection itself, an undici fault as the `cause` of fetch's `TypeError` or of the AI SDK's status-less
+ *  `APICallError`. Each row's impostor carries the class's name and nothing else. */
+const TRANSPORT_TABLE = [
+  { transport: "AbortError", raised: (): Error => new DOMException(STOPPED, "AbortError"), kind: "aborted", retryable: false },
+  { transport: "TimeoutError", raised: (): Error => new DOMException(STOPPED, "TimeoutError"), kind: "server", retryable: true },
+  {
+    transport: "ConnectTimeoutError",
+    raised: (): Error => new TypeError("fetch failed", { cause: new errors.ConnectTimeoutError() }),
+    kind: "server",
+    retryable: true,
+  },
+  {
+    transport: "HeadersTimeoutError",
+    raised: (): Error => new TypeError("fetch failed", { cause: new errors.HeadersTimeoutError() }),
+    kind: "server",
+    retryable: true,
+  },
+  {
+    transport: "BodyTimeoutError",
+    raised: (): Error => new TypeError("terminated", { cause: new errors.BodyTimeoutError() }),
+    kind: "server",
+    retryable: true,
+  },
+  {
+    transport: "SocketError",
+    raised: (): Error =>
+      new APICallError({
+        message: "Cannot connect to API: other side closed",
+        url: ENDPOINT,
+        requestBodyValues: {},
+        cause: new errors.SocketError("other side closed"),
+        isRetryable: true,
+      }),
+    kind: "server",
+    retryable: true,
+  },
+] as const;
+
+test.for(TRANSPORT_TABLE)("a $transport is read by its class, and an error that only carries its name is not one", ({ transport, raised, kind, retryable }) => {
+  const read = providerErrorFromHttp(raised(), ownText`fixture`, ENDPOINT_ANSWER);
+  expect({ kind: read.kind, retryable: read.retryable, status: read.apiErrorStatus }).toEqual({ kind, retryable, status: undefined });
+  const impostor = providerErrorFromHttp(Object.assign(new Error(STOPPED), { name: transport }), ownText`fixture`, ENDPOINT_ANSWER);
+  expect({ kind: impostor.kind, retryable: impostor.retryable }).toEqual({ kind: "unknown", retryable: false });
 });

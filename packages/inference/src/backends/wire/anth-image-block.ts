@@ -5,6 +5,7 @@
 // package does not depend on that SDK (the agent-sdk wire brings its own).
 
 import type { ImageInput } from "@orb/contracts/role-clients";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#backends/http";
 import type { AnthImageBlock, AnthImageMediaType } from "#contract";
 import { ANTH_IMAGE_MEDIA_TYPES, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
@@ -20,7 +21,7 @@ function refusedMediaType(mime: string): never {
   throw new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `the Anthropic wire takes ${ANTH_IMAGE_MEDIA_TYPES.join(", ")} images, not "${mime}"`,
+    message: scrubbedText(`the Anthropic wire takes ${ANTH_IMAGE_MEDIA_TYPES.join(", ")} images, not "${mime}"`, NO_PROVIDER_SECRETS),
   });
 }
 

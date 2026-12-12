@@ -27,9 +27,9 @@ import type { BgPatternInput, IconTileInput, MotionStaticInput } from "./samples
 import type { CensusCapAccountingInput, RelationalSamples } from "./samples-populations.ts";
 import type { FontCensusInput, TextStyleInput } from "./samples-typography.ts";
 
-/** The scroller side a flush card row is measured against. */
+// The scroller side a flush card row is measured against.
 const SCROLLER_SIDES = ["left", "right"] as const;
-export type ScrollerSide = (typeof SCROLLER_SIDES)[number];
+type ScrollerSide = (typeof SCROLLER_SIDES)[number];
 
 export type { Backdrop, GlowShadowInput, RadialGlowInput } from "./backdrop.ts";
 

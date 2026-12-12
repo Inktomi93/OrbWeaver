@@ -1,6 +1,6 @@
 import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { ResolveTaskParams, TaskAvailabilityOp } from "@orb/contracts/inference";
-import type { ResolveOutcome, RoleClientsWithSignal } from "@orb/inference";
+import type { ResolveOutcome, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ChatContext, ChatServiceDeps } from "./context.ts";
 import type { BeginGenerationObservation } from "./generation-observation.ts";
@@ -17,7 +17,7 @@ export interface ChatInferenceDeps {
   readonly connection: ChatConnectionOps;
   readonly roleClientsFor: (funderUserId: UserId) => Promise<RoleClientsWithSignal>;
   readonly resolveHostPrincipal: ResolveHostPrincipalOp;
-  readonly resolveUtilityPresetParams: ChatContext["resolveUtilityPresetParams"];
+  readonly wordedIntent: WordedIntentOp;
   readonly beginObservation: BeginGenerationObservation;
   readonly newChatTurnId: ChatContext["newChatTurnId"];
   /** Whether the funder's reranker is a built-in model still on its first download. */
@@ -27,12 +27,6 @@ export interface ChatInferenceDeps {
 export interface ChatInferenceOps
   extends Pick<
       ChatContext,
-      | "resolveChat"
-      | "resolveSpeakerReranker"
-      | "resolveSpeakerArbiter"
-      | "summarizerContextTokens"
-      | "embedContextTokens"
-      | "summarizeAvailability"
-      | "summarize"
+      "resolveChat" | "resolveSpeakerReranker" | "resolveSpeakerArbiter" | "summarizerRoute" | "embedContextTokens" | "summarizeAvailability" | "summarize"
     >,
     Pick<ChatServiceDeps, "resolveConnection" | "checkSendAvailability"> {}

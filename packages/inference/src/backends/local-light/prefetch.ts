@@ -6,6 +6,7 @@
 // One attempt per slot per boot; a failure is a warning, never a crash.
 import { errorMessage } from "@orb/kit/error-message";
 import type { LocalLightPrefetchHandle, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import type { LocalLightPrefetchDeps } from "./contract.ts";
 
 export function createLocalLightPrefetch(deps: LocalLightPrefetchDeps): LocalLightPrefetchHandle {
@@ -15,8 +16,10 @@ export function createLocalLightPrefetch(deps: LocalLightPrefetchDeps): LocalLig
     try {
       await deps.cache().preload(slot, modelId, onnx);
     } catch (err) {
-      const message = errorMessage(err);
-      deps.log.warn({ slot, modelId, err: message }, "local-light: model prefetch failed — the weights will download lazily on first use instead");
+      deps.log.warn(
+        { slot, modelId, err: scrubbedText(errorMessage(err), NO_PROVIDER_SECRETS) },
+        "local-light: model prefetch failed — the weights will download lazily on first use instead",
+      );
     }
   }
 

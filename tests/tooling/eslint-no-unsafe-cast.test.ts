@@ -2,13 +2,14 @@
 // blob named as a type, an untyped value (`unknown`, `any`, a guard's `object` or `{}`, an open record of unknown values)
 // named as a contract, row, brand, object type or primitive, a brand stripped with `as string`, and a plain value made a
 // brand on any base, by a cast or a type predicate, outside a mint home.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { Linter } from "eslint";
 import ts from "typescript";
 import tseslint from "typescript-eslint";
 import { noUnsafeCastRule } from "../../tooling/src/eslint/unsafe-cast.ts";
+import { WORKSPACE_MANIFEST } from "../../tooling/src/package-effects/index.ts";
 
 const RULE = "orb/no-unsafe-cast";
 const FILE = "packages/server/src/domain/probe/verbs/probe.ts";
@@ -553,4 +554,24 @@ test("a member keyed by a library's declared symbol is no brand mark: values the
   const source =
     'import { entityKind } from "probe-library";\ndeclare const shape: Shape;\nexport const a = shape as Shape & { readonly [entityKind]: string };';
   expect(lint(scratch, FILE, source, library)).toEqual([]);
+});
+
+// A sibling workspace package resolves through its `node_modules` link, which the compiler marks as an external library
+// import though the workspace manifest lists it as the tree's own package: its brand is still a house brand.
+test("a brand a workspace package exports is refused as a cast and a predicate in a package that imports it through its link", ({ scratch }) => {
+  writeFileSync(join(scratch, WORKSPACE_MANIFEST), "packages:\n  - packages/*\n");
+  const home = join(scratch, "packages/probe-brands");
+  mkdirSync(join(home, "src"), { recursive: true });
+  writeFileSync(join(home, "package.json"), JSON.stringify({ name: "@probe/brands", exports: { ".": "./src/index.ts" } }));
+  writeFileSync(join(home, "src/index.ts"), "declare const shownMark: unique symbol;\nexport type ShownText = string & { readonly [shownMark]: true };");
+  mkdirSync(join(scratch, "node_modules/@probe"), { recursive: true });
+  // A junction on Windows needs no privilege; POSIX ignores the type.
+  symlinkSync(home, join(scratch, "node_modules/@probe/brands"), "junction");
+  const imported = 'import type { ShownText } from "@probe/brands";';
+
+  expect(lint(scratch, FILE, `${imported}\nexport const a = raw as ShownText;`)).toEqual([expect.stringContaining("plain string named as a brand")]);
+  expect(lint(scratch, FILE, `${imported}\nexport const a = (value: string): value is ShownText => value.length > 0;`)).toEqual([
+    expect.stringContaining("type predicate that adds a brand"),
+  ]);
+  expect(lint(scratch, FILE, "export const a = raw as ProbeId;")).toEqual([expect.stringContaining("plain string named as a brand")]);
 });

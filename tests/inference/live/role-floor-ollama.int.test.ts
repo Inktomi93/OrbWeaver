@@ -6,8 +6,7 @@
 // It skips naming what it looked for when no server answers at `ORB_LIVE_OLLAMA_URL` (default `http://127.0.0.1:11434`)
 // or the server has not pulled the model. A small CPU model is enough: each turn asks for a few tokens.
 import { joinRoleText, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatResult } from "@orb/inference";
+import type { ChatResult, SentIntent } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
@@ -43,7 +42,7 @@ interface OllamaTurn {
   readonly sent: readonly SentRequest[];
 }
 
-async function runOnOllama(route: "native" | "compat", params: UserIntent): Promise<OllamaTurn> {
+async function runOnOllama(route: "native" | "compat", params: SentIntent): Promise<OllamaTurn> {
   const sent: SentRequest[] = [];
   await using root = await conformanceRoot({ providerFetch: recordingFetch(sent), networkExecution: { resolver: resolveHost } });
   // A loopback server is a private endpoint: the owner admits it, as the product asks them to.

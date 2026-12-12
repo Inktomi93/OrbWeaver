@@ -190,3 +190,67 @@ pre-existing; the coordinator boards it.
   strictness are unchanged, and the vllm plan pin now holds that in a committed test.
 - The probe file and its outputs are in the scratchpad (`rp16-live-probe.int.test.ts`, `rp16-live-before.json`,
   `rp16-live-after.json`, `rp16-summarize.py`).
+
+## Leg 3: 5334, 5335, 5339
+
+### 5334: how vLLM reports a grammar it cannot build
+
+The live probe sent each schema to `qwen4-35b-a3b` (vLLM `0.1.dev26393+gf247de72b`, `auto` structured-output backend, parser `qwen4`) as one strict tool, `tool_choice: required`. The script is `/tmp/claude-1000/s/543703579903/scratchpad/rp16-vllm-provoke.py` and the replies are in `rp16-vllm-provoke.jsonl` beside it.
+
+| Schema | Reply |
+| - | - |
+| object root, `party` array of `anyOf` entries | 200, both entries typed |
+| root `oneOf` / root `anyOf` beside `type: object` | 200, every array argument a JSON **string** |
+| pattern with a lookahead | **400** `Invalid grammar specification: 'triggers'` |
+| `not`, `if`/`then`, `uniqueItems` | 200, nothing to tell |
+| `patternProperties` | 200, a run of invented string keys |
+
+There are two findings, both read from the engine's own source inside the container.
+
+1. **An unbuildable grammar is a 400 before generation, never a 200.**
+   - `sampling_params.py` validates the structural tag. On `auto` it falls back from xgrammar to guidance, then to outlines.
+   - Each backend refuses in its own words:
+     - `Invalid structural tag specification.` from `backend_xgrammar.py`;
+     - `Invalid grammar specification: …` from `backend_guidance.py`, which is the one recorded above;
+     - `No compatible structured output backend was found…` from `sampling_params.py`.
+   - None matched `SCHEMA_REJECTIONS`, so the turn failed with only an "unmapped" log line.
+   - These are now three rows: `xgrammar-structural-tag`, `guidance-grammar` and `no-grammar-backend`. The turn fails `schema_rejected` with a `vendor-refused` violation, and one `provider.schema_rejected` warn names the rule.
+   - **The warn fired twice per failure.** `runWithPreCommitRetry` classifies and re-throws the original, and the typed boundary classifies it again. The doubled warn applied on every hosted wire and to every vendor row, not only vLLM. `openHostedTurn` now reads each thrown value once and shares the verdict. The replay needs the original error, so it still gets the raw one.
+2. **The silent case is the strict-tool path.**
+   - vLLM's feature check `has_xgrammar_unsupported_json_features` runs only on `structured_outputs.json` (`response_format`).
+   - A strict tool rides a structural tag that skips the check, so xgrammar compiles past what it cannot express.
+   - The root-`oneOf` string args come from `find_tool_properties`, which reads types only from the root `properties`. That is the parser, not a skipped grammar. The plan's root-union refusal already closes it.
+   - The `guided-decoding` row already refused the check's keywords. It lacked two constructs, which it now refuses:
+     - `XGRAMMAR_UNSUPPORTED_FORMAT`: any format outside vLLM's `STRING_SUPPORTED_FORMATS`;
+     - `XGRAMMAR_UNSUPPORTED_PATTERN`: `\b`, `\B`, `\p{}`, backreferences, lookaround and empty classes, per xgrammar commit b0137572. That commit says a lookahead is dropped with only a server-side warning.
+   - A caller tool that holds one goes out non-strict with the house `sdkUnsupportedTool` downgrade naming the construct.
+   - Not refused: a mid-pattern anchor. The same commit says xgrammar ignores it, but no reliable lexical test separates it from alternation, and the probe did not reach it.
+
+### 5339: cause proven, no clamp (coordinator ruling)
+
+The 107 was never a raised per-carrier max.
+
+- `unsetMeterStart` (`packages/server/src/domain/rpg/tools/apply.ts`) starts an unread meter at `trackerCeiling(def, value)`, which is 100.
+- `applyTrackerWrites` adds the +7 with no clamp. The file header records that, as do commit `2c8fcb0761` and the ideas plan.
+
+The composed case "a delta on an unread meter starts at its ceiling and is not clamped: 100 plus 7 reads 107 with no per-carrier max" reads `{ value: 107, max: null, items: null }`. It is in `tests/server/domain/rpg/tools/tool-object-root.int.test.ts`.
+
+### 5335
+
+The `cacheStableExtractionRefs` doc now names the wires that send strict tools: the `default-on` rows, which are vllm and DeepSeek `/beta` and Responses. It cites `tests/inference/plan/plan-limits.int.test.ts` for the default and `tests/inference/plan/tool-object-root.int.test.ts` for the vllm pin.
+
+### Red proofs (fix reverted from `git show HEAD:`, source restored from a saved copy)
+
+| Case | Planted break | Red |
+| - | - | - |
+| `grammar-refusal.int.test.ts` ×3 | the three rows removed | no `schema_rejected` detail |
+| same | the per-turn reading memo removed | two `provider.schema_rejected` lines |
+| plan `XGRAMMAR_REFUSED` ×4 | the two node refusals removed | `downgrades: []`, the tool still strict |
+| rpg unread meter | start at 0 | 7 |
+| same | `Math.min(100, …)` clamp | 100 |
+
+### Draft board item (the opt-in bound; the coordinator boards it)
+
+> **A tracker definition can bound how far one turn moves it** (P3, area rpg, plan ideas)
+> What: "Optional fields on the definition: a floor, a switch that clamps to the ceiling, and a largest step per turn. The applier applies them after the sum. A value outside the bound is clamped and the tool-call record says so." Lands: "`packages/contracts/src/rpg/tracker.ts` and `applyTrackerWrites`. The wallet path `applyWalletDeltas` has the same open amount and needs the same choice." Ruling touched: "The comment on `trackerCeiling` names a delta clamp that does not exist, so fix that comment in this change."
+> Done when: a meter with the clamp switch reads its ceiling after a delta past it, the tool-call row records the clamp, and a meter without it still reads 107 (the 5339 case).

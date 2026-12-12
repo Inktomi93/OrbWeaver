@@ -12,6 +12,8 @@ import { BUILTIN_PROVIDERS, isPluginProviderId, PLUGIN_PROVIDER_ID_PREFIX, plugi
 import { errorMessage, toError } from "@orb/kit/error-message";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import { ownText } from "#contract";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { PluginRowSource, ProviderSnapshot, ProviderStore } from "../contract/runtime.ts";
@@ -83,7 +85,7 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: `provider row rejected:\n${z.prettifyError(parsed.error)}`,
+        message: ownText`provider row rejected:\n${quotedText(z.prettifyError(parsed.error), NO_PROVIDER_SECRETS)}`,
       });
     }
     return parsed.data;
@@ -91,13 +93,13 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
   const parseAdminRow = (raw: unknown): ProviderDef => {
     const row = parseRow(raw);
     if (builtins.has(row.id)) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${row.id}" is built-in and cannot be shadowed` });
+      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`provider "${row.id}" is built-in and cannot be shadowed` });
     }
     if (isPluginProviderId(row.id)) {
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: `an admin-added provider id is bare; the ${PLUGIN_PROVIDER_ID_PREFIX} namespace is reserved for plugin manifests`,
+        message: ownText`an admin-added provider id is bare; the ${PLUGIN_PROVIDER_ID_PREFIX} namespace is reserved for plugin manifests`,
       });
     }
     return row;
@@ -110,11 +112,11 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
         throw new ProviderError({
           kind: "invalid",
           retryable: false,
-          message: `a plugin provider id must be ${PLUGIN_PROVIDER_ID_PREFIX}${origin.pluginName}/<id>`,
+          message: ownText`a plugin provider id must be ${PLUGIN_PROVIDER_ID_PREFIX}${quotedText(origin.pluginName, NO_PROVIDER_SECRETS)}/<id>`,
         });
       }
       if (seen.has(row.id)) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `plugin provider "${row.id}" is declared more than once` });
+        throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`plugin provider "${row.id}" is declared more than once` });
       }
       seen.add(row.id);
     }
@@ -127,7 +129,7 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: `provider "${replaced.conflictingId}" is already bound to a different definition for this installer; a changed definition needs a new provider id`,
+        message: ownText`provider "${replaced.conflictingId}" is already bound to a different definition for this installer; a changed definition needs a new provider id`,
       });
     }
     try {
@@ -178,10 +180,10 @@ export async function createProviderRegistry(store: ProviderStore): Promise<Prov
     },
     drop: async (id): Promise<void> => {
       if (builtins.has(id)) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${id}" is built-in and cannot be dropped` });
+        throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`provider "${id}" is built-in and cannot be dropped` });
       }
       if (!(await store.removeAdmin(id))) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${id}" is not an admin-owned row` });
+        throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`provider "${id}" is not an admin-owned row` });
       }
       await publishInOrder(() => runtime.delete(id));
     },

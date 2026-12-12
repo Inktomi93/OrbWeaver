@@ -4,10 +4,10 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import type { ImageGenerationUsage } from "@orb/contracts/inference";
-import { providerErrorOf, requestDeadline } from "#backends/http";
+import { providerErrorOf, requestDeadline, resolvedScrubSet, scrubbedText } from "#backends/http";
 import { generatedImageOf, generationUsageOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { ImageGenerateRequest, ImageGenerateResult } from "#contract";
-import { imageRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
+import { imageRequestTimeoutMs, mediaPart, ownText, ProviderError } from "#contract";
 import { googleModelId } from "#src/contract/google-model.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -42,7 +42,7 @@ function imageConfigOf(plan: GoogleImagePlan, extra: JSONValue | undefined): JSO
 
 export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<ImageGenerateResult> {
   const { connection } = req;
-  const label = `${connection.providerId} generateImage (${connection.model})`;
+  const label = ownText`${connection.providerId} generateImage (${connection.model})`;
   const plan = requireImagePlan(req, GOOGLE_IMAGES);
   const warnings = [...plan.warnings];
   const extras = googleExtras(connection, warnings);
@@ -65,10 +65,14 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
         },
         abortSignal: deadline.signal,
       });
-    warnings.push(...sdkWarnings(result.warnings));
+    warnings.push(...sdkWarnings(result.warnings, resolvedScrubSet(connection)));
     if (googleBlocked(result.finishReason)) {
       const reason = result.finishReason.raw ?? result.finishReason.unified;
-      throw new ProviderError({ kind: "refused", retryable: false, message: `${label}: Google blocked image generation (${reason})` });
+      throw new ProviderError({
+        kind: "refused",
+        retryable: false,
+        message: ownText`${label}: Google blocked image generation (${scrubbedText(reason, resolvedScrubSet(connection))})`,
+      });
     }
     const reply = imageReplyOf(plan, {
       images: result.content.flatMap((part) => (part.type === "file" ? (generatedImageOf(part) ?? []) : [])),

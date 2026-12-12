@@ -681,8 +681,26 @@ const ASYNC_SAFETY_RULES: Linter.RulesRecord = {
 // because a later block's options replace the earlier ones for its files; its files sit in no home.
 type ServerImportRow = (typeof SERVER_IMPORT_HOMES)[number];
 const serverImportGlob = (home: string): string => (home.endsWith("/") ? `${home}**/*.{ts,tsx}` : home);
+// The per-route chat facts a server caller would read off a connection's first offered route. Each is a field of the
+// turn route inference's `turnRouteOf` answers for the route the turn is sent on. No server source is a home.
+const TURN_VERDICT_RESTRICTION = {
+  regex: "^@orb/contracts/inference(?:/|$)",
+  importNames: [
+    "acceptsAssistantPrefill",
+    "coEmitsProseWithTools",
+    "acceptsImageInput",
+    "bindsThinkingToPrefix",
+    "acceptsTurnScopedSystem",
+    "acceptsMidConversationSystem",
+    "acceptsHistorySystemRows",
+  ],
+  message: "Ask inference's turnRouteOf for the route the turn is sent on, and read its prefill, coEmitsProse, imageInput or systemRows.",
+};
 const serverImportRules = (lifted: ServerImportRow | null, ...added: readonly object[]): Linter.RulesRecord => ({
-  "no-restricted-imports": ["error", { patterns: [...SERVER_IMPORT_HOMES.filter((row) => row !== lifted).map(({ restriction }) => restriction), ...added] }],
+  "no-restricted-imports": [
+    "error",
+    { patterns: [...SERVER_IMPORT_HOMES.filter((row) => row !== lifted).map(({ restriction }) => restriction), TURN_VERDICT_RESTRICTION, ...added] },
+  ],
 });
 const SERVER_IMPORT_BLOCKS: FlatConfig.Config[] = [
   {
@@ -741,6 +759,24 @@ const MODULE_LOADER_SYNTAX = [
     message: "A vm script gets no dynamic-import hook; it would load any module past the db admission rules (D335).",
   },
 ];
+
+// The raw stream reader homes `orb/no-unbounded-reply-read` admits (tooling/src/eslint/raw-stream-reader.ts): kit's shared
+// reader, and the server egress door and the client's POST event source, whose readers an abort or a lifetime discard
+// cancels while a read is pending.
+const SHARED_STREAM_READER_HOME = {
+  path: "packages/kit/src/stream-read/index.ts",
+  reason: "the one shared reader: it cancels the source on every exit it leaves unread, and a consumer's cancel reaches a pending read",
+};
+const ABORTED_READ_REASON = "an abort or a lifetime discard must cancel a reader with a read pending, which iteration cannot";
+const STREAM_READER_HOMES = [
+  SHARED_STREAM_READER_HOME,
+  { path: "packages/server/src/infra/network/egress.ts", reason: ABORTED_READ_REASON },
+  { path: "packages/server/src/infra/network/response-body.ts", reason: ABORTED_READ_REASON },
+  { path: "packages/client/src/data/bus/post-event-source.ts", reason: ABORTED_READ_REASON },
+];
+// kit and contracts compile with no stream lib, so their reader methods are the ones the shared reader's source shape
+// declares: its `getReader`, and `releaseLock` on the reader that returns.
+const KIT_STREAM_SHAPES = { path: SHARED_STREAM_READER_HOME.path, source: "ItemSource" };
 
 // What a role means is encoded once, in the identity contracts (Spine-Identity-and-Auth.md invariant 6); every other
 // package source asks them through `orb/no-role-comparison`. The kit's message-author door is `ParticipantRole`'s own
@@ -2464,11 +2500,19 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     // The inference HTTP door (tooling/src/eslint/inference-http.ts): a reply body is read capped, a backend sends through
     // the door, and provider error text and causes are scrubbed through the shared helpers. Each home is the one file or
     // folder that owns the pattern.
-    // The one bounded drain is kit's (packages/kit/src/bounded-read/index.ts), outside this scope, so no inference file
-    // drains a reply body itself.
+    // The one bounded drain is kit's (packages/kit/src/stream-read/index.ts), outside this scope, so no inference file
+    // drains a reply body itself. A raw stream reader lives only in its homes (STREAM_READER_HOMES), in every package.
+    {
+      files: ["packages/*/src/**/*.{ts,tsx}"],
+      rules: { "orb/no-unbounded-reply-read": ["error", { replyBodies: false, readerHomes: STREAM_READER_HOMES }] },
+    },
+    {
+      files: ["packages/kit/src/**/*.{ts,tsx}", "packages/contracts/src/**/*.{ts,tsx}"],
+      rules: { "orb/no-unbounded-reply-read": ["error", { replyBodies: false, readerShapes: KIT_STREAM_SHAPES, readerHomes: STREAM_READER_HOMES }] },
+    },
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
-      rules: { "orb/no-unbounded-reply-read": "error" },
+      rules: { "orb/no-unbounded-reply-read": ["error", { readerHomes: STREAM_READER_HOMES }] },
     },
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
@@ -2477,7 +2521,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     },
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
-      ignores: homes("packages/inference/src/backends/http/sanitize.ts"),
+      ignores: homes("packages/inference/src/contract/sanitize.ts"),
       rules: { "orb/no-hand-built-scrub": "error" },
     },
     // The inference contracts own the protocol tables, so they read tables and total switches freely (the `inference`

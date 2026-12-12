@@ -1,20 +1,12 @@
 import type { JSONObject } from "@ai-sdk/provider";
-import type {
-  BuddyStepRef,
-  CachePolicy,
-  ImageDetail,
-  PromptCacheFormat,
-  ResolvedRouteFeatures,
-  ResolvedWarning,
-  TokenizeApi,
-  WordTokens,
-} from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy, ImageDetail, PromptCacheFormat, ResolvedRouteFeatures, TokenizeApi, WordTokens } from "@orb/contracts/inference";
 import type { ReasoningTagPair, ResponseCacheControl, ResponseCacheSettings } from "@orb/contracts/preset";
 import type { ChatId, IdSource, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { WirePlan, WrapFetchArgs } from "#backends/language-model";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
 import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
 import type { PlannedChatBody } from "#src/contract/compose.ts";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
@@ -38,7 +30,7 @@ export interface ShapeArgs {
   readonly foldSameRole: boolean;
   readonly replyImages: boolean;
   readonly imageDetail?: ImageDetail | undefined;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
 }
 
 export interface OpenAiCompatChatDeps {
@@ -137,7 +129,7 @@ export interface ModelCall {
   readonly imageDetail?: ImageDetail | undefined;
   readonly connection: ResolvedOn<"openai-compat">;
   readonly deps: TransportDeps;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly api: CallApi;
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
@@ -152,7 +144,7 @@ export interface ModelCall {
   /** {@link ShapeArgs.foldSameRole}. */
   readonly foldSameRole: boolean;
   readonly replyImages: boolean;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
   /** Body-level fields the SDK does not model that this call must carry (the unmodelled sampler knobs, OR routing). */
   readonly extraBody?: Readonly<Record<string, unknown>> | undefined;
   /** The preset's inline-reasoning tag pair; drives the `extractReasoningMiddleware` wrap (see `think-tags.ts`). */

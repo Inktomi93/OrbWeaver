@@ -3,23 +3,27 @@
 // file maps an item onto a chat request with the `side-gen` posture and folds the turn back into the item; it spells
 // no wire body.
 
-import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
-import type { ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
+import type { StructuredVehicle } from "@orb/contracts/inference";
+import type { ReasoningTagPair } from "@orb/contracts/preset";
 import { rolePresetParamsOf, splittableTagPair, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
-import { PROVIDER_RESOLVE_WARNING_EVENT, providerLogger } from "#backends/http";
+import { PROVIDER_RESOLVE_WARNING_EVENT, providerLogger, resolvedScrubSet, scrubbedCause, scrubbedText } from "#backends/http";
+import type { ProviderScrubSet, ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
 import { toImageUrl } from "#src/plan/media.ts";
 import type { ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatResult, ChatWire, GenerationObservationCallback } from "../contract/chat.ts";
 import { GenerationObservationPersistenceError, holdsSession, mediaPart, textPart } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { Resolved } from "../contract/resolved.ts";
+import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-gen.ts";
+import type { SentIntent, WordedIntent } from "../contract/words.ts";
+import { WORD_EXPANSION } from "../contract/words.ts";
 import { routedChatRequest } from "../route/index.ts";
 
 // A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role
@@ -33,9 +37,19 @@ async function sendOn<W extends ChatWire>(turns: WireChatTurns, req: ChatRequest
   const wire: W = req.connection.wire;
   const turn = turns[wire];
   if (turn === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `a side-generation item was routed off its batch's wire, onto ${wire}` });
+    const named: ChatWire = wire;
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`a side-generation item was routed off its batch's wire, onto ${named}` });
   }
   return await turn(req);
+}
+
+/** The tasks whose items run as side generations: each is a chat turn under the `side-gen` posture. */
+export type SideGenTask = "summarize" | "structured";
+
+/** The routes a side-generation item may be sent on: its batch runs under the connection's own wire, so an item never
+ *  leaves it. */
+export function sideGenReach(connection: Pick<Resolved, "wire">): (route: OfferedRoute) => boolean {
+  return (route) => route.wire === connection.wire;
 }
 
 /** The request one item sends: a non-delivered chat turn on the connection's own api, with the role's params. */
@@ -43,7 +57,7 @@ export function sideGenChatRequest(args: {
   readonly connection: Resolved<"chat">;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   readonly item: SideGenItem;
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly responseFormat?: ResponseFormat | undefined;
   readonly withheld?: readonly StructuredVehicle[] | undefined;
   readonly reasoningTags?: ReasoningTagPair | undefined;
@@ -85,15 +99,17 @@ export function sideGenChatRequest(args: {
 export function sideGenReplyOf(result: ChatResult, model: ModelId): string {
   const refused = result.finishReason === "filter" || result.events.some((event) => event.kind === "refusal" && !event.retried);
   if (refused) {
-    throw new ProviderError({ kind: "refused", retryable: false, message: "the model refused the request", model });
+    throw new ProviderError({ kind: "refused", retryable: false, message: ownText`the model refused the request`, model });
   }
   return result.reply.trim();
 }
 
 // The role's params as a turn's intent, and its tag pair apart: the request names its output cap `maxTokens`.
-function paramsOf(req: SummarizeRequest | StructuredRequest): { readonly params: UserIntent; readonly reasoningTags: ReasoningTagPair | undefined } {
-  const { reasoningTags, ...params } = rolePresetParamsOf(req);
-  return { params: { ...params, ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}) }, reasoningTags };
+// The batch's params. The executor expanded the request's word lists before the batch ran (`sideGenWithWords`) and
+// logged the drops it named, so the params are the expanded intent with no drop left to send.
+function paramsOf(req: SummarizeRequest | StructuredRequest): { readonly params: WordedIntent; readonly reasoningTags: ReasoningTagPair | undefined } {
+  const { reasoningTags, wordLists: _lists, wordExtras: _extras, ...params } = rolePresetParamsOf(req);
+  return { params: { ...params, ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}), [WORD_EXPANSION]: [] }, reasoningTags };
 }
 
 // The batch's task is its connection's own, which the request type fixes to the task it carries.
@@ -101,17 +117,17 @@ function isStructured(req: SummarizeRequest | StructuredRequest): req is Structu
   return req.connection.task === "structured";
 }
 
-function warningKey(warning: ResolvedWarning): string {
+function warningKey(warning: ScrubbedWarning): string {
   return [warning.code, warning.knob ?? "", warning.key ?? "", warning.message].join("\0");
 }
 
-function sideGenFailureOf(error: unknown, label: string, index: number): ProviderError {
+function sideGenFailureOf(error: unknown, label: ScrubbedText, index: number, secrets: ProviderScrubSet): ProviderError {
   if (error instanceof GenerationObservationPersistenceError) {
     throw error;
   }
   return error instanceof ProviderError
-    ? error.rewrap(`${label} item ${index} failed: ${error.message}`)
-    : new ProviderError({ kind: "unknown", retryable: false, message: `${label} item ${index} failed`, cause: error });
+    ? error.rewrap(ownText`${label} item ${index} failed: ${error.message}`)
+    : new ProviderError({ kind: "unknown", retryable: false, message: ownText`${label} item ${index} failed`, cause: scrubbedCause(error, secrets) });
 }
 
 /**
@@ -128,7 +144,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
   const { params, reasoningTags } = paramsOf(req);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const seen = new Set<string>();
-  const label = `${connection.providerId} ${task} (${connection.model})`;
+  const label = ownText`${connection.providerId} ${task} (${connection.model})`;
   const base = { task, model: connection.model, hasResponseFormat: responseFormat !== undefined } as const;
 
   const runItem = async (index: number, input: (typeof req.inputs)[number]): Promise<SummarizeResultItem> => {
@@ -146,7 +162,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
         slopAllowNames: req.slopAllowNames,
         signal: req.signal,
       });
-      const routed = routedChatRequest(asked, (route) => route.wire === connection.wire);
+      const routed = routedChatRequest(asked, sideGenReach(connection));
       const result = await sendOn(deps.chatTurns, routed);
       for (const event of result.events) {
         if (event.kind === "warning" && !seen.has(warningKey(event))) {
@@ -156,10 +172,18 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
       }
       const text = sideGenReplyOf(result, connection.model);
       const { tokensIn, tokensOut, costUsd, costProvenance } = result.usage;
-      log.summarizeItem({ ...base, index, durationMs: deps.now() - startedAt, ok: true, tokensIn, tokensOut, finishReason: result.stopReason });
+      log.summarizeItem({
+        ...base,
+        index,
+        durationMs: deps.now() - startedAt,
+        ok: true,
+        tokensIn,
+        tokensOut,
+        finishReason: result.stopReason === null ? null : scrubbedText(result.stopReason, resolvedScrubSet(connection)),
+      });
       return { text, usage: { tokensIn, tokensOut, costUsd, costProvenance } };
     } catch (err) {
-      const failure = sideGenFailureOf(err, label, index);
+      const failure = sideGenFailureOf(err, label, index, resolvedScrubSet(connection));
       log.summarizeItem({
         ...base,
         index,

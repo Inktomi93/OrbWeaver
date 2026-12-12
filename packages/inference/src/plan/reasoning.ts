@@ -7,16 +7,7 @@
 // fallback that only a conflict row in `compose.ts` may choose. Backends emit the chosen spelling and spell nothing of
 // their own; `effortWordOf` reads back what they emitted.
 
-import type {
-  CandidateTag,
-  ChatApi,
-  EffortLevel,
-  GenerationCapability,
-  Range,
-  ReasoningChannel,
-  ReasoningTrait,
-  ResolvedWarning,
-} from "@orb/contracts/inference";
+import type { CandidateTag, ChatApi, EffortLevel, GenerationCapability, Range, ReasoningChannel, ReasoningTrait } from "@orb/contracts/inference";
 import {
   bindsThinkingToPrefix,
   EFFORT_LEVELS,
@@ -30,6 +21,9 @@ import {
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText, resolvedScrubSet } from "#src/contract/sanitize.ts";
 import type { ChatPosture, OutputRoute } from "../contract/chat-posture.ts";
 import { postureFactsOf } from "../contract/chat-posture.ts";
 import type {
@@ -124,7 +118,7 @@ export function effortClampedMessage(effort: EffortLevel, edge: EffortLevel, lev
   return `effort "${effort}" sent as "${edge}": model lists ${levels.join(", ")}`;
 }
 
-function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLevel[] | undefined, warnings: ResolvedWarning[]): EffortLevel | undefined {
+function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLevel[] | undefined, warnings: ScrubbedWarning[]): EffortLevel | undefined {
   if (effort === undefined || effort === EFFORT_OFF) {
     return;
   }
@@ -133,10 +127,14 @@ function resolveEffort(effort: UserIntent["effort"], levels: readonly EffortLeve
   }
   const edge = edgeLevelFor(effort, levels);
   if (edge !== undefined) {
-    warnings.push({ code: WARNING_CODE.effortClamped, message: effortClampedMessage(effort, edge, levels), appliedEffort: edge });
+    warnings.push({
+      code: WARNING_CODE.effortClamped,
+      message: quotedText(effortClampedMessage(effort, edge, levels), NO_PROVIDER_SECRETS),
+      appliedEffort: edge,
+    });
     return edge;
   }
-  warnings.push({ code: WARNING_CODE.effortDropped, message: effortDroppedMessage(effort, levels) });
+  warnings.push({ code: WARNING_CODE.effortDropped, message: quotedText(effortDroppedMessage(effort, levels), NO_PROVIDER_SECRETS) });
   return undefined;
 }
 
@@ -184,7 +182,7 @@ function resolveBudget(requested: number | undefined, range: Range | undefined, 
 // is in scope: on Anthropic / OR-responses the budget is spent WITHIN the output cap.
 const MIN_VISIBLE_OUTPUT_RESERVE = 512;
 
-function clampBudgetToOutput(budgetTokens: number, maxOutputTokens: number | undefined, range: Range | undefined, warnings: ResolvedWarning[]): number {
+function clampBudgetToOutput(budgetTokens: number, maxOutputTokens: number | undefined, range: Range | undefined, warnings: ScrubbedWarning[]): number {
   if (maxOutputTokens === undefined) {
     return budgetTokens;
   }
@@ -196,7 +194,7 @@ function clampBudgetToOutput(budgetTokens: number, maxOutputTokens: number | und
   warnings.push({
     appliedBudget: clamped,
     code: WARNING_CODE.reasoningBudgetClamped,
-    message: `reasoning budget ${budgetTokens} exceeds the output cap ${maxOutputTokens}: clamped to ${clamped} to keep ~${MIN_VISIBLE_OUTPUT_RESERVE} tokens for the visible output`,
+    message: ownText`reasoning budget ${budgetTokens} exceeds the output cap ${maxOutputTokens}: clamped to ${clamped} to keep ~${MIN_VISIBLE_OUTPUT_RESERVE} tokens for the visible output`,
   });
   return clamped;
 }
@@ -204,7 +202,7 @@ function clampBudgetToOutput(budgetTokens: number, maxOutputTokens: number | und
 function resolveDisplay(
   wanted: UserIntent["thinkingDisplay"],
   modes: ResolvedReasoning["display"][] | undefined,
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): ResolvedReasoning["display"] {
   if (wanted === undefined) {
     return;
@@ -212,7 +210,7 @@ function resolveDisplay(
   if (modes?.includes(wanted) !== true) {
     // The hide is honoured on every route by the executor's drop, so it is never reported as ignored.
     if (wanted !== HIDDEN_DISPLAY) {
-      warnings.push({ code: WARNING_CODE.displayDropped, message: `thinkingDisplay "${wanted}" ignored: model does not support it` });
+      warnings.push({ code: WARNING_CODE.displayDropped, message: ownText`thinkingDisplay "${wanted}" ignored: model does not support it` });
     }
     return;
   }
@@ -237,7 +235,7 @@ function defaultDisplay(r: GenerationCapability["reasoning"]): ResolvedReasoning
 function clampMandatoryEffort(
   r: GenerationCapability["reasoning"],
   effort: UserIntent["effort"],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
   spelled?: readonly EffortLevel[],
 ): UserIntent["effort"] {
   if (r.mandatory !== true || effort !== EFFORT_OFF) {
@@ -248,7 +246,7 @@ function clampMandatoryEffort(
   if (r.effortLevels?.length === 0) {
     warnings.push({
       code: WARNING_CODE.reasoningMandatoryClamp,
-      message: `reasoning is mandatory on this model: effort "${effort}" ignored, it thinks by default`,
+      message: ownText`reasoning is mandatory on this model: effort "${effort}" ignored, it thinks by default`,
     });
     return;
   }
@@ -256,7 +254,7 @@ function clampMandatoryEffort(
   warnings.push({
     appliedEffort: lowest,
     code: WARNING_CODE.reasoningMandatoryClamp,
-    message: `reasoning is mandatory on this model: clamped effort "${effort}" up to the lowest supported "${lowest}"`,
+    message: ownText`reasoning is mandatory on this model: clamped effort "${effort}" up to the lowest supported "${lowest}"`,
   });
   return lowest;
 }
@@ -273,7 +271,7 @@ function clampMandatoryEffort(
 function reasoningEnabledFor(
   params: UserIntent,
   capability: GenerationCapability,
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
   spelled?: readonly EffortLevel[],
 ): { enabled: boolean; on: boolean; effort: UserIntent["effort"] } {
   const r = capability.reasoning;
@@ -320,7 +318,7 @@ function templateThinkingFor(params: UserIntent, capability: GenerationCapabilit
  *  on a route where a prefix edit could fail the turn. Inside one turn's tool loop the prefix does not change.
  *  The `text` rung needs no arm here: the parts carry their prose either way, and a wire that round-trips no
  *  provenance simply receives a part whose `meta` its converter ignores. */
-export function resolveCarryReasoning(params: UserIntent, capability: GenerationCapability, warnings: ResolvedWarning[]): CarryReasoning {
+export function resolveCarryReasoning(params: UserIntent, capability: GenerationCapability, warnings: ScrubbedWarning[]): CarryReasoning {
   const wanted = params.carryReasoning ?? CARRY_REASONING_DEFAULT;
   if (wanted === "off") {
     return "off";
@@ -329,23 +327,23 @@ export function resolveCarryReasoning(params: UserIntent, capability: Generation
   const on = reasoningEnabledFor(postureIntent(params, capability, "chat", []), capability, []).on;
   const progressOnly = !on && reasoningOffModeOf(capability) === "between-tools";
   if (!(on || progressOnly)) {
-    warnings.push(droppedKnob("carryReasoning", CARRY_NEEDS_REASONING_WARNING));
+    warnings.push(droppedKnob("carryReasoning", ownText`${CARRY_NEEDS_REASONING_WARNING}`));
     return "off";
   }
   if (reasoningReplayOf(capability) === "none") {
-    warnings.push(droppedKnob("carryReasoning", CARRY_UNSUPPORTED_WARNING));
+    warnings.push(droppedKnob("carryReasoning", ownText`${CARRY_UNSUPPORTED_WARNING}`));
     return "off";
   }
   if (wanted === "conversation" && progressOnly) {
     warnings.push({
       code: WARNING_CODE.carryReasoningDowngraded,
       knob: "carryReasoning",
-      message: "Conversation carry was limited to the current tool chain. The between-tools mode cannot recover a signed progress block after a prefix edit.",
+      message: ownText`Conversation carry was limited to the current tool chain. The between-tools mode cannot recover a signed progress block after a prefix edit.`,
     });
     return "tool-chain";
   }
   if (wanted === "conversation" && bindsThinkingToPrefix(capability) && !survivesPrefixEdit(capability)) {
-    warnings.push({ code: WARNING_CODE.carryReasoningDowngraded, knob: "carryReasoning", message: CARRY_PREFIX_WARNING });
+    warnings.push({ code: WARNING_CODE.carryReasoningDowngraded, knob: "carryReasoning", message: ownText`${CARRY_PREFIX_WARNING}` });
     return "tool-chain";
   }
   return wanted;
@@ -357,7 +355,7 @@ export function resolveCarryReasoning(params: UserIntent, capability: Generation
  *  reasoning OFF (a summary is not worth thinking tokens), through the same mandatory clamp a chat turn takes: a
  *  model whose reasoning is mandatory runs at its least effort or budget with `reasoning_mandatory_clamp`, never a
  *  bare off it would refuse. A chat turn with nothing set keeps the model's default. */
-export function postureIntent(params: UserIntent, capability: GenerationCapability, posture: ChatPosture, warnings: ResolvedWarning[]): UserIntent {
+export function postureIntent(params: UserIntent, capability: GenerationCapability, posture: ChatPosture, warnings: ScrubbedWarning[]): UserIntent {
   const r = capability.reasoning;
   const explicitOff = params.effort === EFFORT_OFF;
   const choseLevel = params.effort !== undefined && !explicitOff;
@@ -395,14 +393,14 @@ function effortForBudget(budget: number, levels: readonly EffortLevel[] | undefi
 
 // A budget with no effort: a budget-mode model runs it as given; a model that reasons by effort runs the level that
 // covers it, and says so here, so the budget leaves the intent and the reasoning fold does not drop it a second time.
-function budgetIntent(capability: GenerationCapability, budget: number, warnings: ResolvedWarning[]): UserIntent {
+function budgetIntent(capability: GenerationCapability, budget: number, warnings: ScrubbedWarning[]): UserIntent {
   const r = capability.reasoning;
   const level = effortForBudget(budget, r.effortLevels, r.budgetRange ?? REASONING_ALLOWANCE_RANGE);
   if (r.mode === "budget") {
     return { effort: level, thinkingBudgetTokens: budget };
   }
   if (r.enabled) {
-    const message = `reasoning budget ${budget} ran as effort "${level}": this model reasons by effort level and takes no token budget`;
+    const message = ownText`reasoning budget ${budget} ran as effort "${level}": this model reasons by effort level and takes no token budget`;
     warnings.push(
       r.mode === "adaptive"
         ? { code: WARNING_CODE.adaptiveBudgetDropped, message }
@@ -452,7 +450,7 @@ export function outputSizingOf(visible: number | undefined, modelMax: number, po
 // `visibleReserve`: the budget shrinks before the visible reply does. The model refuses a budget under its
 // range minimum, so where even that minimum does not fit beside the reserve, the minimum runs and the visible
 // reply gives way.
-function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Range | undefined, warnings: ResolvedWarning[]): number {
+function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Range | undefined, warnings: ScrubbedWarning[]): number {
   const visible = sizing.visible ?? 0;
   const least = range?.min ?? MIN_THINKING_BUDGET;
   // A wire that requires a cap sends the model's ceiling when the intent states none (`statedCeilingCap`), and the
@@ -465,14 +463,14 @@ function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Rang
     return budgetTokens;
   }
   const applied = Math.max(room, range?.min ?? 0);
-  const beside = fromCeiling ? `the visible reserve ${sizing.modelMax - room}` : `the visible cap ${visible}`;
+  const beside = fromCeiling ? ownText`the visible reserve ${sizing.modelMax - room}` : ownText`the visible cap ${visible}`;
   warnings.push({
     appliedBudget: applied,
     code: WARNING_CODE.reasoningBudgetClamped,
     message:
       applied > room
-        ? `reasoning budget ${budgetTokens} does not fit beside ${beside} within the model's ${sizing.modelMax}: runs at the model's least budget ${applied}, and the visible reply shrinks to fit`
-        : `reasoning budget ${budgetTokens} does not fit beside ${beside} within the model's ${sizing.modelMax}: clamped to ${applied}`,
+        ? ownText`reasoning budget ${budgetTokens} does not fit beside ${beside} within the model's ${sizing.modelMax}: runs at the model's least budget ${applied}, and the visible reply shrinks to fit`
+        : ownText`reasoning budget ${budgetTokens} does not fit beside ${beside} within the model's ${sizing.modelMax}: clamped to ${applied}`,
   });
   return applied;
 }
@@ -483,7 +481,7 @@ const CAP_NOTE_ABOVE: EffortLevel = "high";
 
 // A picked effort above `CAP_NOTE_ABOVE` whose thinking room passes the reply cap it shares says so. The pick still rides
 // as chosen; a side-generation call grows its cap to fit and needs no note.
-function noteEffortFillsCap(effort: EffortLevel | undefined, capability: GenerationCapability, sizing: OutputSizing, warnings: ResolvedWarning[]): void {
+function noteEffortFillsCap(effort: EffortLevel | undefined, capability: GenerationCapability, sizing: OutputSizing, warnings: ScrubbedWarning[]): void {
   const visible = sizing.visible;
   if (effort === undefined || visible === undefined || sizing.grows || EFFORT_LEVELS.indexOf(effort) <= EFFORT_LEVELS.indexOf(CAP_NOTE_ABOVE)) {
     return;
@@ -492,7 +490,7 @@ function noteEffortFillsCap(effort: EffortLevel | undefined, capability: Generat
   if (visible < room && maxOutputCoversThinking(capability, { thinkingBudgetAddsToCap: sizing.adds })) {
     warnings.push({
       code: WARNING_CODE.effortMayFillOutputCap,
-      message: `effort "${effort}" can think for about ${room} tokens, past the ${visible}-token reply cap its thinking shares: the reply may end empty`,
+      message: ownText`effort "${effort}" can think for about ${room} tokens, past the ${visible}-token reply cap its thinking shares: the reply may end empty`,
     });
   }
 }
@@ -512,10 +510,10 @@ function noteEffortWithoutReasoning(
   params: UserIntent,
   reasoning: GenerationCapability["reasoning"],
   effort: UserIntent["effort"],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): void {
   if (!reasoning.enabled && statesEffort(params) && effort !== undefined && effort !== EFFORT_OFF) {
-    warnings.push({ code: WARNING_CODE.effortDropped, message: `effort "${effort}" ignored: this model does not reason on this route` });
+    warnings.push({ code: WARNING_CODE.effortDropped, message: ownText`effort "${effort}" ignored: this model does not reason on this route` });
   }
 }
 
@@ -523,7 +521,7 @@ function noteEffortWithoutReasoning(
 interface ReasoningTurn {
   readonly intent: UserIntent;
   readonly asked: UserIntent;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
 }
 
 // The caller's effort beside a budget. Without a stated budget the effort sized it, so it was used; with one, a model
@@ -537,7 +535,7 @@ function effortBesideBudget(turn: ReasoningTurn, r: GenerationCapability["reason
     return resolveEffort(effort, r.budgetEffortLevels, warnings);
   }
   if (asked.thinkingBudgetTokens !== undefined) {
-    warnings.push({ code: WARNING_CODE.effortDropped, message: `effort "${effort}" ignored: this model takes a thinking budget, not an effort` });
+    warnings.push({ code: WARNING_CODE.effortDropped, message: ownText`effort "${effort}" ignored: this model takes a thinking budget, not an effort` });
   }
   return undefined;
 }
@@ -581,8 +579,8 @@ export function resolveReasoning(turn: ReasoningTurn, capability: GenerationCapa
   if (params.thinkingBudgetTokens !== undefined) {
     warnings.push(
       r.mode === "adaptive"
-        ? { code: WARNING_CODE.adaptiveBudgetDropped, message: ADAPTIVE_BUDGET_WARNING }
-        : droppedKnob("thinkingBudgetTokens", EFFORT_BUDGET_WARNING),
+        ? { code: WARNING_CODE.adaptiveBudgetDropped, message: ownText`${ADAPTIVE_BUDGET_WARNING}` }
+        : droppedKnob("thinkingBudgetTokens", ownText`${EFFORT_BUDGET_WARNING}`),
     );
   }
   // A default effort the model does not list is dropped unannounced (`statesEffort`), so its warning goes nowhere.
@@ -604,7 +602,7 @@ interface SpellArgs {
   readonly displayAsked: boolean;
   /** The turn states its effort (`statesEffort`); a channel that cannot send it says it dropped one. */
   readonly effortAsked: boolean;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
 }
 
 // One channel's spelling and what the wire is told by it.
@@ -639,7 +637,7 @@ const EFFORT_WORD_SWITCH = "reasoning_effort";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";
 const DISPLAY_UNSENT = "thinkingDisplay ignored: this route's reasoning field has no display";
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";
-export const MANDATORY_REPLAY_WARNING = "reasoning is mandatory on this endpoint: the turn ran at the model's own effort";
+export const MANDATORY_REPLAY_WARNING = ownText`reasoning is mandatory on this endpoint: the turn ran at the model's own effort`;
 
 // OpenRouter's `reasoning` block. An off is `effort: "none"`, which OpenRouter forwards as the model's off; an unset
 // effort sends no block, so the model runs at its own default rather than a hidden off.
@@ -685,7 +683,7 @@ function effortWord(args: SpellArgs): ReasoningWord | undefined {
 function compatibleWord(args: SpellArgs): ReasoningWord | undefined {
   const spellsEffort = args.connection.features.effort === EFFORT_WORD_SWITCH;
   if (args.resolved.enabled && args.resolved.effort !== undefined && !spellsEffort) {
-    dropEffort(args, EFFORT_UNSENT);
+    dropEffort(args, ownText`${EFFORT_UNSENT}`);
   }
   return spellsEffort ? effortWord(args) : undefined;
 }
@@ -698,7 +696,7 @@ function budgetBody(args: SpellArgs): Readonly<Record<string, number>> {
   }
   const field = args.connection.features.reasoningBudgetField;
   if (field === undefined) {
-    args.warnings.push(droppedKnob("thinkingBudgetTokens", BUDGET_UNSENT));
+    args.warnings.push(droppedKnob("thinkingBudgetTokens", ownText`${BUDGET_UNSENT}`));
     return {};
   }
   return { [field]: budget };
@@ -720,9 +718,9 @@ function nativeThinkOf(args: SpellArgs): NativeThinkPlan | undefined {
   if (levels?.includes(effort) === true) {
     return { bare, leveled: { value: effort } };
   }
-  const warning: ResolvedWarning = {
+  const warning: ScrubbedWarning = {
     code: WARNING_CODE.effortDropped,
-    message: `effort "${effort}" sent as on: Ollama states no thinking level for this model, so it runs its own`,
+    message: ownText`effort "${effort}" sent as on: Ollama states no thinking level for this model, so it runs its own`,
   };
   return { bare, leveled: { value: true, ...(args.effortAsked ? { warning } : {}) } };
 }
@@ -752,7 +750,7 @@ function wordTrait(word: ReasoningWord | undefined, resolved: ResolvedReasoning)
 }
 
 // A resolved effort the channel cannot send is dropped by name, where the turn states it.
-function dropEffort(args: SpellArgs, message: string): void {
+function dropEffort(args: SpellArgs, message: ScrubbedText): void {
   if (args.effortAsked) {
     args.warnings.push({ code: WARNING_CODE.effortDropped, message });
   }
@@ -771,7 +769,7 @@ function hidesReasoning(args: SpellArgs): boolean {
 function dropDisplay(args: SpellArgs): void {
   // The hide needs no field: the executor drops the reasoning a route returns (`roles/executor.ts`).
   if (args.displayAsked && args.resolved.enabled && args.resolved.display !== undefined && args.resolved.display !== HIDDEN_DISPLAY) {
-    args.warnings.push({ code: WARNING_CODE.displayDropped, message: DISPLAY_UNSENT });
+    args.warnings.push({ code: WARNING_CODE.displayDropped, message: ownText`${DISPLAY_UNSENT}` });
   }
 }
 
@@ -848,7 +846,7 @@ function anthropicEffortOf(effort: EffortLevel | undefined, args: SpellArgs): An
   }
   const found = ANTHROPIC_EFFORTS.find((word) => word === effort);
   if (found === undefined) {
-    dropEffort(args, `turn effort "${effort}" ignored: the anthropic wire spells ${ANTHROPIC_EFFORTS.join(" | ")}`);
+    dropEffort(args, quotedText(`turn effort "${effort}" ignored: the anthropic wire spells ${ANTHROPIC_EFFORTS.join(" | ")}`, NO_PROVIDER_SECRETS));
   }
   return found;
 }
@@ -901,7 +899,7 @@ function googleSpelling(args: SpellArgs): Spelled<"google-thinking-config"> {
     if (args.effortAsked) {
       args.warnings.push({
         code: WARNING_CODE.effortClamped,
-        message: `turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at ${levels}`,
+        message: quotedText(`turn effort "${effort}" sent as "${thinkingLevel}": Gemini thinks at ${levels}`, NO_PROVIDER_SECRETS),
         appliedEffort: thinkingLevel,
       });
     }
@@ -923,7 +921,7 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
   }
   const { display } = resolved;
   if (display === "updates") {
-    args.warnings.push({ code: WARNING_CODE.displayDropped, message: "The Agent SDK cannot select the progress-updates display." });
+    args.warnings.push({ code: WARNING_CODE.displayDropped, message: ownText`The Agent SDK cannot select the progress-updates display.` });
   }
   const displayPart = display === undefined || display === "updates" ? {} : { display };
   let thinking: AgentSdkThinking;
@@ -939,13 +937,16 @@ function agentSdkSpelling(args: SpellArgs): Spelled<"agent-sdk-thinking"> {
       thinking = { type: "enabled", ...displayPart };
       break;
     default:
-      assertNever(resolved, "agentSdkSpelling");
+      assertNever(resolved, ownText`agentSdkSpelling`);
   }
   const effort = agentSdkEffortOf(resolved.effort);
   if (effort !== undefined && effort !== resolved.effort && args.effortAsked) {
     args.warnings.push({
       code: WARNING_CODE.effortClamped,
-      message: `turn effort "${String(resolved.effort)}" sent as "${effort}": the Agent SDK has no ${String(resolved.effort)} effort`,
+      message: quotedText(
+        `turn effort "${String(resolved.effort)}" sent as "${effort}": the Agent SDK has no ${String(resolved.effort)} effort`,
+        NO_PROVIDER_SECRETS,
+      ),
       appliedEffort: effort,
     });
   }
@@ -974,7 +975,7 @@ type SpelledCandidate<A extends ChatApi, T extends CandidateTag> = Candidate<Rea
 
 // One candidate in the route's channel, or `undefined` where the api's body has no field for that channel.
 function spellCandidate<A extends ChatApi, T extends CandidateTag>(api: A, tag: T, args: Omit<SpellArgs, "warnings">): SpelledCandidate<A, T> | undefined {
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const spelled = REASONING_SPELLERS[args.connection.features.reasoningChannel]({ ...args, warnings });
   const spelling: ReasoningSpelling = spelled.spelling;
   return spellingRidesApi(api, spelling) ? { tag, option: { resolved: args.resolved, spelling }, trait: spelled.trait, warnings } : undefined;
@@ -1027,7 +1028,12 @@ export function demandedReasoningOf<A extends ChatApi>(
 ): Candidate<ReasoningOption<A>, ReasoningTrait> {
   const planned = planReasoning(api, connection, generation, ask);
   if (!planned.ok) {
-    throw new ProviderError({ kind: "uncomposable", retryable: false, message: planned.reasons.join("; "), model: connection.model });
+    throw new ProviderError({
+      kind: "uncomposable",
+      retryable: false,
+      message: quotedText(planned.reasons.join("; "), resolvedScrubSet(connection)),
+      model: connection.model,
+    });
   }
   return planned.candidates[0];
 }

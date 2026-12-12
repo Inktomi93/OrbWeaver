@@ -45,6 +45,7 @@ import type {
   ParticipantData,
   RegexDisplayEntry,
   RenderPolicy,
+  ResolveNextTurnSpeakerNamesOp,
   RoomInput,
   RoomSendAvailability,
   ShapeTrace,
@@ -68,11 +69,9 @@ import { CRED_REVOKED_REASONS, REVOKED_KEY_CAUSES } from "@orb/contracts/credent
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { FactSource, GenerationRead, UnavailableCause } from "@orb/contracts/inference";
 import {
-  acceptsAssistantPrefill,
   isWindowGuessed,
   maxInputTokensOf,
   outputCeilingOf,
-  REASONING_REPLAY_FLOOR,
   reasoningReplayOf,
   roleLevelFor,
   turnsLevelFor,
@@ -92,9 +91,11 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import { attachableTypesOf, attachmentVerdictOf, carriesOfferedTools, generationReadOf, resolveCarryReasoning } from "@orb/inference";
+import type { Resolved, SentIntent, TurnRoute, TurnSystemRows } from "@orb/inference";
+import { generationReadOf, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
+import { isAssistantPrefill } from "@orb/kit/injection";
 import type { MacroRegistry, RowMacroNameContext } from "@orb/kit/macro";
 import { globalMacroRegistry, resolveRowMacros } from "@orb/kit/macro";
 import { NO_SEATS } from "@orb/kit/message-author";
@@ -182,7 +183,9 @@ import {
   shapeContextForSpeaker,
   shapeTurn,
   speakerCue,
+  speakerNamesBeforeAssembly,
   toShapeCanon,
+  turnSpeakerNames,
   voiceContextForSpeaker,
 } from "../substrate/assembly-access.ts";
 import { assemblyTimeZone } from "../substrate/assembly-time-zone.ts";
@@ -269,16 +272,33 @@ interface PreviewInputs extends RoomInputs {
   readonly hostUserId: ConsentingHostId;
   /** The room host whose connection the preview resolved under (§8.4-3). */
   readonly funderUserId: ConsentingHostId;
-  readonly passageCounter: ReturnType<ChatContext["passageCounter"]>;
   readonly model: ModelId;
-  /** The resolved model capability — the SHAPE-trace peek reads its `turns` cell (roleHandlingFloor /
-   *  assistantPrefill) to shape faithfully. Undefined when the connection resolver omits it (a test double). */
-  readonly capability: GenerationRead | undefined;
-  /** The route offers the turn's tools (inference's {@link carriesOfferedTools}), so stored tool exchanges replay. */
+  /** The host's resolved chat connection. Its routes stay on it: the next turn's route is asked of it once the preview
+   *  knows the turn's needs ({@link previewRouteOf}). */
+  readonly connection: Resolved<"chat">;
+}
+
+/** What the next turn's route carries, read for the preview off the route the turn is sent on ({@link TurnRoute}). */
+interface PreviewRoute {
+  readonly passageCounter: ReturnType<ChatContext["passageCounter"]>;
+  /** The route's model capability with the preset's window — the SHAPE peek reads its `turns` cell (roleHandlingFloor /
+   *  assistantPrefill) to shape faithfully, and the fit reads its window. */
+  readonly capability: GenerationRead;
+  /** The route carries offered tools, so stored tool exchanges replay. */
   readonly toolsCarried: boolean;
-  /** What the route does with each attachment type (inference's {@link attachmentVerdictOf}), so attachments convert as
-   *  the turn converts them. */
+  /** A continued trailing row keeps its stamp on the route. */
+  readonly assistantPrefill: boolean;
+  /** What the route does with each attachment type, so attachments convert as the turn converts them. */
   readonly attachmentVerdict: Parameters<typeof buildWireHistory>[0]["attachmentVerdict"];
+  /** The system-row facts the turn's cue replay reads on the route. */
+  readonly systemRows: TurnSystemRows;
+}
+
+/** The tools the next turn offers, from the same gather the turn runs: the teaching collection's executed names over
+ *  the wired tool ops, and the rpg gather's terminal declarations. */
+interface PreviewTurnTools {
+  readonly tools: boolean;
+  readonly terminal: boolean;
 }
 
 /** The room-derived half of {@link PreviewInputs}: everything a read that never calls a model needs. It owns no
@@ -517,11 +537,38 @@ async function resolvePreviewInputs(
     hostUserId,
     funderUserId: hostUserId,
     model: connection.model,
-    passageCounter: ctx.passageCounter(connection, "preview"),
+    connection,
+  };
+}
+
+/** The route the next turn is sent on, asked with the needs the turn states ({@link turnRouteOf}), and what the preview
+ *  reads off it. The needs come from the same gather and the same in-chat injections the turn reads: a preview has no
+ *  pending Continue, so only an authored tail prefill asks for a continued row. */
+function previewRouteOf(
+  ctx: ChatContext,
+  inputs: PreviewInputs,
+  turn: {
+    readonly params: PromptConfig["params"];
+    /** The params the turn sends, its word lists expanded as the turn expands them. */
+    readonly sent: SentIntent;
+    readonly tools: PreviewTurnTools;
+    readonly inChatInjections: readonly ChatInjection[];
+  },
+): PreviewRoute {
+  const route: TurnRoute = turnRouteOf(inputs.connection, {
+    params: turn.sent,
+    tools: turn.tools.tools,
+    terminal: turn.tools.terminal,
+    continues: turn.inChatInjections.some((injection) => isAssistantPrefill(injection.role, injection.depth)),
+  });
+  return {
+    passageCounter: ctx.passageCounter(route.connection, "preview"),
     // The window the next turn sends and fits: the preset's, on a route whose request sets it.
-    capability: windowForPreset(generationReadOf(connection), room.foreign.promptConfig.params.maxContextTokens),
-    toolsCarried: carriesOfferedTools(connection),
-    attachmentVerdict: (mediaType) => attachmentVerdictOf(connection, mediaType),
+    capability: windowForPreset(generationReadOf(route.connection), turn.params.maxContextTokens),
+    toolsCarried: route.carriesTools,
+    assistantPrefill: route.prefill.honored,
+    attachmentVerdict: (mediaType) => turnAttachmentVerdict(route, mediaType),
+    systemRows: route.systemRows,
   };
 }
 
@@ -670,6 +717,7 @@ async function previewGatherFields(
    *  ABSENT ≠ ZERO (`verbs/turn.ts::buildTurnContext` states the rule): only a game's gather contributes it,
    *  so a non-game chat previews with NO window, exactly as its turn converts with none. */
   readonly cardKeepLastX: number | undefined;
+  readonly turnTools: PreviewTurnTools;
 }> {
   const rpg =
     ctx.rpg === null
@@ -701,7 +749,32 @@ async function previewGatherFields(
       ...(teaching.injections.length > 0 ? { teachingInjections: teaching.injections } : {}),
     },
     cardKeepLastX: rpg?.cardKeepLastX,
+    // The turn offers the same two sets (`verbs/turn.ts`: `attachedToolNames`, `terminalTools`).
+    turnTools: { tools: teaching.toolNames.length > 0 && ctx.tools !== null, terminal: (rpg?.terminalTools?.length ?? 0) > 0 },
   };
+}
+
+/** The preview's gather (see {@link previewGatherFields}), with the identity binding a turn resolves: the host
+ *  `steeringNote`'s `{{user}}` is the active persona and `{{char}}` the Ruling-B joined present characters (a preview
+ *  has no triggering speaker). */
+async function previewGather(ctx: ChatContext, inputs: PreviewInputs, chatId: ChatId, deps: ReadDeps): ReturnType<typeof previewGatherFields> {
+  const participants = await deps.loadParticipantViews(chatId);
+  return await previewGatherFields(ctx, {
+    chatId,
+    hostUserId: inputs.hostUserId,
+    funderUserId: inputs.funderUserId,
+    identity: {
+      user: inputs.foreign.personas.active?.name,
+      char: participants
+        .filter((p) => classifyParticipant(p)?.kind === "character")
+        .map((p) => p.displayName)
+        .join(", "),
+    },
+    prose: composeProse({ preset: inputs.foreign.promptConfig.prose }),
+    // The SAME precedence a turn resolves (room value over the frozen host's per-user default) — a preview
+    // that resolved a different posture would be an honesty instrument telling a different story.
+    knobs: resolveTeachingKnobs(inputs.metadata, inputs.foreign.chatBehavior ?? DEFAULT_CHAT_BEHAVIOR),
+  });
 }
 
 /** Build the assemble ctx for a preview from the resolved {@link PreviewInputs}. No persist, no turn. An
@@ -730,26 +803,8 @@ async function buildPreviewContext(
     readonly timeZone?: IanaTimeZone | undefined;
     readonly signal: AbortSignal;
   },
-): Promise<{ assembleContext: Awaited<ReturnType<ChatContext["gatherAssembleContext"]>>; cardKeepLastX: number | undefined }> {
-  const participants = await opts.deps.loadParticipantViews(chatId);
-  // The host `steeringNote`'s identity binding, resolved CHAT-SIDE exactly as the turn path does: `{{user}}` =
-  // the active persona; `{{char}}` = the Ruling-B joined present characters (a preview has no triggering speaker).
-  const gather = await previewGatherFields(ctx, {
-    chatId,
-    hostUserId: inputs.hostUserId,
-    funderUserId: inputs.funderUserId,
-    identity: {
-      user: inputs.foreign.personas.active?.name,
-      char: participants
-        .filter((p) => classifyParticipant(p)?.kind === "character")
-        .map((p) => p.displayName)
-        .join(", "),
-    },
-    prose: composeProse({ preset: inputs.foreign.promptConfig.prose }),
-    // The SAME precedence a turn resolves (room value over the frozen host's per-user default) — a preview
-    // that resolved a different posture would be an honesty instrument telling a different story.
-    knobs: resolveTeachingKnobs(inputs.metadata, inputs.foreign.chatBehavior ?? DEFAULT_CHAT_BEHAVIOR),
-  });
+): Promise<{ assembleContext: Awaited<ReturnType<ChatContext["gatherAssembleContext"]>>; cardKeepLastX: number | undefined; turnTools: PreviewTurnTools }> {
+  const gather = await previewGather(ctx, inputs, chatId, opts.deps);
   const gathered = await ctx.gatherAssembleContext(
     {
       chatId,
@@ -784,6 +839,7 @@ async function buildPreviewContext(
   return {
     assembleContext: primary === undefined ? gathered : shapeContextForSpeaker(gathered, { ref: primary, output: inputs.group.output, cardScope: "merged" }),
     cardKeepLastX: gather.cardKeepLastX,
+    turnTools: gather.turnTools,
   };
 }
 
@@ -923,10 +979,10 @@ const NOTHING_ATTACHABLE: RoomInput = { attachable: [] };
 /** The attachment types the room's next turn sends beside pictures and video, gated as {@link createCheckSendAvailability}
  *  is: a stranger and an unknown room read the same NOT_FOUND, a hostless room is NOT_FOUND, and a host outside the
  *  consent set or a connection that cannot serve reads none, its connection never resolved. Otherwise the host's chat
- *  route is resolved as a turn resolves it. */
+ *  connection is resolved as a turn resolves it, and the list is the route's that the next send goes out on. */
 function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getRoomInput"] {
   return async ({ principal, chatId, signal }: GetRoomInputParams): Promise<RoomInput> => {
-    await requireParticipant(ctx, principal, chatId);
+    const membership = await requireParticipant(ctx, principal, chatId);
     const consent = await hostConsentOf(ctx, await loadParticipants(ctx.db, chatId));
     if (consent.kind === "hostless") {
       throw new ChatNotFoundError(chatId);
@@ -934,7 +990,19 @@ function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getR
     if (consent.kind === "withheld" || !(await deps.checkSendAvailability({ funderUserId: consent.hostUserId, signal })).available) {
       return NOTHING_ATTACHABLE;
     }
-    return { attachable: attachableTypesOf(await deps.resolveConnection({ funderUserId: consent.hostUserId, signal })) };
+    // The composer's next send goes out on the route its needs choose: the room preset's params and the tools the turn's
+    // own gather offers, as the preview reads them.
+    const inputs = await resolvePreviewInputs(ctx, deps, chatId, { anchorPersonaId: membership.chat.anchorPersonaId, signal });
+    // The room assembled as the preview assembles it, for the names the send states: a slop list expands into bias only
+    // beside them, and the bias can move the route.
+    const { assembleContext, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros: null, signal });
+    const route = turnRouteOf(inputs.connection, {
+      params: await ctx.wordedIntent(inputs.connection, inputs.foreign.promptConfig.params, turnSpeakerNames(assembleContext)),
+      tools: turnTools.tools,
+      terminal: turnTools.terminal,
+      continues: false,
+    });
+    return { attachable: route.attachable };
   };
 }
 
@@ -1346,12 +1414,14 @@ async function shapeNextTurn(
     readonly assembled: AssembledPrompt;
     /** The room's memo of the prompt-history leg, for a read every member repeats; `null` runs the leg fresh. */
     readonly historyMemo: PromptHistoryMemo | null;
+    /** The tools the next turn offers ({@link buildPreviewContext}). */
+    readonly turnTools: PreviewTurnTools;
   },
 ): Promise<{
   canon: readonly MessageView[];
   rows: ReturnType<typeof toShapeCanon>;
   shape: Parameters<typeof shapeConvertFit>[0]["shape"];
-  passageCounter: PreviewInputs["passageCounter"];
+  route: PreviewRoute;
 }> {
   const { chatId, inputs, assembleContext, assembled, historyMemo } = args;
   // The per-chat macro name producer over the full canon — resolves each history row's own macro stamps
@@ -1361,15 +1431,14 @@ async function shapeNextTurn(
   const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canon }));
   const inChatInjections: ChatInjection[] = [...(assembleContext.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
   const params = assembleContext.promptConfig.params;
-  // The SAME turns reads the turn makes (`engine/pipeline.ts`): an estimated local floor lets the preset's level
-  // through and an estimated prefill cell continues, so a raw-floor read here would show folds the wire never has.
-  const level = inputs.capability === undefined ? undefined : turnsLevelFor(inputs.capability, params.advanced?.roleHandling);
-  // The turn's cue replay, resolved the way `fitShapedHistory` resolves the carry; a capability-less preview
-  // takes the `off` floor.
-  const cueReplay =
-    inputs.capability === undefined
-      ? undefined
-      : await cueReplayFor(inputs.capability.generation, resolveCarryReasoning(params, inputs.capability.generation, []), () => loadCanonCues(ctx.db, chatId));
+  const sent = await ctx.wordedIntent(inputs.connection, params, turnSpeakerNames(assembleContext));
+  const route = previewRouteOf(ctx, inputs, { params, sent, tools: args.turnTools, inChatInjections });
+  // The SAME turns reads the turn makes (`engine/pipeline.ts`), off the route the turn is sent on: an estimated local
+  // floor lets the preset's level through and an estimated prefill cell continues, so a raw-floor read here would show
+  // folds the wire never has.
+  const level = turnsLevelFor(route.capability, params.advanced?.roleHandling);
+  // The turn's cue replay, resolved the way `fitShapedHistory` resolves the carry.
+  const cueReplay = await cueReplayFor(route.systemRows, resolveCarryReasoning(params, route.capability.generation, []), () => loadCanonCues(ctx.db, chatId));
   const rows = assembled.sendHistory
     ? toShapeCanon(canon, assembleContext, historyMacroNames, previewPromptHistoryEnv(ctx, assembleContext, inputs, historyMemo))
     : [];
@@ -1390,19 +1459,19 @@ async function shapeNextTurn(
       // The preview voices the primary's turn, with the cue a turn carries when its system block names no speaker.
       groupNudge: speakerCue(assembleContext, previewVoice(assembleContext, inputs.group.output)),
       cueReplay,
-      assistantPrefill: inputs.capability !== undefined && acceptsAssistantPrefill(inputs.capability),
+      assistantPrefill: route.assistantPrefill,
       convertsToEmptyWireRow,
       // The same two system-row facts the turn reads. The preview must show the SAME delivery the wire carries —
       // this read is what a host debugs the prompt with, so a divergence would make the trace lie about the role
       // sequence and the fold reasons.
-      midConversationSystem: level?.midConversationSystem === true,
-      historySystemRows: level?.historySystemRows === true,
-      roleHandlingLevel: inputs.capability === undefined ? undefined : roleLevelFor(inputs.capability, params.advanced?.roleHandling),
-      replayToolMessageIds: replayToolMessageIds(canon, inputs.toolsCarried),
+      midConversationSystem: level.midConversationSystem,
+      historySystemRows: level.historySystemRows,
+      roleHandlingLevel: roleLevelFor(route.capability, params.advanced?.roleHandling),
+      replayToolMessageIds: replayToolMessageIds(canon, route.toolsCarried),
       squashSystemMessages: params.advanced?.squashSystemMessages,
       prose: assembleContext.prose,
     });
-  return { canon, rows, shape, passageCounter: inputs.passageCounter };
+  return { canon, rows, shape, route };
 }
 
 /** Run the SAME SHAPE → CONVERT → FIT sequence the engine's turn pipeline runs over the stored rows: the budget
@@ -1422,11 +1491,8 @@ async function shapeNextTurn(
 async function fitShapedHistory(args: {
   readonly assembleContext: Awaited<ReturnType<ChatContext["gatherAssembleContext"]>>;
   readonly assembled: AssembledPrompt;
-  readonly capability: GenerationRead | undefined;
-  readonly toolsCarried: boolean;
-  readonly attachmentVerdict: Parameters<typeof buildWireHistory>[0]["attachmentVerdict"];
-  /** The stored rows and the turn's SHAPE over them ({@link shapeNextTurn}). */
-  readonly next: Pick<Awaited<ReturnType<typeof shapeNextTurn>>, "rows" | "shape" | "passageCounter">;
+  /** The stored rows, the turn's SHAPE over them and the route it is sent on ({@link shapeNextTurn}). */
+  readonly next: Pick<Awaited<ReturnType<typeof shapeNextTurn>>, "rows" | "shape" | "route">;
   /** The CONVERT env — the previews' twin of the turn's (`runTurnPipeline`), resolved under the HOST because
    *  every preview already is (`resolvePreviewInputs`: connection, preset, `{{user}}`). */
   readonly convert: {
@@ -1446,33 +1512,32 @@ async function fitShapedHistory(args: {
   countMechanism: TokenCountMechanism;
 }> {
   const params = args.assembleContext.promptConfig.params;
+  const { capability, toolsCarried, attachmentVerdict, passageCounter } = args.next.route;
+  const carriesConversation = resolveCarryReasoning(params, capability.generation, []) === "conversation";
   const systemTokens = estimateTokens([args.assembled.static, args.assembled.dynamic].join("\n\n"));
   const budget = buildHistoryBudget({
-    windowTokens: args.capability?.generation.context.window ?? Number.POSITIVE_INFINITY,
-    maxInputTokens: args.capability === undefined ? undefined : maxInputTokensOf(args.capability.generation),
+    windowTokens: capability.generation.context.window,
+    maxInputTokens: maxInputTokensOf(capability.generation),
     maxContextTokens: params.maxContextTokens,
     maxOutputTokens: params.maxOutputTokens,
     systemTokens,
-    outputCeiling: args.capability === undefined ? undefined : outputCeilingOf(args.capability),
+    outputCeiling: outputCeilingOf(capability),
   });
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
-    toolsOk: args.toolsCarried,
-    carryToolReasoning: args.capability !== undefined && resolveCarryReasoning(params, args.capability.generation, []) === "conversation",
-    reasoningReplay: args.capability === undefined ? REASONING_REPLAY_FLOOR : reasoningReplayOf(args.capability.generation),
-    attachmentVerdict: args.attachmentVerdict,
+    toolsOk: toolsCarried,
+    carryToolReasoning: carriesConversation,
+    reasoningReplay: reasoningReplayOf(capability.generation),
+    attachmentVerdict,
     attachmentRoomTokens: historyRoomTokens(budget),
     resolveImageUrl: (ref) => args.ctx.resolveImageUrl({ chatId: args.convert.chatId, ref, quality: args.convert.quality, signal: args.signal }),
     cardKeepLastX: args.convert.cardKeepLastX,
     canon: args.convert.canon,
     // §8.8: the preview prices the SAME rows the next turn sends, so it resolves the carry rung the way
     // the turn will (`resolveCarryReasoning`, the one policy home) and reads the replay material only on
-    // the `conversation` rung. A capability-less preview (no resolved connection) cannot know the rung and
-    // takes the `off` floor rather than a guess that over-prices the window. Warnings are the TURN's to
-    // raise, so the sink is a throwaway here.
-    reasoningByMessage:
-      args.capability !== undefined && resolveCarryReasoning(params, args.capability.generation, []) === "conversation"
-        ? await loadCanonReasoningParts(args.ctx.db, args.convert.chatId)
-        : new Map<MessageId, readonly ChatReasoningPart[]>(),
+    // the `conversation` rung. Warnings are the TURN's to raise, so the sink is a throwaway here.
+    reasoningByMessage: carriesConversation
+      ? await loadCanonReasoningParts(args.ctx.db, args.convert.chatId)
+      : new Map<MessageId, readonly ChatReasoningPart[]>(),
     // The preview prices what the turn sends; a route that takes no provider items has them stripped after this.
     providerItemsByMessage: await loadCanonProviderItems(args.ctx.db, args.convert.chatId),
     // §6.7: the SAME fence input the turn passes, from the SAME query — a preview that priced an
@@ -1481,7 +1546,7 @@ async function fitShapedHistory(args: {
     loadInlineReplyAssetIds: () => loadInlineReplyAssetIds(args.ctx.db, args.convert.chatId),
   };
   const { shaped, fitted, fitBudget, countMechanism } = await shapeConvertFit({
-    passage: { counter: args.next.passageCounter, system: [args.assembled.static, args.assembled.dynamic], signal: args.signal },
+    passage: { counter: passageCounter, system: [args.assembled.static, args.assembled.dynamic], signal: args.signal },
     canon: args.next.rows,
     shape: args.next.shape,
     convert: (rows) => buildWireHistory(convertEnv, rows),
@@ -1495,17 +1560,11 @@ async function fitShapedHistory(args: {
  *  declared window) AND that guessed window is what actually BINDS: a preset
  *  `maxContextTokens` at or below it is the user's own declared cap, which is real truth and wins the `min()`,
  *  so the ceiling is honest even though the model's window isn't known. */
-function ceilingIsEstimated(read: GenerationRead | undefined, maxContextTokens: number | undefined): boolean {
-  if (read === undefined || !isWindowGuessed(read)) {
+function ceilingIsEstimated(read: GenerationRead, maxContextTokens: number | undefined): boolean {
+  if (!isWindowGuessed(read)) {
     return false;
   }
   return maxContextTokens === undefined || maxContextTokens > read.generation.context.window;
-}
-
-/** The source that won the window a preview fits against: after `windowForPreset`, a preset's Max context is the
- *  `preset-window` attempt. `null` with no resolved capability, where the fit runs against no window. */
-function previewWindowSource(read: GenerationRead | undefined): FactSource | null {
-  return read === undefined ? null : windowSourceOf(read);
 }
 
 /** The `history` row of the budget breakdown, derived from the FIT result. Counts ONLY the id-bearing kept
@@ -1553,9 +1612,9 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
     });
     const macros = buildPreviewMacros(ctx, inputs);
     const registry = macros?.registry ?? null;
-    const { assembleContext, cardKeepLastX } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, timeZone, signal });
+    const { assembleContext, cardKeepLastX, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, timeZone, signal });
     const { prompt, slices } = buildPromptWithSlices(inputs.foreign.promptConfig, assembleContext, previewRender(registry));
-    const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled: prompt, historyMemo: null });
+    const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled: prompt, historyMemo: null, turnTools });
     const {
       fitted,
       budget: fitBudget,
@@ -1563,9 +1622,6 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
     } = await fitShapedHistory({
       assembleContext,
       assembled: prompt,
-      capability: inputs.capability,
-      toolsCarried: inputs.toolsCarried,
-      attachmentVerdict: inputs.attachmentVerdict,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1581,8 +1637,8 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
       // renders proportions with no ratio) — never a fabricated number.
       ceilingTokens: fitted.ceilingTokens ?? 0,
       reserveOutputTokens: fitBudget.reserveOutputTokens,
-      limit: contextLimitOf(fitBudget, previewWindowSource(inputs.capability)),
-      ceilingEstimated: ceilingIsEstimated(inputs.capability, assembleContext.promptConfig.params.maxContextTokens),
+      limit: contextLimitOf(fitBudget, windowSourceOf(next.route.capability)),
+      ceilingEstimated: ceilingIsEstimated(next.route.capability, assembleContext.promptConfig.params.maxContextTokens),
       countMechanism,
     });
     // Route through the host-audience redaction seam (D59). The verdict is DERIVED
@@ -1607,16 +1663,13 @@ function createGetShapeTrace(ctx: ChatContext, deps: ReadDeps): ChatService["get
     });
     const macros = buildPreviewMacros(ctx, inputs);
     const registry = macros?.registry ?? null;
-    const { assembleContext, cardKeepLastX } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, signal });
+    const { assembleContext, cardKeepLastX, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, signal });
     const assembled = buildPrompt(inputs.foreign.promptConfig, assembleContext, previewRender(registry));
     // SHAPE the next-turn peek — the trace describes how the CURRENT canon shapes for the next turn.
-    const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled, historyMemo: null });
+    const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled, historyMemo: null, turnTools });
     const { shaped } = await fitShapedHistory({
       assembleContext,
       assembled,
-      capability: inputs.capability,
-      toolsCarried: inputs.toolsCarried,
-      attachmentVerdict: inputs.attachmentVerdict,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1680,7 +1733,8 @@ function resolveContextFitPreview(env: {
   /** The connected model's window was a guess, so the divider's "N of M used" must say so (same verdict the
    *  Preview tab's budget carries — one rule, both surfaces). */
   readonly ceilingEstimated: boolean;
-  /** The source that won the window the fit ran against ({@link previewWindowSource}). */
+  /** The source that won the window the fit ran against (`windowSourceOf`: after `windowForPreset`, a preset's Max
+   *  context is the `preset-window` attempt). */
   readonly windowSource: FactSource | null;
   /** How the fit counted `usedTokens`, so the divider's figure never reads as measured when it is the estimate. */
   readonly countMechanism: TokenCountMechanism;
@@ -1734,17 +1788,21 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
     const inputs = await resolvePreviewInputs(ctx, deps, chatId, { anchorPersonaId, signal });
     const macros = buildPreviewMacros(ctx, inputs);
     const registry = macros?.registry ?? null;
-    const { assembleContext, cardKeepLastX } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, signal });
+    const { assembleContext, cardKeepLastX, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, signal });
     const assembled = buildPrompt(inputs.foreign.promptConfig, assembleContext, previewRender(registry));
-    const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled, historyMemo: historyMemos.forRoom(chatId) });
+    const { canon, ...next } = await shapeNextTurn(ctx, {
+      chatId,
+      inputs,
+      assembleContext,
+      assembled,
+      historyMemo: historyMemos.forRoom(chatId),
+      turnTools,
+    });
     // SHAPE → CONVERT → FIT — the same sequence, in the same order, over the same rows the engine's turn pipeline
     // runs (one home: `fitShapedHistory` → `substrate/wire-history` shapeConvertFit).
     const { fitted, budget, countMechanism } = await fitShapedHistory({
       assembleContext,
       assembled,
-      capability: inputs.capability,
-      toolsCarried: inputs.toolsCarried,
-      attachmentVerdict: inputs.attachmentVerdict,
       next,
       convert: { chatId, cardKeepLastX, canon, quality: inputs.foreign.chatBehavior?.attachmentQuality },
       ctx,
@@ -1755,8 +1813,8 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
         fitted,
         budget,
         canon,
-        ceilingEstimated: ceilingIsEstimated(inputs.capability, assembleContext.promptConfig.params.maxContextTokens),
-        windowSource: previewWindowSource(inputs.capability),
+        ceilingEstimated: ceilingIsEstimated(next.route.capability, assembleContext.promptConfig.params.maxContextTokens),
+        windowSource: windowSourceOf(next.route.capability),
         countMechanism,
       },
       chatRow: await loadChatRow(ctx.db, chatId),
@@ -1989,11 +2047,40 @@ function createChatEventBounds(ctx: ChatContext, deps: ReadDeps): ChatService["c
   };
 }
 
+// The names the room's next turn states, for a read that mints that turn's params before the turn assembles them (the
+// rpg delivery verdict). One rule with the turn's own (`speakerNamesBeforeAssembly`): the room's character seats by
+// their cards, under the host as a turn reads them, and the turn's voice persona, or the persona the room's preview
+// assembles. A hostless room has no turn and states the persona alone.
+function createNextTurnSpeakerNames(ctx: ChatContext, deps: ReadDeps): ResolveNextTurnSpeakerNamesOp {
+  return async (chatId, voice) => {
+    const participants = await loadParticipants(ctx.db, chatId);
+    const hostUserId = hostUserIdOf(participants);
+    const cards =
+      hostUserId === null
+        ? []
+        : await Promise.all(
+            participants.flatMap((row) => {
+              const actor = classifyParticipant(row);
+              return actor?.kind === "character" ? [ctx.getCard({ ownerId: hostUserId, characterId: actor.characterId })] : [];
+            }),
+          );
+    const characterNames = cards.flatMap((card) => (card === null ? [] : [card.name]));
+    if (voice.kind === "turn" || hostUserId === null) {
+      return speakerNamesBeforeAssembly(characterNames, voice.kind === "turn" ? voice.personaName : undefined);
+    }
+    const anchorPersonaId = (await loadChatRow(ctx.db, chatId))?.anchorPersonaId ?? null;
+    const room = await resolveRoomInputs(ctx, deps, chatId, { anchorPersonaId });
+    return speakerNamesBeforeAssembly(characterNames, room.foreign.personas.active?.name);
+  };
+}
+
 /** The read-surface verb bundle. Pure reads (membership-gated; no mutation, no bus emit). `deps` carries
  *  the roster resolver + the connection/assemble resolvers the dry-run previews need. */
 
-export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs {
+export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs & { readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp } {
   return {
+    // Not a verb: the principal-free door rpg's pre-turn reads take the next turn's names through.
+    resolveNextTurnSpeakerNames: createNextTurnSpeakerNames(ctx, deps),
     listChats: createListChats(ctx, deps),
     countChats: createCountChats(ctx),
     listForks: createListForks(ctx, deps),

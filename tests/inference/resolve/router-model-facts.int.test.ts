@@ -15,8 +15,7 @@
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, ChatTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatTool, SentIntent } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -40,7 +39,7 @@ const LOOKUP: ChatTool = {
   inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
 };
 const REQUIRED: ToolChoice = { type: "required" };
-const THINKING_OFF = { effort: "none" } satisfies UserIntent;
+const THINKING_OFF = { effort: "none" } satisfies SentIntent;
 
 const CHOICE_FORMS = { none: true, auto: true, required: true, function: true };
 const TOOL_PARAMETERS = ["max_tokens", "temperature", "tools", "tool_choice", "reasoning", "include_reasoning", "response_format", "structured_outputs"];
@@ -122,7 +121,7 @@ interface Turn {
 
 interface Ask {
   readonly toolChoice?: ToolChoice;
-  readonly params?: UserIntent;
+  readonly params?: SentIntent;
 }
 
 /** One tool turn on a `provider` connection to `model`, the router's lists answered by `lists`, through the real resolver
@@ -453,7 +452,7 @@ test("Muse Spark 1.3 on NanoGPT offers max, which its list omits", async () => {
 });
 
 // The trimmed list rows name `temperature` and no `top_p`, so temperature is the knob these cases can watch.
-const SAMPLED = { temperature: 0.3 } satisfies UserIntent;
+const SAMPLED = { temperature: 0.3 } satisfies SentIntent;
 
 /** A thinking turn on these ran at the author's fixed temperature: three calls at 0 gave three replies. */
 test.for(["minimax/minimax-m4", "xiaomi/mimo-v2.6-flash"])("%s on OpenRouter drops temperature from a thinking turn", async (model) => {

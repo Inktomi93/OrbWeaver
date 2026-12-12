@@ -55,7 +55,7 @@ import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/c
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
-import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, RoleClientsWithSignal, ToolCallInput } from "@orb/inference";
+import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, RoleClientsWithSignal, ToolCallInput, WordedIntentOp } from "@orb/inference";
 import type { AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
@@ -254,6 +254,8 @@ export interface BuddyContext {
   readonly resolveBuddyConnection: (principal: Principal, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
   /** One loop step through the provider executor, which funds it as the buddy role (background spend). */
   readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
+  /** A familiar turn's word lists expanded once: the value its route is asked with and its request sends. */
+  readonly wordedIntent: WordedIntentOp;
   /** The workspace loop's tools, resolved through the workspace area of the tool-use registry's agent partition (D366). */
   readonly agentTools: (names: readonly BuddyToolName[]) => BuddyToolOffer;
   /** Every tool in the chat area of the agent partition but the `withheld` names: what a chat turn offers. No workspace
