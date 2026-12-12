@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-12
 priority: P3
 challenge: A
 scores: 3,2,2,1,3
@@ -25,4 +25,4 @@ A census counts both shapes by domain with a structural search. The literal code
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Census and design from lane te32: the lane report (`reports/lanes/` te32 report on main after merge). Platform `throw new Error` sites under server domain `verbs/` and `persistence/` span many domains (embeddings, plugin and automation most), each needing a refusal-or-invariant judgment. String-literal first arguments to error constructions under `packages/server/src/domain` include code-slot classes (`DomainOperationError`, `RuleValidationError`, `SuggestionRefusedError`, `PluginUiHostCallRefusedError` and others) and message-slot classes (`WorldInfoNotFoundError`), so the rule must be typed. Design: extend `orb/vocabulary-literal` with a code-slot kind found by walking the constructed class's `super` chain to the kit `DomainOperationError` or `DomainForbiddenError` parameter the base stores in `code`, plus a typed throw check for the platform `Error` (default-lib declaration) under `verbs/` and `persistence/`.
