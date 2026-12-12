@@ -3,6 +3,7 @@
 // a caller that already logged it must not log it again higher up the stack.
 
 import { PluginHostDeadlineError } from "@orb/contracts/plugin";
+import { errorMessage } from "@orb/kit/error-message";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import type { PluginFailureLine } from "#infra/plugin-host";
@@ -37,6 +38,12 @@ export function pluginFailureLine(pluginSlug: string, kind: PluginFailureKind, c
 export function logPluginFailure(pluginSlug: string, kind: PluginFailureKind, cause: string, logger: Logger): void {
   const line = pluginFailureLine(pluginSlug, kind, cause);
   getLog(logger)[line.level](line.fields, line.message);
+}
+
+/** The cause a rejected guest invocation logs: the guest's own error text when a host deadline names one, else the error's
+ *  message. */
+export function invokeFailureCause(error: unknown): string {
+  return error instanceof PluginHostDeadlineError && error.guestCause !== undefined ? error.guestCause : errorMessage(error);
 }
 
 /** Classify a rejected guest invocation by the host's error class, which the broker wire decodes; a guest's own error

@@ -43,6 +43,7 @@ import { createDetachedSupervision } from "#src/foundation/observability/tracing
 import { createAdmission } from "./admission.ts";
 import { EVENT_QUEUE_DEPTH, PLUGIN_LOCAL_RESIDENT_RUNTIME_MAX, PLUGIN_SNIPPET_LIMITS, PLUGIN_SNIPPET_RUNTIME_MAX } from "./budgets.ts";
 import type { CreateInstanceInputIn, CreateInstanceOutcomeOut, LocalPluginHostSeams, LocalSnippetInput, PluginHostSeamDeps } from "./contract/port.ts";
+import type { HostDeadline } from "./contract/process-protocol.ts";
 import { getPluginQuickJS } from "./module.ts";
 import { PLUGIN_INVOCATION_ENDED, PluginInvocationEndedError } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
@@ -51,6 +52,15 @@ import { Sandbox } from "./sandbox.ts";
 
 // The failure an invocation the host ended, at its settlement wall or its CPU window, throws. Its name is the host's,
 // never the guest's, so the parent can strike it whatever refusal the command also met (D347).
+// The deadline an invocation met, with the guest's own error text as its cause when the guest failed with something other
+// than the deadline itself, so the operator still sees the plugin's own bug.
+function deadlineFailure({ hostFunction, deadlineMs }: HostDeadline, thrown: { readonly name: string; readonly message: string }): PluginHostDeadlineError {
+  const deadline = new PluginHostDeadlineError(hostFunction, deadlineMs);
+  return thrown.name === deadline.name && thrown.message === deadline.message
+    ? deadline
+    : new PluginHostDeadlineError(hostFunction, deadlineMs, thrown.message);
+}
+
 function invocationEnded(message: string): Error {
   return new PluginInvocationEndedError(message);
 }
@@ -183,7 +193,7 @@ async function runInSlot(resident: Resident, { handler, argsJson, chat, cancel }
     }
     // This invocation's own host call met its bound, by the host's record of its timer: never a value the guest threw.
     if (outcome.hostDeadline !== undefined) {
-      throw new PluginHostDeadlineError(outcome.hostDeadline.hostFunction, outcome.hostDeadline.deadlineMs);
+      throw deadlineFailure(outcome.hostDeadline, outcome.error);
     }
     throw new Error(outcome.error.message);
   }

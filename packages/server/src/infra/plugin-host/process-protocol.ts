@@ -184,7 +184,8 @@ export function rpcError(error: unknown): RpcError {
     return { name: error.name, message: error.message, llmFailure: { kind: error.kind, retryable: error.retryable } };
   }
   if (error instanceof PluginHostDeadlineError) {
-    return { name: error.name, message: error.message, hostDeadline: { hostFunction: error.hostFunction, deadlineMs: error.deadlineMs } };
+    const { hostFunction, deadlineMs, guestCause } = error;
+    return { name: error.name, message: error.message, hostDeadline: { hostFunction, deadlineMs, ...(guestCause === undefined ? {} : { guestCause }) } };
   }
   if (error instanceof Error) {
     return { name: error.name, message: error.message };
@@ -203,7 +204,7 @@ export function fromRpcError(error: RpcError | undefined, fallback: string): Err
     return new PluginLlmFailureError(error.llmFailure.kind, error.llmFailure.retryable);
   }
   if (error.hostDeadline !== undefined) {
-    return new PluginHostDeadlineError(error.hostDeadline.hostFunction, error.hostDeadline.deadlineMs);
+    return new PluginHostDeadlineError(error.hostDeadline.hostFunction, error.hostDeadline.deadlineMs, error.hostDeadline.guestCause);
   }
   // The ended mark is the host's: a guest's own error never crosses under its name (the port rethrows it by message).
   if (error.name === PLUGIN_INVOCATION_ENDED) {
@@ -217,7 +218,8 @@ export function fromRpcError(error: RpcError | undefined, fallback: string): Err
   return restored;
 }
 
-// A host-call deadline off the wire: a call name and a positive bound, or nothing; anything else refuses the whole error.
+// A host-call deadline off the wire: a call name, a positive bound and an optional cause text, or nothing; anything else
+// refuses the whole error.
 function parseHostDeadline(value: unknown): RpcError["hostDeadline"] | null {
   if (value === undefined) {
     return undefined;
@@ -225,7 +227,11 @@ function parseHostDeadline(value: unknown): RpcError["hostDeadline"] | null {
   if (!isRecord(value) || typeof value["hostFunction"] !== "string" || typeof value["deadlineMs"] !== "number" || !(value["deadlineMs"] > 0)) {
     return null;
   }
-  return { hostFunction: value["hostFunction"], deadlineMs: value["deadlineMs"] };
+  const guestCause = value["guestCause"];
+  if (guestCause !== undefined && typeof guestCause !== "string") {
+    return null;
+  }
+  return { hostFunction: value["hostFunction"], deadlineMs: value["deadlineMs"], ...(guestCause === undefined ? {} : { guestCause }) };
 }
 
 // A model-call failure off the wire: a known kind and a boolean, or nothing; anything else refuses the whole error.

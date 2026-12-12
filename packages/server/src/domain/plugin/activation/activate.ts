@@ -30,7 +30,7 @@ import type {
 } from "../contract/service.ts";
 import { getById, setStatus } from "../persistence/plugins.ts";
 import { buildPluginBridge } from "../substrate/bridge.ts";
-import { invokeFailureKind, logPluginFailure, pluginFailureLine } from "../substrate/failure-log.ts";
+import { invokeFailureCause, invokeFailureKind, logPluginFailure, pluginFailureLine } from "../substrate/failure-log.ts";
 import { consentedNetHosts, consentedProviders } from "../substrate/grants.ts";
 import { parseInstalledBundle } from "../substrate/manifest.ts";
 
@@ -258,7 +258,7 @@ export function createActivate(
         return await ctx.host.invoke(instance, handler, argsJson, invocationScope, signal, phase, cascadeDepth);
       } catch (err) {
         if (!(isHostAdmissionRefusal(err) || excusedCancel(err, signal))) {
-          ctx.host.logFailure(instance, pluginFailureLine(slug, invokeFailureKind(err, ctx.host.isHostUnavailable), errorMessage(err)));
+          ctx.host.logFailure(instance, pluginFailureLine(slug, invokeFailureKind(err, ctx.host.isHostUnavailable), invokeFailureCause(err)));
         }
         throw err;
       }

@@ -102,10 +102,12 @@ export type PluginBridgeOperation = (typeof PLUGIN_BRIDGE_OPERATIONS)[number];
 export const PLUGIN_SYNC_OPERATIONS = ["seam.nowEpochMs", "seam.nextRandom", "seam.mintId", "invokeArgs"] as const;
 export type PluginSyncOperation = (typeof PLUGIN_SYNC_OPERATIONS)[number];
 
-/** A host call that outlived the host's bound: which call, and the bound in milliseconds. */
+/** A host call that outlived the host's bound: which call, the bound in milliseconds, and the guest's own error text when
+ *  the invocation then failed with an error of its own. */
 export interface HostDeadline {
   readonly hostFunction: string;
   readonly deadlineMs: number;
+  readonly guestCause?: string;
 }
 
 export interface RpcError {

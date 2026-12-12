@@ -634,7 +634,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/primitives/serde/buddy/index.ts":
     "BUDDY_BACKUP_MEMORIES_MAX, BUDDY_BACKUP_ENTRIES_MAX, BUDDY_BACKUP_SNAPSHOTS_MAX, BUDDY_BACKUP_BLOBS_MAX, buildBuddyPart and parseBuddyPart: the buddy part's caps and stamp bound, which the serde suite drives at a chosen restore time; the restore door reads the clock and writes every row of a part at a cap",
   "packages/server/src/infra/plugin-host/budgets.ts":
-    "PLUGIN_ASSET_MAX_BYTES: the fetched-asset byte cap the image-cap suite sends one byte past; HOST_FN_DEADLINE_MS: the host-call bound the host-error wire suite raises a deadline under",
+    "PLUGIN_ASSET_MAX_BYTES: the fetched-asset byte cap the image-cap suite sends one byte past; HOST_FN_DEADLINE_MS: the host-call bound the host-error wire suite raises a deadline under, and the failure-kind log suite times a slow answer against",
   "packages/server/src/domain/plugin/substrate/failure-log.ts":
     "invokeFailureKind: the classification the failure-kind suite reads a host deadline and a renamed guest error through",
   "packages/server/src/infra/plugin-host/cpu-guard.ts":
