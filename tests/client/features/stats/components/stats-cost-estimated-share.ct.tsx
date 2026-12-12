@@ -19,7 +19,7 @@ import {
   createCorpusProviderExecution,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
-import { anthropicTextReply } from "@orb/testkit/node/helpers";
+import { anthropicTextReply, openAiResponsesServer } from "@orb/testkit/node/helpers";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ANALYTICS_COST_LABEL_LEAD } from "#client/features/stats/lib/analytics-names.ts";
 import { ESTIMATE_MARK } from "#client/lib/estimate-mark.ts";
@@ -56,20 +56,15 @@ function endpointOf(provider: "anthropic" | "openrouter"): string {
   return base;
 }
 
-function openRouterCostedReply(): Response {
-  const usage = {
-    ["prompt_tokens"]: MEASURED_PROMPT_TOKENS,
-    ["completion_tokens"]: MEASURED_COMPLETION_TOKENS,
-    ["total_tokens"]: MEASURED_PROMPT_TOKENS + MEASURED_COMPLETION_TOKENS,
-    cost: MEASURED_COST_USD,
-  };
-  const frame = { id: "gen-costed", model: MEASURED_MODEL, choices: [{ index: 0, delta: { content: "The tide turns." }, ["finish_reason"]: "stop" }], usage };
-  return new Response(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
-}
-
 // One real turn per listed reply, each on the connection whose wire prices it that way.
 async function costRoom(replies: readonly ReplyKind[]): Promise<ChatRoot> {
-  const openRouter = `${endpointOf("openrouter").replace(/\/$/u, "")}/chat/completions`;
+  // A GPT turn rides OpenRouter's Responses route, the model's native api (D288); the router reports its charge in usage.
+  const openRouter = `${endpointOf("openrouter").replace(/\/$/u, "")}/responses`;
+  const openRouterResponses = openAiResponsesServer([], () => ({
+    kind: "text",
+    text: "The tide turns.",
+    usage: { input: MEASURED_PROMPT_TOKENS, output: MEASURED_COMPLETION_TOKENS, vendor: { cost: MEASURED_COST_USD } },
+  }));
   const provider = createCorpusProviderExecution({
     baseUrl: endpointOf("anthropic"),
     modelIds: [ESTIMATED_MODEL],
@@ -87,7 +82,7 @@ async function costRoom(replies: readonly ReplyKind[]): Promise<ChatRoot> {
       server: { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } },
       providerFetch: (input, init) => {
         const request = new Request(input, init);
-        return request.url === openRouter ? Promise.resolve(openRouterCostedReply()) : provider.execute(request);
+        return request.url === openRouter ? openRouterResponses.execute(request) : provider.execute(request);
       },
     }),
   );
