@@ -655,7 +655,8 @@ function partyBatchEntries(call: RpgToolCall): readonly unknown[] | null {
  *  entry is dropped by name and never makes its good siblings look unusable. */
 export function isUsableToolCall(call: RpgToolCall): boolean {
   return (
-    (RPG_TOOL_ROUND_TOOL_NAMES as readonly string[]).includes(call.name) && expandPartyBatches([call]).some((entry) => malformedToolCalls([entry]).length === 0)
+    (RPG_TOOL_ROUND_TOOL_NAMES as readonly string[]).includes(call.name) &&
+    expandPartyBatches([call]).some((entry) => malformedToolCallDetails([entry]).length === 0)
   );
 }
 
@@ -719,7 +720,7 @@ export function toolCallsToExtraction(calls: readonly RpgToolCall[]): RpgExtract
 // the bad call.
 //
 // Errors-as-data, D112 (3): the drop list comes OUT of the same function that builds the extraction (one home,
-// stronger than the `malformedToolCalls` mirror — a log here cannot disagree with what applied by construction).
+// stronger than the `malformedToolCallDetails` mirror — a log here cannot disagree with what applied by construction).
 
 // The plane a salvage drop belongs to — an extraction plane, or `root` when the payload wasn't an object at
 //  all (non-JSON / an array / a scalar), in which case NOTHING was salvageable. `sheet` is the populate round's
@@ -740,7 +741,7 @@ interface RpgExtractionDrop {
  *  `dropped` and `stripped` are the two distinct failure classes and are deliberately NOT merged: a drop threw
  *  away a whole plane/entry (nothing of it applied), while a strip applied the entry MINUS a key the schema
  *  never declared. Conflating them would make the drop list lie about what landed. See the strip-observability
- *  block below {@link malformedToolCalls} for why detection, not `z.strictObject`, is the closing arm. */
+ *  block below {@link malformedToolCallDetails} for why detection, not `z.strictObject`, is the closing arm. */
 export interface RpgExtractionSalvage {
   readonly extraction: RpgExtraction;
   readonly dropped: readonly RpgExtractionDrop[];
@@ -972,21 +973,6 @@ export function healedJournalTypes(extraction: RpgExtraction): readonly number[]
   return healed;
 }
 
-/**
- * The DROP predicate that mirrors {@link toolCallsToExtraction}'s silent `continue`s — the names of the calls
- * the fold THREW AWAY because their args were non-JSON or failed their own arg schema. ONE home with the fold
- * itself (the `ghostTargetRefs` precedent), so an observability log can never disagree with what actually
- * applied. An UNKNOWN tool name (incl. the `no_changes` escape) is NOT malformed — it is a legitimate no-op and
- * is excluded here; a caller that wants "the model called nothing applicable" reads the empty extraction.
- *
- * Observability is TOTAL: a state write may fail only VISIBLY. The structured arm already logs its
- * `unparseable` class off the zod issues; this is the tool-vehicle's equivalent, and it is what lets the
- * folded turn tell a MALFORMED beat apart from a legitimately QUIET one.
- */
-export function malformedToolCalls(calls: readonly RpgToolCall[]): readonly string[] {
-  return malformedToolCallDetails(calls).map((detail) => detail.name);
-}
-
 /** One dropped call, with WHY. The tool NAME alone cannot be acted on: a `weather.type` that rejected
  *  `"indoors"` and one that rejected `""` are the same log line but different bugs, and a whole class of
  *  vocabulary defect (a closed enum the fiction cannot land inside) is invisible without the sent value.
@@ -1047,8 +1033,17 @@ function sentValueAtPath(root: unknown, path: readonly PropertyKey[]): string {
   return rendered.length > MALFORMED_VALUE_MAX ? `${rendered.slice(0, MALFORMED_VALUE_MAX)}…` : rendered;
 }
 
-/** {@link malformedToolCalls}' detail arm and its ONE loop — the names version is `.map`ped off this, so a
- *  log and the drop set can never disagree (the same single-home rule the predicate itself documents). */
+/**
+ * The DROP predicate that mirrors {@link toolCallsToExtraction}'s silent `continue`s — the calls the fold THREW
+ * AWAY because their args were non-JSON or failed their own arg schema, each with WHY. ONE home with the fold
+ * itself (the `ghostTargetRefs` precedent), so an observability log can never disagree with what actually
+ * applied. An UNKNOWN tool name (incl. the `no_changes` escape) is NOT malformed — it is a legitimate no-op and
+ * is excluded here; a caller that wants "the model called nothing applicable" reads the empty extraction.
+ *
+ * Observability is TOTAL: a state write may fail only VISIBLY. The structured arm already logs its
+ * `unparseable` class off the zod issues; this is the tool-vehicle's equivalent, and it is what lets the
+ * folded turn tell a MALFORMED beat apart from a legitimately QUIET one.
+ */
 export function malformedToolCallDetails(calls: readonly RpgToolCall[]): readonly RpgMalformedToolCall[] {
   const bad: RpgMalformedToolCall[] = [];
   for (const call of expandPartyBatches(calls)) {
@@ -1345,7 +1340,7 @@ export function markRefusedQuestCalls(calls: readonly RpgRecordedToolCall[], ref
 // THE HOLE: every arg schema is a plain `z.object`, and zod v4 `z.object` is STRIP mode — a key the schema
 // does not declare is silently REMOVED and the parse SUCCEEDS. So a model emitting `{"targetRef":"Kael",
 // "mana":-3}` instead of a `trackerDeltas` entry produces a SUCCESSFUL ToolCallRecord whose write simply never
-// exists: invisible to `malformedToolCalls` (the call parsed), invisible to `salvageExtraction`'s drops (the
+// exists: invisible to `malformedToolCallDetails` (the call parsed), invisible to `salvageExtraction`'s drops (the
 // entry conformed), invisible to `rpg.extraction.empty` (the other five planes wrote fine). A delivery fork
 // that resolves silently is exactly what D112 (3) bans.
 //
@@ -1393,11 +1388,11 @@ function batchSideKeys(call: RpgToolCall): string[] {
 /**
  * The STRIP predicate that mirrors {@link toolCallsToExtraction}'s successful parses — the dotted paths of keys
  * the model sent on a call that PARSED, and which the schema silently dropped (`update_party.mana`,
- * `update_scene.presentUpsert.0.vibe`). ONE home with the fold, the `malformedToolCalls` precedent: a call can
+ * `update_scene.presentUpsert.0.vibe`). ONE home with the fold, the `malformedToolCallDetails` precedent: a call can
  * now be malformed (dropped whole), stripped (applied minus an invented key), or clean — and each is NAMED.
  *
  * A call whose args are non-JSON or fail their schema is NOT reported here — it is already a whole-call drop
- * that `malformedToolCalls` names, and reporting its keys too would double-count one loss.
+ * that `malformedToolCallDetails` names, and reporting its keys too would double-count one loss.
  */
 export function strippedToolCallKeys(calls: readonly RpgToolCall[]): readonly string[] {
   const stripped: string[] = calls.flatMap(batchSideKeys);
