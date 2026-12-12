@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -61,6 +62,32 @@ export async function readSdkResumeTranscript(runtime: unknown, sessionId: Agent
   return { file: transcriptPath, frames };
 }
 
+// The plugins this fake runtime has loaded, as the real one lists them: each `--plugin-dir=<path>` it was started with
+// whose manifest it can read. A directory deleted before the start loads nothing.
+const PLUGIN_DIR_ARG = "--plugin-dir=";
+
+function loadedPlugins(): { readonly name: string; readonly path: string }[] {
+  return process.argv.flatMap((argument) => {
+    if (!argument.startsWith(PLUGIN_DIR_ARG)) {
+      return [];
+    }
+    const path = argument.slice(PLUGIN_DIR_ARG.length);
+    try {
+      const manifest: unknown = JSON.parse(readFileSync(join(path, ".claude-plugin", "plugin.json"), "utf8"));
+      return typeof manifest === "object" && manifest !== null && "name" in manifest && typeof manifest.name === "string"
+        ? [{ name: manifest.name, path }]
+        : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The runtime's answer to a `reload_plugins` control request: the plugins this process was started with that it could read. */
+export function reloadPluginsResponse(): Record<string, unknown> {
+  return { commands: [], agents: [], plugins: loadedPlugins(), mcpServers: [], ["error_count"]: 0 };
+}
+
 /** Answer only the native control requests used by controlled physical subprocess scripts. */
 export function writeSdkControlReply(message: SdkStdinMessage): boolean {
   if (message.type !== "control_request") {
@@ -73,6 +100,9 @@ export function writeSdkControlReply(message: SdkStdinMessage): boolean {
       break;
     case "interrupt":
       response = {};
+      break;
+    case "reload_plugins":
+      response = reloadPluginsResponse();
       break;
     case "get_context_usage":
       response = {

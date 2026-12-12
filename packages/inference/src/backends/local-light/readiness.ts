@@ -15,6 +15,7 @@ import type { LocalLightLoadPriority, LocalLightPrefetchTarget, LocalLightReadin
 import { LOCAL_LIGHT_LOAD_PRIORITY } from "#src/contract/backend-lifetimes.ts";
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import type { LocalLightReadinessDeps } from "./contract.ts";
+import { QueueFullRefusal } from "./contract.ts";
 
 const LOAD_STATES = ["loading", "ready", "failed"] as const;
 type LoadState = (typeof LOAD_STATES)[number];
@@ -41,6 +42,10 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
     } catch (error) {
       load.state = "failed";
       load.error = toError(error);
+      if (error instanceof QueueFullRefusal) {
+        // A full queue turned the load away before it ran, so the next call starts it afresh; the callers already waiting on this one still meet the refusal.
+        forget(target, load);
+      }
       deps.log.warn({ slot, modelId, err: scrubbedText(load.error.message, NO_PROVIDER_SECRETS) }, "local-light: model load failed");
       return;
     }

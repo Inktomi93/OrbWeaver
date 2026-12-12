@@ -2,7 +2,7 @@
 // capture of the query input and the turn's log and span records. The message stream it reads reduces in
 // `packages/inference/src/backends/agent-sdk/turn-stream.ts`.
 
-import type { HookCallback, Options, SDKMessage, SDKUserMessage, SessionStore } from "@anthropic-ai/claude-agent-sdk";
+import type { HookCallback, Options, Query, SDKMessage, SDKUserMessage, SessionStore } from "@anthropic-ai/claude-agent-sdk";
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
 import { contextLimitSource, outputCeilingOf, WIRE } from "@orb/contracts/inference";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
@@ -31,6 +31,7 @@ import { structuredChatResult } from "#src/plan/reply.ts";
 import { requireStructuredPlan } from "#src/plan/structured.ts";
 import { planParallelControl } from "#src/plan/tools.ts";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision, UnseededDisposition } from "./contract.ts";
+import { HOST_CONTEXT_PLUGIN_NAME } from "./runtime-plugin.ts";
 import type { SessionCache } from "./session/index.ts";
 import { NO_SAVED_TOTALS } from "./session/index.ts";
 import { terminalToolOptions } from "./terminal-tools.ts";
@@ -160,20 +161,62 @@ function promptTextBlocks(req: AgentSdkChatRequest): readonly UserContentBlock[]
   ];
 }
 
-// The query prompt: a plain string, or, when images ride the user turn or the cache depth pins part of the prompt, the
-// SDK's streaming-input form (one full `MessageParam`) so the model receives real image blocks and the marked block.
-async function queryPromptOf(req: AgentSdkChatRequest, normalize: NormalizeImageBytes): Promise<string | AsyncIterable<SDKUserMessage>> {
-  const images = req.promptImages ?? [];
-  if (images.length === 0 && req.promptPinnedLength === undefined) {
-    return req.prompt;
-  }
-  const blocks = await Promise.all(images.map((image) => toAnthImageBlock(image, normalize)));
+// What holds the prompt's stream: `loaded` answers whether the spawn's host-context plugin is on the runtime's own list,
+// and `ended` resolves when the run has produced its result (or was cancelled), the point the SDK's own single-turn
+// string prompt closes the runtime's input.
+interface PromptGate {
+  readonly loaded: PromiseWithResolvers<boolean>;
+  readonly ended: PromiseWithResolvers<void>;
+}
+
+// The query prompt, always the SDK's streaming-input form (one full `MessageParam`): the model receives real image blocks
+// and the marked block, and the message waits on the gate, so the runtime is sent nothing until the spawn plugin is
+// known to be loaded (`afterHostContextPlugin`). A turn the check refused ends the stream with no message. The stream
+// stays open until the run ends, so the runtime's input closes then, as it does for a string prompt.
+async function queryPromptOf(req: AgentSdkChatRequest, normalize: NormalizeImageBytes, gate: PromptGate): Promise<AsyncIterable<SDKUserMessage>> {
+  const blocks = await Promise.all((req.promptImages ?? []).map((image) => toAnthImageBlock(image, normalize)));
   const content: UserContentBlock[] = [...promptTextBlocks(req), ...blocks];
   const message: SDKUserMessage = { type: USER_ROLE, message: { role: USER_ROLE, content }, parent_tool_use_id: null };
   return (async function* single(): AsyncIterable<SDKUserMessage> {
-    await Promise.resolve();
-    yield message;
+    if (await gate.loaded.promise) {
+      yield message;
+      await gate.ended.promise;
+    }
   })();
+}
+
+// The runtime skips a plugin path it cannot read without an error, and then sends every host-context reminder. The files
+// are checked before each spawn; a delete after that check, or a runtime that refuses the plugin, is caught here: the
+// stream waits on the runtime's own list of the plugins it loaded, and the prompt (`queryPromptOf`) is released only when
+// the spawn plugin is on it. A failure reads through the turn's own failure path, which scrubs and classifies it.
+async function* afterHostContextPlugin(query: AsyncIterable<SDKMessage> & Pick<Query, "reloadPlugins">, gate: PromptGate): AsyncGenerator<SDKMessage, void> {
+  let loaded = false;
+  try {
+    const reloaded = await query.reloadPlugins();
+    loaded = reloaded.plugins.some((plugin) => plugin.name === HOST_CONTEXT_PLUGIN_NAME);
+  } finally {
+    gate.loaded.resolve(loaded);
+    if (!loaded) {
+      gate.ended.resolve();
+    }
+  }
+  if (!loaded) {
+    throw new ProviderError({
+      kind: "server",
+      retryable: true,
+      message: ownText`agent-sdk: the host-context plugin did not load, so the turn was not sent (a retry rewrites the plugin files)`,
+    });
+  }
+  try {
+    for await (const message of query) {
+      yield message;
+      if (message.type === "result") {
+        gate.ended.resolve();
+      }
+    }
+  } finally {
+    gate.ended.resolve();
+  }
 }
 
 /** What one backend keeps across its turns: the session cache, and the record of what it has already logged as unmodelled. */
@@ -228,10 +271,11 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   const terminal = terminalToolOptions(structured.plan?.tools ?? [], turnId, log);
   const turnSessions = turnSessionStore(req, sessions, resume);
   captureAgentSdkWire(req, deps, { systemPrompt, dynamicHook, resume, gen, turnId, terminalMounted: terminal !== null });
+  const gate: PromptGate = { loaded: Promise.withResolvers<boolean>(), ended: Promise.withResolvers<void>() };
   await using lease = deps.execution.open(
     connection,
     {
-      prompt: await queryPromptOf(req, deps.normalizeImageBytes),
+      prompt: await queryPromptOf(req, deps.normalizeImageBytes, gate),
       options: {
         ...disciplineOptions(deps.childEnv(connection, gen.envOverrides), deps),
         ...gen.options,
@@ -249,7 +293,16 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     },
     abort.signal,
   );
-  const stream = lease.query;
+  // A turn cancelled before the check answers releases the prompt unsent, so the runtime's input never waits forever.
+  lease.signal.addEventListener(
+    "abort",
+    () => {
+      gate.loaded.resolve(false);
+      gate.ended.resolve();
+    },
+    { once: true },
+  );
+  const stream = afterHostContextPlugin(lease.query, gate);
 
   const witnessed = witnessBook();
   const consumed = await consumeTurnStream(

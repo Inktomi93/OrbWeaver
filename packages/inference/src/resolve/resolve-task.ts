@@ -21,6 +21,7 @@ import type {
   Capability,
   CapabilityExplanation,
   FactsReach,
+  LocalLightEmbedDtype,
   ModelKind,
   ModelRetirement,
   ProviderDef,
@@ -140,7 +141,7 @@ function withLocalLightEmbedDtype(
   capability: Capability,
   provider: ProviderDef,
   declaredDtype: string | undefined,
-  configuredDtype: string | undefined,
+  configuredDtype: LocalLightEmbedDtype | undefined,
 ): Capability {
   if (!provider.routes.some((route) => WIRE_DEFS[route.wire].runtime === "in-process") || capability.kind !== "embedding") {
     return capability;

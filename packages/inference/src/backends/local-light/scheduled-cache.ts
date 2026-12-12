@@ -19,8 +19,7 @@ import { LOCAL_LIGHT_LOAD_PRIORITY } from "#src/contract/backend-lifetimes.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import type { LocalLightReadinessDeps } from "./contract.ts";
-import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
-import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
+import { LOCAL_LIGHT_MAX_PENDING, QueueFullRefusal } from "./contract.ts";
 import type { LocalLightTextEmbedOp } from "./worker-contract.ts";
 
 const MAX_TEXT_BATCH = 4;
@@ -32,6 +31,8 @@ const LOADED: Promise<Error | null> = Promise.resolve(null);
 
 interface TextItem {
   readonly text: string;
+  // The caller's own cancel: an item whose caller stopped waiting before its batch started is dropped unrun.
+  readonly signal: AbortSignal;
   // The item's model load failure, or null once it loaded; awaited inside the batch's turn on the lane. A failure is a
   // value, so a load that fails before its batch runs is never an unhandled rejection.
   readonly loadFailure: Promise<Error | null>;
@@ -53,6 +54,10 @@ interface Lane {
   readonly background: (() => void)[];
   running: boolean;
 }
+
+// Native inference cannot be interrupted, so a caller that stopped waiting is dropped only while its call still queues.
+const CALLER_STOPPED = ownText`local-light: the caller stopped waiting before its call ran`;
+const callerStopped = (): ProviderError => new ProviderError({ kind: "aborted", retryable: false, message: CALLER_STOPPED });
 
 // A text batch settles its own callers, so the scheduler's outcome for it has no reader.
 const SETTLED_BY_BATCH = { resolve: (): void => undefined, reject: (): void => undefined };
@@ -78,11 +83,19 @@ function textBatches(items: readonly TextItem[]): TextItem[][] {
 }
 
 // Its own catch is the only failure path: nothing awaits the batch's promise, so a throw before the `try` would leave the batch's callers hanging.
-async function settleTextBatch(cache: LocalLightModelCache, group: TextGroup, batch: readonly TextItem[]): Promise<void> {
+async function settleTextBatch(cache: LocalLightModelCache, group: TextGroup, queued: readonly TextItem[]): Promise<void> {
+  let batch = queued;
   try {
     const loadFailure = (await Promise.all(batch.map((item) => item.loadFailure))).find((each) => each !== null);
     if (loadFailure !== undefined) {
       throw loadFailure;
+    }
+    for (const item of batch.filter((each) => each.signal.aborted)) {
+      item.reject(callerStopped());
+    }
+    batch = batch.filter((item) => !item.signal.aborted);
+    if (batch.length === 0) {
+      return;
     }
     const texts = batch.map((item) => item.text);
     const vectors = await (group.method === "embedTexts"
@@ -175,6 +188,7 @@ interface ScheduledText {
   readonly texts: readonly string[];
   readonly inputType: Parameters<LocalLightModelCache["embedTexts"]>[2];
   readonly encoding: LocalTextEncoding | undefined;
+  readonly signal: AbortSignal;
   readonly loaded: Promise<void>;
 }
 type ScheduledTextEmbed = (call: ScheduledText) => Promise<Float32Array[]>;
@@ -185,17 +199,19 @@ interface ScheduledRerank {
   readonly query: string;
   readonly documents: Parameters<LocalLightModelCache["scorePairs"]>[2];
   readonly serving: Parameters<LocalLightModelCache["scorePairs"]>[3];
+  readonly signal: AbortSignal;
   readonly loaded: Promise<void>;
 }
 
 /** The scheduled cache, its model loads at a priority, and the wait for every worker's copy of a slot's model. */
 // Its `load` runs on the shared worker, and an encoder then loads into the query worker.
 interface ScheduledCache
-  extends Omit<LocalLightModelCache, "preload" | "embedTexts" | "embedClipTexts" | "scorePairs">,
+  extends Omit<LocalLightModelCache, "preload" | "embedTexts" | "embedClipTexts" | "scorePairs" | "embedImages">,
     Pick<LocalLightReadinessDeps, "load" | "hasten"> {
   readonly embedTexts: ScheduledTextEmbed;
   readonly embedClipTexts: ScheduledTextEmbed;
   readonly scorePairs: (call: ScheduledRerank) => Promise<number[]>;
+  readonly embedImages: (modelId: ModelId, images: Parameters<LocalLightModelCache["embedImages"]>[1], signal: AbortSignal) => Promise<Float32Array[]>;
   /** Settles once each worker that serves the slot holds the model, or has failed to load it; it never rejects. A
    *  preload settles at the shared worker's load, so a first query waits for one load only. */
   readonly copies: (slot: LocalLightModelSlot, modelId: ModelId) => Promise<void>;
@@ -239,7 +255,7 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
 
   function admit<T>(run: () => Promise<T>): Promise<T> {
     if (pending >= LOCAL_LIGHT_MAX_PENDING) {
-      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: ownText`${INFERENCE_QUEUE_FULL_MESSAGE}` }));
+      return Promise.reject(new QueueFullRefusal());
     }
     pending += 1;
     return run().finally(() => {
@@ -251,25 +267,35 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
     method: TextGroup["method"],
     modelId: ModelId,
     texts: readonly string[],
-    options: { readonly isQuery: boolean; readonly encoding: LocalTextEncoding | undefined; readonly loaded: Promise<void> },
+    options: {
+      readonly isQuery: boolean;
+      readonly encoding: LocalTextEncoding | undefined;
+      readonly signal: AbortSignal;
+      readonly loaded: Promise<void>;
+    },
   ): Promise<Float32Array[]> {
-    const { isQuery, encoding, loaded } = options;
+    const { isQuery, encoding, signal, loaded } = options;
     if (!isQuery) {
-      return loaded.then(() => queued(method, modelId, texts, { isQuery, encoding, loadFailure: LOADED }));
+      return loaded.then(() => queued(method, modelId, texts, { isQuery, encoding, signal, loadFailure: LOADED }));
     }
     // TRAP: a query's batch holds the lane while it awaits its load, which is sound only because the readiness door has
     // already queued that load at query priority or moved it there (`createLocalLightReadiness`), so the load is ahead of
     // this call on the same lane. A query call queued ahead of its own load would hold the lane the load needs, forever.
-    return queued(method, modelId, texts, { isQuery, encoding, loadFailure: loaded.then(() => null, toError) });
+    return queued(method, modelId, texts, { isQuery, encoding, signal, loadFailure: loaded.then(() => null, toError) });
   }
 
   function queued(
     method: TextGroup["method"],
     modelId: ModelId,
     texts: readonly string[],
-    options: { readonly isQuery: boolean; readonly encoding: LocalTextEncoding | undefined; readonly loadFailure: Promise<Error | null> },
+    options: {
+      readonly isQuery: boolean;
+      readonly encoding: LocalTextEncoding | undefined;
+      readonly signal: AbortSignal;
+      readonly loadFailure: Promise<Error | null>;
+    },
   ): Promise<Float32Array[]> {
-    const { isQuery, encoding, loadFailure } = options;
+    const { isQuery, encoding, signal, loadFailure } = options;
     const lane = isQuery && queryLane !== undefined && queryHolds.has(modelId) ? queryLane : shared;
     return admit(() => {
       const key = `${method}:${modelId}:${isQuery}:${JSON.stringify(encoding)}`;
@@ -288,7 +314,7 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
       return Promise.all(
         texts.map((input) => {
           const result = Promise.withResolvers<Float32Array>();
-          group.items.push({ text: input, loadFailure, resolve: result.resolve, reject: result.reject });
+          group.items.push({ text: input, signal, loadFailure, resolve: result.resolve, reject: result.reject });
           return result.promise;
         }),
       );
@@ -296,14 +322,22 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
   }
 
   return {
-    embedTexts: ({ modelId, texts, inputType, encoding, loaded }) => text("embedTexts", modelId, texts, { isQuery: inputType === "query", encoding, loaded }),
-    embedClipTexts: ({ modelId, texts, inputType, encoding, loaded }) =>
-      text("embedClipTexts", modelId, texts, { isQuery: inputType === "query", encoding, loaded }),
-    embedImages: (modelId, images) => admit(() => enqueue(shared, (target) => target.embedImages(modelId, images), LOCAL_LIGHT_LOAD_PRIORITY.background)),
+    embedTexts: ({ modelId, texts, inputType, encoding, signal, loaded }) =>
+      text("embedTexts", modelId, texts, { isQuery: inputType === "query", encoding, signal, loaded }),
+    embedClipTexts: ({ modelId, texts, inputType, encoding, signal, loaded }) =>
+      text("embedClipTexts", modelId, texts, { isQuery: inputType === "query", encoding, signal, loaded }),
+    embedImages: (modelId, images, signal) =>
+      admit(() =>
+        enqueue(
+          shared,
+          (target) => (signal.aborted ? Promise.reject(callerStopped()) : target.embedImages(modelId, images)),
+          LOCAL_LIGHT_LOAD_PRIORITY.background,
+        ),
+      ),
     // TRAP: the call holds the lane while it awaits its load, sound for the reason a text query's batch is (`text` above):
     // the readiness door queued that load at query priority, or moved it there, before this call queued behind it. The
     // load's failure is a value, so a load that fails before the call's turn is never an unhandled rejection.
-    scorePairs: ({ modelId, query: queryText, documents, serving, loaded }): Promise<number[]> => {
+    scorePairs: ({ modelId, query: queryText, documents, serving, signal, loaded }): Promise<number[]> => {
       const loadFailure = loaded.then(() => null, toError);
       return admit(() =>
         enqueue(
@@ -312,6 +346,9 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
             const failure = await loadFailure;
             if (failure !== null) {
               throw failure;
+            }
+            if (signal.aborted) {
+              throw callerStopped();
             }
             return await target.scorePairs(modelId, queryText, documents, serving);
           },

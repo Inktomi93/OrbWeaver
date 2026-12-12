@@ -33,16 +33,18 @@ export interface CatalogReaderDef {
   /** The catalog the reader reads of its own, keying the catalog tables beside the wires; `null` reads the list over a
    *  wire (`catalogWire`). */
   readonly ownSource: string | null;
+  /** The reader's list is the OpenAI-shaped one, the only list a server can be identified behind. */
+  readonly listsOpenAiShape: boolean;
 }
 
 /** Each reader's facts. A reader added to {@link CATALOG_READERS} fails `tsc` here until it states both. */
 export const CATALOG_READER_DEFS = {
-  openrouter: { namesList: true, ownSource: "openrouter" },
-  "agent-sdk": { namesList: true, ownSource: null },
-  google: { namesList: true, ownSource: null },
-  "openai-models": { namesList: true, ownSource: null },
-  anthropic: { namesList: true, ownSource: null },
-  none: { namesList: false, ownSource: null },
+  openrouter: { namesList: true, ownSource: "openrouter", listsOpenAiShape: false },
+  "agent-sdk": { namesList: true, ownSource: null, listsOpenAiShape: false },
+  google: { namesList: true, ownSource: null, listsOpenAiShape: false },
+  "openai-models": { namesList: true, ownSource: null, listsOpenAiShape: true },
+  anthropic: { namesList: true, ownSource: null, listsOpenAiShape: false },
+  none: { namesList: false, ownSource: null, listsOpenAiShape: false },
 } as const satisfies Readonly<Record<CatalogReader, CatalogReaderDef>>;
 
 /** The catalogs a reader reads of its own: the sources a catalog table holds beside the wires. */

@@ -1057,8 +1057,10 @@ const TEST_CONSTANT_HOMES = {
     "fetchOpenRouterCatalog and fetchOpenRouterUpstreams: the keyless catalog read and one model's per-upstream list, which its suites drive over scripted and recorded lists, whose per-row skip report and upstream list no inference door forwards",
   "packages/inference/src/capability/sources/advertised/openrouter.ts":
     "advertisedFromOpenRouter: the advertised tier's own statement over a catalog row and its upstream list, which its unit suite drives over recorded router answers. The door's leaves show only the folded value, and a curated row states the same refused tool-choice forms for Sonnet 5.5, so the door cannot pin this tier's statement",
-  "packages/inference/src/roles/catalog-warms.ts":
-    "upstreamListEmptyLine and upstreamListUnansweredLine: the warn lines a model's per-upstream list writes when it names no upstream or does not answer, which the upstream-facts suite reads back from the log ring",
+  "packages/inference/src/roles/shared-catalog-reads.ts":
+    "upstreamListEmptyLine and upstreamListUnansweredLine: the warn lines a model's per-upstream list writes when it names no upstream or does not answer, which the upstream-facts suite reads back from the log ring; SharedCatalogReads: the shared read verbs whose lack of a returned dial the dial suite asserts at the type level, which no inference door forwards",
+  "packages/inference/src/roles/catalog-mirrors.ts":
+    "CatalogMirrors: the mirrors a warm is built over, whose lack of a shared dial the dial suite asserts at the type level, which no inference door forwards",
   "packages/inference/src/resolve/coherence.ts":
     "selectRoute: the route a resolve describes for a row and a model kind, which the route-selection suite drives over stated provider rows because the incoherent pins it refuses are ones the connection write seam never stores, so no inference door reaches them",
   "packages/inference/src/resolve/embed.ts":
@@ -2880,7 +2882,7 @@ const EXECUTOR_BOUNDARIES = [
       pathNot: [
         `${INFERENCE}catalog/(mirror|listing)\\.ts$`,
         `${INFERENCE}backends/(anthropic-messages|google)/index\\.ts$`,
-        `${INFERENCE}roles/(catalog-mirrors|runtime-reads)\\.ts$`,
+        `${INFERENCE}roles/(shared-catalog-reads|runtime-reads)\\.ts$`,
         `${INFERENCE}contract/catalog-dial\\.ts$`,
         TEST_TREES,
       ],

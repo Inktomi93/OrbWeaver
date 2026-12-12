@@ -1,10 +1,10 @@
 // Stored media authorization precedes byte reads and deferred quality conversion.
-import { MP4_MIME, PDF_MIME, PLAIN_TEXT_MIME } from "@orb/contracts/assets";
+import { MP4_MIME, PLAIN_TEXT_MIME } from "@orb/contracts/assets";
 import type { AttachmentQuality } from "@orb/contracts/inference";
 import { DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
-import type { HistoryMediaKind } from "@orb/inference";
+import { mediaKindOfType } from "@orb/inference";
 import { sniffMime } from "@orb/kit/image-sniff";
 import type { ResolveImageUrlOp } from "../contract/engine-context.ts";
 import type { ImageRefAssets, MediaRoomAccess, ResolveMediaRefDeps } from "../contract/media-ref.ts";
@@ -13,8 +13,6 @@ import { hasMessageAssetLinkInChat } from "../persistence/message-asset-links.ts
 import { loadParticipants } from "../persistence/participants-read.ts";
 import { presentAndEnabledHumanUserIdsOf } from "../substrate/participants-humans.ts";
 
-const VIDEO_MIME_PREFIX = "video/";
-const AUDIO_MIME_PREFIX = "audio/";
 const TEXT_MIME_PREFIX = "text/";
 const GIF_MIME = "image/gif";
 // An external picture's type is unknown until it is fetched; the converter is asked about a picture of any type.
@@ -80,7 +78,8 @@ async function resolveImageRefToUrl(
       ? { media: "video", mime: videoMime, url: async () => await prepareVideo(bytes) }
       : { media: "image", mime, url: dataUrl(meta.mime, bytes) };
   }
-  const media = storedMediaKind(mime);
+  // A recording, a document (a PDF or text) or a video by its stored type; any other type rides as a picture.
+  const media = mediaKindOfType(mime) ?? "image";
   const outboundMime = media === "video" ? videoMime : outboundMimeOf(mime);
   return {
     media,
@@ -104,17 +103,6 @@ function videoMimeOf(baseMime: string, storedMime: string, resolution: Attachmen
 // text, the one text type the Anthropic document block takes and every other converter reads as text.
 function outboundMimeOf(mime: string): string {
   return mime.startsWith(TEXT_MIME_PREFIX) ? PLAIN_TEXT_MIME : mime;
-}
-
-// The kind a stored attachment is, by its stored type: a recording, a document (a PDF or text), a video, else a picture.
-function storedMediaKind(mime: string): HistoryMediaKind {
-  if (mime.startsWith(AUDIO_MIME_PREFIX)) {
-    return "audio";
-  }
-  if (mime === PDF_MIME || mime.startsWith(TEXT_MIME_PREFIX)) {
-    return "file";
-  }
-  return mime.startsWith(VIDEO_MIME_PREFIX) ? "video" : "image";
 }
 
 async function isAnimatedGif(assets: ImageRefAssets, bytes: Uint8Array): Promise<boolean> {

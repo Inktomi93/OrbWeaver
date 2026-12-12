@@ -33,7 +33,7 @@ function scriptFor(wire: Wire): ChatScript {
 }
 
 /** A value inside each range below for every sampler an SDK call option carries but `temperature`, which its own cell
- *  above drives: the Anthropic SDK drops `topP` beside a stated temperature, an interlock no option set models. */
+ *  above drives: the Anthropic SDK drops `topP` beside a stated temperature, which the Messages cell below pins. */
 const EVERY_SDK_SAMPLER = { topP: 0.5, topK: 10, frequencyPenalty: 0.1, presencePenalty: 0.1, seed: 7, stop: ["END"] };
 const SDK_SAMPLERS = Object.values(SDK_SETTING_KNOB).filter((knob) => knob !== null && knob !== KNOB);
 
@@ -69,6 +69,27 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
         expect(Object.keys(EVERY_SDK_SAMPLER).toSorted()).toEqual([...SDK_SAMPLERS].toSorted());
       },
     );
+  }
+
+  if (wire === "anthropic-messages") {
+    cellTest(route, "chat", "topP stated beside temperature is withheld by the plan and named, not left for the SDK to drop", async () => {
+      // `@ai-sdk/anthropic` ignores `topP` when `temperature` is set. Reasoning is off so no thinking interlock
+      // withholds `temperature` first, and the capability states both samplers so only the route's carriage can withhold.
+      const { events, captured } = await driveChat(route, {
+        script: scriptFor(wire),
+        capability: chatCapability({ sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 } } }),
+        params: { temperature: 0.9, topP: 0.5, effort: "none" },
+      });
+      const warnedBy = (code: string): unknown[] => events.flatMap((event) => (event.kind === "warning" && event.code === code ? [event.knob] : []));
+      expect(warnedBy(WARNING_CODE.samplingKnobDropped), "the plan named the withheld sampler").toEqual(["topP"]);
+      expect(warnedBy(WARNING_CODE.sdkUnsupportedSetting), "the SDK had nothing left to drop").toEqual([]);
+      expect(captured.length, "the turn reached the send boundary").toBeGreaterThan(0);
+      for (const body of captured) {
+        const sent = JSON.stringify(body);
+        expect(sent, "temperature is the sampler that rides").toContain(`"${KNOB}"`);
+        expect(sent, "the withheld topP was still on the wire").not.toContain('"top_p"');
+      }
+    });
   }
 
   cellTest(route, "chat", "a knob the capability does not expose is dropped with a warning AND never sent (D41)", async () => {

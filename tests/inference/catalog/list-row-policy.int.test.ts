@@ -151,3 +151,31 @@ test("a paged Google list that names a page token twice is refused rather than f
   const loop = { models: [{ name: "models/gemini-a", supportedGenerationMethods: GENERATE }], nextPageToken: "again" };
   await expect(fetchGoogleModels(googleDial(googleHost([loop])), GOOGLE)).rejects.toThrow("the list repeated a page cursor");
 });
+
+test("a paged Google list that keeps issuing fresh page tokens is refused at its page ceiling, not read until the caller gives up", async () => {
+  let served = 0;
+  const endless: typeof fetch = () => {
+    served += 1;
+    // A read with no ceiling would loop here forever; the host gives up long after any real list ends.
+    if (served > 1000) {
+      return Promise.reject(new Error("the read never stopped"));
+    }
+    return Promise.resolve(
+      Response.json({ models: [{ name: `models/gemini-${served}`, supportedGenerationMethods: GENERATE }], nextPageToken: `page-${served}` }),
+    );
+  };
+  const refusal = await fetchGoogleModels(googleDial(endless), GOOGLE).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+  const ceiling = Number(refusal?.match(/ran past (\d+) pages/)?.[1]);
+  expect(ceiling).toBeGreaterThan(1);
+  expect(served).toBe(ceiling);
+  // The control: a list that ends inside the ceiling is read whole.
+  const finite = googleHost([
+    { models: [{ name: "models/gemini-a", supportedGenerationMethods: GENERATE }], nextPageToken: "p2" },
+    { models: [{ name: "models/gemini-b", supportedGenerationMethods: GENERATE }] },
+  ]);
+  const entries = await fetchGoogleModels(googleDial(finite), GOOGLE);
+  expect(entries.map((entry) => entry.id)).toEqual(["gemini-a", "gemini-b"]);
+});

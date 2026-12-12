@@ -76,6 +76,7 @@ export {
   GenerationObservationPersistenceError,
   generationOf,
   generationReadOf,
+  mediaKindOfType,
   mediaPart,
   ownText,
   ProviderError,

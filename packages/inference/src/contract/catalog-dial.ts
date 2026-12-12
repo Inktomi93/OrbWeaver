@@ -3,7 +3,8 @@
 // under (`Mirror.warm` mints the dial on the warm's own signal). The private signal makes the class nominal: a copy such
 // as `{ fetch: dial.fetch, signal: other }` is not a dial. The constructor takes a key only this module holds, so the
 // mints below are the only way to make one, and policy `catalog-dial-mint-importers` names the modules that may call
-// them: never `roles/catalog-warms.ts`, whose warm reads dial only through the dial they are handed.
+// them: never `roles/catalog-warms.ts`, whose warm reads dial only through the dial they are handed. The shared reads'
+// dial lives in `roles/shared-catalog-reads.ts` alone, which hands out no dial.
 
 // The constructor's key. It never leaves this module, so a call through `dial.constructor` throws.
 const CATALOG_DIAL_KEY = Symbol("catalog-dial");

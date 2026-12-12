@@ -102,6 +102,10 @@ const CARRIAGE: { readonly [C in SamplerCarriage]: (connection: SampledRoute) =>
   "options-with-top-k": (connection) => optionsOnly("standard-with-top-k", connection),
   "options-temperature-top-p": (connection) => optionsOnly("temperature-top-p", connection),
   "options-with-top-k-without-penalties": (connection) => optionsOnly("with-top-k-without-penalties", connection),
+  "options-with-top-k-without-penalties-exclusive-top-p": (connection) => ({
+    ...optionsOnly("with-top-k-without-penalties", connection),
+    interlocks: [{ withheld: "topP", beside: "temperature" }],
+  }),
   "options-with-body-penalties": (connection) => {
     const envelope = connection.features.samplerEnvelope;
     const enveloped = envelope === undefined ? [] : SAMPLER_ENVELOPE_SPELLINGS[envelope].knobs;
@@ -431,6 +435,12 @@ export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnin
       warnings.push(droppedWarning(knob, UNSENT));
     }
     sampling[knob] = undefined;
+  }
+  for (const { withheld, beside } of plan.interlocks ?? []) {
+    if (sampling[withheld] !== undefined && sampling[beside] !== undefined) {
+      warnings.push(droppedWarning(withheld, `this route's SDK drops it beside ${beside}`));
+      sampling[withheld] = undefined;
+    }
   }
   // The V4 options carry the set's own samplers, so the SDK is never handed one it would warn off.
   const options: ResolvedSampling = pickKeys(sampling, OPTION_KNOBS[plan.options]);

@@ -51,14 +51,18 @@ interface PagedListRead<Page> {
   readonly cursorOf: (page: Page) => string | undefined;
 }
 
-/** Every raw row of a paged list, across its pages. A list that names a cursor it already named is refused, never followed
- *  forever. */
+// A vendor's model list is tens of pages at most. A server that keeps issuing fresh cursors is refused at this many, so a
+// broken or hostile list cannot hold a read until its caller gives up.
+const MAX_LIST_PAGES = 200;
+
+/** Every raw row of a paged list, across its pages. A list that names a cursor it already named, or runs past
+ *  {@link MAX_LIST_PAGES} pages, is refused, never followed forever. */
 export async function readPagedList<Page>(read: PagedListRead<Page>): Promise<unknown[]> {
   const { dial } = read;
   const listed: unknown[] = [];
   const cursors = new Set<string>();
   let cursor: string | undefined;
-  do {
+  for (let page = 1; ; page += 1) {
     const result = await fetchJson({
       fetch: dial.dial.fetch,
       now: dial.now,
@@ -69,15 +73,18 @@ export async function readPagedList<Page>(read: PagedListRead<Page>): Promise<un
       wire: read.wire,
       signal: dial.dial.signal,
     });
-    const page = listEnvelopeOf(read.envelope, result.json, dial.label, dial.secrets);
-    listed.push(...read.rowsOf(page));
-    cursor = read.cursorOf(page);
-    if (cursor !== undefined) {
-      if (cursors.has(cursor)) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${dial.label}: the list repeated a page cursor` });
-      }
-      cursors.add(cursor);
+    const body = listEnvelopeOf(read.envelope, result.json, dial.label, dial.secrets);
+    listed.push(...read.rowsOf(body));
+    cursor = read.cursorOf(body);
+    if (cursor === undefined) {
+      return listed;
     }
-  } while (cursor !== undefined);
-  return listed;
+    if (cursors.has(cursor)) {
+      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${dial.label}: the list repeated a page cursor` });
+    }
+    if (page >= MAX_LIST_PAGES) {
+      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${dial.label}: the list ran past ${MAX_LIST_PAGES} pages` });
+    }
+    cursors.add(cursor);
+  }
 }

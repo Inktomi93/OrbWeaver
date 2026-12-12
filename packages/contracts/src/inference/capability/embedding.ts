@@ -174,6 +174,15 @@ export function embedSpaceFactsOf(embedding: EmbeddingCapability, scope: EmbedSp
  *  an owner to a new embedding generation, so neither the server preview nor the pane's confirm needs to ask. */
 export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "transport"] as const;
 
+/** The dtypes the built-in encoder publishes an ONNX file for: the deployment knob's vocabulary, narrower than the
+ *  runtime library's own union, because a dtype with no artifact bricks embeddings at first use. `auto` is absent on
+ *  purpose: it resolves per device, so the space tag could name a dtype that is not the one on disk. */
+export const LOCAL_LIGHT_EMBED_DTYPES = ["fp32", "fp16", "q8", "q4", "q4f16"] as const;
+export type LocalLightEmbedDtype = (typeof LOCAL_LIGHT_EMBED_DTYPES)[number];
+
+/** The dtype a deployment serves when it states none: quantized, to bound the encoder's memory. */
+export const LOCAL_LIGHT_EMBED_DTYPE_DEFAULT = "q8" as const satisfies LocalLightEmbedDtype;
+
 /** The vector-space identity of an embedding, `<model>` or `<model>@<dtype>`: the one derivation of the space tag every
  *  vector row is keyed on, every retrieval scan filters on, and a generation's identity is minted from.
  *

@@ -18,7 +18,13 @@ import {
   OWNER_HANDLES_KEY,
   shareRelayKindSchema,
 } from "@orb/contracts/identity";
-import { localLightCpuPercentSchema, localLightDeviceSchema, localLightQueryWorkerSchema } from "@orb/contracts/inference";
+import {
+  LOCAL_LIGHT_EMBED_DTYPE_DEFAULT,
+  LOCAL_LIGHT_EMBED_DTYPES,
+  localLightCpuPercentSchema,
+  localLightDeviceSchema,
+  localLightQueryWorkerSchema,
+} from "@orb/contracts/inference";
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
 import { LOG_LEVELS } from "@orb/contracts/settings";
@@ -376,7 +382,7 @@ const envObjectSchema = z
     // embeddings at first use. `auto` is deliberately absent too — it resolves per-device, which would make
     // the space tag name a dtype that is not necessarily the one on disk. Membership in the lib's union is
     // pinned at the one consuming site (model-cache.ts assigns this to `DataType`).
-    LOCAL_LIGHT_EMBED_DTYPE: z.enum(["fp32", "fp16", "q8", "q4", "q4f16"]).default("q8"),
+    LOCAL_LIGHT_EMBED_DTYPE: z.enum(LOCAL_LIGHT_EMBED_DTYPES).default(LOCAL_LIGHT_EMBED_DTYPE_DEFAULT),
     // The controlled root the bundle-import extractor stages its per-upload dir under (a portability zip
     // decompresses to disk, not RAM). Unset ⇒ `<DATA_DIR>/cache/import-staging`, deliberately NOT the OS
     // temp dir: a shared world-listable namespace lets any other local process read an unconsumed upload's

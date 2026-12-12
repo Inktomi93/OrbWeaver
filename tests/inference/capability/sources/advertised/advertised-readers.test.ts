@@ -6,7 +6,7 @@
 // not every upstream returns logprobs, an embedder whose input cap is only the server's floor, a thinker that can only be
 // off, a reranker's pair cap, and Google's output cap and thinking switch.
 import type { ModelCatalogEntry } from "@orb/contracts/inference";
-import { endpointFeaturesSchema, LOGPROB_DEPTH_MAX } from "@orb/contracts/inference";
+import { capabilityOverrideSchema, endpointFeaturesSchema, LOGPROB_DEPTH_MAX } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { advertisedFromGoogle } from "#inference/capability/sources/advertised/google.ts";
 import { advertisedFromOpenAiCompat } from "#inference/capability/sources/advertised/openai-compat.ts";
@@ -96,5 +96,8 @@ test("Google's list states the output cap it names, and a model whose list says 
     mandatory: false,
     replay: "none",
   });
-  expect(advertisedFromGoogle({ ...native, google: { thinking: true } }, []).reasoning).toEqual({ enabled: true });
+  // A list that says a model thinks names no mode, so it states thinking only where a curated row names one.
+  expect(advertisedFromGoogle({ ...native, google: { thinking: true } }, []).reasoning).toBeUndefined();
+  const budget = capabilityOverrideSchema.parse({ generation: { reasoning: { mode: "budget", enabled: true } } });
+  expect(advertisedFromGoogle({ ...native, google: { thinking: true } }, [budget]).reasoning).toEqual({ enabled: true });
 });

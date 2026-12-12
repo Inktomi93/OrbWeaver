@@ -5,6 +5,9 @@
 // @subject packages/inference/src/backends/agent-sdk/translate.ts
 // @subject packages/inference/src/plan/structured.ts
 // @subject packages/inference/src/backends/local-light/local-light-copy.ts
+// @subject packages/inference/src/backends/google/refusal.ts
+// @subject packages/inference/src/backends/google/frames.ts
+// @subject packages/contracts/src/preset/index.ts
 // Every vendor or SDK literal inference copies agrees with the package inference resolves, so a dependency bump that
 // renames, adds or drops one fails here instead of drifting. Each SDK is found from `packages/inference`, the importer
 // production runs, and its published dist is read with the TypeScript parser: a `Set` literal, a zod union's `type`
@@ -16,6 +19,7 @@ import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { arch, platform } from "node:process";
 import { pathToFileURL } from "node:url";
+import { CLAUDE_CHILD_PINNED_ENV_KEYS } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import ts from "typescript";
 import { COWORK_DENYLIST } from "#inference/backends/agent-sdk/translate.ts";
@@ -288,7 +292,8 @@ test("every loader frame the escape guard reads is a function the installed tran
   expect(TRANSFORMERS_LOADER_FRAMES.filter((frame) => !ts.isFunctionDeclaration(declared.get(frame) ?? ts.factory.createEmptyStatement()))).toStrictEqual([]);
 });
 
-test("every denied cowork tool is a tool the bundled agent runtime ships", () => {
+/** The bundled agent runtime's executable, read whole. */
+function bundledRuntime(): Buffer {
   const linked = packageDir(AGENT_SDK);
   // The platform packages sit beside the real package directory, not beside the link the importer sees.
   const sdk = linked === undefined ? undefined : realpathSync(linked);
@@ -302,8 +307,23 @@ test("every denied cowork tool is a tool the bundled agent runtime ships", () =>
   if (binary === undefined) {
     throw new Error(`no bundled runtime for ${platform}-${arch} beside ${sdk}`);
   }
-  const runtime = readFileSync(binary);
+  return readFileSync(binary);
+}
+
+test("every denied cowork tool is a tool the bundled agent runtime ships", () => {
+  const runtime = bundledRuntime();
   expect(COWORK_DENYLIST.filter((tool) => !runtime.includes(JSON.stringify(tool)))).toStrictEqual([]);
+});
+
+// The pin list is the second control beside the child env's allowlists (a name the runtime adds later still never
+// arrives), so what it must hold true is that each name it pins is one the runtime reads: a misspelled or dropped name
+// pins nothing.
+test("every credential, identity and routing variable the child env pins is a name the bundled agent runtime reads", () => {
+  const runtime = bundledRuntime();
+  expect(CLAUDE_CHILD_PINNED_ENV_KEYS.length).toBeGreaterThan(0);
+  expect(CLAUDE_CHILD_PINNED_ENV_KEYS.filter((name) => !runtime.includes(name))).toStrictEqual([]);
+  // The control: a name the runtime cannot read is reported.
+  expect(["ANTHROPIC_API_KEY_NOT_A_VARIABLE"].filter((name) => !runtime.includes(name))).toStrictEqual(["ANTHROPIC_API_KEY_NOT_A_VARIABLE"]);
 });
 
 test("every SDK version inference source states is the installed one, and a planted stale cite is caught", () => {
@@ -389,4 +409,91 @@ test("every chat body key the installed compatible SDK writes has a fate on Olla
   const known = sourceTuple(OLLAMA_NATIVE, OLLAMA_KEY_TUPLE);
   expect([...written].filter((key) => !known.has(key))).toStrictEqual([]);
   expect([...known].filter((key) => !written.has(key))).toStrictEqual([]);
+});
+
+const GOOGLE = "@ai-sdk/google";
+const GOOGLE_REFUSAL = `${INFERENCE}/src/backends/google/refusal.ts`;
+const GOOGLE_FRAMES = `${INFERENCE}/src/backends/google/frames.ts`;
+
+function firstSwitch(node: ts.Node): ts.SwitchStatement | undefined {
+  return ts.isSwitchStatement(node) ? node : ts.forEachChild(node, firstSwitch);
+}
+
+/** Every `case` label of the first `switch` under a node, with the string the case returns (the reached `return` after any
+ *  fall-through). */
+function switchResults(node: ts.Node): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  let pending: string[] = [];
+  for (const clause of firstSwitch(node)?.caseBlock.clauses ?? []) {
+    if (ts.isCaseClause(clause) && ts.isStringLiteral(clause.expression)) {
+      pending.push(clause.expression.text);
+    }
+    const result = clause.statements.find(ts.isReturnStatement)?.expression;
+    if (result !== undefined) {
+      for (const label of pending) {
+        found.set(label, ts.isStringLiteral(result) ? result.text : result.getText());
+      }
+      pending = [];
+    }
+  }
+  return found;
+}
+
+/** The `block` flag of each entry in a top-level object literal a source file declares, `as const satisfies` wrappers peeled. */
+function sourceBlockFlags(path: string, name: string): ReadonlyMap<string, boolean> {
+  const file = ts.createSourceFile(path, readFileSync(join(REPO_ROOT, path), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  let value: ts.Node = required(declarations(file), name);
+  while (ts.isAsExpression(value) || ts.isSatisfiesExpression(value)) {
+    value = value.expression;
+  }
+  if (!ts.isObjectLiteralExpression(value)) {
+    throw new Error(`${name} is not an object literal`);
+  }
+  return new Map(
+    value.properties.flatMap((member) => {
+      const key = ts.isPropertyAssignment(member) ? member.name : undefined;
+      const text = key !== undefined && ts.isComputedPropertyName(key) && ts.isStringLiteral(key.expression) ? key.expression.text : undefined;
+      const entry = ts.isPropertyAssignment(member) && ts.isObjectLiteralExpression(member.initializer) ? member.initializer : undefined;
+      const block = entry === undefined ? undefined : property(entry, "block");
+      return text !== undefined && block !== undefined ? [[text, block.kind === ts.SyntaxKind.TrueKeyword] as const] : [];
+    }),
+  );
+}
+
+test("every finish reason the installed Google SDK maps is one the refusal fold names, and each it files as a content filter is a block there", () => {
+  const mapped = switchResults(required(declarations(distOf(GOOGLE)), "mapGoogleFinishReason"));
+  // A reader that found no switch would pass every bump.
+  expect(mapped.size).toBeGreaterThan(0);
+  const named = sourceTuple(GOOGLE_REFUSAL, "GOOGLE_FINISH_REASONS");
+  const blocks = sourceBlockFlags(GOOGLE_REFUSAL, "GOOGLE_FINISH_VERDICTS");
+  expect([...mapped.keys()].filter((reason) => !named.has(reason))).toStrictEqual([]);
+  expect([...named].filter((reason) => !blocks.has(reason))).toStrictEqual([]);
+  const filtered = [...mapped].flatMap(([reason, unified]) => (unified === "content-filter" ? [reason] : []));
+  expect(filtered.length).toBeGreaterThan(0);
+  expect(filtered.filter((reason) => blocks.get(reason) !== true)).toStrictEqual([]);
+});
+
+function firstUnionCall(node: ts.Node): ts.CallExpression | undefined {
+  return isMemberCall(node, "union") ? node : ts.forEachChild(node, firstUnionCall);
+}
+
+function objectFieldNames(shape: ts.Expression | undefined): string[] {
+  const fields = shape !== undefined && ts.isObjectLiteralExpression(shape) ? shape.properties : [];
+  return fields.flatMap((field) => (ts.isPropertyAssignment(field) && ts.isIdentifier(field.name) ? [field.name.text] : []));
+}
+
+/** The property names of each object the first `z.union([...])` call under a node lists. */
+function unionMemberKeys(node: ts.Node): ReadonlySet<string> {
+  const [members] = firstUnionCall(node)?.arguments ?? [];
+  const objects = members !== undefined && ts.isArrayLiteralExpression(members) ? members.elements : [];
+  return new Set(objects.flatMap((member) => (isMemberCall(member, "object") ? objectFieldNames(member.arguments[0]) : [])));
+}
+
+// The keys of a part that qualify another key rather than name a content kind.
+const GOOGLE_PART_MODIFIERS = new Set(["thought", "thoughtSignature"]);
+
+test("every content part kind the installed Google SDK models is a kind the part witness names, and the witness names no other", () => {
+  const modelled = [...unionMemberKeys(required(declarations(distOf(GOOGLE)), "getContentSchema"))].filter((key) => !GOOGLE_PART_MODIFIERS.has(key));
+  expect(modelled.length).toBeGreaterThan(0);
+  expect([...sourceTuple(GOOGLE_FRAMES, "GOOGLE_PART_KINDS")].toSorted()).toStrictEqual(modelled.toSorted());
 });

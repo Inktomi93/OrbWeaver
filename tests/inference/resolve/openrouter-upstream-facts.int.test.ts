@@ -1,4 +1,5 @@
 // @subject packages/inference/src/roles/catalog-warms.ts
+// @subject packages/inference/src/roles/shared-catalog-reads.ts
 // A full read of an OpenRouter connection also reads which upstreams serve its model, once per catalog row, amends that
 // row and no other, and the capability folds what every upstream states. A list that fails, names no upstream or does not
 // answer within the read deadline leaves the model row's union, with a warn line naming the model; the same row's list is
@@ -10,7 +11,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { SERVER_READ_TIMEOUT_MS } from "#inference/backends/http/fetch-json.ts";
 import { RESOLUTION_ABORTED_MESSAGE } from "#inference/contract/abort-wait.ts";
-import { upstreamListEmptyLine, upstreamListUnansweredLine } from "#inference/roles/catalog-warms.ts";
+import { upstreamListEmptyLine, upstreamListUnansweredLine } from "#inference/roles/shared-catalog-reads.ts";
 import type { RecordedModel, UpstreamFault } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { DEEPSEEK_V3_2, MYTHOS_5, routerHost, SONNET_5_5 } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, observeRuntimeTimers, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";

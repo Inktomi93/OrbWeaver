@@ -2,9 +2,8 @@
 // local-light backend (which loads it).
 
 import type { DataType } from "@huggingface/transformers";
-
-// The encoder is quantized to bound its memory.
-const DEFAULT_EMBED_DTYPE: DataType = "q8";
+import type { LocalLightEmbedDtype } from "@orb/contracts/inference";
+import { LOCAL_LIGHT_EMBED_DTYPE_DEFAULT } from "@orb/contracts/inference";
 
 // Total over the lib's own union, so a dtype the lib adds fails `tsc` here until it is listed.
 const DATA_TYPES = {
@@ -27,6 +26,8 @@ export function isDataType(value: string | undefined): value is DataType {
   return value !== undefined && Object.hasOwn(DATA_TYPES, value);
 }
 
-export function resolveEmbedDtype(configured: string | undefined): DataType {
-  return isDataType(configured) ? configured : DEFAULT_EMBED_DTYPE;
+// Typed over the knob's own vocabulary and returned as the library's union, so a dtype the knob admits that the library
+// cannot load fails `tsc` here.
+export function resolveEmbedDtype(configured: LocalLightEmbedDtype | undefined): DataType {
+  return configured ?? LOCAL_LIGHT_EMBED_DTYPE_DEFAULT;
 }

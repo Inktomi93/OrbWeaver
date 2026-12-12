@@ -11,6 +11,7 @@
 // missing plugin path silently, so the resume reads the directory the spawn restored. The proxy also records every
 // other call the runtime makes, so the sealed env's no-telemetry pin is read on the same wire.
 import { execFile } from "node:child_process";
+import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { release } from "node:os";
 import { join } from "node:path";
@@ -162,4 +163,43 @@ test("the runtime's requests carry no host fact, and the prompt, a seeded system
     // The model is offered no tool the runtime bundles: a bundled tool the denylist misses would ride here.
     expect(z.looseObject({ tools: z.array(z.unknown()) }).parse(body).tools).toEqual([]);
   }
+});
+
+test("a plugin deleted after the spawn's check fails the turn with a named error and sends nothing", { tags: "slow" }, async () => {
+  await using lifetime = new AsyncDisposableStack();
+  const home = await ownedTempDir(lifetime, "orb-host-context-late-home-");
+  await using proxy = await serveSdkWireProxy();
+  let deleteOnSpawn = true;
+  await using root = await conformanceRoot({
+    // The first spawn's check has passed when its child is created, so the delete lands between the check and the
+    // runtime's own start: the late delete the check cannot see.
+    sdkNative: {
+      onNativeProcessCreated: (): void => {
+        if (deleteOnSpawn) {
+          deleteOnSpawn = false;
+          rmSync(join(root.env.USER_RUNTIME_DIR, PLUGIN_DIR), { recursive: true });
+        }
+      },
+    },
+    hostEnv: { ...proxy.hostEnv, ["HOME"]: home },
+  });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const row = builtinAgentSdkRow("apiKey");
+  const connection = await wireConnection(root, { task: "chat", providerId: row.id, model: MODEL, api: "agent-sdk" });
+  const turn = (): Promise<ChatResult> =>
+    root.app.runtime.executor.runChatTurn(
+      toChatRequest({
+        history: [userRow(PROMPT)],
+        params: {},
+        systemPrompt: { static: "You are Mira.", dynamic: "" },
+        connection,
+        chatId,
+        signal: new AbortController().signal,
+      }),
+    );
+  await expect(turn()).rejects.toMatchObject({ kind: "server", retryable: true, message: expect.stringContaining("host-context plugin did not load") });
+  expect(proxy.bodies, "the refused turn sent the model nothing").toEqual([]);
+  // The control: the next spawn rewrites the plugin files, and its turn reaches the model.
+  await turn();
+  expect(proxy.bodies).toHaveLength(1);
 });

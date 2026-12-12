@@ -6,6 +6,7 @@ import type { Capability } from "@orb/contracts/inference";
 import { capabilityOverrideSchema, EMBEDDING_FLOOR, RERANK_MIN_WINDOW_TOKENS, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { valuesOf, winnerAt } from "#inference/capability/record.ts";
+import { advertisedFromGoogle } from "#inference/capability/sources/advertised/google.ts";
 import { synthesizeCapability } from "#inference/capability/synthesize.ts";
 import type { Evidence } from "#inference/contract/capability.ts";
 
@@ -136,4 +137,24 @@ test("a reranker's pair window is raised to its minimum, and a raised guess stay
     catalogRead: true,
   }).record;
   expect(exact.kind === "rerank" ? winnerAt(exact, ["maxInputTokens"]) : undefined).toMatchObject({ source: "advertised" });
+});
+
+test("a Gemini list that says a model thinks never folds enabled over a row that allows no thinking mode", () => {
+  const folded = (curated: ReturnType<typeof capabilityOverrideSchema.parse>[]): { readonly mode: string; readonly enabled: boolean } => {
+    const patch = advertisedFromGoogle({ contextLength: null, google: { thinking: true } }, curated);
+    const { record } = synthesizeCapability("generation", {
+      curated,
+      advertised: { kind: "generation", patch, guesses: [] },
+      catalogRead: true,
+    });
+    const { mode, enabled } = generationOf(valuesOf(record)).reasoning;
+    return { mode, enabled };
+  };
+  const row = (mode: "none" | "budget"): ReturnType<typeof capabilityOverrideSchema.parse> =>
+    capabilityOverrideSchema.parse({ generation: { reasoning: { mode, enabled: mode !== "none", ...(mode === "none" ? { replay: "none" } : {}) } } });
+  // A row that names no thinking mode, and one that names none, leave the cell off: the list's flag cannot name a mode.
+  expect(folded([row("none")])).toEqual({ mode: "none", enabled: false });
+  expect(folded([])).toEqual({ mode: "none", enabled: false });
+  // The control: a row that allows a mode takes the list's word that the model thinks.
+  expect(folded([row("budget")])).toEqual({ mode: "budget", enabled: true });
 });

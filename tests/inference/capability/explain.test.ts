@@ -3,7 +3,7 @@
 // every attempt that touched it, each attempt naming its source, the role that source plays and the evidence row's cite.
 // The wire carries every leaf through the generated `factsSchema`, and only the record's own winner is marked won.
 import type { CapabilityFacts, CapabilityOverride, LeafAttempt } from "@orb/contracts/inference";
-import { capabilityOverrideSchema, GENERATION_INPUT_MODALITIES, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
+import { capabilityOverrideSchema, GENERATION_INPUT_MODALITIES, LOCAL_LIGHT_EMBED_DTYPE_DEFAULT, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { guessedGenerationCapabilities } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
@@ -20,7 +20,7 @@ const CURATED_WINDOW = 400_000;
 const CURATED_CAP = 128_000;
 const MEASURED_WINDOW = 200_000;
 const CURATED_DIMS = 1024;
-const SERVED_DTYPE = "q8";
+const SERVED_DTYPE = LOCAL_LIGHT_EMBED_DTYPE_DEFAULT;
 /** A pair window below the room a pair's special tokens need. */
 const LISTED_RERANK_WINDOW = 8;
 const CURATED_CITE = { dated: "2026-09-19", cite: "the vendor's model card: 400k window, 128k output" };

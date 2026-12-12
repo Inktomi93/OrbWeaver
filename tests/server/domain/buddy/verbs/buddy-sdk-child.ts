@@ -6,6 +6,7 @@
 // answers success.
 import process from "node:process";
 import { readSdkProcessInput } from "@orb/testkit/node/helpers";
+import { reloadPluginsResponse } from "@orb/testkit/sdk";
 import { z } from "zod";
 import type { CompactionSummary } from "#server/domain/buddy/substrate/prompt.ts";
 import { COMPACTION_INSTRUCTION, CONTINUE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
@@ -180,6 +181,9 @@ function controlResponse(subtype: string | undefined, model: string): object {
   }
   if (subtype === "get_context_usage") {
     return { totalTokens: 2, maxTokens: 200_000, percentage: (2 / 200_000) * 100, model };
+  }
+  if (subtype === "reload_plugins") {
+    return reloadPluginsResponse();
   }
   throw new Error(`unscripted buddy SDK control: ${String(subtype)}`);
 }

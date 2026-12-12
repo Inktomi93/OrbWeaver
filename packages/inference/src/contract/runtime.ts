@@ -13,6 +13,7 @@ import type {
   LocalLightCpuHost,
   LocalLightCpuPercent,
   LocalLightDevice,
+  LocalLightEmbedDtype,
   LocalLightQueryWorker,
   LocalTextEncoding,
   ProviderDef,
@@ -89,7 +90,7 @@ export interface LocalLightWorkerOptions {
   readonly cpuPercent?: LocalLightCpuPercent | undefined;
   readonly cpuHost?: LocalLightCpuHost | undefined;
   readonly device?: LocalLightDevice | undefined;
-  readonly embedDtype?: string | undefined;
+  readonly embedDtype?: LocalLightEmbedDtype | undefined;
   readonly cacheDir?: string | undefined;
   readonly allowRemoteModels?: boolean | undefined;
 }
