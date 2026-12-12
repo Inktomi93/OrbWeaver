@@ -40,10 +40,14 @@ function mirrorOver(storedText: string): { readonly mirror: ReturnType<typeof cr
 async function warmedFrom(storedText: string): Promise<{ readonly dials: number; readonly rows: unknown; readonly stored: string }> {
   const { mirror, written } = mirrorOver(storedText);
   let dials = 0;
-  const warm = await mirror.warm(() => {
-    dials += 1;
-    return Promise.resolve({ complete: LIVE_ROWS });
-  }, NO_PROVIDER_SECRETS);
+  const warm = await mirror.warm(
+    new AbortController().signal,
+    () => {
+      dials += 1;
+      return Promise.resolve({ complete: LIVE_ROWS });
+    },
+    NO_PROVIDER_SECRETS,
+  );
   return { dials, rows: warm.ok ? warm.value : warm, stored: written() };
 }
 

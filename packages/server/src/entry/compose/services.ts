@@ -884,6 +884,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       return (await createResolveUserEnabled(sessions)(agentUserId)) ? "ready" : "off";
     },
     endpointAdmission: egress.resolvedEndpointAdmission,
+    localEndpoint: egress.localEndpoint,
     recordProbeOutcome: credentials.recordProbeOutcome,
     // The late-bound holder above, derefed at request time.
     countOwnedVectors: (ownerId) => countOwnedVectors(ownerId),

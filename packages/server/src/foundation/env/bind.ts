@@ -48,9 +48,10 @@
 // It is not an authorization control and does not replace the C13 deploy invariant (the server port must not
 // be directly reachable by untrusted networks — `IP_ALLOWLIST` + the reverse proxy remain the perimeter, and
 // a PRODUCTION login-mode process still binds every interface by design). It bounds two things: how far a
-// non-production build can be reached, and how far a no-login box can be reached. The loopback predicate is
-// re-spelled here rather than reused from `infra/network/ip-ranges` because foundation sits BELOW infra — an
-// upward import is physics-illegal (§2).
+// non-production build can be reached, and how far a no-login box can be reached. The loopback spellings here are
+// deliberately their own, not the URL-host judgement in `@orb/kit/ip`: a bind host is what node listens on, and its exact
+// spelling picks the socket family a same-host hop must dial (a mapped `::ffff:127.0.0.1` takes IPv4 loopback, a
+// long-form `::1` takes only IPv6), so a predicate that folds spellings together would send the hop to the wrong family.
 
 import type { SignInTargetMode } from "@orb/contracts/identity";
 import { LOOPBACK_BIND_HOST, signInModeEnvLines } from "@orb/contracts/identity";

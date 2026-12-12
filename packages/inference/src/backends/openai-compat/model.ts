@@ -349,6 +349,7 @@ export function responsesModelFor(
     return { ...shaped, reasoning: { ...(current ?? {}), ...reasoningPatch } };
   };
   const rowHeaders = authHeaders(call.connection.credential.secret, call.connection.transport?.headers);
+  const fetched = fetchArgs(call, shapeBody);
   return createOpenAI({
     baseURL: chatBaseOf(call),
     apiKey: call.connection.credential.secret ?? "",
@@ -359,12 +360,12 @@ export function responsesModelFor(
         ? responseCacheHeaders({ configured: rowHeaders, plan: call.cachePolicy })
         : rowHeaders,
     fetch: wrapFetch({
-      ...fetchArgs(call, shapeBody),
+      ...fetched,
       // Every `/responses` route installs the frame guard: the SDK's chunk union has a catch-all that turns every
       // unmapped type into an `unknown_chunk` it ignores. Only the table's content differs per spelling: a `text` row
       // folds the raw-reasoning spelling onto the summary one, and every other row refuses that spelling by name instead
       // of letting the catch-all drop it. The capture keeps the bytes the server sent.
-      translateResponse: responsesFrameStream(foldsRawReasoning ? "rewrite" : "guard"),
+      translateResponse: responsesFrameStream(foldsRawReasoning ? "rewrite" : "guard", fetched.secrets),
     }),
   }).responses(call.connection.model);
 }

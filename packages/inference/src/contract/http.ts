@@ -76,6 +76,9 @@ export interface IdleAbort {
   readonly signal: AbortSignal;
   /** Call on each received chunk/delta to restart the idle window. */
   readonly reset: () => void;
+  /** Abort the composed signal: a failed attempt ends its own request before it settles, so the vendor stops generating
+   *  into a socket nobody reads and a redial never runs beside it. */
+  readonly abort: (reason: unknown) => void;
   /** Call once the turn settles to clear the timer (no dangling timer on a settled turn). */
   readonly dispose: () => void;
 }

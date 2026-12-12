@@ -68,6 +68,7 @@ function harness(): {
     refresh: async (fetchImpl): Promise<number> => {
       mirror.invalidate();
       const warmed = await mirror.warm(
+        new AbortController().signal,
         () => fetchOpenRouterCatalog({ fetch: fetchImpl, baseUrl: BASE_URL, signal: new AbortController().signal, warn: () => undefined }),
         NO_PROVIDER_SECRETS,
       );

@@ -34,7 +34,8 @@
 
 import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
-import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, SSE_DONE, sseDataPayload, sseFrameTransform } from "#backends/http";
+import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, SSE_DONE, scrubbedText, sseDataPayload, sseFrameTransform } from "#backends/http";
+import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { DroppedVerdict, ReadVerdict, RefusedVerdict } from "#src/contract/wire-vocabulary.ts";
 import { REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
@@ -161,10 +162,6 @@ interface Fold {
   readonly summaryType: string;
 }
 
-function truncatePayload(payload: string): string {
-  return payload.length > PAYLOAD_PREVIEW ? `${payload.slice(0, PAYLOAD_PREVIEW)}…` : payload;
-}
-
 /** Whether the table names this frame type. */
 export function isModelledResponsesFrame(type: string): boolean {
   return RESPONSES_FRAME_KINDS.some((kind) => kind === type);
@@ -217,7 +214,7 @@ function foldOf(record: Record<string, JsonValue>): Fold | undefined {
 // and a type outside the table rides on untouched for the tap to witness. The frame's other lines ride ahead of the
 // rewritten `event:` and data lines (field order within a frame carries no meaning), and the data line takes the
 // canonical `data: ` spacing.
-function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefined {
+function rewriteFrame(frame: string, mode: ResponsesFrameMode, secrets: ProviderScrubSet): string | undefined {
   const lines = frame.split("\n");
   const payloads = lines.flatMap((line) => sseDataPayload(line) ?? []);
   // No data line: a comment, a blank separator, or a bare `event:` — no frame to inspect or rewrite.
@@ -235,12 +232,14 @@ function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefin
     return undefined;
   }
   const data = parseJsonText(payload);
+  // The preview is scrubbed before it is bounded: a server may echo the request's key into a frame, and a key the bound
+  // cut in half would leave no spelling for a later scrub to find.
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    refuseFrame(`a data frame that is not a JSON object (${truncatePayload(payload)})`);
+    refuseFrame(`a data frame that is not a JSON object (${scrubbedText(payload, secrets, PAYLOAD_PREVIEW)})`);
   }
   const type = data["type"];
   if (typeof type !== "string") {
-    refuseFrame(`a data frame with no string "type" (${truncatePayload(payload)})`);
+    refuseFrame(`a data frame with no string "type" (${scrubbedText(payload, secrets, PAYLOAD_PREVIEW)})`);
   }
   const handling = frameHandlingOf(type, mode);
   if (handling === undefined) {
@@ -260,14 +259,15 @@ function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefin
 
 /** The reply translator EVERY `/responses` route installs. Frames are checked against the row's table, and the raw
  *  reasoning spelling is rewritten only when the row asked for it (`mode: "rewrite"`); a `guard` row refuses that
- *  spelling by name. A non-SSE response (an error body) rides untouched for the error classifier. */
-export function responsesFrameStream(mode: ResponsesFrameMode): (res: Response) => Promise<Response> {
+ *  spelling by name. A non-SSE response (an error body) rides untouched for the error classifier. `secrets` is the call's
+ *  scrub set, which a refused frame's quoted preview is scrubbed of. */
+export function responsesFrameStream(mode: ResponsesFrameMode, secrets: ProviderScrubSet): (res: Response) => Promise<Response> {
   return (res) => {
     const contentType = res.headers.get(CONTENT_TYPE) ?? "";
     if (res.body === null || !contentType.includes(EVENT_STREAM)) {
       return Promise.resolve(res);
     }
-    const body = res.body.pipeThrough(sseFrameTransform((frame) => rewriteFrame(frame, mode)));
+    const body = res.body.pipeThrough(sseFrameTransform((frame) => rewriteFrame(frame, mode, secrets)));
     return Promise.resolve(new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
   };
 }

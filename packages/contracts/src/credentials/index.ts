@@ -38,14 +38,15 @@ export const credentialHealthSchema = z.discriminatedUnion("status", [
 ]) satisfies z.ZodType<CredentialHealth>;
 
 /** The ROW half of a connection probe. `result` is the diagnostic's verdict (the connection domain dialled);
- *  `localEndpoint` says the dialled host was loopback/LAN — an offline box there is a REACHABILITY fact, never
- *  a credential problem, so it must not feed the auto-revoke strike counter (owner ruling). `credential` is the key the
- *  probe sent, with the opaque evidence of its material, so a verdict lands only on that material. */
+ *  `localEndpoint` answers whether the dialled host is loopback/LAN — an offline box there is a REACHABILITY fact, never
+ *  a credential problem, so it must not feed the auto-revoke strike counter (owner ruling). It is asked only for a
+ *  verdict that would strike, because judging a host name can resolve it. `credential` is the key the probe sent, with the
+ *  opaque evidence of its material, so a verdict lands only on that material. */
 export interface RecordProbeOutcomeParams {
   readonly principal: Principal;
   readonly credential: KeyedExecutionEvidence;
   readonly result: CredentialHealth;
-  readonly localEndpoint: boolean;
+  readonly localEndpoint: () => Promise<boolean>;
 }
 
 /** The credentials domain's row half of a probe, injected into the connection domain that dials. */

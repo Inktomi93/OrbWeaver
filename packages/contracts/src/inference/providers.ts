@@ -8,6 +8,7 @@
 
 import type { Branded, LookupText } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
+import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import type { BuiltinRowId } from "./builtin-providers.ts";
@@ -145,9 +146,11 @@ export type ProviderDefinitionKey = Branded<"ProviderDefinitionKey">;
 const providerDefinitionKeySchema = brandedId("ProviderDefinitionKey");
 
 /** The one spelling of a definition's identity, which the owner's provider claim hashes and a plugin upgrade compares.
- *  The row is a parse output, so its keys come in schema order; route and list order stay part of the definition. */
+ *  Object keys are sorted at every depth, because a record leaf (`samplerKeys`, a price's `inputByModality`) keeps the
+ *  order its author wrote, and a reordered release is the same provider; route and list order stay part of the
+ *  definition. */
 export function providerDefinitionKey(def: ProviderDef): ProviderDefinitionKey {
-  return providerDefinitionKeySchema.parse(JSON.stringify(def));
+  return providerDefinitionKeySchema.parse(stableStringify(def));
 }
 
 /** The wire a row-wide reader names: the leading route's. */

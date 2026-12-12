@@ -1,0 +1,93 @@
+# cn15: connection P2s (5315, 5316)
+
+Outcome: both P2s fixed red-first through the composed root; the hostname judgement has one helper and a lint rule.
+
+## Survey
+
+### 5315 (local endpoint)
+
+- `codegraph_explore` "isLocalEndpoint diagnostics.ts recordProbeOutcome localEndpoint"; `codegraph_callers unbracket` (8, all in `egress.ts`); `codegraph_impact isLocalEndpoint` (3: `createProbe`, `createDiagnostics`); `codegraph_impact RecordProbeOutcomeParams` (12 symbols, contracts plus both domain contracts); `codegraph_callers isLoopbackHost` (two definitions: kit, three callers; `bind.ts`, four callers).
+- ast-grep over `packages tests tooling` (8928 `.ts`, 2491 `.tsx` tracked files), both languages:
+  - `parseIp($X.hostname)`: ts 0, tsx 0 after the change.
+  - `isPrivateOrLoopback($$$)`: ts 3 (all socket peer addresses: `infra/auth/transport.ts:56`, `infra/network/ingress.ts:52,138`), tsx 0.
+  - `$X.hostname.replace($$$)`: ts 1 (`scrape-youtube.ts:44`, a `www.` strip on a name, not an address judgement); `$X.hostname.slice($$$)`: ts 2 (`quick-tunnel.ts:34-35`, a tunnel label); tsx 0 each.
+  - `unbracket($X)`: 0 after the change.
+- `rg localEndpoint` census: 8 test call sites across 6 files plus the two production sites; all moved to the new op type.
+
+### 5316 (space patch fields)
+
+- `codegraph_explore` "SPACE_PATCH_FIELDS EMBED_SPACE_FIELDS ConnectionFields createUpdate embed-space.ts"; `codegraph_impact SPACE_PATCH_FIELDS` (8: `createUpdate`, `proposedRow`, `proposedTargets` and their files); `codegraph_callers vectorResolutionOf` (`vectorSpaceOf`, `proposedTargets`); `codegraph_explore` "syncEmbedTargets syncTargetGenerations".
+- ast-grep `SPACE_PATCH_FIELDS`: ts 6, tsx 0. `rg EMBED_SPACE_FIELDS`: contracts, `embed-space.ts`, client `connection-editor.tsx:343`.
+
+## What changed
+
+### 5315
+
+- `packages/kit/src/ip/index.ts`: `unbracketHost`, `ipLiteralAddress` (moved from allowed-hosts) and `isLoopbackAddress` are the one home. `packages/kit/src/allowed-hosts/index.ts` `isLoopbackHost` now composes them; its behaviour is the moved code, unchanged.
+- `packages/server/src/infra/network/egress.ts`: the private `unbracket` and `isIpLiteralHost`'s inline strip use `unbracketHost`. New `localEndpointFor` behind `ScopedEgress.localEndpoint`: kit loopback host (localhost, `*.localhost`, 127/8, `::1`), else a literal inside the egress's own `privateRanges` (built-ins plus `TRUSTED_PRIVATE_RANGES`), else every address `lookupAllFor` answers (the same resolver and the same "a missing name is no verdict" rule as write-time admission).
+- `packages/contracts/src/credentials/index.ts`: `RecordProbeOutcomeParams.localEndpoint` is now `() => Promise<boolean>`. `record-probe-outcome.ts` asks it only after `answeredUp` is false on an `unreachable` verdict, so a key check resolves a name only when the answer can change a strike. No new DNS path: the egress resolver the dial and admission already use.
+- `verbs/diagnostics.ts`: `isLocalEndpoint` deleted; the probe hands `ctx.localEndpoint(baseUrl)` (wired at `entry/compose/services.ts`).
+- Hand copies moved: `substrate/admission.ts:63` (regex replace), `infra/network/tls-terminator.ts:76` (regex replace), `domain/share/certificate/certificate-refusal.ts:35` (`slice(1, -1)` on a URL it bracketed itself). Each is identical on every input a WHATWG URL hostname can hold: the helper and the old spellings differ only on a host that holds a line terminator, which URL parsing removes.
+- `foundation/env/bind.ts`: kept deliberately, header comment rewritten with the reason. The old header's reason ("foundation below infra") no longer holds. The real one is that a bind spelling picks the socket family a same-host hop dials: folding `::ffff:127.0.0.1` or a long-form `::1` through the URL-host predicate sends `loopbackOrigin`'s hop to the wrong family. Proven by case analysis of `loopbackOrigin`/`loopbackCompanion`, not by a test.
+- New rule `orb/unbracketed-host-judgement` (`tooling/src/eslint/unbracketed-host.ts`, on `packages/**/*.{ts,tsx}`): refuses `parseIp`, `parseCidr`, `isInRanges`, `isPrivateOrLoopback` or `isPublicUnicast` on an argument that traces to a `.hostname` read through string methods, conditionals, `??`/`||`, casts or a `const`. A call to any other function ends the trace.
+
+### 5316
+
+- The report's mechanism was wrong. Resolve does not refuse an unfunded background task; it only warns (`resolve-task.ts:400`). So a paused encoder still read a space, the paused model edit synced, and no rebuild was queued. Turning background work back on then compared equal and did nothing. Measured with a temporary before/after print, since removed.
+- `substrate/embed-space.ts`:
+  - `vectorResolutionOf` folds `!canFund(resolved, task)` to `null`. Its own doc already said an unfundable task "folds to null", and the code did not do it.
+  - `SPACE_PATCH_FIELDS` is derived from `RESOLUTION_EFFECT`, a total `satisfies Record<Exclude<keyof ConnectionFields, identity fields>, "resolves" | "inert">`. `allowBackground` and `credentialId` resolve; `label`, `modelCheck` and `promptCache` are inert. `modelCheck` and `promptCache` were checked: `@orb/inference` resolve never reads `modelCheck`, and `promptCache` is not in `connectionFingerprintOver`.
+- `verbs/connections.ts`: the `createUpdate` comment no longer calls a switch inert.
+
+## Red proofs
+
+| Clause | Test | Red against |
+| - | - | - |
+| 5315: `[::1]` never revokes | `tests/server/domain/connection/verbs/offline-own-server-key.int.test.ts` | HEAD: `expected { status: 'revoked' … } to match { status: 'unreachable' }` |
+| 5315: `gpu-box.lan` never revokes | same file | HEAD: same failure |
+| 5315: `127.0.0.1` control | same file | passes on HEAD, as a control should; the public-name loop in the same file proves the strike path is live (revokes, `revokedReason=unreachable`) |
+| 5315: the judgement itself | `tests/server/infra/network/local-endpoint.test.ts` | `pnpm test:mutation packages/server/src/infra/network/egress.ts:570-585`: 12 killed, 0 survived |
+| 5315: no hostname judged before unbracketing | `tests/tooling/eslint-unbracketed-host.test.ts` | hand plant `&& false` on the rule's `Identifier` arm: "refuses a read bound to a const first" red; restored. HEAD copies of `diagnostics.ts` and `admission.ts` linted in the worktree: both refused (`diagnostics.ts:41`, `admission.ts:63`), probe files deleted |
+| 5316: the sequence queues the rebuild | `tests/server/domain/connection/verbs/background-resume-rebuild.int.test.ts` | HEAD: `expected [] to deeply equal ['databank-reindex','index']`; also red with the fold but `allowBackground: "inert"` (plant restored) |
+| 5316: an unclassified field fails `tsc` | none (a type cannot be planted from a test) | planted `cn15Planted?: boolean` in `ConnectionFields`: `pnpm typecheck packages/server/tsconfig.json` fails `embed-space.ts(38,12) TS2741`; plant removed |
+| 5315 leg 2: an admitted `gpu-box.local` that stops resolving (ENOTFOUND, EAI_AGAIN) never revokes | `offline-own-server-key.int.test.ts`, two new cases | the leg 1 source: both `expected { status: 'revoked' … } to match { status: 'unreachable' }` |
+| 5315 leg 2: each admission arm | `tests/server/infra/network/local-endpoint.test.ts`, six cases on an unresolved name | allowlist arm planted out: 2 unit cases plus both composed mDNS cases red. Env-belt arm planted out: the belt case red. Restored. The CIDR-only, wrong-port and belt wrong-port cases pin the not-local reading and that the resolver was asked |
+
+## Commands
+
+- `pnpm test` on the new A1 and A2 files against HEAD source: exit 1, failures above.
+- `pnpm test tests/server/domain/connection tests/server/domain/credentials tests/server/domain/embeddings tests/server/infra/network tests/server/domain/chat/verbs/member-revoked-key-cause.int.test.ts tests/server/foundation/env tests/server/domain/share tests/server/entry/compose/share-acme.int.test.ts tests/server/entry/boot/disclaimer.test.ts`: 681 passed, 4 failed. All 4 failures were timeouts in `foundation/env/env-file-load.int.test.ts` with box load near 70. A quiet rerun with `--maxWorkers=1` passed 16/16. That run's exit 1 came from the working-tree guard catching my own `tsc` plant, which landed mid-run; the plant is gone.
+- `pnpm test:tools tests/tooling/eslint-rule-scope.test.ts tests/tooling/law-rule-citations.test.ts tests/tooling/eslint-unbracketed-host.test.ts tests/tooling/eslint-config-file-lists.test.ts`: 161 passed.
+- `pnpm typecheck packages/kit/tsconfig.json packages/contracts/tsconfig.json packages/server/tsconfig.json tooling/tsconfig.json tsconfig.node.json tsconfig.tests-dom.json`: exit 0; server, node and tooling rerun after the last edits: exit 0.
+- `pnpm lint:eslint:changed`: 29 files, exit 0. The first run caught `orb/derived-port-member` on `Outcome.localEndpoint`, now derived from the contract.
+- `pnpm exec biome check <changed> --diagnostic-level=error`: exit 0 after `--write`.
+- `pnpm depcruise`: no violations (11460 modules).
+- Leg 2: `pnpm test tests/server/infra/network tests/server/domain/connection tests/server/domain/credentials`: 366 passed, 1 skipped. `pnpm typecheck packages/contracts/tsconfig.json packages/server/tsconfig.json tsconfig.node.json`: exit 0. `pnpm lint:eslint` and Biome on the 6 changed files: exit 0.
+
+## Security assumptions
+
+- `localEndpoint` is not an authorization or admission control. It only spares the owner's own key from the unreachable auto-revoke. Every input is the caller's own row, gated by `fetchOwnedConnection`, so there is no cross-tenant effect.
+- The lookup goes through the egress's injected resolver, the same one write-time admission uses. It opens no socket. It runs only on an `unreachable` verdict with no HTTP status, after the throttle window is claimed.
+- Correction (leg 2): leg 1 said a DNS failure makes the check error with no strike. That was wrong for the common failures. `ENOTFOUND`, `EAI_AGAIN` and `EAI_FAIL` fold to no addresses, so leg 1 read the name as not local and it struck. An admitted mDNS `.local` box that was off lost its key on the third check (security review P2-1). Only a resolver fault outside those three codes rejects the check. Then no strike lands, and the 60 s window stays claimed.
+- Leg 2 ruling, in `localEndpointFor`'s header: a name admitted by name reads local before any lookup. "Admitted by name" means the private-endpoint allowlist (`admittedByAllowlistFor`, port-scoped entries respected) or the env belt (`envBeltAdmits`). The operator writes both, never a member. A name admitted only through a CIDR entry that does not resolve still reads not local and strikes, so a dead public vendor name still strikes out. The env belt also carries the OIDC issuer and JWKS hosts. Reading those as local only spares a caller's own key.
+- Unchanged by this lane: `NEVER_ADMISSIBLE_RANGES`, the allowlist and the connect gates. The egress `unbracket` swap is behaviour-identical on URL hosts.
+
+## Deferred
+
+- CTs `connections-revoked-key.ct.tsx` and `platform-credential-fact-action-groups.suite.ct.tsx` changed only a node-side argument (`localEndpoint`). They are typechecked (`tsconfig.tests-dom.json`) but not run.
+- Whole-tree typecheck, ESLint parts and the full suite are the orchestrator's.
+
+## Draft board items
+
+1. Title: Turning background work back on for a bound embedder shows the rebuild preview.
+   - What: `connection-editor.tsx:343` asks `previewEmbedSpaceChange` only when an `EMBED_SPACE_FIELDS` field changes. Switching `allowBackground` back on now moves the owner's space and queues a rebuild (5316), but the pane shows no confirm.
+   - Why: the user starts a full re-index with no cost preview.
+   - Done: the pane previews and confirms that flip; a CT shows the preview.
+2. Title: `orb/unbracketed-host-judgement` follows a host into a helper's parameter.
+   - What: the rule traces `const` bindings, not function parameters. `f(url.hostname)` where `f` calls `parseIp(param)` passes it.
+   - Why: that shape reopens the defect class. The direct forms hold no site today. The rule traces within a file, and only 4 package files hold both a judge call and a `.hostname` read: `egress.ts`, `kit/src/ip/index.ts`, `admission.ts` and `certificate-refusal.ts` (found by `rg -l`). All four were in the clean `lint:eslint:changed` run. The parameter shape was not censused.
+   - Done: the rule or a type closes it, with a planted case.
+
+## Lessons
+
+- A brief's mechanism (here "the space reads null") can be wrong while its symptom holds. A temporary before/after print of the two snapshots settled it in one run.

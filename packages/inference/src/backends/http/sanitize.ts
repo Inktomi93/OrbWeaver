@@ -42,6 +42,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { replaceAngleSpans } from "@orb/kit/strings";
 import type { ProviderScrubSet } from "#contract";
+import { ProviderError } from "#contract";
 import type { ScrubSource } from "#src/contract/http.ts";
 import { redactSecretsFromText, secretHeaderValues } from "./secret-scrub.ts";
 
@@ -99,9 +100,9 @@ const NO_SECRET_LITERALS: readonly string[] = Object.freeze([]);
 export const NO_PROVIDER_SECRETS: ProviderScrubSet = scrubSetOf(NO_SECRET_LITERALS);
 
 /**
- * Every plaintext literal a resolved connection can leak: the secret itself, EVERY secret-valued
- * user-authored header (an arbitrary endpoint's auth header name is unpredictable, so the header NAME is the
- * signal — `secretHeaderValues`), and the credential-named string leaves of `transport.includeBody` (the file
+ * Every plaintext literal a resolved connection can leak: the secret itself, every credential value of the
+ * user-authored headers (by the declared-header rule in `./secret-scrub.ts`: a credential-hinting name, or a value long
+ * enough to be a key under any name), and the credential-named string leaves of `transport.includeBody` (the file
  * header states that arm and its limits). The ONE legal mint of a credential-derived {@link ProviderScrubSet}
  * — an encapsulated cast, the same shape the `ResolvedSecret` brand's own factory home uses.
  *
@@ -143,6 +144,43 @@ export function scrubbedError(error: unknown, secrets: ProviderScrubSet, message
  *  {@link scrubbedError}'s rebuild of it. */
 export function scrubbedCause(error: unknown, secrets: ProviderScrubSet): unknown {
   return secrets === NO_PROVIDER_SECRETS ? error : scrubbedError(error, secrets);
+}
+
+/**
+ * A typed failure as it may leave a task: every message down its cause chain scrubbed of `secrets` by value and by
+ * shape, each typed link re-minted with its carried fields, and any other chain rebuilt by {@link scrubbedError}. The
+ * message is not capped again, because its producer already bounded it. A failure whose chain holds only `Error` links
+ * that spell no secret is returned as the same object. A link that is not an `Error` is always rebuilt: the log
+ * serializer reads any object with a string `message` as an error and writes that message, while `errorMessage` reads
+ * it as `[object Object]`, so no test of its text can clear it.
+ *
+ * @remarks SECURITY: a producer inside a backend may quote server text in a typed failure, and every classifier passes a
+ * typed failure through as it is, so this is the scrub such text meets before it reaches a span, the strike audit row or
+ * the caller. A re-mint takes a fresh `stack`, because the old one repeats the old message. It cannot rejoin a key a
+ * producer already cut in half; a producer that bounds server text scrubs it with {@link scrubbedText} first.
+ */
+export function scrubbedProviderError(error: ProviderError, secrets: ProviderScrubSet): ProviderError {
+  const message = redactSecretsFromText(error.message, secrets);
+  const cause = scrubbedFailureCause(error.cause, secrets);
+  if (message === error.message && cause === error.cause) {
+    return error;
+  }
+  return new ProviderError({ ...error.carried(), message, ...(cause === undefined ? {} : { cause }) });
+}
+
+function scrubbedFailureCause(cause: unknown, secrets: ProviderScrubSet): unknown {
+  if (cause instanceof ProviderError) {
+    return scrubbedProviderError(cause, secrets);
+  }
+  return cause === undefined || keepsAsIs(cause, secrets) ? cause : scrubbedError(cause, secrets);
+}
+
+// Whether an untyped cause chain may stay as it is: every link is an `Error` whose message the scrub leaves unchanged.
+function keepsAsIs(error: unknown, secrets: ProviderScrubSet): boolean {
+  if (!Error.isError(error) || redactSecretsFromText(error.message, secrets) !== error.message) {
+    return false;
+  }
+  return error.cause === undefined || keepsAsIs(error.cause, secrets);
 }
 
 // The brand's one mint: the keyless constant and a resolved connection's literals are the only scrub sets.

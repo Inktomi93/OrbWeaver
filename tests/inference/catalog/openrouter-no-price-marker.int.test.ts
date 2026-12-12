@@ -112,10 +112,14 @@ test("a stored snapshot carrying a negative price is refused and the list is fet
       onRevised: () => Promise.resolve(),
     },
   });
-  const warmed = await mirror.warm(() => {
-    dials += 1;
-    return fetchOpenRouterCatalog({ fetch: host([PRICED_ROW]), baseUrl: BASE_URL, signal: new AbortController().signal, warn: () => undefined });
-  }, NO_PROVIDER_SECRETS);
+  const warmed = await mirror.warm(
+    new AbortController().signal,
+    () => {
+      dials += 1;
+      return fetchOpenRouterCatalog({ fetch: host([PRICED_ROW]), baseUrl: BASE_URL, signal: new AbortController().signal, warn: () => undefined });
+    },
+    NO_PROVIDER_SECRETS,
+  );
   expect(dials).toBe(1);
   expect(warmed.ok ? warmed.value.map((row) => row.id) : []).toEqual([PRICED]);
 });

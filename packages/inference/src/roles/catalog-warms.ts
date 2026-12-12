@@ -147,6 +147,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
   const warmOpenRouterCatalog = (signal: AbortSignal): Promise<MirrorWarm<ModelCatalogEntry[], ModelKind>> =>
     joinOpenRouterWarm(openRouterCatalog.key, signal, (warmSignal) =>
       openRouterCatalog.warm(
+        warmSignal,
         () =>
           fetchOpenRouterCatalog({
             fetch: fetchImpl,
@@ -317,7 +318,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     }
     const listedWithCurrentSecret = endpointListedWithCurrentSecret(connection, provider, secret);
     const warm = await joinEndpointWarm(mirror.key, signal, (warmSignal) =>
-      mirror.warm(async () => ({ complete: await fetchRows(warmSignal) }), secrets, listedWithCurrentSecret),
+      mirror.warm(warmSignal, async () => ({ complete: await fetchRows(warmSignal) }), secrets, listedWithCurrentSecret),
     );
     await fillStatedLane({
       warm,
@@ -358,7 +359,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       const listedWithCurrentSecret = async (): Promise<boolean> =>
         (await deps.resolveCredential({ credentialId, ownerId: identity.ownerId, providerId: identity.provider.id })).secret === identity.credential.secret;
       return await joinAgentSdkWarm(mirror.key, signal, (warmSignal) =>
-        mirror.warm(async () => ({ complete: await listModels(warmSignal) }), secrets, listedWithCurrentSecret),
+        mirror.warm(warmSignal, async () => ({ complete: await listModels(warmSignal) }), secrets, listedWithCurrentSecret),
       );
     }
     // No sign-in scope: no key, or a sign-in the wire refuses. The spawn states that refusal, and nothing is held for it
@@ -387,7 +388,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     const args = { fetch: fetchImpl, secret, headers: connection.transport?.headers, scheduleTimeout: deps.scheduleTimeout };
     const own = detectedServer(baseUrl);
     const warmed = await joinDetectWarm(own.key, signal, (warmSignal) =>
-      own.warm(async () => ({ complete: await detectServer({ ...args, baseUrl, signal: warmSignal }) }), secrets),
+      own.warm(warmSignal, async () => ({ complete: await detectServer({ ...args, baseUrl, signal: warmSignal }) }), secrets),
     );
     const upstream = serverDetectUrl({ detectedServer }, provider, connection);
     // Behind a proxy the model's server is asked only while the proxy reports that model loaded, before every probe:
@@ -396,17 +397,21 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     if (warmed.ok && upstream !== null && upstream !== baseUrl) {
       const behind = detectedServer(upstream);
       await joinDetectWarm(behind.key, signal, (warmSignal) =>
-        behind.warm(async () => {
-          const proxied = { ...args, fetch: whileLoaded({ ...args, baseUrl, signal: warmSignal }, connection.model) };
-          try {
-            return { complete: await detectServer({ ...proxied, baseUrl: proxyUpstreamBase(upstream), signal: warmSignal }) };
-          } catch (error) {
-            if (!(error instanceof ProxyModelNotLoaded)) {
-              throw error;
+        behind.warm(
+          warmSignal,
+          async () => {
+            const proxied = { ...args, fetch: whileLoaded({ ...args, baseUrl, signal: warmSignal }, connection.model) };
+            try {
+              return { complete: await detectServer({ ...proxied, baseUrl: proxyUpstreamBase(upstream), signal: warmSignal }) };
+            } catch (error) {
+              if (!(error instanceof ProxyModelNotLoaded)) {
+                throw error;
+              }
+              return { partial: { server: null }, reason: error.message, missing: [] };
             }
-            return { partial: { server: null }, reason: error.message, missing: [] };
-          }
-        }, secrets),
+          },
+          secrets,
+        ),
       );
     }
     return warmed.ok;
