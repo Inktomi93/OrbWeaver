@@ -132,3 +132,18 @@ test("a drain the vendor refused reads as a content-filter finish and keeps the 
   expect(filtered.finish).toEqual({ unified: "content-filter", raw: "refusal" });
   expect(filtered.reply).toBe("Part of an answer");
 });
+
+// A fold that throws leaves the source open unless the drain cancels it, and the turn's abort is the only other guard.
+test("a fold that throws cancels the parts stream it was draining", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream<StreamPart>({
+    start(controller) {
+      controller.enqueue({ type: "error", error: { message: "upstream overloaded" } });
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  await expect(drainStream(stream, { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS }, witnessBook())).rejects.toBeInstanceOf(ProviderError);
+  expect(cancelled).toBe(true);
+});

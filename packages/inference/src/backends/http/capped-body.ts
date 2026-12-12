@@ -1,4 +1,4 @@
-// The capped text reader of an HTTP body, built on the one bounded drain (`packages/kit/src/bounded-read/index.ts`), and
+// The capped text reader of an HTTP body, built on the one bounded drain (`packages/kit/src/stream-read/index.ts`), and
 // the one scrub every capped body takes. Scrub before you mangle
 // (`packages/inference/src/contract/sanitize.ts`, ORDER LAW): a reader that slices first leaves a credential straddling the cut matching neither
 // spelling, and its surviving prefix is real key material. So a read over-reads the display cap by `secretScrubReach`, the
@@ -7,8 +7,8 @@
 // credential spelling, so an early end never leaves a half-present key for the scrub to miss. `scrubbedWireText` is the
 // same pass without the decode, for the capture that must keep the wire's own spelling.
 
-import { readBounded } from "@orb/kit/bounded-read";
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
+import { readBounded } from "@orb/kit/stream-read";
 import type { ProviderScrubSet, ScrubbedText } from "#contract";
 import { ownText, ProviderError } from "#contract";
 import { decodedJsonText, scrubbedError } from "#src/contract/sanitize.ts";

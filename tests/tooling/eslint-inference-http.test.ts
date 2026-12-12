@@ -2,6 +2,8 @@
 // `orb/no-unbounded-reply-read` refuses a whole-body read of a fetch Response, by its type; `orb/no-raw-injected-fetch`
 // refuses a backend's direct call of an injected fetch, by its type, outside a fetch decorator; `orb/no-hand-built-scrub`
 // refuses the scrub and cause shapes the sanitize helpers replace. The send and scrub rules resolve off in their home.
+// The read rule also refuses a raw stream reader in inference, server, kit and client code outside the reader homes the
+// config names, and in kit a reader shape declared outside the shared reader's home.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -12,11 +14,26 @@ import { programForSource } from "./_typescript-program.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const TSCONFIG = "packages/inference/tsconfig.json";
+const SERVER_TSCONFIG = "packages/server/tsconfig.json";
+const KIT_TSCONFIG = "packages/kit/tsconfig.json";
+const CLIENT_TSCONFIG = "packages/client/tsconfig.json";
+const OWNING_TSCONFIGS = [
+  ["packages/server/", SERVER_TSCONFIG],
+  ["packages/kit/", KIT_TSCONFIG],
+  ["packages/client/", CLIENT_TSCONFIG],
+] as const;
 const BACKEND = "packages/inference/src/backends/openai-compat/inference-http-probe.ts";
 const CATALOG = "packages/inference/src/catalog/inference-http-probe.ts";
 const HTTP_DOOR = "packages/inference/src/backends/http/inference-http-probe.ts";
 const CAPPED_BODY = "packages/inference/src/backends/http/capped-body.ts";
 const SANITIZE = "packages/inference/src/contract/sanitize.ts";
+const STREAM_READ = "packages/kit/src/stream-read/index.ts";
+const KIT_FILE = "packages/kit/src/png-card-chunk/inference-http-probe.ts";
+const SERVER_FILE = "packages/server/src/infra/storage/inference-http-probe.ts";
+const CLIENT_FILE = "packages/client/src/data/bus/inference-http-probe.ts";
+const POST_EVENT_SOURCE = "packages/client/src/data/bus/post-event-source.ts";
+const EGRESS = "packages/server/src/infra/network/egress.ts";
+const RESPONSE_BODY = "packages/server/src/infra/network/response-body.ts";
 const READ_RULE = "orb/no-unbounded-reply-read";
 const SEND_RULE = "orb/no-raw-injected-fetch";
 const SCRUB_RULE = "orb/no-hand-built-scrub";
@@ -57,7 +74,11 @@ async function findings(path: string, rule: string, body: string): Promise<numbe
       plugins: config.plugins,
       languageOptions: {
         parser: tseslint.parser,
-        parserOptions: { project: false, projectService: false, programs: [programForSource(ROOT, TSCONFIG, fileName, source)] },
+        parserOptions: {
+          project: false,
+          projectService: false,
+          programs: [programForSource(ROOT, OWNING_TSCONFIGS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? TSCONFIG, fileName, source)],
+        },
       },
       rules: { [rule]: config.rules[rule] ?? "off" },
     },
@@ -122,15 +143,156 @@ test.for([
   ["a Blob's text", "export const f = (): Promise<string> => blob.text();"],
   ["a vendor SDK reply's json", "export const f = (): Promise<unknown> => sdkReply.json();"],
   ["a Request's own body", "export const f = (): Promise<unknown> => request.json();"],
-  ["a Request's own body stream", "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => request.body?.getReader();"],
+  [
+    "a Request's own body stream",
+    "export async function f(): Promise<number> {\n  let n = 0;\n  for await (const chunk of request.body ?? []) {\n    n += chunk.byteLength;\n  }\n  return n;\n}",
+  ],
   ["a reply body handed on, not drained", "export const f = (): Response => new Response(res.body?.pipeThrough(new TextDecoderStream()), res);"],
   ["a reply body cancelled", "export const f = (): Promise<void> | undefined => res.body?.cancel();"],
   [
     "a Request's body destructured and drained",
-    "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const { body } = request;\n  return body?.getReader();\n};",
+    "export async function f(): Promise<number> {\n  const { body } = request;\n  let n = 0;\n  for await (const chunk of body ?? []) {\n    n += chunk.byteLength;\n  }\n  return n;\n}",
   ],
 ] as const)("%s is no fetch reply read and passes", async ([, body]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(0);
+});
+
+// A reader released on a failing exit: the body is never cancelled, so its request outlives the read.
+const RELEASE_ONLY_READER =
+  "export async function f(stream: ReadableStream<Uint8Array>): Promise<number> {\n  const reader = stream.getReader();\n  let n = 0;\n  try {\n    for (let next = await reader.read(); !next.done; next = await reader.read()) {\n      n += next.value.byteLength;\n    }\n  } finally {\n    reader.releaseLock();\n  }\n  return n;\n}";
+
+test.for([
+  ["a planted reader released on every exit", RELEASE_ONLY_READER, 2],
+  ["a stream's reader", "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => stream.getReader();", 1],
+  ["a held reader released", "export const f = (reader: ReadableStreamDefaultReader<Uint8Array>): void => reader.releaseLock();", 1],
+  ["a byte reader released", "export const f = (reader: ReadableStreamBYOBReader): void => reader.releaseLock();", 1],
+  ["a byte stream's byte reader", 'export const f = (stream: ReadableStream<Uint8Array>): ReadableStreamBYOBReader => stream.getReader({ mode: "byob" });', 1],
+  [
+    "a stream's reader by a computed name",
+    'export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => stream["getReader"]();',
+    1,
+  ],
+  [
+    "a reader method destructured and called",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => {\n  const { getReader } = stream;\n  return getReader.call(stream);\n};",
+    1,
+  ],
+  ["a reader method bound", "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => stream.getReader.bind(stream)();", 1],
+  [
+    "a reader method reflected",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => Reflect.apply(stream.getReader, stream, []);",
+    1,
+  ],
+  [
+    "a release destructured and called",
+    "export const f = (reader: ReadableStreamDefaultReader<string>): void => {\n  const { releaseLock } = reader;\n  releaseLock.call(reader);\n};",
+    1,
+  ],
+  [
+    "a reader constructed",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => new ReadableStreamDefaultReader(stream);",
+    1,
+  ],
+  ["a byte reader constructed", "export const f = (stream: ReadableStream<Uint8Array>): ReadableStreamBYOBReader => new ReadableStreamBYOBReader(stream);", 1],
+  [
+    "a reader constructed off the global object",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => new globalThis.ReadableStreamDefaultReader(stream);",
+    1,
+  ],
+  ["a reader constructor held", "export const Reader = ReadableStreamDefaultReader;", 1],
+] as const)("%s outside the reader homes is refused", async ([, body, count]) => {
+  expect(await findings(BACKEND, READ_RULE, body)).toBe(count);
+  expect(await findings(SERVER_FILE, READ_RULE, body)).toBe(count);
+  expect(await findings(CLIENT_FILE, READ_RULE, body)).toBe(count);
+});
+
+test.for([
+  ["the egress door", EGRESS],
+  ["the egress body owner", RESPONSE_BODY],
+  ["the client's POST event source", POST_EVENT_SOURCE],
+] as const)("a raw reader in %s is allowed", async ([, path]) => {
+  expect(await findings(path, READ_RULE, RELEASE_ONLY_READER)).toBe(0);
+});
+
+// kit has no stream lib: its reader methods are the shared reader's shapes, and a shape declared anywhere else is refused.
+// The reader type is not exported; a caller reaches it as the source's `getReader` return, as the rule does.
+const KIT_SHAPES =
+  'import type { ItemSource } from "#stream-read";\ntype ItemReader<T> = ReturnType<ItemSource<T>["getReader"]>;\nexport type Shapes = [ItemReader<Uint8Array>, ItemSource<Uint8Array>];';
+const KIT_RELEASE_ONLY_READER =
+  "export async function f(stream: ItemSource<Uint8Array>): Promise<number> {\n  const reader = stream.getReader();\n  let n = 0;\n  try {\n    for (let next = await reader.read(); !next.done; next = await reader.read()) {\n      n += next.value.byteLength;\n    }\n  } finally {\n    reader.releaseLock();\n  }\n  return n;\n}";
+
+test.for([
+  ["a planted reader released on every exit", KIT_RELEASE_ONLY_READER, 2],
+  ["a shared source's reader", "export const f = (stream: ItemSource<string>): ItemReader<string> => stream.getReader();", 1],
+  ["a shared reader released", "export const f = (reader: ItemReader<string>): void => reader.releaseLock();", 1],
+  [
+    "a source shape declared as an interface",
+    "interface Readable {\n  readonly getReader: () => unknown;\n}\nexport const f = (stream: Readable): unknown => stream;",
+    1,
+  ],
+  ["a source shape declared as a type literal", "export const f = (stream: { getReader(): unknown }): unknown => stream;", 1],
+  [
+    "a reader shape declared beside its read",
+    "interface Reader {\n  read(): Promise<unknown>;\n  releaseLock(): void;\n}\nexport const f = (reader: Reader): unknown => reader;",
+    1,
+  ],
+  [
+    "a shared source's reader destructured",
+    "export const f = (stream: ItemSource<string>): ItemReader<string> => {\n  const { getReader } = stream;\n  return getReader();\n};",
+    1,
+  ],
+  ["a source shape declared as a class", "export class Source {\n  getReader(): unknown {\n    return undefined;\n  }\n}", 1],
+  ["a source shape declared as an object", "export const source = { getReader: (): unknown => undefined };", 1],
+  [
+    "a reader shape split across an intersection",
+    "type Reader = { read(): Promise<unknown> } & { releaseLock(): void };\nexport const f = (reader: Reader): void => reader.releaseLock();",
+    1,
+  ],
+  [
+    "a reader shape that inherits its read",
+    "interface Reads {\n  read(): Promise<unknown>;\n}\ninterface Reader extends Reads {\n  releaseLock(): void;\n}\nexport const f = (reader: Reader): unknown => reader;",
+    1,
+  ],
+] as const)("in kit, %s outside the shared reader's home is refused", async ([, body, count]) => {
+  expect(await findings(KIT_FILE, READ_RULE, `${KIT_SHAPES}\n${body}`)).toBe(count);
+});
+
+test("in kit, the shared reader's home reads raw and declares the shapes", async () => {
+  const shapes =
+    "export interface ItemReader<T> {\n  read(): Promise<{ done: boolean; value?: T }>;\n  releaseLock(): void;\n}\nexport interface ItemSource<T> {\n  getReader(): ItemReader<T>;\n}";
+  expect(await findings(STREAM_READ, READ_RULE, `${shapes}\n${KIT_RELEASE_ONLY_READER}`)).toBe(0);
+});
+
+test.for([
+  [
+    "the shared iteration",
+    'import { itemsOf } from "#stream-read";\nexport async function f(stream: ItemSource<string>): Promise<number> {\n  let n = 0;\n  for await (const item of itemsOf(stream)) {\n    n += item.length;\n  }\n  return n;\n}',
+  ],
+  ["a lock shape with no read", "interface Lock {\n  releaseLock(): void;\n}\nexport const f = (lock: Lock): void => lock.releaseLock();"],
+  [
+    "an interface that extends the shared source",
+    "interface Named<T> extends ItemSource<T> {\n  readonly name: string;\n}\nexport const f = (stream: Named<string>): string => stream.name;",
+  ],
+] as const)("in kit, %s is no raw stream reader and passes", async ([, body]) => {
+  expect(await findings(KIT_FILE, READ_RULE, `${KIT_SHAPES}\n${body}`)).toBe(0);
+});
+
+test.for([
+  [
+    "a stream read by for await",
+    "export async function f(stream: ReadableStream<Uint8Array>): Promise<number> {\n  let n = 0;\n  for await (const chunk of stream) {\n    n += chunk.byteLength;\n  }\n  return n;\n}",
+  ],
+  ["a stream cancelled", "export const f = (stream: ReadableStream<Uint8Array>): Promise<void> => stream.cancel();"],
+  ["a lock function that is no stream's", 'declare function releaseLock(key: string): void;\nexport const f = (): void => releaseLock("turn");'],
+  ["a reader named only as a type", "export const f = (reader: ReadableStreamDefaultReader<string>): Promise<unknown> => reader.read();"],
+  [
+    "a lock object's own releaseLock",
+    "declare const lock: { getReader(): number; releaseLock(): void };\nexport const f = (): number => {\n  lock.releaseLock();\n  return lock.getReader();\n};",
+  ],
+] as const)("%s is no raw stream reader and passes", async ([, body]) => {
+  expect(await findings(BACKEND, READ_RULE, body)).toBe(0);
+  expect(await findings(SERVER_FILE, READ_RULE, body)).toBe(0);
+  expect(await findings(CLIENT_FILE, READ_RULE, body)).toBe(0);
 });
 
 // The drain lives in kit, so the capped reader's file has no home of its own: a whole-body read there is refused too.

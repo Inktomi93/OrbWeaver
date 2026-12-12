@@ -7,6 +7,7 @@
 import { joinRoleText, OUTPUT_CAP_FIELDS, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
+import { readingSource } from "@orb/kit/stream-read";
 import { z } from "zod";
 import {
   CONTENT_TYPE,
@@ -409,49 +410,30 @@ function parseLine(text: string, label: ScrubbedText): Json {
   return result.data;
 }
 
-// Ollama's NDJSON stream as OpenAI SSE: one `data:` chunk per line, then `[DONE]`. Cancelling the SSE side
-// cancels the server's stream, so an abort reaches the socket.
+// Ollama's NDJSON stream as OpenAI SSE: one `data:` chunk per line, then `[DONE]`. The shared reader cancels the server's
+// stream on every exit, a refused line and the consumer's cancel included, so an abort reaches the socket.
 function sseFromNdjson(body: ReadableStream<Uint8Array>, label: ScrubbedText): ReadableStream<Uint8Array> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  const state: StreamState = { toolCalls: 0 };
-  let buffer = "";
-  const emit = (controller: ReadableStreamDefaultController<Uint8Array>, line: string): void => {
-    if (line.trim() !== "") {
-      controller.enqueue(encoder.encode(encodeSseData(chunkOf(parseLine(line, label), state))));
-    }
-  };
-  return new ReadableStream<Uint8Array>({
-    // A pull that enqueues nothing is never retried, so keep reading until a line lands or the body ends.
-    async pull(controller): Promise<void> {
-      for (;;) {
-        const next = await reader.read();
-        if (next.done) {
-          emit(controller, buffer + decoder.decode());
-          controller.enqueue(encoder.encode(SSE_DONE_LINE));
-          controller.close();
-          return;
-        }
-        buffer += decoder.decode(next.value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        if (buffer.length > SSE_BUFFER_LIMIT) {
-          await reader.cancel();
-          throw new ProviderError({ kind: "server", retryable: false, message: ownText`${label}: an Ollama line ran past ${SSE_BUFFER_LIMIT} characters` });
-        }
-        for (const line of lines) {
-          emit(controller, line);
-        }
-        if (lines.some((line) => line.trim() !== "")) {
-          return;
-        }
+  const source = readingSource<Uint8Array, Uint8Array>(body, async function* (chunks): AsyncGenerator<Uint8Array> {
+    const decoder = new TextDecoder();
+    const state: StreamState = { toolCalls: 0 };
+    const encoded = (line: string): Uint8Array[] => (line.trim() === "" ? [] : [encoder.encode(encodeSseData(chunkOf(parseLine(line, label), state)))]);
+    let buffer = "";
+    for await (const chunk of chunks) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      if (buffer.length > SSE_BUFFER_LIMIT) {
+        throw new ProviderError({ kind: "server", retryable: false, message: ownText`${label}: an Ollama line ran past ${SSE_BUFFER_LIMIT} characters` });
       }
-    },
-    async cancel(reason): Promise<void> {
-      await reader.cancel(reason);
-    },
+      for (const line of lines) {
+        yield* encoded(line);
+      }
+    }
+    yield* encoded(buffer + decoder.decode());
+    yield encoder.encode(SSE_DONE_LINE);
   });
+  return new ReadableStream<Uint8Array>(source);
 }
 
 function headersWith(res: Response, contentType: string): Headers {
