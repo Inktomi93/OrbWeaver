@@ -4,6 +4,7 @@ import { blindCatchRule, detachedWorkRule } from "./async.ts";
 import { browserSupportRule } from "./browser-support.ts";
 import { noHandCauseWalkRule } from "./cause-walk.ts";
 import { CLIENT_DATA_RESTRICTIONS, effectOnSharedSelectionRule } from "./client-data-policy.ts";
+import { closedModelIdsRule } from "./closed-model-ids.ts";
 import { closedUnionDispatchRule } from "./closed-union-dispatch.ts";
 import { closedVocabularyRule } from "./closed-vocabulary.ts";
 import { confirmedActionMintRule } from "./confirmed-action-mint.ts";
@@ -346,6 +347,7 @@ export function createOrbPlugin(options: {
       "prefer-to-sorted": preferToSortedRule,
       "no-resolution-cast": noResolutionCastRule,
       "sole-item-read": soleItemReadRule,
+      "closed-model-ids": closedModelIdsRule,
       "no-hand-cause-walk": noHandCauseWalkRule,
       "unbracketed-host-judgement": unbracketedHostJudgementRule,
       "dialog-failure-via-owner": dialogFailureViaOwnerRule,

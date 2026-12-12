@@ -2121,6 +2121,8 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       ignores: ["packages/inference/src/roles/sole-item.ts"],
       rules: { "orb/sole-item-read": "error" },
     },
+    // A capability row names a closed set of model ids only through its vendor's typed model table.
+    { files: ["packages/inference/src/capability/sources/{curated,measured}/*.ts"], rules: { "orb/closed-model-ids": "error" } },
     // No exempt file: a room token minted or cast anywhere would vouch for a gate or a claim in every verb (D166).
     { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/room-token-mint": "error" } },
     { files: ["packages/server/src/**/*.{ts,tsx}"], rules: { "orb/viewer-visibility-parameter-checked": "error" } },

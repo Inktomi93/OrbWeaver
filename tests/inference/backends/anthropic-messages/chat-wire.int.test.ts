@@ -749,7 +749,7 @@ test("a turn-scoped system cue keeps clear_at on a model that clears it and take
   expect(cleared.sent.body["messages"]).toMatchObject([{ role: "user" }, { role: "system", ["clear_at"]: "next_user_message" }]);
   expect(warningsOf(cleared.turn, WARNING_CODE.dynamicContextDemoted)).toEqual([]);
   expect(warningsOf(cleared.turn, WARNING_CODE.historyReshapedForRoleFloor)).toEqual([]);
-  // claude-haiku-5-5 clears a row, but the curated Anthropic rows leave it off TAIL_SYSTEM_MODELS (it ignores a trailing
+  // claude-haiku-5-5 clears a row, but its `AnthropicModelFacts.systemRow` in `packages/inference/src/capability/sources/models/anthropic.ts` is `accepts`, not `obeys` (it ignores a trailing
   // system row more often than not), so the chat room never sends it one and the role floor folds this one. The cached
   // prefix keeps block ends, so the fold stays its own row and the Messages converter groups the two as text blocks.
   const folded = await drive({ model: "claude-haiku-5-5", reply: textReply, history: TURN_SCOPED_CUE });

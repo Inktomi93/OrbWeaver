@@ -1,5 +1,5 @@
 // @subject packages/inference/src/capability/sources/curated/anthropic.ts
-// The curated fact that Sonnet 5 takes a history system row after a user turn (`SYSTEM_ROW_MODELS`), against the live
+// The curated fact that Sonnet 5 takes a history system row after a user turn (its `AnthropicModelFacts.systemRow` in `packages/inference/src/capability/sources/models/anthropic.ts`), against the live
 // service on each HTTP wire that states it: the product keeps the row a `system` message where it sits, and the vendor
 // answers instead of refusing the role. Each case annotates the request ids and the reply, whose canary word records
 // whether the model obeyed the row. Tagged `live`, so only `E2E_LIVE=1` runs it; each turn spends a few tokens. The

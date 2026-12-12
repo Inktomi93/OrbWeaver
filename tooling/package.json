@@ -164,6 +164,7 @@
     "sharp": "catalog:",
     "@typescript-eslint/utils": "catalog:",
     "@eslint/core": "catalog:",
+    "@eslint-community/regexpp": "catalog:",
     "eslint": "catalog:"
   }
 }

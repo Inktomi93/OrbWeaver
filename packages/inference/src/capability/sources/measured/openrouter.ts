@@ -10,6 +10,10 @@
 // Script: `debug.echo_upstream_body` on a streamed chat request, which returns the body OR sent upstream.
 
 import { OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import { GOOGLE_SPELLING, googleIds } from "../models/google.ts";
+import { MISTRAL_SPELLING, mistralIds } from "../models/mistral.ts";
+import { OPEN_WEIGHT_SPELLING, openWeightIds } from "../models/open-weights.ts";
+import { QWEN_SPELLING, qwenIds } from "../models/qwen.ts";
 import type { ShippedRowInput } from "../rows.ts";
 import { TEXT_REPLAY_MODELS } from "./nanogpt.ts";
 
@@ -154,7 +158,10 @@ export const measuredOpenRouterRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: WIRE.openaiCompat,
       api: "chat-completions",
-      model: "^(qwen/qwen(4-max|3\\.8-flash|3\\.8-27b|3\\.7-plus)|mistralai/mistral-large-4([-.]0)?)$",
+      ids: [
+        ...qwenIds(({ openRouterParallelTools }) => openRouterParallelTools, QWEN_SPELLING.routed),
+        ...mistralIds(({ openRouterParallelTools }) => openRouterParallelTools, MISTRAL_SPELLING.routed),
+      ],
     },
     generation: {
       tools: {
@@ -173,7 +180,7 @@ export const measuredOpenRouterRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: WIRE.openaiCompat,
       api: "chat-completions",
-      model: "^google/gemini-(3\\.8-flash|3\\.1-pro-preview)$",
+      ids: googleIds(({ openRouterParallelTools }) => openRouterParallelTools, GOOGLE_SPELLING.routed),
     },
     generation: {
       tools: {
@@ -212,7 +219,7 @@ export const measuredOpenRouterRows = [
     // turn that asks for an effort to the Responses route, where the list still offers one.
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      model: "^nousresearch/hermes-4-405b$",
+      ids: openWeightIds(({ openRouterReasoningOff }) => openRouterReasoningOff, OPEN_WEIGHT_SPELLING.routed),
     },
     generation: {
       reasoning: {
@@ -230,7 +237,7 @@ export const measuredOpenRouterRows = [
   {
     match: {
       provider: OPENROUTER_PROVIDER_ID,
-      model: "^(minimax/minimax-m4|xiaomi/mimo-v2\\.6-flash)$",
+      ids: openWeightIds(({ openRouterOffOnlySamplers }) => openRouterOffOnlySamplers, OPEN_WEIGHT_SPELLING.routed),
     },
     generation: {
       reasoning: {
