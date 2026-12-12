@@ -42,7 +42,7 @@ async function keys(stack: AsyncDisposableStack): Promise<Keys> {
       root.services.credentials.recordProbeOutcome({
         principal,
         credential: await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId, providerId }),
-        localEndpoint: false,
+        localEndpoint: () => Promise.resolve(false),
         result,
       }),
     replace: (credentialId) => root.services.credentials.replace({ principal, credentialId, key: NEW_KEY }),
@@ -86,7 +86,7 @@ test("a replace forgets only its own key: a sibling key and another owner's key 
     root.services.credentials.recordProbeOutcome({
       principal,
       credential: await makeKeyedEvidence(root, { ownerId: principal.userId, credentialId, providerId }),
-      localEndpoint: false,
+      localEndpoint: () => Promise.resolve(false),
       result: ACCEPTED,
     });
   const mine = await add(owner, OLD_KEY);

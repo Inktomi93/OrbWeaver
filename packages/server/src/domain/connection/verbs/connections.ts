@@ -175,7 +175,7 @@ async function rowWrite<T>(
 
 /** An update that can change an embed space waits its turn in the owner's write queue, and only there asks whether a
  *  vector role reads the row: asked before, a binding of the row could land between the answer and the write, leaving
- *  an unprobed width on a bound row. Any other update (a label, a switch) changes nothing a probe checks, so it is
+ *  an unprobed width on a bound row. Any other update (a label, the prompt cache) changes nothing a probe checks, so it is
  *  written at once and never waits on a slow embedder check. */
 function createUpdate(ctx: ConnectionContext, ownerWrites: OwnerWriteQueue): ConnectionService["update"] {
   return async (params: UpdateConnectionParams): Promise<ConnectionView> => {

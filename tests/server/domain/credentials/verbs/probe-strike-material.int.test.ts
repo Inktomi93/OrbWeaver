@@ -157,11 +157,18 @@ test("a verdict that names one key while carrying another key's evidence is refu
   const result = { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" } satisfies CredentialHealth;
 
   await expect(
-    root.services.credentials.recordProbeOutcome({ principal, credential: { ...evidence, credentialId: named.id }, localEndpoint: false, result }),
+    root.services.credentials.recordProbeOutcome({
+      principal,
+      credential: { ...evidence, credentialId: named.id },
+      localEndpoint: () => Promise.resolve(false),
+      result,
+    }),
   ).rejects.toMatchObject({ code: CREDENTIALS_OP_CODES.notFound });
   expect((await root.services.credentials.list({ principal })).map((key) => key.revokedReason)).toEqual([null, null]);
   // Positive control: the same evidence under its own key strikes it.
-  expect(await root.services.credentials.recordProbeOutcome({ principal, credential: evidence, localEndpoint: false, result })).toMatchObject({
+  expect(
+    await root.services.credentials.recordProbeOutcome({ principal, credential: evidence, localEndpoint: () => Promise.resolve(false), result }),
+  ).toMatchObject({
     status: "revoked",
   });
 });

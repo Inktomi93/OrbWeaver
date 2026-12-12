@@ -135,6 +135,41 @@ export function parseIp(ip: string): ParsedIp | null {
 
 // biome-ignore-end lint/suspicious/noBitwiseOperators: end of the block above
 
+const BRACKETED_RE = /^\[(.*)\]$/u;
+const IPV6_ZONE_MARKER = "%";
+const LOOPBACK_V4_FIRST = 0x7f_00_00_00n;
+const LOOPBACK_V4_END = 0x80_00_00_00n;
+const LOOPBACK_V6 = 1n;
+
+/**
+ * A host with the brackets of an IPv6 authority removed: `new URL("http://[::1]").hostname` is `[::1]`, and an address
+ * judgement reads the bare `::1`.
+ *
+ * @remarks SECURITY: `parseIp` reads a bracketed literal as no address, so a host judged before this call is in no range
+ * and passes every range check silently. Unbracket every URL host before any address judgement.
+ */
+export function unbracketHost(host: string): string {
+  return BRACKETED_RE.exec(host)?.[1] ?? host;
+}
+
+/** The address part of a possible IP literal: brackets removed, and an IPv6 zone id (`%eth0`, or `%25eth0` in URL form)
+ *  dropped, since a zone names a local interface and never a DNS name. */
+export function ipLiteralAddress(host: string): string {
+  const unbracketed = unbracketHost(host);
+  const zone = unbracketed.indexOf(IPV6_ZONE_MARKER);
+  return zone !== -1 && unbracketed.includes(":") ? unbracketed.slice(0, zone) : unbracketed;
+}
+
+/** An IP literal only this machine reaches: an address in 127.0.0.0/8 or `::1`, bare or bracketed, with or without a
+ *  zone id. A name is never one, `localhost` included: a name's answer is the resolver's. */
+export function isLoopbackAddress(host: string): boolean {
+  const ip = parseIp(ipLiteralAddress(host));
+  if (ip === null) {
+    return false;
+  }
+  return ip.bits === V4_BITS ? ip.value >= LOOPBACK_V4_FIRST && ip.value < LOOPBACK_V4_END : ip.value === LOOPBACK_V6;
+}
+
 /** A CIDR range, or a bare address as a range of one: its network address and prefix length in bits. */
 export interface ParsedCidr {
   readonly net: ParsedIp;

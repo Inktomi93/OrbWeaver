@@ -11,12 +11,9 @@ import { DIAGNOSTIC_TASK_BY_KIND } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { isPrivateOrLoopback } from "#infra/network";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";
-
-const LOCALHOST_ALIAS = "localhost";
 
 /** Resolve the row for a diagnostic: its FIRST servable task (a diagnostic is wire-keyed, not task-keyed). */
 async function resolveRow(ctx: ConnectionContext, principal: Principal, connectionId: UserConnectionId, signal: AbortSignal): Promise<Resolved> {
@@ -28,19 +25,6 @@ async function resolveRow(ctx: ConnectionContext, principal: Principal, connecti
   return (await ctx.runtime.resolve({ task, principal, connectionId, signal, reach: "full" })).resolved;
 }
 
-/** True when the dialled host is loopback or LAN — an offline box there strikes NOTHING (owner ruling). */
-function isLocalEndpoint(baseUrl: string | null): boolean {
-  if (baseUrl === null) {
-    return false;
-  }
-  const parsed = URL.parse(baseUrl);
-  if (parsed === null) {
-    return false;
-  }
-  const host = parsed.hostname.toLowerCase();
-  return host === LOCALHOST_ALIAS || isPrivateOrLoopback(host);
-}
-
 function createProbe(ctx: ConnectionContext): ConnectionService["probe"] {
   return async (params): Promise<CredentialHealth> => {
     const resolved = await resolveRow(ctx, params.principal, params.connectionId, params.signal);
@@ -50,7 +34,10 @@ function createProbe(ctx: ConnectionContext): ConnectionService["probe"] {
     if (credential.credentialId === null) {
       return { ...result, checkedAt: ctx.now() };
     }
-    return ctx.recordProbeOutcome({ principal: params.principal, credential, result, localEndpoint: isLocalEndpoint(resolved.baseUrl) });
+    const { baseUrl } = resolved;
+    // An offline loopback or LAN box strikes nothing (owner ruling); the egress judges the host as it judges admission.
+    const localEndpoint = (): Promise<boolean> => (baseUrl === null ? Promise.resolve(false) : ctx.localEndpoint(baseUrl));
+    return ctx.recordProbeOutcome({ principal: params.principal, credential, result, localEndpoint });
   };
 }
 
