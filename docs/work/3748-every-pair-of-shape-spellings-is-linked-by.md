@@ -17,6 +17,8 @@ Write the rule, classify the sites, convert them, then enforce. (1) Spine-TypeSc
 
 Open point: Two details. `toZod` checks the schema's output type, not its input type, so a schema with a branded input side (`typeIdSchema`, `brandedId`) is checked on the output only; default: accept that, since the brand lives on both sides by construction. The reason set is closed to three members (heals stored data, stricter output, transform); default: a fourth needs a ruling and a rule edit, not a free-text reason. A drift the exact check exposes may need an owner call on whether the schema or the type is right; the lane reports each rather than choosing silently.
 
+Codemod: mostly, as a mass migration with assert mode. A plan-driven codemod wraps each planned `satisfies z.ZodType<T>` site in `toZod<T>()`; the typecheck is the assert step, so a site that compiles is exact and is rewritten, and a site that fails is listed under skip with its reason (heals stored data, stricter output or transform) for review. Template: `tooling/src/codemods/strict-object-sites` for the plan and `tooling/src/codemods/vars-to-infer-input` for assert mode.
+
 ## Why
 
 A one-way `satisfies z.ZodType<T>` lets a schema accept a key the type lacks or require a field the type makes optional, and both compile. Two spellings of one shape need a link the compiler checks both ways, and a deliberate one-way link needs to say why.

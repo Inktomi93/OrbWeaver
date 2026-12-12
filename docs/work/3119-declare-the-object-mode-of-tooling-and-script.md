@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-12
 priority: P3
 challenge: B
 scores: 2,1,0,1,2
@@ -14,6 +14,8 @@ plan: typed-enforcers
 ## What
 
 Widen `orb/wire-object-declares-mode` to `tooling/src` and `scripts`, and declare each bare `z.object` there: `.strip()` for a third-party tool's output or a report read back from disk, `z.strictObject` only where the same tool writes and reads the shape.
+
+Codemod: yes. `tooling/src/codemods/strict-object-sites` already rewrites a bare `z.object` to its declared mode from a JSON plan of site keys. Plan each tooling and script schema as strict or strip, run that codemod over `tooling/src` and `scripts`, then mount `orb/wire-object-declares-mode` on those trees at zero.
 
 ## Why
 

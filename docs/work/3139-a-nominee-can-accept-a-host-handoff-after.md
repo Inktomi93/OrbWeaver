@@ -18,6 +18,8 @@ Make the pending handoff one typed state and make the accept prove the outgoing 
 
 Open point: Minor, with a default. A `handoff-nominated` inbox row for a cleared nomination stays in the nominee's inbox. Default: its accept refuses with the new code and the client shows that refusal; no retraction. Confirm in code whether any path other than self-leave removes a host (the item left kick and account disable unverified); the accept-time proof covers leave, disable and deletion either way.
 
+Codemod: none. One state shape and its few readers; hand-edit, and let `tsc` list every reader of the removed nullable pair.
+
 ## Why
 
 A nomination is the host's offer. Once the host has left or stands as departed, the accept would move authority and copies of their cards without them. Typing the state and requiring the host's presence removes the null-host path from the swap instead of testing for it.

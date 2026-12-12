@@ -17,6 +17,8 @@ Wire chat's manual compaction. `createCompact` in `packages/server/src/domain/ch
 
 Open point: Three points. (1) Offer the control on every route, or only where the preset's compaction mode is managed? Default: every route, because the marker is our durable portable summary and the history budget otherwise drops old turns silently. (2) Should the Agent SDK runtime's own compaction be shown to the user the same way? Today it reaches the engine as a `compaction` runner event that `provider-bridge.ts` carries as a diagnostic and the agent-sdk log writes as `provider.compaction`; the SDK owns that summary text, not our `chats.compactSummary`. Default: no new transcript marker. (3) Does manual compact keep the preset's `verbatimTail`, or cover through the newest row as the verb does today (it passes no `coveragePoint`)? Default: honour the preset's `verbatimTail`, so the one preset setting means the same on both paths.
 
+Codemod: none. One procedure, one hook and one menu item, each a different shape; hand-edit.
+
 ## Why
 
 The verb carries host authority and consent code that no user can reach, and review reasons about a caller that does not exist. The marker is the room's durable, portable summary: on a route the engine does not compact, the history budget drops old turns with no summary at all, so the host needs a way to write one.

@@ -18,6 +18,8 @@ Own the tunnel spawn so it takes its environment from the one builder. In `packa
 
 Open point: The ruling said use the package only to find the binary. The code finds the binary itself (`createCloudflaredBinary` in `packages/server/src/infra/relay/binary.ts` verifies the pin, and `use(executable)` only tells the package the path), so after owning the spawn the package has no remaining use. Default: delete the dependency. If the owner wants it kept for its `bin` path, the import stays and nothing else changes.
 
+Codemod: none. One spawn site; hand-edit.
+
 ## Why
 
 A spawn added tomorrow inherits whatever the process holds, and nothing fails. The tunnel child is the one server child the lint cannot see, because its launch hides behind a package call and the package takes no environment option; the boot scrub is its only guard.

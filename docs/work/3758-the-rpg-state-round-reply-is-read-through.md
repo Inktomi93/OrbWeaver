@@ -17,6 +17,8 @@ Make one per-entry schema the only spelling of a patch entry. In `packages/contr
 
 Open point: Behaviour change, default stated. An entry with a wrong-typed `value`, `call` or `field` is counted as `unreadable` today and the model gets no correction row. Under the typed refusals it becomes a recorded `malformed value` row. Default: record it, because an uncounted drop teaches the model nothing; `unreadable` keeps only non-objects and entries with no string `plane`.
 
+Codemod: none. One contracts file and its tests; hand-edit.
+
 ## Why
 
 A reader that restates the grammar's shape by hand drifts from it, and nothing links the two. The grammar and the reader should be the same schema, so a field added to one is read by the other and every refusal has a name.
