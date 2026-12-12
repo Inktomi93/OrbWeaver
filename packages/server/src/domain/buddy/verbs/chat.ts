@@ -26,6 +26,7 @@ import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
+import { POOL_VOICE } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
 import { selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { contextTokensOf, sendFitOf } from "../persistence/settings.ts";
@@ -200,7 +201,7 @@ export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick
         for (let index = 1; ; index += 1) {
           const { reply, called, stopped } = await runRound(round, index < BUDDY_ROUNDS_MAX);
           if (stopped || !called) {
-            await react(owner, { event: "talk", record: String(sentAt) });
+            await react(owner, { event: "talk", record: String(sentAt) }, POOL_VOICE);
             return { reply };
           }
         }

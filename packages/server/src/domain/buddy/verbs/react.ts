@@ -12,7 +12,8 @@
 import type { BuddyReactionSource } from "@orb/contracts/buddy";
 import { BUDDY_PET_DEFAULT, BUDDY_REACTION_COOLDOWN_MS } from "@orb/contracts/buddy";
 import { getLog } from "#foundation/observability";
-import type { BuddyContext, HostEvent, ReactionModel, RecordHostEvent } from "../contract/service.ts";
+import type { BuddyContext, HostEvent, ReactionVoice, RecordHostEvent } from "../contract/service.ts";
+import { POOL_VOICE } from "../contract/service.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
 import { recordCompanionEvent, selectCompanion } from "../persistence/companion.ts";
 import { workspaceLimitReached } from "../persistence/limits.ts";
@@ -31,14 +32,14 @@ async function lineFor(
     readonly hostEvent: HostEvent;
     readonly key: string;
     readonly companion: CompanionRow;
-    readonly model: ReactionModel | undefined;
+    readonly voice: ReactionVoice;
   },
 ): Promise<{ readonly line: string; readonly source: BuddyReactionSource }> {
-  const { owner, hostEvent, companion, model } = args;
+  const { owner, hostEvent, companion, voice: model } = args;
   const pet = companion.pet ?? BUDDY_PET_DEFAULT;
   const pool = poolLine(reactionPool({ event: hostEvent.event, mood: moodAt(companion, ctx.now()), stats: companion.stats, pet }), args.key);
   const happened = reactionHappened(hostEvent.event, hostEvent.detail);
-  if (happened === null || model === undefined) {
+  if (happened === null || model.source !== "model") {
     return { line: pool, source: "pool" };
   }
   const { metered } = model.resolved.provider;
@@ -58,7 +59,7 @@ async function lineFor(
 /** The op that applies a host event to the familiar of its owner and says its reaction line when one is due. A buddy
  *  with no companion row takes nothing. */
 export function createRecordHostEvent(ctx: BuddyContext): RecordHostEvent {
-  return async (owner, hostEvent, model) => {
+  return async (owner, hostEvent, voice) => {
     await recordCompanionEvent(ctx.db, owner.agentUserId, hostEvent.event, ctx.now());
     if (!(await ctx.readReactionsOn(owner.ownerUserId))) {
       return;
@@ -73,21 +74,21 @@ export function createRecordHostEvent(ctx: BuddyContext): RecordHostEvent {
     if (companion === undefined) {
       return;
     }
-    const say = async (from: ReactionModel | undefined): Promise<void> => {
-      const { line, source } = await lineFor(ctx, { owner, hostEvent, key, companion, model: from });
+    const say = async (from: ReactionVoice): Promise<void> => {
+      const { line, source } = await lineFor(ctx, { owner, hostEvent, key, companion, voice: from });
       await insertReaction(ctx.db, { agentUserId: owner.agentUserId, eventKey: key, event: hostEvent.event, line, source, at: ctx.now() });
     };
-    if (model === undefined) {
-      await say(undefined);
+    if (voice.source !== "model") {
+      await say(voice);
       return;
     }
     // Past a provider failure, which already keeps the pool line, a fault in the model's line is logged and the pool
     // line is said instead; the event has already moved the familiar, so only the line is said again.
     try {
-      await say(model);
+      await say(voice);
     } catch (err) {
       getLog(ctx.logger).error({ err, event: hostEvent.event }, "buddy: the familiar's model line failed; it says the pool line");
-      await say(undefined);
+      await say(POOL_VOICE);
     }
   };
 }

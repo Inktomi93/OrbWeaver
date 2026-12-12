@@ -356,11 +356,17 @@ export interface ReactionModel {
   readonly sessionId: BuddyBranchId;
 }
 
+/** Who says a reaction's line: the pool alone, or the familiar's model, which keeps the pool line when it cannot answer.
+ *  The voice is required, so a caller that holds a model never drops its cancel by leaving the model out. */
+export type ReactionVoice = { readonly source: "pool" } | ({ readonly source: "model" } & ReactionModel);
+/** The voice of an event no model writes a line for. */
+export const POOL_VOICE = { source: "pool" } as const satisfies ReactionVoice;
+
 /** Apply a host event to a familiar and say its reaction line when one is due; the verbs that raise events receive it. */
 export type RecordHostEvent = (
   owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId },
   hostEvent: HostEvent,
-  model?: ReactionModel,
+  voice: ReactionVoice,
 ) => Promise<void>;
 
 export interface BuddyBuildMemory {

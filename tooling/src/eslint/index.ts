@@ -1,3 +1,4 @@
+import type { Linter } from "eslint";
 import type { CustomPropertyUses } from "../floor/shared-facts/custom-properties.ts";
 import { browserNoNodeGlobalsRule, rawEgressRule, rawHttpClientRule, sessionChannelBoundaryRule, soleEnvReaderRule } from "./ambient.ts";
 import { blindCatchRule, detachedWorkRule } from "./async.ts";
@@ -13,7 +14,14 @@ import { destructiveNeedsConfirmRule } from "./destructive-confirm.ts";
 import { dialogFailureViaOwnerRule } from "./dialog-failure.ts";
 import { enforcementClaimRule } from "./enforcement-claim.ts";
 import { errorNameComparisonRule } from "./error-name.ts";
-import { assumesSingleReplicaRule, commentedCodeRule, disableDirectiveReasonRule, sideGenSamplingRule, wireJsonRule } from "./general.ts";
+import {
+  assumesSingleReplicaRule,
+  commentedCodeRule,
+  directiveReasonProcessor,
+  disableDirectiveReasonRule,
+  sideGenSamplingRule,
+  wireJsonRule,
+} from "./general.ts";
 import { DB_SCHEMA_RESTRICTIONS, SERVER_HARD_RESTRICTIONS, TYPE_SHAPE_RESTRICTIONS } from "./general-policy.ts";
 import { handBuiltScrubRule, rawInjectedFetchRule, unboundedReplyReadRule } from "./inference-http.ts";
 import { inlineUnionAliasRule } from "./inline-union.ts";
@@ -27,6 +35,7 @@ import { ownedTableRule } from "./owned-table.ts";
 import { PRINCIPAL_RULES } from "./principal.ts";
 import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
+import { requiredSignalRule } from "./required-signal.ts";
 import { roleComparisonRule } from "./role-comparison.ts";
 import { noResolutionCastRule, soleItemReadRule } from "./role-reads.ts";
 import { roomTokenMintRule } from "./room-token-mint.ts";
@@ -236,6 +245,9 @@ export type { CandidatesToCss, PropOwner, PropOwners } from "./ui-feature-classn
 export { classClassifier } from "./ui-feature-classname.ts";
 export { DESTRUCTIVE_EXEMPT } from "./ui-feature-policy.ts";
 
+/** The processor that re-reports a disable directive's suppressed self-finding; configs name it `orb/<this>`. */
+export const DIRECTIVE_REASON_PROCESSOR = "directive-reason";
+
 const LOCAL_RESTRICTIONS = [
   TEST_FABRICATION_RESTRICTIONS,
   UI_FEATURE_RESTRICTIONS,
@@ -302,8 +314,10 @@ export function createOrbPlugin(options: {
   cssVocabulary: CssVocabulary;
 }): {
   rules: Record<string, OrbRule>;
+  processors: Record<string, Linter.Processor>;
 } {
   return {
+    processors: { [DIRECTIVE_REASON_PROCESSOR]: directiveReasonProcessor },
     rules: {
       ...Object.fromEntries(LOCAL_RESTRICTIONS.map((entry) => [entry.id, restrictionRule(entry)] as const)),
       ...Object.fromEntries(OWNED_TABLE_RESTRICTIONS.map((row) => [row.id, ownedTableRule(row)] as const)),
@@ -364,6 +378,7 @@ export function createOrbPlugin(options: {
       "closed-union-dispatch": closedUnionDispatchRule,
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
+      "required-signal": requiredSignalRule,
       "wire-json-parsed-at-consumer": wireJsonRule,
       "no-off-token-inline-style": offTokenInlineStyleRule,
       "theme-override-only-via-scope": themeOverrideRule,

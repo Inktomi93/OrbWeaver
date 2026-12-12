@@ -402,15 +402,10 @@ async function inflate(compressed: Uint8Array): Promise<Uint8Array | null> {
   }
   const stream = new decompressionStream(ZLIB_FORMAT);
   const writer = stream.writable.getWriter();
-  // Deliberately un-awaited: awaiting the write before draining the reader can deadlock on backpressure,
-  // and on a corrupt stream BOTH sides reject — swallowing here leaves the reader as the one error path
-  // (an unhandled rejection would take the process down).
-  // a stream error rejects both sides, so the same error reaches the awaited
-  // reader.read() below and its catch returns null. Ends if the read loop stops being awaited inside that try.
-  void writer.write(compressed).catch(swallow);
-  // a corrupt stream rejects close() and reader.read() with the same error, and
-  // the awaited read below catches it. Ends if the read loop stops being awaited inside that try.
-  void writer.close().catch(swallow);
+  // The write side is settled only after the reader drains: awaiting the write first can deadlock on backpressure. A
+  // settled pair never rejects, so a corrupt stream rejecting both sides cannot surface as an unhandled rejection while
+  // the read loop runs; its write-side error is judged below, after the read side's.
+  const written = Promise.allSettled([writer.write(compressed), writer.close()]);
 
   const parts: Uint8Array[] = [];
   // the null is the typed "corrupt zlib payload" result; readCompressedTextValue maps it to
@@ -418,6 +413,11 @@ async function inflate(compressed: Uint8Array): Promise<Uint8Array | null> {
   try {
     for await (const value of itemsOf(stream.readable)) {
       parts.push(value);
+    }
+    for (const side of await written) {
+      if (side.status === "rejected") {
+        throw side.reason;
+      }
     }
   } catch (error) {
     // The Compression Streams standard rejects a corrupt or truncated zlib payload (Z_DATA_ERROR, Z_BUF_ERROR) with a
@@ -428,10 +428,6 @@ async function inflate(compressed: Uint8Array): Promise<Uint8Array | null> {
     return null;
   }
   return concatChunks(parts);
-}
-
-function swallow(): void {
-  // intentionally empty — see the un-awaited writer note above
 }
 
 // --- encoding primitives (pure ES2025; no node, no DOM) ---------------------------------------------

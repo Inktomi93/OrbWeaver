@@ -8,6 +8,7 @@ import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { resolvedConfig } from "./_eslint-config.ts";
 import { scaledBudget } from "./_load-budget.ts";
+import { programForSource } from "./_typescript-program.ts";
 
 // The first case loads the whole flat config, which dwarfs every later one.
 const CONFIG_LOAD_TIMEOUT_MS = scaledBudget(60_000);
@@ -20,6 +21,7 @@ const CLIENT = "packages/client/src/features/app-shell/probe.tsx";
 const KIT = "packages/kit/src/probe.ts";
 const CONTRACTS = "packages/contracts/src/probe.ts";
 const UI = "packages/ui/src/primitives/probe.tsx";
+const ZOD = 'import { z } from "zod";\n';
 // Spliced into a probe source so the linted text holds a template expression without one in this file.
 const INTERPOLATION_SIGN = "$";
 
@@ -34,12 +36,17 @@ async function messages(root: string, source: string, path: string): Promise<rea
   }
   const config = await resolvedConfig(eslint, filename);
   expect(config).toBeDefined();
+  // The probe's own package program: the rule asks the checker which library declares a receiver or a handler.
+  const tsconfig = `${path.split("/").slice(0, 2).join("/")}/tsconfig.json`;
   const found = new Linter().verify(
     source,
     {
       files: ["**/*.{ts,tsx}"],
       plugins: config.plugins,
-      languageOptions: { parser: tseslint.parser, parserOptions: { project: false, projectService: false } },
+      languageOptions: {
+        parser: tseslint.parser,
+        parserOptions: { project: false, projectService: false, programs: [programForSource(root, tsconfig, filename, source)] },
+      },
       rules: { [RULE]: config.rules[RULE] ?? "off" },
     },
     { filename },
@@ -150,7 +157,25 @@ rows([
   ["void on a handler's error is not a read", "export const load = (db: D) => db.read().catch((error) => {\n  void error;\n  return [];\n});\n", 1],
   ["an optional chain to catch is still a rejection handler", "export const load = (db: D) => db.read?.().catch(() => false);\n", 1],
   ["a promise from a call whose name ends in Schema", "export const load = () => loadSchema().catch(() => null);\n", 1],
-  ["an async parse on a schema answers a promise", "export const load = (input: I) => rowSchema.parseAsync(input).catch(() => null);\n", 1],
+  [
+    "an async parse on a schema answers a promise",
+    `${ZOD}const rowSchema = z.string();\nexport const load = (input: I) => rowSchema.parseAsync(input).catch(() => null);\n`,
+    1,
+  ],
+  // A named handler is judged as the inline one is, at its same-file declaration.
+  ["a const handler that answers nothing", "const swallow = (): void => {};\nexport const load = (db: D) => db.read().catch(swallow);\n", 1],
+  ["a declared handler that answers nothing", "function swallow(): void {}\nexport const load = (db: D) => db.read().catch(swallow);\n", 1],
+  [
+    "a declared handler that answers a constant",
+    "function onFail(): boolean {\n  return false;\n}\nexport const load = (db: D) => db.read().catch(onFail);\n",
+    1,
+  ],
+  ["a named then rejection handler", "const onFail = (): null => null;\nexport const load = (db: D) => db.read().then(() => true, onFail);\n", 1],
+  ["a named handler on a parenthesized argument", "function swallow(): void {}\nexport const load = (db: D) => db.read().catch((swallow));\n", 1],
+  // A platform conversion turns the rejection into a value without reading what failed.
+  ["the platform Boolean as a handler", "export const load = (db: D) => db.read().catch(Boolean);\n", 1],
+  ["the platform String as a then rejection handler", "export const load = (db: D) => db.read().then(() => 'ok', String);\n", 1],
+  ["the platform Boolean in the browser package", "export const load = (db: D) => db.read().catch(Boolean);\n", 1, CLIENT],
   [
     "a side branch on a promise nothing else reads",
     "export function load(id: string): void {\n  const created = fetchModel(id);\n  void created.then(\n    () => failed.delete(id),\n    () => {\n      failed.add(id);\n    },\n  );\n}\n",
@@ -209,7 +234,19 @@ rows([
   ["a rejection handler that reads its error", "export const load = (db: D) => db.read().catch((error) => fail(error));\n", 0],
   ["a rejection handler that answers state", "export const load = (db: D) => db.read().catch(() => fallback);\n", 0],
   ["a rejection handler that throws a typed error", "export const load = (db: D) => db.read().catch(() => {\n  throw new ReadFailedError();\n});\n", 0],
-  ["a named rejection handler is judged where it is declared", "export const load = (db: D) => db.read().catch(onReadFailure);\n", 0],
+  ["a handler from another module is judged where it is declared", "export const load = (db: D) => db.read().catch(onReadFailure);\n", 0],
+  [
+    "a declared handler that reads its error",
+    "function onFail(error: unknown): never {\n  throw wrap(error);\n}\nexport const load = (db: D) => db.read().catch(onFail);\n",
+    0,
+  ],
+  ["a named handler that only answers a fulfilment", "const done = (): boolean => true;\nexport const load = (db: D) => db.read().then(done);\n", 0],
+  [
+    "a binding of ours named like a platform conversion",
+    "const Boolean = (error: unknown): never => fail(error);\nexport const load = (db: D) => db.read().catch(Boolean);\n",
+    0,
+  ],
+  ["the platform reporter, which reports what it is handed", "export const load = (db: D) => db.read().catch(reportError);\n", 0, CLIENT],
   [
     "a then rejection handler that decides by class",
     "export const load = (db: D) => db.read().then(\n  () => true,\n  (error) => {\n    if (!isAbort(error)) throw error;\n    return false;\n  },\n);\n",
@@ -228,11 +265,25 @@ rows([
     "export function load(id: string): Promise<M> {\n  const created = fetchModel(id);\n  entries.set(id, { promise: created });\n  void created.then(\n    () => failed.delete(id),\n    () => {\n      failed.add(id);\n    },\n  );\n  return created;\n}\n",
     0,
   ],
+  [
+    "a bookkeeping branch on a member promise of a handed-on binding",
+    "export function start(run: R): F {\n  const flight = { work: run() };\n  const settled = (): void => {\n    flights.delete(flight);\n  };\n  flight.work.then(settled, settled);\n  flights.add(flight);\n  return flight;\n}\n",
+    0,
+  ],
   ["a schema fallback value is not a handler", "export const field = schema.catch(null);\n", 0],
-  // A zod schema's `.catch(fn)` runs only for that schema's own validation issues.
-  ["a schema fallback callback on a named schema", "export const field = selectionSchema.catch(() => {\n  note();\n  return { fields: [] };\n});\n", 0],
-  ["a schema fallback callback on a z chain", "export const field = z.array(z.string()).catch(() => []);\n", 0],
-  ["a schema fallback callback on a shape field", "export const field = signalsSchema.shape.score.nullable().catch(() => null);\n", 0],
+  // A zod schema's `.catch(fn)` runs only for that schema's own validation issues, however the schema is named.
+  [
+    "a schema fallback callback on a named schema",
+    `${ZOD}const selectionSchema = z.object({ fields: z.array(z.string()) });\nexport const field = selectionSchema.catch(() => {\n  note();\n  return { fields: [] };\n});\n`,
+    0,
+  ],
+  ["a schema fallback callback on a z chain", `${ZOD}export const field = z.array(z.string()).catch(() => []);\n`, 0],
+  [
+    "a schema fallback callback on a shape field",
+    `${ZOD}const signals = z.object({ score: z.number() });\nexport const field = signals.shape.score.nullable().catch(() => null);\n`,
+    0,
+  ],
+  ["a schema fallback callback on a renamed zod import", 'import { z as zod } from "zod";\nexport const field = zod.string().catch(() => "");\n', 0],
   ["a null return inside a nested function is not the catch's answer", tryLoad("catch {\n    throw wrap(() => {\n      return null;\n    });\n  }"), 0],
   [
     "a switch whose every case answers with a value",

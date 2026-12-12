@@ -28,6 +28,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import { BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyMemoryParams, ListBuddySessionsParams, SetBuddyMemoryOnParams } from "../contract/params.ts";
 import type { BuddyBuildMemory, BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
+import { POOL_VOICE } from "../contract/service.ts";
 import { selectLatestSessionBuild } from "../persistence/builds.ts";
 import { selectCompanion, writeMemoryOn } from "../persistence/companion.ts";
 import { workspaceLimitReached } from "../persistence/limits.ts";
@@ -187,7 +188,7 @@ export function createMemoryVerbs(
       if (!(await keepMemoryRow(ctx.buddyDb, principal.userId, memoryId, ctx.now()))) {
         throw notFound(memoryId);
       }
-      await react({ ownerUserId: principal.userId, agentUserId }, { event: "memory-kept", record: memoryId });
+      await react({ ownerUserId: principal.userId, agentUserId }, { event: "memory-kept", record: memoryId }, POOL_VOICE);
     },
     forgetMemory: async ({ principal, memoryId }: BuddyMemoryParams): Promise<void> => {
       await requireCallerAgent(ctx, principal.userId);

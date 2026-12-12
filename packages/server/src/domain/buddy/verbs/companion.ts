@@ -10,6 +10,7 @@ import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT, buddyFavourite
 import type { UserId } from "@orb/kit/ids";
 import type { ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
+import { POOL_VOICE } from "../contract/service.ts";
 import { holdsOpenBuild, selectBuildsEndedSince } from "../persistence/builds.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
 import { selectCompanion, stampSeen } from "../persistence/companion.ts";
@@ -119,12 +120,12 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns, react: R
       await stampSeen(ctx.db, agentUserId, ctx.now());
       const event = food === buddyFavouriteFood(row.pet ?? BUDDY_PET_DEFAULT) ? "fed-favourite" : "fed";
       // A treat has no record of its own, so its instant names it.
-      await react({ ownerUserId: principal.userId, agentUserId }, { event, record: String(ctx.now()) });
+      await react({ ownerUserId: principal.userId, agentUserId }, { event, record: String(ctx.now()) }, POOL_VOICE);
     },
     play: async ({ principal }: ListBuddySessionsParams): Promise<void> => {
       const { agentUserId } = await requireCompanion(ctx, principal.userId);
       await stampSeen(ctx.db, agentUserId, ctx.now());
-      await react({ ownerUserId: principal.userId, agentUserId }, { event: "played", record: String(ctx.now()) });
+      await react({ ownerUserId: principal.userId, agentUserId }, { event: "played", record: String(ctx.now()) }, POOL_VOICE);
     },
   };
 }
