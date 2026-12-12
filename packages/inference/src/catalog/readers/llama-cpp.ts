@@ -28,6 +28,9 @@ import type { FetchJsonResult } from "#src/contract/http.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { serverDefaultValueSchema } from "#src/contract/runtime.ts";
 
+/** llama.cpp's server props, the native read this reader and the server probe share. */
+export const LLAMA_CPP_PROPS_PATH = "/props";
+
 // The llama.cpp spellings on a `/v1/models` row: the loaded slot's window and the trained maximum, and in router
 // mode the per-model modalities (stated without loading the model). `meta.n_embd` is the hidden size, never read
 // as an embedding width.
@@ -192,7 +195,7 @@ async function llamaCppProbedFacts(
 // bare `/props` describes no model; its rows carry their own modalities and tools stay unstated.
 async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly unknown[], rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
-  const props = await nativeRead(args, () => read("/props").then((json) => llamaCppPropsSchema.parse(json)));
+  const props = await nativeRead(args, () => read(LLAMA_CPP_PROPS_PATH).then((json) => llamaCppPropsSchema.parse(json)));
   const server = llamaCppServerFacts(props);
   const single = props !== null && props.role !== LLAMA_CPP_ROUTER_ROLE;
   const out: EndpointModel[] = [];
@@ -225,7 +228,7 @@ async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly unknown[]
 export const llamaCppReader: ModelInfoReader = {
   beside: (args, { raw, rows }) => withLlamaCppInfo(args, raw, rows),
   probe: async (args, row) => {
-    const props = await nativeRead(args, () => nativeReader(args)("/props").then((json) => llamaCppPropsSchema.parse(json)));
+    const props = await nativeRead(args, () => nativeReader(args)(LLAMA_CPP_PROPS_PATH).then((json) => llamaCppPropsSchema.parse(json)));
     return await llamaCppProbedFacts(args, row, props !== null && props.role !== LLAMA_CPP_ROUTER_ROLE);
   },
 };

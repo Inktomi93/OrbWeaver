@@ -19,7 +19,7 @@
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
-import { resolveSideGenSampling } from "@orb/inference";
+import { resolveSideGenSampling, soleReplyOf } from "@orb/inference";
 import { projectBodyForSummary } from "@orb/kit/content";
 import type { ChatId } from "@orb/kit/ids";
 import type { MacroRegistry, ProcessMacroOptions } from "@orb/kit/macro";
@@ -115,7 +115,12 @@ export function createExtractQuiet(input: DbAssemblyInput<ExtractQuietDeps>): Ex
       ...posture,
       signal: p.signal,
     });
-    const item = res.items[0];
-    return { text: (item?.text ?? "").trim(), costUsd: item?.usage.costUsd ?? null, estimated: item?.usage.costProvenance === "estimated" };
+    // An empty reply is a blank text that cost nothing the provider stated.
+    const reply = soleReplyOf(res);
+    if (reply.kind === "empty") {
+      return { text: "", costUsd: null, estimated: false };
+    }
+    const { text, usage } = reply.item;
+    return { text: text.trim(), costUsd: usage.costUsd ?? null, estimated: usage.costProvenance === "estimated" };
   };
 }

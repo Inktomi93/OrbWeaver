@@ -49,6 +49,7 @@ import type { SentIntent } from "#src/contract/words.ts";
 import { reshapedIntent } from "#src/contract/words.ts";
 import { prefillFitFor } from "#src/plan/compose.ts";
 import { resolveChat } from "#src/plan/request.ts";
+import { routeSendsKnob } from "#src/plan/sampling.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { OpenAiCompatChatDeps, TokenLexicon, TokenTarget } from "./contract.ts";
 import { bannedPhraseReasons, countTokens, tokenTargetOf, untokenizedWords } from "./tokens.ts";
@@ -596,8 +597,9 @@ export async function wordStatusOf(
   signal: AbortSignal,
 ): Promise<readonly WordStatus[]> {
   const { sampling } = generationOf(connection);
-  const takesBias = sampling.logitBias === true;
-  const takesBans = sampling.bannedStrings === true;
+  // The model must state the knob and the route's own sampling plan must send it, as the turn's expansion reads it.
+  const takesBias = sampling.logitBias === true && routeSendsKnob(connection, "logitBias");
+  const takesBans = sampling.bannedStrings === true && routeSendsKnob(connection, "bannedStrings");
   if (connection.provider.metered || !(takesBias || takesBans)) {
     const reason: WordStatusReason = connection.provider.metered ? "metered" : "not-taken";
     return entries.map(({ phrase }) => ({ phrase, route: "unused", reason }));

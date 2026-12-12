@@ -3,7 +3,7 @@
 import type { PluginQuietSchema } from "@orb/contracts/plugin";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ImageInput, ResponseFormat } from "@orb/contracts/role-clients";
-import { resolveSideGenSampling } from "@orb/inference";
+import { resolveSideGenSampling, soleItemText } from "@orb/inference";
 import type { AssetId, SandboxWireId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { liftJsonSchema, projectJsonSchema } from "@orb/kit/json-schema";
@@ -51,6 +51,6 @@ export function buildPluginQuietLlm(deps: PluginQuietLlmDeps): PluginHostOps["ll
     const inputs = [{ systemPrompt: PLUGIN_QUIET_SYSTEM, userPrompt: prompt, ...(images.length > 0 ? { images } : {}) }];
     const sampling = { ...posture, signal };
     const res = responseFormat === undefined ? await rc.summarize(inputs, sampling) : await rc.structured(inputs, { ...sampling, responseFormat });
-    return { text: (res.items[0]?.text ?? "").trim() };
+    return { text: soleItemText(res).trim() };
   };
 }

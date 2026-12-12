@@ -469,12 +469,15 @@ function plainAt(value: Plain, keys: readonly string[]): unknown {
 
 /** The key tuple of every fact of `block` a patch states a value at; a closed set's fact counts once, whichever members
  *  it states. */
-export function statedLeafKeys(block: CapabilityBlockName, patch: object): readonly (readonly string[])[] {
+export function statedLeafKeys<Name extends CapabilityBlockName>(block: Name, patch: object): readonly LeafKeys<Name>[] {
   if (!isPlainObject(patch)) {
     return [];
   }
   const facts = leavesUnder(FACT_SPECS[block]).filter((leaf) => !("member" in leaf) || leaf.member === leaf.spec.options[0]);
-  return facts.map((leaf) => leaf.spec.keys).filter((keys) => plainAt(patch, keys) !== undefined);
+  return facts
+    .map((leaf) => leaf.spec.keys)
+    .filter((keys) => plainAt(patch, keys) !== undefined)
+    .filter((keys): keys is LeafKeys<Name> => isLeafKeys(block, keys));
 }
 
 // Seeds a builder with the kind floor: every leaf the floor states, each a guess.
@@ -574,8 +577,11 @@ function patchFact(builder: RecordBuilder, statement: Statement, spec: FactSpec,
   builder.push(leaf, { source, step, outcome: outcomeIn(statement, leaf), value: merged, ...citeField(statement) });
 }
 
+/** A key tuple into any block, naming the leaves under it a model list never states. */
+export type SilentKeys = { readonly [Name in CapabilityBlockName]: BlockKeys<CapabilityBlocks[Name]> }[CapabilityBlockName];
+
 // A model list that was read and carries no row: a miss on every leaf the list could have stated.
-function writeCatalogMiss(builder: RecordBuilder, silent: readonly (readonly string[])[]): void {
+function writeCatalogMiss(builder: RecordBuilder, silent: readonly SilentKeys[]): void {
   const step = builder.nextStep();
   for (const leaf of leavesUnder(FACT_SPECS[builder.block])) {
     if (!silent.some((keys) => sameKeys(keys, leaf.spec.keys.slice(0, keys.length)))) {
@@ -723,7 +729,7 @@ export class FoldWriter {
     writePatch(this.builder, source, patch, filed);
   }
 
-  catalogMiss(silent: readonly (readonly string[])[]): void {
+  catalogMiss(silent: readonly SilentKeys[]): void {
     writeCatalogMiss(this.builder, silent);
   }
 

@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/buddy/substrate/side-turn.ts
 // One structured side turn: a reply that never validated retries ONCE with the issues appended, a wire that dropped the
 // response format still parses its fenced object, every attempt that answered is counted whether or not it validated,
-// and a role client that answers no item for the one-item call fails the turn instead of handing the schema "".
+// and a provider that answers no item for the one-item call reads as a blank reply the turn retries, spending nothing.
 
 import { StructuredOutputError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -50,10 +50,14 @@ test("an attempt that answered but failed validation still has its spend counted
   expect(answer).toEqual({ ok: true, payload: { line: "again" }, usage: spent(9, 14) });
 });
 
-test("a role client that answers no item for a one-item call fails the turn instead of inventing an empty reply", () => {
-  // The items of a structured batch are index-aligned with its inputs, so the one-input call a side turn sends answers
-  // exactly one; the role client breaking that contract is the only way to this state, and it is a throw, not "".
-  expect(() => sideTurnReplyOf([])).toThrow("the structured role client answered no item for a one-item call");
-  const usage = spent(4, 6);
-  expect(sideTurnReplyOf([{ text: '{"line":"kept"}', usage }])).toStrictEqual({ text: '{"line":"kept"}', usage });
+test("a provider that answers no item for a one-item call reads as a blank reply, which the turn retries and charges nothing for", async () => {
+  // An empty or filtered reply is a real provider outcome, not a broken contract, so it is one more reply that holds no JSON.
+  expect(sideTurnReplyOf({ items: [] })).toStrictEqual({ text: "", usage: { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" } });
+  let attempt = 0;
+  const answer = await runSideTurn({ traceName: "buddy-reaction", payloadSchema: LINE_SCHEMA, prompt: PROMPT }, () => {
+    attempt += 1;
+    return Promise.resolve(sideTurnReplyOf({ items: attempt === 1 ? [] : [{ text: '{"line":"kept"}', usage: spent(4, 6) }] }));
+  });
+  expect(answer).toEqual({ ok: true, payload: { line: "kept" }, usage: spent(4, 6) });
+  expect(attempt).toBe(2);
 });

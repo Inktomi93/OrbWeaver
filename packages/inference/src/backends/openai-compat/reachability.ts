@@ -21,8 +21,9 @@ import {
   scrubbedCause,
   serverRootOf,
 } from "#backends/http";
-import type { FailureCause, Reachability, ScrubbedText } from "#contract";
+import type { FailureCause, ScrubbedText } from "#contract";
 import { ownText, ProviderError } from "#contract";
+import type { Reachability } from "#src/contract/runtime.ts";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "./contract.ts";
 
 const PROBE_TTL_MS = 10_000;

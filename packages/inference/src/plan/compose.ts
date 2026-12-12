@@ -37,6 +37,7 @@ import type {
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import { everyRow } from "@orb/kit/guards";
 import type { ScrubbedText, ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
@@ -84,12 +85,41 @@ import { structuredTargetOf } from "./target.ts";
 import { carriesParallelOff, isForced, planTools } from "./tools.ts";
 import { planItemReplay, planTurns, userDecidesTemplateKwarg } from "./turns.ts";
 
-const THINKING_RUNS: readonly ReasoningTrait[] = ["unsent", "on", "manual-budget"];
-const CALLER_TOOLS: readonly ToolTrait[] = ["offered", "required", "forced"];
-const STAMPED: readonly TurnTrait[] = ["continue-final-message", "prefix-flag"];
-// The Messages API thinks only when a turn asks it to, so an unsent thinking block is no thinking there.
-const ANTHROPIC_THINKING: readonly ReasoningTrait[] = ["on", "manual-budget"];
+// The trait subsets the conflict rows hold on, each answered per trait so a new trait fails `tsc` until it is placed.
+// `thinks`: the model may think under it. `anthropicThinks`: the Messages API thinks only when a turn asks it to, so an
+// unsent thinking block is no thinking there.
+const REASONING_TRAIT_ROWS = everyRow<{ readonly trait: ReasoningTrait; readonly thinks: boolean; readonly anthropicThinks: boolean }, "trait">()([
+  { trait: "unsent", thinks: true, anthropicThinks: false },
+  { trait: "off", thinks: false, anthropicThinks: false },
+  { trait: "on", thinks: true, anthropicThinks: true },
+  { trait: "manual-budget", thinks: true, anthropicThinks: true },
+]);
+// `caller`: the turn carries the caller's own tools.
+const TOOL_TRAIT_ROWS = everyRow<{ readonly trait: ToolTrait; readonly caller: boolean }, "trait">()([
+  { trait: "absent", caller: false },
+  { trait: "offered", caller: true },
+  { trait: "required", caller: true },
+  { trait: "forced", caller: true },
+]);
+// `stamped`: the trailing row rides under a continuation stamp the route sends.
+const TURN_TRAIT_ROWS = everyRow<{ readonly trait: TurnTrait; readonly stamped: boolean }, "trait">()([
+  { trait: "closed", stamped: false },
+  { trait: "continue-final-message", stamped: true },
+  { trait: "prefix-flag", stamped: true },
+  { trait: "native-prefill", stamped: false },
+  { trait: "plain-trailing-row", stamped: false },
+  { trait: "continue-uncarried", stamped: false },
+]);
+const THINKING_RUNS: readonly ReasoningTrait[] = REASONING_TRAIT_ROWS.filter((row) => row.thinks).map((row) => row.trait);
+const ANTHROPIC_THINKING: readonly ReasoningTrait[] = REASONING_TRAIT_ROWS.filter((row) => row.anthropicThinks).map((row) => row.trait);
+const CALLER_TOOLS: readonly ToolTrait[] = TOOL_TRAIT_ROWS.filter((row) => row.caller).map((row) => row.trait);
+const STAMPED: readonly TurnTrait[] = TURN_TRAIT_ROWS.filter((row) => row.stamped).map((row) => row.trait);
 const MANUAL_THINKING_REFUSES_FORCE = "manual extended thinking refuses a forced tool choice (the Messages API's tool-use docs)";
+
+// The fact the stamp-beside-tools row holds on, read by the row and by `prefillFitFor` alike.
+function refusesPrefillWithTools(connection: Pick<Resolved, "features">): boolean {
+  return connection.features.prefillWithTools === "refused";
+}
 
 // What a route fact reads.
 interface RouteContext {
@@ -106,7 +136,7 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
     connection.features.prefillSuppressesThinking && generation?.reasoning.mandatory !== true && !userDecidesTemplateKwarg(connection, ENABLE_THINKING_KWARG),
   "requires-reasoning-off": ({ generation }) => generation?.tools?.requiresReasoningOff === true,
   "tools-uncarried": ({ connection }) => !structuredTargetOf(connection).toolsSupported,
-  "prefill-refused-with-tools": ({ connection }) => connection.features.prefillWithTools === "refused",
+  "prefill-refused-with-tools": ({ connection }) => refusesPrefillWithTools(connection),
   "forced-tool-refused-by-manual-thinking": ({ connection }) => connection.features.forcedToolRefusedByManualThinking,
   "forced-tool-needs-reasoning-off": ({ connection, generation }) =>
     connection.features.forcedToolNeedsReasoningOff || generation?.tools?.forcedNeedsReasoningOff === true,
@@ -857,10 +887,10 @@ export interface PrefillFit {
  *  `features.prefillWithTools` alone, the fact the `prefill-stamp-with-tools` row holds on, so a pipeline that asks
  *  before it builds the turn and the turn's compose agree. */
 export function prefillFitFor(connection: Pick<Resolved, "features">, { tools }: { readonly tools: ToolTrait }): PrefillFit {
-  if (!CALLER_TOOLS.includes(tools) || connection.features.prefillWithTools === "honored") {
+  const row = CONFLICT_TABLE["prefill-stamp-with-tools"];
+  if (row.when.tools?.includes(tools) !== true || !refusesPrefillWithTools(connection)) {
     return { honored: true };
   }
-  const row = CONFLICT_TABLE["prefill-stamp-with-tools"];
   return { honored: false, warning: { code: WARNING_CODE.prefillSuppressedByTools, message: quotedText(row.reason, NO_PROVIDER_SECRETS) } };
 }
 

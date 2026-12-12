@@ -3,13 +3,10 @@
 
 import type { EffortLevel, SamplingCapability, StructuredShape } from "@orb/contracts/inference";
 import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS } from "@orb/contracts/inference";
-import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
+import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY, REPETITION_MULTIPLIER, TOP_K } from "../ranges.ts";
 
 /** The smallest output cap a list can state: a bogus 0 must not zero the range. */
 export const MIN_OUTPUT_TOKENS = 1;
-
-const TOP_K_RANGE = { min: 0, max: 200 };
-const REPETITION_RANGE = { min: 0, max: 2 };
 
 /** The carriers a list that states structured output names: a schema, or none. */
 export function schemaShapes(stated: boolean): StructuredShape[] {
@@ -40,10 +37,10 @@ export function listedKnobs(supported: ReadonlySet<string>): SamplingCapability 
   return {
     ...(supported.has(DEFAULT_SAMPLER_KEYS.temperature) ? { temperature: OPENAI_TEMPERATURE } : {}),
     ...(supported.has(DEFAULT_SAMPLER_KEYS.topP) ? { topP: PROBABILITY } : {}),
-    ...(supported.has(DEFAULT_SAMPLER_KEYS.topK) ? { topK: TOP_K_RANGE } : {}),
+    ...(supported.has(DEFAULT_SAMPLER_KEYS.topK) ? { topK: TOP_K } : {}),
     ...(supported.has(DEFAULT_SAMPLER_KEYS.frequencyPenalty) ? { frequencyPenalty: PENALTY } : {}),
     ...(supported.has(DEFAULT_SAMPLER_KEYS.presencePenalty) ? { presencePenalty: PENALTY } : {}),
-    ...(supported.has(DEFAULT_SAMPLER_KEYS.repetitionPenalty) ? { repetitionPenalty: REPETITION_RANGE } : {}),
+    ...(supported.has(DEFAULT_SAMPLER_KEYS.repetitionPenalty) ? { repetitionPenalty: REPETITION_MULTIPLIER } : {}),
     ...(supported.has(DEFAULT_SAMPLER_KEYS.minP) ? { minP: PROBABILITY } : {}),
     ...(supported.has(DEFAULT_SAMPLER_KEYS.topA) ? { topA: PROBABILITY } : {}),
     ...(supported.has(DEFAULT_SAMPLER_KEYS.seed) ? { seed: true } : {}),

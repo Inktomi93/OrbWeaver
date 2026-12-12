@@ -46,6 +46,11 @@ function clampInputToWindow(context: GenerationCapability["context"], window: nu
   return maxInputTokens === undefined || maxInputTokens <= window ? context : { ...context, maxInputTokens: window };
 }
 
+// The leaves a clamp to a guessed window states only as a guess: the window, and the input cap the clamp lowered to it.
+function windowGuesses(before: GenerationCapability["context"], after: GenerationCapability["context"]): readonly LeafPick[] {
+  return before.maxInputTokens === after.maxInputTokens ? [WINDOW] : [WINDOW, LEAF_PICKS.maxInputTokens];
+}
+
 /** A server that states its model's trained maximum clamps any larger window to it at load (Ollama), so a
  *  declared or advertised window above it would budget the history fit past what the server evaluates. A guessed
  *  window the clamp lowers stays a guess. The trained maximum is stated on the context either way. */
@@ -58,7 +63,7 @@ export function clampToTrainedWindow(capability: Capability, trained: number | u
   const window = clamped ? { ...clampInputToWindow(context, trained), window: trained } : context;
   return {
     capability: { kind: "generation", generation: { ...capability.generation, context: { ...window, trained } } },
-    guesses: clamped && windowGuessed ? { estimated: [WINDOW] } : {},
+    guesses: clamped && windowGuessed ? { estimated: windowGuesses(context, window) } : {},
   };
 }
 
@@ -69,12 +74,10 @@ export function clampToServedWindow(capability: Capability, served: ServedWindow
     return { capability };
   }
   const context = capability.generation.context;
+  const clamped = { ...clampInputToWindow(context, served.window), window: served.window };
   return {
-    capability: {
-      kind: "generation",
-      generation: { ...capability.generation, context: { ...clampInputToWindow(context, served.window), window: served.window } },
-    },
-    guesses: served.estimated ? { estimated: [WINDOW] } : {},
+    capability: { kind: "generation", generation: { ...capability.generation, context: clamped } },
+    guesses: served.estimated ? { estimated: windowGuesses(context, clamped) } : {},
   };
 }
 

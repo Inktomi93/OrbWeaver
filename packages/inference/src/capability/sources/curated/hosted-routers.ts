@@ -9,15 +9,14 @@
 
 import type { Range, SamplingCapability } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
-import { MIROSTAT_MODE, MIROSTAT_TAU, OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
+import { MIROSTAT_MODE, MIROSTAT_TAU, OPENAI_TEMPERATURE, PENALTY, PROBABILITY, REPETITION_MULTIPLIER, TOP_K } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
 const DATED = "2026-11-15";
 
 // NanoGPT states `top_k` as "1+" with no ceiling; 200 is the slider span the local-server rows use.
-const NANOGPT_TOP_K: Range = { min: 1, max: 200 };
-const NANOGPT_REPETITION: Range = { min: 0, max: 2 };
+const NANOGPT_TOP_K: Range = { min: 1, max: TOP_K.max };
 // NanoGPT states no span for Mirostat's tau or eta; these are the local-server rows' spans.
 
 /** Every sampler NanoGPT's chat page names, with its span. The row offers all of them on a model the list does not
@@ -36,7 +35,7 @@ export const NANOGPT_SAMPLER_SPANS = {
   mirostatEta: PROBABILITY,
   frequencyPenalty: PENALTY,
   presencePenalty: PENALTY,
-  repetitionPenalty: NANOGPT_REPETITION,
+  repetitionPenalty: REPETITION_MULTIPLIER,
   banEos: true,
   seed: true,
   stop: true,

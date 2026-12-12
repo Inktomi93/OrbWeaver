@@ -4,9 +4,8 @@
 // under `providerMetadata[<providerId>]`. Cost on a subscription is `estimated` — the SDK's `costUSD` is what
 // the turn WOULD have billed at API prices; no invoice exists.
 //
-// OUTPUT CAP: a reply that reaches `CLAUDE_CODE_MAX_OUTPUT_TOKENS` is continued by the bundled runtime up to three
-// times (a hard-coded recovery limit, with no env or option to change it), each call
-// re-reading the prompt. A reply that ends inside those calls completes normally, longer than the cap; one that
+// OUTPUT CAP: a reply that reaches `CLAUDE_CODE_MAX_OUTPUT_TOKENS` is continued by the bundled runtime a fixed number
+// of times (the runtime's own recovery limit, which no env or option changes), each call re-reading the prompt. A reply that ends inside those calls completes normally, longer than the cap; one that
 // does not fails the turn, and the reducer returns the text the calls wrote (none, when the cap went to thinking) as a
 // truncated reply, like every other wire. Either way the turn carries `outputCapReached`, because the reply ran past the requested cap.
 

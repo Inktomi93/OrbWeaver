@@ -17,12 +17,21 @@
 // Two leaves are derived after the fold, each an attempt from its derivation stage: the input cap a row derives
 // (`derive: ["input-limit"]`, window − output from two stated halves), and a reranker's minimum pair window.
 
-import type { CapabilityBlockName, CapabilityOverride, EvidenceTier, GenerationCapability, ModelKind } from "@orb/contracts/inference";
+import type {
+  BlockKeys,
+  CapabilityBlockName,
+  CapabilityOverride,
+  EvidenceTier,
+  GenerationCapability,
+  ModelKind,
+  TurnsCapability,
+} from "@orb/contracts/inference";
 import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS, sameKeys } from "@orb/contracts/inference";
+import { everyMember } from "@orb/kit/guards";
 import type { ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
-import type { Evidence, GenerationPatch, LeafPick, Stated } from "../contract/capability.ts";
+import type { Evidence, GenerationPatch, LeafPick, SiblingStatement, Stated } from "../contract/capability.ts";
 import { LEAF_PICKS } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { CapabilityRecord, PatchStatement } from "./record.ts";
@@ -39,8 +48,37 @@ type RowTier = Exclude<FoldTier, "sibling-route">;
 // that is seeded, never folded.
 const FOLD_ORDER: readonly FoldTier[] = EVIDENCE_TIERS.filter((tier): tier is FoldTier => tier !== "kind-floor").toReversed();
 
-// The generation leaves a model list's row never states, so a missing row is no miss about them.
-const CATALOG_SILENT_GENERATION = [["turns"]] as const;
+// The turn cells a model list's row can state: a local server's list states its prefill (the OpenAI-compatible
+// reader) and a router's provider list its implicit cache (the OpenRouter reader).
+type ListedTurnCell = "assistantPrefill" | "providerImplicitPromptCache";
+
+// The generation leaves a model list's row never states, so a missing row is no miss about them. Every other turn cell
+// is named, so a new cell fails `tsc` here until it is answered.
+const CATALOG_SILENT_GENERATION: readonly BlockKeys<GenerationCapability>[] = everyMember<Exclude<keyof TurnsCapability, ListedTurnCell>>()([
+  "midConversationSystem",
+  "historySystemRows",
+  "roleHandlingFloor",
+  "explicitPromptCache",
+  "promptCacheFormat",
+  "promptCacheRetentions",
+  "promptCacheKey",
+  "requestAutomaticPromptCache",
+  "disablesImplicitPromptCache",
+  "cacheRetentionRefresh",
+  "cacheRetentionSeconds",
+  "longCacheRetentionSeconds",
+  "cacheMinTokens",
+  "fixedCacheTtl",
+  "marksUnderCacheMinimum",
+  "promptCacheDefaultEnabled",
+  "cacheMarkersBillPayAsYouGo",
+  "clearAt",
+]).map((cell) => ["turns", cell] as const);
+
+// A sibling statement found only under the model's key states every leaf it copied as a guess.
+function siblingGuesses({ patch, exact }: SiblingStatement): readonly LeafPick[] {
+  return exact ? [] : statedLeafKeys("generation", patch).map((keys): LeafPick => ({ keys }));
+}
 
 // The sibling-route tier is generation-only: an embedding or rerank leaf is hashed into a persisted generation id, so a
 // value copied from another route would move a live vector space.
@@ -144,7 +182,7 @@ function synthesizeGeneration(evidence: Evidence): SynthesizedRecord {
   const sibling = evidence.siblingRoute;
   const ladder: Record<FoldTier, readonly TierPatch<GenerationPatch>[]> = {
     ...byTier,
-    "sibling-route": sibling === undefined ? [] : [{ patch: sibling.patch, cite: SIBLING_ROUTE_CITE, guesses: sibling.guesses }],
+    "sibling-route": sibling === undefined ? [] : [{ patch: sibling.patch, cite: SIBLING_ROUTE_CITE, guesses: siblingGuesses(sibling) }],
   };
   for (const tier of FOLD_ORDER) {
     // A list that WAS read and carries no generation row for this model is a named miss a guessed floor below it can cite. A wire

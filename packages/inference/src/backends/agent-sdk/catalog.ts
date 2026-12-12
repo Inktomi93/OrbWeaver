@@ -11,8 +11,9 @@ import type { VerifyAuthAccount, VerifyAuthResult } from "@orb/contracts/provide
 import { AGENT_SDK_KEY_SOURCES, FIRST_PARTY_API_PROVIDER, verifyAuthAccountSchema } from "@orb/contracts/providers";
 import { NO_PROVIDER_SECRETS, quotedText, resolvedScrubSet, scrubbedText } from "#backends/http";
 import { decodeRows, reportSkipped, SKIP_REASONS_SHOWN } from "#backends/wire";
-import type { DiagnosticRequestCommon, ProviderScrubSet, Scrubbed, ScrubbedText, ScrubbedVerifyAuth, SpawnIdentity } from "#contract";
+import type { DiagnosticRequestCommon, ProviderScrubSet, Scrubbed, ScrubbedText, ScrubbedVerifyAuth } from "#contract";
 import { ownText, ProviderError } from "#contract";
+import type { SpawnIdentity } from "#src/contract/runtime.ts";
 import { DISCOVERY_STEP, DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, stepTimedOutMessage, TEARDOWN_INCOMPLETE_MESSAGE, TEARDOWN_STEP } from "./catalog-copy.ts";
 import type { AgentSdkDeps, AgentSdkLog, AgentSdkQueryLease } from "./contract.ts";
 import { claudeChildCredential } from "./env.ts";

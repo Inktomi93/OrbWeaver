@@ -1,4 +1,4 @@
-import type { CacheTokenField, ChatApi, ProviderId, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { CacheTokenField, ChatApi, ProviderId, Task, TokenUsage, TurnsCapability, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -102,7 +102,7 @@ interface ProviderCapabilityLog {
   readonly providerId: ProviderId;
   readonly requestedModel: ModelId;
   readonly servedModel?: ScrubbedText;
-  readonly turns: Record<string, unknown>;
+  readonly turns: Readonly<Partial<TurnsCapability>>;
   readonly droppedWarnings: readonly ProviderCapabilityDrop[];
 }
 
@@ -189,7 +189,7 @@ interface ProviderSamplingLog {
 // extraction never greps "summarize". Metadata only.
 interface ProviderSummarizeItemLog {
   readonly task: Extract<Task, "summarize" | "structured">;
-  readonly model: string;
+  readonly model: ModelId;
   readonly index: number;
   readonly durationMs: number;
   readonly ok: boolean;

@@ -5,7 +5,7 @@
 import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { EmbedInputType, EndpointFeatures, ImageGenerationUsage, Task, WiresServing } from "@orb/contracts/inference";
 import type { RolePresetParams } from "@orb/contracts/preset";
-import type { RerankResult, SummarizeResult } from "@orb/contracts/providers";
+import type { RerankResult, SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
 import type {
   ImageEmbedInput,
   ImageInput,
@@ -187,3 +187,7 @@ export interface RoleClientsWithSignal extends Omit<RoleClients<AbortSignal>, "r
   readonly structured: (inputs: readonly SummarizeInput[], opts: StructuredCallOptions) => Promise<SummarizeResult>;
   readonly resolved: <T extends RoleClientTask>(task: T, signal: AbortSignal) => Promise<Resolved<T> | null>;
 }
+
+/** A one-input summarize or structured batch's reply: the item it answered, or `empty` when the provider answered none
+ *  (an empty or filtered reply). */
+export type SoleReply = { readonly kind: "answered"; readonly item: SummarizeResultItem } | { readonly kind: "empty" };

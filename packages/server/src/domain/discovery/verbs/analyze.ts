@@ -10,7 +10,7 @@ import type { AskCardAnswer, CharacterComparison, CharacterComparisonDeep, Compa
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ResponseFormat, StructuredOptions } from "@orb/contracts/role-clients";
-import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError, soleItemText } from "@orb/inference";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { z } from "zod";
@@ -68,7 +68,7 @@ async function compareCharactersDeep(
   // retry is a separate function).
   const run = async (correction?: string): Promise<string> => {
     const result = await rc.structured([{ systemPrompt: system, userPrompt: correction === undefined ? prompt : `${prompt}\n\n${correction}` }], sampleOpts);
-    return result.items[0]?.text ?? "";
+    return soleItemText(result);
   };
   let narrative: ComparisonNarrative;
   try {
@@ -125,7 +125,7 @@ async function askCard(
   // resolved once, outside this closure.
   const run = async (correction?: string): Promise<string> => {
     const result = await rc.structured([{ systemPrompt: system, userPrompt: correction === undefined ? prompt : `${prompt}\n\n${correction}` }], sampleOpts);
-    return result.items[0]?.text ?? "";
+    return soleItemText(result);
   };
   let answer: string;
   let grounded: boolean;

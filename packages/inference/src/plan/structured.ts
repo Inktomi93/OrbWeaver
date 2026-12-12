@@ -51,9 +51,6 @@ function carryingExamples(tool: ChatTool, target: StructuredTarget): ChatTool {
   return target.toolExamples === "input-examples" ? tool : withExamplesInDescription(tool);
 }
 
-// Modes whose response format is a strict grammar the endpoint enforces.
-const STRICT_FORMAT_MODES: ReadonlySet<WireSchemaMode> = new Set<WireSchemaMode>(["strict-compatible", "guided-decoding"]);
-
 // The endpoint states what it can do and the tool states what it asks for: `never` refuses even an explicit
 // `strict: true`, loudly, and `default-on` makes strict the default a tool opts out of.
 function strictOf(tool: ChatTool, target: StructuredTarget, downgrades: ScrubbedWarning[]): boolean | undefined {
@@ -143,7 +140,7 @@ function responseFormatAttempt(format: ResponseFormat, target: StructuredTarget,
         name: format.name,
         ...(format.description !== undefined ? { description: format.description } : {}),
         schema: scrub.schema,
-        strict: STRICT_FORMAT_MODES.has(target.mode),
+        strict: WIRE_SUBSETS[target.mode].strictFormat,
         vehicle: "response-format",
         nullMeansAbsent: scrub.reshapedPaths.length > 0,
         reshapedPaths: scrub.reshapedPaths,

@@ -32,6 +32,7 @@ import type {
   ResolvedConnectionView,
   RoutableTask,
   RuleOwnedBy,
+  Task,
   TaskAvailabilityOp,
   TokenizeResult,
   UserConnection,
@@ -150,7 +151,7 @@ export interface ConnectionService {
   readonly withStableEmbeddingBinding: <T>(ownerId: UserId, read: () => Promise<T>) => Promise<T>;
   // ── delegations to the runtime (the turn path, the composer's pre-send gate, the pane's readouts)
   /** Trusted server resolution retains its credential; client reads use the credential-free projection. */
-  readonly resolve: (params: ResolveTaskParams) => Promise<ResolveOutcome>;
+  readonly resolve: <T extends Task>(params: ResolveTaskParams<T>) => Promise<ResolveOutcome<T>>;
   readonly availability: TaskAvailabilityOp<AbortSignal>;
   /** The caller's OWN chat connection end-to-end, credential-free (`ResolvedConnectionView`). */
   readonly resolveChatCapability: (params: ResolveChatCapabilityParams & { readonly signal: AbortSignal }) => Promise<ResolvedConnectionView>;

@@ -58,8 +58,11 @@ export function listedPriceOf(
   completionPerMillion: number | null | undefined,
   cache: { readonly read?: number | undefined; readonly write?: number | undefined } = {},
 ): EndpointModel["pricing"] {
+  // Every rate passes the one plausibility gate, the cache rates as much as the turn's own.
   const input = plausiblePerMillion(promptPerMillion);
   const output = plausiblePerMillion(completionPerMillion);
+  const cacheRead = plausiblePerMillion(cache.read);
+  const cacheWrite = plausiblePerMillion(cache.write);
   // Half a price prices nothing: an estimate needs both rates, and a blank one is unpriced, never free.
   if (input === undefined || output === undefined) {
     return;
@@ -67,8 +70,8 @@ export function listedPriceOf(
   return {
     inputPerMTok: input,
     outputPerMTok: output,
-    ...(cache.read === undefined ? {} : { cacheReadPerMTok: cache.read }),
-    ...(cache.write === undefined ? {} : { cacheWritePerMTok: cache.write }),
+    ...(cacheRead === undefined ? {} : { cacheReadPerMTok: cacheRead }),
+    ...(cacheWrite === undefined ? {} : { cacheWritePerMTok: cacheWrite }),
   };
 }
 

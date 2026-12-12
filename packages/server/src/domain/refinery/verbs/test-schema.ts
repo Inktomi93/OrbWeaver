@@ -5,7 +5,7 @@
 
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { StructuredOptions } from "@orb/contracts/role-clients";
-import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError, soleItemText } from "@orb/inference";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { liftJsonSchema, projectJsonSchema } from "@orb/kit/json-schema";
 import { traceStructuredRetry } from "#foundation/observability";
@@ -69,7 +69,7 @@ export function createTestSchema(ctx: RefineryContext): RefineryService["testSch
     const run = async (correction?: string): Promise<string> => {
       const userPrompt = correction === undefined ? prompts.user : `${prompts.user}\n\n${correction}`;
       const res = await rc.structured([{ systemPrompt: prompts.system, userPrompt }], sampleOpts);
-      return res.items[0]?.text ?? "";
+      return soleItemText(res);
     };
     try {
       const payload = await runStructuredTurn({ payloadSchema: parse.schema, run, onRetry: traceStructuredRetry("refine-schema-test") });

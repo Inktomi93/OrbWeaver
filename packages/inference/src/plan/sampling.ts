@@ -35,6 +35,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { pickKeys } from "@orb/kit/objects";
 import type { ScrubbedText, ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
@@ -68,16 +69,6 @@ const OPTION_KNOBS: { readonly [S in SamplerOptionSet]: readonly SamplerKnob[] }
   "standard-with-top-k": [...STANDARD_OPTION_KNOBS, TOP_K],
   "temperature-top-p": ["temperature", "topP"],
   "with-top-k-without-penalties": [...STANDARD_OPTION_KNOBS, TOP_K].filter((knob) => !MESSAGES_DROPPED_KNOBS.some((dropped) => dropped === knob)),
-};
-
-// The sampling the V4 options builder reads for each option set: the set's own samplers, so the SDK is never handed one
-// it would warn off.
-const OPTION_VALUES: { readonly [S in SamplerOptionSet]: (sampling: ResolvedSampling) => ResolvedSampling } = {
-  none: () => ({}),
-  standard: ({ topK: _bodySpelled, ...standard }) => standard,
-  "standard-with-top-k": (sampling) => sampling,
-  "temperature-top-p": ({ temperature, topP }) => ({ ...(temperature === undefined ? {} : { temperature }), ...(topP === undefined ? {} : { topP }) }),
-  "with-top-k-without-penalties": ({ frequencyPenalty: _frequency, presencePenalty: _presence, seed: _seed, ...rest }) => rest,
 };
 
 function samplerFeaturesOf(features: EndpointFeatures): SamplerFeatures {
@@ -139,6 +130,12 @@ export function planSampling(connection: SampledRoute, sampling: ResolvedSamplin
 // else the one the server advertises: the route's own value replaces the server's.
 function valueSpellingOf(generation: Pick<GenerationCapability, "samplerSpellings" | "samplingDefaults" | "routeSamplingDefaults">): SamplerValueSpelling {
   return { spellings: generation.samplerSpellings ?? {}, defaults: { ...generation.samplingDefaults, ...generation.routeSamplingDefaults } };
+}
+
+/** Whether `route`'s own sampling plan sends `knob`, whatever the turn states: the carriage {@link planSampling} builds
+ *  for it, read through {@link knobRides}. */
+export function routeSendsKnob(route: SampledRoute, knob: SamplerKnob): boolean {
+  return planSampling(route, {}).some((candidate) => knobRides(candidate.option, knob));
 }
 
 /** Whether `plan` sends `knob`: the writer's own test ({@link spellSampling}), an option the set carries or a body knob,
@@ -435,7 +432,8 @@ export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnin
     }
     sampling[knob] = undefined;
   }
-  const options = OPTION_VALUES[plan.options](sampling);
+  // The V4 options carry the set's own samplers, so the SDK is never handed one it would warn off.
+  const options: ResolvedSampling = pickKeys(sampling, OPTION_KNOBS[plan.options]);
   if (plan.dropped !== undefined) {
     warnings.push(...droppedWarnings(plan, plan.dropped, sampling));
   }

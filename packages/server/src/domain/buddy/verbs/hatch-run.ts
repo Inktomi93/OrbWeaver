@@ -193,7 +193,7 @@ async function draftLock(ctx: BuddyContext, { principal, brief, signal }: DraftB
       responseFormat: LOCK_FORMAT,
       signal,
     });
-    return sideTurnReplyOf(result.items);
+    return sideTurnReplyOf(result);
   });
   // Every side turn is charged, a reply that answered and never validated included.
   await chargeSpend(ctx, principal.userId, answer.usage, resolved.provider.metered);

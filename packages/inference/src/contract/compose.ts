@@ -5,8 +5,10 @@
 // the client renders an axis's answer. A spelling is keyed by the route's reasoning channel; each api's body holds the
 // channels `ReasoningSpellingOf` names, so a backend reads only spellings its body has a field for.
 
+import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
+import type { EffortLevel as AgentSdkEffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import type {
   AxisCarriage,
   AxisRefusalCode,
@@ -25,6 +27,7 @@ import type {
   WireSchemaViolation,
 } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { everyMember } from "@orb/kit/guards";
 import type { ChatTool } from "./chat.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning } from "./resolve.ts";
 import type { SamplingPlan } from "./sampling.ts";
@@ -107,8 +110,12 @@ export const PRESERVE_REASONING_KWARG = "preserve_reasoning";
 // The `chat_template_kwargs` keys a turn writes, by their wire names.
 type TemplateKwargs = Readonly<Partial<Record<typeof ENABLE_THINKING_KWARG | typeof PRESERVE_REASONING_KWARG, boolean>>>;
 
-/** The effort words the Anthropic SDK spells. */
-export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+// An effort word both the Messages provider's options and the Agent SDK spell, so a level either SDK adds or drops fails
+// `tsc` at the tuple below.
+type SdkEffortWord = NonNullable<AnthropicLanguageModelOptions["effort"]> & AgentSdkEffortLevel;
+
+/** The effort words the Anthropic SDKs spell. */
+export const ANTHROPIC_EFFORTS = everyMember<SdkEffortWord>()(["low", "medium", "high", "xhigh", "max"]);
 export type AnthropicEffort = (typeof ANTHROPIC_EFFORTS)[number];
 
 interface AnthropicReasoningSpelling {
@@ -132,8 +139,8 @@ export const GOOGLE_THINKING_LEVEL = {
 } as const satisfies Readonly<Record<EffortLevel, GoogleThinkingLevel>>;
 
 /** Each effort word as the level a model whose row lists no levels is sent: the nearest of `low`, `medium` and `high`,
- *  the levels every Gemini model that takes `thinkingLevel` serves. Gemini 4 refuses `minimal`; Gemini 3 and Carbon
- *  refuse `xhigh`. */
+ *  the levels every Gemini model that takes `thinkingLevel` serves. Which levels a generation refuses beyond them is
+ *  its own row's fact in `packages/inference/src/capability/sources/curated/google.ts`. */
 export const GOOGLE_UNLISTED_THINKING_LEVEL = {
   minimal: "low",
   low: "low",

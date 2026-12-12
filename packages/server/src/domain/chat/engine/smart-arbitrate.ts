@@ -10,7 +10,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { RPG_SCENE_LINE_LABEL } from "@orb/contracts/rpg";
-import { GenerationObservationPersistenceError, runStructuredTurn } from "@orb/inference";
+import { GenerationObservationPersistenceError, runStructuredTurn, soleItemText } from "@orb/inference";
 import type { CharacterId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { RandomSource } from "@orb/kit/macro";
@@ -232,7 +232,7 @@ async function askArbiter(
         slopAllowNames: names,
         signal: params.signal,
       });
-      return result.items[0]?.text ?? "";
+      return soleItemText(result);
     },
   });
   return reply.responders;

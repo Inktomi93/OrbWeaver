@@ -16,6 +16,7 @@
 //      (`packages/inference/src/resolve/fact-fold.ts`);
 //   7. the requirement verdict and `canFund`: verdicts on the result, never throws.
 
+import type { DataType } from "@huggingface/transformers";
 import type {
   Capability,
   CapabilityExplanation,
@@ -69,11 +70,30 @@ export class NoConnectionError extends ProviderError {
   }
 }
 
+// A built-in encoder row that declares a dtype this deployment does not serve: a vector it wrote would carry a space
+// the encoder never produces, so the row is refused as its own state.
+class UnservedDtypeError extends ProviderError {
+  constructor(declaredDtype: string, servedDtype: DataType) {
+    super({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`local-light embedding dtype "${quotedText(declaredDtype, NO_PROVIDER_SECRETS)}" is not served by this deployment (served dtype: "${servedDtype}")`,
+    });
+    this.name = "UnservedDtypeError";
+  }
+}
+
 /** The one definition of a resolve that ended in no usable row: no binding or no such row ({@link NoConnectionError}),
- *  a row whose HTTP route names no server ({@link NoServerUrlError}), or a row whose kind cannot serve the task
- *  (`forbidden`). Any other failure of a resolve is a fault, not an answer. */
+ *  a row whose HTTP route names no server ({@link NoServerUrlError}), a built-in encoder row declaring a dtype the
+ *  deployment does not serve ({@link UnservedDtypeError}), or a row whose kind cannot serve the task (`forbidden`).
+ *  Any other failure of a resolve is a fault, not an answer. */
 export function isResolveRefusal(error: unknown): error is ProviderError {
-  return error instanceof NoConnectionError || error instanceof NoServerUrlError || (error instanceof ProviderError && error.kind === "forbidden");
+  return (
+    error instanceof NoConnectionError ||
+    error instanceof NoServerUrlError ||
+    error instanceof UnservedDtypeError ||
+    (error instanceof ProviderError && error.kind === "forbidden")
+  );
 }
 
 // Which kind this row's model is — never guessed from the task alone when any evidence states one.
@@ -126,11 +146,7 @@ function withLocalLightEmbedDtype(
   }
   const servedDtype = resolveEmbedDtype(configuredDtype);
   if (declaredDtype !== undefined && declaredDtype !== servedDtype) {
-    throw new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: ownText`local-light embedding dtype "${quotedText(declaredDtype, NO_PROVIDER_SECRETS)}" is not served by this deployment (served dtype: "${servedDtype}")`,
-    });
+    throw new UnservedDtypeError(declaredDtype, servedDtype);
   }
   return { ...capability, embedding: { ...capability.embedding, dtype: servedDtype } };
 }

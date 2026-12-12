@@ -36,6 +36,8 @@ interface StatusSpec {
   readonly providerId: "llama-cpp" | "vllm" | typeof OPENROUTER_PROVIDER_ID;
   readonly declaredFeatures: Parameters<typeof wireConnection>[1]["declaredFeatures"];
   readonly entries?: readonly { readonly phrase: string; readonly effect: number }[];
+  /** The api the connection pins; absent takes the row's first chat route. */
+  readonly api?: "responses";
 }
 
 // A tokenizer that answers every word but `UNREADABLE`, in llama.cpp's shape or vLLM's.
@@ -67,6 +69,7 @@ async function statusOn(
     model: MODEL,
     ...(spec.providerId === "llama-cpp" || spec.providerId === "vllm" ? { baseUrl: SERVER_URL } : {}),
     declaredFeatures: spec.declaredFeatures,
+    ...(spec.api === undefined ? {} : { api: spec.api }),
     capability: generationCapability({
       reasoning: { mode: "none", enabled: false },
       sampling: { temperature: { min: 0, max: 2 }, logitBias: true, bannedStrings: true },
@@ -107,6 +110,12 @@ test("a word bias the server's tokenizer cannot answer is not used, and the word
     ],
   });
   expect(read.entries).toEqual([unused(UNREADABLE, "not-tokenized"), routed(BOOST, "bias")]);
+});
+
+test("a route whose sampling plan sends neither word bias nor banned phrases uses none of the lists, though its model states both", async () => {
+  // vLLM's Responses route carries only temperature and top_p; the same server's chat route is the control above.
+  const read = await statusOn({ providerId: "vllm", api: "responses", declaredFeatures: { tokenizeApi: "vllm", bannedStringsSpelling: "vllm-bad-words" } });
+  expect(read.entries).toEqual(ENTRIES.map(({ phrase }) => unused(phrase, "not-taken")));
 });
 
 test("a metered row uses none of the lists, and an owner with no Chat model reads no connection", async () => {

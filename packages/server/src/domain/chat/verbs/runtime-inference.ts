@@ -94,7 +94,7 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
       reach: "full",
       ...(actor === undefined ? {} : { actor }),
     });
-    return resolved as Resolved<"chat">;
+    return resolved;
   };
   const taskWindows = createTaskWindowReaders({
     roleClientsFor: deps.roleClientsFor,

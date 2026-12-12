@@ -25,6 +25,7 @@ import { qwenRows } from "./qwen.ts";
 import { xaiRows } from "./xai.ts";
 
 // File order is composition order: family-wide rows first, then version rows, then wire-specific rows.
+// `tests/inference/capability/sources/curated/curated-id-rows.int.test.ts` fails when a row or row file moves in that order.
 const CURATED: readonly CompiledRow[] = [
   // A Custom endpoint's default sampler set: first, so any family row that states a set replaces it.
   ...compileRows("curated/local-servers.ts", customEndpointRows),
