@@ -230,10 +230,12 @@ export class PostEventSource extends EventTarget {
     const onAbort = (): void => cancelled.reject(abort.signal.reason);
     abort.signal.addEventListener("abort", onAbort, { once: true });
     this.#deadline(attempt, this.#openingTimeoutMs);
-    const headers: Record<string, string> = { "content-type": JSON_BODY, accept: EVENT_STREAM, [CSRF_HEADER]: "1" };
-    if (this.#lastEventId !== "") {
-      headers["last-event-id"] = this.#lastEventId;
-    }
+    const headers = {
+      "content-type": JSON_BODY,
+      accept: EVENT_STREAM,
+      [CSRF_HEADER]: "1",
+      ...(this.#lastEventId === "" ? {} : { "last-event-id": this.#lastEventId }),
+    };
     try {
       const fetching = fetch(this.#target, {
         method: "POST",

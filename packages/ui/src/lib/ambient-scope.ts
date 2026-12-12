@@ -1,5 +1,6 @@
 // What a ThemeScope hands its descendants beside its base and accent, below both, because `MessageBubble` reads it too.
 import type { MessageRole } from "@orb/kit/message-role";
+import type { SurfacePolarity } from "@orb/kit/theme-derivation";
 import { createContext } from "react";
 
 export const PROSE_INK_FIELDS = ["speaker", "dialogueColor", "narrationColor", "bodyColor"] as const;
@@ -20,7 +21,7 @@ export type PickedFills = Readonly<Partial<Record<MessageRole, PickedFill>>>;
 export interface BubbleScope {
   readonly fill: PickedFill;
   readonly vars: Readonly<Record<string, string>>;
-  readonly colorScheme: "light" | "dark" | undefined;
+  readonly colorScheme: SurfacePolarity | undefined;
 }
 
 export type BubbleScopes = Readonly<Partial<Record<MessageRole, BubbleScope>>>;

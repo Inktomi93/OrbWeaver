@@ -10,12 +10,11 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import type { CorpusDestination } from "#lib";
+import type { CorpusMomentDestination } from "#lib";
 import { openChatMoment, resumeChat } from "#state";
 import { CorpusArtifactFrame } from "../components/corpus-artifact-frame.tsx";
 import { chatSubtitle } from "../lib/corpus-result-text.ts";
 
-type Moment = Extract<CorpusDestination, { kind: "scene" | "digest" }>;
 const RELATED_LIMIT = 6;
 const ROLE_NAMES: Readonly<Record<MessageRole, string>> = { user: "User", assistant: "Assistant", system: "System" };
 const SOURCE_OUTCOME_TEXT: Readonly<Record<CorpusSourceOutcome, string>> = {
@@ -26,7 +25,7 @@ const SOURCE_OUTCOME_TEXT: Readonly<Record<CorpusSourceOutcome, string>> = {
 };
 
 // Arrival focus lives in another pane: CorpusArtifactFrame owns Back to Explore focus.
-export function CorpusMomentSurface({ destination }: { readonly destination: Moment }): ReactElement {
+export function CorpusMomentSurface({ destination }: { readonly destination: CorpusMomentDestination }): ReactElement {
   const source = destination.hit.source;
   const title = chatSubtitle(destination.hit.chatTitle, destination.kind === "digest" ? destination.hit.scopedCharacterName : destination.characterName);
   return (
@@ -70,7 +69,7 @@ export function CorpusMomentSurface({ destination }: { readonly destination: Mom
     </CorpusArtifactFrame>
   );
 }
-function SourceTranscript({ destination }: { readonly destination: Moment }): ReactElement {
+function SourceTranscript({ destination }: { readonly destination: CorpusMomentDestination }): ReactElement {
   const trpc = useTRPC();
   const source = destination.hit.source;
   const { data: window } = useSuspenseQuery(trpc.chat.getMessageWindow.queryOptions({ chatId: source.chatId, target: { kind: "source", source } }));
@@ -112,7 +111,7 @@ function sourceSpeakerName(message: MessageView, names: ReturnType<typeof buildI
   const character = message.characterId === null ? undefined : names.characterNamesById.get(message.characterId);
   return character?.name ?? ROLE_NAMES[message.role];
 }
-function RelatedRooms({ chatId }: { readonly chatId: Moment["hit"]["source"]["chatId"] }): ReactElement {
+function RelatedRooms({ chatId }: { readonly chatId: CorpusMomentDestination["hit"]["source"]["chatId"] }): ReactElement {
   const trpc = useTRPC();
   const { data: rooms } = useSuspenseQuery(trpc.discovery.similarChats.queryOptions({ chatId, limit: RELATED_LIMIT }));
   return rooms.length === 0 ? (
@@ -127,7 +126,7 @@ function RelatedRooms({ chatId }: { readonly chatId: Moment["hit"]["source"]["ch
     </Stack>
   );
 }
-function AlternateTakes({ chatId }: { readonly chatId: Moment["hit"]["source"]["chatId"] }): ReactElement {
+function AlternateTakes({ chatId }: { readonly chatId: CorpusMomentDestination["hit"]["source"]["chatId"] }): ReactElement {
   const trpc = useTRPC();
   const { data: takes } = useSuspenseQuery(trpc.discovery.swipeHotspots.queryOptions({ chatId, limit: RELATED_LIMIT }));
   return takes.length === 0 ? (

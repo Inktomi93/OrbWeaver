@@ -26,6 +26,7 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import { Textarea } from "@orb/ui/textarea";
+import type { Tone } from "@orb/ui/tokens";
 import type { ChangeEvent, ReactElement } from "react";
 import { useState } from "react";
 import { useSuspenseQuery, useTRPC } from "#data";
@@ -109,7 +110,7 @@ function stageStatus(stage: RegexPipelineStage): string {
 /** The status line's tone — a failed compile or a stop is destructive, a skip is a warning, and a stage that simply
  *  ran keeps the gloss. Colour is load-bearing here: every non-default arm CONTRADICTS the run, and a grey
  *  "Skipped" reads as a caption. */
-function statusTone(stage: RegexPipelineStage): "destructive" | "warning" | undefined {
+function statusTone(stage: RegexPipelineStage): Extract<Tone, "destructive" | "warning"> | undefined {
   switch (stage.status) {
     case "skipped":
       return "warning";

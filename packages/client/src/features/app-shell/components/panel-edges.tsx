@@ -3,6 +3,7 @@
 // document beside its panel, so the keyboard reaches it where it is drawn.
 
 import type { ReactElement } from "react";
+import type { PanelEdgeSide } from "#components";
 import { PanelEdgeControl } from "#components";
 import { DETAILS_PANEL_NOUN, LIST_PANEL_NOUN } from "#lib";
 import type { PanelMode, PanelName } from "#state";
@@ -11,7 +12,7 @@ import { CONTEXT_TOGGLE_MARKER, LIST_TOGGLE_MARKER } from "./shell-topbar.tsx";
 const EDGES = {
   list: { edge: "start", noun: LIST_PANEL_NOUN, marker: LIST_TOGGLE_MARKER },
   context: { edge: "end", noun: DETAILS_PANEL_NOUN, marker: CONTEXT_TOGGLE_MARKER },
-} as const satisfies Record<PanelName, { readonly edge: "start" | "end"; readonly noun: string; readonly marker: string }>;
+} as const satisfies Record<PanelName, { readonly edge: PanelEdgeSide; readonly noun: string; readonly marker: string }>;
 
 export interface PanelEdgeProps {
   readonly panel: PanelName;

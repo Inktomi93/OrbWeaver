@@ -30,8 +30,9 @@
 // dark smoke. A token names ONE polarity semantic.
 
 import type { MessageRole } from "@orb/kit/message-role";
+import { readOwnKey } from "@orb/kit/objects";
 import { isDeterministicColor, isSafeColor } from "@orb/kit/safe-color";
-import type { Oklch } from "@orb/kit/theme-derivation";
+import type { Oklch, SurfacePolarity } from "@orb/kit/theme-derivation";
 import { bubbleInsetForeground, carriedReadingHosts, derivedForegroundLightness, proseInkCorrection, surfacePolarity } from "@orb/kit/theme-derivation";
 import { z } from "zod";
 import type { AmbientScope, BubbleScope, BubbleScopes, PickedFill, PickedFills, ProseInks } from "#lib";
@@ -109,7 +110,7 @@ export type ThemeScopeTokens = z.infer<typeof themeScopeTokensSchema>;
  */
 export interface ClampedTheme {
   readonly vars: Readonly<Record<string, string>>;
-  readonly colorScheme?: "light" | "dark";
+  readonly colorScheme?: SurfacePolarity;
   /**
    * THE SCOPE'S INHERITED INK. A carried palette that paints its own surface must also RESTATE
    * `color`, or every element inside it that takes its ink by INHERITANCE keeps whatever the document
@@ -337,7 +338,7 @@ function bubbleScopesOn(fills: PickedFills, inks: ProseInks, accent: string | un
     if (fill !== undefined) {
       const solved = boxSolve(fill.pixel, inks, accent);
       const names = THEME_OVERRIDE_COLOR_VARS[field];
-      const ink = solved.vars[THEME_OVERRIDE_FOREGROUND] ?? "";
+      const ink = readOwnKey(solved.vars, THEME_OVERRIDE_FOREGROUND) ?? "";
       scopes[role] = { fill, colorScheme: solved.colorScheme, vars: { ...solved.vars, [names.bg]: fill.pixel, [names.fg]: ink } };
     }
   }
@@ -606,7 +607,7 @@ function inheritedInkOn(vars: Readonly<Record<string, string>>): { readonly colo
  * ramp, elevation and chart derivations use. Every standards-readable spelling is normalized before this
  * decision; only a contextual/invalid value with no ambient omits the scheme rather than guessing.
  */
-function colorSchemeFor(base: ParsedOklch | null): "light" | "dark" | null {
+function colorSchemeFor(base: ParsedOklch | null): SurfacePolarity | null {
   if (base === null) {
     return null;
   }

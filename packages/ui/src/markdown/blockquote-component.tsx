@@ -22,4 +22,4 @@ function Blockquote({ node: _node, className, ...rest }: BlockquoteProps): React
 
 /** The seal's always-on `components` override for the blockquote. A module-level constant: Streamdown's Block memo
  *  reference-compares the `components` map key by key, so a fresh object per render would re-render settled blocks. */
-export const MARKDOWN_BLOCKQUOTE_COMPONENTS: NonNullable<StreamdownProps["components"]> = { blockquote: Blockquote };
+export const MARKDOWN_BLOCKQUOTE_COMPONENTS = { blockquote: Blockquote } satisfies NonNullable<StreamdownProps["components"]>;

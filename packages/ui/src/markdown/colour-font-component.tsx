@@ -12,4 +12,4 @@ function ColourFont({ color, children }: Readonly<Record<string, unknown>> & { r
 }
 
 /** The seal's `font` element. A module-level constant: Streamdown's Block memo compares the map key by key. */
-export const MARKDOWN_COLOUR_FONT_COMPONENTS: NonNullable<StreamdownProps["components"]> = { font: ColourFont };
+export const MARKDOWN_COLOUR_FONT_COMPONENTS = { font: ColourFont } satisfies NonNullable<StreamdownProps["components"]>;

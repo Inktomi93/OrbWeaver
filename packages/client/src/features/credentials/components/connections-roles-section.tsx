@@ -18,8 +18,8 @@ import { UtilityPresetSelect } from "./utility-preset-select.tsx";
 // The pane is as wide as the settings body; a sentence capped at the prose measure never runs across it.
 
 // A role with a declared Model roles leaf stamps its picker as that leaf's deep-link focus target.
-function settingControlId(settingId: string | undefined): string | undefined {
-  return settingId === undefined ? undefined : configSettingControlId("connections", settingId);
+function settingControlId(settingId: string | null): string | undefined {
+  return settingId === null ? undefined : configSettingControlId("connections", settingId);
 }
 
 export function ConnectionsRolesSection({ anchorId }: { readonly anchorId: string }): ReactElement {

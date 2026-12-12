@@ -2,6 +2,7 @@
 // Fuzzy matches require an explicit highlight before Enter selects one.
 // Search and command behavior use @orb/ui seals (ui-satellite-seals-search, ui-satellite-seals-command).
 import type { ModelCatalogEntry } from "@orb/contracts/inference";
+import { readOwnKey } from "@orb/kit/objects";
 import {
   Command,
   CommandAuxiliaryButton,
@@ -285,7 +286,7 @@ function ListGap({ gap }: { readonly gap: string | null }): ReactElement | null 
   );
 }
 
-const CHIP_LABELS: Readonly<Record<string, string>> = { [VISION_CHIP]: MODEL_VISION_LABEL, [TOOLS_CHIP]: MODEL_TOOLS_LABEL };
+const CHIP_LABELS = { [VISION_CHIP]: MODEL_VISION_LABEL, [TOOLS_CHIP]: MODEL_TOOLS_LABEL } satisfies Readonly<Record<string, string>>;
 
 /** The capability chips this list offers, each one that splits the list; none renders no row. */
 function ModelChips({
@@ -305,7 +306,7 @@ function ModelChips({
       <ToggleGroup aria-label="Filter models" multiple={true} onValueChange={onChipsChange} value={[...chips]}>
         {offered.map((chip) => (
           <Toggle key={chip} size="sm" value={chip}>
-            {CHIP_LABELS[chip]}
+            {readOwnKey(CHIP_LABELS, chip)}
           </Toggle>
         ))}
       </ToggleGroup>

@@ -62,6 +62,7 @@ import { useInstallPluginFromGit } from "../lib/plugin-distribution-mutations.ts
 import { useInstallPlugin, useInstallPluginFromUrl } from "../lib/plugin-mutations.ts";
 import { PluginGrantList } from "./plugin-grant-list.tsx";
 import { PluginInstallGitArm } from "./plugin-install-git-arm.tsx";
+import type { LocalSourceKind } from "./plugin-install-source-identity.tsx";
 import { LocalSourceIdentity, RemoteSourceIdentity } from "./plugin-install-source-identity.tsx";
 import { PluginInstallUrlArm } from "./plugin-install-url-arm.tsx";
 
@@ -108,7 +109,7 @@ function alreadyInstalledFor(
   return installed?.find((row) => row.slug === state.manifest.id) ?? null;
 }
 
-function sourceDropInstructions(state: InstallState, sourceKind: "file" | "folder", fallback: string): string {
+function sourceDropInstructions(state: InstallState, sourceKind: LocalSourceKind, fallback: string): string {
   if (state.step === "reading" && state.sourceKind === sourceKind) {
     return sourceKind === "file" ? `Reading ${state.sourceLabel}…` : `Reading folder ${state.sourceLabel}…`;
   }
@@ -140,14 +141,14 @@ function clearRejectedSource(state: InstallState, sourceKind: PluginInstallSourc
   return state.step === "rejected" && state.sourceKind === sourceKind ? { step: "pick" } : state;
 }
 
-function localPreviewFailure(error: unknown, sourceKind: "file" | "folder"): string {
+function localPreviewFailure(error: unknown, sourceKind: LocalSourceKind): string {
   if (error instanceof PluginBundlePreviewError) {
     return error.message;
   }
   return sourceKind === "file" ? "That file couldn't be read as a plugin bundle." : "That folder couldn't be read as a plugin bundle.";
 }
 
-function localPreviewState(result: PromiseSettledResult<PluginBundlePreview>, sourceKind: "file" | "folder", name: string): InstallState {
+function localPreviewState(result: PromiseSettledResult<PluginBundlePreview>, sourceKind: LocalSourceKind, name: string): InstallState {
   if (result.status === "fulfilled") {
     if (sourceKind === "file") {
       return { step: "confirm", manifest: result.value.manifest, source: { kind: "file", bytes: result.value.bytes, name } };

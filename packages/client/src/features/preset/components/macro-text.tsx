@@ -32,7 +32,7 @@
 // metrics and pads only its sides, at the tight step, so the line boxes of a paragraph are identical with and without
 // macros in it.
 
-import type { MacroRun } from "@orb/kit/macro";
+import type { MacroDiagnostic, MacroRun } from "@orb/kit/macro";
 import { Card } from "@orb/ui/card";
 import { InlineToken } from "@orb/ui/inline-token";
 import { Text } from "@orb/ui/text";
@@ -50,7 +50,7 @@ export interface MacroTextProps {
   readonly frame?: "quoted" | "bare";
   /** The severity of each macro run the engine flags, keyed by the run's `value`. A flagged chip leaves the info tone for its
    *  severity's, so the chip and the field's own list say one thing about the same text. Absent paints every chip as info. */
-  readonly flagged?: ReadonlyMap<string, "error" | "warning">;
+  readonly flagged?: ReadonlyMap<string, MacroDiagnostic["severity"]>;
 }
 
 /** Both arms preserve authored whitespace and break long unbroken tokens rather than overflowing. The quoted
@@ -58,7 +58,7 @@ export interface MacroTextProps {
 
 const FLAGGED_TONES = { error: "destructive", warning: "warning" } as const;
 
-function chipTone(severity: "error" | "warning" | undefined): "info" | "destructive" | "warning" {
+function chipTone(severity: MacroDiagnostic["severity"] | undefined): "info" | "destructive" | "warning" {
   return severity === undefined ? "info" : FLAGGED_TONES[severity];
 }
 

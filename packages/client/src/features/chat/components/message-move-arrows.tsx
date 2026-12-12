@@ -5,6 +5,7 @@
 // while a turn is generating in the room or the loaded pages are still catching up to the live tail. The verb is host-only, and the caller mounts these for the host alone.
 
 import type { MessageView } from "@orb/contracts/chat";
+import type { MessageWindowCursor } from "@orb/contracts/search";
 import { Button } from "@orb/ui/button";
 import { ChevronDown, ChevronUp, Icon } from "@orb/ui/icons";
 import { Row } from "@orb/ui/layout";
@@ -19,6 +20,9 @@ import { useMoveMessageMutation } from "../hooks/use-message-mutations.ts";
 import { MESSAGE_MOVE_DOWN_NAME, MESSAGE_MOVE_FAILED, MESSAGE_MOVE_NEIGHBOUR_GONE, MESSAGE_MOVE_UP_NAME } from "../lib/message-action-names.ts";
 import type { MoveNeighbours } from "../lib/move-neighbours.ts";
 import { moveReasons } from "../lib/move-neighbours.ts";
+
+/** Which side of the moved row the neighbour is read on: the room's cursor kind, since the read pages from this row. */
+type MoveDirection = MessageWindowCursor["kind"];
 
 export interface MessageMoveArrowsProps {
   readonly message: MessageView;
@@ -39,7 +43,7 @@ export function MessageMoveArrows({ message, neighbours }: MessageMoveArrowsProp
   const downDescriptionId = sharedReason ? upReasonId : downReasonId;
 
   // An unloaded neighbour is the row adjacent to this one in canon, so the cursor read asks for exactly one.
-  const unloadedNeighbourSeq = async (direction: "before" | "after"): Promise<number | null> => {
+  const unloadedNeighbourSeq = async (direction: MoveDirection): Promise<number | null> => {
     const page = await queryClient.query({
       ...trpc.chat.listMessages.queryOptions({ chatId: message.chatId, cursor: { kind: direction, seq: message.seq }, limit: 1 }),
       staleTime: 0,
@@ -51,7 +55,7 @@ export function MessageMoveArrows({ message, neighbours }: MessageMoveArrowsProp
 
   /** The neighbour's seq, or null after telling the reader why there is none: a failed read and a neighbour that
    *  is gone since the row rendered both stop the move visibly, never silently. */
-  const readUnloadedNeighbour = async (direction: "before" | "after"): Promise<number | null> => {
+  const readUnloadedNeighbour = async (direction: MoveDirection): Promise<number | null> => {
     let seq: number | null;
     try {
       seq = await unloadedNeighbourSeq(direction);
@@ -66,7 +70,7 @@ export function MessageMoveArrows({ message, neighbours }: MessageMoveArrowsProp
     return seq;
   };
 
-  const moveTo = async (direction: "before" | "after", loadedSeq: number | null): Promise<void> => {
+  const moveTo = async (direction: MoveDirection, loadedSeq: number | null): Promise<void> => {
     if (generating || neighbours.settling || move.isPending) {
       return;
     }
@@ -77,7 +81,7 @@ export function MessageMoveArrows({ message, neighbours }: MessageMoveArrowsProp
     await move.mutateAsync({ chatId: message.chatId, messageId: message.id, toSeq });
   };
   // the rejection comes from `useMoveMessageMutation`'s mutateAsync, whose errorToast is the surface; the neighbour read below reports its own failure.
-  const run = (direction: "before" | "after", loadedSeq: number | null): void => void moveTo(direction, loadedSeq).catch(globalThis.reportError);
+  const run = (direction: MoveDirection, loadedSeq: number | null): void => void moveTo(direction, loadedSeq).catch(globalThis.reportError);
 
   return (
     <Row gap="field" align="center" data-slot="message-move-arrows">

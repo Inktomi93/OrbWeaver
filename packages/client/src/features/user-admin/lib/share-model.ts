@@ -7,10 +7,8 @@ import type {
   IpCertificateRefusal,
   IpCertificateSetting,
   IpCertificateState,
-  RelayBinaryRefusal,
   RelayDownReason,
   RelayStatus,
-  ShareRefusal,
   ShareState,
   ShareStatus,
   SignInModeView,
@@ -34,7 +32,9 @@ const PRECONDITION_VERDICTS = ["met", "unmet", "waiting", "unchecked", "refused"
 
 type PreconditionVerdict = (typeof PRECONDITION_VERDICTS)[number];
 
-type ShareStartRefusal = ShareRefusal | RelayBinaryRefusal;
+const SHARE_START_REFUSALS = [...SHARE_REFUSALS, ...RELAY_BINARY_REFUSALS] as const;
+
+type ShareStartRefusal = (typeof SHARE_START_REFUSALS)[number];
 
 export interface ShareStartFailure {
   readonly code: ShareStartRefusal;
@@ -155,7 +155,7 @@ export function canStartSharing(rows: readonly PreconditionRow[]): boolean {
 }
 
 function isShareStartRefusal(reason: string): reason is ShareStartRefusal {
-  return (SHARE_REFUSALS as readonly string[]).includes(reason) || (RELAY_BINARY_REFUSALS as readonly string[]).includes(reason);
+  return SHARE_START_REFUSALS.some((refusal) => refusal === reason);
 }
 
 /** The coded refusal off a `share.start` error, or null for any other failure (which the toast reports). */

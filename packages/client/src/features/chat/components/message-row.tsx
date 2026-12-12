@@ -69,8 +69,8 @@ export interface MessageRowProps {
   readonly chatStyle: keyof typeof MESSAGE_ROW_SKINS;
   readonly avatarSize?: AppearanceSettings["avatarSize"] | undefined;
   readonly avatarShape?: AppearanceSettings["avatarShape"] | undefined;
-  readonly avatarAspect?: "square" | "portrait" | undefined;
-  readonly avatarRing?: "none" | "accent" | undefined;
+  readonly avatarAspect?: AppearanceSettings["avatarAspect"] | undefined;
+  readonly avatarRing?: AppearanceSettings["avatarRing"] | undefined;
   /** Hides the avatar image only; the speaker name stays. */
   readonly showInChatAvatars?: boolean | undefined;
   /** True only for the tail assistant message (the swipe-eligible row). */

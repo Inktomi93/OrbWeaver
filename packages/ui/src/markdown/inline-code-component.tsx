@@ -16,4 +16,4 @@ function InlineCode({ node: _node, className, ...rest }: InlineCodeProps): React
 
 /** The seal's always-on `components` override for inline code. A module-level constant: Streamdown's Block memo
  *  reference-compares the `components` map key by key, so a fresh object per render would re-render settled blocks. */
-export const MARKDOWN_INLINE_CODE_COMPONENTS: NonNullable<StreamdownProps["components"]> = { inlineCode: InlineCode };
+export const MARKDOWN_INLINE_CODE_COMPONENTS = { inlineCode: InlineCode } satisfies NonNullable<StreamdownProps["components"]>;

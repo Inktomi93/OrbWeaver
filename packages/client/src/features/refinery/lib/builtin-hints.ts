@@ -8,18 +8,18 @@ import type { RefineryStage } from "@orb/contracts/refinery";
 import type { HintOverlay } from "./render-plan.ts";
 import { VERDICT_TONE } from "./verdict.ts";
 
-const SCORE_HINTS: HintOverlay = {
+const SCORE_HINTS = {
   "#/properties/overallScore": { role: "hero" },
   "#/properties/summary": { role: "prose", label: "Score · summary" },
   "#/properties/priorityImprovements": { label: "Priority improvements" },
   "#/properties/fieldScores": { label: "Per-field assay" },
-};
+} satisfies HintOverlay;
 
-const REWRITE_HINTS: HintOverlay = {
+const REWRITE_HINTS = {
   "#/properties/fields": { label: "Rewritten fields" },
-};
+} satisfies HintOverlay;
 
-const ANALYZE_HINTS: HintOverlay = {
+const ANALYZE_HINTS = {
   "#/properties/verdict": { role: "verdict", tone: VERDICT_TONE },
   "#/properties/soulScore": { role: "axis", label: "Soul" },
   "#/properties/soulAssessment": { role: "prose", label: "Soul assessment" },
@@ -28,7 +28,7 @@ const ANALYZE_HINTS: HintOverlay = {
   "#/properties/gained": { label: "Gained" },
   "#/properties/issues": { label: "Issues" },
   "#/properties/recommendations": { label: "Recommendations" },
-};
+} satisfies HintOverlay;
 
 export const BUILTIN_STAGE_HINTS: Readonly<Record<RefineryStage, HintOverlay>> = {
   score: SCORE_HINTS,

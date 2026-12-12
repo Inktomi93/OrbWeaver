@@ -62,6 +62,7 @@ export { usePresenceRead, useRoomInputRead, useSendAvailabilityRead } from "./li
 export { notifyNewRoomPersona } from "./new-room-persona-notice.ts";
 export { peekQueryData } from "./peek-query.ts";
 export { postBugReport } from "./post-bug-report.ts";
+export type { PressDirection } from "./press-for-page.ts";
 export { pressForPage } from "./press-for-page.ts";
 export { createAppQueryClient } from "./query-client.ts";
 export { QueryErrorState, QueryUnavailableState } from "./query-error-state.tsx";

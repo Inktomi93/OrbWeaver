@@ -10,8 +10,9 @@ interface PressResult<TPage> {
   readonly isFetchPreviousPageError: boolean;
 }
 
+const PRESS_DIRECTIONS = ["next", "previous"] as const;
 /** Which end of the loaded pages a press reads past. */
-type PressDirection = "next" | "previous";
+export type PressDirection = (typeof PRESS_DIRECTIONS)[number];
 
 const PRESS_EDGE: Record<
   PressDirection,

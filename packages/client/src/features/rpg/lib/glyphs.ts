@@ -2,6 +2,7 @@
 // Icons enter through @orb/ui/icons (ui-satellite-seals-icons).
 // Glyphs decorate the adjacent text, which carries the accessible meaning.
 import type { RpgRelationshipKind, RpgTrackerShape } from "@orb/contracts/rpg";
+import { readOwnKey } from "@orb/kit/objects";
 import type { LucideIcon } from "@orb/ui/icons";
 import {
   Activity,
@@ -40,7 +41,7 @@ const NON_TOKEN_RE = /[^a-z0-9\s-]/g;
 const TOKEN_SPLIT_RE = /[\s-]+/;
 
 /** The item-NAME keyword map — the fantasy floor, most-specific (longest) token wins. */
-const ITEM_NAME_GLYPHS: Readonly<Record<string, LucideIcon>> = {
+const ITEM_NAME_GLYPHS = {
   key: KeyRound,
   keys: KeyRound,
   dagger: Sword,
@@ -110,10 +111,10 @@ const ITEM_NAME_GLYPHS: Readonly<Record<string, LucideIcon>> = {
   bone: Bone,
   bones: Bone,
   skull: Skull,
-};
+} satisfies Readonly<Record<string, LucideIcon>>;
 
 /** The item-TYPE taxonomy map — the second chance when the name missed. */
-const ITEM_TYPE_GLYPHS: Readonly<Record<string, LucideIcon>> = {
+const ITEM_TYPE_GLYPHS = {
   weapon: Sword,
   consumable: FlaskConical,
   potion: FlaskConical,
@@ -126,10 +127,10 @@ const ITEM_TYPE_GLYPHS: Readonly<Record<string, LucideIcon>> = {
   quest: Scroll,
   tool: Package,
   key: KeyRound,
-};
+} satisfies Readonly<Record<string, LucideIcon>>;
 
 /** Condition-name keywords — a small map over the same mechanism; `Activity` is the designed fallback. */
-const CONDITION_GLYPHS: Readonly<Record<string, LucideIcon>> = {
+const CONDITION_GLYPHS = {
   poisoned: FlaskConical,
   poison: FlaskConical,
   burning: Flame,
@@ -139,7 +140,7 @@ const CONDITION_GLYPHS: Readonly<Record<string, LucideIcon>> = {
   blessed: Star,
   cursed: Skull,
   charmed: Heart,
-};
+} satisfies Readonly<Record<string, LucideIcon>>;
 
 /** Normalize + tokenize a model-authored string for table matching (lowercase, punctuation stripped). */
 function tokensOf(raw: string): readonly string[] {
@@ -155,7 +156,7 @@ function matchTokens(map: Readonly<Record<string, LucideIcon>>, raw: string): Lu
   let best: LucideIcon | undefined;
   let bestLen = 0;
   for (const token of tokensOf(raw)) {
-    const hit = map[token];
+    const hit = readOwnKey(map, token);
     if (hit !== undefined && token.length > bestLen) {
       best = hit;
       bestLen = token.length;
@@ -173,7 +174,7 @@ function resolveItemGlyph(name: string, type: string): LucideIcon {
  *  NAME the `rpgInventoryItemSchema.icon` field stores (never a component reference in the blob). Grown
  *  from the seal's fantasy floor; a stored name that later leaves this table falls back to the keyword
  *  resolver (never a blank cell). */
-export const ITEM_ICON_CHOICES: Readonly<Record<string, LucideIcon>> = {
+export const ITEM_ICON_CHOICES = {
   sword: Sword,
   shield: Shield,
   armor: ShieldHalf,
@@ -195,17 +196,17 @@ export const ITEM_ICON_CHOICES: Readonly<Record<string, LucideIcon>> = {
   star: Star,
   heart: Heart,
   pack: Package,
-};
+} satisfies Readonly<Record<string, LucideIcon>>;
 
 /** Display resolution for an item's glyph (#37): the host-picked `icon` name wins; unset/unknown falls
  *  back to the keyword resolver (`resolveItemGlyph`). */
 export function resolveItemIcon(icon: string | undefined, name: string, type: string): LucideIcon {
-  return (icon === undefined ? undefined : ITEM_ICON_CHOICES[icon]) ?? resolveItemGlyph(name, type);
+  return (icon === undefined ? undefined : readOwnKey(ITEM_ICON_CHOICES, icon)) ?? resolveItemGlyph(name, type);
 }
 
 /** A tracker's host-picked glyph from the same catalog, or `undefined` when none is picked or the stored name has left it. */
 export function resolveTrackerIcon(icon: string | null): LucideIcon | undefined {
-  return icon === null ? undefined : ITEM_ICON_CHOICES[icon];
+  return icon === null ? undefined : readOwnKey(ITEM_ICON_CHOICES, icon);
 }
 
 /** Condition glyph: name keywords → the designed `Activity` fallback. */

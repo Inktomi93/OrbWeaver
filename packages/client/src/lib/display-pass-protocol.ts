@@ -24,6 +24,10 @@ export const DISPLAY_ROW_BUDGET_MS = 2500;
  *  that produces more than this would freeze the main thread in the renderer instead of the Worker. */
 export const DISPLAY_OUTPUT_MAX_CHARS = 1_048_576;
 
+const DISPLAY_PASS_CUTS = ["budget", "oversize"] as const;
+/** Why a pass stopped before its last script. */
+export type DisplayPassCut = (typeof DISPLAY_PASS_CUTS)[number];
+
 /** Main thread to Worker: run these scripts, in order, over `text`. */
 export interface DisplayPassRun {
   readonly kind: "run";
@@ -82,5 +86,5 @@ export type DisplayPassReply =
       readonly timings: readonly number[];
       /** Why the Worker stopped before the last script: the row budget ran out, or the script at the last
        *  timing's index produced more than {@link DISPLAY_OUTPUT_MAX_CHARS} (its output was dropped). */
-      readonly cut: "budget" | "oversize" | null;
+      readonly cut: DisplayPassCut | null;
     };

@@ -35,7 +35,7 @@
 import type { PromptSection, UserMacroSpec } from "@orb/contracts/preset";
 import { isPresetProseSlotId } from "@orb/contracts/prose";
 import type { ChatId, PresetId } from "@orb/kit/ids";
-import type { MacroRun } from "@orb/kit/macro";
+import type { MacroDiagnostic, MacroRun } from "@orb/kit/macro";
 import { scanMacroRuns } from "@orb/kit/macro";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
@@ -85,7 +85,7 @@ export interface ActionsReadoutProps {
 /** What the template field lists for this row's text, read once here so the readout beside the field says the same: the
  *  flagged chips by severity, and the field's own list of them. */
 interface TemplateDiagnostics {
-  readonly flagged: ReadonlyMap<string, "error" | "warning">;
+  readonly flagged: ReadonlyMap<string, MacroDiagnostic["severity"]>;
   readonly list: ReactElement | undefined;
 }
 
@@ -96,7 +96,7 @@ function useTemplateDiagnostics(row: TemplateRow, text: string, presetId: Preset
     ? proseSlotMacroSuggestions(defId)
     : macroCatalog({ source: { kind: "preset", id: presetId }, current: true, defs: userMacros }, pluginPlanes).suggestions;
   const suggestions = templateFieldSuggestions(row.def, catalog);
-  const flagged = new Map<string, "error" | "warning">();
+  const flagged = new Map<string, MacroDiagnostic["severity"]>();
   for (const entry of macroTextDiagnostics(text, suggestions)) {
     // A run's value is the call without its braces and inner whitespace; an error outranks a warning on the same run.
     const run = entry.macro.slice(2, -2).trim();

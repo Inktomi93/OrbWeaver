@@ -8,7 +8,7 @@ import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, RefCallback } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { QueryBoundary } from "#components";
-import type { Trpc } from "#data";
+import type { PressDirection, Trpc } from "#data";
 import {
   pressForPage,
   QueryErrorState,
@@ -302,7 +302,7 @@ function AnchoredThread({
       },
     ),
   );
-  const press = (direction: "next" | "previous"): void => {
+  const press = (direction: PressDirection): void => {
     setPressLostHere(false);
     pressForPage(direction === "next" ? pages.fetchNextPage : pages.fetchPreviousPage, pages.data.pages.length, direction)
       .then((landed) => setPressLostHere(landed === null))

@@ -167,4 +167,4 @@ function DiceSpan({ node, children, ...rest }: DiceSpanProps): ReactElement {
   );
 }
 
-export const DICE_COMPONENTS: NonNullable<StreamdownProps["components"]> = { span: DiceSpan };
+export const DICE_COMPONENTS = { span: DiceSpan } satisfies NonNullable<StreamdownProps["components"]>;

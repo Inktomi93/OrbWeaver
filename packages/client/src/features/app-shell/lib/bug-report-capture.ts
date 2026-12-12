@@ -141,44 +141,50 @@ export function captureBugReportBundle(input: BugReportCaptureInput): BugReportC
   const window = resolveEvidenceWindow(instant.at, input.windowMinutes);
   const orb = readAgentDebugHandle();
   const consoleErrors = consoleErrorRing();
-  const slices: Record<string, EvidenceSlice<unknown>> = {
-    consoleErrors: sliceByWindow({
-      source: "consoleErrors()",
-      entries: consoleErrors.records,
-      at: (record) => record.at,
-      window,
-      cap: consoleErrors.cap,
-      dropped: consoleErrors.dropped,
-    }),
-  };
+  const consoleErrorSlice = sliceByWindow({
+    source: "consoleErrors()",
+    entries: consoleErrors.records,
+    at: (record) => record.at,
+    window,
+    cap: consoleErrors.cap,
+    dropped: consoleErrors.dropped,
+  });
   if (orb === undefined) {
-    for (const source of ["queries()", "bus().events", "motion().shifts", "motion().loafs", "flags()", "renders()"]) {
-      slices[source] = absentSource(source);
-    }
     return buildBugReportClientBundle({
       note: input.note,
       window,
       route: readRoute(null),
       environment: readEnvironment(),
-      slices,
+      slices: {
+        consoleErrors: consoleErrorSlice,
+        "queries()": absentSource("queries()"),
+        "bus().events": absentSource("bus().events"),
+        "motion().shifts": absentSource("motion().shifts"),
+        "motion().loafs": absentSource("motion().loafs"),
+        "flags()": absentSource("flags()"),
+        "renders()": absentSource("renders()"),
+      },
       checkpointTotals: { bridge: false },
     });
   }
   const motion = orb.motion();
-  slices["queries()"] = sliceByWindow({
-    // The query CENSUS — keys, status and timestamps, never cached VALUES (agent-bridge.ts's `queries` maps
-    // exactly those five fields). That is why no per-field scrub is needed on this source: there is no payload
-    // in it to leak. `updatedAt` is epoch ms, so it is genuinely window-filterable.
-    source: "queries()",
-    entries: orb.queries(),
-    at: (query) => query.updatedAt,
-    window,
-    cap: null,
-  });
-  slices["bus().events"] = sliceByWindow({ source: "bus().events", entries: orb.bus().events, at: (event) => event.at, window, cap: CAPS.busEvents });
-  Object.assign(slices, sliceMotionEvidence({ motion, window, instant, caps: { shifts: CAPS.motionShifts, loafs: CAPS.motionLoafs } }));
-  slices["flags()"] = wholeSource({ source: "flags()", entries: orb.flags(), reason: FLAGS_UNFILTERABLE_REASON, cap: CAPS.flags });
-  slices["renders()"] = wholeSource({ source: "renders()", entries: orb.renders(), reason: RENDERS_UNFILTERABLE_REASON, cap: null });
+  const slices = {
+    consoleErrors: consoleErrorSlice,
+    "queries()": sliceByWindow({
+      // The query CENSUS — keys, status and timestamps, never cached VALUES (agent-bridge.ts's `queries` maps
+      // exactly those five fields). That is why no per-field scrub is needed on this source: there is no payload
+      // in it to leak. `updatedAt` is epoch ms, so it is genuinely window-filterable.
+      source: "queries()",
+      entries: orb.queries(),
+      at: (query) => query.updatedAt,
+      window,
+      cap: null,
+    }),
+    "bus().events": sliceByWindow({ source: "bus().events", entries: orb.bus().events, at: (event) => event.at, window, cap: CAPS.busEvents }),
+    ...sliceMotionEvidence({ motion, window, instant, caps: { shifts: CAPS.motionShifts, loafs: CAPS.motionLoafs } }),
+    "flags()": wholeSource({ source: "flags()", entries: orb.flags(), reason: FLAGS_UNFILTERABLE_REASON, cap: CAPS.flags }),
+    "renders()": wholeSource({ source: "renders()", entries: orb.renders(), reason: RENDERS_UNFILTERABLE_REASON, cap: null }),
+  };
   return buildBugReportClientBundle({
     note: input.note,
     window,

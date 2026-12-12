@@ -376,8 +376,8 @@ export interface GhostMessageRowProps {
   readonly displayDepth: number | undefined;
   readonly avatarSize?: AppearanceSettings["avatarSize"] | undefined;
   readonly avatarShape?: AppearanceSettings["avatarShape"] | undefined;
-  readonly avatarAspect?: "square" | "portrait" | undefined;
-  readonly avatarRing?: "none" | "accent" | undefined;
+  readonly avatarAspect?: AppearanceSettings["avatarAspect"] | undefined;
+  readonly avatarRing?: AppearanceSettings["avatarRing"] | undefined;
   readonly showInChatAvatars?: boolean | undefined;
   readonly showLLMReasoningIcon?: boolean | undefined;
   /** The `appearance.colorQuotedSpeech` pref — the live half of the settled row's identical tint. Absent ⇒ ON. */

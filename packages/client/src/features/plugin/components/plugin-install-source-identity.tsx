@@ -5,7 +5,11 @@ import { Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 
-export function LocalSourceIdentity({ kind, name }: { readonly kind: "file" | "folder"; readonly name: string }): ReactElement {
+const LOCAL_SOURCE_KINDS = ["file", "folder"] as const;
+/** What a person picked from their own machine: one bundle file or a bundle folder. */
+export type LocalSourceKind = (typeof LOCAL_SOURCE_KINDS)[number];
+
+export function LocalSourceIdentity({ kind, name }: { readonly kind: LocalSourceKind; readonly name: string }): ReactElement {
   return (
     <Text cap="prose" prose={true} voice="gloss">
       Source {kind === "file" ? "file" : "folder"}: {name}

@@ -7,7 +7,7 @@
 // React module carries the refresh preamble that reads `window`, which a Worker does not have (depcruise
 // `display-pass-worker-no-react`).
 
-import type { DisplayPassReply, DisplayPassRun, RegexPreviewRun } from "./display-pass-protocol.ts";
+import type { DisplayPassCut, DisplayPassReply, DisplayPassRun, RegexPreviewRun } from "./display-pass-protocol.ts";
 import { DISPLAY_OUTPUT_MAX_CHARS } from "./display-pass-protocol.ts";
 import { applyDisplayScript } from "./message-render.ts";
 import { runInstrumentedRegex } from "./regex-instrumented.ts";
@@ -44,7 +44,7 @@ async function run(job: DisplayPassRun): Promise<void> {
   let text = job.text;
   let styled = false;
   let spent = 0;
-  let cut: "budget" | "oversize" | null = null;
+  let cut: DisplayPassCut | null = null;
   for (const [index, script] of job.scripts.entries()) {
     if (spent >= job.budgetMs) {
       cut = "budget";

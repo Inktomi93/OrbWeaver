@@ -54,6 +54,9 @@ export interface GhostHandover {
   readonly reasoning: string;
 }
 
+/** The phases a turn can be stopped from: a live slot that is not already stopping. */
+export type StoppablePhase = Extract<TurnSlot["phase"], "pending" | "streaming">;
+
 /** The per-chat memory-recall phase, kept on a separate axis from the turn slot. */
 export type RecallState = { readonly phase: "recalling" } | { readonly phase: "downloading" } | { readonly phase: "recalled"; readonly count: number };
 
@@ -73,8 +76,8 @@ export interface ChatStreamApi {
   readonly completeTurn: (chatId: ChatId, turnId: ChatTurnId) => void;
   readonly abortTurn: (chatId: ChatId, turnId: ChatTurnId) => void;
   readonly notifyUserMessageCommitted: (chatId: ChatId) => void;
-  readonly markStopping: (chatId: ChatId) => "pending" | "streaming" | null;
-  readonly recoverAfterStopFailure: (chatId: ChatId, previousPhase: "pending" | "streaming") => void;
+  readonly markStopping: (chatId: ChatId) => StoppablePhase | null;
+  readonly recoverAfterStopFailure: (chatId: ChatId, previousPhase: StoppablePhase) => void;
   readonly markCommitted: (chatId: ChatId, messageId: MessageId, turnId: ChatTurnId | undefined) => void;
   /** Drop a closed turn's held ghost once the list shows `messageId`, so a later removal of that row never brings it back. */
   readonly releaseHandover: (chatId: ChatId, messageId: MessageId) => void;

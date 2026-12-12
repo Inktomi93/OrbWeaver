@@ -11,7 +11,7 @@ import { buddyDenRoomOf } from "@orb/contracts/buddy";
 import type { BuddyDenRoom, UserSettings } from "@orb/contracts/settings";
 import { BUDDY_DEN_ROOM_AUTO } from "@orb/contracts/settings";
 import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
-import type { PixelSceneBox, PixelSceneDepth, PixelScenePaint, PixelSceneShape } from "@orb/ui/pixel-scene";
+import type { PixelSceneBox, PixelSceneDepth, PixelScenePaint, PixelSceneRest, PixelSceneShape } from "@orb/ui/pixel-scene";
 
 /** The Den's stage, in art pixels. */
 export const DEN_STAGE = { w: 144, h: 112 } as const;
@@ -28,7 +28,7 @@ export type DenFixedSlot = (typeof DEN_FIXED_SLOT_NAMES)[number];
 export interface DenFixedSlotPlace {
   readonly depth: PixelSceneDepth;
   readonly box: PixelSceneBox;
-  readonly rest: "bottom" | "top";
+  readonly rest: PixelSceneRest;
   readonly align: "start" | "center" | "end";
   readonly shiftX: number;
 }

@@ -113,7 +113,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useId } from "react";
 import { useGatedQuery, useTRPC } from "#data";
-import type { DeclaredReach } from "../lib/plugin-copy.ts";
+import type { DeclaredReach, SpendRoleCapability } from "../lib/plugin-copy.ts";
 import {
   CAPABILITY_COPY_ROWS,
   capabilityCopy,
@@ -195,7 +195,7 @@ function unexplainedCount(declared: readonly PluginCapability[]): number {
  *  no request. */
 function useUnsetSpendRoles(declared: readonly PluginCapability[], scope: PluginGrantRoleScope | undefined): ReadonlySet<PluginCapability> {
   const trpc = useTRPC();
-  const roleCapabilities = declared.filter((capability): capability is keyof typeof SPEND_ROLE_TASKS => capability in SPEND_ROLE_TASKS);
+  const roleCapabilities = declared.filter((capability): capability is SpendRoleCapability => capability in SPEND_ROLE_TASKS);
   const { data: bindings } = useGatedQuery(roleCapabilities.length > 0 ? scope : undefined, (gated) =>
     trpc.connection.listBindings.queryOptions(gated.kind === "plugin" ? { actor: { kind: "plugin-grant" as const, pluginId: gated.pluginId } } : undefined),
   );

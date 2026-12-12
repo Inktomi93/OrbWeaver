@@ -60,10 +60,12 @@ export interface ImportSummary {
 // Blobs always travel so exported entities keep their media; never a user-facing checkbox.
 const ASSETS_KIND = "assets";
 
-type ExportableKind = Exclude<PortableKind, typeof ASSETS_KIND | (typeof WHOLE_LIBRARY_ONLY_KINDS)[number]>;
+const UNOFFERED_KINDS = [ASSETS_KIND, ...WHOLE_LIBRARY_ONLY_KINDS] as const;
+
+type ExportableKind = Exclude<PortableKind, (typeof UNOFFERED_KINDS)[number]>;
 
 function isExportable(kind: PortableKind): kind is ExportableKind {
-  return kind !== ASSETS_KIND && !(WHOLE_LIBRARY_ONLY_KINDS as readonly PortableKind[]).includes(kind);
+  return !UNOFFERED_KINDS.some((unoffered) => unoffered === kind);
 }
 
 /** The kinds the export checkboxes offer: every portable kind except the always-included `assets` and the kinds only the
