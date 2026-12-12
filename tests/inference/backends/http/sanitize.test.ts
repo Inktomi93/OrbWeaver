@@ -7,6 +7,7 @@
 
 import { ProviderError } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedProviderError } from "#inference/backends/http/sanitize.ts";
 
@@ -64,7 +65,7 @@ test("the scrub set holds the secret, secret-valued headers and the string leave
   expect(set.toSorted()).toStrictEqual(["body-key", "deep-token", "header-secret", "inherited-user", "nested-auth", "pw-one", "pw-two", "sk-live-secret"]);
 });
 
-test("a declared header's value is credential material when its name hints at a credential, or when it is long enough to be a key under any name", () => {
+test("a declared header's value is credential material when its name hints at a credential and it is as long as a password, or when it is long enough to be a key under any name", () => {
   const set = resolvedScrubSet({
     credential: { secret: null },
     transport: {
@@ -73,6 +74,8 @@ test("a declared header's value is credential material when its name hints at a 
         ["Ocp-Apim-Subscription-Key"]: "apim-1",
         ["X-Session-Cookie"]: "c00k",
         ["X-Upstream-Route"]: "route-secret-value",
+        // A name that matches by accident, with a value too short to be a password, stays out.
+        ["X-Cache-Key"]: "on",
         ["X-Debug"]: "1",
         ["X-Box"]: "lab",
       },
@@ -80,6 +83,22 @@ test("a declared header's value is credential material when its name hints at a 
   });
 
   expect(set.toSorted()).toStrictEqual(["apim-1", "c00k", "route-secret-value", "short"]);
+});
+
+test("a cause that is not an Error is rebuilt wherever it sits in the chain, because a logger reads any object with a string message", () => {
+  const secrets = resolvedScrubSet({ credential: { secret: "sk-live-secret" }, transport: null });
+  const frame = { message: "upstream rejected sk-live-secret", status: 503 };
+  const direct = new ProviderError({ kind: "server", retryable: true, message: "the stream failed", cause: frame });
+  const nested = new ProviderError({ kind: "server", retryable: true, message: "the stream failed", cause: new Error("socket hang up", { cause: frame }) });
+
+  for (const failure of [direct, nested]) {
+    const links: unknown[] = [];
+    for (let at: unknown = scrubbedProviderError(failure, secrets).cause; at !== undefined; at = Error.isError(at) ? at.cause : undefined) {
+      links.push(at);
+    }
+    expect(nonEmpty(links).every((link) => Error.isError(link))).toBe(true);
+    expect(links.map((link) => errorMessage(link)).join(" ")).not.toContain("sk-live-secret");
+  }
 });
 
 test("a typed failure is scrubbed down its cause chain with its fields kept, and one that spells no secret passes as the same object", () => {

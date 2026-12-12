@@ -148,9 +148,11 @@ export function scrubbedCause(error: unknown, secrets: ProviderScrubSet): unknow
 
 /**
  * A typed failure as it may leave a task: every message down its cause chain scrubbed of `secrets` by value and by
- * shape, each typed link re-minted with its carried fields, and any other link rebuilt by {@link scrubbedCause}. The
- * message is not capped again, because its producer already bounded it. A failure whose chain spells no secret is
- * returned as the same object.
+ * shape, each typed link re-minted with its carried fields, and any other chain rebuilt by {@link scrubbedError}. The
+ * message is not capped again, because its producer already bounded it. A failure whose chain holds only `Error` links
+ * that spell no secret is returned as the same object. A link that is not an `Error` is always rebuilt: the log
+ * serializer reads any object with a string `message` as an error and writes that message, while `errorMessage` reads
+ * it as `[object Object]`, so no test of its text can clear it.
  *
  * @remarks SECURITY: a producer inside a backend may quote server text in a typed failure, and every classifier passes a
  * typed failure through as it is, so this is the scrub such text meets before it reaches a span, the strike audit row or
@@ -170,16 +172,15 @@ function scrubbedFailureCause(cause: unknown, secrets: ProviderScrubSet): unknow
   if (cause instanceof ProviderError) {
     return scrubbedProviderError(cause, secrets);
   }
-  return cause !== undefined && spellsSecret(cause, secrets) ? scrubbedCause(cause, secrets) : cause;
+  return cause === undefined || keepsAsIs(cause, secrets) ? cause : scrubbedError(cause, secrets);
 }
 
-// Whether a message down an untyped cause chain changes under the scrub, each link read as `scrubbedError` reads it.
-function spellsSecret(error: unknown, secrets: ProviderScrubSet): boolean {
-  const text = errorMessage(error);
-  if (redactSecretsFromText(text, secrets) !== text) {
-    return true;
+// Whether an untyped cause chain may stay as it is: every link is an `Error` whose message the scrub leaves unchanged.
+function keepsAsIs(error: unknown, secrets: ProviderScrubSet): boolean {
+  if (!Error.isError(error) || redactSecretsFromText(error.message, secrets) !== error.message) {
+    return false;
   }
-  return Error.isError(error) && error.cause !== undefined && spellsSecret(error.cause, secrets);
+  return error.cause === undefined || keepsAsIs(error.cause, secrets);
 }
 
 // The brand's one mint: the keyless constant and a resolved connection's literals are the only scrub sets.

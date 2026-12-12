@@ -11,6 +11,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { ChatTool, ProviderErrorKind } from "@orb/inference";
+import { ProviderError } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -204,6 +205,40 @@ test("a NanoGPT error frame after streamed text fails the turn in the service's 
   expect(settled.error?.message).toContain(MID_STREAM_ERROR.error.message);
   expect(settled.error?.kind).toBe("server");
   expect(recorded).toHaveLength(1);
+});
+
+// A relay that fails mid-stream may quote the request's key in its error frame. The turn's failure, and every line the
+// logger writes for it, which reads each cause that carries a string `message`, keep the service's words and drop the key.
+test("an error frame that echoes the key leaves it out of the turn's failure and out of the line the logger writes for it", async () => {
+  const echoed = { ...MID_STREAM_ERROR, error: { status: 503, message: `upstream rejected the key ${RUNTIME_KEY}`, code: "service_unavailable" } };
+  const frames = [chunk({ role: "assistant", content: "Hel" }, null).data, echoed];
+  const reply = (): Response =>
+    new Response(`${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")}data: [DONE]\n\n`, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  using server = scriptedResponses([reply], []);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+
+  const failure: unknown = await root.app.runtime.executor
+    .runChatTurn({
+      connection: transcriptConnection(connection),
+      signal: new AbortController().signal,
+      params: {},
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    })
+    .then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  if (!(failure instanceof ProviderError)) {
+    throw new Error("the turn did not fail with a provider error", { cause: failure });
+  }
+
+  const logged = root.observability.serializeError(failure);
+  expect(logged.message).toContain("upstream rejected the key");
+  expect(JSON.stringify(logged)).not.toContain(RUNTIME_KEY);
 });
 
 // The frame's `status` is the HTTP status the failure would have carried before the stream (Error Handling page:

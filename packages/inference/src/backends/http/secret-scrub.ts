@@ -3,8 +3,11 @@
 //
 // THE DECLARED-HEADER RULE decides which values of a connection's user-declared headers (`transport.headers`) are
 // credential material, scrubbed by value from every error, capture and inspector view, and masked where a header map is
-// shown. A value counts when its header's NAME hints at a credential, at any length, or when the VALUE is long enough to
-// be a key (`KEY_VALUE_MIN`), whatever the name. The connection's own secret is scrubbed by value under any name anyway.
+// shown. A value counts when its header's NAME hints at a credential and the value is as long as a password
+// (`PASSWORD_VALUE_MIN`), or when the VALUE is long enough to be a key (`KEY_VALUE_MIN`), whatever the name. The
+// connection's own secret is scrubbed by value under any name anyway. A hinted name's value is still masked whole where
+// the header map is shown, at any length. A shorter hinted value is a name that matched by accident (`X-Cache-Key: on`);
+// scrubbed by value, it would mask that word inside every other word of every text.
 // Two alternatives lose:
 //   • The name alone: a header name is whatever the user's server reads, so a key under `X-Upstream-Route` would show.
 //   • Every declared value: a short ordinary value (`X-Debug: 1`) would then be masked wherever it occurs, which garbles
@@ -13,7 +16,7 @@
 // The price: a long ordinary value under an unhinted name (a referer URL, an app title) is masked too. Collision-driven
 // over-redaction is safer than leakage.
 
-import { KEY_VALUE_MIN, redactKnownSecrets, secretSafeRedactionMarker } from "@orb/kit/secret-redaction";
+import { KEY_VALUE_MIN, PASSWORD_VALUE_MIN, redactKnownSecrets, secretSafeRedactionMarker } from "@orb/kit/secret-redaction";
 
 // Header-name patterns that mark a credential: `auth` covers `Authorization` and `X-Custom-Auth`, `key` covers
 // `X-Api-Key`, `X-Auth-Key` and `Ocp-Apim-Subscription-Key`.
@@ -49,7 +52,7 @@ export function secretHeaderValues(headers: Readonly<Record<string, string>> | n
   }
   const out: string[] = [];
   for (const [key, value] of Object.entries(headers)) {
-    if (value.length > 0 && (SECRET_HEADER_RE.test(key) || value.length >= KEY_VALUE_MIN)) {
+    if (value.length >= KEY_VALUE_MIN || (value.length >= PASSWORD_VALUE_MIN && SECRET_HEADER_RE.test(key))) {
       out.push(value);
     }
   }
@@ -67,8 +70,8 @@ export function secretHeaderValues(headers: Readonly<Record<string, string>> | n
  * that rule) — so an endpoint cannot leak a secret we scrubbed by its exact value, regardless of framing.
  * DEFENSE-IN-DEPTH: `Bearer …` and `sk-…`-shaped substrings are also masked in case the token is
  * re-encoded/reshaped on the way back. Empty values are skipped; every non-empty configured credential is
- * scrubbed even when short. A custom auth header defines the value's secret semantics — collision-driven
- * over-redaction is safer than leakage.
+ * scrubbed even when short (a declared header's value is one by the rule in this file's header). A custom auth header
+ * defines the value's secret semantics — collision-driven over-redaction is safer than leakage.
  *
  * ORDER MATTERS: the by-value pass runs FIRST, on intact text. The shape sweep's token class stops at a `\`, so on an
  * ESCAPED credential inside a `Bearer …` frame it would bite the literal in half, fragment it, and leave no spelling

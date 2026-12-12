@@ -214,6 +214,25 @@ test("a short value under an ordinary header name is not credential material, so
   expect(inspection.response?.bodyPreview).toContain('"x-debug":"1"');
 });
 
+test("a short value under a name that hints at a credential is masked in the header map, and no other word of the inspection changes", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: echoingEndpoint(400) });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "m",
+    capability: generationCapability(),
+    transport: { headers: { ["X-Cache-Key"]: "on" } },
+  });
+
+  const inspection = await root.app.runtime.diagnostics.inspect({ signal: new AbortController().signal, connection });
+
+  expect(inspection.request.headers["x-cache-key"]).not.toBe("on");
+  expect(inspection.request.headers["content-type"]).toBe("application/json");
+  expect(inspection.request.url).toMatch(/\/v1\/chat\/completions$/u);
+  expect(inspection.response?.bodyPreview).toContain('"content-type":"application/json"');
+  expect(inspection.error).toContain('"content-type":"application/json"');
+});
+
 test("a hung endpoint fails the test request at the row's request timeout, as it would fail a chat turn", async () => {
   const idleMs = 50;
   const timer = observeRuntimeTimers();
