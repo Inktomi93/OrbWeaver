@@ -745,6 +745,16 @@ const MODULE_LOADER_SYNTAX = [
 // package source asks them through `orb/no-role-comparison`. The kit's message-author door is `ParticipantRole`'s own
 // home (`ROLE_HOMES` in `tooling/src/eslint/role-comparison.ts`) and holds its one standing predicate, as kit cannot
 // import the contracts.
+// The raw stream reader homes `orb/no-unbounded-reply-read` admits (tooling/src/eslint/inference-http.ts).
+const SHARED_STREAM_READER_HOME = {
+  path: "packages/inference/src/backends/http/stream-read.ts",
+  reason: "the one shared reader: a consumer's cancel must reach the source while a read is pending, which an iterator's return cannot",
+};
+const EGRESS_READER_REASON = "an abort or a lifetime discard must cancel a reader with a read pending, which iteration cannot";
+const EGRESS_READER_HOMES = [
+  { path: "packages/server/src/infra/network/egress.ts", reason: EGRESS_READER_REASON },
+  { path: "packages/server/src/infra/network/response-body.ts", reason: EGRESS_READER_REASON },
+];
 const ROLE_MEANING_HOME = homes("packages/contracts/src/identity/index.ts", "packages/kit/src/message-author/index.ts");
 // The account role chip: its label, its tone and whether it shows beside the handle. That is a view field, the data
 // projection class of D121 clause (A)(2), and a client display read is never an authorization (D121 clause A).
@@ -2462,10 +2472,15 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     // the door, and provider error text and causes are scrubbed through the shared helpers. Each home is the one file or
     // folder that owns the pattern.
     // The one bounded drain is kit's (packages/kit/src/bounded-read/index.ts), outside this scope, so no inference file
-    // drains a reply body itself.
+    // drains a reply body itself. A raw stream reader lives only in its homes: the shared reader for inference, and the
+    // server egress door, whose readers an abort or a lifetime discard cancels while a read is pending.
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
-      rules: { "orb/no-unbounded-reply-read": "error" },
+      rules: { "orb/no-unbounded-reply-read": ["error", { readerHomes: [SHARED_STREAM_READER_HOME] }] },
+    },
+    {
+      files: ["packages/server/src/**/*.{ts,tsx}"],
+      rules: { "orb/no-unbounded-reply-read": ["error", { replyBodies: false, readerHomes: EGRESS_READER_HOMES }] },
     },
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],

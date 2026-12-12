@@ -16,6 +16,13 @@
 // reply's body, directly or through a `pipeThrough`, a `tee`, a constant, or a destructured binding (`const { body } =
 // res`, `const [ours, theirs] = res.body.tee()`). A body handed to a function as a plain stream (the SSE and NDJSON line
 // readers) is that reader's to bound, by its own line limit; the rule cannot follow a parameter.
+//
+// A raw stream reader is refused everywhere outside its declared homes: a `getReader()` on a platform `ReadableStream`,
+// or a `releaseLock()` on one of its readers, whatever the stream is. A reader released on a failing exit leaves the body
+// uncancelled, so the request it reads stays open where Stop cannot reach it. `for await` cancels the source on every
+// early exit, and a stream built from a generator that iterates so (`readableFrom` in
+// `packages/inference/src/backends/http/stream-read.ts`) cancels it on a consumer's cancel and on a throwing pull. The
+// methods are recognised by the lib declarations the checker resolves the call to, never by the receiver's name.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -31,6 +38,8 @@ const WHOLE_BODY_READS: ReadonlySet<string> = new Set(["text", "json", "arrayBuf
 
 const UNBOUNDED_READ_MESSAGE =
   "Read a fetch reply through the capped reader in packages/inference/src/backends/http/capped-body.ts (readSuccessBody, readCapped), or drain its body through readBounded in packages/kit/src/bounded-read/index.ts: a read with no bound lets a hostile or broken server grow the process without limit.";
+const RAW_READER_MESSAGE =
+  "Read a stream with for await, or build one with readableFrom in packages/inference/src/backends/http/stream-read.ts: a raw reader released on a failing exit leaves the body uncancelled, so its request stays open where Stop cannot reach it.";
 const RAW_SEND_MESSAGE =
   "Send through the shared door in packages/inference/src/backends/http/ (fetchJson, or a vendor SDK given wrapFetch's fetch): a direct call of an injected fetch skips the host pin, the capped and scrubbed error read, the classification and the error wrapping.";
 
@@ -112,13 +121,93 @@ const STREAM_DRAINS: ReadonlySet<string> = new Set(["getReader", "pipeTo"]);
 const BODY = "body";
 const ARRAY_FROM_ASYNC = { object: "Array", method: "fromAsync" } as const;
 
+/** The lib methods a raw stream reader is made of, by the global type that declares each. */
+const RAW_READER_METHODS = [
+  { type: "ReadableStream", method: "getReader" },
+  { type: "ReadableStreamDefaultReader", method: "releaseLock" },
+  { type: "ReadableStreamBYOBReader", method: "releaseLock" },
+] as const;
+
+/** A file where raw readers are the design, and why. */
+interface ReaderHome {
+  readonly path: string;
+  readonly reason: string;
+}
+
+const READ_RULE_OPTIONS_SCHEMA = {
+  type: "object",
+  properties: {
+    replyBodies: { type: "boolean" },
+    readerHomes: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { path: { type: "string", minLength: 1 }, reason: { type: "string", minLength: 1 } },
+        required: ["path", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+} as const;
+
+interface ReadRuleOptions {
+  readonly replyBodies: boolean;
+  readonly readerHomes: readonly ReaderHome[];
+}
+
+const isReaderHome = (value: unknown): value is ReaderHome =>
+  typeof value === "object" && value !== null && typeof Reflect.get(value, "path") === "string" && typeof Reflect.get(value, "reason") === "string";
+
+function readRuleOptions(options: readonly unknown[]): ReadRuleOptions {
+  const [option] = options;
+  const field = (key: string): unknown => (typeof option === "object" && option !== null ? Reflect.get(option, key) : undefined);
+  const replyBodies = field("replyBodies");
+  const homes = field("readerHomes");
+  return { replyBodies: replyBodies !== false, readerHomes: Array.isArray(homes) ? homes.filter(isReaderHome) : [] };
+}
+
+// The declaration nodes of the raw reader methods. An instantiated stream (`ReadableStream<Uint8Array>`) resolves its
+// method to the same declaration the global's declared type holds, so a node comparison needs no type arguments.
+function rawReaderDeclarations(checker: ts.TypeChecker): ReadonlySet<ts.Declaration> {
+  const found = new Set<ts.Declaration>();
+  for (const { type, method } of RAW_READER_METHODS) {
+    const symbol = checker.resolveName(type, undefined, ts.SymbolFlags.Type, false);
+    if (symbol === undefined) {
+      throw new Error(`the raw stream reader check needs the global ${type} declaration in the program`);
+    }
+    for (const declaration of checker.getDeclaredTypeOfSymbol(symbol).getProperty(method)?.declarations ?? []) {
+      found.add(declaration);
+    }
+  }
+  return found;
+}
+
 /** Refuses a whole-body read (`.text()`, `.json()`, `.arrayBuffer()`, `.blob()`, `.bytes()`, `.formData()`) of a fetch
  *  `Response`, and a drain of its body stream (`getReader()`, `pipeTo()`, `for await`, `Array.fromAsync`), directly or
- *  through a `pipeThrough`, a `tee`, a constant that holds one or a binding destructured from one. */
+ *  through a `pipeThrough`, a `tee`, a constant that holds one or a binding destructured from one. With
+ *  `replyBodies: false` only the raw reader check runs. Outside a declared `readerHomes` file, refuses every raw stream reader: a
+ *  `getReader()` on a `ReadableStream` and a `releaseLock()` on its reader. */
 export const unboundedReplyReadRule: OrbRule = {
-  meta: { type: "problem", schema: [] },
+  meta: { type: "problem", schema: [READ_RULE_OPTIONS_SCHEMA] },
   create(context: OrbRuleContext): RuleVisitor {
     const { checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
+    const options = readRuleOptions(context.options);
+    const filename = context.filename.replaceAll("\\", "/");
+    const readerHome = options.readerHomes.some(({ path }) => filename.endsWith(path));
+    const readerDeclarations = readerHome ? new Set<ts.Declaration>() : rawReaderDeclarations(checker);
+    const isRawReaderCall = (member: TSESTree.MemberExpression): boolean =>
+      checker.getSymbolAtLocation(toTs.get(member.property))?.declarations?.some((declaration) => readerDeclarations.has(declaration)) === true;
+    const rawReaders: RuleVisitor = {
+      "CallExpression > MemberExpression.callee"(member: TSESTree.MemberExpression): void {
+        if (isRawReaderCall(member)) {
+          context.report({ node: member, message: RAW_READER_MESSAGE });
+        }
+      },
+    };
+    if (!options.replyBodies) {
+      return rawReaders;
+    }
     const types = doorTypes(checker);
     const isReply = (value: TSESTree.Node): boolean => isResponse(types, checker.getTypeAtLocation(toTs.get(value)));
     const isBodyOfReply = (value: TSESTree.Node): boolean =>
@@ -177,6 +266,8 @@ export const unboundedReplyReadRule: OrbRule = {
           report(member);
         } else if (typeof name === "string" && STREAM_DRAINS.has(name) && isReplyBody(member.object)) {
           report(member);
+        } else if (isRawReaderCall(member)) {
+          context.report({ node: member, message: RAW_READER_MESSAGE });
         }
       },
       "ForOfStatement[await=true]"(loop: TSESTree.ForOfStatement): void {

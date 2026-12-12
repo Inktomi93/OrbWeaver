@@ -7,7 +7,17 @@
 
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
-import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, notJsonReply, parseOpenAiSse, readSuccessBody, SSE_DONE_LINE } from "#backends/http";
+import {
+  CONTENT_TYPE,
+  EVENT_STREAM,
+  encodeSseData,
+  JSON_CONTENT_TYPE,
+  notJsonReply,
+  parseOpenAiSse,
+  readableFrom,
+  readSuccessBody,
+  SSE_DONE_LINE,
+} from "#backends/http";
 import type { ResponseMap } from "#contract";
 import { CHAT_WIRE_KEY, SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -167,20 +177,11 @@ function reshapeEvent(raw: unknown, args: ReshapeArgs, stream: boolean): unknown
 
 function reshapedStream(body: ReadableStream<Uint8Array>, args: ReshapeArgs): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
-  const source = parseOpenAiSse(body);
-  return new ReadableStream<Uint8Array>({
-    async pull(controller): Promise<void> {
-      const next = await source.next();
-      if (next.done === true) {
-        controller.enqueue(encoder.encode(SSE_DONE_LINE));
-        controller.close();
-        return;
-      }
-      controller.enqueue(encoder.encode(encodeSseData(reshapeEvent(next.value, args, true))));
-    },
-    async cancel(): Promise<void> {
-      await source.return(undefined);
-    },
+  return readableFrom(body, async function* (chunks): AsyncGenerator<Uint8Array> {
+    for await (const event of parseOpenAiSse(chunks)) {
+      yield encoder.encode(encodeSseData(reshapeEvent(event, args, true)));
+    }
+    yield encoder.encode(SSE_DONE_LINE);
   });
 }
 

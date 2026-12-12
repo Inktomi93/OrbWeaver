@@ -2,6 +2,7 @@
 // `orb/no-unbounded-reply-read` refuses a whole-body read of a fetch Response, by its type; `orb/no-raw-injected-fetch`
 // refuses a backend's direct call of an injected fetch, by its type, outside a fetch decorator; `orb/no-hand-built-scrub`
 // refuses the scrub and cause shapes the sanitize helpers replace. The send and scrub rules resolve off in their home.
+// The read rule also refuses a raw stream reader in inference and server code outside the reader homes the config names.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -12,11 +13,16 @@ import { programForSource } from "./_typescript-program.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const TSCONFIG = "packages/inference/tsconfig.json";
+const SERVER_TSCONFIG = "packages/server/tsconfig.json";
 const BACKEND = "packages/inference/src/backends/openai-compat/inference-http-probe.ts";
 const CATALOG = "packages/inference/src/catalog/inference-http-probe.ts";
 const HTTP_DOOR = "packages/inference/src/backends/http/inference-http-probe.ts";
 const CAPPED_BODY = "packages/inference/src/backends/http/capped-body.ts";
 const SANITIZE = "packages/inference/src/backends/http/sanitize.ts";
+const STREAM_READ = "packages/inference/src/backends/http/stream-read.ts";
+const SERVER_FILE = "packages/server/src/infra/storage/inference-http-probe.ts";
+const EGRESS = "packages/server/src/infra/network/egress.ts";
+const RESPONSE_BODY = "packages/server/src/infra/network/response-body.ts";
 const READ_RULE = "orb/no-unbounded-reply-read";
 const SEND_RULE = "orb/no-raw-injected-fetch";
 const SCRUB_RULE = "orb/no-hand-built-scrub";
@@ -57,7 +63,11 @@ async function findings(path: string, rule: string, body: string): Promise<numbe
       plugins: config.plugins,
       languageOptions: {
         parser: tseslint.parser,
-        parserOptions: { project: false, projectService: false, programs: [programForSource(ROOT, TSCONFIG, fileName, source)] },
+        parserOptions: {
+          project: false,
+          projectService: false,
+          programs: [programForSource(ROOT, path.startsWith("packages/server/") ? SERVER_TSCONFIG : TSCONFIG, fileName, source)],
+        },
       },
       rules: { [rule]: config.rules[rule] ?? "off" },
     },
@@ -130,7 +140,52 @@ test.for([
     "export const f = (): ReadableStreamDefaultReader<Uint8Array> | undefined => {\n  const { body } = request;\n  return body?.getReader();\n};",
   ],
 ] as const)("%s is no fetch reply read and passes", async ([, body]) => {
+  // Judged in the shared reader's home, so a Request body's own reader is no raw-reader finding here.
+  expect(await findings(STREAM_READ, READ_RULE, body)).toBe(0);
+});
+
+// A reader released on a failing exit: the body is never cancelled, so its request outlives the read.
+const RELEASE_ONLY_READER =
+  "export async function f(stream: ReadableStream<Uint8Array>): Promise<number> {\n  const reader = stream.getReader();\n  let n = 0;\n  try {\n    for (let next = await reader.read(); !next.done; next = await reader.read()) {\n      n += next.value.byteLength;\n    }\n  } finally {\n    reader.releaseLock();\n  }\n  return n;\n}";
+
+test.for([
+  ["a planted reader released on every exit", RELEASE_ONLY_READER, 2],
+  ["a stream's reader", "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => stream.getReader();", 1],
+  ["a held reader released", "export const f = (reader: ReadableStreamDefaultReader<Uint8Array>): void => reader.releaseLock();", 1],
+  ["a byte reader released", "export const f = (reader: ReadableStreamBYOBReader): void => reader.releaseLock();", 1],
+  ["a byte stream's byte reader", 'export const f = (stream: ReadableStream<Uint8Array>): ReadableStreamBYOBReader => stream.getReader({ mode: "byob" });', 1],
+  [
+    "a stream's reader by a computed name",
+    'export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => stream["getReader"]();',
+    1,
+  ],
+] as const)("%s outside the reader homes is refused", async ([, body, count]) => {
+  expect(await findings(BACKEND, READ_RULE, body)).toBe(count);
+  expect(await findings(SERVER_FILE, READ_RULE, body)).toBe(count);
+});
+
+test.for([
+  ["the shared reader's home", STREAM_READ],
+  ["the egress door", EGRESS],
+  ["the egress body owner", RESPONSE_BODY],
+] as const)("a raw reader in %s is allowed", async ([, path]) => {
+  expect(await findings(path, READ_RULE, RELEASE_ONLY_READER)).toBe(0);
+});
+
+test.for([
+  [
+    "a stream read by for await",
+    "export async function f(stream: ReadableStream<Uint8Array>): Promise<number> {\n  let n = 0;\n  for await (const chunk of stream) {\n    n += chunk.byteLength;\n  }\n  return n;\n}",
+  ],
+  ["a stream cancelled", "export const f = (stream: ReadableStream<Uint8Array>): Promise<void> => stream.cancel();"],
+  ["a lock function that is no stream's", 'declare function releaseLock(key: string): void;\nexport const f = (): void => releaseLock("turn");'],
+  [
+    "a lock object's own releaseLock",
+    "declare const lock: { getReader(): number; releaseLock(): void };\nexport const f = (): number => {\n  lock.releaseLock();\n  return lock.getReader();\n};",
+  ],
+] as const)("%s is no raw stream reader and passes", async ([, body]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(0);
+  expect(await findings(SERVER_FILE, READ_RULE, body)).toBe(0);
 });
 
 // The drain lives in kit, so the capped reader's file has no home of its own: a whole-body read there is refused too.
