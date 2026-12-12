@@ -19,8 +19,8 @@ export const REINDEX_CONFIRM_COPY = {
   confirmLabel: "Rebuild index",
   thisChange: "This change",
   pause: {
-    search: "Search",
-    pictures: "Picture search",
+    search: "search",
+    pictures: "picture search",
     memory: "memory recall",
   },
   resummarize: "Rebuilding chat memory re-summarizes your chats with the Utility model.",
@@ -53,14 +53,31 @@ function pausedScopes(stored: EmbedSpaceChangePreview["stored"]): readonly strin
   return [...search, ...pictures, ...(stored.memory > 0 ? [REINDEX_CONFIRM_COPY.pause.memory] : [])];
 }
 
-/** The change as its subject: the encoder facts it moves when the server could name them, else the caller's names for
- *  the edit, so every confirm says what the user changed. */
-function changeSubject(move: EmbedSpaceChangePreview["spaceMove"] | null, names: readonly string[]): string {
-  if (move !== null && move.moved.length > 0) {
-    const spelled = (value: string | null): string => value ?? REINDEX_CONFIRM_COPY.unset;
-    return sentenceCase(SPOKEN_LIST.format(move.moved.map((fact) => `${fact.name} changing from ${spelled(fact.before)} to ${spelled(fact.after)}`)));
+// A whole number is grouped as every count the confirm says is ("1,024"); any other value is said as stored.
+function spelledFact(value: string | null): string {
+  if (value === null) {
+    return REINDEX_CONFIRM_COPY.unset;
   }
-  return names.length === 0 ? REINDEX_CONFIRM_COPY.thisChange : `${REINDEX_CONFIRM_COPY.thisChange} (${names.join("; ")})`;
+  return /^\d+$/u.test(value) ? groupThousands(Number(value)) : value;
+}
+
+/** What the change deletes, led by the change: the encoder facts it moves when the server could name them, else the
+ *  caller's names for the edit, so every confirm says what the user changed. */
+function changeLead(move: EmbedSpaceChangePreview["spaceMove"] | null, names: readonly string[], index: string): string {
+  if (move !== null && move.moved.length > 0) {
+    const changes = SPOKEN_LIST.format(move.moved.map((fact) => `the ${fact.name} from ${spelledFact(fact.before)} to ${spelledFact(fact.after)}`));
+    return `Changing ${changes} deletes ${index} and rebuilds it.`;
+  }
+  if (names.length === 0) {
+    return `${REINDEX_CONFIRM_COPY.thisChange} deletes ${index} and rebuilds it.`;
+  }
+  return `${sentenceCase(SPOKEN_LIST.format(names))}: saving ${names.length === 1 ? "it" : "them"} deletes ${index} and rebuilds it.`;
+}
+
+/** What pauses while the rebuild runs: "Search pauses", or "Both search and memory recall pause". */
+function pauseSubject(paused: readonly string[]): string {
+  const [only, ...more] = paused;
+  return only !== undefined && more.length === 0 ? `${sentenceCase(only)} pauses` : `Both ${SPOKEN_LIST.format(paused)} pause`;
 }
 
 /** Why the old vectors cannot be kept: the one moved fact's reason, or why no fact could be named. Several moved facts
@@ -81,7 +98,7 @@ function whySentence(move: EmbedSpaceChangePreview["spaceMove"]): readonly strin
  *  does. `names` are the caller's words for the edit, one per field it sets. */
 export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | null, names: readonly string[] = []): string {
   if (preview === null) {
-    return `${changeSubject(null, names)} deletes your search index and rebuilds it. ${REINDEX_CONFIRM_COPY.pause.search} pauses until it finishes.`;
+    return `${changeLead(null, names, "your search index")} ${pauseSubject([REINDEX_CONFIRM_COPY.pause.search])} until it finishes.`;
   }
   const parts = (Object.keys(REINDEX_SCOPE_NOUNS) as (keyof EmbedSpaceChangePreview["stored"])[])
     .filter((scope) => preview.stored[scope] > 0)
@@ -89,9 +106,9 @@ export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | nul
   const paused = pausedScopes(preview.stored);
   const memory = preview.stored.memory > 0 ? [preview.utilityModelSet ? REINDEX_CONFIRM_COPY.resummarize : REINDEX_CONFIRM_COPY.noUtility] : [];
   return [
-    `${changeSubject(preview.spaceMove, names)} deletes your search index (${SPOKEN_LIST.format(parts)}) and rebuilds it.`,
+    changeLead(preview.spaceMove, names, `your search index (${SPOKEN_LIST.format(parts)})`),
     ...whySentence(preview.spaceMove),
-    `${sentenceCase(SPOKEN_LIST.format(paused))} ${paused.length === 1 ? "pauses" : "pause"} while ${groupThousands(preview.embedCalls)} items rebuild in the background under Settings → Jobs.`,
+    `${pauseSubject(paused)} while ${groupThousands(preview.embedCalls)} items rebuild in the background under Settings → Jobs.`,
     ...memory,
   ].join(" ");
 }
@@ -155,9 +172,10 @@ export function embedRefusalText(refusal: EmbedTargetRefusal, embedder?: string)
   }
 }
 
-/** A refused edit's line, naming the edit: `edit` is the change in the user's words ("Model corpus-embed-v2"), so the
- *  line stays true after another edit lands. */
-export function refusedEditText(edit: string, refusal: EmbedTargetRefusal): string {
+/** A refused edit's line, naming the edit: `change` is the edit in the user's words ("Model corpus-embed-v2", or a fact
+ *  row's lowercase name), so the line stays true after another edit lands. It opens the sentence, so it is capitalized. */
+export function refusedEditText(change: string, refusal: EmbedTargetRefusal): string {
+  const edit = sentenceCase(change);
   switch (refusal.kind) {
     case "unreachable":
       return `${edit} wasn't saved: the embedder couldn't be reached to check its vector width. ${UNREACHABLE_NEXT_STEP}`;
@@ -192,6 +210,17 @@ export function embedderCheckingText(embedder?: string): string {
 /** The status while guarded edits are being checked one at a time: the one asking and every one waiting its turn. */
 export function reindexWaitingText(count: number): string {
   return count === 1 ? "Checking your change before it's saved…" : `Checking ${String(count)} changes before they're saved, one at a time…`;
+}
+
+/** The notice for an editor change dropped because the user left the editor before its rebuild confirm was answered: what
+ *  was dropped, on which connection, and that the notice's action reopens it. `edits` name each field the change set, in the
+ *  user's words; a name that opens a sentence is capitalized. */
+export function droppedEditsNotice(edits: readonly string[], connection: string): { readonly title: string; readonly description: string } {
+  const one = edits.length === 1;
+  return {
+    title: one ? `${sentenceCase(edits.join(""))} wasn't saved on ${connection}` : `${String(edits.length)} changes weren't saved on ${connection}`,
+    description: `${one ? "" : `${sentenceCase(edits.join("; "))}. `}You left the connection before the rebuild ${one ? "it needs" : "they need"} was confirmed. Open it to make ${one ? "it" : "them"} again.`,
+  };
 }
 
 /** Leaving the surface before a change's confirm was answered drops that change; this says so. */

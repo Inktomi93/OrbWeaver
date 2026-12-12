@@ -201,6 +201,7 @@ export { downloadJson, downloadTextFile, downloadUrl } from "./download-json.ts"
 export type { EditSession } from "./edit-session.ts";
 export { resolveCommit } from "./edit-session.ts";
 export {
+  droppedEditsNotice,
   EMBED_REFUSAL_SLOTS,
   EMBED_REFUSAL_TOAST_TITLE,
   embedderCheckingText,

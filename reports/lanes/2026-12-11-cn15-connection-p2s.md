@@ -524,3 +524,50 @@ Outcome: one refusal component, a confirm of at most four capitalized sentences 
 - A width edit on a fact row names the row ("Vector width") but not the value it sets.
 
 Closes: 5354. Done-line map: one refusal component (refused-pick case, `data-refusal` assert; `embed-width-preview` first case); sentence case and four sentences or fewer (unit case table over every preview shape); naming the change in every edit kind (unit table: unread, unrecorded, unnamed, one and several moved facts; CT unrecorded case for the editor; the role pick passes names, proven by `embed-width-preview`'s refusal naming the pick; Use for everything passes names with no rendered case of its own, the unit table covering its unrecorded and unnamed shapes); stable through the close (CT unrecorded case, with its plant); no layout shift on the switch's write, desktop and phone (the two `stays where it was pressed` cases).
+
+# Leg 12: the UX review of 666eb69c69 (`reports/ux-reviewer/2026-12-12-5354-review.md`), F1–F8
+
+Outcome: all eight findings are fixed. Each fix has a case that failed on 666eb69c69 or on a plant.
+
+## Survey (leg 12)
+
+- codegraph: `codegraph_callers useReindexConfirm` (the barrel; the hook is used in the role slot, the list section and the editor), `codegraph_callers mergedMove` (`checkTargets` only), `codegraph_callers refusedEditText` (none in the index; ast-grep below).
+- ast-grep over 7797 `.ts` and 2406 `.tsx` files: `useReindexConfirm($$$)` 3 tsx; `reindex.dialog` 3 tsx; `refusedEditText($$$)` 1 ts and 2 tsx; `droppedEditsNotice($$$)` 2 ts and 3 tsx; `$X.spaceMove.moved` 3 ts (tests only).
+- rg: the tests that couple to the leaf reasons or the move shape are the client unit test, `space-facts-preview`, `background-resume-rebuild` and `embed-space-facts.contract`. All of them ran.
+
+## What changed
+
+- F1 and F4: placement. The refusal line is no longer inside `dialog`. `useReindexConfirm` returns `refused: { line, row }`, and each caller places the line. The role slot puts it in the notes stack under its row, beside `EmbedderNote`, and out of the picker row. The list section puts it under the row's badges. The editor puts an edit from a fact row under that row (`factNoteOf`, from the new `GuardOptions.row`, which the guarded save sets to the fact path); an edit from any other control stays at the editor head.
+- F2: the server side was wrong. `mergedMove` sent `recorded: false` beside a fact that a recorded target named. A target with no recorded facts names nothing, so the move now reads as not recorded only when no target names a fact. The contract makes the bad shape unrepresentable: `spaceMoveSchema` is a union on `recorded`, and its `false` arm has `moved: []`. So the client unit case the brief asked for (recorded false with a non-empty moved) cannot be written. The contract test asserts that the wire refuses that shape instead.
+- F3: `refusedEditText` and `droppedEditsNotice` capitalize the name that opens their sentence. `droppedEditsNotice` moved from the zero-import `connections-copy.ts` into `embedder-rebuild.ts` beside its siblings so it can use `sentenceCase`. A fact-row edit is now named with its value (`factEditName`, for example "vector width 512"), and the image switch's edit is named with its state (`imageSwitchEditName`, for example "Takes images on"; it was "takes"). Both new helpers live in `credentials-names.ts`. `switchStateLabel` in `connections-copy.ts` is the one home of the "name on/off" form, and `backgroundStateLabel` now calls it.
+- F5: the role slot's `judge` passes `returnFocus` to its picker. `useReindexConfirm` also stopped treating a connected origin as focused: a closed list's option is still on the page but takes no focus. The origin now counts only when focus actually lands on it.
+- F6: no danger-alert primitive exists in `@orb/ui`. The primitives list has `alert-dialog` and no inline alert. `EmbedRefusalAlert` now takes the editor failure line's skin instead (`tone="destructive" voice="label"`, prose cap), which sets it above the gloss text around it. A new `@orb/ui` inline-alert primitive would need a ruling first; I did not mint one.
+- F7: the confirm now reads "Changing the model from a to b deletes …" for moved facts. For the caller's names it reads "Background work on: saving it deletes …". Whole-number fact values are grouped (`1,024`). The pause line reads "Both search and memory recall pause …" when there are two subjects. The leaf reasons in `EMBED_LEAF_DEFINES_SPACE` are rewritten as full clauses in US spelling, so each one reads as a sentence.
+- F8: the warning under the switch sits in a standing `role="status"` region (`placed="outWhileEmpty"`), and the switch's `aria-describedby` points to it while it holds a warning. The warning split moved out of the tiers render; inside it the split pushed Biome's complexity limit past 15.
+
+## Red first (leg 12)
+
+- 666eb69c69 source, with the copy module at the fix so the test files compile: 6 failed. The four are:
+  - The role-pick refusal at both widths: the line's top was above the picker's bottom (desktop 456 < 491.5, phone 820 < 916).
+  - The switch description at both widths: it received `""`.
+  - The fact-row refusal: no alert was in the width row.
+  - The role-pick cancel: the picker was not focused.
+- F6 plant: the old gloss and warning skin on the fixed placement. The fact-row case failed at its size check (10.5 against 10.5).
+- F3 plant: `refusedEditText` and the notice without `sentenceCase`. The unit case for "vector width 512" failed.
+- F7 plant: grouping removed from `spelledFact`. Two unit cases failed.
+- F2: `space-facts-preview` new case on 666eb69c69: received `recorded: false` beside the model fact. Contract case on the old schema: it accepted that shape.
+- F5's first fix (`returnFocus` alone) stayed red. That run led to the origin-focus fix in `useReindexConfirm`.
+
+## Commands (leg 12)
+
+- Node suites: `pnpm test` on the client unit test, `embed-space-facts.contract`, `space-facts-preview` and `background-resume-rebuild`: 26 passed.
+- `CT_PORT=3215 pnpm test:ct tests/client/features/credentials/`: 315 passed. The working-tree guard then flagged my own mid-run edits: comment text, and a lint fix in one test. Rerun of the two edited CT files on a still tree: 25 passed.
+- `pnpm typecheck packages/contracts/tsconfig.json packages/server/tsconfig.json packages/client/tsconfig.json tsconfig.tests-dom.json tsconfig.node.json`: exit 0.
+- `pnpm lint:eslint:changed` (23 files): 1 error, an unneeded optional chain in the CT. I fixed it, and `pnpm lint:eslint` on that file exits 0.
+- Biome over the changed packages and tests: exit 0.
+- `pnpm depcruise`: no violations (11529 modules). `pnpm knip` and `pnpm knip:prod`: exit 0.
+
+## Notes for review
+
+- The confirm dialog itself still mounts in the role slot's picker row. It is a portal and renders nothing in the row.
+- A reset of a fact row names the row alone ("Vector width wasn't saved"), because a reset sets no value.

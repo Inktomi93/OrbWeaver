@@ -366,6 +366,7 @@ function ConnectionRow({
         providerUnavailable={providerUnavailable}
         revokedReason={credentials.find((credential) => credential.id === connection.credentialId && credential.revokedAt !== null)?.revokedReason ?? null}
       />
+      {reindex.refused?.line}
       {reindex.dialog}
       {provider === null || addModel === null ? null : (
         <AddModelOnKeyDialog

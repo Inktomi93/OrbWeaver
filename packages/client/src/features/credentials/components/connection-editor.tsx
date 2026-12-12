@@ -16,7 +16,7 @@ import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
@@ -29,6 +29,7 @@ import {
   clearedFieldLine,
   connectionSummary,
   declaredRouteLabel,
+  droppedEditsNotice,
   embedRefusalText,
   FACT_GROUPS,
   factGroupId,
@@ -78,7 +79,7 @@ import {
   withoutRouteEntry,
   withRouteExtras,
 } from "../lib/connection-route-scope.ts";
-import { CONNECTION_PROVIDER_FIELD_NAME, droppedEditsNotice, TRANSPORT_SHAPING_NAME } from "../lib/connections-copy.ts";
+import { CONNECTION_PROVIDER_FIELD_NAME, TRANSPORT_SHAPING_NAME } from "../lib/connections-copy.ts";
 import {
   API_KEY_FIELD_NAME,
   CONNECTION_EDITOR_TIER_TITLES,
@@ -86,6 +87,8 @@ import {
   CONNECTION_SERVER_URL_FIELD_NAME,
   DECLARED_FACTS_LABEL,
   ENDPOINT_QUIRKS_LABEL,
+  factEditName,
+  imageSwitchEditName,
   STALE_ROUTE_UNDO_LABEL,
   staleRouteRemovedTitle,
 } from "../lib/credentials-names.ts";
@@ -358,6 +361,12 @@ function ReadConnectionEditorBody({
   // door that names a fact or the parameter form has already focused it, and this effect runs after, so it stands down.
   const rootRef = useRef<HTMLDivElement>(null);
   useFocusOnSwap(rootRef, takesArrivalFocus);
+  // The resolver's warning that background work is off follows the switch, so it stands under the switch: drawn above
+  // it, its coming and going would move the switch under the pointer that pressed it.
+  const backgroundWarningId = useId();
+  const backgroundWarnings = capabilityView.warnings.filter((warning) => warning.code === WARNING_CODE.backgroundTaskDegraded);
+  const capabilityWarnings = capabilityView.warnings.filter((warning) => !backgroundWarnings.includes(warning));
+  const backgroundDescribedBy = backgroundWarnings.length === 0 ? undefined : backgroundWarningId;
 
   // A rebuild-checked field is edited in the form, whose one save seam asks the rebuild preview before it writes; any other
   // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus moves to the
@@ -491,23 +500,19 @@ function ReadConnectionEditorBody({
     const stored = view.declared;
     const imageSwitch = imageInputSwitch(capabilityView, declared);
     const overrideFact = (row: FactRow, value: unknown): void =>
-      patch({ declared: declaredFromRouteView(stored, route, withDeclaredOverride(declared, row, value)) }, factEditOf(row));
+      patch({ declared: declaredFromRouteView(stored, route, withDeclaredOverride(declared, row, value)) }, factEditOf(row, value));
     const resetFact = (row: FactRow): void =>
       patch({ declared: declaredFromRouteView(stored, route, withoutDeclaredOverride(declared, row)) }, factEditOf(row));
     const routeField = <ConnectionRouteField busy={busy} choices={routeChoices} onChange={setPickedRoute} route={route} />;
-    const factNote = factNoteOf(checking, embedRefusal);
+    const factNote = factNoteOf(checking, embedRefusal, reindex.refused);
     // A row with one route has no route-only facts to state, so its rows always write for every route.
     const { facts: factDeclared, write: writeFacts } = factScopeOf(stored, route, declared, factScope === "route" && routeChoices.length > 1);
     const overrideCapabilityFact = (row: FactRow, value: unknown): void =>
-      patch({ declared: writeFacts(withDeclaredOverride(factDeclared, row, value)) }, factEditOf(row));
+      patch({ declared: writeFacts(withDeclaredOverride(factDeclared, row, value)) }, factEditOf(row, value));
     const resetCapabilityFact = (row: FactRow): void => patch({ declared: writeFacts(withoutDeclaredOverride(factDeclared, row)) }, factEditOf(row));
     const capabilityRows = capabilityFactRows(capabilityView, factDeclared, explanation);
     const shownStale = staleRoutes.filter((entry) => !heldStale.includes(entry.label));
     const backgroundPending = pendingFields.has("allowBackground");
-    // The resolver's warning that background work is off follows the switch, so it stands under the switch: drawn above
-    // it, its coming and going would move the switch under the pointer that pressed it.
-    const backgroundWarnings = capabilityView.warnings.filter((warning) => warning.code === WARNING_CODE.backgroundTaskDegraded);
-    const capabilityWarnings = capabilityView.warnings.filter((warning) => !backgroundWarnings.includes(warning));
     return (
       <>
         <EditorTier defaultOpen={true} title={CONNECTION_EDITOR_TIER_TITLES.essential}>
@@ -615,7 +620,7 @@ function ReadConnectionEditorBody({
                 onCheckedChange={(checked): void =>
                   patch(
                     { declared: declaredFromRouteView(stored, route, withImageInput(declared, imageSwitch, checked)) },
-                    { factPath: factRowId(imageSwitch.row.keys), name: imageSwitch.row.name },
+                    { factPath: factRowId(imageSwitch.row.keys), name: imageSwitchEditName(checked) },
                   )
                 }
               />
@@ -632,6 +637,7 @@ function ReadConnectionEditorBody({
                     focus and the confirm can hand focus back to it; another write in flight disables it. */}
               <Switch
                 aria-busy={backgroundPending}
+                aria-describedby={backgroundDescribedBy}
                 aria-label={allowBackgroundSwitchName(connection)}
                 checked={view.allowBackground}
                 className="shrink-0"
@@ -640,7 +646,11 @@ function ReadConnectionEditorBody({
                 onCheckedChange={(checked): void => patch({ allowBackground: checked })}
               />
             </Row>
-            <PurposeNotes notes={backgroundWarnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning))} />
+            {/* A standing live region, so the warning is said when the switch's write brings or clears it; it takes no room while
+                  empty, and the switch names it as its description. */}
+            <Stack id={backgroundWarningId} placed="outWhileEmpty" role="status">
+              <PurposeNotes notes={backgroundWarnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning))} />
+            </Stack>
           </Stack>
         </EditorTier>
 
@@ -796,6 +806,8 @@ function ReadConnectionEditorBody({
         <ConnectionEditorHeader label={connection.label} onDone={onDone} />
         <GuardedEditsWaiting count={waiting} />
         {reindex.dialog}
+        {/* A refused edit from a fact row is said under that row (`factNoteOf`); one from a control above Advanced, here. */}
+        {reindex.refused?.row === null ? reindex.refused.line : null}
         <TopEmbedderNote checking={checking} refused={embedRefusal} />
         <EditorFailureLine key={failure.lineKey} line={failure.line} onBack={onDone} />
         <GuardedConnectionForm entityId={connectionId} save={guarded.save} serverValues={guardedValuesOf(connection)}>
@@ -914,8 +926,9 @@ function EditorTier({
 }
 
 // A fact row's Override or Reset goes away with the change, so focus moves to the row; a switch survives it and keeps focus.
-function factEditOf(row: FactRow): EditOrigin {
-  return { factPath: factRowId(row.keys), name: row.name, returnsFocus: row.edit.kind !== "switch" };
+// `value` is what an Override sets; a Reset sets none.
+function factEditOf(row: FactRow, value?: unknown): EditOrigin {
+  return { factPath: factRowId(row.keys), name: factEditName(row.name, value), returnsFocus: row.edit.kind !== "switch" };
 }
 
 /** §5.3a's `declared_overrides_measured` sentence, in its SECOND home. A tier with nothing in it shows NO

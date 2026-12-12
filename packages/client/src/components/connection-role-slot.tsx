@@ -267,7 +267,18 @@ export function ConnectionRoleSlot({
                 if (isVectorRole) {
                   setAsked({ embedder });
                   reindex
-                    .judge({ kind: "bind", task: row.task, connectionId: picked }, { names: [roleMoveName(row.label, embedder ?? unsetText)] })
+                    .judge(
+                      { kind: "bind", task: row.task, connectionId: picked },
+                      {
+                        names: [roleMoveName(row.label, embedder ?? unsetText)],
+                        // The picked option takes no focus once its list closes, so focus goes back to the picker.
+                        returnFocus: (): boolean => {
+                          const picker = pickerRef.current;
+                          picker?.focus();
+                          return picker === null;
+                        },
+                      },
+                    )
                     .then((verdict): void => {
                       if (verdict.kind === "write") {
                         write(verdict.checksEmbedder);
@@ -292,6 +303,7 @@ export function ConnectionRoleSlot({
             </Text>
           )}
           <EmbedWindowNote own={isVectorRole} task={row.task} view={view} />
+          {reindex.refused?.line}
           <EmbedderNote check={shownCheck} refused={embedRefusal} />
           <BindingFailureLine failure={bindingFailure} />
           {isVectorRole ? <RebuildLine rebuild={rebuild} /> : null}

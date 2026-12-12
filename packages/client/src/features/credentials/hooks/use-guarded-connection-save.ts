@@ -221,7 +221,7 @@ export function useGuardedConnectionSave({
       {
         names: fields.map((field) => notes.current.get(field)?.name ?? guardedEditName(field, patch)),
         site,
-        ...(factPath === null ? {} : { returnFocus: (): boolean => returnFocus(factPath) }),
+        ...(factPath === null ? {} : { row: factPath, returnFocus: (): boolean => returnFocus(factPath) }),
       },
     );
     if (verdict.kind !== "write") {

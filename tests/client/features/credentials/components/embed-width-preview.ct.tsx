@@ -1,4 +1,8 @@
 // @subject packages/client/src/components/reindex-confirm.tsx
+// A role pick the preview refuses is never answered with the confirm; its line stands under the role's row, below the
+// picker and as wide as the row's notes, at every width, and the picker keeps its shape. A pick the user cancels at the
+// confirm hands focus back to the picker. The confirm names what moves, or says the earlier facts were never recorded.
+
 import { connectionSummary, EMBED_REFUSAL_SLOTS, REINDEX_CONFIRM_COPY, ROLE_ROWS_ORDERED } from "@orb/client/lib";
 import type { UserConnection } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, embedLeafLabel, embedLeafReason } from "@orb/contracts/inference";
@@ -16,9 +20,41 @@ import {
 } from "@orb/testkit/node/composed";
 import type { Locator, PlaywrightTestArgs } from "@playwright/test";
 import { VECTOR_WIDTH_FACT_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ModelRolesStory } from "./_model-roles-stories.tsx";
 
-test("a width the new embedder cannot make is refused before a destructive confirmation", async ({ mount, page }) => {
+const WIDTHS = {
+  desktop: { hasTouch: false, isMobile: false, viewport: { width: 1280, height: 800 } },
+  phone: { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } },
+} as const;
+
+for (const [width, device] of Object.entries(WIDTHS)) {
+  test.describe(`on a ${width}`, () => {
+    test.use(device);
+    test("a width the new embedder cannot make is refused before a destructive confirmation, under the picker's row", async ({ mount, page }) => {
+      const { before, after, line } = await refusedWidthPick({ mount, page });
+      // The line stands below the picker's row, and the picker keeps the shape it had before the pick.
+      expect(line.y).toBeGreaterThanOrEqual(after.y + after.height);
+      expect(after.height).toBe(before.height);
+      expect(after.width).toBe(before.width);
+    });
+  });
+}
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Pick an embedder whose stated width it cannot make, prove the refusal wrote nothing, and return where the picker sat
+ *  before the pick and after, and where the refusal line stands. */
+async function refusedWidthPick({ mount, page }: Pick<PlaywrightTestArgs, "mount" | "page">): Promise<{
+  readonly before: Box;
+  readonly after: Box;
+  readonly line: Box;
+}> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -67,7 +103,9 @@ test("a width the new embedder cannot make is refused before a destructive confi
   if (role === undefined) {
     throw new Error("The role picker has no text embedding role");
   }
-  await page.getByRole("group", { name: role.heading, exact: true }).getByRole("combobox").click();
+  const picker = page.getByRole("group", { name: role.heading, exact: true }).getByRole("combobox");
+  const shape = await picker.boundingBox();
+  await picker.click();
   await page.getByRole("option", { name: connectionSummary(next), exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: REINDEX_CONFIRM_COPY.title });
   // The one embedder refusal line, marked with its kind, names the pick it refused and the fact that refused it.
@@ -76,6 +114,10 @@ test("a width the new embedder cannot make is refused before a destructive confi
   await expect(confirm).toHaveCount(0);
   await expect(refusal).toContainText(next.label);
   await expect(refusal).toContainText(VECTOR_WIDTH_FACT_NAME);
+  const [line, pickerAfter] = await Promise.all([refusal.boundingBox(), picker.boundingBox()]);
+  if (shape === null || line === null || pickerAfter === null) {
+    throw new Error("The picker and the refusal line must be drawn");
+  }
   expect(routes.count("connection.setBinding")).toBe(0);
   // A refusal leaves every binding and what it resolves to alone; the facts beside a capability may since have recorded
   // a catalog read, which moves no value.
@@ -101,7 +143,8 @@ test("a width the new embedder cannot make is refused before a destructive confi
     expect(declared).toEqual(stored.declared);
   }
   expect(await caller.connection.get({ connectionId: boundId })).toEqual(stored);
-});
+  return { before: shape, after: pickerAfter, line };
+}
 
 const WORKLOAD_DEADLINE_MS = 60_000;
 
@@ -237,6 +280,19 @@ test("a generation minted now names a moved capability leaf, not the model, with
       await expect(description).toContainText(new RegExp(`${RegExp.escape(embedLeafLabel("dtype") ?? "")} .*q8`, "iu"));
       await expect(description).toContainText(new RegExp(RegExp.escape(embedLeafReason("dtype") ?? ""), "iu"));
       await expect(description).not.toContainText(CORPUS_EMBED_MODEL);
+    },
+  );
+});
+
+test("cancelling a role pick's confirm hands focus back to the picker", async ({ mount, page }) => {
+  await confirmAfterPicking(
+    { mount, page },
+    async (root) => connectionSummary(await createOtherModel(root)),
+    async (confirm) => {
+      await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
+      await expect(confirm).toHaveCount(0);
+      const role = ROLE_ROWS_ORDERED.find((row) => row.task === "embed");
+      await expect(page.getByRole("group", { name: role?.heading ?? "", exact: true }).getByRole("combobox")).toBeFocused();
     },
   );
 });

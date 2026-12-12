@@ -39,8 +39,11 @@ const movedSpaceFactSchema = z.strictObject({
 export type MovedSpaceFact = z.infer<typeof movedSpaceFactSchema>;
 
 /** What a move changes: `recorded` is false when the earlier generation stored no facts (one minted before they were kept),
- *  so nothing can be compared. */
-export const spaceMoveSchema = z.strictObject({ recorded: z.boolean(), moved: z.array(movedSpaceFactSchema) });
+ *  so nothing can be compared and nothing is named. */
+export const spaceMoveSchema = z.discriminatedUnion("recorded", [
+  z.strictObject({ recorded: z.literal(false), moved: z.tuple([]) }),
+  z.strictObject({ recorded: z.literal(true), moved: z.array(movedSpaceFactSchema) }),
+]);
 export type SpaceMove = z.infer<typeof spaceMoveSchema>;
 
 const isEmbedIdentityFact = (fact: string): fact is EmbedIdentityFact => EMBED_IDENTITY_FACT_NAMES.includes(fact);

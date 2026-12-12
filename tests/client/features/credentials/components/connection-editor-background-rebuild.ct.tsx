@@ -8,13 +8,17 @@
 // While an edit waits, the editor says so in a band on screen and through a standing announcer, and the control that made
 // it stays busy until its write lands. The confirm hands focus back to that control, and names the edit even when the
 // server cannot name what it moves, with the same words until it has closed. The switch stays where it was pressed when its
-// write lands. A refused edit's line is the one embedder refusal line, names the edit, stands beside the next confirm and
-// goes once a later edit of the field lands; a refused or cancelled edit puts back only its own field. Leaving the settings section saves an edit whose preview moves nothing, as any autosave does; only an edit
+// write lands, and the warning its write brings or clears under it is its description, said from a standing live region.
+// A refused edit's line is the one embedder refusal line, set above the gloss around it, names the edit with a capital,
+// stands under the row that made it, beside the next confirm, and goes once a later edit of the field lands; a refused or
+// cancelled edit puts back only its own field. Leaving the settings section saves an edit whose preview moves nothing, as any autosave does; only an edit
 // whose rebuild is not yet confirmed is dropped, with a notice that names it and reopens the connection.
 import {
   allowBackgroundSwitchName,
   connectionSummary,
+  droppedEditsNotice,
   EMBED_REFUSAL_SLOTS,
+  factRowId,
   openConnectionName,
   REINDEX_CONFIRM_COPY,
   refusedEditText,
@@ -39,11 +43,13 @@ import {
   plantFactlessEmbedGenerations,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
-import { backgroundStateLabel, droppedEditsNotice } from "#client/features/credentials/lib/connections-copy.ts";
+import { backgroundStateLabel } from "#client/features/credentials/lib/connections-copy.ts";
 import {
   CONNECTION_EDITOR_TIER_TITLES,
   CONNECTION_NAME_FIELD_NAME,
   CONNECTIONS_GROUP_LABEL,
+  FACT_RESET_VERB,
+  factResetName,
   guardedEditName,
   VECTOR_WIDTH_FACT_NAME,
 } from "#client/features/credentials/lib/credentials-names.ts";
@@ -495,6 +501,12 @@ for (const [width, device] of Object.entries(SWITCH_WIDTHS)) {
         return control.y - tier.y;
       };
       await expect(backgroundSwitch).toBeVisible();
+      // Off, the resolver warns that background work is refused; the switch is described by that warning, said from a
+      // live region that stands whether or not it holds one.
+      await expect(backgroundSwitch).toHaveAccessibleDescription(/\S/u);
+      const region = page.getByRole("status").filter({ has: page.locator('[data-slot="connection-purpose-notes"]') });
+      await expect(region).toHaveCount(1);
+      const standing = await region.elementHandle();
       const before = await offset();
       // The editor reads the connection's capabilities again once the write lands; what it draws from them is settled after.
       const reread = page.waitForResponse((response) => response.url().includes("connection.capabilities"));
@@ -504,9 +516,42 @@ for (const [width, device] of Object.entries(SWITCH_WIDTHS)) {
       await reread;
       await expect.poll(async () => (await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(true);
       await expect.poll(offset).toBe(before);
+      await expect(backgroundSwitch).toHaveAccessibleDescription("");
+      expect(await standing.evaluate((node) => node.isConnected && node.getAttribute("role") === "status")).toBe(true);
     });
   });
 }
+
+const WIDTH_ROW = factRowId(["embedding", "dims"]);
+
+test("a fact row's refused edit is said under that row, capitalized and set above the row's gloss", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const embedder = await embedderRoot(stack);
+  await mountEditor({ mount, page }, embedder);
+  const advanced = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") });
+  await advanced.focus();
+  await advanced.press("Enter");
+  const row = page.locator(`[data-fact="${WIDTH_ROW}"]`);
+  // The corpus embedder states its width; without it the width falls back to one the embedder does not make, so the
+  // preview refuses the reset before any rebuild confirm.
+  // The editor is taller than the story's column, so the row is worked from the keyboard.
+  const reset = row.getByRole("button", { name: factResetName(VECTOR_WIDTH_FACT_NAME), exact: true });
+  await reset.focus();
+  await reset.press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: FACT_RESET_VERB, exact: true }).click();
+
+  const refusal = row.locator(`[role="alert"][data-refusal="${EMBED_REFUSAL_SLOTS.width}"]`);
+  await expect(refusal).toBeVisible();
+  // The one line, under the row: nothing at the head of the editor says it again.
+  await expect(page.locator(`[data-refusal="${EMBED_REFUSAL_SLOTS.width}"]`)).toHaveCount(1);
+  const said = (await refusal.textContent()) ?? "";
+  expect(said.charAt(0)).not.toBe(said.charAt(0).toLowerCase());
+  const sizeOf = (node: Element): number => Number.parseFloat(getComputedStyle(node).fontSize);
+  const gloss = row.locator('[data-voice="gloss"]').first();
+  await expect(gloss).toBeVisible();
+  expect(await refusal.evaluate(sizeOf)).toBeGreaterThan(await gloss.evaluate(sizeOf));
+  await expect(rebuildConfirm(page)).toHaveCount(0);
+});
 
 test("a refused pick's line names the pick, stands beside the next pick's confirm, and goes once that pick lands", async ({ mount, page }) => {
   await using stack = new AsyncDisposableStack();
