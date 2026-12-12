@@ -7,12 +7,11 @@
 // a JSON array in the target directory of `<path>:<line>:<ordinal>` filter sites to leave for hand review; the ordinal
 // counts filter sites on the `expect` line.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
-import { failStep } from "codemod:runtime";
-import { readdirSync, readFileSync } from "fs";
-import path, { join } from "path";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files } from "codemod/files";
+import { failStep } from "codemod/runtime";
+import path from "path";
 
 const DOOR = "@orb/testkit/iso";
 const KIT_ROOT = "tests/support/";
@@ -29,8 +28,15 @@ const EXPECT_CALL: RuleConfig<TS> = {
 
 export const getSelector: GetSelector<TS> = () => EXPECT_CALL;
 
-const edits = useMetricAtom("prove-population-edits");
-const skips = useMetricAtom("prove-population-skips");
+/** Per-file counts the transform reports as its data: edits by shape, skips by reason. */
+interface Counts {
+  readonly edits: Record<string, number>;
+  readonly skips: Record<string, number>;
+}
+
+const count = (tally: Record<string, number>, key: string): void => {
+  tally[key] = (tally[key] ?? 0) + 1;
+};
 
 // These callbacks are serialized to the browser, where the iso helpers do not exist.
 const SERIALIZED_CALLBACK: RuleConfig<TS> = {
@@ -99,19 +105,18 @@ interface Planned {
   readonly file: string;
   readonly skipped: ReadonlySet<string>;
   readonly filterSitesPerLine: Map<number, number>;
+  readonly counts: Counts;
 }
 
-// The skips file lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
+// The skips file lives in the target directory so a directory fixture can carry its own.
 const DEFAULT_SKIPS_FILE = "codemod-prove-population-skips.json";
 
 /** The `<path>:<line>:<ordinal>` filter sites the skips file names, or none when the target holds no such file. */
-function readSkipped(targetDir: string, skipsFile: string): ReadonlySet<string> {
-  const at = join(targetDir, skipsFile);
-  // jssg-types declares no `existsSync`, so the directory listing answers whether the file is there.
-  if (!readdirSync(path.dirname(at)).includes(path.basename(at))) {
+function readSkipped(skipsFile: string): ReadonlySet<string> {
+  if (!files.exists(skipsFile)) {
     return new Set();
   }
-  const parsed: unknown = JSON.parse(readFileSync(at, "utf8"));
+  const parsed: unknown = JSON.parse(files.read(skipsFile));
   const sites = Array.isArray(parsed) ? parsed.filter((site) => typeof site === "string") : [];
   if (!Array.isArray(parsed) || sites.length !== parsed.length) {
     failStep(`${skipsFile}: expected an array of "<path>:<line>:<ordinal>" filter sites`);
@@ -130,7 +135,7 @@ function planChain(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned): 
     }
   }
   plan.helpers.add(PRESENT);
-  edits.increment({ shape: "chain-not" });
+  count(plan.counts.edits, "chain-not");
 }
 
 const EQUALITY_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual"]);
@@ -214,7 +219,7 @@ function planProven(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned):
   const ordinal = plan.filterSitesPerLine.get(line) ?? 0;
   plan.filterSitesPerLine.set(line, ordinal + 1);
   if (plan.skipped.has(`${plan.file}:${String(line)}:${String(ordinal)}`)) {
-    skips.increment({ reason: "planned-skip" });
+    count(plan.counts.skips, "planned-skip");
     return;
   }
   planReceiver(filter, "filter-empty", plan);
@@ -229,7 +234,7 @@ function planReceiver(callee: SgNode<TS> | null, shape: string, plan: Planned): 
     return;
   }
   if (receiver.kind() === "call_expression" && receiver.field("function")?.text() === NON_EMPTY) {
-    skips.increment({ reason: "already-proven" });
+    count(plan.counts.skips, "already-proven");
     return;
   }
   if (hasOptionalSpine(receiver)) {
@@ -237,7 +242,7 @@ function planReceiver(callee: SgNode<TS> | null, shape: string, plan: Planned): 
   }
   plan.edits.push(receiver.replace(`${NON_EMPTY}(${narrowed(receiver)})`));
   plan.helpers.add(NON_EMPTY);
-  edits.increment({ shape });
+  count(plan.counts.edits, shape);
 }
 
 function sourceOf(statement: SgNode<TS>): string | undefined {
@@ -288,16 +293,16 @@ function importEdits(rootNode: SgNode<TS>, module: string, helpers: ReadonlySet<
 const codemod: Codemod<TS> = (root, options) => {
   const filename = root.filename();
   if (filename.endsWith(KIT_HOME)) {
-    skips.increment({ reason: "helper-file" });
-    return Promise.resolve(null);
+    return Promise.resolve({ edit: null, data: { edits: {}, skips: { "helper-file": 1 } } });
   }
   const rootNode = root.root();
   const plan: Planned = {
     edits: [],
     helpers: new Set(),
     file: root.relativeFilename(),
-    skipped: readSkipped(options.targetDir, options.params["skips"] ?? DEFAULT_SKIPS_FILE),
+    skipped: readSkipped(options.params["skips"] ?? DEFAULT_SKIPS_FILE),
     filterSitesPerLine: new Map(),
+    counts: { edits: {}, skips: {} },
   };
   for (const expectCall of rootNode.findAll(EXPECT_CALL)) {
     const [subject] = argumentsOf(expectCall);
@@ -305,16 +310,15 @@ const codemod: Codemod<TS> = (root, options) => {
       continue;
     }
     if (expectCall.ancestors().some((ancestor) => ancestor.matches(SERIALIZED_CALLBACK))) {
-      skips.increment({ reason: "serialized-callback" });
+      count(plan.counts.skips, "serialized-callback");
       continue;
     }
     planChain(expectCall, subject, plan);
     planProven(expectCall, subject, plan);
   }
-  if (plan.edits.length === 0) {
-    return Promise.resolve(null);
-  }
-  return Promise.resolve(rootNode.commitEdits([...plan.edits, ...importEdits(rootNode, moduleFor(filename), plan.helpers)]));
+  const edit = plan.edits.length === 0 ? null : rootNode.commitEdits([...plan.edits, ...importEdits(rootNode, moduleFor(filename), plan.helpers)]);
+  // An interface has no index signature, so the counts go out as a literal `TransformData` accepts.
+  return Promise.resolve({ edit, data: { edits: plan.counts.edits, skips: plan.counts.skips } });
 };
 
 export default codemod;

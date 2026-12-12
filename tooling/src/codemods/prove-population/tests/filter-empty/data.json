@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "edits": {
+        "filter-empty": 9
+      },
+      "skips": {
+        "already-proven": 1
+      }
+    },
+    "file": "input.ts"
+  }
+]

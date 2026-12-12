@@ -559,7 +559,7 @@
       }
     },
     {
-      "includes": ["tooling/src/codemods/*/scripts/*.ts"],
+      "includes": ["tooling/src/codemods/*/scripts/*.ts", "tooling/src/codemods/*/workflow.ts"],
       "linter": {
         "rules": {
           "correctness": {

@@ -583,7 +583,8 @@ export const BIOME_POLICY = {
       },
     },
     {
-      includes: ["tooling/src/codemods/*/scripts/*.ts"],
+      // The runner loads a transform and a workflow by their default export.
+      includes: ["tooling/src/codemods/*/scripts/*.ts", "tooling/src/codemods/*/workflow.ts"],
       linter: {
         rules: {
           // `useMetricAtom` is the JSSG metrics API, a counter looked up by name; it is not a React hook.
