@@ -1,0 +1,28 @@
+---
+kind: tooling
+status: open
+updated: 2026-12-12
+priority: P3
+challenge: C
+scores: 1,1,1,1,1
+area: security
+plan: typed-enforcers
+---
+
+# orb/unbracketed-host-judgement follows a host into a helper's parameter
+
+## What
+
+The rule traces `const` bindings within a file, not function parameters, so `f(url.hostname)` where `f` calls `parseIp(param)` passes. Close it in the rule or with a branded host type that only `unbracketHost` mints. Source: `reports/lanes/2026-12-11-cn15-connection-p2s.md` draft 2.
+
+## Why
+
+That shape reopens the bracketed-host defect class the rule exists to stop.
+
+## Done when
+
+A planted helper-parameter case is refused, and the real tree stays at zero.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.
