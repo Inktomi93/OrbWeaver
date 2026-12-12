@@ -6,7 +6,7 @@
 
 import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
-import { ownText } from "@orb/inference";
+import { ownText, quietTurnAsk } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createRunChatTurnBridge } from "@orb/server/domain/chat";
@@ -81,8 +81,10 @@ async function turnRequestOf(harness: ServerTestHarness): Promise<TurnRequest> {
     credentialId: null,
     providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID),
   });
+  const connection = makeResolved({ credential, providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID) });
+  const { ask } = await quietTurnAsk(harness.app.runtime.wordedIntent, connection, { intent: {}, maxContextTokens: undefined });
   return {
-    connection: makeResolved({ credential, providerId: testProviderId(CUSTOM_OPENAI_PROVIDER_ID) }),
+    connection,
     chatId: castId<ChatId>("chat_bridge_sources"),
     prompt: {
       static: "system",
@@ -108,7 +110,7 @@ async function turnRequestOf(harness: ServerTestHarness): Promise<TurnRequest> {
     },
     history: [{ role: "user", content: [{ type: "text", text: "what is new?" }] }],
     intent: {},
-    sent: {},
+    ask,
     kind: "send",
     cacheBreakpointFromEnd: null,
     signal: new AbortController().signal,

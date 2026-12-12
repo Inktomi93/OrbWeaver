@@ -41,7 +41,7 @@ import type { RolePresetParams } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { Resolved, RoleClientsWithSignal, WordedIntent, WordedIntentOp } from "@orb/inference";
-import { ProviderError, resolveSideGenSampling, runStructuredTurn, soleItemText, turnRouteOf } from "@orb/inference";
+import { ProviderError, resolveSideGenSampling, runStructuredTurn, sideGenAsk, soleItemText, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
@@ -89,10 +89,8 @@ async function analysisSkipCause(
     return { skip: "no-image-input" };
   }
   // A caption states no speaker names.
-  const words = await wordedIntent(resolved, posture, null);
-  return turnRouteOf(resolved, { params: words, tools: false, terminal: false, continues: false, structured: { format: ANALYSIS_RESPONSE_FORMAT } }).imageInput
-    ? { skip: null, words }
-    : { skip: "no-image-input" };
+  const ask = await sideGenAsk(wordedIntent, resolved, { intent: posture, names: null, structured: { format: ANALYSIS_RESPONSE_FORMAT } });
+  return turnRouteOf(ask).imageInput ? { skip: null, words: ask.params } : { skip: "no-image-input" };
 }
 
 /** Whether an avatar analysis on this owner's structured role would reach a model (one vision call). */

@@ -12,9 +12,18 @@ export const COMPOSE_AXES = ["turns", "reasoning", "structured", "tools", "sampl
 export type ComposeAxis = (typeof COMPOSE_AXES)[number];
 
 /** How a turn's trailing assistant row rides: no trailing row, one of the two stamped continuations, a wire that
- *  continues the row natively, the row sent as a plain message the model may or may not continue, or the continuation
- *  as asked on a route that cannot carry it (the `continue-uncarried` row gives that up). */
-const TURN_TRAITS = ["closed", "continue-final-message", "prefix-flag", "native-prefill", "plain-trailing-row", "continue-uncarried"] as const;
+ *  continues the row natively, a plain row the server continues as it is, the row sent as a plain message the model
+ *  may or may not continue, or the continuation as asked on a route that cannot carry it (the `continue-uncarried` row
+ *  gives that up). */
+const TURN_TRAITS = [
+  "closed",
+  "continue-final-message",
+  "prefix-flag",
+  "native-prefill",
+  "server-continued-row",
+  "plain-trailing-row",
+  "continue-uncarried",
+] as const;
 export type TurnTrait = (typeof TURN_TRAITS)[number];
 
 /** What the wire is told about thinking: nothing, an explicit off, on, or on with a manual token budget. */

@@ -43,9 +43,6 @@ async function sendOn<W extends ChatWire>(turns: WireChatTurns, req: ChatRequest
   return await turn(req);
 }
 
-/** The tasks whose items run as side generations: each is a chat turn under the `side-gen` posture. */
-export type SideGenTask = "summarize" | "structured";
-
 /** The routes a side-generation item may be sent on: its batch runs under the connection's own wire, so an item never
  *  leaves it. */
 export function sideGenReach(connection: Pick<Resolved, "wire">): (route: OfferedRoute) => boolean {

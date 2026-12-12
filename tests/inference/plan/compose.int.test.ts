@@ -112,6 +112,24 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
       );
       expect([untooled.turns.stamp, untooled.fallbacks]).toEqual([{ kind: "continue-final-message" }, []]);
     }
+    // A row the server continues as it is (the user's own body settles the stamp) is a prefill too: beside tools on this
+    // route it gives way to the plain row, so no route carries the continuation whole there.
+    const theirs = await vllm(root, { excludeBody: ["continue_final_message"] });
+    const served = composed(
+      composeTurn("chat-completions", theirs.connection, theirs.generation, askOf(theirs, { endsOnAssistant: true, tools: [LOOKUP_TOOL] })),
+    );
+    expect(served.fallbacks).toEqual([
+      {
+        axis: "turns",
+        row: "prefill-stamp-with-tools",
+        warning: WARNING_CODE.prefillSuppressedByTools,
+        demanded: "server-continued-row",
+        chosen: "plain-trailing-row",
+      },
+    ]);
+    // Control: with no tools the server continues the row.
+    const alone = composed(composeTurn("chat-completions", theirs.connection, theirs.generation, askOf(theirs, { endsOnAssistant: true, params: OFF })));
+    expect([alone.chosen.turns, alone.fallbacks]).toEqual([{ tag: "demanded", trait: "server-continued-row" }, []]);
   },
   "prefill-suppresses-thinking": async (root) => {
     const route = await vllm(root);

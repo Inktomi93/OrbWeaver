@@ -18,7 +18,7 @@ import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundRequestText } from "./delivery.ts";
 import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs, toolRoundSystem } from "./prompts.ts";
-import { extractStructured, roomWindowed, stateRoundIntent, stateRoundWindowOf, withGenerationObservation } from "./round-connection.ts";
+import { extractionSend, extractStructured, roomWindowed, stateRoundIntent, stateRoundWindowOf, withGenerationObservation } from "./round-connection.ts";
 import {
   logExtractionOutcome,
   logStrippedKeys,
@@ -92,13 +92,14 @@ async function resyncViaToolRound(
     readonly inputs: PromptInputs;
     readonly userPrompt: string;
     readonly signal: AbortSignal;
+    /** The round's params, the ones its gate asked with ({@link stateRoundIntent}). */
+    readonly params: WordFreeIntent;
   },
 ): Promise<ResyncRoundResult> {
-  const { chatId, inputs, userPrompt } = args;
+  const { chatId, inputs, userPrompt, params } = args;
   const { refs, config, prose } = inputs;
   const roundTools = buildStructuredRoundTools(refs, config, prose);
   const tools = roundTools.union;
-  const params = await stateRoundIntent(deps, chatId);
   const route = toolRoundRoute(args.conn, params);
   const conn = route.connection;
   const shapes = structuredShapes(conn, refs, roundTools, params);
@@ -107,7 +108,7 @@ async function resyncViaToolRound(
   if (primary !== null) {
     return await resyncViaStructuredRound(deps, {
       ...args,
-      round: structuredRound(primary, shapes.schemas()[primary], roundTools[primary], lead),
+      round: structuredRound(primary, shapes.sends(primary), roundTools[primary], lead),
       priorCalls: [],
     });
   }
@@ -123,7 +124,6 @@ async function resyncViaToolRound(
         systemPrompt: toolRoundSystem(inputs),
         history: [{ role: "user", content: [{ type: "text", text: userPrompt }] }],
         tools,
-        params,
         signal: args.signal,
       }),
     );
@@ -153,7 +153,7 @@ async function resyncViaToolRound(
     });
     return await resyncViaStructuredRound(deps, {
       ...args,
-      round: structuredRound(fallback, shapes.schemas()[fallback], roundTools[fallback], lead),
+      round: structuredRound(fallback, shapes.sends(fallback), roundTools[fallback], lead),
       priorCalls: calls,
     });
   }
@@ -225,8 +225,8 @@ function resyncNeededTokens(
   if (fallback === null) {
     return primary;
   }
-  const round = structuredRound(fallback, shapes.schemas()[fallback], roundTools[fallback], { lead: toolRoundSystem(inputs), prose: inputs.prose });
-  return Math.max(primary, stateRoundNeededTokens([round.systemPrompt, userPrompt, JSON.stringify(round.format.schema)]));
+  const round = structuredRound(fallback, shapes.sends(fallback), roundTools[fallback], { lead: toolRoundSystem(inputs), prose: inputs.prose });
+  return Math.max(primary, stateRoundNeededTokens([round.systemPrompt, userPrompt, JSON.stringify(round.send.format.schema)]));
 }
 
 async function fitResyncPrompt(
@@ -237,10 +237,11 @@ async function fitResyncPrompt(
     readonly baseState: RpgSnapshotState;
     readonly inputs: PromptInputs;
     readonly toolRound: boolean;
+    /** The round's params, the ones its gate asked with and its request sends ({@link stateRoundIntent}). */
+    readonly params: WordFreeIntent;
   },
 ): Promise<{ readonly ok: true; readonly userPrompt: string } | { readonly ok: false; readonly reason: string }> {
-  const { conn, inputs, toolRound } = args;
-  const params = await stateRoundIntent(deps, args.chatId);
+  const { conn, inputs, toolRound, params } = args;
   const windowTokens = stateRoundWindowOf(conn, {
     toolRound,
     params,
@@ -312,12 +313,12 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     // teach sees it on the rebuild exactly as they see it on a turn — the inherited-preview rule.
     const prose = await deps.rpgChatOps.resolveChatPresetProse(chatId);
     const inputs: PromptInputs = { config: resyncConfig, refs, playerDisplayName, reconcile: true, prose };
-    const fitted = await fitResyncPrompt(deps, { chatId, conn, baseState, inputs, toolRound });
+    const fitted = await fitResyncPrompt(deps, { chatId, conn, baseState, inputs, toolRound, params: roundParams });
     if (!fitted.ok) {
       return fitted;
     }
     const userPrompt = fitted.userPrompt;
-    const args = { chatId, conn, baseState, inputs, userPrompt, signal };
+    const args = { chatId, conn, baseState, inputs, userPrompt, signal, params: roundParams };
     const observed = withGenerationObservation(deps, {
       chatId,
       turnId: deps.idSource.typeId(ID_PREFIX.chatTurn),
@@ -339,6 +340,7 @@ async function resyncViaStructured(
     readonly inputs: PromptInputs;
     readonly userPrompt: string;
     readonly signal: AbortSignal;
+    readonly params: WordFreeIntent;
   },
 ): Promise<{ readonly ok: true; readonly delta: RpgStateDelta } | { readonly ok: false; readonly reason: string }> {
   const { chatId, conn, baseState, inputs, userPrompt } = args;
@@ -348,7 +350,7 @@ async function resyncViaStructured(
     chatId,
     systemPrompt: extractionSystem(inputs),
     userPrompt,
-    schema: constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs),
+    send: extractionSend(conn, args.params, constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs)),
     signal: args.signal,
   };
   let text: string;

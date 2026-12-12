@@ -39,13 +39,20 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
         { tag: "fallback", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row", warnings: [] },
       ],
     });
-    // A prefill key the user's own body settles is their decision: no stamp is a candidate.
+    // A prefill key the user's own body settles is their decision: no stamp is a candidate, and the server continues the
+    // row it is sent.
     const theirs = await planRoute(root, {
       providerId: VLLM_PROVIDER_ID,
       capability: { turns: PREFILL_TURNS },
       transport: { excludeBody: ["continue_final_message"] },
     });
-    expect(plan(theirs, TRAILING)).toMatchObject({ ok: true, candidates: [{ tag: "demanded", trait: "plain-trailing-row" }] });
+    expect(plan(theirs, TRAILING)).toMatchObject({
+      ok: true,
+      candidates: [
+        { tag: "demanded", trait: "server-continued-row" },
+        { tag: "fallback", trait: "plain-trailing-row" },
+      ],
+    });
     // A model that takes no prefill cannot continue the row: the continuation is the demanded candidate and the plain
     // row its fallback, so the loss is a fallback a conflict row names.
     const noPrefill = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: {} });
@@ -86,11 +93,15 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
     expect(warningCodes(closed)).toEqual([WARNING_CODE.prefillReasoningDropped]);
   },
   deliver: async (root) => {
-    // The row is sent and the model may continue it: nothing to stamp, nothing given up.
+    // The row is sent and the server continues it: nothing to stamp. The plain row is its fallback, which a route that
+    // refuses a prefill beside tools takes (the `prefill-stamp-with-tools` row).
     const deliver = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { turns: PREFILL_TURNS }, declaredFeatures: { prefill: "deliver" } });
     expect(plan(deliver, TRAILING)).toEqual({
       ok: true,
-      candidates: [{ tag: "demanded", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row", warnings: [] }],
+      candidates: [
+        { tag: "demanded", option: { stamp: { kind: "none" } }, trait: "server-continued-row", warnings: [] },
+        { tag: "fallback", option: { stamp: { kind: "none" } }, trait: "plain-trailing-row", warnings: [] },
+      ],
     });
   },
   none: async (root) => {
@@ -98,7 +109,10 @@ const TURN_CASES: { readonly [M in PrefillMode]: (root: Root) => Promise<void> }
     expect(llama.connection.features.prefill).toBe("none");
     expect(plan(llama, SEEDED)).toMatchObject({
       ok: true,
-      candidates: [{ tag: "demanded", trait: "plain-trailing-row", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] }],
+      candidates: [
+        { tag: "demanded", trait: "server-continued-row", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] },
+        { tag: "fallback", trait: "plain-trailing-row", warnings: [{ code: WARNING_CODE.prefillReasoningDropped }] },
+      ],
     });
   },
   native: async (root) => {

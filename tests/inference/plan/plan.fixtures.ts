@@ -6,7 +6,7 @@ import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROV
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool, Resolved, WordFreeIntent } from "@orb/inference";
-import { cachePolicyContextOf, generationOf, generationReadOf, ownText, resolveCachePolicy, turnRouteOf } from "@orb/inference";
+import { cachePolicyContextOf, forcedRoundAsk, generationOf, generationReadOf, ownText, resolveCachePolicy, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -95,6 +95,6 @@ export function askOf(route: PlanRoute, ask: Partial<Omit<ComposeAsk, "cache">> 
 }
 
 /** Whether a forced tool round goes out forced on `connection`, the door's answer for the route the round is sent on. */
-export function forcedRoundOn(connection: Resolved<"chat">, params: WordFreeIntent = {}, offersTools = true): boolean {
-  return turnRouteOf(connection, { params, tools: offersTools, forced: true, terminal: false, continues: false }).choiceForced;
+export function forcedRoundOn(connection: Resolved<"chat">, params: WordFreeIntent = {}): boolean {
+  return turnRouteOf(forcedRoundAsk(connection, { params, tools: null })).choiceForced;
 }

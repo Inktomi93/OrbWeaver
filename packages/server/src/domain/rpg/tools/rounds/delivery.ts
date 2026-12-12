@@ -50,7 +50,7 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
     const params = await stateParamsOf(deps, chatId, conn, voice);
     return {
       trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn, params),
-      foldGuarded: silencesProseOnFold(conn, params.turn),
+      foldGuarded: silencesProseOnFold(params.turn),
       canPopulate: hasStructuredWriter(conn, params.round),
       structuredUnavailable: structuredVehicleUnavailable(game.config.stateCaptureVehicle, conn, params.round),
     };
@@ -88,8 +88,8 @@ export function stateRoundRequestText(
   const shapes = structuredShapes(conn, refs, roundTools, params);
   const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
   if (primary !== null) {
-    const round = structuredRound(primary, shapes.schemas()[primary], roundTools[primary], { lead: toolRoundSystem(inputs), prose });
-    return [round.systemPrompt, userPrompt, JSON.stringify(round.format.schema)];
+    const round = structuredRound(primary, shapes.sends(primary), roundTools[primary], { lead: toolRoundSystem(inputs), prose });
+    return [round.systemPrompt, userPrompt, JSON.stringify(round.send.format.schema)];
   }
   return vehicle === "cheap-tools"
     ? [toolRoundSystem(inputs), toolRoundUserPrompt(userPrompt, prose), JSON.stringify(cheapRoundTools(toolRoundRoute(conn, params), wireTools))]

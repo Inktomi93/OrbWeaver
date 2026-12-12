@@ -28,15 +28,22 @@ import {
   toolCallsToExtraction,
   UPDATE_INVENTORY_TOOL_NAME,
 } from "@orb/contracts/rpg";
-import type { ForcedToolRoundInput, Resolved, WordFreeIntent } from "@orb/inference";
-import { GenerationObservationPersistenceError, planStructuredFor, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
+import type { ForcedToolRoundInput, Resolved, StructuredRoundSend, WordFreeIntent } from "@orb/inference";
+import {
+  GenerationObservationPersistenceError,
+  planStructuredFor,
+  runStructuredChat,
+  structuredRoundSend,
+  toForcedToolRoundRequest,
+  turnRouteOf,
+} from "@orb/inference";
 import type { ChatId, ChatTurnId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { StateRoundPlans } from "#src/domain/rpg/contract/params.ts";
 import type { RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
-import { STATE_ROUND_WITHHELD, structuredRoundRoute, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { STATE_ROUND_WITHHELD, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundIntent } from "./round-connection.ts";
@@ -234,30 +241,41 @@ const STRUCTURED_FRAMES: Readonly<Record<RpgStructuredRoundShape, ProseSlotId>> 
   patch: "rpg.extract.patchRoundFrame",
 };
 
-/** The round's two structured schemas and the planner's answers for this connection under the round's own `params`
- *  ({@link stateRoundIntent}), the schemas built at most once and only when a caller asks: a tool row that never needs a structured round never projects either. The
- *  shape is the first candidate the plan fits, in `RPG_STRUCTURED_ROUND_SHAPES` order. Each shape is built from its
- *  own tools (`buildStructuredRoundTools`), and the tool round's own list is the `union` set. */
+/** The round's two structured sends and the planner's answers for this connection under the round's own `params`
+ *  ({@link stateRoundIntent}), each send built at most once and only when a caller asks: a tool row that never needs a
+ *  structured round never projects either schema. The shape is the first candidate the plan fits, in
+ *  `RPG_STRUCTURED_ROUND_SHAPES` order. Each shape is built from its own tools (`buildStructuredRoundTools`), and the
+ *  tool round's own list is the `union` set. A shape's plan and its request read one send, so the round goes out on the
+ *  route its shape was planned on. */
 export function structuredShapes(
   conn: Resolved<"chat">,
   refs: ExtractionRefs,
   tools: StructuredRoundTools,
   params: WordFreeIntent,
-): { readonly schemas: () => Readonly<Record<RpgStructuredRoundShape, WireReady>>; readonly plans: StateRoundPlans } {
-  let schemas: Readonly<Record<RpgStructuredRoundShape, WireReady>> | undefined;
-  const built = (): Readonly<Record<RpgStructuredRoundShape, WireReady>> => {
-    schemas ??= { union: shapeSchema("union", refs, tools.union), patch: shapeSchema("patch", refs, tools.patch) };
-    return schemas;
+): { readonly sends: (shape: RpgStructuredRoundShape) => StructuredRoundSend; readonly plans: StateRoundPlans } {
+  const built = new Map<RpgStructuredRoundShape, StructuredRoundSend>();
+  const sends = (shape: RpgStructuredRoundShape): StructuredRoundSend => {
+    const found = built.get(shape);
+    if (found !== undefined) {
+      return found;
+    }
+    const send = structuredRoundSend(conn, {
+      params,
+      format: { name: STATE_CHANGES_SCHEMA_NAME, schema: shapeSchema(shape, refs, tools[shape]) },
+      withheld: STATE_ROUND_WITHHELD,
+    });
+    built.set(shape, send);
+    return send;
   };
   // Each shape is planned on the route its own write is sent on, which its schema can move off the connection's
   // first route, so the shape chosen is one its send carries.
   const fits = (shape: RpgStructuredRoundShape): boolean => {
-    const format = { name: STATE_CHANGES_SCHEMA_NAME, schema: built()[shape] };
-    const route = structuredRoundRoute(conn, params, format);
-    return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [format], withheld: STATE_ROUND_WITHHELD }).ok;
+    const send = sends(shape);
+    const route = turnRouteOf(send.ask);
+    return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [send.format], withheld: STATE_ROUND_WITHHELD }).ok;
   };
   const structuredShape = (): RpgStructuredRoundShape | null => RPG_STRUCTURED_ROUND_SHAPES.find(fits) ?? null;
-  return { schemas: built, plans: { toolRoundForced: toolRoundRoute(conn, params, tools.union).choiceForced, structuredShape } };
+  return { sends, plans: { toolRoundForced: toolRoundRoute(conn, params, tools.union).choiceForced, structuredShape } };
 }
 
 /** Build the structured round in `shape`. The system prompt is `lead` (the tool round's own header, plane teaching
@@ -266,7 +284,7 @@ export function structuredShapes(
  *  shows the model the schema. */
 export function structuredRound(
   shape: RpgStructuredRoundShape,
-  schema: WireReady,
+  send: StructuredRoundSend,
   tools: readonly RpgStateRoundTool[],
   frame: { readonly lead: string; readonly prose: ProseOverrides },
 ): StructuredRound {
@@ -279,7 +297,7 @@ export function structuredRound(
   return {
     shape,
     tools,
-    format: { name: STATE_CHANGES_SCHEMA_NAME, schema },
+    send,
     systemPrompt: [frame.lead, framing].join("\n\n"),
   };
 }
@@ -309,16 +327,7 @@ export async function requestStructuredCalls(
   const line = { chatId, model: conn.model, api: conn.api, vehicle: STRUCTURED_ROUND_VEHICLE, shape: round.shape };
   let text: string;
   try {
-    text = await runStructuredChat(deps.executor, {
-      connection: conn,
-      chatId,
-      systemPrompt: round.systemPrompt,
-      userPrompt: args.userPrompt,
-      responseFormat: round.format,
-      withheld: STATE_ROUND_WITHHELD,
-      params: await stateRoundIntent(deps, chatId),
-      signal,
-    });
+    text = await runStructuredChat(deps.executor, { send: round.send, chatId, systemPrompt: round.systemPrompt, userPrompt: args.userPrompt, signal });
   } catch (err) {
     if (err instanceof GenerationObservationPersistenceError) {
       throw err;
@@ -411,7 +420,13 @@ async function structuredInventoryAudit(
   const { chatId, turnId, turnConnection, signal } = args.input;
   const prose = turnConnection.prose;
   const tools = args.round.tools.filter((tool) => tool.name === UPDATE_INVENTORY_TOOL_NAME || tool.name === RPG_NO_CHANGES_TOOL);
-  const round = structuredRound(args.round.shape, shapeSchema(args.round.shape, args.refs, tools), tools, {
+  // The audit sends the round's own params on the round's connection, under its narrowed schema.
+  const send = structuredRoundSend(args.round.send.ask.connection, {
+    params: args.round.send.ask.params,
+    format: { name: STATE_CHANGES_SCHEMA_NAME, schema: shapeSchema(args.round.shape, args.refs, tools) },
+    withheld: STATE_ROUND_WITHHELD,
+  });
+  const round = structuredRound(args.round.shape, send, tools, {
     lead: resolveProseText("rpg.extract.plane.inventory", prose),
     prose,
   });

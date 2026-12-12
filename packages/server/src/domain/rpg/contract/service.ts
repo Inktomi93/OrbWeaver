@@ -63,7 +63,7 @@ import type {
 } from "@orb/contracts/rpg";
 import type { Db, rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots, rpgTurnToolCalls } from "@orb/db";
 import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
-import type { ChatTool, SentIntent } from "@orb/inference";
+import type { ChatTool, TurnAsk } from "@orb/inference";
 import type {
   CharacterHandle,
   CharacterId,
@@ -705,9 +705,9 @@ export interface RpgContext {
    *  one the next turn rides; a disabled host stands as a departed one, so no read resolves its connection. */
   readonly resolveRoomFunder: (chatId: ChatId) => Promise<ConsentingHostId | null>;
   readonly resolveStateDelivery: RpgResolveStateDelivery;
-  /** The params a state round sends beside the params `turn` sent, which the flush's write-path and fold verdicts ask
-   *  the route with. Wired at compose, which owns the room preset read. */
-  readonly resolveStateParams: (chatId: ChatId, turn: SentIntent) => Promise<RpgStateParams>;
+  /** The params a state round sends beside the completed turn's own ask, which the flush's write-path and fold verdicts
+   *  ask the route with. Wired at compose, which owns the room preset read. */
+  readonly resolveStateParams: (chatId: ChatId, turn: TurnAsk) => Promise<RpgStateParams>;
   /** Does the post-commit state round fit the funder's chat connection window, over `baseState`? Wired at compose,
    *  which owns the round's prompt builders; `null` when it fits or the connection does not resolve. Kept off
    *  `resolveStateDelivery` because the gather calls that one every turn and this prices a whole request. */

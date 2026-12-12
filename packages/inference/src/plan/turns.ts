@@ -143,10 +143,11 @@ function stampedTurns(stamp: (args: StampArgs) => Proposal<TurnOption, TurnTrait
 }
 
 // The model takes a prefill and the row names no stamp to write: either the user's own body settles the stamp, or the
-// server continues a trailing row as it is (`prefill: "none"` is that, not "cannot continue"). The row rides plain and
-// nothing is lost; only a model that takes no prefill, behind the shared guards, loses the continuation.
-function unstamped({ seedDrop }: StampArgs): Proposal<TurnOption, TurnTrait> {
-  return only("plain-trailing-row", seedDrop);
+// server continues a trailing row as it is (`prefill: "none"` is that, not "cannot continue"). The server continues the
+// row it is sent; the plain row is its fallback, which the `prefill-stamp-with-tools` row chooses where the route
+// refuses a prefill beside tools, so the lost continuation is a visible fallback there.
+function unstamped({ seedDrop, plain }: StampArgs): Proposal<TurnOption, TurnTrait> {
+  return { ok: true, candidates: [{ tag: "demanded", option: NO_STAMP, trait: "server-continued-row", warnings: seedDrop }, plain] };
 }
 
 const UNSTAMPED_TURNS = stampedTurns(unstamped);

@@ -8,7 +8,7 @@ import type { ChatWarningCode } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
+import { DEFAULT_FORMAT_STRINGS, DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -159,7 +159,10 @@ test("OpenAI auto, gpt-6.2-sol: a tool turn sends its tools on Responses and rai
 });
 
 // OpenRouter's row offers chat completions, Responses and Messages; a Claude turn rides Messages, its native api, where
-// a prefill survives beside tools. A Continue with tools keeps its trailing row there and raises no stand-down.
+// a prefill survives beside tools. A Continue with tools keeps its trailing row there and raises no stand-down: whether
+// a row rides beside tools is the route's own `prefillWithTools` fact (`PREFILL_WITH_TOOLS` in
+// `packages/contracts/src/inference/features.ts`), read through the door by `prefillVerdictOf` in
+// `packages/server/src/domain/chat/engine/pipeline.ts`, never a blanket "a turn with tools never prefills".
 // Red on the first-route read: chat completions refuses the stamp beside tools, so the Continue is stood down, the
 // fallback nudge ends the history on a user row, and the room is told the tools did it.
 test("OpenRouter auto, Claude Sonnet 4: a Continue with tools keeps its trailing row on Messages", async () => {
@@ -523,4 +526,101 @@ test("with no custom stop the previews and the turn stay on the route that takes
   expect(previewed.ceilingTokens).toBeGreaterThan(FIRST_ROUTE_WINDOW);
   expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
   expect(h.sent.map(({ path }) => path)).toEqual(["/responses"]);
+});
+
+// An own server answering two protocols: Responses, listed first, continues no trailing row and has a small window; chat
+// completions continues one and has the large window. A fresh turn ties them and goes to the first; a Continue goes to
+// chat completions, which keeps its trailing row. `tools`: both routes carry tool calls.
+async function bindContinueRow(h: ChatRoot, tools = false): Promise<void> {
+  const route = (api: "chat-completions" | "responses") => ({ wire: "openai-compat", api, path: null }) as const;
+  const row = await h.root.services.connection.create({
+    principal: h.owner,
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        output: { maxTokens: { min: 1, max: 256 } },
+        turns: { assistantPrefill: true },
+        ...(tools ? { tools: { parallel: true, silencesProse: false } } : {}),
+      },
+      server: { detectServer: false },
+      ownRoutes: [
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+      ],
+      routes: [
+        { route: route("responses"), capability: { generation: { context: { window: FIRST_ROUTE_WINDOW } } } },
+        { route: route("chat-completions"), capability: { generation: { context: { window: SECOND_ROUTE_WINDOW } } } },
+      ],
+    },
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });
+}
+
+// The turn's route question carries its Continue (`chatTurnAsk`'s `continues`), so the turn's own pre-turn reads (the
+// window its history is fitted to, the prefill verdict) are the route it is sent on. Red on an ask that drops the
+// Continue: the reads answer for Responses, the long line is cut to its window, and the Continue goes out there.
+test("a Continue moves the turn's own reads with it to the route that continues a trailing row", async () => {
+  await using h = await routeRoom(
+    null,
+    [prose("The keeper nods."), prose("And smiles.")],
+    [
+      { role: "user", content: LONG_LINE },
+      { role: "assistant", content: "The keeper looks up." },
+    ],
+  );
+  await bindContinueRow(h);
+  // A turn with no tools: the stamp's fit beside tools is its own case above.
+  await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: false });
+
+  const first = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" });
+  const answered = first.messages.findLast((message) => message.role === "assistant");
+  if (answered === undefined) {
+    throw new Error("the send wrote no reply to continue");
+  }
+  expect((await h.root.services.chat.continueTurn({ principal: h.owner, chatId: h.chatId, messageId: answered.id })).aborted).toBe(false);
+
+  // Control: the fresh turn ties the routes and goes to the first, whose window cannot hold the long line.
+  expect(h.sent.map(({ path }) => path)).toEqual(["/responses", "/chat/completions"]);
+  expect(JSON.stringify(h.sent[0]?.body)).not.toContain(LONG_LINE_MARK);
+  expect(JSON.stringify(h.sent[1]?.body)).toContain(LONG_LINE_MARK);
+  const rows = field(h.sent[1]?.body, "messages");
+  expect(Array.isArray(rows) ? field(rows.at(-1), "role") : null).toBe("assistant");
+});
+
+// A Continue in a room with tools keeps them. Chat completions, the route that continues a row, refuses the row beside
+// tools, so the door stands the row down and the turn continues by the preset's nudge on Responses, the route the
+// room's preview names. Red on a door that keeps the row beside tools without reading the route's `prefillWithTools`
+// (`prefillFitFor`): the nudge is dropped, and the request ends on the assistant row on a route that continues none.
+test("a Continue in a room with tools is stood down to the nudge on the route its preview names", async () => {
+  await using h = await routeRoom(
+    null,
+    [prose("The keeper nods."), prose("And smiles.")],
+    [
+      { role: "user", content: LONG_LINE },
+      { role: "assistant", content: "The keeper looks up." },
+    ],
+  );
+  await bindContinueRow(h, true);
+
+  const first = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" });
+  const answered = first.messages.findLast((message) => message.role === "assistant");
+  if (answered === undefined) {
+    throw new Error("the send wrote no reply to continue");
+  }
+  const fit = await h.root.services.chat.previewContextFit({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
+  expect("unbound" in fit ? null : fit.ceilingTokens).toBeLessThanOrEqual(FIRST_ROUTE_WINDOW);
+  expect((await h.root.services.chat.continueTurn({ principal: h.owner, chatId: h.chatId, messageId: answered.id })).aborted).toBe(false);
+
+  expect(h.sent.map(({ path }) => path)).toEqual(["/responses", "/responses"]);
+  expect(offersReact(h.sent[1]?.body)).toBe(true);
+  const input = field(h.sent[1]?.body, "input");
+  const last = Array.isArray(input) ? input.at(-1) : undefined;
+  expect(field(last, "role")).toBe("user");
+  expect(JSON.stringify(last)).toContain(JSON.stringify(DEFAULT_FORMAT_STRINGS.continueNudge).slice(1, -1));
+  expect(await roomWarnings(h)).toContain(WARNING_CODE.prefillSuppressedByTools);
 });

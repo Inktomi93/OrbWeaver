@@ -3,23 +3,15 @@
 // connection table; every such fact arrives through one of these.
 
 import type { CreateCharacterOp, FindCharacterByHandleOp, FindCharacterByImportHashOp } from "@orb/contracts/character";
-import type {
-  AddCharacterToChatOp,
-  BeginGenerationObservationOp,
-  ResolveCanonWindow,
-  ResolveNextTurnSpeakerNamesOp,
-  ResolveRpgParticipants,
-} from "@orb/contracts/chat";
+import type { AddCharacterToChatOp, BeginGenerationObservationOp, ResolveCanonWindow, ResolveNextTurnAskOp, ResolveRpgParticipants } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
-import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ExtractionRefs, RpgGameConfig, RpgStateRoundTool, RpgStructuredRoundShape } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { GenerationObservationCallback, InferenceRuntime, ProviderExecutor, Resolved, WordedIntentOp } from "@orb/inference";
+import type { GenerationObservationCallback, InferenceRuntime, ProviderExecutor, Resolved, StructuredRoundSend, TurnAsk, WordedIntentOp } from "@orb/inference";
 import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
-import type { WireReady } from "@orb/kit/json-schema";
 import type { Logger } from "#foundation/observability";
 import type { OwnedRpgFlushBarrier, RpgContext } from "./service.ts";
 import type { RpgTraceSink } from "./trace.ts";
@@ -39,7 +31,8 @@ export interface RpgRoundsChatOps {
   readonly resolveCanonWindow: ResolveCanonWindow;
   readonly resolveChatPresetProse: (chatId: ChatId) => Promise<ProseOverrides>;
   readonly resolveChatPresetParams: (chatId: ChatId) => Promise<UserIntent>;
-  readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp;
+  /** Chat's next turn's ask, which the fold verdict asks its route with before the turn exists. */
+  readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk>;
 }
 
 export interface RpgRoundsDeps {
@@ -86,7 +79,8 @@ export interface ExtractCtx {
   readonly chatId: ChatId;
   readonly systemPrompt: string;
   readonly userPrompt: string;
-  readonly schema: WireReady;
+  /** The extraction's send ({@link extractionSend}): the ask its window probe reads and the request sends. */
+  readonly send: StructuredRoundSend;
   /** The round's cancellation, threaded onto the provider request so a Stop actually kills the socket instead of
    *  letting a turn the user abandoned finish billing (`RpgStateRoundInput.signal`; minted by the flush barrier).
    *  `undefined` on the two HOST doors (`resyncFromStory` / `populateFromCharacter`): those are verb-initiated,
@@ -95,11 +89,12 @@ export interface ExtractCtx {
   readonly signal: AbortSignal;
 }
 
-/** A built structured state round: the shape, the tools it stands for, what goes on the wire, and its prompt. */
+/** A built structured state round: the shape, the tools it stands for, its send (the ask its route was probed with
+ *  and the format on the wire), and its prompt. */
 export interface StructuredRound {
   readonly shape: RpgStructuredRoundShape;
   readonly tools: readonly RpgStateRoundTool[];
-  readonly format: ResponseFormat;
+  readonly send: StructuredRoundSend;
   readonly systemPrompt: string;
 }
 

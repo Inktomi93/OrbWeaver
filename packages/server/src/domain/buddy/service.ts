@@ -2,6 +2,7 @@
 
 import { batchHandle, buddyDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { BuddyAssemblyInput, BuddyContext, BuddyService } from "./contract/service.ts";
+import { contextTokensOf } from "./persistence/settings.ts";
 import type { LiveRuns } from "./verbs/agent-tools.ts";
 import { createRegisterAgentTools } from "./verbs/agent-tools.ts";
 import { createApprovalVerbs } from "./verbs/approval.ts";
@@ -27,9 +28,11 @@ import { createHatchTraceVerb, createTraceVerb } from "./verbs/trace.ts";
 import { createBuddyWorkloadContribution } from "./workload-contributions.ts";
 
 export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
+  const db = databaseForOwner(input.db);
   const ctx: BuddyContext = {
     ...input,
-    db: databaseForOwner(input.db),
+    db,
+    readContextTokens: (agentUserId) => contextTokensOf(db, agentUserId),
     buddyDb: buddyDatabaseForOwner(input.buddyDb),
     recordLedgerSpend: (batch, _db, spend) => input.recordLedgerSpend(batchHandle(batch), input.db, spend),
   };

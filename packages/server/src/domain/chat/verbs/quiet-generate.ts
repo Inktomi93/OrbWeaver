@@ -14,7 +14,7 @@ import type { AssembledPrompt } from "@orb/contracts/chat";
 import type { RolePresetParams, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
-import { resolveSideGenSampling, statedOnConnection, textPart, withPresetWindow } from "@orb/inference";
+import { quietTurnAsk, resolveSideGenSampling, textPart } from "@orb/inference";
 import type { QuietGenerate, QuietGenerateDeps, QuietGenerateParams } from "../contract/context.ts";
 
 /** The minimal `AssembledPrompt` a quiet generation carries: the instruction as the static system prefix, an
@@ -80,16 +80,18 @@ function quietIntent(intent: UserIntent | undefined, chatParams: RolePresetParam
 export function createQuietGenerate(deps: QuietGenerateDeps): QuietGenerate {
   return async (params: QuietGenerateParams) => {
     const chatParams = await deps.resolveChatPresetParams(params.chatId);
-    // A value no offered route's model takes never reaches the turn (D68).
-    const intent = statedOnConnection(quietIntent(params.intent, chatParams), params.connection);
+    // The chat's own window on a route that sends one: the server neither reloads the model nor cuts the transcript.
+    const { ask, intent } = await quietTurnAsk(deps.wordedIntent, params.connection, {
+      intent: quietIntent(params.intent, chatParams),
+      maxContextTokens: chatParams.maxContextTokens,
+    });
     const stream = deps.runChatTurn({
-      // The chat's own window on a route that sends one: the server neither reloads the model nor cuts the transcript.
-      connection: withPresetWindow(params.connection, chatParams.maxContextTokens),
+      connection: ask.connection,
       chatId: params.chatId,
       prompt: quietPrompt(params.systemPrompt),
       history: quietHistory(params.userText),
       intent,
-      sent: await deps.wordedIntent(params.connection, intent, null),
+      ask,
       kind: "generate",
       cacheBreakpointFromEnd: null,
       signal: params.signal,

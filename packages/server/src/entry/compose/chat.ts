@@ -11,7 +11,7 @@ import type {
   GetPendingUserText,
   RequestTurnOp,
   ResolveCanonWindow,
-  ResolveNextTurnSpeakerNamesOp,
+  ResolveNextTurnAskOp,
   ResolveRegexSources,
   ResolveRpgCardCorpus,
   ResolveRpgParticipants,
@@ -24,7 +24,7 @@ import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { DatabaseHandle } from "@orb/db/wiring";
-import type { ProviderExecutor, WordedIntentOp } from "@orb/inference";
+import type { ProviderExecutor, Resolved, TurnAsk, WordedIntentOp } from "@orb/inference";
 import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -255,9 +255,9 @@ export interface ChatComposeResult extends AsyncDisposable {
     readonly claimChat: ClaimChatOp;
     /** The roster projection — the tracker view's roster ∪ sheets source. */
     readonly resolveRpgParticipants: ResolveRpgParticipants;
-    /** The names the room's next turn states, by the turn's own rule: the one door a pre-turn read that mints the
-     *  turn's params reads them through. */
-    readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp;
+    /** The room's next turn's ask, by the turn's own rule: the one door a pre-turn read of that turn's route asks
+     *  through. */
+    readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk>;
     /** The chat's PRESENT host userId (role='host', D19) when that host consents (present and enabled) — the
      *  human whose connection a member's game read judges. Resolved by ROLE, never join order (a handoff swaps
      *  roles in place — the first-joined human is NOT the host). `null` = a hostless room or a disabled host, so a
@@ -628,7 +628,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
       setRpgPointer: createSetRpgPointer(chatCtx, { claimChat }),
       claimChat,
       resolveRpgParticipants: createResolveRpgParticipants(chatCtx),
-      resolveNextTurnSpeakerNames: chatBundle.resolveNextTurnSpeakerNames,
+      resolveNextTurnAsk: chatBundle.resolveNextTurnAsk,
       resolveConsentingHostUserId: createLoadConsentingHostUserId({ db, resolveUserEnabled: input.resolveUserEnabled }),
       resolveCanonWindow: createResolveCanonWindow(chatCtx),
       resolveCardCorpus: createResolveRpgCardCorpus(chatCtx),

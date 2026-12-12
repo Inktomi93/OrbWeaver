@@ -81,7 +81,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     const shapes = structuredShapes(conn, refs, roundTools, params);
     const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
     if (primary !== null) {
-      const structured = structuredRound(primary, shapes.schemas()[primary], roundTools[primary], { lead: toolRoundSystem(inputs), prose });
+      const structured = structuredRound(primary, shapes.sends(primary), roundTools[primary], { lead: toolRoundSystem(inputs), prose });
       return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: [] });
     }
     warnIfStructuredUnavailable({ logger: deps.logger, chatId, model: conn.model, api: conn.api, vehicle: config.stateCaptureVehicle });
@@ -93,7 +93,6 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       systemPrompt: toolRoundSystem(inputs),
       history,
       tools: cheapRoundTools(route, wireTools),
-      params,
       signal,
     };
     let calls: readonly RpgToolCall[];
@@ -124,7 +123,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
         calls: calls.length,
         event: "rpg.toolround.structured_fallback",
       });
-      const structured = structuredRound(fallback, shapes.schemas()[fallback], roundTools[fallback], { lead: toolRoundSystem(inputs), prose });
+      const structured = structuredRound(fallback, shapes.sends(fallback), roundTools[fallback], { lead: toolRoundSystem(inputs), prose });
       return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: calls });
     }
     const audited = await withInventoryAudit({ deps, round, prose, wireTools, turnId, baseState, transcript: turnConnection.transcript, calls });

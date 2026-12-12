@@ -20,7 +20,7 @@
 
 import { reasoningReplayOf } from "@orb/contracts/inference";
 import type { ChatTurnInput, ToolCallInput, WordedIntent } from "@orb/inference";
-import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
+import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, toolCallReplayOf, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -28,7 +28,7 @@ import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/param
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
 import { selectCompanion, stampSeen } from "../persistence/companion.ts";
-import { sendFitOf } from "../persistence/settings.ts";
+import { contextTokensOf, sendFitOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
@@ -36,8 +36,8 @@ import { throwIfCancelled } from "../substrate/cancellation.ts";
 import { companionVoice, voiceText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopTurnRoute, usageOf } from "../substrate/connection.ts";
-import { promptRoomOf, sendCopy, sendingTokens, transcriptOf } from "../substrate/context.ts";
-import { presetIntent } from "../substrate/preset-intent.ts";
+import { promptRoomOf, sendCopy, sendingTokens, smallestSessionOf, transcriptOf } from "../substrate/context.ts";
+import { familiarTurnAsk } from "../substrate/preset-intent.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
 import { serialCalls } from "../substrate/serial-calls.ts";
 
@@ -107,8 +107,14 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))));
   // The window, reply cap and replay facts the round's copy is built for are those of the route this round is sent on:
   // the turn's last round offers no tools, and a tool-less turn may go out on another route than a tool round.
-  const { route: sentOn, view } = await sendFitOf(ctx.db, owner.agentUserId, round.resolved, { params: round.intent, tools: definitions !== undefined });
-  const params = presetIntent(round.intent, sentOn, view.size);
+  const ask = familiarTurnAsk(
+    round.resolved,
+    round.intent,
+    smallestSessionOf(round.resolved, await contextTokensOf(ctx.db, owner.agentUserId)),
+    definitions !== undefined,
+  );
+  const { route: sentOn, view } = await sendFitOf(ctx.db, owner.agentUserId, ask);
+  const { params } = ask;
   const generation = generationOf(sentOn);
   const entries = windowOf(
     await selectChatEntries(ctx.buddyDb, owner.ownerUserId),
@@ -162,16 +168,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
         kind: "assistant",
         text: result.reply,
         reasoning: replayableReasoningParts(result.reasoningParts ?? [], result.reasoning, reasoningReplayOf(generation)),
-        calls: [
-          ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
-          ...calls.map((call) => ({
-            toolCallId: call.toolCallId,
-            name: call.name,
-            arguments: call.arguments,
-            ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
-            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
-          })),
-        ],
+        calls: [...backendCalls.map(toolCallReplayOf), ...calls.map(toolCallReplayOf)],
         usage,
         restatement: false,
       },

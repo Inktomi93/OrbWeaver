@@ -8,7 +8,8 @@ import type { ChatId } from "@orb/kit/ids";
 import type { ChatHistoryMessage, ChatTool, ChatTurnTask, GenerationObservationCallback } from "./chat.ts";
 import type { ChatPosture } from "./chat-posture.ts";
 import type { Resolved } from "./resolved.ts";
-import type { SentIntent } from "./words.ts";
+import type { SideGenTask } from "./side-gen.ts";
+import type { SentIntent, WordFreeIntent } from "./words.ts";
 
 /** A structured payload the turn asks for. */
 export interface TurnStructured {
@@ -19,7 +20,7 @@ export interface TurnStructured {
   readonly withheld?: readonly StructuredVehicle[] | undefined;
 }
 
-/** What a turn asks of its route before its request exists. */
+/** What a turn asks of its route before its request exists: the needs a {@link TurnAsk} holds. */
 export interface TurnNeeds {
   /** The params the turn sends, its word lists expanded once for the door and the send alike; a value no offered
    *  route's model takes is removed here, as the turn removes it (D68). */
@@ -43,6 +44,73 @@ export interface TurnNeeds {
   readonly structured?: TurnStructured | undefined;
 }
 
+/** The tasks whose connection the turn-route door asks: a chat-shaped turn, or a summarize or structured item. */
+export type TurnAskTask = ChatTurnTask | SideGenTask;
+
+// The ask's constructor key. It never leaves this module, so only {@link mintTurnAsk} constructs an ask.
+const TURN_ASK_KEY = Symbol("turn-ask");
+
+/**
+ * What the turn-route door is asked: the connection a send goes out on and the needs it states, built by one builder per
+ * send family (`roles/turn-ask.ts`) from that family's raw ingredients. The send and every preview of the family read
+ * one such value, so a preview cannot ask with an input the send lacks or miss one it has.
+ *
+ * @remarks Like {@link TurnRoute}, the state lives in private fields behind getters and the constructor takes a key only
+ * this module holds, so an object literal, a spread copy or a call through `ask.constructor` is refused: the type of a
+ * hand-built input does not extend `TurnAsk`, and the constructor throws.
+ */
+export class TurnAsk<T extends TurnAskTask = "chat", P extends SentIntent = SentIntent> {
+  readonly #connection: Resolved<T>;
+  readonly #needs: TurnNeeds & { readonly params: P };
+
+  constructor(key: typeof TURN_ASK_KEY, connection: Resolved<T>, needs: TurnNeeds & { readonly params: P }) {
+    if (key !== TURN_ASK_KEY) {
+      throw new TypeError("a TurnAsk is minted only by a send family's builder");
+    }
+    this.#connection = connection;
+    this.#needs = needs;
+  }
+
+  /** The connection the send goes out on, every offered route still on it. */
+  get connection(): Resolved<T> {
+    return this.#connection;
+  }
+  /** The params the send carries: the request reads this value, as the door weighed it. */
+  get params(): P {
+    return this.#needs.params;
+  }
+  /** The needs the door weighs. */
+  get needs(): TurnNeeds {
+    return this.#needs;
+  }
+}
+
+/** A structured round's send: the ask its route is asked with, and the format the request sends. The ask holds the
+ *  round's params, its connection and the vehicles it withholds, so a probe and the send read one value. */
+export interface StructuredRoundSend {
+  readonly ask: TurnAsk<"chat", WordFreeIntent>;
+  readonly format: ResponseFormat;
+}
+
+/**
+ * A one-shot SCHEMA-CONSTRAINED generation on a CHAT connection, whatever its wire: the caller hands over the two
+ * prompts and the round's send, and `runStructuredChat` (`roles/chat-rounds.ts`) runs it as one side-generation chat
+ * turn on the send's connection with its params. The format passes through untouched; the backend plans how it rides.
+ */
+export interface StructuredChatInput {
+  readonly send: StructuredRoundSend;
+  /** The wire-capture correlation key; only the backends whose request carries a chat id stamp it. */
+  readonly chatId: ChatId;
+  readonly systemPrompt: string;
+  readonly userPrompt: string;
+  readonly signal: AbortSignal;
+}
+
+/** The turn-ask builders' mint; the package door does not export it. */
+export function mintTurnAsk<T extends TurnAskTask, P extends SentIntent>(connection: Resolved<T>, needs: TurnNeeds & { readonly params: P }): TurnAsk<T, P> {
+  return new TurnAsk(TURN_ASK_KEY, connection, needs);
+}
+
 /** Whether a continued trailing row keeps its stamp on the route, and the drop the turn reports where its tools stood
  *  the stamp down. A model that cannot continue a row is not honored and carries no warning. */
 export interface TurnPrefill {
@@ -63,6 +131,8 @@ export interface TurnRouteFacts<T extends ChatTurnTask = "chat"> {
   /** The connection addressed by that route. Its offered routes stay on it, so the runner still chooses over the real
    *  request, and every fact read off it is the route's. */
   readonly connection: Resolved<T>;
+  /** The params the route was asked with, the ask's own: a request built on the route sends these. */
+  readonly params: SentIntent;
   /** The route carries offered tools, as a `tools[]` array or a server the runtime drives. */
   readonly carriesTools: boolean;
   /** The route writes prose beside tool calls. */
@@ -92,7 +162,7 @@ export interface TurnRouteFacts<T extends ChatTurnTask = "chat"> {
 const TURN_ROUTE_KEY = Symbol("turn-route");
 
 /**
- * The route a turn with given {@link TurnNeeds} is sent on, and what it carries there. Only the turn-route door
+ * The route a turn with a given {@link TurnAsk} is sent on, and what it carries there. Only the turn-route door
  * constructs one: the package exports its type, never the class.
  *
  * @remarks The facts live in a private field behind getters, so a copy is not a `TurnRoute`: a spread keeps no getter
@@ -113,6 +183,10 @@ export class TurnRoute<T extends ChatTurnTask = "chat"> {
   /** {@link TurnRouteFacts.connection} */
   get connection(): Resolved<T> {
     return this.#facts.connection;
+  }
+  /** {@link TurnRouteFacts.params} */
+  get params(): SentIntent {
+    return this.#facts.params;
   }
   /** {@link TurnRouteFacts.carriesTools} */
   get carriesTools(): boolean {
@@ -168,15 +242,14 @@ export class TurnRoute<T extends ChatTurnTask = "chat"> {
  */
 export interface ForcedToolRoundInput {
   readonly onObservedResult?: GenerationObservationCallback | undefined;
-  /** The route the round is sent on: the turn route asked with the round's params, its tools and `forced`. */
+  /** The route the round is sent on: the turn route asked with the round's own ask (`forcedRoundAsk`). The round sends
+   *  the params that ask holds. The round runs under the chat posture: an effort left unset rides the model's default,
+   *  so a caller that must not think states `effort: "none"`. */
   readonly route: TurnRoute;
   readonly chatId: ChatId;
   readonly systemPrompt: string;
   readonly history: readonly ChatHistoryMessage[];
   readonly tools: readonly ChatTool[];
-  /** The caller's generation params. The round runs under the chat posture: an effort left unset rides the model's
-   *  default, so a caller that must not think states `effort: "none"`. `{}` states nothing. */
-  readonly params: SentIntent;
   readonly signal: AbortSignal;
 }
 

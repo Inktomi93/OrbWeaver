@@ -5,8 +5,8 @@
 
 import type { NextTurnVoice } from "@orb/contracts/chat";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { Resolved, WordFreeIntent } from "@orb/inference";
-import { generationOf, isResolveRefusal, runStructuredChat, turnRouteOf, withPresetWindow } from "@orb/inference";
+import type { Resolved, StructuredRoundSend, WordFreeIntent } from "@orb/inference";
+import { generationOf, isResolveRefusal, runStructuredChat, structuredRoundSend, turnRouteOf, withPresetWindow } from "@orb/inference";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { RpgStateParams } from "#src/domain/rpg/contract/params.ts";
@@ -32,13 +32,17 @@ function roundIntentOf({ effort, thinkingBudgetTokens, maxOutputTokens }: UserIn
   };
 }
 
-/** The params a state round and the room's next character turn send on `conn`, from one read of the room preset: the
- *  route each is sent on is asked with them. The turn's word lists expand with the names that turn states, as chat
- *  answers them, so a slop list moves this read's route exactly as it moves the turn's. */
+/** What a state round and the room's next character turn ask their routes on `conn` with: the round's own params
+ *  ({@link stateRoundIntent}) and the next turn's ask, which chat mints by the turn's own rule, so its stops, its word
+ *  lists and the names that turn states move this read's route exactly as they move the turn's. */
 export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId, conn: Resolved<"chat">, voice: NextTurnVoice): Promise<RpgStateParams> {
-  const turn = await deps.rpgChatOps.resolveChatPresetParams(chatId);
-  const names = await deps.rpgChatOps.resolveNextTurnSpeakerNames(chatId, voice);
-  return { round: roundIntentOf(turn), turn: await deps.wordedIntent(conn, turn, names) };
+  return { round: await stateRoundIntent(deps, chatId), turn: await deps.rpgChatOps.resolveNextTurnAsk(chatId, voice, conn) };
+}
+
+/** The structured extraction's send on `conn`: the round's params under the extraction schema, withholding no vehicle.
+ *  Its window probe ({@link stateRoundWindowOf}) and its request ({@link extractStructured}) read this one value. */
+export function extractionSend(conn: Resolved<"chat">, params: WordFreeIntent, schema: WireReady): StructuredRoundSend {
+  return structuredRoundSend(conn, { params, format: { name: EXTRACTION_SCHEMA_NAME, schema }, withheld: [] });
 }
 
 /** The window of the route a state round is sent on, which can differ from the connection's first offered route: a
@@ -48,16 +52,7 @@ export function stateRoundWindowOf(
   conn: Resolved<"chat">,
   round: { readonly toolRound: boolean; readonly params: WordFreeIntent; readonly extractionSchema: WireReady },
 ): number {
-  const sentOn = round.toolRound
-    ? toolRoundRoute(conn, round.params)
-    : turnRouteOf(conn, {
-        params: round.params,
-        posture: "side-gen",
-        tools: false,
-        terminal: false,
-        continues: false,
-        structured: { format: { name: EXTRACTION_SCHEMA_NAME, schema: round.extractionSchema } },
-      });
+  const sentOn = round.toolRound ? toolRoundRoute(conn, round.params) : turnRouteOf(extractionSend(conn, round.params, round.extractionSchema).ask);
   return generationOf(sentOn.connection).context.window;
 }
 
@@ -66,12 +61,10 @@ export function stateRoundWindowOf(
  *  backend is `@orb/inference`'s choice; the format rides untouched, so no vehicle is asked for. */
 export async function extractStructured(deps: RpgRoundsDeps, ctx: ExtractCtx): Promise<string> {
   return await runStructuredChat(deps.executor, {
-    connection: ctx.conn,
+    send: ctx.send,
     chatId: ctx.chatId,
     systemPrompt: ctx.systemPrompt,
     userPrompt: ctx.userPrompt,
-    responseFormat: { name: EXTRACTION_SCHEMA_NAME, schema: ctx.schema },
-    params: await stateRoundIntent(deps, ctx.chatId),
     signal: ctx.signal,
   });
 }

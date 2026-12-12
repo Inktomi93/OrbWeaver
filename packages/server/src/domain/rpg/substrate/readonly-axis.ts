@@ -20,7 +20,6 @@
 // on this verdict; the derivation itself is silent truth.
 
 import type { StructuredVehicle } from "@orb/contracts/inference";
-import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   RpgEffectiveDelivery,
   RpgExtractionMode,
@@ -30,8 +29,8 @@ import type {
   RpgToolCall,
 } from "@orb/contracts/rpg";
 import { isUsableToolCall } from "@orb/contracts/rpg";
-import type { ChatTool, Resolved, SentIntent, TurnRoute, WordFreeIntent } from "@orb/inference";
-import { turnRouteOf } from "@orb/inference";
+import type { ChatTool, Resolved, TurnAsk, TurnRoute, WordFreeIntent } from "@orb/inference";
+import { foldedTurnAsk, forcedRoundAsk, structuredRoundAsk, turnRouteOf } from "@orb/inference";
 import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
 
 /** The per-mode WRITER-capability predicate. A mapped Record, not a switch — a new `RpgExtractionMode` member
@@ -50,21 +49,14 @@ export const STATE_ROUND_WITHHELD: readonly StructuredVehicle[] = ["offered-tool
  *  the round is built on it. A caller that holds the round's tools passes them, so the route's `choiceForced` is
  *  answered for that set: a strict-tool ceiling it breaks refuses the forced choice. */
 export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, toolDefinitions?: readonly ChatTool[]): TurnRoute {
-  return turnRouteOf(conn, { params: roundParams, tools: true, forced: true, terminal: false, continues: false, toolDefinitions });
+  return turnRouteOf(forcedRoundAsk(conn, { params: roundParams, tools: toolDefinitions ?? null }));
 }
 
-/** The route a structured state write is sent on: a side generation with the round's own params, under
- *  {@link STATE_ROUND_WITHHELD}. `format` is the write's own; a gate asked before the schema exists omits it and learns
- *  whether the route carries a structured payload at all. */
-export function structuredRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, format?: ResponseFormat): TurnRoute {
-  return turnRouteOf(conn, {
-    params: roundParams,
-    posture: "side-gen",
-    tools: false,
-    terminal: false,
-    continues: false,
-    structured: { format, withheld: STATE_ROUND_WITHHELD },
-  });
+/** The route a structured state write is sent on, asked before its schema exists: a side generation with the round's
+ *  own params, under {@link STATE_ROUND_WITHHELD}, which learns whether the route carries a structured payload at all.
+ *  A write with its schema asks through its own send (`structuredShapes`). */
+function structuredRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent): TurnRoute {
+  return turnRouteOf(structuredRoundAsk(conn, { params: roundParams, format: null, withheld: STATE_ROUND_WITHHELD }));
 }
 
 // Does this connection have the tool-call write path: do a forced tool round's tools ride on the route the round is
@@ -75,9 +67,9 @@ function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: WordFreeInten
 }
 
 /** Does the route a folded character turn is sent on silence the model's prose once tools ride (D112)? There the fold
- *  would trade the narrative for the state calls, so the fold stands down. */
-export function silencesProseOnFold(conn: Resolved<"chat">, turnParams: SentIntent): boolean {
-  return !turnRouteOf(conn, { params: turnParams, tools: false, terminal: true, continues: false }).coEmitsProse;
+ *  would trade the narrative for the state calls, so the fold stands down. `turn` is the character turn's own ask. */
+export function silencesProseOnFold(turn: TurnAsk): boolean {
+  return !turnRouteOf(foldedTurnAsk(turn)).coEmitsProse;
 }
 
 /** Derive `trackersReadOnly` (= manual-steering: no model write path) from the resolved mode + connection. A `null`

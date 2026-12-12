@@ -6,20 +6,20 @@ import type { AxisRefusalCode, AxisTraits, ComposeAxis, ConflictRowId } from "@o
 
 /** What each conflict row asks of a turn that the route cannot give, as the clause after "can't send this turn:". */
 export const CONFLICT_ROW_WORDS: Readonly<Record<ConflictRowId, string>> = {
-  "prefill-stamp-with-tools": "a reply that continues your last message can't also offer tools",
-  "prefill-suppresses-thinking": "this server answers nothing when it continues your last message with thinking on",
+  "prefill-stamp-with-tools": "continuing the last reply can't also offer tools",
+  "prefill-suppresses-thinking": "this server answers nothing when it continues the last reply with thinking on",
   "manual-thinking-forced-choice": "a thinking budget can't run while a tool call is required",
   "manual-thinking-forced-carrier": "a thinking budget can't run while the answer must come as a tool call",
   "thinking-forced-choice": "this route can't require a tool call while thinking is on",
   "thinking-forced-carrier": "this route can't send the answer as a required tool call while thinking is on",
-  "prefill-native-format": "a reply that continues your last message can't use structured output",
-  "prefill-native-format-with-tools": "a reply that continues your last message can't use structured output beside tools",
-  "prefill-with-thinking": "this model can't continue your last message while thinking is on",
+  "prefill-native-format": "continuing the last reply can't use structured output",
+  "prefill-native-format-with-tools": "continuing the last reply can't use structured output beside tools",
+  "prefill-with-thinking": "this model can't continue the last reply while thinking is on",
   "reasoning-forbids-tools": "tools need thinking off on this route",
   "reasoning-forbids-tool-carriers": "an answer sent as a tool call needs thinking off on this route",
   "tools-uncarried-offered": "this route carries no tools",
   "tools-uncarried-required": "this turn needs its tools, and this route carries none",
-  "continue-uncarried": "this route can't continue your last message",
+  "continue-uncarried": "this route can't continue the last reply",
   "forced-choice-beside-native-format": "this route can't require a tool call beside structured output",
 };
 
@@ -46,11 +46,12 @@ export const COMPOSE_AXIS_LABELS: Readonly<Record<ComposeAxis, string>> = {
 export const AXIS_TRAIT_WORDS: { readonly [A in ComposeAxis]: Readonly<Record<AxisTraits[A], string | null>> } = {
   turns: {
     closed: null,
-    "continue-final-message": "your last message is continued with the server's continue flag",
-    "prefix-flag": "your last message is continued with the server's prefix flag",
-    "native-prefill": "your last message is continued natively",
-    "plain-trailing-row": "your last message is sent as a plain message the model may not continue",
-    "continue-uncarried": "your last message is continued as asked, though this route can't carry it",
+    "continue-final-message": "the last reply is continued with the server's continue flag",
+    "prefix-flag": "the last reply is continued with the server's prefix flag",
+    "native-prefill": "the last reply is continued natively",
+    "server-continued-row": "the last reply is sent as it is, and the server continues it",
+    "plain-trailing-row": "the last reply is sent as a plain message the model may not continue",
+    "continue-uncarried": "the last reply is continued as asked, though this route can't carry it",
   },
   reasoning: { unsent: null, off: "thinking is sent off", on: "thinking is sent on", "manual-budget": "thinking is sent on with a token budget" },
   structured: {
