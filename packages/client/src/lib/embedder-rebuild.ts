@@ -6,7 +6,7 @@ import { CONNECTION_OP_CODES, SMALL_EMBED_WINDOW_TOKENS } from "@orb/contracts/i
 import type { WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
 import { ACTIVE_WORKLOAD_STATUSES, EMBEDDER_REBUILD_KINDS } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
-import { groupThousands } from "@orb/kit/strings";
+import { groupThousands, sentenceCase } from "@orb/kit/strings";
 import type { NotifyNotice } from "./notify.ts";
 import { trpcErrorDetailFlag, trpcErrorDetailNumber, trpcErrorReason } from "./trpc-error-reason.ts";
 
@@ -17,18 +17,20 @@ export const VECTOR_ROLES: readonly RoutableTask[] = ["embed", "imageEmbed"];
 export const REINDEX_CONFIRM_COPY = {
   title: "Rebuild your search index?",
   confirmLabel: "Rebuild index",
-  unknown: "This change deletes your search index and rebuilds it.",
+  thisChange: "This change",
   pause: {
-    search: "Search pauses until the rebuild finishes.",
-    pictures: "Picture search pauses until the rebuild finishes.",
-    memory: "Memory recall pauses until the rebuild finishes.",
+    search: "Search",
+    pictures: "Picture search",
+    memory: "memory recall",
   },
   resummarize: "Rebuilding chat memory re-summarizes your chats with the Utility model.",
   noUtility: "Chat memory can't rebuild until a Utility model is set.",
-  notRecorded: "The earlier embedding model's settings weren't recorded, so what changed can't be named.",
+  notRecorded: "The index's earlier embedding settings weren't recorded, so they can't be compared.",
   unnamedCause: "The embedding connection is another one, or its headers, extras or address path changed, so its vectors can't be known to match the old ones.",
   unset: "not set",
 } as const;
+
+const SPOKEN_LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** What one stored vector of each scope is, in the user's words. */
 const REINDEX_SCOPE_NOUNS = {
@@ -45,47 +47,52 @@ export function reindexNeedsConfirm(preview: EmbedSpaceChangePreview): boolean {
 }
 
 /** What pauses, named from the scopes the rebuild actually covers: text search, picture search alone, memory. */
-function pauseSentences(stored: EmbedSpaceChangePreview["stored"]): readonly string[] {
-  const sentences: string[] = [];
-  if (stored.cards > 0 || stored.documents > 0) {
-    sentences.push(REINDEX_CONFIRM_COPY.pause.search);
-  } else if (stored.images > 0) {
-    sentences.push(REINDEX_CONFIRM_COPY.pause.pictures);
-  }
-  if (stored.memory > 0) {
-    sentences.push(REINDEX_CONFIRM_COPY.pause.memory);
-  }
-  return sentences;
+function pausedScopes(stored: EmbedSpaceChangePreview["stored"]): readonly string[] {
+  const search = stored.cards > 0 || stored.documents > 0 ? [REINDEX_CONFIRM_COPY.pause.search] : [];
+  const pictures = search.length === 0 && stored.images > 0 ? [REINDEX_CONFIRM_COPY.pause.pictures] : [];
+  return [...search, ...pictures, ...(stored.memory > 0 ? [REINDEX_CONFIRM_COPY.pause.memory] : [])];
 }
 
-/** The sentences that say which encoder facts move the library, or that the earlier ones were never recorded. */
-function moveSentences(move: EmbedSpaceChangePreview["spaceMove"]): readonly string[] {
+/** The change as its subject: the encoder facts it moves when the server could name them, else the caller's names for
+ *  the edit, so every confirm says what the user changed. */
+function changeSubject(move: EmbedSpaceChangePreview["spaceMove"] | null, names: readonly string[]): string {
+  if (move !== null && move.moved.length > 0) {
+    const spelled = (value: string | null): string => value ?? REINDEX_CONFIRM_COPY.unset;
+    return sentenceCase(SPOKEN_LIST.format(move.moved.map((fact) => `${fact.name} changing from ${spelled(fact.before)} to ${spelled(fact.after)}`)));
+  }
+  return names.length === 0 ? REINDEX_CONFIRM_COPY.thisChange : `${REINDEX_CONFIRM_COPY.thisChange} (${names.join("; ")})`;
+}
+
+/** Why the old vectors cannot be kept: the one moved fact's reason, or why no fact could be named. Several moved facts
+ *  are named in the lead and give no single reason. */
+function whySentence(move: EmbedSpaceChangePreview["spaceMove"]): readonly string[] {
   if (!move.recorded) {
     return [REINDEX_CONFIRM_COPY.notRecorded];
   }
-  if (move.moved.length === 0) {
+  const [only, ...more] = move.moved;
+  if (only === undefined) {
     return [REINDEX_CONFIRM_COPY.unnamedCause];
   }
-  const spelled = (value: string | null): string => value ?? REINDEX_CONFIRM_COPY.unset;
-  return move.moved.map((fact) => `${fact.name} changed from ${spelled(fact.before)} to ${spelled(fact.after)}: ${fact.reason}.`);
+  return more.length === 0 ? [`${sentenceCase(only.reason)}.`] : [];
 }
 
-/** The confirm's consequence. `null` = the preview could not be read, so the counts are unknown and the
- *  description says only what the change does. */
-export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | null): string {
+/** The confirm's consequence: the change and what it deletes first, then why, what pauses while it rebuilds, and what
+ *  chat memory needs. `null` = the preview could not be read, so the counts are unknown and it says only what the change
+ *  does. `names` are the caller's words for the edit, one per field it sets. */
+export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | null, names: readonly string[] = []): string {
   if (preview === null) {
-    return `${REINDEX_CONFIRM_COPY.unknown} ${REINDEX_CONFIRM_COPY.pause.search}`;
+    return `${changeSubject(null, names)} deletes your search index and rebuilds it. ${REINDEX_CONFIRM_COPY.pause.search} pauses until it finishes.`;
   }
   const parts = (Object.keys(REINDEX_SCOPE_NOUNS) as (keyof EmbedSpaceChangePreview["stored"])[])
     .filter((scope) => preview.stored[scope] > 0)
     .map((scope) => `${groupThousands(preview.stored[scope])} ${REINDEX_SCOPE_NOUNS[scope]}`);
+  const paused = pausedScopes(preview.stored);
   const memory = preview.stored.memory > 0 ? [preview.utilityModelSet ? REINDEX_CONFIRM_COPY.resummarize : REINDEX_CONFIRM_COPY.noUtility] : [];
   return [
-    `This change deletes your search index (${parts.join(", ")}) and rebuilds it.`,
-    ...moveSentences(preview.spaceMove),
-    ...pauseSentences(preview.stored),
+    `${changeSubject(preview.spaceMove, names)} deletes your search index (${SPOKEN_LIST.format(parts)}) and rebuilds it.`,
+    ...whySentence(preview.spaceMove),
+    `${sentenceCase(SPOKEN_LIST.format(paused))} ${paused.length === 1 ? "pauses" : "pause"} while ${groupThousands(preview.embedCalls)} items rebuild in the background under Settings → Jobs.`,
     ...memory,
-    `Rebuilding ${groupThousands(preview.embedCalls)} items runs in the background: follow it under Settings → Jobs.`,
   ].join(" ");
 }
 
@@ -128,6 +135,11 @@ type WidthRefusal = Extract<EmbedTargetRefusal, { readonly kind: "width" }>;
 function makesWidth(refusal: WidthRefusal): string {
   const stated = groupThousands(refusal.stated);
   return `makes ${refusal.truncatable ? "at most " : ""}${groupThousands(refusal.measured)}-wide vectors, not ${refusal.assumed ? `the ${stated} assumed for it` : stated}`;
+}
+
+/** A role re-pointed at a connection, as the rebuild confirm names the change: "Text embedding on Corpus embed". */
+export function roleMoveName(role: string, to: string): string {
+  return `${role} on ${to}`;
 }
 
 /** Why an embedder write was refused, and what to do next. `embedder` names the connection where the control beside

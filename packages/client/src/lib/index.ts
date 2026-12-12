@@ -217,6 +217,7 @@ export {
   reindexDroppedNotice,
   reindexNeedsConfirm,
   reindexWaitingText,
+  roleMoveName,
   SEARCH_PAUSED_COPY,
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";

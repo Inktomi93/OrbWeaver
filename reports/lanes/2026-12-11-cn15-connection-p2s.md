@@ -482,3 +482,45 @@ Closes: 5351. Done-line map: boundary with no second driver (the deleted `guard`
 - `pnpm test:tools tests/tooling/doc/comment-path-citations.repo.int.test.ts` (the ADR cites `AutosaveSeam`): 26 passed.
 - The reviewer's report file in this worktree (`reports/code-reviewer/2026-12-11-cn15-leg5-review.md`) shows as modified; it is the reviewer's and is not in this commit.
 - After a formatting-only tightening of `patchOf`: typecheck client and ESLint on the file exit 0; the rebuild CT 15 passed.
+
+# Leg 11: 5354, the rebuild confirm's copy and the switch layout
+
+Outcome: one refusal component, a confirm of at most four capitalized sentences that leads with the change and names it in every edit kind, and a background switch that stays put when its write lands. Source: ux-reviewer F7, F8, F9 (`reports/ux-reviewer/2026-12-12-cn15-connection-editor.md`).
+
+## Survey (leg 11)
+
+- codegraph: `codegraph_callers reindexConfirmDescription` (one production caller, `useReindexConfirm`, plus the barrel and the unit test); `codegraph_impact useGuardedConnectionSave` (the editor bodies and the list section).
+- ast-grep, 7797 `.ts` and 2406 `.tsx` files under `packages` and `tests`: `reindexConfirmDescription($$$)` 4 ts (the unit test) and 1 tsx (the confirm); `$R.judge($$$)` 1 ts in packages (the guarded save) and 2 tsx (role slot, list section); `patch($A, $B, $C)` and the four-argument form 0 after the change; `<EmbedRefusalAlert>` used in 4 files (the confirm, the role slot, the editor's top line and its fact note).
+- rg: every test that couples to the confirm copy or the refusal (`reindexConfirmDescription`, `REINDEX_CONFIRM_COPY`, `refusedEditText`, `EmbedRefusalAlert`, `notRecorded`, `unnamedCause`): three credentials CTs and the unit test; none outside `tests/client/features/credentials` and `tests/client/lib`.
+
+## What changed
+
+- F7, one refusal component: `EmbedRefusalAlert` (`packages/client/src/components/embed-refusal-alert.tsx`) is the one skin for an embedder refusal (warning tone, prose cap, `role="alert"`, `data-refusal` per kind); the caller passes the sentence. The confirm's preview refusal (was a bare destructive `Text` with no slot), the role slot's line and the editor's two lines all render it. The feature's own `EmbedRefusalAlert` is deleted.
+- F8, copy: `reindexConfirmDescription(preview, names)` now reads at most four sentences, each opening with a capital: (1) the change and what it deletes, (2) why the old vectors go (the one moved fact's reason, or why no fact could be named), (3) what pauses while N items rebuild under Settings → Jobs, (4) the chat-memory line when memory is stored. The change is named by the moved facts when the server names them ("Model changing from a to b …"), else by the caller's names ("This change (Background work on) …"). Names now reach the confirm from every edit kind: editor fields (`guardedEditName`, or the fact row's name for a fact-row edit, carried on the edit note), a role pick (`roleMoveName`, "Text embedding on X") and Use for everything.
+- F8, stable through the close: already held on main (the confirm reads `shown`, kept through the close, since 58d21074ad). Covered by a CT case and a plant (below).
+- F9, layout: the resolver's background-work warning now renders under the switch instead of in the Purpose notes above it, so its coming and going moves only what is below the switch.
+- The editor's `patch` takes an `EditOrigin` object (`factPath`, `name`, `returnsFocus`, `notStored`) instead of three positional arguments; `factEditOf(row)` builds it for a fact row.
+- Coupled change: the role slot's preview refusal now names the pick (`refusedEditText`) because the bind passes names; `embed-width-preview.ct.tsx`'s first case asserted the old "nothing changed" wording and now asserts the refusal's slot, the pick's label and the fact name.
+
+## Red first
+
+- Unit, `tests/client/lib/embedder-rebuild.test.ts` on HEAD source: 6 failed, 2 passed. Reasons: the unread-preview confirm named no edit; the confirms ran 6 and 7 sentences; a moved fact's sentence opened lowercase.
+- CT, `connection-editor-background-rebuild.ct.tsx` on HEAD source (`--grep "unrecorded generation|stays where it was pressed|refused pick's line"`): 4 failed. The unrecorded confirm's lead lacked "Background work on"; the preview refusal had no `data-refusal` (received null); the switch moved 360 → 312 on desktop and 466 → 398 on phone relative to its tier.
+- Close stability: the case passed on HEAD with the naming line disabled (the defect was already fixed). Plant: the description read from `pending` instead of `shown` in `useReindexConfirm`; the case failed with two descriptions seen through the close (the full one, then the generic one). Plant removed.
+- HEAD source was put back with `git show HEAD:<path>` per production file after parking mine in a scratch archive; the new component file was untouched.
+
+## Commands (leg 11)
+
+- `pnpm test tests/client/lib/embedder-rebuild.test.ts`: 8 passed.
+- `CT_PORT=3215 pnpm test:ct tests/client/features/credentials/`: 311 passed, 1 failed (the coupled `embed-width-preview` wording case above). After its fix: `CT_PORT=3215 pnpm test:ct` on `connection-editor-background-rebuild.ct.tsx` and `embed-width-preview.ct.tsx`: 22 passed.
+- `pnpm typecheck packages/client/tsconfig.json tsconfig.tests-dom.json tsconfig.tests-iso.json`: exit 0; final `pnpm typecheck packages/client/tsconfig.json tsconfig.tests-dom.json tsconfig.node.json`: exit 0.
+- `pnpm lint:eslint:changed`: exit 0.
+- `pnpm depcruise`: no violations (11529 modules), exit 0. `pnpm knip`: exit 0. `pnpm knip:prod`: exit 0.
+
+## Left for the board or review
+
+- F1–F6 of the ux review are not in 5354 and are untouched here.
+- The background warning under the switch is still the resolver's own sentence; F9 also called it raw resolver prose. Not in the done-line; a client sentence for `backgroundTaskDegraded` would be a copy item.
+- A width edit on a fact row names the row ("Vector width") but not the value it sets.
+
+Closes: 5354. Done-line map: one refusal component (refused-pick case, `data-refusal` assert; `embed-width-preview` first case); sentence case and four sentences or fewer (unit case table over every preview shape); naming the change in every edit kind (unit table: unread, unrecorded, unnamed, one and several moved facts; CT unrecorded case for the editor; the role pick passes names, proven by `embed-width-preview`'s refusal naming the pick; Use for everything passes names with no rendered case of its own, the unit table covering its unrecorded and unnamed shapes); stable through the close (CT unrecorded case, with its plant); no layout shift on the switch's write, desktop and phone (the two `stays where it was pressed` cases).

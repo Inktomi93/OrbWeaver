@@ -1,5 +1,5 @@
 // @subject packages/client/src/components/reindex-confirm.tsx
-import { connectionSummary, REINDEX_CONFIRM_COPY, ROLE_ROWS_ORDERED } from "@orb/client/lib";
+import { connectionSummary, EMBED_REFUSAL_SLOTS, REINDEX_CONFIRM_COPY, ROLE_ROWS_ORDERED } from "@orb/client/lib";
 import type { UserConnection } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, embedLeafLabel, embedLeafReason } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -70,9 +70,11 @@ test("a width the new embedder cannot make is refused before a destructive confi
   await page.getByRole("group", { name: role.heading, exact: true }).getByRole("combobox").click();
   await page.getByRole("option", { name: connectionSummary(next), exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: REINDEX_CONFIRM_COPY.title });
-  const refusal = page.getByRole("alert").filter({ hasText: "nothing changed" });
+  // The one embedder refusal line, marked with its kind, names the pick it refused and the fact that refused it.
+  const refusal = page.locator(`[role="alert"][data-refusal="${EMBED_REFUSAL_SLOTS.width}"]`);
   await expect(confirm.or(refusal)).toBeVisible();
   await expect(confirm).toHaveCount(0);
+  await expect(refusal).toContainText(next.label);
   await expect(refusal).toContainText(VECTOR_WIDTH_FACT_NAME);
   expect(routes.count("connection.setBinding")).toBe(0);
   // A refusal leaves every binding and what it resolves to alone; the facts beside a capability may since have recorded
@@ -173,7 +175,8 @@ test("an earlier generation that recorded no facts says so and names nothing", a
     },
     async (confirm) => {
       await expect(confirm).toContainText(REINDEX_CONFIRM_COPY.notRecorded);
-      await expect(confirm).not.toContainText("changed from");
+      // Neither model is named: the earlier one was never recorded, so nothing is compared.
+      await expect(confirm.getByRole("paragraph")).not.toContainText(CORPUS_EMBED_MODEL);
     },
   );
 });
@@ -198,7 +201,9 @@ test("a generation minted now records its facts, so moving off it names the mode
       return originalSummary;
     },
     async (confirm) => {
-      await expect(confirm).toContainText(`model changed from ${CORPUS_ALTERNATE_EMBED_MODEL} to ${CORPUS_EMBED_MODEL}`);
+      await expect(confirm.getByRole("paragraph")).toContainText(
+        new RegExp(`${RegExp.escape(CORPUS_ALTERNATE_EMBED_MODEL)} .*${RegExp.escape(CORPUS_EMBED_MODEL)}`, "u"),
+      );
       await expect(confirm).not.toContainText(REINDEX_CONFIRM_COPY.notRecorded);
     },
   );
@@ -228,8 +233,10 @@ test("a generation minted now names a moved capability leaf, not the model, with
       return connectionSummary(quantised);
     },
     async (confirm) => {
-      await expect(confirm).toContainText(`${embedLeafLabel("dtype")} changed from not set to q8: ${embedLeafReason("dtype")}`);
-      await expect(confirm).not.toContainText("model changed from");
+      const description = confirm.getByRole("paragraph");
+      await expect(description).toContainText(new RegExp(`${RegExp.escape(embedLeafLabel("dtype") ?? "")} .*q8`, "iu"));
+      await expect(description).toContainText(new RegExp(RegExp.escape(embedLeafReason("dtype") ?? ""), "iu"));
+      await expect(description).not.toContainText(CORPUS_EMBED_MODEL);
     },
   );
 });

@@ -6,11 +6,20 @@
 // the switch's preview asks waits its turn, then asks its own: both edits land.
 //
 // While an edit waits, the editor says so in a band on screen and through a standing announcer, and the control that made
-// it stays busy until its write lands. The confirm hands focus back to that control. A refused edit's line names the edit,
-// stands beside the next confirm and goes once a later edit of the field lands; a refused or cancelled edit puts back only
-// its own field. Leaving the settings section saves an edit whose preview moves nothing, as any autosave does; only an edit
+// it stays busy until its write lands. The confirm hands focus back to that control, and names the edit even when the
+// server cannot name what it moves, with the same words until it has closed. The switch stays where it was pressed when its
+// write lands. A refused edit's line is the one embedder refusal line, names the edit, stands beside the next confirm and
+// goes once a later edit of the field lands; a refused or cancelled edit puts back only its own field. Leaving the settings section saves an edit whose preview moves nothing, as any autosave does; only an edit
 // whose rebuild is not yet confirmed is dropped, with a notice that names it and reopens the connection.
-import { allowBackgroundSwitchName, connectionSummary, openConnectionName, REINDEX_CONFIRM_COPY, refusedEditText, reindexWaitingText } from "@orb/client/lib";
+import {
+  allowBackgroundSwitchName,
+  connectionSummary,
+  EMBED_REFUSAL_SLOTS,
+  openConnectionName,
+  REINDEX_CONFIRM_COPY,
+  refusedEditText,
+  reindexWaitingText,
+} from "@orb/client/lib";
 import type { ChatApi, Task } from "@orb/contracts/inference";
 import { CONNECTION_API_AUTO, modelIdSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
@@ -27,6 +36,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusHarness,
   createCorpusProviderExecution,
+  plantFactlessEmbedGenerations,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { backgroundStateLabel, droppedEditsNotice } from "#client/features/credentials/lib/connections-copy.ts";
@@ -208,9 +218,31 @@ async function changeModelWhilePaused(caller: Caller, connectionId: ConnectionId
   await caller.connection.update({ connectionId, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL, modelCheck: "listed" } });
 }
 
-/** What the confirm names for a change of the embedder's model away from the corpus's own. */
-function modelChange(to: ModelId): string {
-  return `model changed from ${CORPUS_EMBED_MODEL} to ${to}`;
+/** The confirm names the embedder's model moving from the corpus's own to `to`: both models, in that order. */
+async function expectModelMove(confirm: Locator, to: ModelId): Promise<void> {
+  await expect(confirm.getByRole("paragraph")).toContainText(new RegExp(`${RegExp.escape(CORPUS_EMBED_MODEL)} .*${RegExp.escape(to)}`, "u"));
+}
+
+/** Every text the confirm's description shows from now until the confirm leaves the page. */
+function descriptionsUntilClosed(page: Page): Promise<readonly string[]> {
+  return page.evaluate(
+    () =>
+      new Promise<readonly string[]>((resolve) => {
+        const seen = new Set<string>();
+        const observer = new MutationObserver(read);
+        function read(): void {
+          const description = document.querySelector('[role="alertdialog"] p');
+          if (description === null) {
+            observer.disconnect();
+            resolve([...seen]);
+            return;
+          }
+          seen.add(description.textContent);
+        }
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+        read();
+      }),
+  );
 }
 
 test("switching background work back on after the paused embedder's model changed previews the rebuild before it writes", async ({ mount, page }) => {
@@ -221,7 +253,7 @@ test("switching background work back on after the paused embedder's model change
   await flip(backgroundSwitch);
   const confirm = rebuildConfirm(page);
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(`model changed from ${CORPUS_EMBED_MODEL} to ${CORPUS_ALTERNATE_EMBED_MODEL}`);
+  await expectModelMove(confirm, CORPUS_ALTERNATE_EMBED_MODEL);
   // The write waits for the answer: background work stays off while the confirm asks, though the switch shows the edit.
   expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(false);
   await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
@@ -298,7 +330,7 @@ test("a model picked while the switch's preview asks waits its turn, and both ed
   await expect(backgroundSwitch).toBeChecked();
   const confirm = rebuildConfirm(page);
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(modelChange(CORPUS_ALTERNATE_EMBED_MODEL));
+  await expectModelMove(confirm, CORPUS_ALTERNATE_EMBED_MODEL);
   await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
   const landed = page.getByRole("switch", { name: allowBackgroundSwitchName({ label, model: CORPUS_ALTERNATE_EMBED_MODEL }), exact: true });
   await expect(landed).toBeChecked();
@@ -418,6 +450,64 @@ test("the confirm hands focus back to the switch that opened it, not to the vect
   await expect(backgroundSwitch).toBeChecked();
 });
 
+// A database from before migration 0062 holds generations that recorded no facts, so the server cannot name what moves.
+test("the confirm over an unrecorded generation names the switch's edit first, and keeps its words until it has closed", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const embedder = await embedderRoot(stack);
+  await pauseThen(embedder, async (caller, connectionId) => {
+    await changeModelWhilePaused(caller, connectionId);
+    await plantFactlessEmbedGenerations(embedder.root, embedder.root.ownerId);
+  });
+  const backgroundSwitch = await mountEditor({ mount, page }, embedder);
+  await flip(backgroundSwitch);
+  const confirm = rebuildConfirm(page);
+  const description = confirm.getByRole("paragraph");
+  await expect(description).toBeVisible();
+  const [lead] = (await description.textContent())?.split(". ") ?? [];
+  expect(lead).toContain(guardedEditName("allowBackground", { allowBackground: true }));
+  const shown = descriptionsUntilClosed(page);
+  await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
+  expect(await shown).toHaveLength(1);
+  await expect(backgroundSwitch).toBeChecked();
+});
+
+const SWITCH_WIDTHS = {
+  desktop: { hasTouch: false, isMobile: false, viewport: { width: 1280, height: 800 } },
+  phone: { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } },
+} as const;
+
+for (const [width, device] of Object.entries(SWITCH_WIDTHS)) {
+  test.describe(`on a ${width}`, () => {
+    test.use(device);
+
+    test("the background switch stays where it was pressed when its write lands", async ({ mount, page }) => {
+      await using stack = new AsyncDisposableStack();
+      const embedder = await embedderRoot(stack);
+      await pauseThen(embedder, () => Promise.resolve());
+      const backgroundSwitch = await mountEditor({ mount, page }, embedder);
+      const purpose = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.purpose)}`, "u") });
+      // The switch's place in its tier, so a scroll of the editor's pane does not read as a move.
+      const offset = async (): Promise<number> => {
+        const [control, tier] = await Promise.all([backgroundSwitch.boundingBox(), purpose.boundingBox()]);
+        if (control === null || tier === null) {
+          throw new Error("The Purpose tier and its background switch must be drawn");
+        }
+        return control.y - tier.y;
+      };
+      await expect(backgroundSwitch).toBeVisible();
+      const before = await offset();
+      // The editor reads the connection's capabilities again once the write lands; what it draws from them is settled after.
+      const reread = page.waitForResponse((response) => response.url().includes("connection.capabilities"));
+      await flip(backgroundSwitch);
+      await expect(backgroundSwitch).toBeChecked();
+      await expect(backgroundSwitch).toHaveAttribute("aria-busy", "false");
+      await reread;
+      await expect.poll(async () => (await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(true);
+      await expect.poll(offset).toBe(before);
+    });
+  });
+}
+
 test("a refused pick's line names the pick, stands beside the next pick's confirm, and goes once that pick lands", async ({ mount, page }) => {
   await using stack = new AsyncDisposableStack();
   const embedder = await embedderRoot(stack, CORPUS_ALTERNATE_EMBED_MODEL);
@@ -432,10 +522,12 @@ test("a refused pick's line names the pick, stands beside the next pick's confir
     .getByRole("alert", { includeHidden: true })
     .filter({ hasText: refusedEditText(guardedEditName("model", { model: CORPUS_ALTERNATE_EMBED_MODEL }), { kind: "auth" }) });
   await expect(refusedLine).toHaveCount(1);
+  // It is the one embedder refusal line every surface renders, marked with its kind.
+  await expect(refusedLine).toHaveAttribute("data-refusal", EMBED_REFUSAL_SLOTS.auth);
   await page.getByRole("option", { name: THIRD_EMBED_MODEL, exact: true }).click();
   const confirm = rebuildConfirm(page);
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(modelChange(THIRD_EMBED_MODEL));
+  await expectModelMove(confirm, THIRD_EMBED_MODEL);
   // The confirm is modal, so the line behind it is read with the hidden part of the tree: it is still there and true.
   await expect(refusedLine).toHaveCount(1);
   await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
@@ -476,7 +568,7 @@ test("cancelling a pick's confirm writes nothing and puts the field back on the 
   await expect(alternate).toBeVisible();
   await alternate.click();
   const confirm = rebuildConfirm(page);
-  await expect(confirm).toContainText(modelChange(CORPUS_ALTERNATE_EMBED_MODEL));
+  await expectModelMove(confirm, CORPUS_ALTERNATE_EMBED_MODEL);
   // The field shows the pick while its confirm asks.
   const picked = page.locator('[data-slot="model-picker-picked"]');
   await expect(picked).toContainText(CORPUS_ALTERNATE_EMBED_MODEL);
@@ -503,7 +595,7 @@ test("cancelling the switch's confirm hands the turn to the pick waiting behind 
   preview.release();
 
   const confirm = rebuildConfirm(page);
-  await expect(confirm).toContainText(modelChange(CORPUS_ALTERNATE_EMBED_MODEL));
+  await expectModelMove(confirm, CORPUS_ALTERNATE_EMBED_MODEL);
   await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
   // The switch was not written; the pick behind it took its turn and landed.
   await expect.poll(async () => (await embedder.caller.connection.get({ connectionId: embedder.connectionId })).model).toBe(CORPUS_EMBED_MODEL);

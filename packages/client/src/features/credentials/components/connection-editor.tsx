@@ -5,7 +5,7 @@
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, ModelCheck, Task } from "@orb/contracts/inference";
-import { carriesOwnServerFeature, foldRouteFeatures, providerDisplayLabel, withOwnRoutes, withSamplerRecord } from "@orb/contracts/inference";
+import { carriesOwnServerFeature, foldRouteFeatures, providerDisplayLabel, WARNING_CODE, withOwnRoutes, withSamplerRecord } from "@orb/contracts/inference";
 import type { ModelId, UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
 import { Badge } from "@orb/ui/badge";
@@ -232,6 +232,15 @@ type ConnectionPatchPart = Parameters<ReturnType<typeof useUpdateConnection>["mu
 /** A patch as the editor's controls build it: the rebuild-checked fields typed as the editor reads them. */
 type EditorPatch = GuardedPlain & Omit<ConnectionPatchPart, keyof GuardedPlain>;
 
+/** Where an edit was made: the fact row it came from, the row's name for the rebuild confirm, whether focus moves to the
+ *  row (not when the control survives the change), and what to undo when the edit is not stored. */
+interface EditOrigin {
+  readonly factPath?: string | null;
+  readonly name?: string;
+  readonly returnsFocus?: boolean;
+  readonly notStored?: () => void;
+}
+
 /** The form's draft as the editor body reaches it from handlers: read it, and put an edit in it. */
 interface DraftHandle {
   readonly values: () => GuardedPlain;
@@ -353,7 +362,7 @@ function ReadConnectionEditorBody({
   // A rebuild-checked field is edited in the form, whose one save seam asks the rebuild preview before it writes; any other
   // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus moves to the
   // row as the change is made, unless the control survives it (a switch).
-  const patch = (part: EditorPatch, factPath: string | null = null, returnsFocus = true, notStored?: () => void): void => {
+  const patch = (part: EditorPatch, { factPath = null, name, returnsFocus = true, notStored }: EditOrigin = {}): void => {
     const {
       baseUrl: _baseUrl,
       model: _model,
@@ -367,7 +376,7 @@ function ReadConnectionEditorBody({
     const draft = draftRef.current;
     const fields = guardedFieldsOf(part);
     if (draft !== null && fields.length > 0) {
-      guarded.note(fields, { factPath, notStored });
+      guarded.note(fields, { factPath, name, notStored });
       draft.put(part);
       if (returnsFocus) {
         focusFact(factNodes.current, factPath);
@@ -414,11 +423,17 @@ function ReadConnectionEditorBody({
     }
     const current = draftRef.current?.values().declared ?? connection.declared;
     const declaredNow = removals.reduce<DeclaredCapability | null>((block, removal) => withoutRouteEntry(block, removal.route), current);
-    patch({ declared: declaredNow }, null, false, (): void => {
-      for (const removal of removals) {
-        release(removal.label);
-      }
-    });
+    patch(
+      { declared: declaredNow },
+      {
+        returnsFocus: false,
+        notStored: (): void => {
+          for (const removal of removals) {
+            release(removal.label);
+          }
+        },
+      },
+    );
   };
   const removeStaleRoute = (entry: DeclaredRoute): void => {
     const gone = declaredRouteLabel(entry.route);
@@ -475,22 +490,24 @@ function ReadConnectionEditorBody({
     );
     const stored = view.declared;
     const imageSwitch = imageInputSwitch(capabilityView, declared);
-    // A switch stays where it was pressed, so it keeps focus; the Override and Reset buttons go away with the change.
     const overrideFact = (row: FactRow, value: unknown): void =>
-      patch({ declared: declaredFromRouteView(stored, route, withDeclaredOverride(declared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
+      patch({ declared: declaredFromRouteView(stored, route, withDeclaredOverride(declared, row, value)) }, factEditOf(row));
     const resetFact = (row: FactRow): void =>
-      patch({ declared: declaredFromRouteView(stored, route, withoutDeclaredOverride(declared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
+      patch({ declared: declaredFromRouteView(stored, route, withoutDeclaredOverride(declared, row)) }, factEditOf(row));
     const routeField = <ConnectionRouteField busy={busy} choices={routeChoices} onChange={setPickedRoute} route={route} />;
     const factNote = factNoteOf(checking, embedRefusal);
     // A row with one route has no route-only facts to state, so its rows always write for every route.
     const { facts: factDeclared, write: writeFacts } = factScopeOf(stored, route, declared, factScope === "route" && routeChoices.length > 1);
     const overrideCapabilityFact = (row: FactRow, value: unknown): void =>
-      patch({ declared: writeFacts(withDeclaredOverride(factDeclared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
-    const resetCapabilityFact = (row: FactRow): void =>
-      patch({ declared: writeFacts(withoutDeclaredOverride(factDeclared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
+      patch({ declared: writeFacts(withDeclaredOverride(factDeclared, row, value)) }, factEditOf(row));
+    const resetCapabilityFact = (row: FactRow): void => patch({ declared: writeFacts(withoutDeclaredOverride(factDeclared, row)) }, factEditOf(row));
     const capabilityRows = capabilityFactRows(capabilityView, factDeclared, explanation);
     const shownStale = staleRoutes.filter((entry) => !heldStale.includes(entry.label));
     const backgroundPending = pendingFields.has("allowBackground");
+    // The resolver's warning that background work is off follows the switch, so it stands under the switch: drawn above
+    // it, its coming and going would move the switch under the pointer that pressed it.
+    const backgroundWarnings = capabilityView.warnings.filter((warning) => warning.code === WARNING_CODE.backgroundTaskDegraded);
+    const capabilityWarnings = capabilityView.warnings.filter((warning) => !backgroundWarnings.includes(warning));
     return (
       <>
         <EditorTier defaultOpen={true} title={CONNECTION_EDITOR_TIER_TITLES.essential}>
@@ -509,7 +526,7 @@ function ReadConnectionEditorBody({
               busy={busyWith("declared", "api")}
               declared={stored}
               behavedAs={behavedAs}
-              onPatch={patch}
+              onPatch={(part, factPath): void => patch(part, { factPath })}
               provider={provider}
               register={registerFact}
             />
@@ -587,7 +604,7 @@ function ReadConnectionEditorBody({
               notes={[
                 ...purposeNotes(capabilityView, provider.auth === "endpoint").map((text) => ({ text })),
                 ...rerankWireNotes(capabilityView.capability, route.wire, routeFeatures),
-                ...capabilityView.warnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning)),
+                ...capabilityWarnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning)),
               ]}
             />
             {imageSwitch === undefined ? null : (
@@ -596,7 +613,10 @@ function ReadConnectionEditorBody({
                 checked={imageSwitch.on}
                 disabled={busyWith("declared")}
                 onCheckedChange={(checked): void =>
-                  patch({ declared: declaredFromRouteView(stored, route, withImageInput(declared, imageSwitch, checked)) }, factRowId(imageSwitch.row.keys))
+                  patch(
+                    { declared: declaredFromRouteView(stored, route, withImageInput(declared, imageSwitch, checked)) },
+                    { factPath: factRowId(imageSwitch.row.keys), name: imageSwitch.row.name },
+                  )
                 }
               />
             )}
@@ -620,6 +640,7 @@ function ReadConnectionEditorBody({
                 onCheckedChange={(checked): void => patch({ allowBackground: checked })}
               />
             </Row>
+            <PurposeNotes notes={backgroundWarnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning))} />
           </Stack>
         </EditorTier>
 
@@ -890,6 +911,11 @@ function EditorTier({
       </CollapsiblePanel>
     </Collapsible>
   );
+}
+
+// A fact row's Override or Reset goes away with the change, so focus moves to the row; a switch survives it and keeps focus.
+function factEditOf(row: FactRow): EditOrigin {
+  return { factPath: factRowId(row.keys), name: row.name, returnsFocus: row.edit.kind !== "switch" };
 }
 
 /** §5.3a's `declared_overrides_measured` sentence, in its SECOND home. A tier with nothing in it shows NO

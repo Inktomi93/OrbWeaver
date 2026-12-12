@@ -7,7 +7,8 @@ import { Button } from "@orb/ui/button";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
-import { EMBED_REFUSAL_SLOTS, embedderCheckingText, embedRefusalRowText, embedRefusalText, reindexWaitingText } from "#lib";
+import { EmbedRefusalAlert } from "#components";
+import { embedderCheckingText, embedRefusalText, reindexWaitingText } from "#lib";
 
 // The editor is as wide as the settings body; a sentence capped at the prose measure never runs across it.
 
@@ -20,16 +21,6 @@ export interface EditorEmbedRefusal {
 /** A write the server is still checking, and the fact row it came from (`null` for a field above Advanced). */
 export interface EditorEmbedderCheck {
   readonly path: string | null;
-}
-
-/** On its row the refusal says what was kept, because the rollback already put the row back; at the top of the
- *  editor it also says what to set. */
-export function EmbedRefusalAlert({ refusal, onRow }: { readonly refusal: EmbedTargetRefusal; readonly onRow: boolean }): ReactElement {
-  return (
-    <Text cap="prose" tone="warning" data-refusal={EMBED_REFUSAL_SLOTS[refusal.kind]} role="alert" voice="gloss">
-      {onRow ? embedRefusalRowText(refusal) : embedRefusalText(refusal)}
-    </Text>
-  );
 }
 
 /** What the editor's failure line says, and whether the connection is gone so the line carries the way out. */
@@ -96,5 +87,8 @@ export function TopEmbedderNote({
   if (checking !== null) {
     return checking.path === null ? <EmbedderCheckingStatus /> : null;
   }
-  return refused === null || refused.path !== null ? null : <EmbedRefusalAlert onRow={false} refusal={refused.refusal} />;
+  // At the top of the editor the refusal says what to set; on its row (`factNoteOf`) it says what was kept.
+  return refused === null || refused.path !== null ? null : (
+    <EmbedRefusalAlert refusal={refused.refusal}>{embedRefusalText(refused.refusal)}</EmbedRefusalAlert>
+  );
 }

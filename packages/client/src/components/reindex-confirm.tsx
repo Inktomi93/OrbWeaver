@@ -14,7 +14,6 @@
 // edit that moves nothing is written as if the user had stayed.
 
 import type { EmbedSpaceChangePreview, EmbedTargetRefusal } from "@orb/contracts/inference";
-import { Text } from "@orb/ui/text";
 import type { inferInput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -34,6 +33,7 @@ import {
   trpcErrorCode,
 } from "#lib";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { EmbedRefusalAlert } from "./embed-refusal-alert.tsx";
 
 /** The tRPC code of a request the server refused as bad input. */
 const BAD_REQUEST_CODE = "BAD_REQUEST";
@@ -52,8 +52,8 @@ export type GateVerdict =
 
 /** What a caller says about one change. */
 interface GuardOptions {
-  /** The change in the user's words, one name per field it sets ("Model corpus-embed-v2"), for its refusal line and for
-   *  the notice that says it was dropped. */
+  /** The change in the user's words, one name per field it sets ("Model corpus-embed-v2"): its confirm names it by these
+   *  when the server cannot name the facts it moves, and so do its refusal line and the notice that says it was dropped. */
   readonly names?: readonly string[];
   /** The control that made the change: its refusal line stays until the caller reports a later landing from it. */
   readonly site?: string;
@@ -248,15 +248,15 @@ export function useReindexConfirm({ finalFocus, droppedNotice = reindexDroppedNo
   const dialog = (
     <>
       {refused === null ? null : (
-        <Text role="alert" tone="destructive" voice="gloss">
+        <EmbedRefusalAlert refusal={refused.refusal}>
           {refused.options.names === undefined || refused.options.names.length === 0
             ? embedRefusalText(refused.refusal)
             : refusedEditText(refused.options.names.join("; "), refused.refusal)}
-        </Text>
+        </EmbedRefusalAlert>
       )}
       <ConfirmDialog
         title={REINDEX_CONFIRM_COPY.title}
-        description={reindexConfirmDescription(shown?.preview ?? null)}
+        description={reindexConfirmDescription(shown?.preview ?? null, shown?.judgement.options.names)}
         confirmLabel={REINDEX_CONFIRM_COPY.confirmLabel}
         finalFocus={returnFocus}
         open={pending !== null}

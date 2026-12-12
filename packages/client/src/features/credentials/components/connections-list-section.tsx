@@ -42,7 +42,7 @@ import { useEffect, useRef, useState } from "react";
 import { QueryBoundary, RowActionsMenu, useFirstBootRows, useReindexConfirm } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
-import { connectionSummary, REVOKED_KEY_COPY, surfaceDeferredFailure, timeLib } from "#lib";
+import { connectionSummary, REVOKED_KEY_COPY, roleMoveName, surfaceDeferredFailure, timeLib } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearConnectionEditorRequest, configSettingControlId, useRequestedConnectionEditor } from "#state";
 import { useRemoveConnection, useUseForEverything } from "../hooks/use-connections-mutations.ts";
@@ -326,7 +326,7 @@ function ConnectionRow({
                   };
                   if (sweepRebindsEmbedder(connection)) {
                     reindex
-                      .judge({ kind: "everywhere", connectionId: connection.id })
+                      .judge({ kind: "everywhere", connectionId: connection.id }, { names: [roleMoveName(joinRoleLabels(sweepRoles), connection.label)] })
                       .then((verdict): void => {
                         if (verdict.kind === "write") {
                           write();
