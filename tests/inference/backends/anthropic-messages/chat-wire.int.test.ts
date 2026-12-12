@@ -108,6 +108,8 @@ interface Drive {
   /** A structured payload and the vehicles it may not ride. */
   readonly structured?: Pick<HistoryRequest, "responseFormat" | "withheld">;
   readonly declaredFeatures?: WireConnectionInput<"chat">["declaredFeatures"];
+  /** The history depth the chat shape hands the turn; unset places no history breakpoint. */
+  readonly cacheBreakpointDepth?: number;
 }
 
 // The request arm that carries a history, and with it the structured fields.
@@ -163,6 +165,7 @@ async function drive(options: Drive): Promise<Driven> {
     ...(options.responseCache === undefined ? {} : { responseCache: options.responseCache }),
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }),
+    ...(options.cacheBreakpointDepth === undefined ? {} : { cacheBreakpointDepth: options.cacheBreakpointDepth }),
     ...options.structured,
   });
   // One turn is one request: a second one would hide behind the first in every assertion on `sent`.
@@ -403,6 +406,44 @@ test("a turn's cache writes are priced at the rate of the retention its marks we
   const fiveMinute = await drive({ model: "claude-opus-5-5", reply });
   expect(fiveMinute.sent.body["system"]).toMatchObject([{ ["cache_control"]: { ttl: "5m" } }]);
   expect(fiveMinute.turn.usage).toMatchObject({ cacheWriteTokens: 1000, costProvenance: "estimated", costUsd: expect.closeTo(0.0051, 12) });
+});
+
+// Anthropic answers 400 to a request with more than four cache breakpoints, top-level automatic caching included
+// (`docs/law/anthropic-api-surface.md`, prompt caching). The ceiling is the vendor's, stated here.
+const ANTHROPIC_MAX_BREAKPOINTS = 4;
+
+/** Every `cache_control` a request body carries, at any depth. */
+function cacheMarkersIn(value: unknown): number {
+  if (Array.isArray(value)) {
+    return value.reduce<number>((sum, item) => sum + cacheMarkersIn(item), 0);
+  }
+  if (!isPlainObject(value)) {
+    return 0;
+  }
+  return Object.entries(value).reduce((sum, [key, inner]) => sum + (key === "cache_control" ? 1 : 0) + cacheMarkersIn(inner), 0);
+}
+
+test("a turn that marks the system block, both history depths and the tool list sends no more breakpoints than Anthropic takes", async () => {
+  // Every row clears the model's cache floor, so each placement the plan asks for is placed.
+  const long = (label: string): string => `${label} ${"the long remembered evening ".repeat(600)}`;
+  const history: ChatHistoryMessage[] = Array.from({ length: 9 }, (_, index) => ({
+    role: index % 2 === 0 ? "user" : "assistant",
+    content: [{ type: "text", text: long(`row ${String(index)}`) }],
+  }));
+  const { sent } = await drive({
+    model: "claude-opus-5-5",
+    reply: textReply,
+    tools: [WEATHER],
+    history,
+    systemPrompt: { static: long("system"), dynamic: "" },
+    cacheBreakpointDepth: 1,
+  });
+
+  // The busiest explicit plan reaches the ceiling, so a fifth marker from any placer fails here.
+  expect(cacheMarkersIn(sent.body)).toBe(ANTHROPIC_MAX_BREAKPOINTS);
+  // The control: the system block, the last tool and two history rows are the four marked.
+  expect(sent.body["system"]).toMatchObject([{ ["cache_control"]: { type: "ephemeral" } }]);
+  expect(sent.body["tools"]).toMatchObject([{ ["cache_control"]: { type: "ephemeral" } }]);
 });
 
 type BilledUsage = Pick<NonNullable<Parameters<typeof messageStart>[1]>, "speed" | "inferenceGeo" | "serviceTier">;

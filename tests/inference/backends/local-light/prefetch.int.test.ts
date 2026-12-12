@@ -5,6 +5,7 @@
 // cache, the one seam the worker's physical model calls sit behind.
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
+import { LOCAL_LIGHT_LOAD_PRIORITY } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -81,7 +82,7 @@ test("the drain a start returns stops the walk before its next slot, and a start
   stop();
   held.resolve();
   // The walk waits on the same load this call does, registered first, so it has taken its next step by the time this returns.
-  await root.app.runtime.localLight.readiness.ready({ slot: "embed", modelId: ENCODER });
+  await root.app.runtime.localLight.readiness.ready({ slot: "embed", modelId: ENCODER }, LOCAL_LIGHT_LOAD_PRIORITY.background);
   await new Promise((resolve) => {
     setImmediate(resolve);
   });

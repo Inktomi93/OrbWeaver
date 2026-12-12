@@ -85,3 +85,20 @@ test("an unsupported SDK option names the knob it carries, through the option's 
     { code: WARNING_CODE.sdkUnsupportedTool, knob: undefined },
   ]);
 });
+
+// `@ai-sdk/openai` and `@ai-sdk/google` name a tool they cannot send as `function tool <name>`, and `@ai-sdk/anthropic` as
+// `tool <name>` or `provider-defined tool <id>`; `tests/inference/conformance/vendor-literals.repo.int.test.ts` holds each
+// spelling to the installed dists. Every one is a tool the turn offered, never a setting.
+test("an unsupported tool reads as an unsupported tool in every installed SDK's spelling, and a setting beside it stays a setting", () => {
+  const unsupported = (feature: string): SdkWarning => ({ type: "unsupported", feature });
+  const resolved = sdkWarnings(
+    ["function tool lookup", "tool lookup", "provider-defined tool web.search", "temperature"].map(unsupported),
+    NO_PROVIDER_SECRETS,
+  );
+  expect(resolved.map(({ code }) => code)).toStrictEqual([
+    WARNING_CODE.sdkUnsupportedTool,
+    WARNING_CODE.sdkUnsupportedTool,
+    WARNING_CODE.sdkUnsupportedTool,
+    WARNING_CODE.sdkUnsupportedSetting,
+  ]);
+});

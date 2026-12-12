@@ -112,6 +112,7 @@ Errors are JSON with `error.type`, `error.message`, optional `error.details.erro
 Docs \[/api/errors]
 
 - Messages `error.details.error_code` values include `enforced_spend_limit_reached` (429, tier spend cap: no `retry-after`, fails until access resumes), `contract_spend_limit_reached` (429), `ramp_limit_exceeded` (429, honors `retry-after`), `organization_on_hold` (400), `image_dimensions_too_large` (400), `thread_*` and `compaction_*` (400) and `compaction_unavailable` (529). An unknown or absent code is handled by `type` or status. Docs \[/api/messages/create, /api/errors, /api/rate-limits]
+- `ANTHROPIC_SPEND_CODES` in `packages/inference/src/backends/http/error-classify.ts` holds the spend-cap codes the classifier reads. `tests/inference/backends/http/spend-codes-sourced.repo.int.test.ts` refuses a member this doc does not name.
 - Retries: the SDK follows `x-should-retry` when present; otherwise it retries connection errors, timeouts, 408, 409, 429 and 500+, waiting `retry-after` or backing off 0.5 to 8 seconds, two retries by default. Docs \[/api/errors]
 - Every 400 and 404 in the probe capture carried `x-should-retry: false`; no 200 carried the header. Probe.
 - Named validation errors: prefill not supported, thinking blocks cannot be modified, extended thinking not supported, adaptive thinking not supported, thinking cannot be disabled, forced tool use not supported, block bound to a different conversation. Docs \[/api/errors]

@@ -13,6 +13,7 @@ import type {
   Capability,
   CapabilityWithFacts,
   CatalogStrategy,
+  EndpointFeatures,
   ModelCatalogEntry,
   ModelKind,
   ProviderAuth,
@@ -20,16 +21,20 @@ import type {
   RouteBodyTransport,
   SpacePatchField,
   Task,
+  Wire,
+  WireRequirementClause,
 } from "@orb/contracts/inference";
 import {
   isBeltOwnedBodyKey,
   isGuessed,
   leafAt,
+  RERANK_REQUEST,
   requirementMet,
   routeBodyTransportSchema,
   SPACE_PATCH_FIELDS,
   settableWindowMax,
   taskDef,
+  wireRequirementGaps,
 } from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import type { UserCredentialId } from "@orb/kit/ids";
@@ -38,9 +43,11 @@ import { parseJsonText } from "@orb/kit/json";
 // Direct, not through `#lib`: node-side CT specs import this module.
 import { ROLE_ROWS_ORDERED } from "#src/lib/connection-roles.ts";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
+import { RERANK_PATH_NAME, RERANK_REQUEST_NAME } from "#src/lib/endpoint-feature-leaves.ts";
 import { grouped } from "#src/lib/fact-format.ts";
 import type { RouteDeclared } from "#src/lib/fact-types.ts";
-import { GUARDED_FIELD_NAMES } from "./credentials-names.ts";
+import { factRowId } from "#src/lib/fact-types.ts";
+import { ENDPOINT_QUIRKS_LABEL, GUARDED_FIELD_NAMES } from "./credentials-names.ts";
 import { fieldText, parsePastedObject } from "./pasted-fields.ts";
 
 /** A missing credential is keyless only when the provider itself declares no authentication. */
@@ -161,6 +168,24 @@ export function purposeNotes({ capability, facts }: CapabilityWithFacts, ownServ
     );
   }
   return notes;
+}
+
+// What each wire requirement a rerank route leaves unmet tells the user to set, beside the row that sets it.
+const WIRE_REQUIREMENT_NOTES: Readonly<Record<WireRequirementClause, PurposeNote>> = {
+  "features.rerankPath": {
+    text: `This server's ${RERANK_PATH_NAME} isn't set, so it can't rerank yet. Set it under ${ENDPOINT_QUIRKS_LABEL} to the path the server takes reranks on.`,
+    fact: factRowId(["features", "rerankPath"]),
+  },
+  "features.rerankRequest": {
+    text: `This server's ${RERANK_REQUEST_NAME} isn't set, so it can't rerank yet. Set it under ${ENDPOINT_QUIRKS_LABEL}: ${RERANK_REQUEST.scoreParams} is vLLM's body, and ${RERANK_REQUEST.textQueryImageDocuments} is the plain query-and-documents body OpenRouter, NanoGPT and llama.cpp take.`,
+    fact: factRowId(["features", "rerankRequest"]),
+  },
+};
+
+/** The Purpose notes for a rerank model on a route that posts a plain rerank body: one per fact the route leaves unset
+ *  ({@link wireRequirementGaps}, the rule the resolver reads `requirement-unmet` by), each naming the row that sets it. */
+export function rerankWireNotes(capability: Capability, wire: Wire, features: Partial<EndpointFeatures>): readonly PurposeNote[] {
+  return capability.kind === "rerank" ? wireRequirementGaps("rerank", wire, features).map((clause) => WIRE_REQUIREMENT_NOTES[clause]) : [];
 }
 
 // ── the two tier count badges ──────────────────────────────────────────────────────────────────────────

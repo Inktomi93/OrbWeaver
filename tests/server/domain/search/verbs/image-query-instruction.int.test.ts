@@ -8,7 +8,7 @@
 
 import { readFile } from "node:fs/promises";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema, RERANK_REQUEST } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import {
   backfillCustomBake,
@@ -108,7 +108,7 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
     declared: declaredCapabilitySchema.parse({
       kind: "rerank",
       rerank: { maxInputTokens: 8192, input: ["text"], instructionAware: false },
-      server: { detectServer: false, rerankPath: "/rerank" },
+      server: { detectServer: false, rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
     }),
   });
   await root.services.connection.setBinding({ principal, task: "rerank", connectionId: reranker.id });

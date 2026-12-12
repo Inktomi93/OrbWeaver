@@ -80,6 +80,7 @@ import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from 
 import { imageRefusalDetail, serverFactDetail, uncomposableDetail } from "@orb/contracts/inference";
 import type { ProviderErrorKind } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
+import { causeChain } from "@orb/kit/error-message";
 import type { DomainOperationDetail } from "@orb/kit/errors";
 import {
   DomainConflictError,
@@ -206,10 +207,11 @@ export function classifyDomainError(err: unknown): TRPCError | null {
   // The walk stops at ANY domain error, the internal-fault base included: its own arm below answers the fixed
   // fault sentence, which a deeper cause must not replace.
   let cause: unknown = err;
-  const seen = new Set<unknown>();
-  while (cause instanceof Error && !(cause instanceof DomainError) && !(cause instanceof ProviderError) && cause.cause !== undefined && !seen.has(cause)) {
-    seen.add(cause);
-    cause = cause.cause;
+  for (const link of causeChain(err)) {
+    cause = link;
+    if (!(link instanceof Error) || link instanceof DomainError || link instanceof ProviderError) {
+      break;
+    }
   }
   if (cause instanceof DomainNotFoundError) {
     return new TRPCError({ code: "NOT_FOUND", message: cause.message, cause });

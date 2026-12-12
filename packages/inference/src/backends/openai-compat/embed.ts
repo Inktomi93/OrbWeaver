@@ -16,7 +16,6 @@
 // Empty inputs filter to `null` (the `EmbedResult` contract); vectors land L2-normalized (the same primitive
 // local-light uses — the local↔hosted swap needs byte-identical norms).
 
-import type { OpenAICompatibleEmbeddingModelOptions } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
@@ -126,13 +125,15 @@ interface EmbedOnceArgs {
   readonly model: EmbeddingModelV4;
   readonly values: readonly string[];
   readonly dimensions: number | undefined;
-  readonly key: string;
   readonly signal: AbortSignal;
 }
 
+// The width rides the V4 call option, which every transport's embedding model reads, never a provider-options key: the
+// compatible SDK reads its options under a spelling of the provider id and warns on a hyphenated one.
 function embedOnce(args: EmbedOnceArgs): Promise<EmbeddingModelV4Result> {
-  const options = (args.dimensions === undefined ? {} : { dimensions: args.dimensions }) satisfies OpenAICompatibleEmbeddingModelOptions;
-  return Promise.resolve(args.model.doEmbed({ values: [...args.values], abortSignal: args.signal, providerOptions: { [args.key]: options } }));
+  return Promise.resolve(
+    args.model.doEmbed({ values: [...args.values], abortSignal: args.signal, ...(args.dimensions === undefined ? {} : { dimensions: args.dimensions }) }),
+  );
 }
 
 function postDeadlineMs(tokens: number, baseMs: number, floorTokensPerSec: number | undefined): number {
@@ -189,7 +190,6 @@ async function postBatch(run: PostRun, batch: readonly KeptInput[]): Promise<Emb
       model,
       values: batch.map((item) => item.prompt),
       dimensions: run.dimensions,
-      key: req.connection.providerId,
       signal: post.signal,
     }).catch((err: unknown) => {
       throw providerErrorOf(err, label, req.connection);

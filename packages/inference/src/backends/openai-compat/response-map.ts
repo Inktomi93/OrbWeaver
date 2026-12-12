@@ -10,7 +10,8 @@ import { CHAT_DELTA_KEY } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { readingSource } from "@orb/kit/stream-read";
-import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, notJsonReply, parseOpenAiSse, readSuccessBody, SSE_DONE_LINE } from "#backends/http";
+import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, notJsonReply, parseOpenAiSse, SSE_DONE_LINE } from "#backends/http";
+import type { ReadReplyBody, TranslateResponse } from "#backends/language-model";
 import type { ResponseMap, ScrubbedText } from "#contract";
 import { CHAT_WIRE_KEY, SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -179,13 +180,13 @@ function reshapedStream(body: ReadableStream<Uint8Array>, args: ReshapeArgs): Re
   return new ReadableStream<Uint8Array>(source);
 }
 
-async function reshapedResponse(res: Response, args: ReshapeArgs): Promise<Response> {
+async function reshapedResponse(res: Response, args: ReshapeArgs, readBody: ReadReplyBody): Promise<Response> {
   const contentType = (res.headers.get(CONTENT_TYPE) ?? "").toLowerCase();
   if (contentType.includes(EVENT_STREAM) && res.body !== null) {
     return new Response(reshapedStream(res.body, args), { status: res.status, statusText: res.statusText, headers: res.headers });
   }
   if (contentType.includes(JSON_CONTENT_TYPE)) {
-    const parsed = parseJsonText(await readSuccessBody(res, args.label));
+    const parsed = parseJsonText(await readBody(res));
     if (parsed === undefined) {
       throw notJsonReply(args.label, res.status);
     }
@@ -196,9 +197,9 @@ async function reshapedResponse(res: Response, args: ReshapeArgs): Promise<Respo
 
 /** The reply translation a row's response map and reasoning spellings ask for, or `undefined` when the row states
  *  neither, so its reply passes through by reference. */
-export function responseMapTranslation(args: ReshapeArgs): ((res: Response) => Promise<Response>) | undefined {
+export function responseMapTranslation(args: ReshapeArgs): TranslateResponse | undefined {
   if (args.responseMap === undefined && (args.reasoningKeys === undefined || args.reasoningKeys.length === 0)) {
     return;
   }
-  return (res) => (res.ok ? reshapedResponse(res, args) : Promise.resolve(res));
+  return (res, readBody) => (res.ok ? reshapedResponse(res, args, readBody) : Promise.resolve(res));
 }

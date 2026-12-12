@@ -7,6 +7,7 @@ import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingCallTask }
 import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult, SummarizeResult } from "@orb/contracts/providers";
+import { causeChain } from "@orb/kit/error-message";
 import { judgesTheKey, NO_PROVIDER_SECRETS, scrubbedCause } from "#backends/http";
 import { ownText } from "#contract";
 import { runTask } from "../backends/dispatch.ts";
@@ -90,11 +91,15 @@ async function accounted<T>(accounting: EmbeddingAccounting, run: () => Promise<
 }
 
 function providerFailureOf(err: unknown): ProviderError | null {
-  let cause: unknown = err;
-  while (cause instanceof Error && !(cause instanceof ProviderError) && cause.cause !== undefined) {
-    cause = cause.cause;
+  for (const link of causeChain(err)) {
+    if (link instanceof ProviderError) {
+      return link;
+    }
+    if (!(link instanceof Error)) {
+      break;
+    }
   }
-  return cause instanceof ProviderError ? cause : null;
+  return null;
 }
 
 // Every carried field rides forward: a batch's finished items are billed, and its caller re-sends only the rest.

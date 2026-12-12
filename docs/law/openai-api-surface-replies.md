@@ -112,6 +112,7 @@ Docs \[/guides/error-codes, /guides/rate-limits, /guides/flex-processing]
 
 - Error body: `{error: {message, type, param, code}}`. A missing-scope 403 sends `error` as a bare string. Docs \[/guides/error-codes], Probe
 - Billing 429s share the status with rate limits and differ only in `error.code`. The billing `error.type` can be `insufficient_quota`; `slow_down` has type `rate_limit_error`. Read `error.code` to tell them apart. Docs \[/guides/error-codes, /guides/spend-limits]
+- `OPENAI_SPEND_CODES` in `packages/inference/src/backends/http/error-classify.ts` holds the billing codes the classifier reads. `tests/inference/backends/http/spend-codes-sourced.repo.int.test.ts` refuses a member this doc does not name.
 - `Retry-After` appears only on a temporary 429 and a 503 overload. It never marks a quota, billing or user-action error as retryable. Docs \[/guides/rate-limits]
 - Rate-limit headers: `x-ratelimit-limit-requests`, `-tokens`; `x-ratelimit-remaining-requests`, `-tokens`; `x-ratelimit-reset-requests`, `-tokens` as Go durations (`1s`, `6m0s`); `x-ratelimit-limit-project-tokens`, `-remaining-project-tokens`, `-reset-project-tokens` when a project cap applies. Docs \[/guides/rate-limits]
 - Limits are RPM, RPD, TPM, TPD, IPM and audio minutes per model, per usage tier (Build, Launch, Grow), shared within a listed model family. A ramp-rate limit (`slow_down`) applies past about 1M TPM. Docs \[/guides/rate-limits]

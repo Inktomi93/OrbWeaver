@@ -84,6 +84,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
   const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: TransportDeps = {
     fetch: deps.fetch,
+    now: deps.now,
     app: deps.app,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
     ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
@@ -130,7 +131,9 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
       generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { scheduleTimeout: deps.scheduleTimeout, transport, normalize })),
       probe: (req) => probeOpenAiCompat(req, diagnostics),
       accountCredits: (req) => accountCredits(req, diagnostics),
-      inspect: woken(awake, (req) => inspectOpenAiCompatEndpoint(req, { fetch: deps.fetch, app: deps.app, scheduleTimeout: deps.scheduleTimeout })),
+      inspect: woken(awake, (req) =>
+        inspectOpenAiCompatEndpoint(req, { fetch: deps.fetch, now: deps.now, app: deps.app, scheduleTimeout: deps.scheduleTimeout }),
+      ),
     },
   };
 }

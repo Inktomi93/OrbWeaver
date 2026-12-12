@@ -11,10 +11,13 @@ import type { EchoSpelling } from "@orb/contracts/inference";
 import { ECHO_SPELLINGS } from "@orb/contracts/inference";
 import type { InferenceDeps } from "@orb/inference";
 import { ownText } from "@orb/inference";
-import { present, testModelId, testProviderId } from "@orb/testkit/iso";
+import { createFrozenClock, present, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 import { resolvedScrubSet } from "#inference/contract/sanitize.ts";
+
+// The clock a cut rate limit's `retry-after` is read against.
+const CLOCK = createFrozenClock();
 
 const MODEL = testModelId("echo-model");
 const PROVIDER = testProviderId("echo-provider");
@@ -67,6 +70,7 @@ function scripted(
     fetch: async () => new Response(stream, { headers: { "content-type": "text/event-stream" } }),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`echo test`,
+    now: CLOCK.now,
     upstreamEcho: echo,
     capture: {
       sink: (entry) => entries.push(entry),

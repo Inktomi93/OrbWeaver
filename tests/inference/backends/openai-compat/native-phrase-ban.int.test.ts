@@ -411,6 +411,25 @@ test("after a cut first attempt the turn keeps its reasoning and time to first t
   expect(result.ttftMs).toBe(firstWait);
 });
 
+// The reasoning a cut first attempt streamed was generated as surely as its text, so the turn's output counts both.
+test("a cut first attempt's reasoning counts in the reported output beside its text and the answered attempts", async () => {
+  const reasoning = "Plan the scene.";
+  const { result } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"] },
+    reasons: true,
+    replies: [
+      { reasoning: ["Plan", " the scene."], pieces: words("She smiled. A testament to love.") },
+      { pieces: [" Her"], finish: "length", usage: { prompt: 10, completion: 1 } },
+      { pieces: words(" eyes shone."), usage: { prompt: 10, completion: 2 } },
+    ],
+  });
+
+  expect(result.reply).toBe("She smiled. Her eyes shone.");
+  expect(result.usage.tokensOut).toBe(toyIds(`${reasoning}She smiled. A testament to `).length + 1 + 2);
+});
+
 test("a reply that opens on a banned phrase is asked again with thinking off, so the step's one token is the reply's", async () => {
   // A cut at the reply's start leaves no prefix to continue, so no content prefill turns thinking off for the step.
   const { result, chats } = await runTurn({

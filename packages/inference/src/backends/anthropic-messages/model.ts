@@ -58,6 +58,7 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
     generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
       fetch: withoutEmptyKeyHeader(deps.fetch, ANTHROPIC_KEY_HEADER),
+      now: deps.now,
       secrets: resolvedScrubSet(connection),
       label: call.label,
       upstreamEcho: upstreamEchoOf(connection),

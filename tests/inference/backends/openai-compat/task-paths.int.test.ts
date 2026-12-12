@@ -5,7 +5,7 @@
 // bound refused on the SDK path as on the hand-built one, and a measured charge the image embed records as the text embed does. Entry: the executor's `rerank`, `imageEmbed`, `embed` and `generateImage`, the
 // host scripted.
 import type { Capability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, RERANK_REQUEST } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
@@ -61,7 +61,7 @@ const hungCases = [
         baseUrl: LOCAL_URL,
         model: "vendor/reranker",
         capability: RERANK,
-        declaredFeatures: { rerankPath: "/rerank", requestTimeoutMs: REQUEST_MS },
+        declaredFeatures: { rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams, requestTimeoutMs: REQUEST_MS },
       });
       await root.app.runtime.executor.rerank({ signal, connection, query: "lake", documents: [{ id: "a", text: "a lake" }] });
     },
@@ -155,7 +155,7 @@ test("a rerank clamps its text to the safe token window, not the raw one", async
     baseUrl: LOCAL_URL,
     model: "vendor/reranker",
     capability: RERANK,
-    declaredFeatures: { rerankPath: "/rerank" },
+    declaredFeatures: { rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
   });
   const query = "lake";
   await root.app.runtime.executor.rerank({
@@ -196,7 +196,7 @@ test("a rerank to the router carries its attribution headers, and one to a plain
     baseUrl: LOCAL_URL,
     model: "vendor/reranker",
     capability: RERANK,
-    declaredFeatures: { rerankPath: "/rerank" },
+    declaredFeatures: { rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
   });
   await root.app.runtime.executor.rerank({ signal, connection: plain, query: "lake", documents });
   expect(referers[0], "the router row is attributed").not.toBeNull();
@@ -213,7 +213,7 @@ test("a rerank reply that fails its schema leaves as a typed provider error", as
     baseUrl: LOCAL_URL,
     model: "vendor/reranker",
     capability: RERANK,
-    declaredFeatures: { rerankPath: "/rerank" },
+    declaredFeatures: { rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
   });
   const failure = await root.app.runtime.executor
     .rerank({ signal: new AbortController().signal, connection, query: "lake", documents: [{ id: "a", text: "a lake" }] })

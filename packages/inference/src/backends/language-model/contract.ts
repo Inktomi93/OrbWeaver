@@ -20,6 +20,7 @@ import type {
 } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId, UserConnectionId } from "@orb/kit/ids";
+import type { Clock } from "@orb/kit/time";
 import type { MeasuredCost } from "#backends/wire";
 import type { ScrubbedText, ScrubbedWarning } from "#contract";
 import type { WireCaptureSink } from "#src/contract/backend.ts";
@@ -29,6 +30,13 @@ import type { RateLimitSnapshot } from "#src/contract/events.ts";
 import type { CallApi } from "#src/contract/http.ts";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
 import type { CacheMarkerRow } from "#src/contract/wire.ts";
+
+/** A translator's one way to read a reply body whole: bounded like every success read, and a body the connection cut off
+ *  reads as the status the server answered, so a billed 2xx is never retried as a transport fault. */
+export type ReadReplyBody = (res: Response, limit?: number) => Promise<string>;
+
+/** A reply translation: the reply in, the reply the SDK reads out, reading any body through `readBody`. */
+export type TranslateResponse = (res: Response, readBody: ReadReplyBody) => Promise<Response>;
 
 /** The per-call context the wrapper closes over. Built per call, so the capture and the shaping see this turn's
  *  connection, model and chat id. */
@@ -43,7 +51,9 @@ export interface WrapFetchArgs {
   readonly shapeBody?: ((body: Record<string, unknown>) => Record<string, unknown>) | undefined;
   /** A reply as the SDK reads it: a native chat route's translation (`ollama-native.ts`) or a row's response map
    *  (`openai-compat/response-map.ts`), applied AFTER the reply tap so the capture holds the bytes the server sent. */
-  readonly translateResponse?: ((res: Response) => Promise<Response>) | undefined;
+  readonly translateResponse?: TranslateResponse | undefined;
+  /** The clock a reply cut off after a rate limit reads that answer's `retry-after` against. */
+  readonly now: Clock;
   /** The most of a successful JSON reply read whole ({@link replyBodyLimitOf}); `SUCCESS_BODY_LIMIT` when unset. */
   readonly successLimit?: number | undefined;
   readonly capture?:
@@ -83,8 +93,8 @@ export interface BuildPromptArgs {
   readonly systemPrompt: { readonly static: string; readonly dynamic: string };
   readonly history: FlooredHistory;
   /** The `providerOptions` key the wire's converter reads per message (`openaiCompatible` / `openrouter` /
-   *  `anthropic`) and a builder for a row's options from its `wireMeta` — the anthropic wire forwards
-   *  `clearAt`/`effort`; the openai-compat wires forward nothing. */
+   *  `anthropic`) and a builder for a row's options from its `wireMeta` — the anthropic wire forwards a system row's
+   *  `clearAt`; the openai-compat wires forward nothing. */
   readonly rowOptions?: ((row: ChatHistoryMessage) => SharedV4ProviderOptions | undefined) | undefined;
   /** Deliver the static prefix and the dynamic half as TWO leading system rows (an Anthropic route: the static
    *  row takes the cache breakpoint, the per-turn half stays outside it). Both stay in the system region, where

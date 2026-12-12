@@ -16,11 +16,14 @@ import { NO_PROVIDER_SECRETS, providerLogger, RERANK_CLAMPED_EVENT, scrubbedCaus
 import { embeddingCountRefusal, fitToDim, soleOf } from "#backends/wire";
 import type { EmbedRequest, ImageEmbedRequest, RerankRequest, RerankSide, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { ownText, ProviderError } from "#contract";
-import { abortableWait } from "#src/contract/abort-wait.ts";
+import { abortableWait, requireActiveSignal } from "#src/contract/abort-wait.ts";
 import type { InferenceLog, LocalLightModelCache } from "#src/contract/runtime.ts";
 import type { VectorFit } from "#src/contract/wire.ts";
 import { LOCAL_LIGHT_ABORTED_MESSAGE } from "./local-light-copy.ts";
-import { throwIfAborted } from "./model-cache.ts";
+
+// In-process ONNX work cannot be interrupted mid-run, so a request checks at task boundaries and stops WAITING on the
+// model (`abortableWait`) rather than stopping the model.
+const LOCAL_LIGHT_ABORTED = ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`;
 
 interface KeptInput {
   readonly index: number;
@@ -121,7 +124,7 @@ function scatter(
 export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (modelId: ModelId) => string): (req: EmbedRequest) => Promise<EmbedResult> {
   return async (req) =>
     await atBoundary("embed", async () => {
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       const modelId = req.connection.model;
       const inputs: readonly string[] = typeof req.input === "string" ? [req.input] : req.input;
       const kept = selectInputs(inputs, req.instruction);
@@ -135,11 +138,11 @@ export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (mo
                 textEncoding(req.connection.capability),
               ),
               req.signal,
-              ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
+              LOCAL_LIGHT_ABORTED,
             )
           : [];
       await observeLocal(req.embeddingAccounting, kept.length, false);
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       // A caller that asks for no width still writes into the connection's space, at the connection's stated width.
       const fit = vectorFit(req.connection.capability, req.dimensions);
       const label = ownText`local-light embed (${modelId})`;
@@ -155,15 +158,15 @@ export function createLocalLightEmbedSole(
 ): (req: SoleEmbedRequest) => Promise<SoleEmbedResult> {
   return async (req) =>
     await atBoundary("embed", async () => {
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       const modelId = req.connection.model;
       const raw = await abortableWait(
         cache.embedTexts(modelId, [withInstruction(req.input, req.instruction)], req.inputType, textEncoding(req.connection.capability)),
         req.signal,
-        ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
+        LOCAL_LIGHT_ABORTED,
       );
       await observeLocal(req.embeddingAccounting, 1, false);
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       const fit = vectorFit(req.connection.capability, req.dimensions);
       return { vectors: [fitToDim(soleOf(raw, soleVectorRefusal(modelId)), fit, ownText`local-light embed (${modelId})`)], model: spaceTag(modelId) };
     });
@@ -200,7 +203,7 @@ export function createLocalLightRerank(cache: LocalLightModelCache, log: Inferen
 }
 
 async function rerankDocuments(cache: LocalLightModelCache, log: InferenceLog, req: RerankRequest): Promise<RerankResult> {
-  throwIfAborted(req.signal);
+  requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
   const modelId = req.connection.model;
   const baseQuery = rerankQueryText(req.query);
   if (baseQuery.length === 0) {
@@ -233,9 +236,9 @@ async function rerankDocuments(cache: LocalLightModelCache, log: InferenceLog, r
       { maxInputTokens, onnx },
     ),
     req.signal,
-    ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
+    LOCAL_LIGHT_ABORTED,
   );
-  throwIfAborted(req.signal);
+  requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
   // A score batch that does not match its documents is refused: a document left unscored would rank last as if judged.
   const scoreCountRefusal = (): ProviderError =>
     new ProviderError({
@@ -345,15 +348,15 @@ export function createLocalLightImageEmbedSole(
 ): (req: SoleImageEmbedRequest) => Promise<SoleImageEmbedResult> {
   return async (req) =>
     await atBoundary("imageEmbed", async () => {
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       const modelId = req.connection.model;
       const raw = await abortableWait(
         cache.embedClipTexts(modelId, [req.input.input], "query", textEncoding(req.connection.capability)),
         req.signal,
-        ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
+        LOCAL_LIGHT_ABORTED,
       );
       await observeLocal(req.embeddingAccounting, 1, false);
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       const vector = fitToDim(
         soleOf(raw, soleVectorRefusal(modelId)),
         vectorFit(req.connection.capability, undefined),
@@ -369,7 +372,7 @@ export function createLocalLightImageEmbed(
 ): (req: ImageEmbedRequest) => Promise<ImageEmbedResult> {
   return async (req) =>
     await atBoundary("imageEmbed", async () => {
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       const modelId = req.connection.model;
       // The image side writes into the same space as the text side, so the connection's stated width applies here too.
       const fit = vectorFit(req.connection.capability, undefined);
@@ -377,9 +380,9 @@ export function createLocalLightImageEmbed(
       const vectors = await abortableWait(
         embedByKind(cache, modelId, req.input, { finalize, accounting: req.embeddingAccounting, capability: req.connection.capability }),
         req.signal,
-        ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
+        LOCAL_LIGHT_ABORTED,
       );
-      throwIfAborted(req.signal);
+      requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
       return { vectors, model: spaceTag(modelId) };
     });
 }

@@ -95,6 +95,48 @@ test("an images reply that declares JSON and opens with a key is a final failure
   expect(errorChainMessages(error).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
+/** A reply body that sends `head`, then errors with `tear` when one is given, as a reset socket does, or ends. */
+function cutBody(head: string, tear?: Error): ReadableStream<Uint8Array> {
+  let sent = false;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller): void {
+        if (!sent) {
+          sent = true;
+          controller.enqueue(new TextEncoder().encode(head));
+        } else if (tear === undefined) {
+          controller.close();
+        } else {
+          controller.error(tear);
+        }
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+// A reply that does not declare JSON reaches the images reader unread. The vendor answered 2xx and billed the pictures, so
+// a body cut off mid-read is final with its status, never a transport fault a retry would pay for again.
+test("an images reply that does not declare JSON and is cut off mid-body is a final failure keeping its status", async () => {
+  const reset = new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+  const reply = JSON.stringify({ created: 1, data: [{ ["b64_json"]: PICTURE }] });
+  const answered = service([]);
+  const untyped =
+    (tear?: Error): typeof fetch =>
+    async (input, init): Promise<Response> =>
+      new Request(input, init).method === "POST"
+        ? new Response(cutBody(tear === undefined ? reply : reply.slice(0, 12), tear), { status: 200, headers: { "content-type": "text/plain" } })
+        : await answered(input, init);
+  await using root = await createRuntimeRoot({ providerFetch: untyped(reset) });
+  const { error } = await settledProviderError(async () => await generate(root, await literouterImage(root)));
+  expect(error).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("cut off") });
+
+  // The control: the same untyped reply, ended on its own, is read whole.
+  await using whole = await createRuntimeRoot({ providerFetch: untyped() });
+  const result = await generate(whole, await literouterImage(whole));
+  expect(result.images.map((image) => image.base64)).toEqual([PICTURE]);
+});
+
 test("a Custom connection on LiteRouter's chat base URL sends its image to that base URL, never the image host", async () => {
   const seen: Seen[] = [];
   await using root = await createRuntimeRoot({ providerFetch: service(seen) });
