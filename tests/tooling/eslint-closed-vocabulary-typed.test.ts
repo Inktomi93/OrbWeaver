@@ -53,7 +53,7 @@ const PREAMBLE = [
   "export type Keep = ProbeKind | ProbeStatus | ProbeMode;",
 ].join("\n");
 
-async function findings(scratch: string, source: string, root = SERVER_ROOT): Promise<readonly string[]> {
+async function linted(scratch: string, source: string, root = SERVER_ROOT): Promise<{ readonly text: string; readonly found: readonly Linter.LintMessage[] }> {
   const text = `${PREAMBLE}\n${source}\n`;
   for (const [path, body] of [
     [join(root, CONTRACT), CONTRACT_SOURCE],
@@ -88,7 +88,19 @@ async function findings(scratch: string, source: string, root = SERVER_ROOT): Pr
     { filename: join(scratch, root, FILE) },
   );
   expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
-  return found.filter(({ ruleId }) => ruleId === RULE).map(({ message }) => message);
+  return { text, found: found.filter(({ ruleId }) => ruleId === RULE) };
+}
+
+async function findings(scratch: string, source: string): Promise<readonly string[]> {
+  return (await linted(scratch, source)).found.map(({ message }) => message);
+}
+
+// The source after the one finding's fix, or undefined when the finding offers none.
+async function fixedSource(scratch: string, source: string): Promise<string | undefined> {
+  const { text, found } = await linted(scratch, source);
+  expect(found).toHaveLength(1);
+  const fix = found[0]?.fix;
+  return fix === undefined ? undefined : `${text.slice(0, fix.range[0])}${fix.text}${text.slice(fix.range[1])}`.slice(PREAMBLE.length + 1).trim();
 }
 
 test.for([
@@ -239,6 +251,47 @@ test.for([
   },
 ])("passes $name", async ({ source }, { scratch }) => {
   expect(await findings(scratch, source)).toEqual([]);
+});
+
+test.for([
+  {
+    name: "a Partial table gains a null row per missing member",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const n = T[mode];",
+    after: "const T: Record<ProbeMode, number | null> = { draft: 1, sent: null, held: null };\nexport const n = T[mode];",
+  },
+  {
+    name: "a Partial satisfies under Readonly keeps Readonly",
+    source: "const T = { sent: 2 } as const satisfies Readonly<Partial<Record<ProbeMode, number>>>;\nexport const n = T.sent;",
+    after: "const T = { sent: 2, draft: null, held: null } as const satisfies Readonly<Record<ProbeMode, number | null>>;\nexport const n = T.sent;",
+  },
+  {
+    name: "an optional mapped table loses its question mark",
+    source: "const T: { readonly [K in ProbeMode]?: number } = { draft: 1, };\nexport const n = T[mode];",
+    after: "const T: { readonly [K in ProbeMode]: number | null } = { draft: 1, sent: null, held: null, };\nexport const n = T[mode];",
+  },
+  {
+    name: "a hand predicate reads the tuple its type derives from",
+    source:
+      'const OPEN = ["draft", "sent"] as const;\ntype Open = (typeof OPEN)[number];\nexport function isOpen(m: ProbeMode): m is Open {\n  return m === "draft" || m === "sent";\n}',
+    after:
+      'const OPEN = ["draft", "sent"] as const;\ntype Open = (typeof OPEN)[number];\nexport function isOpen(m: ProbeMode): m is Open {\n  return OPEN.includes(m);\n}',
+  },
+])("fixes $name", async ({ source, after }, { scratch }) => {
+  expect(await fixedSource(scratch, source)).toBe(after);
+});
+
+test.for([
+  { name: "an exported Partial table another file may read", source: "export const T: Partial<Record<ProbeMode, number>> = { draft: 1 };" },
+  {
+    name: "a Partial table whose keys the file reads as a type",
+    source: "const T = { draft: 1 } as const satisfies Partial<Record<ProbeMode, number>>;\nexport type Listed = keyof typeof T;",
+  },
+  {
+    name: "a hand predicate whose type names no tuple",
+    source: 'export function isOpen(m: ProbeMode): m is "draft" | "sent" {\n  return m === "draft" || m === "sent";\n}',
+  },
+])("leaves $name to a hand fix", async ({ source }, { scratch }) => {
+  expect(await fixedSource(scratch, source)).toBeUndefined();
 });
 
 // A slot a workspace package declares is the tree's own, though pnpm links the package through node_modules; a slot a

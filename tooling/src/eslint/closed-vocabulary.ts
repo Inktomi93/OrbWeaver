@@ -27,6 +27,7 @@ import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
+import { applyEdits, totalTableEdits, tuplePredicateEdit } from "./closed-vocabulary-fixes.ts";
 import { librarySources } from "./library-source.ts";
 import { isStringIndexed, keysOf, literalValues, probedMemberType, targetOf } from "./literal-types.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
@@ -335,7 +336,7 @@ function yieldsNothing(arm: TSESTree.Node): boolean {
 
 /** Refuses the closed-vocabulary shapes in the file header. */
 export const closedVocabularyRule: OrbRule = {
-  meta: { type: "problem", schema: [] },
+  meta: { type: "problem", fixable: "code", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
     const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const { isLibrary } = librarySources(program, context.cwd);
@@ -367,16 +368,33 @@ export const closedVocabularyRule: OrbRule = {
         return;
       }
       const annotations = [...(declaration.type === undefined ? [] : [declaration.type]), ...satisfied];
-      const partial = annotations.map((annotation) => partialKeys(annotation, 0)).find((keys) => keys !== undefined);
-      if (partial !== undefined) {
-        context.report({
-          node: node.id,
-          message: `This lookup table is Partial over a closed union of ${String(partial.size)} members, so a missing member reads undefined and compiles clean. Type it total (\`satisfies Record<U, V | null>\`) and give each member without a value an explicit empty value.`,
-        });
-        return;
+      if (!reportPartial(node, declaration, annotations, inner)) {
+        reportOpenTable(node, annotations, inner);
       }
-      const open = annotations.some((annotation) => isStringIndexed(checker, checker.getTypeFromTypeNode(annotation)));
-      if (open && allKeysStatic(inner)) {
+    };
+    // A Partial table over a closed union, with the total form as its fix where no other reader could depend on its keys.
+    const reportPartial = (
+      node: TSESTree.VariableDeclarator,
+      declaration: ts.VariableDeclaration,
+      annotations: readonly ts.TypeNode[],
+      table: ts.ObjectLiteralExpression,
+    ): boolean => {
+      const annotation = annotations.find((candidate) => partialKeys(candidate, 0) !== undefined);
+      const partial = annotation === undefined ? undefined : partialKeys(annotation, 0);
+      if (annotation === undefined || partial === undefined) {
+        return false;
+      }
+      const edits = totalTableEdits({ checker, program, declaration, annotation, table, keys: partial });
+      context.report({
+        node: node.id,
+        ...(edits === undefined ? {} : { fix: applyEdits(edits) }),
+        message: `This lookup table is Partial over a closed union of ${String(partial.size)} members, so a missing member reads undefined and compiles clean. Type it total (\`satisfies Record<U, V | null>\`) and give each member without a value an explicit empty value.`,
+      });
+      return true;
+    };
+    const reportOpenTable = (node: TSESTree.VariableDeclarator, annotations: readonly ts.TypeNode[], table: ts.ObjectLiteralExpression): void => {
+      const open = annotations.some((candidate) => isStringIndexed(checker, checker.getTypeFromTypeNode(candidate)));
+      if (open && allKeysStatic(table)) {
         context.report({
           node: node.id,
           message:
@@ -463,8 +481,10 @@ export const closedVocabularyRule: OrbRule = {
       if (expression !== undefined && builtPredicate(checker, { parameter: predicate.parameterName.text, narrowed, domain }, expression)) {
         return;
       }
+      const edit = tuplePredicateEdit({ checker, fn, narrowedType: predicate.type, parameter: predicate.parameterName.text });
       context.report({
         node: node.returnType ?? node,
+        ...(edit === undefined ? {} : { fix: applyEdits([edit]) }),
         message: `This predicate narrows to ${String(narrowed.size)} string literals by hand, so a member added to the narrowed type passes tsc and answers false at run time. Build it from the union's tuple: return TUPLE.includes(${predicate.parameterName.text}) (or a Set's has, or \`in\` a total table) over a collection whose members are exactly the narrowed type.`,
       });
     };
