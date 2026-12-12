@@ -188,10 +188,10 @@ test("a physical caller cancellation records user, never a provider fault", asyn
   const running = fixture.turn();
   const settled = Promise.allSettled([running]);
   try {
-    await expect.poll(() => fixture.held.size).toBe(1);
+    await fixture.whenHeld(1);
     await fixture.h.root.services.chat.abort({ principal: fixture.h.owner, chatId: fixture.h.chatId });
     expect(await running).toMatchObject({ aborted: true, abortReason: "user" });
-    await expect.poll(() => fixture.held.size).toBe(0);
+    await fixture.whenHeld(0);
     expect(await outcomes(fixture.h)).toEqual([expect.objectContaining({ disposition: "user", terminalReason: "aborted" })]);
   } finally {
     fixture.release();

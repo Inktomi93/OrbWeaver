@@ -273,11 +273,14 @@ function parsePrivateCorpusWire(serialized: string): CorpusPlayback {
   return wire;
 }
 
-/** What a capture lacks against the shipped migration chain: the migrations its database never applied, and each schema
- *  object whose DDL differs from a database the whole chain built. Both empty means the capture is current. */
+/** What a capture lacks against the shipped migration chain: the migrations its database never applied, each schema
+ *  object whose DDL differs from a database the whole chain built, and the stored provider definitions whose hash is not
+ *  the one production computes now (a resumed root runs no boot repair, so such a claim refuses its plugin's own
+ *  definition at activation). Empty lists and a zero count mean the capture is current. */
 export interface CorpusFreshness {
   readonly lag: readonly string[];
   readonly drift: readonly string[];
+  readonly staleDefinitions: number;
 }
 
 // The schema a migration chain leaves, named per object so a drift says where; the migration ledger is not schema.
@@ -299,6 +302,8 @@ async function schemaObjects(db: Db): Promise<ReadonlyMap<string, string>> {
 export async function readCorpusFreshness(fixture: Pick<CorpusFixture, "layout">): Promise<CorpusFreshness> {
   const { createDb, pendingMigrations, runMigrations } = await import("@orb/db");
   const { ownDb, ownFileDb, SHIPPED_MIGRATIONS } = await import("./db.ts");
+  const { rehashProviderDefinitionsOnBoot } = await import("@orb/server/entry/boot");
+  const { createTestLogger } = await import("./test-logger.ts");
   const scratch = await mkdtemp(join(tmpdir(), "orb-corpus-freshness-"));
   try {
     const copy = join(scratch, "capture.db");
@@ -313,7 +318,9 @@ export async function readCorpusFreshness(fixture: Pick<CorpusFixture, "layout">
       schemaObjects(shipped.db),
     ]);
     const names = [...new Set([...capturedSchema.keys(), ...shippedSchema.keys()])].toSorted();
-    return { lag, drift: names.filter((name) => capturedSchema.get(name) !== shippedSchema.get(name)) };
+    // The boot repair itself on the copy: what it would move is what the capture stores stale.
+    const staleDefinitions = await rehashProviderDefinitionsOnBoot({ db: bootGrantFor(captured.db), logger: createTestLogger() });
+    return { lag, drift: names.filter((name) => capturedSchema.get(name) !== shippedSchema.get(name)), staleDefinitions };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -324,6 +331,9 @@ export function assertCorpusFresh(freshness: CorpusFreshness): void {
   const problems = [
     ...(freshness.lag.length === 0 ? [] : [`it lags the migration chain by ${String(freshness.lag.length)}: ${freshness.lag.join(", ")}`]),
     ...(freshness.drift.length === 0 ? [] : [`its schema differs from the shipped chain at ${freshness.drift.join(", ")}`]),
+    ...(freshness.staleDefinitions === 0
+      ? []
+      : [`stored provider definition hashes differ from the ones production computes (${String(freshness.staleDefinitions)})`]),
   ];
   if (problems.length > 0) {
     throw new Error(`Corpus capture is stale: ${problems.join("; ")}. Republish it with scripts/corpus-fixture.ts publish.`);

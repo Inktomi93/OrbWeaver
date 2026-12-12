@@ -56,7 +56,9 @@ host.tools.register({
 
 const RESULT_KEY = "installer_authority_result";
 
-test("a rule the installer authored runs its guest tool on the installer's current seat, never the host who pressed Run", async () => {
+// Each case boots a root and a real plugin guest: the watchdog and broker processes, then the guest's Worker, which is the
+// cost under load, so each is tagged `slow`.
+test("a rule the installer authored runs its guest tool on the installer's current seat, never the host who pressed Run", { tags: "slow" }, async () => {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -128,6 +130,7 @@ test("a rule the installer authored runs its guest tool on the installer's curre
 // installer leaves) during the hold, so the second arm meets the installer's authority as it stands now.
 test.for([{ leaves: false }, { leaves: true }])(
   "a rule's second tool arm re-reads the installer's room authority after host loss (installer leaves: $leaves)",
+  { tags: "slow" },
   async ({ leaves }) => {
     const second = { value: "must-not-land" };
     let member: Awaited<ReturnType<typeof invitePerson>> | undefined;
