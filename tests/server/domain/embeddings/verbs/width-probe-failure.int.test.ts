@@ -90,4 +90,18 @@ test("a re-pointed image encoder that answers the width probe with no vector is 
   });
   await root.settleBackground();
   expect((await root.services.connection.get({ principal, connectionId: joint.id })).model).toBe(CORPUS_EMBED_MODEL);
+
+  // And on use-for-everything: every task it moved goes back, so the bindings read as they did before the call.
+  const boundTasks = async (): Promise<Record<string, string | null>> =>
+    Object.fromEntries(
+      (await root.services.connection.listBindings({ signal: new AbortController().signal, principal })).flatMap(({ task, binding }) => [
+        [task, binding?.connectionId ?? null],
+      ]),
+    );
+  const before = await boundTasks();
+  await expect(root.services.connection.useForEverything({ principal, connectionId: alternate.id })).rejects.toMatchObject({
+    code: CONNECTION_OP_CODES.embedUnreachable,
+  });
+  await root.settleBackground();
+  expect(await boundTasks()).toEqual(before);
 });

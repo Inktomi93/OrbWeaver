@@ -447,3 +447,80 @@ test("a slop list whose phrases the room's names match leaves the composer on th
   expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
   expect(h.sent.map(({ path }) => path)).toEqual(["/responses"]);
 });
+
+const HOST_STOP = "STOP";
+
+// An own server answering two protocols: chat completions takes a stop list, a 2000-token window and no effort; Responses
+// takes the effort, reads a PDF, has the larger window and takes no stop list. The preset's effort sends a turn to
+// Responses, and a host custom stopping string, which the turn joins onto its params, sends it back to chat completions.
+async function bindStopRow(h: ChatRoot): Promise<void> {
+  const sampling = { temperature: { min: 0, max: 2 }, stop: true };
+  const route = (api: "chat-completions" | "responses") => ({ wire: "openai-compat", api, path: null }) as const;
+  const row = await h.root.services.connection.create({
+    principal: h.owner,
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        tools: { parallel: true, silencesProse: false },
+        sampling,
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      },
+      server: { detectServer: false },
+      ownRoutes: [
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+      ],
+      routes: [
+        {
+          route: route("chat-completions"),
+          capability: { generation: { reasoning: { mode: "none", enabled: false }, context: { window: FIRST_ROUTE_WINDOW } } },
+        },
+        {
+          route: route("responses"),
+          capability: { generation: { input: ["text", "file"], sampling: { ...sampling, stop: false }, context: { window: SECOND_ROUTE_WINDOW } } },
+        },
+      ],
+    },
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });
+}
+
+/** What the room's previews read off the route its next send goes out on. */
+async function previewedRoute(h: ChatRoot): Promise<{ readonly readsPdf: boolean; readonly ceilingTokens: number | null }> {
+  const signal = new AbortController().signal;
+  const input = await h.root.services.chat.getRoomInput({ principal: h.owner, chatId: h.chatId, signal });
+  const fit = await h.root.services.chat.previewContextFit({ principal: h.owner, chatId: h.chatId, signal });
+  return { readsPdf: input.attachable.includes(PDF_MIME), ceilingTokens: "unbound" in fit ? null : fit.ceilingTokens };
+}
+
+// The previews fold the host's custom stops into the params as the turn does, so they ask the route the turn is sent on.
+// Red on a preview that leaves the stops out: it reads Responses (a PDF, the larger window) while the send goes out on
+// chat completions.
+test("a host's custom stop moves the previews with the turn to the route that takes a stop list", async () => {
+  await using h = await routeRoom(null, [prose("Hello.")], [], { effort: "high" });
+  await bindStopRow(h);
+  await h.caller.settings.updateUserSettingsSection({ section: "chat", patch: { customStoppingStrings: [HOST_STOP] } });
+
+  const previewed = await previewedRoute(h);
+  expect(previewed.readsPdf).toBe(false);
+  expect(previewed.ceilingTokens).toBeLessThanOrEqual(FIRST_ROUTE_WINDOW);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
+  expect(h.sent.map(({ path }) => path)).toEqual(["/chat/completions"]);
+});
+
+// Control: with no custom stop the effort sends the turn to Responses, and the previews read that route.
+test("with no custom stop the previews and the turn stay on the route that takes the effort", async () => {
+  await using h = await routeRoom(null, [prose("Hello.")], [], { effort: "high" });
+  await bindStopRow(h);
+
+  const previewed = await previewedRoute(h);
+  expect(previewed.readsPdf).toBe(true);
+  expect(previewed.ceilingTokens).toBeGreaterThan(FIRST_ROUTE_WINDOW);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
+  expect(h.sent.map(({ path }) => path)).toEqual(["/responses"]);
+});

@@ -854,6 +854,12 @@ function structuredNeedOf(format: RunTurnPipelineArgs["responseFormat"]): TurnSt
   return format === undefined ? undefined : { format };
 }
 
+// The params the turn runs under: the preset's, with the host's stops joined on ({@link effectiveTurnIntent}) and its DRY
+// breakers resolved to literals.
+function turnIntentOf(input: RunTurnPipelineArgs, ctx: AssembleContext): UserIntent {
+  return withLiteralBreakers(effectiveTurnIntent(input.connection, ctx.promptConfig.params, input.extraStopSequences ?? []), ctx, input);
+}
+
 /** Executes one single-speaker turn: BUILD → SHAPE → FIT → REQUEST → REDUCE. Pure orchestration of
  *  injected ops; persists nothing. */
 export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnPipelineResult> {
@@ -869,7 +875,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // STATED: a value whose control no offered route's model takes is removed here, before any reader (D68), so the seed,
   // the request and the reply row's recorded params never carry it. A value some route takes stays, so the selector can
   // send the turn to the route that carries it; the route it is sent on drops the rest with a warning.
-  const effectiveIntent = withLiteralBreakers(effectiveTurnIntent(input.connection, ctx.promptConfig.params, input.extraStopSequences), ctx, input);
+  const effectiveIntent = turnIntentOf(input, ctx);
   let streamedText = "";
   let nextToolOrdinal = 0;
   let nextReceiptEvent = 0;

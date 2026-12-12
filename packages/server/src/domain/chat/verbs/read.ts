@@ -207,7 +207,7 @@ import { createPromptHistoryMemos } from "../substrate/prompt-history-memo.ts";
 import { drawsOnDisplay, regexAllowOf, resolveHostTierRegexEntries, resolveRegexTiers } from "../substrate/regex-tier.ts";
 import { createSingleFlight } from "../substrate/single-flight.ts";
 import { collectTeaching, resolveTeachingKnobs } from "../substrate/teaching.ts";
-import { effectiveTurnIntent } from "../substrate/turn-intent.ts";
+import { effectiveTurnIntent, hostStopSequences } from "../substrate/turn-intent.ts";
 import { eventViewMessageId, withViewPosition } from "../substrate/view-position.ts";
 import { resolveViewerOwnedCharacterIds } from "../substrate/viewer-gallery.ts";
 import { buildWireHistory, convertsToEmptyWireRow, replayToolMessageIds, shapeConvertFit } from "../substrate/wire-history.ts";
@@ -998,7 +998,11 @@ function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getR
     // beside them, and the bias can move the route.
     const { assembleContext, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros: null, signal });
     const route = turnRouteOf(inputs.connection, {
-      params: await ctx.wordedIntent(inputs.connection, inputs.foreign.promptConfig.params, turnSpeakerNames(assembleContext)),
+      params: await ctx.wordedIntent(
+        inputs.connection,
+        effectiveTurnIntent(inputs.connection, inputs.foreign.promptConfig.params, hostStopSequences(inputs.foreign.chatBehavior)),
+        turnSpeakerNames(assembleContext),
+      ),
       tools: turnTools.tools,
       terminal: turnTools.terminal,
       continues: false,
@@ -1433,7 +1437,7 @@ async function shapeNextTurn(
   const canon = await loadCanonHistory(ctx.db, chatId);
   const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canon }));
   const inChatInjections: ChatInjection[] = [...(assembleContext.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
-  const params = effectiveTurnIntent(inputs.connection, assembleContext.promptConfig.params, undefined);
+  const params = effectiveTurnIntent(inputs.connection, assembleContext.promptConfig.params, hostStopSequences(inputs.foreign.chatBehavior));
   const sent = await ctx.wordedIntent(inputs.connection, params, turnSpeakerNames(assembleContext));
   const route = previewRouteOf(ctx, inputs, { params, sent, tools: args.turnTools, inChatInjections });
   // The SAME turns reads the turn makes (`engine/pipeline.ts`), off the route the turn is sent on: an estimated local

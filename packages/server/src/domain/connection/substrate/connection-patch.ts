@@ -160,18 +160,64 @@ interface PatchInput {
  *  before the awaited checks, so writing an unnamed column back from it would revert a write that landed meanwhile. A
  *  field added to `ConnectionFields` fails `tsc` here until it names what it writes. */
 const PATCH_COLUMNS = {
-  label: ({ patch }) => (patch.label === undefined ? {} : { label: requireLabel(patch.label) }),
-  providerId: ({ patch, provider }) => (patch.providerId === undefined ? {} : { providerId: provider.id }),
-  credentialId: ({ patch, credentialId }) => (patch.credentialId === undefined ? {} : { credentialId }),
-  baseUrl: ({ patch, baseUrl }) => (patch.baseUrl === undefined ? {} : { baseUrl }),
-  model: ({ patch, model }) => (patch.model === undefined ? {} : { model }),
-  api: ({ patch }) => (patch.api === undefined ? {} : { api: patch.api }),
-  declared: ({ row, model, declared }) => declaredPatch(row, model, declared),
-  transport: ({ patch }) => (patch.transport === undefined ? {} : { transport: patch.transport }),
-  modelCheck: ({ row, model, patch }) => modelCheckPatch(row, model, patch.modelCheck),
-  allowBackground: ({ patch }) => (patch.allowBackground === undefined ? {} : { allowBackground: patch.allowBackground }),
-  promptCache: ({ patch }) => (patch.promptCache === undefined ? {} : { promptCache: patch.promptCache }),
-} as const satisfies { readonly [K in keyof ConnectionFields]-?: (input: PatchInput) => Partial<UserConnection> };
+  label: ({ patch }, out) => {
+    if (patch.label !== undefined) {
+      out.label = requireLabel(patch.label);
+    }
+  },
+  providerId: ({ patch, provider }, out) => {
+    if (patch.providerId !== undefined) {
+      out.providerId = provider.id;
+    }
+  },
+  credentialId: ({ patch, credentialId }, out) => {
+    if (patch.credentialId !== undefined) {
+      out.credentialId = credentialId;
+    }
+  },
+  baseUrl: ({ patch, baseUrl }, out) => {
+    if (patch.baseUrl !== undefined) {
+      out.baseUrl = baseUrl;
+    }
+  },
+  model: ({ patch, model }, out) => {
+    if (patch.model !== undefined) {
+      out.model = model;
+    }
+  },
+  api: ({ patch }, out) => {
+    if (patch.api !== undefined) {
+      out.api = patch.api;
+    }
+  },
+  declared: ({ row, model, declared }, out) => {
+    const { declared: next } = declaredPatch(row, model, declared);
+    if (next !== undefined) {
+      out.declared = next;
+    }
+  },
+  transport: ({ patch }, out) => {
+    if (patch.transport !== undefined) {
+      out.transport = patch.transport;
+    }
+  },
+  modelCheck: ({ row, model, patch }, out) => {
+    const { modelCheck } = modelCheckPatch(row, model, patch.modelCheck);
+    if (modelCheck !== undefined) {
+      out.modelCheck = modelCheck;
+    }
+  },
+  allowBackground: ({ patch }, out) => {
+    if (patch.allowBackground !== undefined) {
+      out.allowBackground = patch.allowBackground;
+    }
+  },
+  promptCache: ({ patch }, out) => {
+    if (patch.promptCache !== undefined) {
+      out.promptCache = patch.promptCache;
+    }
+  },
+} as const satisfies { readonly [K in keyof ConnectionFields]-?: (input: PatchInput, out: Partial<UserConnection>) => void };
 
 /** The columns a patch may write, re-validated against the row's (possibly patched) provider. */
 export async function validatedPatch(
@@ -200,7 +246,7 @@ export async function validatedPatch(
   const input: PatchInput = { row, patch, provider, credentialId, baseUrl, model, declared };
   const columns: Partial<UserConnection> = {};
   for (const piece of Object.values(PATCH_COLUMNS)) {
-    Object.assign(columns, piece(input));
+    piece(input, columns);
   }
   return columns;
 }

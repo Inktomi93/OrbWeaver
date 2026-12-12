@@ -120,65 +120,102 @@ function replyRecordsOf(result: ChatResult): Pick<TurnEconomics, "textSignatures
   };
 }
 
+/** Accepts only an empty rest, so `finalTurnChunk` compiles only while it names every `ChatResult` field. */
+function noUnrouted(_rest: Record<string, never>): void {
+  // The check is the parameter's type.
+}
+
 /** The terminal `final` chunk: the infra {@link ChatResult} folded onto the domain's committed economics. */
 function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
+  // Every `ChatResult` field is named: carried below, read through `replyRecordsOf` or `resultUsageFacts`, or left on the
+  // runner's own record. A field added to `ChatResult` lands in `unrouted` and fails `tsc` until it is ruled here.
+  const {
+    reply,
+    reasoning,
+    usage,
+    reasoningRedacted,
+    appliedEffort,
+    requestIds,
+    systemFingerprint,
+    rateLimit,
+    providerMetadata,
+    toolCalls,
+    images,
+    reasoningParts,
+    providerItems,
+    logprobs,
+    // read by `replyRecordsOf`
+    textSignatures: _textSignatures,
+    sources: _sources,
+    wordCuts: _wordCuts,
+    // read by `resultUsageFacts`
+    numTurns: _numTurns,
+    ttftMs: _ttftMs,
+    finishReason: _finishReason,
+    stopReason: _stopReason,
+    terminalReason: _terminalReason,
+    generationId: _generationId,
+    // the observation leg reads the call's API time; the status and the event log stay on the runner's record
+    durationApiMs: _durationApiMs,
+    apiErrorStatus: _apiErrorStatus,
+    events: _events,
+    ...unrouted
+  } = result;
+  noUnrouted(unrouted);
   return {
     kind: "final",
     economics: {
-      content: result.reply,
-      reasoning: result.reasoning || null,
+      content: reply,
+      reasoning: reasoning || null,
       model: req.connection.model,
       // ATTRIBUTION (§5.3b): the provider REGISTRY id and the connection row that generated this swipe —
       // denormalised on purpose so a read outlives an edited or deleted connection.
       provider: req.connection.provider.id,
       connectionId: req.connection.connectionId,
-      servedModel: result.usage.servedModel,
-      tokenDetails: result.usage.tokenDetails,
-      ...(result.usage.responseCache === undefined ? {} : { responseCache: result.usage.responseCache }),
-      tokensIn: result.usage.tokensIn,
-      tokensOut: result.usage.tokensOut,
-      cacheReadTokens: result.usage.cacheReadTokens,
-      cacheWriteTokens: result.usage.cacheWriteTokens,
-      reasoningTokens: result.usage.reasoningTokens,
-      reasoningTokenProvenance: result.usage.reasoningTokenProvenance,
-      contextWindow: result.usage.contextWindow,
-      costUsd: result.usage.costUsd,
-      costProvenance: result.usage.costProvenance,
-      costDetails: result.usage.costDetails,
+      servedModel: usage.servedModel,
+      tokenDetails: usage.tokenDetails,
+      ...(usage.responseCache === undefined ? {} : { responseCache: usage.responseCache }),
+      tokensIn: usage.tokensIn,
+      tokensOut: usage.tokensOut,
+      cacheReadTokens: usage.cacheReadTokens,
+      cacheWriteTokens: usage.cacheWriteTokens,
+      reasoningTokens: usage.reasoningTokens,
+      reasoningTokenProvenance: usage.reasoningTokenProvenance,
+      contextWindow: usage.contextWindow,
+      costUsd: usage.costUsd,
+      costProvenance: usage.costProvenance,
+      costDetails: usage.costDetails,
       ...replyRecordsOf(result),
-      maxOutputTokens: result.usage.maxOutputTokens,
+      maxOutputTokens: usage.maxOutputTokens,
       ...resultUsageFacts(result),
       // The APPLIED effort the wire reported — never `req.intent.effort`, which a transport may
       // have dropped or a mandatory clamp raised; the requested value already rides `params`.
-      reasoningEffort: result.appliedEffort,
-      requestIds: result.requestIds,
-      systemFingerprint: result.systemFingerprint ?? null,
-      reasoningRedacted: result.reasoningRedacted,
+      reasoningEffort: appliedEffort,
+      requestIds,
+      systemFingerprint: systemFingerprint ?? null,
+      reasoningRedacted,
       // A plain allowance is the common case and says nothing a reader needs; only a warned or refused turn keeps its reset.
-      rateLimit:
-        result.rateLimit === null || result.rateLimit.status === "allowed"
-          ? null
-          : { status: result.rateLimit.status, resetsAt: result.rateLimit.resetsAt ?? null },
+      rateLimit: rateLimit === null || rateLimit.status === "allowed" ? null : { status: rateLimit.status, resetsAt: rateLimit.resetsAt ?? null },
       // §5.3c class 3 — the per-wire sidecar, already NARROWED by the runtime to the closed union
       // (`backends/wire/provider-metadata.ts`). This seam carries it and decides nothing about its shape: the
       // per-vendor spelling is backend knowledge, and re-deriving it here would put provider shape above the
       // package boundary. Absent when the wire reported nothing.
-      ...(result.providerMetadata !== undefined ? { providerMetadata: result.providerMetadata } : {}),
-      ...(result.toolCalls !== undefined ? { toolCalls: result.toolCalls } : {}),
+      ...(providerMetadata !== undefined ? { providerMetadata } : {}),
+      ...(toolCalls !== undefined ? { toolCalls } : {}),
       // §6.7: the pictures a modalities-capable chat model emitted inside this completion, forwarded RAW.
       // The engine owns materialize + CAS store (the bytes must land under the room HOST, which this seam
       // does not know) and the span emission; carrying them is all this bridge may honestly do.
-      ...(result.images !== undefined ? { replyImages: result.images } : {}),
+      ...(images !== undefined ? { replyImages: images } : {}),
       // §8.8: the depth's replayable thinking, carried across the seam so the engine's tool loop can hand it
       // back on the next leg, and stored on the variant (`reasoning_parts`) for the assembly to read back. The
       // wire produced them honestly (never gated on the carry knob) — WHETHER they ride back is the pipeline's
       // decision, off the one funnel answer. This spread is the field's ONE writer: the `reasoningParts: … ??
       // null` this chunk used to carry above was the same field spelled a second way, disagreeing only on a
       // turn that produced none.
-      ...(result.reasoningParts !== undefined ? { reasoningParts: result.reasoningParts } : {}),
+      ...(reasoningParts !== undefined ? { reasoningParts } : {}),
       // Stored on the variant (`provider_items`) and sent back on a later turn by a route that takes them.
-      ...(result.providerItems !== undefined ? { providerItems: result.providerItems } : {}),
-      ...(result.logprobs !== undefined ? { logprobs: result.logprobs } : {}),
+      ...(providerItems !== undefined ? { providerItems } : {}),
+      ...(logprobs !== undefined ? { logprobs } : {}),
     },
   };
 }
