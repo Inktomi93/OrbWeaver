@@ -1,5 +1,12 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/codemod/codemod/refs/heads/main/schemas/workflow.json
 version: "1"
+params:
+  schema:
+    skips:
+      name: "Skips file"
+      description: "Path, relative to the target directory, of a JSON array of <path>:<line>:<ordinal> filter sites left for hand review"
+      type: string
+      default: "codemod-prove-population-skips.json"
 nodes:
   - id: prove-population
     name: Prove the population behind every and negated optional-chain checks

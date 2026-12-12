@@ -1,0 +1,18 @@
+{
+  "prove-population-edits": [
+    {
+      "cardinality": {
+        "shape": "filter-empty"
+      },
+      "count": 9
+    }
+  ],
+  "prove-population-skips": [
+    {
+      "cardinality": {
+        "reason": "already-proven"
+      },
+      "count": 1
+    }
+  ]
+}
