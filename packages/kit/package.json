@@ -82,8 +82,7 @@
     "./zod-schema": "./src/zod-schema/index.ts"
   },
   "imports": {
-    "#*": "./src/*/index.ts",
-    "#src/*": "./src/*"
+    "#*": "./src/*/index.ts"
   },
   "dependencies": {
     "@marcbachmann/cel-js": "catalog:",

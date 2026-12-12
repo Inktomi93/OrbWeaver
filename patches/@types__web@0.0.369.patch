@@ -1,25 +1,7 @@
-diff --git a/package.json b/package.json
---- a/package.json
-+++ b/package.json
-@@ -5,7 +5,13 @@
-   "license": "Apache-2.0",
-   "contributors": [],
-   "main": "",
--  "types": "index.d.ts",
-+  "types": "realm.d.ts",
-+  "exports": {
-+    ".": {
-+      "orb-native-browser-types": { "types": "./native.d.ts" },
-+      "types": "./realm.d.ts"
-+    }
-+  },
-   "repository": {
-     "type": "git",
-     "url": "https://github.com/microsoft/TypeScript-DOM-Lib-Generator.git"
 diff --git a/index.d.ts b/index.d.ts
 --- a/index.d.ts
 +++ b/index.d.ts
-@@ -13145,7 +13145,7 @@
+@@ -13199,7 +13199,7 @@ interface Document extends Node, ARIANotifyMixin, DocumentOrShadowRoot, FontFace
       *
       * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/defaultView)
       */
@@ -28,7 +10,7 @@ diff --git a/index.d.ts b/index.d.ts
      /**
       * **`document.designMode`** controls whether the entire document is editable. Valid values are "on" and "off". According to the specification, this property is meant to default to "off". Firefox follows this standard. The earlier versions of Chrome and IE default to "inherit". Starting in Chrome 43, the default is "off" and "inherit" is no longer supported. In IE6-10, the value is capitalized.
       *
-@@ -42359,7 +42359,7 @@
+@@ -42869,7 +42869,7 @@ interface Window extends EventTarget, AnimationFrameProvider, GlobalEventHandler
       *
       * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/self)
       */
@@ -37,7 +19,7 @@ diff --git a/index.d.ts b/index.d.ts
      /**
       * The **`speechSynthesis`** read-only property of the Window object returns a SpeechSynthesis object, which is the entry point into using Web Speech API speech synthesis functionality.
       *
-@@ -42402,7 +42402,7 @@
+@@ -42912,7 +42912,7 @@ interface Window extends EventTarget, AnimationFrameProvider, GlobalEventHandler
       *
       * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/window)
       */
@@ -46,7 +28,7 @@ diff --git a/index.d.ts b/index.d.ts
      /**
       * **`window.alert()`** instructs the browser to display a dialog with an optional message, and to wait until the user dismisses the dialog.
       *
-@@ -44607,7 +44607,7 @@
+@@ -45130,7 +45130,7 @@ declare var scrollbars: BarProp;
   *
   * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/self)
   */
@@ -55,7 +37,7 @@ diff --git a/index.d.ts b/index.d.ts
  /**
   * The **`speechSynthesis`** read-only property of the Window object returns a SpeechSynthesis object, which is the entry point into using Web Speech API speech synthesis functionality.
   *
-@@ -44650,7 +44650,7 @@
+@@ -45173,7 +45173,7 @@ declare var visualViewport: VisualViewport | null;
   *
   * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Window/window)
   */
@@ -64,76 +46,17 @@ diff --git a/index.d.ts b/index.d.ts
  /**
   * **`window.alert()`** instructs the browser to display a dialog with an optional message, and to wait until the user dismisses the dialog.
   *
-@@ -46136,3 +46136,5 @@
+@@ -46665,3 +46665,5 @@ interface ReadableStream<R = any> {
      [Symbol.asyncIterator](options?: ReadableStreamIteratorOptions): ReadableStreamAsyncIterator<R>;
      values(options?: ReadableStreamIteratorOptions): ReadableStreamAsyncIterator<R>;
  }
 +
 +import type {} from "./realm.js";
-diff --git a/realm.d.ts b/realm.d.ts
-new file mode 100644
---- /dev/null
-+++ b/realm.d.ts
-@@ -0,0 +1,54 @@
-+export type {
-+    CSSStyleDeclaration,
-+    CanvasGradient,
-+    CanvasPattern,
-+    CanvasRenderingContext2D,
-+    ClipboardEvent,
-+    DOMRect,
-+    DOMRectList,
-+    DataTransfer,
-+    DataTransferItem,
-+    Document,
-+    DocumentOrShadowRoot,
-+    DragEvent,
-+    Element,
-+    Event,
-+    EventInit,
-+    FocusEvent,
-+    HTMLAnchorElement,
-+    HTMLButtonElement,
-+    HTMLCanvasElement,
-+    HTMLDivElement,
-+    HTMLDocument,
-+    HTMLElement,
-+    HTMLElementTagNameMap,
-+    HTMLFormElement,
-+    HTMLIFrameElement,
-+    HTMLInputElement,
-+    HTMLLinkElement,
-+    HTMLScriptElement,
-+    HTMLStyleElement,
-+    HTMLVideoElement,
-+    ImageBitmap,
-+    ImageData,
-+    ImageDataArray,
-+    KeyboardEvent,
-+    MouseEvent,
-+    Node,
-+    OffscreenCanvas,
-+    Path2D,
-+    PointerEvent,
-+    SVGElement,
-+    SVGElementTagNameMap,
-+    SVGPathElement,
-+    ScrollBehavior,
-+    ScrollIntoViewOptions,
-+    ScrollToOptions,
-+    ShadowRoot,
-+    Text,
-+    ValidityState,
-+    VisualViewport,
-+    Window,
-+    Worker,
-+} from "./index.js";
-+export type WindowGlobal = import("./index.js").Window & typeof import("./index.js");
-diff --git a/native.d.ts b/native.d.ts
+diff --git a/work/native.d.ts b/native.d.ts
 new file mode 100644
 --- /dev/null
 +++ b/native.d.ts
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,109 @@
 +type NativeCSSStyleDeclaration = CSSStyleDeclaration;
 +type NativeCanvasGradient = CanvasGradient;
 +type NativeCanvasPattern = CanvasPattern;
@@ -156,6 +79,7 @@ new file mode 100644
 +type NativeHTMLDivElement = HTMLDivElement;
 +type NativeHTMLDocument = HTMLDocument;
 +type NativeHTMLElement = HTMLElement;
++type NativeHTMLElementEventMap = HTMLElementEventMap;
 +type NativeHTMLElementTagNameMap = HTMLElementTagNameMap;
 +type NativeHTMLFormElement = HTMLFormElement;
 +type NativeHTMLIFrameElement = HTMLIFrameElement;
@@ -210,6 +134,7 @@ new file mode 100644
 +    NativeHTMLDivElement as HTMLDivElement,
 +    NativeHTMLDocument as HTMLDocument,
 +    NativeHTMLElement as HTMLElement,
++    NativeHTMLElementEventMap as HTMLElementEventMap,
 +    NativeHTMLElementTagNameMap as HTMLElementTagNameMap,
 +    NativeHTMLFormElement as HTMLFormElement,
 +    NativeHTMLIFrameElement as HTMLIFrameElement,
@@ -241,3 +166,81 @@ new file mode 100644
 +    NativeWorker as Worker,
 +    NativeWindowGlobal as WindowGlobal,
 +};
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -5,7 +5,13 @@
+   "license": "Apache-2.0",
+   "contributors": [],
+   "main": "",
+-  "types": "index.d.ts",
++  "types": "realm.d.ts",
++  "exports": {
++    ".": {
++      "orb-native-browser-types": { "types": "./native.d.ts" },
++      "types": "./realm.d.ts"
++    }
++  },
+   "repository": {
+     "type": "git",
+     "url": "https://github.com/microsoft/TypeScript-DOM-Lib-Generator.git"
+diff --git a/work/realm.d.ts b/realm.d.ts
+new file mode 100644
+--- /dev/null
++++ b/realm.d.ts
+@@ -0,0 +1,55 @@
++export type {
++    CSSStyleDeclaration,
++    CanvasGradient,
++    CanvasPattern,
++    CanvasRenderingContext2D,
++    ClipboardEvent,
++    DOMRect,
++    DOMRectList,
++    DataTransfer,
++    DataTransferItem,
++    Document,
++    DocumentOrShadowRoot,
++    DragEvent,
++    Element,
++    Event,
++    EventInit,
++    FocusEvent,
++    HTMLAnchorElement,
++    HTMLButtonElement,
++    HTMLCanvasElement,
++    HTMLDivElement,
++    HTMLDocument,
++    HTMLElement,
++    HTMLElementEventMap,
++    HTMLElementTagNameMap,
++    HTMLFormElement,
++    HTMLIFrameElement,
++    HTMLInputElement,
++    HTMLLinkElement,
++    HTMLScriptElement,
++    HTMLStyleElement,
++    HTMLVideoElement,
++    ImageBitmap,
++    ImageData,
++    ImageDataArray,
++    KeyboardEvent,
++    MouseEvent,
++    Node,
++    OffscreenCanvas,
++    Path2D,
++    PointerEvent,
++    SVGElement,
++    SVGElementTagNameMap,
++    SVGPathElement,
++    ScrollBehavior,
++    ScrollIntoViewOptions,
++    ScrollToOptions,
++    ShadowRoot,
++    Text,
++    ValidityState,
++    VisualViewport,
++    Window,
++    Worker,
++} from "./index.js";
++export type WindowGlobal = import("./index.js").Window & typeof import("./index.js");

@@ -3,7 +3,7 @@
 // resolved values (never `var()`/`TOKENS[...].value`), because ECharts paints to Canvas where `var()`
 // can't resolve. The gradient runs `background` → `series` (chart-1), a single-hue sequential ramp that
 // retints with a custom theme.
-import type { EChartsOption } from "echarts";
+import type { EChartsOption, HeatmapSeriesOption } from "echarts";
 import { AXIS_LABEL_OUTER_BOUNDS, chartTooltipChrome } from "../chart/merge-option.ts";
 import type { ChartColors } from "../chart/use-chart-theme.ts";
 
@@ -90,7 +90,7 @@ export function buildHeatmapOption(matrix: HeatmapMatrix, colors: ChartColors): 
         type: "heatmap",
         data,
         itemStyle: { borderColor: colors.axisLine, borderWidth: colors.metrics.stroke },
-      },
+      } satisfies HeatmapSeriesOption,
     ],
   };
 }

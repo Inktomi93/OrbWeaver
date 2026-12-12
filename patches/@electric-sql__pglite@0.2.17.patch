@@ -1,31 +1,39 @@
-diff --git a/dist/pglite-BvWM7BTQ.d.cts b/dist/pglite-BvWM7BTQ.d.cts
---- a/dist/pglite-BvWM7BTQ.d.cts
-+++ b/dist/pglite-BvWM7BTQ.d.cts
-@@ -1,8 +1,9 @@
+diff --git a/dist/pglite-Csk75SCB.d.cts b/dist/pglite-Csk75SCB.d.cts
+--- a/dist/pglite-Csk75SCB.d.cts
++++ b/dist/pglite-Csk75SCB.d.cts
+@@ -1,3 +1,4 @@
 +import type { Emscripten, EmscriptenModule, FS as EmscriptenFS } from "emscripten/modular.js";
+ declare const Modes: {
+     readonly text: 0;
+     readonly binary: 1;
+@@ -249,9 +250,9 @@ declare namespace messages {
+ 
  type IDBFS = Emscripten.FileSystemType & {
      quit: () => void;
 -    dbs: Record<string, IDBDatabase>;
--};
--type FS = typeof FS & {
 +    dbs: Record<string, typeof globalThis extends { IDBDatabase: { prototype: infer Database } } ? Database : never>;
-+};
+ };
+-type FS = typeof FS & {
 +type FS = typeof EmscriptenFS & {
      filesystems: {
          MEMFS: Emscripten.FileSystemType;
          NODEFS: Emscripten.FileSystemType;
-diff --git a/dist/pglite-BvWM7BTQ.d.ts b/dist/pglite-BvWM7BTQ.d.ts
---- a/dist/pglite-BvWM7BTQ.d.ts
-+++ b/dist/pglite-BvWM7BTQ.d.ts
-@@ -1,8 +1,9 @@
+diff --git a/dist/pglite-Csk75SCB.d.ts b/dist/pglite-Csk75SCB.d.ts
+--- a/dist/pglite-Csk75SCB.d.ts
++++ b/dist/pglite-Csk75SCB.d.ts
+@@ -1,3 +1,4 @@
 +import type { Emscripten, EmscriptenModule, FS as EmscriptenFS } from "emscripten/modular.js";
+ declare const Modes: {
+     readonly text: 0;
+     readonly binary: 1;
+@@ -249,9 +250,9 @@ declare namespace messages {
+ 
  type IDBFS = Emscripten.FileSystemType & {
      quit: () => void;
 -    dbs: Record<string, IDBDatabase>;
--};
--type FS = typeof FS & {
 +    dbs: Record<string, typeof globalThis extends { IDBDatabase: { prototype: infer Database } } ? Database : never>;
-+};
+ };
+-type FS = typeof FS & {
 +type FS = typeof EmscriptenFS & {
      filesystems: {
          MEMFS: Emscripten.FileSystemType;

@@ -161,7 +161,7 @@ function namingRule(...extra: readonly object[]): NamingRule {
 
 /** The explicitly authored source for the native Biome configuration. */
 export const BIOME_POLICY = {
-  $schema: "https://biomejs.dev/schemas/2.6.2/schema.json",
+  $schema: "https://biomejs.dev/schemas/2.6.10/schema.json",
   root: true,
   plugins: [],
   vcs: {

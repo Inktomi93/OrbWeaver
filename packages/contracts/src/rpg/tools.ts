@@ -59,7 +59,7 @@ const targetRefField = z.string().min(1);
 const trackerKeyField = z
   .string()
   .min(1)
-  .refine((key) => key !== PROTO_KEY, { message: `a tracker key cannot be ${PROTO_KEY}` });
+  .refine((key) => key !== PROTO_KEY, { error: `a tracker key cannot be ${PROTO_KEY}` });
 
 // Strip mode: also reads model output.
 /** A `write:"delta"` tracker write — spend/restore a resource by a signed amount. */

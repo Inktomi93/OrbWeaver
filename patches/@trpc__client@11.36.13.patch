@@ -1,7 +1,7 @@
-diff --git a/dist/types-BxbMkv6C.d.cts b/dist/types-BxbMkv6C.d.cts
---- a/dist/types-BxbMkv6C.d.cts
-+++ b/dist/types-BxbMkv6C.d.cts
-@@ -9,7 +9,7 @@ import { Observable, Observer } from "@trpc/server/observable";
+diff --git a/dist/types-BZH1P86I.d.mts b/dist/types-BZH1P86I.d.mts
+--- a/dist/types-BZH1P86I.d.mts
++++ b/dist/types-BZH1P86I.d.mts
+@@ -8,7 +8,7 @@ import { DefaultErrorShape, InferrableClientTypes, Maybe, Simplify, TRPCErrorRes
   * If you need a property that you know exists but doesn't exist on this
   * interface, go ahead and add it.
   */
@@ -10,10 +10,10 @@ diff --git a/dist/types-BxbMkv6C.d.cts b/dist/types-BxbMkv6C.d.cts
  /**
   * A simpler version of the native fetch function's type for packages with
   * their own fetch types, such as undici and node-fetch.
-diff --git a/dist/types-CAPs7vhA.d.mts b/dist/types-CAPs7vhA.d.mts
---- a/dist/types-CAPs7vhA.d.mts
-+++ b/dist/types-CAPs7vhA.d.mts
-@@ -9,7 +9,7 @@ import { DefaultErrorShape, InferrableClientTypes, Maybe, TRPCErrorResponse, TRP
+diff --git a/dist/types-CGS36fjk.d.cts b/dist/types-CGS36fjk.d.cts
+--- a/dist/types-CGS36fjk.d.cts
++++ b/dist/types-CGS36fjk.d.cts
+@@ -8,7 +8,7 @@ import { Observable, Observer } from "@trpc/server/observable";
   * If you need a property that you know exists but doesn't exist on this
   * interface, go ahead and add it.
   */

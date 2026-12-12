@@ -1,6 +1,7 @@
 // orb/browser-support-css: a property, value keyword or at-rule that some browser in BROWSER_TARGETS lacks (MDN per-key support).
 // A declaration passes inside an `@supports` whose condition names its property or a sibling longhand of its family (`animation-*`),
-// and a property listed in the rule's `harmless` option passes bare. An at-rule passes inside `@supports at-rule(@name)`.
+// and a property listed in the rule's `harmless` option passes bare. An at-rule passes inside `@supports at-rule(@name)`, and one
+// listed in `compiledAtRules` passes bare: the build replaces it before any browser reads the sheet.
 // Syntax Lightning CSS lowers per BROWSER_TARGETS (nesting, colour functions, media ranges) is not a property, keyword or at-rule key, so it never reaches here.
 import { indexCss, refusedDeclaration } from "@orb/tooling/browser-support";
 import type { Rule } from "stylelint";
@@ -21,6 +22,8 @@ interface Ancestor {
 export interface BrowserSupportCssOptions {
   /** Property → why a browser ignoring it changes no layout or behavior. */
   readonly harmless: Readonly<Record<string, string>>;
+  /** At-rules the build compiles away, so no browser meets them. */
+  readonly compiledAtRules: readonly string[];
 }
 
 const RULE = "orb/browser-support-css";
@@ -42,7 +45,13 @@ const testedProperties = (condition: string): string[] => [...condition.matchAll
 /** The css plugin over the compat keys the declared floor lacks (`unsupportedAtFloor`). */
 export function browserSupportCssPlugin(unsupported: ReadonlyMap<string, Lacking>): ReturnType<typeof stylelint.createPlugin> {
   const rule: Rule<true, BrowserSupportCssOptions> = (primary, secondary) => (root, result) => {
-    const options = { actual: secondary, possible: { harmless: [(value: unknown): boolean => typeof value === "object" && value !== null] } };
+    const options = {
+      actual: secondary,
+      possible: {
+        harmless: [(value: unknown): boolean => typeof value === "object" && value !== null],
+        compiledAtRules: [(value: unknown): boolean => typeof value === "string"],
+      },
+    };
     if (!stylelint.utils.validateOptions(result, RULE, { actual: primary, possible: [true] }, options)) {
       return;
     }
@@ -73,6 +82,9 @@ export function browserSupportCssPlugin(unsupported: ReadonlyMap<string, Lacking
     });
     root.walkAtRules((atRule) => {
       const name = atRule.name.toLowerCase();
+      if (secondary.compiledAtRules.includes(name)) {
+        return;
+      }
       const lacking = index.atRules.get(name);
       const guard = new RegExp(String.raw`at-rule\(\s*@${name}\s*\)`, "u");
       if (lacking !== undefined && !supportsConditions(atRule).some((condition) => guard.test(condition))) {

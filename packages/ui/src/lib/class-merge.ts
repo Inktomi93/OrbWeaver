@@ -17,7 +17,7 @@
 // runtime tailwind-variants imports to this file. Type-only VariantProps imports remain legal.
 import type { Config, DefaultClassGroupIds } from "tailwind-merge";
 import { extendTailwindMerge, getDefaultConfig, validators } from "tailwind-merge";
-import type { CnOptions, CnReturn, TV } from "tailwind-variants";
+import type { CnOptions, TV } from "tailwind-variants";
 import { createTV, cx } from "tailwind-variants";
 import { TOKENS } from "#tokens";
 import type { CssMergeClassification } from "./css-merge-contract.ts";
@@ -432,12 +432,12 @@ const mergeClasses = extendTailwindMerge({
 
 /**
  * Join class values (strings / arrays / `{cls: cond}` objects, like clsx) and resolve Tailwind
- * conflicts through the CONFIGURED merger. Returns `undefined` for an empty result — the exact
- * contract tailwind-variants' `cn` had, so this is a drop-in for every existing call site.
+ * conflicts through the CONFIGURED merger. Returns `undefined` for an empty result, so an empty list
+ * renders no `class` attribute; tailwind-variants' own `cx` returns `""` there.
  */
-export function cn(...classes: CnOptions): CnReturn {
+export function cn(...classes: CnOptions): string | undefined {
   const joined = cx(...classes);
-  if (joined === undefined) {
+  if (joined === "") {
     return;
   }
   const output = mergeClasses(joined);

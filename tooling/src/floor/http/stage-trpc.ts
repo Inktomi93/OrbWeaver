@@ -7,7 +7,7 @@ import { CSRF_HEADER } from "@orb/contracts/identity";
 import { errorMessage } from "@orb/kit/error-message";
 import type { AppRouter } from "@orb/server/transport/trpc";
 import type { TRPCClient } from "@trpc/client";
-import { createTRPCClient, httpLink, isTRPCClientError } from "@trpc/client";
+import { createTRPCClient, httpLink, isTRPCClientError, routerType } from "@trpc/client";
 import { instrumentRefusal } from "../browser/page-validate.ts";
 
 const TRPC_PATH = "/api/trpc";
@@ -17,7 +17,7 @@ export type OrbApi = TRPCClient<AppRouter>;
 
 /** A typed client on `baseUrl`: plain HTTP, the owner-fallback identity of a loopback call. */
 export function connectOrb(baseUrl: string): OrbApi {
-  return createTRPCClient<AppRouter>({ links: [httpLink({ url: `${baseUrl}${TRPC_PATH}`, headers: { [CSRF_HEADER]: "1" } })] });
+  return createTRPCClient({ router: routerType<AppRouter>(), links: [httpLink({ url: `${baseUrl}${TRPC_PATH}`, headers: { [CSRF_HEADER]: "1" } })] });
 }
 
 /** The domain refusal code a typed call failed with (`data.reason`), or undefined for any other failure. */

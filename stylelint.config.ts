@@ -103,8 +103,9 @@ const CUSTOM_PROPERTIES = Object.fromEntries([...declaredCustomProperties(import
 
 const config: Config = {
   extends: ["stylelint-config-standard"],
-  // Codemod fixtures are data: an input spells the old form on purpose.
-  ignoreFiles: ["**/dist/**", "**/node_modules/**", "**/codemods/*/tests*/**"],
+  // Codemod fixtures are data: an input spells the old form on purpose. The DevTools frontend closure is vendored bytes
+  // its manifest pins by checksum, outside every lint population, the same as Biome's and ESLint's.
+  ignoreFiles: ["**/dist/**", "**/node_modules/**", "**/codemods/*/tests*/**", "tooling/src/snap/lib/devtools-frontend/**"],
   plugins: [
     ...CSS_RULES,
     ...CUSTOM_PROPERTY_RULES,
@@ -126,7 +127,7 @@ const config: Config = {
     "orb/query-threshold-from-token": [true, thresholdSteps],
     "orb/shadow-from-ingredients": true,
     "orb/appearance-name-in-manifest": [true, appearance],
-    "orb/browser-support-css": [true, { harmless: HARMLESS_WHEN_UNSUPPORTED }],
+    "orb/browser-support-css": [true, { harmless: HARMLESS_WHEN_UNSUPPORTED, compiledAtRules: TAILWIND_AT_RULES }],
     "orb/no-undeclared-var-fallback": true,
     "orb/no-lifecycle-keyframes": true,
     "orb/font-scale-on-root": [true, { value: ROOT_FONT_SCALE }],

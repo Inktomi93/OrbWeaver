@@ -332,7 +332,8 @@ test("a Retry-After HTTP date holds the reconnect until that instant on the civi
   const requests = scriptFetch((_request, attempt) =>
     attempt === 1 ? new Response("busy", { status: 503, headers: { "retry-after": retryAt } }) : new Response(CONNECTED, { headers: SSE_HEADERS }),
   );
-  const subscription = createTrpcClient(CLIENT_URL).stream.connect.subscribe(INPUT, {});
+  // A callback picks the observer form; with none the client hands back an async iterator that connects only when read.
+  const subscription = createTrpcClient(CLIENT_URL).stream.connect.subscribe(INPUT, { onData: (): void => undefined });
   try {
     await vi.advanceTimersByTimeAsync(retryAfterMs - 1);
     expect(requests).toHaveLength(1);

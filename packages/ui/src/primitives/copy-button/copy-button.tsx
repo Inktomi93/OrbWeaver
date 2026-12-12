@@ -103,11 +103,13 @@ export function CopyButtonRoot({ text, what, copiedHint, autoCopy = false, layou
   const write = (): void => {
     latestPressRef.current += 1;
     const press = latestPressRef.current;
-    writeClipboardText(text, (outcome) => {
-      if (press === latestPressRef.current) {
-        setSettled({ outcome, coarse: coarsePointerNow() });
-      }
-    });
+    writeClipboardText(text)
+      .then((outcome) => {
+        if (press === latestPressRef.current) {
+          setSettled({ outcome, coarse: coarsePointerNow() });
+        }
+      })
+      .catch(reportError);
   };
 
   const copy = (): void => {

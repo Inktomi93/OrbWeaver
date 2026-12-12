@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { usePrefersReducedMotion } from "#lib";
+import { useDocumentHidden, usePrefersReducedMotion } from "#lib";
 import { snapToGraphemeBoundary, snapToWordBoundary } from "./snap.ts";
 
 // Adaptive streaming-text pacer: decouples the visual reveal from jittery network chunk cadence by
@@ -39,6 +39,15 @@ export function useSmoothText(target: string, opts: UseSmoothTextOptions): strin
     setPacing(enabled);
     setShown(0);
   }
+  // A tab that comes back shows what it showed while hidden, the whole target, and paces only what arrives after.
+  const hidden = useDocumentHidden();
+  const [pacedHidden, setPacedHidden] = useState(hidden);
+  if (pacedHidden !== hidden) {
+    setPacedHidden(hidden);
+    if (!hidden) {
+      setShown(target.length);
+    }
+  }
   // Float cursor + last-frame timestamp live in refs — they advance sub-character amounts per frame
   // and must not trigger renders themselves.
   const cursorRef = useRef(0);
@@ -66,20 +75,20 @@ export function useSmoothText(target: string, opts: UseSmoothTextOptions): strin
     if (!enabled) {
       return;
     }
-
-    const flushToEnd = (): void => {
-      cursorRef.current = targetRef.current.length;
-      setShown(targetRef.current.length);
-    };
+    if (hidden) {
+      // A hidden tab renders the whole target and runs no loop: rAF does not fire there, and a tab whose frames keep
+      // coming while hidden (screen capture, a headless browser) would pace a reveal nobody watches. Coming back, the
+      // cursor resumes from the end of what the hidden tab showed, with the frame clock re-zeroed so the gap isn't
+      // charged as `dt`.
+      return (): void => {
+        cursorRef.current = targetRef.current.length;
+        lastFrameRef.current = null;
+      };
+    }
 
     let raf = 0;
     const frame = (now: number): void => {
       const live = targetRef.current;
-      raf = 0;
-      if (document.visibilityState === "hidden") {
-        flushToEnd();
-        return;
-      }
       // New stream (or reset): target no longer extends the shown prefix.
       if (live.length < cursorRef.current) {
         cursorRef.current = 0;
@@ -102,45 +111,14 @@ export function useSmoothText(target: string, opts: UseSmoothTextOptions): strin
       }
       raf = requestAnimationFrame(frame);
     };
-
-    const stop = (): void => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    };
-    const start = (): void => {
-      if (raf === 0) {
-        raf = requestAnimationFrame(frame);
-      }
-    };
-    // rAF doesn't fire in hidden tabs, so flush the backlog outright rather than pace an unwatched reveal —
-    // and STOP the loop rather than re-arm it (the `frame` branch above returns for the same reason). A tab
-    // whose frames keep coming while `visibilityState` reads hidden — screen capture, a headless browser —
-    // otherwise re-flushed and re-armed forever, burning a callback per vsync on a reveal nobody watches.
-    // Coming back visible re-arms here, with the frame clock re-zeroed so the gap isn't charged as `dt`.
-    const onVisibilityChange = (): void => {
-      if (document.visibilityState === "hidden") {
-        stop();
-        flushToEnd();
-        return;
-      }
-      lastFrameRef.current = null;
-      start();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    if (document.visibilityState === "hidden") {
-      // eslint-disable-next-line react-you-might-not-need-an-effect/no-external-store-subscription -- the visibility subscription drives an IMPERATIVE flush (jump the reveal cursor to the end of the buffer), not a state mirror; useSyncExternalStore has no imperative sink and would have to snapshot a value nothing renders.
-      flushToEnd();
-    } else {
-      start();
-    }
+    raf = requestAnimationFrame(frame);
     return (): void => {
-      stop();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      cancelAnimationFrame(raf);
       lastFrameRef.current = null;
     };
-  }, [enabled, cps]);
+  }, [enabled, cps, hidden]);
 
-  if (!enabled) {
+  if (!enabled || hidden) {
     return target;
   }
   // Word-snap's cap/CJK paths land on code-unit indices, which can split a surrogate pair or ZWJ sequence.

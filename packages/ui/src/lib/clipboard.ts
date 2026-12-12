@@ -11,22 +11,27 @@ interface ClipboardGlobals {
   readonly navigator?: { readonly clipboard?: { readonly writeText: (text: string) => Promise<void> } };
 }
 
+/** The name the Clipboard API gives a refused write: no permission, or a page without focus. */
+const WRITE_REFUSAL_NAME = "NotAllowedError";
+
 /**
- * Write `text` to the system clipboard and hand the outcome to `settle`. The seam owns the promise and its
- * rejection, so a caller never holds one. `settle` always runs after the caller returns, so a click that
- * clears its status first has that clear committed before the outcome lands.
+ * Write `text` to the system clipboard. The promise resolves to the outcome: the browser's refusal is the `refused`
+ * outcome, which every caller surfaces, and any other failure rejects. It settles after the caller returns, so a
+ * click that clears its status first has that clear committed before the outcome lands.
  */
-export function writeClipboardText(text: string, settle: (outcome: ClipboardOutcome) => void): void {
+export function writeClipboardText(text: string): Promise<ClipboardOutcome> {
   const globals = globalThis as ClipboardGlobals;
   const clipboard = globals.navigator?.clipboard;
   if (clipboard === undefined) {
-    const outcome = globals.isSecureContext === false ? "insecure" : "refused";
-    queueMicrotask(() => settle(outcome));
-    return;
+    return Promise.resolve(globals.isSecureContext === false ? "insecure" : "refused");
   }
-  // the rejection becomes settle("refused"). The two callers surface it: CopyButtonRoot stores it with setSettled (manual-copy field and status), and client copyWithNotice calls notify.error. Ends if a caller stops surfacing "refused" or needs the rejection's reason.
-  clipboard.writeText(text).then(
-    () => settle("copied"),
-    () => settle("refused"),
+  return clipboard.writeText(text).then(
+    (): ClipboardOutcome => "copied",
+    (error: unknown): ClipboardOutcome => {
+      if (!(error instanceof DOMException && error.name === WRITE_REFUSAL_NAME)) {
+        throw error;
+      }
+      return "refused";
+    },
   );
 }

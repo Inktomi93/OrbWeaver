@@ -168,7 +168,7 @@ export const googleRows = [
     generation: { turns: { midConversationSystem: false, historySystemRows: false } },
     evidence: {
       dated: "2026-10-03",
-      cite: "@ai-sdk/google@4.0.133 convertToGoogleMessages (re-read 2026-12-06): a system message after the first user or assistant message throws 'system messages are only supported at the beginning of the conversation'; https://aistudio.google.com/docs/text-generation#system-instructions (a request's system instruction is one field beside contents). the hosted-families probe sweep (2026-10-03): the OpenAI-compatible layer accepts a later system message and lifts it into the instruction, OpenRouter hoists it to systemInstruction, and native contents refuse role system on 3.5-flash-lite, 3.6, 3.7 and 3.8-flash (400 'Role 'system' is not supported'); a hoisted trailing row went unobeyed on OpenRouter 3.1-flash-lite and 3.1-pro-preview; user,user and model,model 200 on every route",
+      cite: "@ai-sdk/google@4.0.138 convertToGoogleMessages (re-read 2026-12-12): a system message after the first user or assistant message throws 'system messages are only supported at the beginning of the conversation'; https://aistudio.google.com/docs/text-generation#system-instructions (a request's system instruction is one field beside contents). the hosted-families probe sweep (2026-10-03): the OpenAI-compatible layer accepts a later system message and lifts it into the instruction, OpenRouter hoists it to systemInstruction, and native contents refuse role system on 3.5-flash-lite, 3.6, 3.7 and 3.8-flash (400 'Role 'system' is not supported'); a hoisted trailing row went unobeyed on OpenRouter 3.1-flash-lite and 3.1-pro-preview; user,user and model,model 200 on every route",
     },
   },
   // Native contents hold no system role, so every system row folds; adjacent same-role rows and a history that opens on
@@ -680,7 +680,7 @@ export const googleRows = [
     generation: { unsentSamplers: ["frequencyPenalty", "presencePenalty"] },
     evidence: {
       dated: "2026-12-07",
-      cite: "@ai-sdk/google@4.0.133 (dist/index.js, read 2026-12-07): prepareRequest warns `unsupported` and sends neither penalty unless `isVertexProvider || sampling.penalties === true`; the listed rows for these ids state `penalties: vertexOnly`, and resolveUnlistedLanguageModelRow states it for `gemini-2.5` ids",
+      cite: "@ai-sdk/google@4.0.138 (dist/index.js, read 2026-12-12): prepareRequest warns `unsupported` and sends neither penalty unless `isVertexProvider || sampling.penalties === true`; the listed rows for these ids state `penalties: vertexOnly`, and resolveUnlistedLanguageModelRow states it for `gemini-2.5` ids",
     },
   },
   {
@@ -691,7 +691,7 @@ export const googleRows = [
     generation: { unsentSamplers: ["frequencyPenalty", "presencePenalty"] },
     evidence: {
       dated: "2026-12-07",
-      cite: "@ai-sdk/google@4.0.133 (dist/index.js, read 2026-12-07): prepareRequest warns `unsupported` and sends neither penalty unless `isVertexProvider || sampling.penalties === true`; the listed rows for these ids state `penalties: vertexOnly`, and resolveUnlistedLanguageModelRow states it for `gemini-2.5` ids",
+      cite: "@ai-sdk/google@4.0.138 (dist/index.js, read 2026-12-12): prepareRequest warns `unsupported` and sends neither penalty unless `isVertexProvider || sampling.penalties === true`; the listed rows for these ids state `penalties: vertexOnly`, and resolveUnlistedLanguageModelRow states it for `gemini-2.5` ids",
     },
   },
   // These models ignore temperature, top-p and top-k on every route, so a knob for them would only mislead. The ids

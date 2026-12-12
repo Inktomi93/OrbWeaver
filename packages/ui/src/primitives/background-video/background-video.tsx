@@ -1,23 +1,12 @@
 import type { ReactElement } from "react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import type { VariantProps } from "tailwind-variants";
-import { usePrefersReducedMotion } from "#lib";
+import { useDocumentHidden, usePrefersReducedMotion } from "#lib";
 import { backgroundVideoVariants } from "./variants.ts";
 
 /** The names the HTML standard gives a refused `play()`: the autoplay policy, an interrupting pause or load, and a
  *  source the element cannot play. */
 const PLAY_REFUSAL_NAMES: ReadonlySet<string> = new Set(["NotAllowedError", "AbortError", "NotSupportedError"]);
-
-/** Page Visibility as an external store (the Waystone precedent) — the tab's hidden state is not React
- *  state, so it is SUBSCRIBED, never mirrored into useState from an effect. Module-scope callbacks: the
- *  React Compiler stabilizes what it compiles, and manual memo hooks are banned here. */
-function subscribeVisibility(onChange: () => void): () => void {
-  document.addEventListener("visibilitychange", onChange);
-  return (): void => document.removeEventListener("visibilitychange", onChange);
-}
-const getDocumentHidden = (): boolean => document.hidden;
-/** SSR/prerender: nothing is hidden until a document says so. */
-const getDocumentHiddenServer = (): boolean => false;
 
 export interface BackgroundVideoProps {
   readonly size?: VariantProps<typeof backgroundVideoVariants>["size"];
@@ -51,7 +40,7 @@ export interface BackgroundVideoProps {
 export function BackgroundVideo({ src, paused = false, fit, rounded, size }: BackgroundVideoProps): ReactElement {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const osReducedMotion = usePrefersReducedMotion();
-  const hidden = useSyncExternalStore(subscribeVisibility, getDocumentHidden, getDocumentHiddenServer);
+  const hidden = useDocumentHidden();
   const still = osReducedMotion || paused;
   // The resolved motion state is DERIVED IN RENDER from the two inputs (motion policy + tab visibility) —
   // no effect mirrors it into state, so the element and `data-motion` can never disagree for a commit.

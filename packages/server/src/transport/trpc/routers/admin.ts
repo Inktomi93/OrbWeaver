@@ -35,7 +35,7 @@ export const adminRouter = t.router({
   createUser: adminProcedure
     .input(
       z.strictObject({
-        handle: brandedId("Handle").refine(withinHandleLength, { message: "handle is too long" }),
+        handle: brandedId("Handle").refine(withinHandleLength, { error: "handle is too long" }),
         password: z.string().min(1),
         role: userRoleSchema.optional(),
       }),

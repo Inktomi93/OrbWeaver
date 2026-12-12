@@ -1,5 +1,4 @@
 diff --git a/lib/parsers/es.js b/lib/parsers/es.js
-index da7adb6459804a2d8f7869b33ea604f13463eaf4..6e96e3482b95bb32e02d2c4dad15334c3ee66394 100644
 --- a/lib/parsers/es.js
 +++ b/lib/parsers/es.js
 @@ -34,6 +34,42 @@ export function getLiteralsByESVariableDeclarator(ctx, node, selectors) {
@@ -46,7 +45,6 @@ index da7adb6459804a2d8f7869b33ea604f13463eaf4..6e96e3482b95bb32e02d2c4dad15334c
      const literals = selectors.reduce((literals, selector) => {
          if (!matchesName(selector.name, "default")) {
 diff --git a/lib/utils/matchers.js b/lib/utils/matchers.js
-index 0afac9b389d58a3bc97e5e9850dd0267c0271278..d9a2d49549e34a238ba8ee65c1224c85d77cb2ca 100644
 --- a/lib/utils/matchers.js
 +++ b/lib/utils/matchers.js
 @@ -127,7 +127,12 @@ export function isInsideLogicalExpressionLeft(node) {
@@ -64,11 +62,10 @@ index 0afac9b389d58a3bc97e5e9850dd0267c0271278..d9a2d49549e34a238ba8ee65c1224c85
      }
      return isInsideLogicalExpressionLeft(node.parent);
 diff --git a/lib/utils/rule.js b/lib/utils/rule.js
-index 08abc03c46b296e471ef57fab10d4cbaa5975fe8..d2b3524ed4664cdddf746dcfa2018ffd51f1ef59 100644
 --- a/lib/utils/rule.js
 +++ b/lib/utils/rule.js
-@@ -6,7 +6,7 @@ import { COMMON_OPTIONS } from "../options/descriptions.js";
- import { migrateLegacySelectorsToFlatSelectors } from "../options/migrate.js";
+@@ -8,7 +8,7 @@ import { migrateLegacySelectorsToFlatSelectors } from "../options/migrate.js";
+ import { SELECTOR_SCHEMA } from "../options/schemas/selectors.js";
  import { getAttributesByAngularElement, getLiteralsByAngularAttribute } from "../parsers/angular.js";
  import { getLiteralsByCSSAtRule } from "../parsers/css.js";
 -import { getLiteralsByESBareTemplateLiteral, getLiteralsByESCallExpression, getLiteralsByESExportDefaultDeclaration, getLiteralsByESVariableDeclarator, getLiteralsByTaggedTemplateExpression } from "../parsers/es.js";
@@ -76,7 +73,7 @@ index 08abc03c46b296e471ef57fab10d4cbaa5975fe8..d2b3524ed4664cdddf746dcfa2018ffd
  import { getAttributesByHTMLTag, getLiteralsByHTMLAttribute } from "../parsers/html.js";
  import { getAttributesByJSXElement, getLiteralsByJSXAttribute } from "../parsers/jsx.js";
  import { getAttributesBySvelteTag, getDirectivesBySvelteTag, getLiteralsBySvelteAttribute, getLiteralsBySvelteDirective } from "../parsers/svelte.js";
-@@ -203,6 +203,12 @@ export function createRuleListener(ctx, context, lintLiterals) {
+@@ -222,6 +222,12 @@ export function createRuleListener(ctx, context, lintLiterals) {
              if (literals.length > 0) {
                  lintLiterals(context, literals);
              }

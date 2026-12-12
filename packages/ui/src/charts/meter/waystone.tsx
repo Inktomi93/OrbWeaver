@@ -44,8 +44,8 @@
 
 import type { WeatherType } from "@orb/kit/weather";
 import type { ReactElement } from "react";
-import { useId, useState, useSyncExternalStore } from "react";
-import { cn } from "#lib";
+import { useId, useState } from "react";
+import { cn, useDocumentHidden } from "#lib";
 import { waystoneVariants } from "./variants.ts";
 import {
   C,
@@ -118,27 +118,12 @@ function useSweptAngle(target: number): number {
   return swept;
 }
 
-/** Subscribe to document visibility — the stone PAUSES every layer while the tab is hidden (no compositing
- *  work for pixels nobody is looking at). One listener, CSS does the pausing. Module-scope callbacks: the
- *  React Compiler stabilizes what it compiles, and manual memo hooks are banned here. */
-function subscribeVisibility(onChange: () => void): () => void {
-  document.addEventListener("visibilitychange", onChange);
-  return (): void => document.removeEventListener("visibilitychange", onChange);
-}
-const getDocumentVisible = (): boolean => !document.hidden;
-/** SSR/prerender: nothing is hidden until a document says so. */
-const getDocumentVisibleServer = (): boolean => true;
-
-function useDocumentVisible(): boolean {
-  return useSyncExternalStore(subscribeVisibility, getDocumentVisible, getDocumentVisibleServer);
-}
-
 /** The waystone — a pure-SVG decorative composite; pair it with the band's text lines (the datum). */
 export function Waystone({ clock, weather = null, className }: WaystoneProps): ReactElement {
   const uid = useId();
   // An unset clock carries no layered reading, so variants.ts gives it the smallest display step (D119).
   const slots = waystoneVariants({ unset: clock === null });
-  const visible = useDocumentVisible();
+  const visible = !useDocumentHidden();
   const treatment = clock === null ? null : resolveWaystoneTreatment(clock.hour + clock.minute / MINUTES_IN_HOUR, weather);
   const litPhase = clock === null ? null : waystonePhaseAtHour(clock.hour);
   const moonMaskId = `${uid}-moon`;

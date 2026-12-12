@@ -1,11 +1,10 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 17550ca86649d7ff89fa91e7ad36e1f5d176e071..4283a1c876db33caf360bebf43dd77ae50caac42 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -2255,6 +2255,116 @@ function parsePluginSettings(settings) {
+@@ -2260,6 +2260,116 @@ function parsePluginSettings(settings) {
+ 		...pluginSettings
  	};
  }
- 
 +//#endregion
 +//#region orbweaver patch: syntactic reachability for stored assertions and forwarded wrapper bodies
 +function orbChildren(node) {
@@ -116,10 +115,10 @@ index 17550ca86649d7ff89fa91e7ad36e1f5d176e071..4283a1c876db33caf360bebf43dd77ae
 +	if (bodyParam?.type !== _typescript_eslint_utils.AST_NODE_TYPES.Identifier || bodyParam.name !== body.name) return false;
 +	return !orbTouchesName(wrapper.body, body.name);
 +}
- //#endregion
- //#region src/rules/expect-expect.ts
- const RULE_NAME$77 = "expect-expect";
-@@ -2313,6 +2423,7 @@ var expect_expect_default = createEslintRule({
+ var expect_expect_default = createEslintRule({
+ 	name: "expect-expect",
+ 	meta: {
+@@ -2318,6 +2428,7 @@ var expect_expect_default = createEslintRule({
  				const name = getNodeName(node) ?? "";
  				if (isTypeOfVitestFnCall(node, context, ["test"]) || additionalTestBlockFunctions.includes(name)) {
  					if (node.callee.type === _typescript_eslint_utils.AST_NODE_TYPES.MemberExpression && isSupportedAccessor(node.callee.property, "todo")) return;
@@ -127,7 +126,7 @@ index 17550ca86649d7ff89fa91e7ad36e1f5d176e071..4283a1c876db33caf360bebf43dd77ae
  					unchecked.push(node);
  				} else if (assertFunctionRegexps.some((p) => p.test(name))) checkCallExpression(context.sourceCode.getAncestors(node));
  			},
-@@ -6859,7 +6970,7 @@ var valid_expect_default = createEslintRule({
+@@ -6711,7 +6822,7 @@ var valid_expect_default = createEslintRule({
  				const isParentArrayExpression = parentNode.parent.type === _typescript_eslint_utils.AST_NODE_TYPES.ArrayExpression;
  				const targetNode = getParentIfThenified(parentNode);
  				const finalNode = findPromiseCallExpressionNode(targetNode) || targetNode;
@@ -137,13 +136,12 @@ index 17550ca86649d7ff89fa91e7ad36e1f5d176e071..4283a1c876db33caf360bebf43dd77ae
  						messageId: finalNode === targetNode ? "asyncMustBeAwaited" : "promisesWithAsyncAssertionsMustBeAwaited",
  						node: finalNode
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 7481d6d8eeace4672be88e787b9cd11ce87fb08a..e148a808f469723edc9123ef0e2d5bf7423baf3d 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -2255,6 +2255,116 @@ function parsePluginSettings(settings) {
+@@ -2260,6 +2260,116 @@ function parsePluginSettings(settings) {
+ 		...pluginSettings
  	};
  }
- 
 +//#endregion
 +//#region orbweaver patch: syntactic reachability for stored assertions and forwarded wrapper bodies
 +function orbChildren(node) {
@@ -254,10 +252,10 @@ index 7481d6d8eeace4672be88e787b9cd11ce87fb08a..e148a808f469723edc9123ef0e2d5bf7
 +	if (bodyParam?.type !== AST_NODE_TYPES.Identifier || bodyParam.name !== body.name) return false;
 +	return !orbTouchesName(wrapper.body, body.name);
 +}
- //#endregion
- //#region src/rules/expect-expect.ts
- const RULE_NAME$77 = "expect-expect";
-@@ -2313,6 +2423,7 @@ var expect_expect_default = createEslintRule({
+ var expect_expect_default = createEslintRule({
+ 	name: "expect-expect",
+ 	meta: {
+@@ -2318,6 +2428,7 @@ var expect_expect_default = createEslintRule({
  				const name = getNodeName(node) ?? "";
  				if (isTypeOfVitestFnCall(node, context, ["test"]) || additionalTestBlockFunctions.includes(name)) {
  					if (node.callee.type === AST_NODE_TYPES.MemberExpression && isSupportedAccessor(node.callee.property, "todo")) return;
@@ -265,7 +263,7 @@ index 7481d6d8eeace4672be88e787b9cd11ce87fb08a..e148a808f469723edc9123ef0e2d5bf7
  					unchecked.push(node);
  				} else if (assertFunctionRegexps.some((p) => p.test(name))) checkCallExpression(context.sourceCode.getAncestors(node));
  			},
-@@ -6859,7 +6970,7 @@ var valid_expect_default = createEslintRule({
+@@ -6711,7 +6822,7 @@ var valid_expect_default = createEslintRule({
  				const isParentArrayExpression = parentNode.parent.type === AST_NODE_TYPES.ArrayExpression;
  				const targetNode = getParentIfThenified(parentNode);
  				const finalNode = findPromiseCallExpressionNode(targetNode) || targetNode;

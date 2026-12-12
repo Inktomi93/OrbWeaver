@@ -72,6 +72,7 @@ test.for([
   ["text-wrap: pretty, listed harmless by value", ".probe { text-wrap: pretty; }"],
   ["a supported property", ".probe { opacity: 1; }"],
   ["an at-rule under an @supports naming it", "@supports at-rule(@scope) { @scope (.probe) { .inner { opacity: 1; } } }"],
+  ["Tailwind's @apply, which the build compiles away", ".probe { @apply opacity-50; }"],
 ] as const)("admits %s", async ([, rules]) => {
   expect(await hits(layered(rules))).toEqual([]);
 });

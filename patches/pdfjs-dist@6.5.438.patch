@@ -1,3 +1,11 @@
+diff --git a/types/src/display/annotation_layer.d.ts b/types/src/display/annotation_layer.d.ts
+--- a/types/src/display/annotation_layer.d.ts
++++ b/types/src/display/annotation_layer.d.ts
+@@ -1,3 +1,4 @@
++import type { HTMLCanvasElement, HTMLDivElement, HTMLElement } from "browser-realm-types";
+ export type PDFPageProxy = import("./api").PDFPageProxy;
+ export type PageViewport = import("./page_viewport").PageViewport;
+ export type OptionalContentConfig = any;
 diff --git a/types/src/display/api.d.ts b/types/src/display/api.d.ts
 --- a/types/src/display/api.d.ts
 +++ b/types/src/display/api.d.ts
@@ -12,8 +20,16 @@ diff --git a/types/src/display/display_utils.d.ts b/types/src/display/display_ut
 @@ -1,3 +1,4 @@
 +import type { HTMLDivElement, Path2D } from "browser-realm-types";
  export function applyOpacity(color: any, opacity: any): any;
+ export function computeLuminance(x: any): number;
+ /**
+diff --git a/types/src/display/dom_utils.d.ts b/types/src/display/dom_utils.d.ts
+--- a/types/src/display/dom_utils.d.ts
++++ b/types/src/display/dom_utils.d.ts
+@@ -1,3 +1,4 @@
++import type { HTMLDivElement } from "browser-realm-types";
  export class ColorScheme {
      static get isDarkMode(): any;
+ }
 diff --git a/types/src/display/draw_layer.d.ts b/types/src/display/draw_layer.d.ts
 --- a/types/src/display/draw_layer.d.ts
 +++ b/types/src/display/draw_layer.d.ts
@@ -30,6 +46,14 @@ diff --git a/types/src/display/editor/annotation_editor_layer.d.ts b/types/src/d
  export type AnnotationEditorUIManager = import("./tools.js").AnnotationEditorUIManager;
  export type PageViewport = import("../page_viewport.js").PageViewport;
  export type TextAccessibilityManager = import("../../../web/text_accessibility.js").TextAccessibilityManager;
+diff --git a/types/src/display/editor/color_picker.d.ts b/types/src/display/editor/color_picker.d.ts
+--- a/types/src/display/editor/color_picker.d.ts
++++ b/types/src/display/editor/color_picker.d.ts
+@@ -1,3 +1,4 @@
++import type { HTMLButtonElement, HTMLDivElement, HTMLInputElement } from "browser-realm-types";
+ /**
+  * BasicColorPicker class provides a simple color picker.
+  * It displays an input element (with type="color") that allows the user
 diff --git a/types/src/display/editor/draw.d.ts b/types/src/display/editor/draw.d.ts
 --- a/types/src/display/editor/draw.d.ts
 +++ b/types/src/display/editor/draw.d.ts
@@ -46,30 +70,6 @@ diff --git a/types/src/display/editor/editor.d.ts b/types/src/display/editor/edi
  export type AnnotationEditorLayer = import("./annotation_editor_layer.js").AnnotationEditorLayer;
  export type AnnotationEditorParameters = {
      /**
-diff --git a/types/src/display/editor/stamp.d.ts b/types/src/display/editor/stamp.d.ts
---- a/types/src/display/editor/stamp.d.ts
-+++ b/types/src/display/editor/stamp.d.ts
-@@ -1,3 +1,4 @@
-+import type { HTMLCanvasElement, ImageDataArray } from "browser-realm-types";
- /**
-  * Basic text editor in order to create a FreeTex annotation.
-  */
-diff --git a/types/src/display/annotation_layer.d.ts b/types/src/display/annotation_layer.d.ts
---- a/types/src/display/annotation_layer.d.ts
-+++ b/types/src/display/annotation_layer.d.ts
-@@ -1,3 +1,4 @@
-+import type { HTMLCanvasElement, HTMLDivElement, HTMLElement } from "browser-realm-types";
- export type PDFPageProxy = import("./api").PDFPageProxy;
- export type PageViewport = import("./page_viewport").PageViewport;
- export type OptionalContentConfig = any;
-diff --git a/types/src/display/editor/color_picker.d.ts b/types/src/display/editor/color_picker.d.ts
---- a/types/src/display/editor/color_picker.d.ts
-+++ b/types/src/display/editor/color_picker.d.ts
-@@ -1,3 +1,4 @@
-+import type { HTMLButtonElement, HTMLDivElement, HTMLInputElement } from "browser-realm-types";
- /**
-  * BasicColorPicker class provides a simple color picker.
-  * It displays an input element (with type="color") that allows the user
 diff --git a/types/src/display/editor/freetext.d.ts b/types/src/display/editor/freetext.d.ts
 --- a/types/src/display/editor/freetext.d.ts
 +++ b/types/src/display/editor/freetext.d.ts
@@ -78,6 +78,14 @@ diff --git a/types/src/display/editor/freetext.d.ts b/types/src/display/editor/f
  export type AnnotationEditorLayer = import("./annotation_editor_layer.js").AnnotationEditorLayer;
  /**
   * Basic text editor in order to create a FreeTex annotation.
+diff --git a/types/src/display/editor/stamp.d.ts b/types/src/display/editor/stamp.d.ts
+--- a/types/src/display/editor/stamp.d.ts
++++ b/types/src/display/editor/stamp.d.ts
+@@ -1,3 +1,4 @@
++import type { HTMLCanvasElement, ImageDataArray } from "browser-realm-types";
+ /**
+  * Basic text editor in order to create a FreeTex annotation.
+  */
 diff --git a/types/src/display/editor/toolbar.d.ts b/types/src/display/editor/toolbar.d.ts
 --- a/types/src/display/editor/toolbar.d.ts
 +++ b/types/src/display/editor/toolbar.d.ts
@@ -125,7 +133,7 @@ diff --git a/types/src/display/worker_options.d.ts b/types/src/display/worker_op
 +import type { Worker } from "browser-realm-types";
  export class GlobalWorkerOptions {
      static #port: null;
-     static #src: string;
+     static #rendererPorts: any[];
 diff --git a/types/src/display/xfa_layer.d.ts b/types/src/display/xfa_layer.d.ts
 --- a/types/src/display/xfa_layer.d.ts
 +++ b/types/src/display/xfa_layer.d.ts
