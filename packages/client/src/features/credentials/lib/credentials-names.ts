@@ -9,12 +9,14 @@ import type {
   FactSource,
   PromptCacheRetention,
   ProviderId,
+  SpacePatchField,
   StructuredShape,
 } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { CHAT_API_LABELS, PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
 import type { FactScope } from "./connection-route-scope.ts";
+import { BACKGROUND_WORK_NAME, backgroundStateLabel, CONNECTION_PROVIDER_FIELD_NAME, TRANSPORT_SHAPING_NAME } from "./connections-copy.ts";
 
 /** The Connections config group's label: its rail entry and its heading. */
 export const CONNECTIONS_GROUP_LABEL = "Connections";
@@ -607,4 +609,34 @@ export const SERVER_PARAM_FIELD_NAMES = {
 /** What the editor says for a body key the app owns. */
 export function serverParamOwnedRefusal(key: string): string {
   return `"${key}" is a request field the app owns, so a parameter cannot set it.`;
+}
+
+/** Each connection field an edit can move the owner's vector space through, in the words the editor names that edit by:
+ *  its refusal line and the notice that says it was dropped. */
+export const GUARDED_FIELD_NAMES = {
+  providerId: CONNECTION_PROVIDER_FIELD_NAME,
+  baseUrl: CONNECTION_SERVER_URL_FIELD_NAME,
+  model: MODEL_FIELD_NAME,
+  api: PROTOCOL_PIN_FIELD_NAME,
+  declared: DECLARED_FACTS_LABEL,
+  transport: TRANSPORT_SHAPING_NAME,
+  credentialId: SAVED_KEY_FIELD_NAME,
+  allowBackground: BACKGROUND_WORK_NAME,
+} as const satisfies Record<SpacePatchField, string>;
+
+/** A guarded edit in the user's words: the field it sets, and the value where the value reads as words. */
+export function guardedEditName(
+  field: SpacePatchField,
+  patch: { readonly model?: string | undefined; readonly baseUrl?: string | null | undefined; readonly allowBackground?: boolean | undefined },
+): string {
+  if (field === "allowBackground" && patch.allowBackground !== undefined) {
+    return backgroundStateLabel(patch.allowBackground);
+  }
+  if (field === "model" && patch.model !== undefined) {
+    return `${GUARDED_FIELD_NAMES.model} ${patch.model}`;
+  }
+  if (field === "baseUrl" && typeof patch.baseUrl === "string") {
+    return `${GUARDED_FIELD_NAMES.baseUrl} ${patch.baseUrl}`;
+  }
+  return GUARDED_FIELD_NAMES[field];
 }
