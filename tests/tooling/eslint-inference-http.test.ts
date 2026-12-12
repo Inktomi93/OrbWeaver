@@ -172,6 +172,34 @@ test.for([
     'export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => stream["getReader"]();',
     1,
   ],
+  [
+    "a reader method destructured and called",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => {\n  const { getReader } = stream;\n  return getReader.call(stream);\n};",
+    1,
+  ],
+  ["a reader method bound", "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => stream.getReader.bind(stream)();", 1],
+  [
+    "a reader method reflected",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => Reflect.apply(stream.getReader, stream, []);",
+    1,
+  ],
+  [
+    "a release destructured and called",
+    "export const f = (reader: ReadableStreamDefaultReader<string>): void => {\n  const { releaseLock } = reader;\n  releaseLock.call(reader);\n};",
+    1,
+  ],
+  [
+    "a reader constructed",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => new ReadableStreamDefaultReader(stream);",
+    1,
+  ],
+  ["a byte reader constructed", "export const f = (stream: ReadableStream<Uint8Array>): ReadableStreamBYOBReader => new ReadableStreamBYOBReader(stream);", 1],
+  [
+    "a reader constructed off the global object",
+    "export const f = (stream: ReadableStream<string>): ReadableStreamDefaultReader<string> => new globalThis.ReadableStreamDefaultReader(stream);",
+    1,
+  ],
+  ["a reader constructor held", "export const Reader = ReadableStreamDefaultReader;", 1],
 ] as const)("%s outside the reader homes is refused", async ([, body, count]) => {
   expect(await findings(BACKEND, READ_RULE, body)).toBe(count);
   expect(await findings(SERVER_FILE, READ_RULE, body)).toBe(count);
@@ -206,6 +234,23 @@ test.for([
     "interface Reader {\n  read(): Promise<unknown>;\n  releaseLock(): void;\n}\nexport const f = (reader: Reader): unknown => reader;",
     1,
   ],
+  [
+    "a shared source's reader destructured",
+    "export const f = (stream: ItemSource<string>): ItemReader<string> => {\n  const { getReader } = stream;\n  return getReader();\n};",
+    1,
+  ],
+  ["a source shape declared as a class", "export class Source {\n  getReader(): unknown {\n    return undefined;\n  }\n}", 1],
+  ["a source shape declared as an object", "export const source = { getReader: (): unknown => undefined };", 1],
+  [
+    "a reader shape split across an intersection",
+    "type Reader = { read(): Promise<unknown> } & { releaseLock(): void };\nexport const f = (reader: Reader): void => reader.releaseLock();",
+    1,
+  ],
+  [
+    "a reader shape that inherits its read",
+    "interface Reads {\n  read(): Promise<unknown>;\n}\ninterface Reader extends Reads {\n  releaseLock(): void;\n}\nexport const f = (reader: Reader): unknown => reader;",
+    1,
+  ],
 ] as const)("in kit, %s outside the shared reader's home is refused", async ([, body, count]) => {
   expect(await findings(KIT_FILE, READ_RULE, `${KIT_SHAPES}\n${body}`)).toBe(count);
 });
@@ -237,6 +282,7 @@ test.for([
   ],
   ["a stream cancelled", "export const f = (stream: ReadableStream<Uint8Array>): Promise<void> => stream.cancel();"],
   ["a lock function that is no stream's", 'declare function releaseLock(key: string): void;\nexport const f = (): void => releaseLock("turn");'],
+  ["a reader named only as a type", "export const f = (reader: ReadableStreamDefaultReader<string>): Promise<unknown> => reader.read();"],
   [
     "a lock object's own releaseLock",
     "declare const lock: { getReader(): number; releaseLock(): void };\nexport const f = (): number => {\n  lock.releaseLock();\n  return lock.getReader();\n};",

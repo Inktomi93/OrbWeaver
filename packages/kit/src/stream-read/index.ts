@@ -125,6 +125,9 @@ export function readingSource<I, O>(source: ItemSource<I>, transform: (items: As
     async cancel(reason): Promise<void> {
       cancelled = true;
       await reader.cancel(reason);
+      // The transform's own cleanup (its `finally`) runs too. Between pulls it closes at once; behind a pending pull it
+      // closes once that pull settles, which the cancel above has just made happen.
+      await output.return?.(undefined);
     },
   };
 }

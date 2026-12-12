@@ -34,6 +34,37 @@ test("a source whose own read fails ends the stream with the transform's reading
   expect(failure).toMatchObject({ cause: reset });
 });
 
+test("a consumer's cancel between pulls closes the transform as well as the source", async () => {
+  let cancelled = false;
+  let closed = false;
+  const source = new ReadableStream<string>(
+    {
+      pull(controller): void {
+        controller.enqueue("line");
+      },
+      cancel(): void {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const out = new ReadableStream<string>(
+    readingSource<string, string>(source, async function* (items): AsyncGenerator<string> {
+      try {
+        yield* items;
+      } finally {
+        closed = true;
+      }
+    }),
+    { highWaterMark: 0 },
+  );
+  const reader = out.getReader();
+  expect(await reader.read()).toStrictEqual({ done: false, value: "line" });
+  await reader.cancel("the consumer left");
+  expect(cancelled).toBe(true);
+  expect(closed).toBe(true);
+});
+
 test("an iteration left after its first item cancels the source and hands its lock back", async () => {
   let cancelled = false;
   const source = new ReadableStream<string>(

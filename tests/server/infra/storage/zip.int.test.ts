@@ -188,6 +188,34 @@ test.each(SOURCES)("a hostile archive read from %s is refused with its kind and 
   );
 });
 
+test("a streamed archive past the total cap is refused at the cap and its stream is cancelled, never read on", async () => {
+  const chunk = new Uint8Array(64);
+  const chunksToCap = 3;
+  let pulled = 0;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller): void {
+        pulled += 1;
+        controller.enqueue(chunk);
+      },
+      cancel(): void {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const dir = await mkdtemp(join(tmpdir(), "orb-zip-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const refusal = await extractZip(stream, { stagingRoot: join(dir, "stage"), maxTotalBytes: chunk.length * chunksToCap - 1 }).then(
+    () => null,
+    (err: unknown) => (err instanceof Error ? REJECTION_KIND.exec(err.message)?.groups?.["kind"] : err),
+  );
+  expect(refusal).toBe("too-large");
+  expect(cancelled).toBe(true);
+  expect(pulled).toBe(chunksToCap);
+});
+
 interface ForeignEntry {
   readonly path: string;
   readonly bytes: Uint8Array;
