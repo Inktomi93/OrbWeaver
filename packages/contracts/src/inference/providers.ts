@@ -109,14 +109,18 @@ function qualifiedLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">,
   return qualifier === null ? provider.label : `${provider.label}${CONNECTION_LABEL_SEPARATOR}${qualifier}`;
 }
 
-const EXAMPLE_BASE_BY_ID: ReadonlyMap<string, string> = new Map(Object.entries(BUILTIN_EXAMPLE_BASE_URLS));
+// A row with no value holds null, which the lookups answer as absent.
+const presentUrls = (table: Readonly<Record<string, string | null>>): ReadonlyMap<string, string> =>
+  new Map(Object.entries(table).flatMap(([id, url]): [string, string][] => (url === null ? [] : [[id, url]])));
+
+const EXAMPLE_BASE_BY_ID = presentUrls(BUILTIN_EXAMPLE_BASE_URLS);
 
 /** The placeholder Server URL for a built-in endpoint row; `undefined` for any other row. */
 export function exampleBaseUrl(providerId: ProviderId): string | undefined {
   return EXAMPLE_BASE_BY_ID.get(providerId);
 }
 
-const IMAGE_BASE_BY_ID: ReadonlyMap<string, string> = new Map(Object.entries(BUILTIN_IMAGE_BASE_URLS));
+const IMAGE_BASE_BY_ID = presentUrls(BUILTIN_IMAGE_BASE_URLS);
 
 /** The base URL a connection's image generation is sent to when its built-in row names one apart from the chat base
  *  URL; `undefined` for every other row, a plugin, admin or Custom row included. */

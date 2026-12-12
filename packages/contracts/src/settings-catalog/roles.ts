@@ -1,5 +1,5 @@
 // The role a catalogued group or section asks of its viewer, as data: the global action the authorization kernel must
-// allow before the viewer sees it. A group or section with no row is every signed-in user's. The client's own `when`
+// allow before the viewer sees it. A group whose row is `null`, or a section with no row, is every signed-in user's. The client's own `when`
 // gates and this table are kept equal by `tests/client/state/settings-catalog-roles.dom.test.ts`; the server asks the
 // kernel itself for the action a row names, so no reader holds a role table of its own.
 //
@@ -14,7 +14,7 @@ type CatalogSectionId<G extends CatalogGroupId> = keyof (typeof CONFIG_CATALOG)[
 
 /** The shape of {@link CATALOG_ROLE_GATES}: per group, a gate on the whole group and gates on its own sections. */
 type CatalogRoleGates = {
-  readonly [G in CatalogGroupId]?: {
+  readonly [G in CatalogGroupId]: null | {
     /** Asked of every section in the group. */
     readonly group?: GlobalAction;
     readonly sections?: { readonly [S in CatalogSectionId<G>]?: GlobalAction };
@@ -22,9 +22,22 @@ type CatalogRoleGates = {
 };
 
 const CATALOG_ROLE_GATES = {
+  personas: null,
+  appearance: null,
+  "chat-behavior": null,
+  notifications: null,
+  workloads: null,
+  backup: null,
+  connections: null,
+  automation: null,
   admin: { group: "admin" },
   about: { sections: { updates: "admin" } },
+  regex: null,
+  wordLists: null,
+  worldInfo: null,
+  rosterPreset: null,
   plugins: { sections: { distribute: "admin" } },
+  buddy: null,
 } as const satisfies CatalogRoleGates;
 
 /** The global action a viewer needs to see `section` of `group`, or `null` when every signed-in user sees it. A group

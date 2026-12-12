@@ -59,9 +59,15 @@ export type GitSubcommand = (typeof GIT_SUBCOMMANDS)[number];
 /** Flags `git` takes and ignores, because its output already has their form: a model reaches for them by habit, and a
  *  refusal there reads as if the command before it failed. Every other flag is refused by its usage. */
 export const GIT_NO_OP_FLAGS = {
-  log: ["--oneline"],
   status: ["-s", "--short"],
-} as const satisfies Partial<Record<GitSubcommand, readonly string[]>>;
+  diff: [],
+  add: [],
+  restore: [],
+  commit: [],
+  log: ["--oneline"],
+  branch: [],
+  checkout: [],
+} as const satisfies Readonly<Record<GitSubcommand, readonly string[]>>;
 
 /** Whether `message` can label a snapshot: present, and not blank once trimmed. The child's `git commit` and the host's
  *  request check both read this one rule, so the two ends cannot disagree about what a legal label is. */

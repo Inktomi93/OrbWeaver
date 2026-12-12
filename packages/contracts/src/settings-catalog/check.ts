@@ -1,6 +1,7 @@
+import type { ConfigGroupId } from "./group-ids.ts";
 import type { CatalogGroup, CatalogLeaf, CatalogSection, CatalogSettingRef, CatalogTeach } from "./types.ts";
 
-type CatalogTree = Readonly<Record<string, CatalogGroup>>;
+type CatalogTree = Readonly<Record<ConfigGroupId, CatalogGroup>>;
 
 function teachGaps(tree: CatalogTree, teach: CatalogTeach, subject: string): readonly string[] {
   const gaps: string[] = [];

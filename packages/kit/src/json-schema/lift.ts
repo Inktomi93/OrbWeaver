@@ -16,7 +16,7 @@
 import { z } from "zod";
 import { DomainOperationError } from "#errors";
 import { isPlainObject } from "#guards";
-import { PROTO_KEY } from "#objects";
+import { PROTO_KEY, readOwnKey } from "#objects";
 
 /** The ONE annotation keyword the lift ACCEPTS-AND-IGNOREs on any node: the refinery's render-hint
  *  channel. Hints are DISPLAY metadata a stored schema
@@ -81,18 +81,18 @@ const OBJECT_TYPE = "object";
 const ARRAY_TYPE = "array";
 
 /** Per-type constraint keywords, keyed by `type` (`integer` shares `number`'s). */
-const PER_TYPE_KEYS: Readonly<Record<string, readonly string[]>> = {
+const PER_TYPE_KEYS = {
   [OBJECT_TYPE]: LIFTABLE_JSON_SCHEMA.object,
   [STRING_TYPE]: LIFTABLE_JSON_SCHEMA.string,
   [NUMBER_TYPE]: LIFTABLE_JSON_SCHEMA.number,
   [INTEGER_TYPE]: LIFTABLE_JSON_SCHEMA.number,
   [ARRAY_TYPE]: LIFTABLE_JSON_SCHEMA.array,
-};
+} satisfies Readonly<Record<string, readonly string[]>>;
 
 /** The keywords legal on a node of the given `type` (common ∪ per-type ∪ the ignored hint key). A key
  *  outside this set is refused. */
 function allowedKeysFor(type: string): ReadonlySet<string> {
-  return new Set<string>([...LIFTABLE_JSON_SCHEMA.common, ...(PER_TYPE_KEYS[type] ?? []), RENDER_HINT_KEY]);
+  return new Set<string>([...LIFTABLE_JSON_SCHEMA.common, ...(readOwnKey(PER_TYPE_KEYS, type) ?? []), RENDER_HINT_KEY]);
 }
 
 /** Refuse the FIRST key on `node` outside the allowed set for its type (deterministic — object key order). */

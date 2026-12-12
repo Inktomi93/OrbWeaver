@@ -11,7 +11,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
-import type { LocalLightDevice, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
+import type { CpuArchitecture, LocalLightDevice, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { readBounded } from "@orb/kit/bounded-read";
@@ -391,7 +391,8 @@ function rerankFileOptions(modelId: ModelId, onnx: RerankOnnx): { dtype: DataTyp
   if (onnx.files === undefined) {
     return { dtype, ...revision };
   }
-  const file = onnx.files[process.arch];
+  const arch: CpuArchitecture = process.arch;
+  const file = onnx.files[arch];
   if (file === undefined) {
     throw rerankLoadError(modelId, `no ONNX file is listed for this CPU architecture (${process.arch})`);
   }

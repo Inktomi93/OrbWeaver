@@ -3,6 +3,7 @@
 // are a few hundred KB of f32, so plain arithmetic here costs nothing next to the encoder pass.
 
 import { parseJsonText } from "@orb/kit/json";
+import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { DenseLayer, StHead } from "./contract.ts";
@@ -32,10 +33,10 @@ function erf(x: number): number {
 }
 
 // The activations a sentence-transformers Dense module names, by its torch class path.
-const ACTIVATIONS: Readonly<Record<string, (x: number) => number>> = {
-  "torch.nn.modules.activation.GELU": (x) => HALF * x * (1 + erf(x / Math.SQRT2)),
-  "torch.nn.modules.linear.Identity": (x) => x,
-};
+const ACTIVATIONS = {
+  "torch.nn.modules.activation.GELU": (x: number): number => HALF * x * (1 + erf(x / Math.SQRT2)),
+  "torch.nn.modules.linear.Identity": (x: number): number => x,
+} satisfies Readonly<Record<string, (x: number) => number>>;
 
 function headError(message: string): ProviderError {
   return new ProviderError({ kind: "server", retryable: false, message: `local-light reranker head: ${message}` });
@@ -112,7 +113,7 @@ function tensor(tensors: ReadonlyMap<string, Float32Array>, name: string, module
 
 async function readDense(read: RepoFileReader, module: string): Promise<DenseLayer> {
   const [config, weights] = await Promise.all([readJson(read, `${module}/config.json`, denseConfigSchema), read(`${module}/model.safetensors`)]);
-  const activation = Object.hasOwn(ACTIVATIONS, config["activation_function"]) ? ACTIVATIONS[config["activation_function"]] : undefined;
+  const activation = readOwnKey(ACTIVATIONS, config["activation_function"]);
   if (activation === undefined) {
     throw headError(`${module} uses the unsupported activation ${config["activation_function"]}`);
   }

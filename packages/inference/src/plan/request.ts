@@ -232,7 +232,7 @@ function stageOrderFor(
   }
   const needsStage = SAMPLING_RANGE_KNOBS.some((knob) => {
     const stage = SAMPLER_KNOB_STAGES[knob];
-    return ranged[knob] !== undefined && stage !== undefined && orderable.includes(stage);
+    return ranged[knob] !== undefined && stage !== null && orderable.includes(stage);
   });
   return needsStage ? orderable : undefined;
 }

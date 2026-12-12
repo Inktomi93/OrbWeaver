@@ -211,7 +211,35 @@ export type SamplerStage = (typeof SAMPLER_STAGES)[number];
 /** A knob that acts only where its stage runs in the chain (llama.cpp applies adaptive-P only when `adaptive_p` is
  *  in `samplers`). Where the server orders that stage, a set knob makes the order ride even when the preset stores
  *  none, so the server's default chain with the stage is sent. */
-export const SAMPLER_KNOB_STAGES: Readonly<Partial<Record<SamplingRangeKnob, SamplerStage>>> = { adaptiveTarget: "adaptiveP" };
+export const SAMPLER_KNOB_STAGES = {
+  temperature: null,
+  topP: null,
+  topK: null,
+  frequencyPenalty: null,
+  presencePenalty: null,
+  repetitionPenalty: null,
+  minP: null,
+  topA: null,
+  repetitionPenaltyRange: null,
+  typicalP: null,
+  topNSigma: null,
+  xtcProbability: null,
+  xtcThreshold: null,
+  dryMultiplier: null,
+  dryBase: null,
+  dryAllowedLength: null,
+  dryPenaltyLastN: null,
+  mirostatMode: null,
+  mirostatTau: null,
+  mirostatEta: null,
+  dynatempRange: null,
+  dynatempExponent: null,
+  smoothingFactor: null,
+  smoothingCurve: null,
+  adaptiveTarget: "adaptiveP",
+  adaptiveDecay: null,
+  minKeep: null,
+} as const satisfies Readonly<Record<SamplingRangeKnob, SamplerStage | null>>;
 /** A stage that picks the token rather than narrowing the candidates, as a server's final draw does: the server
  *  runs it after every other stage, wherever an order lists it (llama.cpp common/sampling.cpp appends adaptive-P). */
 export const TERMINAL_SAMPLER_STAGES: readonly SamplerStage[] = ["adaptiveP"];

@@ -53,6 +53,7 @@ import type { AssetId } from "#ids";
 import { castId } from "#ids";
 import type { JsonValue } from "#json";
 import { parseJsonText } from "#json";
+import { readOwnKey } from "#objects";
 import { speakerTagsToPlain } from "#speaker-label";
 import { isSpaceChar } from "#strings";
 
@@ -2559,7 +2560,7 @@ function noteSample(
 }
 
 // HTML's elements whose text is read as text to their close, each with that close; `plaintext` has none.
-const TEXT_ELEMENT_CLOSE_SOURCES: Readonly<Record<string, string | undefined>> = {
+const TEXT_ELEMENT_CLOSE_SOURCES = {
   textarea: "textarea",
   title: "title",
   xmp: "xmp",
@@ -2567,7 +2568,7 @@ const TEXT_ELEMENT_CLOSE_SOURCES: Readonly<Record<string, string | undefined>> =
   noembed: "noembed",
   noframes: "noframes",
   plaintext: undefined,
-};
+} satisfies Readonly<Record<string, string | undefined>>;
 
 // Where the Markdown read resumes past a token it shows as written or reads as text, and whether that token sits in code.
 interface ShownSkip {
@@ -2614,7 +2615,7 @@ function shownAsWritten(
   if (tag[1] === "/" || name === undefined || !Object.hasOwn(TEXT_ELEMENT_CLOSE_SOURCES, name) || swallowed) {
     return undefined;
   }
-  const end = textElementEnd(content, tag.index, TEXT_ELEMENT_CLOSE_SOURCES[name], state.textClose);
+  const end = textElementEnd(content, tag.index, readOwnKey(TEXT_ELEMENT_CLOSE_SOURCES, name), state.textClose);
   state.textElements.push({ start: tag.index, end: end.closed ? end.resume : content.length });
   if (!end.closed) {
     state.swallowed.push({ start: tag.index, end: content.length });

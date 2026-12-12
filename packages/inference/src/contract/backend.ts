@@ -156,9 +156,9 @@ export interface WireCaptureControl extends WireCaptureScope {
   readonly armed: () => readonly { readonly target: CaptureTarget; readonly remaining: number }[];
 }
 
-/** The registry the runtime builds: one backend per wire whose `needs` were present at construction. A task that resolves
+/** The registry the runtime builds: every wire, holding its backend where its `needs` were present and `undefined` where they were not. A task that resolves
  *  to an absent wire fail-closes (an operator error, never a silent default). */
-export type BackendRegistry = { readonly [W in Wire]?: Backend<W> | undefined };
+export type BackendRegistry = { readonly [W in Wire]: Backend<W> | undefined };
 
 /** The runtime's canonical ownership check, before opening a stored connection's private fields. */
 export type ReadOwnedExecutionConnection = (connectionId: UserConnection["id"], ownerId: UserId) => Promise<UserConnection>;

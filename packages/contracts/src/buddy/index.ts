@@ -27,6 +27,7 @@
 
 import type { BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { readOwnKey } from "@orb/kit/objects";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
@@ -46,7 +47,7 @@ import { agentActionSchema } from "../identity/index.ts";
 import type { ConnectionDraft } from "../inference/index.ts";
 import { connectionDraftSchema } from "../inference/index.ts";
 import type { AppSettings, BuddyDenRoom, UserSettings, UserSettingsSection } from "../settings/index.ts";
-import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, userSettingsSchema } from "../settings/index.ts";
+import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, USER_SETTINGS_SECTIONS, userSettingsSchema } from "../settings/index.ts";
 import type { CatalogGroup } from "../settings-catalog/index.ts";
 import { CONFIG_CATALOG, catalogRequiredAction } from "../settings-catalog/index.ts";
 import cozyPackData from "./cozy-pixel-animals.generated.json" with { type: "json" };
@@ -330,17 +331,13 @@ export interface BuddySettingReference {
   readonly proposable: boolean;
 }
 
-const isUserSettingsSection = (section: string): section is UserSettingsSection => Object.hasOwn(userSettingsSchema.shape, section);
-
-/** Every user setting, read from the settings schema itself, so the reference never holds a second list. */
+/** Every user setting: each section of {@link USER_SETTINGS_SECTIONS}, each key from that section's schema, so the reference holds no list of its own. */
 export function buddySettingsReference(): readonly BuddySettingReference[] {
-  return Object.keys(userSettingsSchema.shape)
-    .filter((section) => isUserSettingsSection(section))
-    .flatMap((section) =>
-      Object.entries(objectOf(userSettingsSchema.shape[section])?.shape ?? {}).flatMap(([key, schema]): BuddySettingReference[] =>
-        schema instanceof z.ZodType ? [{ section, key, schema, proposable: isBuddyProposableSetting(section, key) }] : [],
-      ),
-    );
+  return USER_SETTINGS_SECTIONS.flatMap((section) =>
+    Object.entries(objectOf(userSettingsSchema.shape[section])?.shape ?? {}).flatMap(([key, schema]): BuddySettingReference[] =>
+      schema instanceof z.ZodType ? [{ section, key, schema, proposable: isBuddyProposableSetting(section, key) }] : [],
+    ),
+  );
 }
 
 /** Who a refusal names as the one that may not propose a setting. */
@@ -1110,7 +1107,7 @@ export function buddyPackLines(pet: BuddyPet): BuddyPackLines {
 }
 
 // The default pet's creature, resolved once: the generated pack data must hold it, as it must hold every atlas.
-const DEFAULT_CREATURE = Object.hasOwn(COZY_PACK.creatures, BUDDY_PET_DEFAULT.creature) ? COZY_PACK.creatures[BUDDY_PET_DEFAULT.creature] : undefined;
+const DEFAULT_CREATURE = readOwnKey(COZY_PACK.creatures, BUDDY_PET_DEFAULT.creature);
 if (DEFAULT_CREATURE === undefined) {
   throw new Error(`the generated pet pack data has no "${BUDDY_PET_DEFAULT.creature}", the default pet`);
 }

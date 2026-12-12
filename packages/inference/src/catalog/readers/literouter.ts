@@ -2,6 +2,7 @@
 // thinker takes.
 
 import type { ChatApi, EffortLevel } from "@orb/contracts/inference";
+import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 import { MODELS_PATH } from "#backends/http";
 import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_PRICE } from "#src/catalog/endpoint-hosted.ts";
@@ -17,7 +18,7 @@ import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
 // budgets, and 5,000 tokens for `free`, each still bounded by the native window. The plain and `metered` variants run
 // the account's chat-memory setting, which no read states, so they are absent here and stay assumed, as does any
 // variant this table does not name.
-const LITEROUTER_VARIANT_WINDOWS: Readonly<Record<string, number | "native">> = {
+const LITEROUTER_VARIANT_WINDOWS = {
   "full-context": "native",
   "metered:full-context": "native",
   payg: "native",
@@ -26,7 +27,7 @@ const LITEROUTER_VARIANT_WINDOWS: Readonly<Record<string, number | "native">> = 
   "128k-context": 128_000,
   "256k-context": 256_000,
   free: 5000,
-};
+} satisfies Readonly<Record<string, number | "native">>;
 
 // The list's model types this reader keeps: a chat model, and an image model, which answers on the row's image host
 // (the Image Generation page).
@@ -72,19 +73,19 @@ const literouterRowSchema = z.looseObject({
 type LiteRouterRow = z.infer<typeof literouterRowSchema>;
 
 // The list's route keys, as the chat api each names.
-const LITEROUTER_ENDPOINT_APIS: Readonly<Record<string, ChatApi>> = {
+const LITEROUTER_ENDPOINT_APIS = {
   chat_completions: "chat-completions",
   responses: "responses",
   messages: "anthropic-messages",
   generate_content: "google-generative-ai",
-};
+} satisfies Readonly<Record<string, ChatApi>>;
 // The route status that says the model is served natively.
 const LITEROUTER_NATIVE = "supported";
 
 // The apis the row marks native for the model.
 function literouterServedApis(row: LiteRouterRow): ChatApi[] {
   return Object.entries(row.endpoints ?? {}).flatMap(([key, endpoint]) => {
-    const api = LITEROUTER_ENDPOINT_APIS[key];
+    const api = readOwnKey(LITEROUTER_ENDPOINT_APIS, key);
     return api !== undefined && endpoint?.status === LITEROUTER_NATIVE ? [api] : [];
   });
 }
@@ -118,7 +119,7 @@ function literouterImageModel(row: LiteRouterRow): EndpointModel {
 }
 
 function literouterWindow(row: LiteRouterRow, native: number | null): number | null {
-  const served = row.variant === undefined ? undefined : LITEROUTER_VARIANT_WINDOWS[row.variant];
+  const served = row.variant === undefined ? undefined : readOwnKey(LITEROUTER_VARIANT_WINDOWS, row.variant);
   if (served === undefined) {
     return null;
   }

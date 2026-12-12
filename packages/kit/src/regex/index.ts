@@ -5,6 +5,7 @@ import { globalMacroRegistry, macroTextReadsRetrieval, processMacros } from "#ma
 import type { MessageKind, ParticipantKind, ParticipantRole, RoomStanding } from "#message-author";
 import { participantOf, standingIs } from "#message-author";
 import type { MessageRole } from "#message-role";
+import { readOwnKey } from "#objects";
 
 // Pure regex-script executor, usable from both client and server. The server runs it inside its own node:vm
 // watchdog with a deadline and a pass budget (node:vm cannot live here; kit is browser-safe).
@@ -260,16 +261,16 @@ function charge(budget: OutputBudget, delta: number): void {
 }
 
 // Used as the macro `postProcess` hook in `escaped` mode so a substituted value is matched literally.
-const REGEX_MACRO_ESCAPES: Readonly<Record<string, string>> = {
+const REGEX_MACRO_ESCAPES = {
   "\n": "\\n",
   "\r": "\\r",
   "\t": "\\t",
   "\v": "\\v",
   "\f": "\\f",
   "\0": "\\0",
-};
+} satisfies Readonly<Record<string, string>>;
 function sanitizeRegexMacro(value: string): string {
-  return value.replace(/[\n\r\t\v\f\0.^$*+?{}[\]\\/|()]/g, (char) => REGEX_MACRO_ESCAPES[char] ?? `\\${char}`);
+  return value.replace(/[\n\r\t\v\f\0.^$*+?{}[\]\\/|()]/g, (char) => readOwnKey(REGEX_MACRO_ESCAPES, char) ?? `\\${char}`);
 }
 
 function filterString(rawString: string, trimStrings: readonly string[], ctx: ProcessMacroOptions): string {

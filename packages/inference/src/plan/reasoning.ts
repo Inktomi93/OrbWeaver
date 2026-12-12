@@ -54,6 +54,7 @@ import {
   GOOGLE_THINKING_LEVEL,
   GOOGLE_UNLISTED_THINKING_LEVEL,
   OPENROUTER_BUDGET_KEY,
+  PRESERVE_REASONING_KWARG,
   spellingRidesApi,
 } from "../contract/compose.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
@@ -633,7 +634,6 @@ function wireEffortOf(effort: EffortLevel, maxLiteral: boolean): EffortLevel {
   return effort === "max" && !maxLiteral ? "xhigh" : effort;
 }
 
-const PRESERVE_REASONING_KWARG = "preserve_reasoning";
 const THINKING_SWITCH_NONE = "none";
 const EFFORT_WORD_SWITCH = "reasoning_effort";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";

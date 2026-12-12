@@ -843,16 +843,42 @@ export type BuiltinRowId = (typeof BUILTIN_PROVIDER_ROWS)[number]["id"];
  * @remarks SECURITY: the row's key is sent to this host. It lives beside the shipped rows and outside the persisted
  * provider row, so a plugin, admin or user row can never name a host that receives a key.
  */
-export const BUILTIN_IMAGE_BASE_URLS: Readonly<Partial<Record<BuiltinRowId, string>>> = {
+export const BUILTIN_IMAGE_BASE_URLS = {
+  google: null,
+  [OPENROUTER_PROVIDER_ID]: null,
+  anthropic: null,
+  "claude-sub": null,
+  "claude-api": null,
+  [OPENAI_PROVIDER_ID]: null,
+  [NANOGPT_PROVIDER_ID]: null,
   [LITEROUTER_PROVIDER_ID]: "https://image.literouter.com/v1",
-};
+  deepseek: null,
+  [VLLM_PROVIDER_ID]: null,
+  "lm-studio": null,
+  ollama: null,
+  "llama-cpp": null,
+  koboldcpp: null,
+  [CUSTOM_OPENAI_PROVIDER_ID]: null,
+  "local-light": null,
+} as const satisfies Readonly<Record<BuiltinRowId, string | null>>;
 
 /** A typical Server URL per built-in endpoint row, shown as the field placeholder. Static pane metadata kept out of
  *  the persisted provider row, so plugin and admin rows carry none. */
-export const BUILTIN_EXAMPLE_BASE_URLS: Readonly<Partial<Record<BuiltinRowId, string>>> = {
+export const BUILTIN_EXAMPLE_BASE_URLS = {
+  google: null,
+  [OPENROUTER_PROVIDER_ID]: null,
+  anthropic: null,
+  "claude-sub": null,
+  "claude-api": null,
+  [OPENAI_PROVIDER_ID]: null,
+  [NANOGPT_PROVIDER_ID]: null,
+  [LITEROUTER_PROVIDER_ID]: null,
+  deepseek: null,
   [VLLM_PROVIDER_ID]: "http://localhost:8000",
   "lm-studio": "http://localhost:1234",
   ollama: "http://localhost:11434",
   "llama-cpp": "http://localhost:8080",
   koboldcpp: "http://localhost:5001",
-};
+  [CUSTOM_OPENAI_PROVIDER_ID]: null,
+  "local-light": null,
+} as const satisfies Readonly<Record<BuiltinRowId, string | null>>;

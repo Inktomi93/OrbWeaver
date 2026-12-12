@@ -31,6 +31,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { CharacterHandle } from "@orb/kit/ids";
 import { IMAGE_EXTENSION_BY_MIME } from "@orb/kit/image-sniff";
 import { parseJsonText } from "@orb/kit/json";
+import { readOwnKey } from "@orb/kit/objects";
 import type { ZipEntry, ZipLimits } from "#infra/storage";
 import type { StAttachedFile } from "#primitives/serde/databank";
 import { stAttachmentEntry } from "#primitives/serde/databank";
@@ -111,7 +112,7 @@ function stemOf(filename: string): string {
 }
 
 function extOf(mime: string): string {
-  return IMAGE_EXTENSION_BY_MIME[mime] ?? UNKNOWN_EXT;
+  return readOwnKey(IMAGE_EXTENSION_BY_MIME, mime) ?? UNKNOWN_EXT;
 }
 
 interface StTag {
