@@ -11,9 +11,12 @@
 // prefer to avoid; the planner offers the withdrawal and names nothing per wire.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { ParallelToolControl, ResolvedWarning, ToolTrait } from "@orb/contracts/inference";
+import type { ParallelToolControl, ToolTrait } from "@orb/contracts/inference";
 import { honoursParallelControl, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ChatTool } from "../contract/chat.ts";
 import type { Candidates, ToolsOption, ToolsProposal } from "../contract/compose.ts";
 import { assertNever } from "../contract/errors.ts";
@@ -39,9 +42,9 @@ const MODEL_DECIDES: LanguageModelV4ToolChoice = { type: "auto" };
 
 const NO_TOOLS: ToolsOption = { tools: undefined, choice: undefined, terminal: false, parallelOff: false };
 
-const WITHDRAWN_FOR_NONE: ResolvedWarning = {
+const WITHDRAWN_FOR_NONE: ScrubbedWarning = {
   code: WARNING_CODE.toolChoiceDowngraded,
-  message: 'tool choice "none" sent as no tools: this model\'s server takes no tool choice, so offered tools would stay callable',
+  message: ownText`tool choice "none" sent as no tools: this model's server takes no tool choice, so offered tools would stay callable`,
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -71,7 +74,7 @@ const PARALLEL_CONTROL: { readonly [C in ParallelToolControl]: ParallelRow } = {
 /** Whether tools riding on a turn go one call at a time, and the warning when the wire cannot carry what was asked. */
 export interface ParallelPlan {
   readonly off: boolean;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 const PARALLEL_UNASKED: ParallelPlan = { off: false, warnings: [] };
@@ -107,14 +110,20 @@ export function planParallelControl(connection: Pick<Resolved, "features" | "cap
   }
   return {
     off: false,
-    warnings: [{ code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls", message: `parallelToolCalls ignored: ${row.cannot}` }],
+    warnings: [
+      {
+        code: WARNING_CODE.samplingKnobDropped,
+        knob: "parallelToolCalls",
+        message: quotedText(`parallelToolCalls ignored: ${row.cannot}`, NO_PROVIDER_SECRETS),
+      },
+    ],
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Tools and their choice
 
-function only(option: ToolsOption, trait: ToolTrait, warnings: readonly ResolvedWarning[] = []): ToolsProposal {
+function only(option: ToolsOption, trait: ToolTrait, warnings: readonly ScrubbedWarning[] = []): ToolsProposal {
   const candidates: Candidates<ToolsOption, ToolTrait> = [{ tag: "demanded", option, trait, warnings }];
   return { ok: true, candidates };
 }
@@ -151,7 +160,10 @@ function forced(ride: Ride, choice: ForcedChoice, target: StructuredTarget): Too
   if (!(choice.type === "required" ? target.requiredChoice : target.namedChoice)) {
     return only(offered, "offered", [
       ...ride.parallel.warnings,
-      { code: WARNING_CODE.toolChoiceDowngraded, message: `tool choice "${forcedLabel(choice)}" sent as "auto": this model rejects forced tool use` },
+      {
+        code: WARNING_CODE.toolChoiceDowngraded,
+        message: quotedText(`tool choice "${forcedLabel(choice)}" sent as "auto": this model rejects forced tool use`, NO_PROVIDER_SECRETS),
+      },
     ]);
   }
   return {
@@ -202,6 +214,6 @@ export function planTools(connection: Resolved, ask: ToolsAsk): ToolsProposal {
     case "tool":
       return forced(ride, choice, target);
     default:
-      return assertNever(choice, "planTools");
+      return assertNever(choice, ownText`planTools`);
   }
 }

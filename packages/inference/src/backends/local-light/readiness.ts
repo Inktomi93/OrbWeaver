@@ -10,6 +10,7 @@
 // failed one left behind.
 import { errorMessage, toError } from "@orb/kit/error-message";
 import type { LocalLightPrefetchTarget, LocalLightReadiness, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import type { LocalLightReadinessDeps } from "./contract.ts";
 
 const LOAD_STATES = ["loading", "ready", "failed"] as const;
@@ -37,7 +38,7 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
     } catch (error) {
       load.state = "failed";
       load.error = toError(error);
-      deps.log.warn({ slot, modelId, err: load.error.message }, "local-light: model load failed");
+      deps.log.warn({ slot, modelId, err: scrubbedText(load.error.message, NO_PROVIDER_SECRETS) }, "local-light: model load failed");
       return;
     }
     load.state = "ready";
@@ -45,7 +46,7 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
       await deps.markCompleted(target);
     } catch (error) {
       // The marker only spares the next start a downloading answer, so a failed write is logged and the load stands.
-      deps.log.warn({ slot, modelId, err: errorMessage(error) }, "local-light: could not record a finished model load");
+      deps.log.warn({ slot, modelId, err: scrubbedText(errorMessage(error), NO_PROVIDER_SECRETS) }, "local-light: could not record a finished model load");
     }
   }
 

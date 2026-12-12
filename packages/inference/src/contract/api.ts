@@ -11,7 +11,6 @@ import type {
   FactsReach,
   ModelCatalogEntry,
   ModelKind,
-  ModelListing,
   ModelRetirement,
   OwnServerFeature,
   PassageCounter,
@@ -34,6 +33,7 @@ import type { ProviderRegistry } from "./registry.ts";
 import type { ResolvedEmbedKnobs } from "./resolve.ts";
 import type { EmbeddingExecution } from "./roles.ts";
 import type { BindRoleClients, CatalogDraft, WordedIntentOp } from "./runtime.ts";
+import type { ScrubbedListing } from "./scrubbed.ts";
 import type { ResolveArgs, ResolveOutcome } from "./task-resolution.ts";
 
 /** What an embed request asks beside its input, which the embed knobs resolve against the encoder's capability. */
@@ -122,7 +122,7 @@ export interface InferenceRuntime {
     /** What a provider can list, for a connection being authored or a saved row read through the same draft
      *  (`packages/inference/src/catalog/listing.ts` owns the strategy arms). A failed or empty list is `listed: false`
      *  with its reason — the pane's typed-id fallback; a credential the caller does not hold is a thrown refusal. */
-    readonly models: (draft: CatalogDraft) => Promise<ModelListing>;
+    readonly models: (draft: CatalogDraft) => Promise<ScrubbedListing>;
     /** A `builtin` provider's closed model set (the curated rows), or `null` for a `url` provider, whose list
      *  can lag the provider and so admits a typed id. The write seam refuses an id outside a closed set. */
     readonly builtin: (providerId: ProviderId, viewer: UserId) => readonly ModelCatalogEntry[] | null;

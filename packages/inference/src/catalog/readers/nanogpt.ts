@@ -11,6 +11,7 @@ import {
 } from "@orb/contracts/inference";
 import { z } from "zod";
 import { effortLevelsOf, NANOGPT_SAMPLER_SPANS } from "#capability";
+import { ownText } from "#contract";
 import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, perMillionOfThousand, STATED_PRICE } from "#src/catalog/endpoint-hosted.ts";
 import { nativeRead, STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
 import { reportUnknownModalities, retirementOf, STATED_DATE, STATED_FLAG, STATED_LIMIT, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
@@ -118,16 +119,18 @@ const NANOGPT_RERANK_PATH = "/rerank-models";
 async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(
     args,
-    { path: NANOGPT_DETAILED_PATH, label: "NanoGPT models", limits: { window: ["context_length"], output: ["max_output_tokens"] } },
+    { path: NANOGPT_DETAILED_PATH, label: ownText`NanoGPT models`, limits: { window: ["context_length"], output: ["max_output_tokens"] } },
     nanoGptRowSchema,
   );
   reportUnknownModalities(
-    args.warn,
+    args,
     "NanoGPT models",
     unknownInputWords(rows, (row) => row.architecture?.input_modalities),
   );
-  const embedders = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_EMBEDDING_PATH, label: "NanoGPT embedding models" }, nanoGptEmbedderSchema));
-  const rerankers = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_RERANK_PATH, label: "NanoGPT rerank models" }, nanoGptRerankerSchema));
+  const embedders = await nativeRead(args, () =>
+    hostedRows(args, { path: NANOGPT_EMBEDDING_PATH, label: ownText`NanoGPT embedding models` }, nanoGptEmbedderSchema),
+  );
+  const rerankers = await nativeRead(args, () => hostedRows(args, { path: NANOGPT_RERANK_PATH, label: ownText`NanoGPT rerank models` }, nanoGptRerankerSchema));
   return [
     ...rows.filter((row) => row.available !== false && (row.architecture?.output_modalities?.includes(TEXT_OUTPUT) ?? true)).map(nanoGptModel),
     ...(embedders ?? []).map((row) =>

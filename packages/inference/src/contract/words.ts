@@ -3,8 +3,8 @@
 // the send, so the probe and the send weigh the same knobs and a list edited mid-turn cannot split them. An intent
 // that states no word field needs no expansion and is a `WordFreeIntent` by its type.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 
 /** The key a minted intent holds its expansion's drops under. Module-private to the package: no caller outside it can
  *  write one, so only the expansion mints a {@link WordedIntent}. */
@@ -21,7 +21,7 @@ export type WordFreeIntent = UserIntent & { readonly [K in WordField]?: undefine
 export type WordedIntent = Omit<UserIntent, "wordLists" | "wordExtras"> & {
   readonly wordLists?: undefined;
   readonly wordExtras?: undefined;
-  readonly [WORD_EXPANSION]: readonly ResolvedWarning[];
+  readonly [WORD_EXPANSION]: readonly ScrubbedWarning[];
 };
 
 /** The params a chat turn hands its route door and its send. */

@@ -7,7 +7,9 @@ export function turnFailedLabel(detail: string): string {
 }
 
 /** The message of a turn ended at once because the runtime was retrying a failure no retry recovers. */
-export function futileRetryMessage(kind: string): string {
+export function futileRetryMessage<const Kind extends string>(
+  kind: Kind,
+): `agent-sdk: backend returned a non-retryable error (${Kind}); aborting futile retry` {
   return `agent-sdk: backend returned a non-retryable error (${kind}); aborting futile retry`;
 }
 

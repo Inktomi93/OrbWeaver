@@ -19,13 +19,14 @@
 // middleware on a generated body.
 
 import type { JSONObject, LanguageModelV4Content, LanguageModelV4Prompt, LanguageModelV4StreamPart, SharedV4ProviderMetadata } from "@ai-sdk/provider";
-import type { ResolvedWarning, RouteKey } from "@orb/contracts/inference";
+import type { RouteKey } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { jsonObjectSchema } from "@orb/kit/json";
 import type { LanguageModelMiddleware } from "ai";
 import { z } from "zod";
 import type { WitnessKind } from "#backends/wire";
 import { unmodelledWarnings, witnessBook } from "#backends/wire";
+import type { ProviderScrubSet, ScrubbedWarning } from "#contract";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
 import { CHAT_PART_TYPE, PART_PROVENANCE_KEY, PNG_MEDIA_TYPE, PROVIDER_OPTIONS_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 
@@ -227,7 +228,7 @@ const generatedMessageSchema = z.looseObject({
 });
 
 // The unmodelled-field warnings a generated body's first message earns for the frame members it carried unread.
-function generatedWitnesses(body: unknown, route: RouteKey): ResolvedWarning[] {
+function generatedWitnesses(body: unknown, route: RouteKey, secrets: ProviderScrubSet): ScrubbedWarning[] {
   const parsed = generatedMessageSchema.safeParse(body);
   const message = parsed.success ? parsed.data.choices?.[0]?.message : undefined;
   const book = witnessBook();
@@ -236,7 +237,7 @@ function generatedWitnesses(body: unknown, route: RouteKey): ResolvedWarning[] {
       book.add(thing.kind, thing.name);
     }
   }
-  return unmodelledWarnings(book.report(), route);
+  return unmodelledWarnings(book.report(), route, secrets);
 }
 
 function upstreamBag(provider: string | null | undefined): RouterFramesBag {
@@ -405,7 +406,11 @@ function withReplayedDetails(prompt: LanguageModelV4Prompt): LanguageModelV4Prom
 
 /** The middleware a router route's chat model is wrapped in. A generated body's unread frame members are warned into
  *  the call's `warnings` sink; a stream's are the raw tap's to witness. */
-export function routerFramesMiddleware(sink: { readonly route: RouteKey; readonly warnings: ResolvedWarning[] }): LanguageModelMiddleware {
+export function routerFramesMiddleware(sink: {
+  readonly route: RouteKey;
+  readonly secrets: ProviderScrubSet;
+  readonly warnings: ScrubbedWarning[];
+}): LanguageModelMiddleware {
   const middleware: LanguageModelMiddleware = {
     specificationVersion: "v4",
     transformParams: ({ params }) => Promise.resolve({ ...params, prompt: withReplayedDetails(params.prompt) }),
@@ -416,7 +421,7 @@ export function routerFramesMiddleware(sink: { readonly route: RouteKey; readonl
     wrapGenerate: async ({ doGenerate }) => {
       const result = await doGenerate();
       const read = routerContent(result.content, result.response?.body);
-      sink.warnings.push(...generatedWitnesses(result.response?.body, sink.route));
+      sink.warnings.push(...generatedWitnesses(result.response?.body, sink.route, sink.secrets));
       return { ...result, content: read.content, providerMetadata: withRouterBag(result.providerMetadata, upstreamBag(read.provider)) };
     },
   };

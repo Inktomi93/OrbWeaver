@@ -3,8 +3,8 @@
 // caller mints its `WordedIntent` here and hands the same value to the turn-route door and the send; a side generation
 // expands in the executor, its one send.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { ScrubbedWarning } from "#contract";
 import type { Resolved } from "../contract/resolved.ts";
 import type { ReadWordListsOp } from "../contract/runtime.ts";
 import type { SentIntent, WordedIntent } from "../contract/words.ts";
@@ -35,13 +35,13 @@ export async function wordedIntent(read: ReadWordListsOp, connection: Resolved, 
 // The word knobs and drops of an expansion a route probe already minted.
 function mintedWords(words: WordedIntent): {
   readonly knobs: Pick<UserIntent, "bannedStrings" | "logitBias" | "slopList">;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 } {
   return { knobs: { bannedStrings: words.bannedStrings, logitBias: words.logitBias, slopList: words.slopList }, warnings: words[WORD_EXPANSION] };
 }
 
 /** The drops a turn's word expansion named; a word-free intent names none. */
-export function wordWarningsOf(intent: SentIntent): readonly ResolvedWarning[] {
+export function wordWarningsOf(intent: SentIntent): readonly ScrubbedWarning[] {
   return isWorded(intent) ? intent[WORD_EXPANSION] : [];
 }
 
@@ -53,7 +53,7 @@ export async function sideGenWithWords<
     readonly slopAllowNames?: readonly string[] | undefined;
     readonly words?: WordedIntent | undefined;
   },
->(read: ReadWordListsOp, req: R): Promise<{ readonly req: R; readonly warnings: readonly ResolvedWarning[] }> {
+>(read: ReadWordListsOp, req: R): Promise<{ readonly req: R; readonly warnings: readonly ScrubbedWarning[] }> {
   if (!carriesWords(req)) {
     return { req, warnings: [] };
   }

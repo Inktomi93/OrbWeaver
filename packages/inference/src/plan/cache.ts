@@ -1,12 +1,15 @@
 // Cache policy is pure; adapters spell controls and the shared placer owns conversational boundaries. The marker
 // spelling is the model's fact on this route (`turns.promptCacheFormat`), never read off the wire or a model name.
-import type { CachePolicy, GenerationCapability, PromptCacheSettings, ResolvedWarning } from "@orb/contracts/inference";
+import type { CachePolicy, GenerationCapability, PromptCacheSettings } from "@orb/contracts/inference";
 import { PROMPT_CACHE_LONG_TTL, takesPrefixMarkers, WARNING_CODE } from "@orb/contracts/inference";
 import { responseCacheControlSchema, responseCacheSettingsSchema } from "@orb/contracts/preset";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolveCachePolicyInput, ResolvedCachePolicy } from "../contract/resolve.ts";
 
-function warn(warnings: ResolvedWarning[], message: string): void {
+function warn(warnings: ScrubbedWarning[], message: ScrubbedText): void {
   warnings.push({ code: WARNING_CODE.cacheControlAdjusted, message });
 }
 
@@ -33,7 +36,7 @@ export function fixedRetentionWarning(fixed: string, saved: string): string {
   return `This route applies ${fixed} prefix retention; the saved ${saved} setting was not applied`;
 }
 
-function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["prefix"] {
+function prefixPlan(args: ResolveCachePolicyInput, warnings: ScrubbedWarning[]): CachePolicy["prefix"] {
   const { context, requestedDepth: depth } = args;
   const generation = args.generation?.generation;
   const settings = context.promptSettings;
@@ -45,16 +48,16 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   }
   if (settings.requestAutomatic === true) {
     if (facts?.requestAutomaticPromptCache !== true) {
-      warn(warnings, AUTOMATIC_UNSUPPORTED_WARNING);
+      warn(warnings, ownText`${AUTOMATIC_UNSUPPORTED_WARNING}`);
       return none;
     }
     if (settings.cacheSystem || settings.historyDepth !== null) {
-      warn(warnings, AUTOMATIC_REPLACES_MANUAL_WARNING);
+      warn(warnings, ownText`${AUTOMATIC_REPLACES_MANUAL_WARNING}`);
     }
     return { ...none, action: "automatic-request", ttl: prefixTtl(settings, generation, warnings) };
   }
   if (!takesPrefixMarkers(facts) || format === null) {
-    warn(warnings, APP_MARKERS_UNSUPPORTED_WARNING);
+    warn(warnings, ownText`${APP_MARKERS_UNSUPPORTED_WARNING}`);
     return none;
   }
   return {
@@ -66,14 +69,14 @@ function prefixPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]):
   };
 }
 
-function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapability | undefined, warnings: ResolvedWarning[]): CachePolicy["prefix"]["ttl"] {
+function prefixTtl(settings: PromptCacheSettings, generation: GenerationCapability | undefined, warnings: ScrubbedWarning[]): CachePolicy["prefix"]["ttl"] {
   if (generation?.turns?.promptCacheFormat === "openai-breakpoint") {
     return null;
   }
   const fixed = generation?.turns?.fixedCacheTtl;
   if (fixed !== undefined) {
     if (settings.ttl !== fixed) {
-      warn(warnings, fixedRetentionWarning(fixed, settings.ttl));
+      warn(warnings, quotedText(fixedRetentionWarning(fixed, settings.ttl), NO_PROVIDER_SECRETS));
     }
     return fixed;
   }
@@ -91,17 +94,17 @@ function implicitRetentionSeconds(settings: PromptCacheSettings, facts: Generati
   return long ?? facts.cacheRetentionSeconds ?? null;
 }
 
-function replayPlan(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["replay"] {
+function replayPlan(args: ResolveCachePolicyInput, warnings: ScrubbedWarning[]): CachePolicy["replay"] {
   const { context, request, preset } = args;
   const configured = context.configuredReplay;
   const enabled = args.fresh === true ? false : (request?.enabled ?? preset?.enabled ?? configured.enabled ?? false);
   const ttlSeconds = request?.ttlSeconds ?? preset?.ttlSeconds ?? configured.ttlSeconds ?? null;
   const refresh = args.fresh !== true && enabled && (request?.refresh ?? configured.refresh ?? false);
   if (context.responseReplaySupported && ttlSeconds === null && configured.unusableTtl !== undefined) {
-    warn(warnings, unusableReplayTtlWarning(configured.unusableTtl));
+    warn(warnings, quotedText(unusableReplayTtlWarning(configured.unusableTtl), NO_PROVIDER_SECRETS));
   }
   if (!context.responseReplaySupported && (enabled || request?.ttlSeconds !== undefined || request?.refresh === true || preset?.ttlSeconds !== undefined)) {
-    warn(warnings, REPLAY_UNSUPPORTED_WARNING);
+    warn(warnings, ownText`${REPLAY_UNSUPPORTED_WARNING}`);
   }
   return context.responseReplaySupported
     ? { supported: true, enabled, ttlSeconds, refresh, provenance: replayProvenance(args) }
@@ -121,15 +124,15 @@ function replayProvenance(args: ResolveCachePolicyInput): Extract<CachePolicy["r
   return args.context.configuredReplay.enabled === undefined ? "default" : "connection";
 }
 
-function implicitRetention(args: ResolveCachePolicyInput, warnings: ResolvedWarning[]): CachePolicy["implicit"]["retention"] {
+function implicitRetention(args: ResolveCachePolicyInput, warnings: ScrubbedWarning[]): CachePolicy["implicit"]["retention"] {
   const requested = args.context.promptSettings.retention;
   const configured = args.context.configuredRetention;
   if (configured.owned) {
     if (configured.value !== null && args.generation?.generation.turns?.promptCacheRetentions?.includes(configured.value) !== true) {
-      warn(warnings, CUSTOM_RETENTION_UNDOCUMENTED_WARNING);
+      warn(warnings, ownText`${CUSTOM_RETENTION_UNDOCUMENTED_WARNING}`);
     }
     if (requested !== undefined && requested !== configured.value) {
-      warn(warnings, CUSTOM_RETENTION_OWNS_WARNING);
+      warn(warnings, ownText`${CUSTOM_RETENTION_OWNS_WARNING}`);
     }
     return configured.value;
   }
@@ -137,7 +140,7 @@ function implicitRetention(args: ResolveCachePolicyInput, warnings: ResolvedWarn
     return null;
   }
   if (args.generation?.generation.turns?.promptCacheRetentions?.includes(requested) !== true) {
-    warn(warnings, RETENTION_UNDOCUMENTED_WARNING);
+    warn(warnings, ownText`${RETENTION_UNDOCUMENTED_WARNING}`);
     return null;
   }
   return requested;
@@ -152,15 +155,15 @@ export function resolveCachePolicy(args: ResolveCachePolicyInput): ResolvedCache
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: "Invalid response-cache control: retention must be whole seconds within the supported range",
+      message: ownText`Invalid response-cache control: retention must be whole seconds within the supported range`,
     });
   }
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const settings = args.context.promptSettings;
   const facts = args.generation?.generation.turns;
   const disableApplied = settings.disableImplicit === true && facts?.disablesImplicitPromptCache === true;
   if (settings.disableImplicit === true && !disableApplied) {
-    warn(warnings, DISABLE_IMPLICIT_UNSUPPORTED_WARNING);
+    warn(warnings, ownText`${DISABLE_IMPLICIT_UNSUPPORTED_WARNING}`);
   }
   return {
     plan: {

@@ -32,13 +32,15 @@
 //   point until the reply settles.
 
 import type { KnobDropCause } from "@orb/contracts/chat";
-import type { ModelDelta, PrefillMode, ResolvedWarning } from "@orb/contracts/inference";
+import type { ModelDelta, PrefillMode } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, projectGenerationUsage, TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import type { WordCut, WordEntry, WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
 import { isBanEffect, NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { PhraseBanEntry, PhraseBanLimits, PhraseCut, PhraseKeepReason } from "@orb/kit/phrase-ban";
 import { createPhraseBan } from "@orb/kit/phrase-ban";
-import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult, Resolved } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult, Resolved, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import { generationOf, generationReadOf } from "#src/contract/resolved.ts";
@@ -184,7 +186,7 @@ const CAP_REASONS: Partial<Readonly<Record<PhraseKeepReason, { readonly cause: K
   },
 };
 
-function keptWarning(entry: NativeEntry, reason: PhraseKeepReason): ResolvedWarning | null {
+function keptWarning(entry: NativeEntry, reason: PhraseKeepReason): ScrubbedWarning | null {
   const cap = CAP_REASONS[reason];
   if (cap === undefined) {
     return null;
@@ -193,7 +195,7 @@ function keptWarning(entry: NativeEntry, reason: PhraseKeepReason): ResolvedWarn
     code: WARNING_CODE.samplingKnobDropped,
     knob: entry.soft ? "logitBias" : "bannedStrings",
     cause: cap.cause,
-    message: `the phrase "${entry.phrase}" was kept: ${cap.why}`,
+    message: quotedText(`the phrase "${entry.phrase}" was kept: ${cap.why}`, NO_PROVIDER_SECRETS),
   };
 }
 
@@ -301,7 +303,7 @@ class BannedTurn {
   // The characters a stop string can begin with before the text that completes it: its length less one.
   readonly #stopHold: number;
   readonly results: ChatResult[] = [];
-  readonly warnings: ResolvedWarning[] = [];
+  readonly warnings: ScrubbedWarning[] = [];
   /** Each cut made, in order: the turn's record of what the ban caught. */
   readonly cuts: WordCut[] = [];
   /** The output of the attempts this file aborted, on a cut or a stop, counted on the row's tokenizer. */
@@ -539,7 +541,7 @@ async function runBanned(
         continue;
       }
       default:
-        assertNever(verdict, "runBanned");
+        assertNever(verdict, ownText`runBanned`);
     }
   }
   turn.release(accepted, accepted.length);

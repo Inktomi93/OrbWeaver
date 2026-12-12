@@ -30,10 +30,10 @@ import { HTTP_STATUS_CLASS, HTTP_STATUS_MAX } from "@orb/kit/http-status";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema, parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import { classifyHttpStatus } from "#backends/http";
+import { classifyHttpStatus, scrubbedError, scrubbedText } from "#backends/http";
 import type { CutToolCall, DrainCallbacks, StreamDrain, WitnessBook, WitnessKind } from "#backends/wire";
-import type { GeneratedImage, ProviderErrorClass, ToolCallInput } from "#contract";
-import { mediaKindOfType, ProviderError } from "#contract";
+import type { GeneratedImage, ProviderErrorClass, ProviderScrubSet, ScrubbedText, ToolCallInput } from "#contract";
+import { mediaKindOfType, ownText, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -406,7 +406,7 @@ function trackChannel(acc: Accumulator, part: PartOfRole<"content">): void {
     case "tool-result":
       return;
     default:
-      assertNever(part, "trackChannel");
+      assertNever(part, ownText`trackChannel`);
   }
 }
 
@@ -528,7 +528,7 @@ function applyContentPart(acc: Accumulator, part: PartOfRole<"content">, callbac
       applyFile(acc, part, callbacks);
       return;
     default:
-      assertNever(part, "applyContentPart");
+      assertNever(part, ownText`applyContentPart`);
   }
 }
 
@@ -536,9 +536,14 @@ function applyContentPart(acc: Accumulator, part: PartOfRole<"content">, callbac
 // payloads). The one the wire can classify is the openai-compatible chat flush's missing-finish sentinel: it is the same
 // cut the guard below names, so it becomes `truncated` here with the SDK's plain sentence. Every other SDK Error keeps its
 // own classification downstream.
-function throwErrorPart(error: Error, label: string): never {
+function throwErrorPart(error: Error, callbacks: DrainCallbacks): never {
   if (isStreamEndedError(error)) {
-    throw new ProviderError({ kind: "truncated", retryable: true, message: `${label}: ${STREAM_ENDED_WITHOUT_FINISH}`, cause: error });
+    throw new ProviderError({
+      kind: "truncated",
+      retryable: true,
+      message: ownText`${callbacks.label}: ${STREAM_ENDED_WITHOUT_FINISH}`,
+      cause: scrubbedError(error, callbacks.secrets),
+    });
   }
   throw error;
 }
@@ -556,13 +561,13 @@ function throwErrorPart(error: Error, label: string): never {
 // which writes that message unscrubbed.
 function frameFailure(error: unknown, callbacks: DrainCallbacks): ProviderError {
   const words = callbacks.errorWords?.(error);
-  const message = words === undefined ? "the stream carried an error part" : `the stream failed: ${words}`;
+  const message = words === undefined ? ownText`the stream carried an error part` : ownText`the stream failed: ${words}`;
   const status = errorPartStatusSchema.safeParse(error).data?.status;
   const table: ProviderErrorClass = status === undefined ? { kind: "server", retryable: true } : classifyHttpStatus(status);
   const classified: ProviderErrorClass = table.kind === "auth_failed" ? { kind: "invalid", retryable: false } : table;
   return new ProviderError({
     ...classified,
-    message: `${callbacks.label}: ${message}`,
+    message: ownText`${callbacks.label}: ${message}`,
     ...(status === undefined ? {} : { apiErrorStatus: status }),
   });
 }
@@ -585,11 +590,11 @@ function applyControlPart(acc: Accumulator, part: PartOfRole<"control">, callbac
       return;
     case "error":
       if (part.error instanceof Error) {
-        throwErrorPart(part.error, callbacks.label);
+        throwErrorPart(part.error, callbacks);
       }
       throw frameFailure(part.error, callbacks);
     default:
-      assertNever(part, "applyControlPart");
+      assertNever(part, ownText`applyControlPart`);
   }
 }
 
@@ -683,7 +688,7 @@ function openChannelOf(acc: Accumulator): OpenChannel | undefined {
 // retryable error and spend the turn again; the drain keeps what arrived and `finishReason: "length"` says why the reply
 // is short. A stream that reports a normal finish and leaves a block open is still refused, because nothing explains the
 // silence.
-function refuseOnUnfinishedChannel(acc: Accumulator, label: string): void {
+function refuseOnUnfinishedChannel(acc: Accumulator, callbacks: DrainCallbacks): void {
   const open = openChannelOf(acc);
   if (open === undefined || acc.finish?.unified === LENGTH_FINISH) {
     return;
@@ -691,13 +696,13 @@ function refuseOnUnfinishedChannel(acc: Accumulator, label: string): void {
   throw new ProviderError({
     kind: "truncated",
     retryable: true,
-    message: `${label}: the stream opened the ${open.channel} block "${open.id}" but never sent its ${open.terminal} part (provider contract violation)`,
+    message: ownText`${callbacks.label}: the stream opened the ${open.channel} block "${scrubbedText(open.id, callbacks.secrets)}" but never sent its ${open.terminal} part (provider contract violation)`,
   });
 }
 
 /** A cut or unfinished call as an operator reads it: its tool when the stream named one, and its wire id. */
-export function cutCallLabel(call: CutToolCall): string {
-  return call.name === undefined ? `tool-call id "${call.id}"` : `"${call.name}" (tool-call id "${call.id}")`;
+export function cutCallLabel(call: CutToolCall, secrets: ProviderScrubSet): ScrubbedText {
+  return scrubbedText(call.name === undefined ? `tool-call id "${call.id}"` : `"${call.name}" (tool-call id "${call.id}")`, secrets);
 }
 
 const UNKNOWN_PART_KIND = "frame type" satisfies WitnessKind;
@@ -719,7 +724,7 @@ function foldPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: 
   } else if (hasRole(part, "control")) {
     applyControlPart(acc, part, callbacks);
   } else if (!hasRole(part, "ignored")) {
-    assertNever(part, "foldPart");
+    assertNever(part, ownText`foldPart`);
   }
 }
 
@@ -753,9 +758,9 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
   }
   // An `interrupted` finish is the SDK's own word for a stream that ended with no completion signal: the same cut.
   if (acc.finish === undefined || acc.finish.unified === INTERRUPTED_FINISH || isSynthesizedFinish(acc.finish, acc.usage)) {
-    throw new ProviderError({ kind: "truncated", retryable: true, message: `${callbacks.label}: ${STREAM_CUT_WITHOUT_FINISH_PART} (truncated turn)` });
+    throw new ProviderError({ kind: "truncated", retryable: true, message: ownText`${callbacks.label}: ${STREAM_CUT_WITHOUT_FINISH_PART} (truncated turn)` });
   }
-  refuseOnUnfinishedChannel(acc, callbacks.label);
+  refuseOnUnfinishedChannel(acc, callbacks);
   // A tool-input triple that never reached its mandatory terminal `tool-call` part would leave the turn with the prose
   // around a call that does not exist. The `tool-call` part carries the triple's id as `toolCallId`, the key both sides share.
   const unfinished = [...acc.toolInputsStarted.entries()]
@@ -769,7 +774,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     throw new ProviderError({
       kind: "truncated",
       retryable: true,
-      message: `${callbacks.label}: the stream sent tool-input deltas for ${cutCallLabel(broken)} but no terminal tool-call part (provider contract violation)`,
+      message: ownText`${callbacks.label}: the stream sent tool-input deltas for ${cutCallLabel(broken, callbacks.secrets)} but no terminal tool-call part (provider contract violation)`,
     });
   }
   return {

@@ -4,10 +4,10 @@
 // serving it. Text that is not a snapshot at all (cut off by a crash, or not JSON) is refused the same way and never
 // fails the warm or the hydrate. A snapshot of readable rows is served without a dial: the control for each case.
 import { expect, test } from "@orb/testkit/node";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import type { EndpointModel } from "#inference/contract/runtime.ts";
 import { endpointModelsSchema } from "#inference/contract/runtime.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const KEY = "catalog:endpoint:stored-rows";
 const FETCHED_AT = 1000;

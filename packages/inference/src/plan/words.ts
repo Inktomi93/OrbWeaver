@@ -21,12 +21,14 @@
 //   route's planner names its drop as it always has.
 // - The preset's extras outrank the lists for a phrase both hold; a ban outranks any other effect.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { statesKnob } from "@orb/contracts/preset";
 import type { WordEntry, WordListView } from "@orb/contracts/word-lists";
 import { isBanEffect, WORD_EFFECT_DEFAULT, wordPhraseKey } from "@orb/contracts/word-lists";
+import type { ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf } from "../contract/resolved.ts";
 
@@ -72,11 +74,11 @@ export type ExpandedWords<K extends WordKnobs> = Omit<K, keyof WordKnobs> & {
 const METERED_LISTS_UNUSED = "word lists ignored: this connection is a metered service, and its lists run only on your own server";
 
 // The one drop a slop list takes on a turn, or a preview, that states no names: a turn and the readout say the same.
-const SLOP_NEEDS_NAMES: ResolvedWarning = {
+const SLOP_NEEDS_NAMES: ScrubbedWarning = {
   code: WARNING_CODE.samplingKnobDropped,
   knob: "slopList",
   cause: "no-names",
-  message: "slop list not sent: this server pushes its phrases down only in a chat that states names",
+  message: ownText`slop list not sent: this server pushes its phrases down only in a chat that states names`,
 };
 
 function missingList(name: string): string {
@@ -97,7 +99,7 @@ export function slopWithoutNames<K extends WordKnobs>(
   knobs: K,
   row: Omit<WordRow, "names">,
   held: ReadonlySet<string>,
-): { readonly knobs: Omit<K, "slopList">; readonly warnings: readonly ResolvedWarning[] } {
+): { readonly knobs: Omit<K, "slopList">; readonly warnings: readonly ScrubbedWarning[] } {
   const { slopList, ...rest } = knobs;
   if (slopList === undefined || !takesSlop(row)) {
     return { knobs, warnings: [] };
@@ -110,8 +112,8 @@ function takesSlop(row: Omit<WordRow, "names">): boolean {
   return !(row.antislop || row.metered) && row.slopStated;
 }
 
-function missingSlopList(name: string): ResolvedWarning {
-  return { code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "missing-list", message: missingList(name) };
+function missingSlopList(name: string): ScrubbedWarning {
+  return { code: WARNING_CODE.samplingKnobDropped, knob: "slopList", cause: "missing-list", message: quotedText(missingList(name), NO_PROVIDER_SECRETS) };
 }
 
 /** The library lists a turn's expansion reads, by name. Empty when it reads none, so the caller skips the read. */
@@ -139,20 +141,20 @@ const FROM_EXTRAS: EntrySource = { kind: "extras" };
 const FROM_SLOP: EntrySource = { kind: "slop" };
 
 // The drop a ban skipped for naming someone in the room raises, per source. A slop list never bans, so it raises none.
-function nameInRoomDrop(source: Exclude<EntrySource, { readonly kind: "slop" }>): ResolvedWarning {
+function nameInRoomDrop(source: Exclude<EntrySource, { readonly kind: "slop" }>): ScrubbedWarning {
   return source.kind === "list"
     ? {
         code: WARNING_CODE.samplingKnobDropped,
         knob: "wordLists",
         cause: "name-in-room",
         wordListId: source.list.id,
-        message: `word list "${source.list.name}": a ban was skipped because its phrase names someone in this chat`,
+        message: quotedText(`word list "${source.list.name}": a ban was skipped because its phrase names someone in this chat`, NO_PROVIDER_SECRETS),
       }
     : {
         code: WARNING_CODE.samplingKnobDropped,
         knob: "bannedStrings",
         cause: "name-in-room",
-        message: "the preset's own banned phrases: a ban was skipped because its phrase names someone in this chat",
+        message: ownText`the preset's own banned phrases: a ban was skipped because its phrase names someone in this chat`,
       };
 }
 
@@ -160,7 +162,7 @@ function nameInRoomDrop(source: Exclude<EntrySource, { readonly kind: "slop" }>)
 class EntryRanking {
   readonly entries = new Map<string, WordEntry>();
   /** The drops for bans skipped as names, one per source, in the order the sources were read. */
-  readonly nameDrops = new Map<string, ResolvedWarning>();
+  readonly nameDrops = new Map<string, ScrubbedWarning>();
   readonly #nameKeys: ReadonlySet<string>;
 
   constructor(names: readonly string[] | undefined) {
@@ -192,7 +194,7 @@ interface Expansion {
   readonly ranking: EntryRanking;
   readonly byName: ReadonlyMap<string, WordListView>;
   readonly row: WordRow;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
 }
 
 function addAttached({ ranking, byName, row, warnings }: Expansion, wordLists: readonly string[]): void {
@@ -201,14 +203,19 @@ function addAttached({ ranking, byName, row, warnings }: Expansion, wordLists: r
   }
   if (row.metered) {
     if (wordLists.length > 0) {
-      warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "wordLists", message: METERED_LISTS_UNUSED });
+      warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "wordLists", message: ownText`${METERED_LISTS_UNUSED}` });
     }
     return;
   }
   for (const name of wordLists) {
     const list = byName.get(name);
     if (list === undefined) {
-      warnings.push({ code: WARNING_CODE.samplingKnobDropped, knob: "wordLists", cause: "missing-list", message: missingList(name) });
+      warnings.push({
+        code: WARNING_CODE.samplingKnobDropped,
+        knob: "wordLists",
+        cause: "missing-list",
+        message: quotedText(missingList(name), NO_PROVIDER_SECRETS),
+      });
       continue;
     }
     for (const phrase of list.entries) {
@@ -251,7 +258,7 @@ export function expandWords<K extends WordKnobs>(
   knobs: K,
   lists: readonly WordListView[],
   row: WordRow,
-): { readonly knobs: ExpandedWords<K>; readonly warnings: readonly ResolvedWarning[] } {
+): { readonly knobs: ExpandedWords<K>; readonly warnings: readonly ScrubbedWarning[] } {
   const { wordLists, wordExtras, bannedStrings, logitBias, slopList: _slop, ...others } = knobs;
   const expansion: Expansion = { ranking: new EntryRanking(row.names), byName: new Map(lists.map((list) => [list.name, list])), row, warnings: [] };
   // The extras share the lists' control: on a model that hides it, a stored extra leaves the turn as if unset (D68).

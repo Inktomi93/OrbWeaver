@@ -416,8 +416,9 @@ const TRIMMED = [
 ] as const;
 type Trimmed = (typeof TRIMMED)[number];
 type IsBlank<Text extends string> = Text extends "" ? true : Text extends `${Trimmed}${infer Rest}` ? IsBlank<Rest> : false;
-// A widened `string` or a template with a `string` hole names no one text, so it is no literal.
-type IsLiteral<Text extends string> = Record<never, never> extends Record<Text, true> ? false : true;
+/** Whether `Text` names its every value: a literal or a union of literals. A widened `string` or a template with a
+ *  `string` hole names no one text, so it is no literal. */
+export type IsLiteral<Text extends string> = Record<never, never> extends Record<Text, true> ? false : true;
 // A union is refused when any member is blank: the check asks whether `true` is among the answers.
 type NonBlankLiteral<Text extends string> = IsLiteral<Text> extends true ? (true extends IsBlank<Text> ? never : Text) : never;
 

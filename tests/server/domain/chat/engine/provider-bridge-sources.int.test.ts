@@ -6,6 +6,7 @@
 
 import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
+import { ownText } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createRunChatTurnBridge } from "@orb/server/domain/chat";
@@ -17,6 +18,7 @@ import { makeResolved, makeResolvedView } from "@orb/testkit/node/helpers";
 import { toChatResult } from "#inference/backends/language-model/result.ts";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
 import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import type { TurnEconomics, TurnRequest, TurnStreamChunk } from "#server/domain/chat/contract/results.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
@@ -68,7 +70,7 @@ async function citedResult(parts: readonly StreamPart[]): Promise<ChatResult> {
     requestIds: null,
     warnings: [],
   };
-  return toChatResult(await drainStream(stream, { label: "fixture" }, witnessBook()), context);
+  return toChatResult(await drainStream(stream, { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS }, witnessBook()), context);
 }
 
 // The turn request is built from a REAL resolved connection (the production credential owner mints the secret),

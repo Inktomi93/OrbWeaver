@@ -38,13 +38,14 @@
 // included, which no row rule rewrites), and so does a `chat_template_kwargs.enable_thinking` the user stated.
 // Warnings are collected on a per-call sink the caller folds into the turn's `warning` events (D41).
 
-import type { ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
+import type { ImageDetail } from "@orb/contracts/inference";
 import { OUTPUT_CAP_FIELD, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
 import type { WirePlan } from "#backends/language-model";
 import { userBodyOf } from "#backends/wire";
-import type { OutboundMedia } from "#contract";
-import { ProviderError } from "#contract";
+import type { OutboundMedia, ScrubbedWarning } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import { AUDIO_FORMATS, isCarriedAudio, PDF_MEDIA_TYPE, STAMP_UNLANDED_SEED_DROP } from "#src/contract/chat.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import { BASE64, CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, imageUrlPart, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
@@ -87,7 +88,7 @@ function dataOf(media: OutboundMedia): { readonly mime: string; readonly data: s
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `A prior reply's ${media.kind} part rides this wire only as inline data, not a URL`,
+      message: ownText`A prior reply's ${media.kind} part rides this wire only as inline data, not a URL`,
     });
   }
   return { mime: parsed.mime.toLowerCase(), data: parsed.data };
@@ -104,7 +105,11 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
     case "audio": {
       const { mime, data } = dataOf(media);
       if (!isCarriedAudio(mime)) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `A prior reply's ${mime} recording has no input_audio format on this wire` });
+        throw new ProviderError({
+          kind: "invalid",
+          retryable: false,
+          message: ownText`A prior reply's ${quotedText(mime, NO_PROVIDER_SECRETS)} recording has no input_audio format on this wire`,
+        });
       }
       return { type: INPUT_AUDIO_TYPE, input_audio: { data, format: AUDIO_FORMATS[mime] } };
     }
@@ -115,7 +120,7 @@ function mediaPart(media: OutboundMedia): Record<string, unknown> {
         : { type: CHAT_PART_TYPE.text, text: Buffer.from(data, BASE64).toString("utf8") };
     }
     default:
-      return assertNever(media, "mediaPart");
+      return assertNever(media, ownText`mediaPart`);
   }
 }
 
@@ -139,7 +144,7 @@ function patchRow(message: unknown, name: string | undefined, media: readonly Ou
 // Rule 3 + 4: walk the converted `messages[]` by the plan's wire index. Guarded on array length — a converter
 // that ever merged or split a row would misalign every later index, so a mismatch applies NOTHING and warns
 // rather than stamping a name or a picture on the wrong row.
-function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: ResolvedWarning[]): Record<string, unknown> {
+function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: ScrubbedWarning[]): Record<string, unknown> {
   const messages = body[CHAT_BODY_KEY.messages];
   if (!Array.isArray(messages) || (plan.names.size === 0 && plan.assistantMedia.size === 0)) {
     return body;
@@ -147,7 +152,7 @@ function reattachRows(body: Record<string, unknown>, plan: WirePlan, warnings: R
   if (messages.length !== plan.rows.length) {
     warnings.push({
       code: WARNING_CODE.rowReattachSkipped,
-      message: `assistant media/name re-attachment skipped: the converter emitted ${messages.length} rows for ${plan.rows.length} planned`,
+      message: ownText`assistant media/name re-attachment skipped: the converter emitted ${messages.length} rows for ${plan.rows.length} planned`,
     });
     return body;
   }
@@ -229,7 +234,7 @@ function applyPlannedCacheMarkers(body: Record<string, unknown>, args: ShapeArgs
   if (messages.length !== args.plan?.rows.length) {
     args.warnings.push({
       code: WARNING_CODE.sdkUnsupportedSetting,
-      message: "Prompt cache markers were not sent: the adapter changed the planned message boundaries",
+      message: ownText`Prompt cache markers were not sent: the adapter changed the planned message boundaries`,
     });
     return body;
   }

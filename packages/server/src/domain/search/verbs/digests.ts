@@ -18,7 +18,7 @@ import type { Task } from "@orb/contracts/inference";
 import type { EmbedResult } from "@orb/contracts/providers";
 import type { RoleClients } from "@orb/contracts/role-clients";
 import type { DigestSearchEvents, DigestSearchHit } from "@orb/contracts/search";
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { blockKeyStr } from "@orb/kit/recall";
 import { applyRerank } from "@orb/kit/rerank";
 import type { Logger } from "#foundation/observability";
@@ -84,7 +84,7 @@ async function embedQuery(rc: Pick<RoleClients<AbortSignal>, "embed">, text: str
       { ...err.toLog(), role: EMBED_ROLE },
       "search: the embed role's provider call failed — digest recall cannot run without a query vector",
     );
-    throw err.rewrap(`the ${EMBED_ROLE} role's provider rejected this call (${err.kind}) — memory recall could not embed the query: ${err.message}`);
+    throw err.rewrap(ownText`the ${EMBED_ROLE} role's provider rejected this call (${err.kind}) — memory recall could not embed the query: ${err.message}`);
   }
 }
 

@@ -403,7 +403,7 @@ const TRANSPORTS: Record<Dialect, Transport> = {
     language: (call) =>
       wrapLanguageModel({
         model: routerProvider(call, true).chatModel(call.connection.model),
-        middleware: routerFramesMiddleware({ route: call.connection.route, warnings: call.warnings }),
+        middleware: routerFramesMiddleware({ route: call.connection.route, secrets: resolvedScrubSet(call.connection), warnings: call.warnings }),
       }),
     embedding: (call) => routerProvider(call, true).embeddingModel(call.connection.model),
     image: (call) => routerProvider(call, false).imageModel(call.connection.model),

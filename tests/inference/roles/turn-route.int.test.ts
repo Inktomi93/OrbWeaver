@@ -11,7 +11,7 @@ import {
   VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { ChatTool, Resolved, TurnNeeds } from "@orb/inference";
+import type { ChatTool, Resolved } from "@orb/inference";
 import { turnRouteOf } from "@orb/inference";
 import { projectToolInput } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
@@ -20,6 +20,9 @@ import { onRoute } from "#inference/contract/resolved.ts";
 import { carriesOfferedTools } from "#inference/roles/chat-rounds.ts";
 import { PREFILL_TURNS } from "../plan/plan.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
+
+/** The needs the door asks, read off its own signature. */
+type TurnNeeds = Parameters<typeof turnRouteOf>[1];
 
 const PLAIN: TurnNeeds = { params: {}, tools: false, terminal: false, continues: false };
 const TOOL_TURN: TurnNeeds = { ...PLAIN, tools: true };

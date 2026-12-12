@@ -4,8 +4,11 @@
 // plain object, so it cannot stand in for a `TurnRoute` with another connection in it; and a stated intent that still
 // names word lists cannot be a request's params, so no send skips the one expansion its door probe weighed.
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatRequest, Resolved, SentIntent, TurnNeeds, TurnRoute, WordFreeIntent } from "@orb/inference";
+import type { ChatRequest, Resolved, SentIntent, TurnRoute, turnRouteOf, WordFreeIntent } from "@orb/inference";
 import { expectTypeOf, test } from "vitest";
+
+/** The params the door asks with, read off its own signature. */
+type DoorParams = Parameters<typeof turnRouteOf>[1]["params"];
 
 declare const route: TurnRoute;
 declare const other: Resolved<"chat">;
@@ -26,9 +29,9 @@ test("an object literal holding every public fact of a turn route is no turn rou
 
 test("a stated intent that may name word lists is no request's params and no door probe's", () => {
   expectTypeOf(stated).not.toExtend<ChatRequest["params"]>();
-  expectTypeOf(stated).not.toExtend<TurnNeeds["params"]>();
+  expectTypeOf(stated).not.toExtend<DoorParams>();
   expectTypeOf(stated).not.toExtend<SentIntent>();
   // Control: an intent with no word fields needs no expansion and is sendable as it is.
   expectTypeOf<WordFreeIntent>().toExtend<ChatRequest["params"]>();
-  expectTypeOf<WordFreeIntent>().toExtend<TurnNeeds["params"]>();
+  expectTypeOf<WordFreeIntent>().toExtend<DoorParams>();
 });

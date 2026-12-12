@@ -7,6 +7,7 @@
 import { ARRAY_ITEMS_SEGMENT, MAP_VALUES_SEGMENT } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
+import { ownText } from "#contract";
 import type { ChatResult } from "../contract/chat.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "../contract/structured.ts";
@@ -67,7 +68,7 @@ function dropAt(value: unknown, segments: readonly Segment[]): unknown {
     case "name":
       return isPlainObject(value) ? dropNamed(value, head.name, tail) : value;
     default:
-      return assertNever(head, "dropAt");
+      return assertNever(head, ownText`dropAt`);
   }
 }
 

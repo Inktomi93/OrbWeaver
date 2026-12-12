@@ -67,12 +67,10 @@ export function structuredRoundRoute(conn: Resolved<"chat">, roundParams: WordFr
   });
 }
 
-/** Does this connection have the TOOL-CALL write path: do a forced tool round's tools ride on the route the round is
- *  sent on? The vehicle both delivery modes ride (a fold that cannot ride falls back to the round), and the host
- *  `resyncFromStory` catch-up round's first choice as well: a multi-call tool round asks for one SMALL schema per
- *  plane instead of one 46-optional monolith, which is what the hosted grammar walls are made of. Same fail-closed
- *  contract as the rest of this module. */
-export function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: WordFreeIntent): boolean {
+// Does this connection have the tool-call write path: do a forced tool round's tools ride on the route the round is
+// sent on? The vehicle both delivery modes ride (a fold that cannot ride falls back to the round). Fail-closed like the
+// rest of this module.
+function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: WordFreeIntent): boolean {
   return conn !== null && toolRoundRoute(conn, roundParams).toolsRide;
 }
 

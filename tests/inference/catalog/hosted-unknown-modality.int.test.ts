@@ -4,9 +4,9 @@
 // known words still apply. A row with only known words reports nothing.
 import type { ModelInfoApi } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchEndpointModels } from "#inference/catalog/endpoint.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const BASE_URL = "http://8.8.8.8:9999/v1";
 const UNKNOWN_WORD = "hologram";

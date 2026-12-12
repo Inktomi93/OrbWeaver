@@ -5,7 +5,7 @@
 import type { ChatApi, ParallelToolControl, Wire } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { SentIntent } from "@orb/inference";
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ToolsOption, ToolsProposal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
@@ -112,7 +112,7 @@ test.for(WIRE_NAMES)(
       if (refused.ok) {
         throw new Error(`the ${wire} wire composed a turn it cannot do without tools for`);
       }
-      const error = composeRefusalError(refused, route.connection, ROUTE_LABEL);
+      const error = composeRefusalError(refused, route.connection, ownText`${ROUTE_LABEL}`);
       expect(error).toBeInstanceOf(ProviderError);
       expect(error).toMatchObject({ kind: "uncomposable", detail: SCHEMA_REJECTED_DETAIL });
     }

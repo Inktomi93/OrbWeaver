@@ -1,6 +1,6 @@
 // The capped text reader of an HTTP body, built on the one bounded drain (`packages/kit/src/bounded-read/index.ts`), and
 // the one scrub every capped body takes. Scrub before you mangle
-// (`./sanitize.ts`, ORDER LAW): a reader that slices first leaves a credential straddling the cut matching neither
+// (`packages/inference/src/contract/sanitize.ts`, ORDER LAW): a reader that slices first leaves a credential straddling the cut matching neither
 // spelling, and its surviving prefix is real key material. So a read over-reads the display cap by `secretScrubReach`, the
 // text is decoded (a JSON body's `\u` escapes hide a credential from the by-value scrub), scrubbed whole, and only then
 // sliced to the display cap. A read that ends early, cut by the cap or torn down, also drops the tail that can begin a
@@ -9,11 +9,11 @@
 
 import { readBounded } from "@orb/kit/bounded-read";
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
-import type { ProviderScrubSet } from "#contract";
-import { ProviderError } from "#contract";
+import type { ProviderScrubSet, ScrubbedText } from "#contract";
+import { ownText, ProviderError } from "#contract";
+import { decodedJsonText, scrubbedError } from "#src/contract/sanitize.ts";
+import { redactSecretsFromText } from "#src/contract/secret-scrub.ts";
 import { classifyHttpStatus } from "./error-classify.ts";
-import { decodedJsonText, scrubbedError } from "./sanitize.ts";
-import { redactSecretsFromText } from "./secret-scrub.ts";
 import { ERROR_BODY_LIMIT, SUCCESS_BODY_LIMIT } from "./wire-literals.ts";
 
 /** What a capped read produced. `tearDown` is the abort or socket reset that ended it early, carried rather than thrown
@@ -68,17 +68,17 @@ export async function readCapped(res: Response, limit: number, secrets: readonly
 /** A successful reply's whole body, bounded at `limit`, {@link SUCCESS_BODY_LIMIT} unless the call's reply is larger by
  *  nature. A body that runs past it is refused rather than cut: a cut JSON body would parse as a different failure, and
  *  the same server answers the same way on a retry. */
-export async function readSuccessBody(res: Response, label: string, limit: number = SUCCESS_BODY_LIMIT): Promise<string> {
+export async function readSuccessBody(res: Response, label: ScrubbedText, limit: number = SUCCESS_BODY_LIMIT): Promise<string> {
   const text = await readCapped(res, limit + 1);
   if (text.length > limit) {
-    throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the reply body ran past ${limit} characters` });
+    throw new ProviderError({ kind: "server", retryable: false, message: ownText`${label}: the reply body ran past ${limit} characters` });
   }
   return text;
 }
 
 /** The call a {@link cutOffReading} names and scrubs for. */
 export interface BodyReadContext {
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly secrets: ProviderScrubSet;
 }
 
@@ -97,7 +97,7 @@ export function cutOffReading(cut: unknown, res: Response, read: BodyReadContext
   }
   return new ProviderError({
     ...classifyHttpStatus(res.status),
-    message: `${read.label}: the reply was cut off after HTTP ${res.status}`,
+    message: ownText`${read.label}: the reply was cut off after HTTP ${res.status}`,
     apiErrorStatus: res.status,
     cause: scrubbedError(cut, read.secrets),
   });

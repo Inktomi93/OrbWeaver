@@ -3,7 +3,7 @@
 // `connection` + `signal`. RESULT shapes live in `@orb/contracts/providers`, not redeclared here.
 
 import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
-import type { EmbedInputType, EndpointFeatures, ImageGenerationUsage, ResolvedWarning, Task, WiresServing } from "@orb/contracts/inference";
+import type { EmbedInputType, EndpointFeatures, ImageGenerationUsage, Task, WiresServing } from "@orb/contracts/inference";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { RerankResult, SummarizeResult } from "@orb/contracts/providers";
 import type {
@@ -24,6 +24,7 @@ import type { GenerationObservationCallback } from "./chat.ts";
 import type { GeneratedImage } from "./generation.ts";
 
 import type { Resolved, ResolvedOn } from "./resolved.ts";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 import type { WordedIntent } from "./words.ts";
 
 // The base deadline of one remote embed request when its row states none.
@@ -154,7 +155,7 @@ export interface ImageGenerateResult {
   readonly images: readonly GeneratedImage[];
   readonly model: ModelId;
   readonly usage: ImageGenerationUsage;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 /** The `RoleClients.summarize` call options as the SERVER sees them: the isomorphic vocabulary plus the
