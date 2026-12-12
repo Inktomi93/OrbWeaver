@@ -21,7 +21,7 @@ export function landOnFact(facts: ReadonlyMap<string, HTMLElement>, path: string
   target?.focus({ preventScroll: true });
 }
 
-/** The pressed Override or Reset goes away with the change, so focus returns to its row once the write settles. */
+/** The pressed Override or Reset goes away with the change, so focus moves to its row as the change is made. */
 export function focusFact(facts: ReadonlyMap<string, HTMLElement>, path: string | null): void {
   if (path !== null) {
     facts.get(path)?.focus();

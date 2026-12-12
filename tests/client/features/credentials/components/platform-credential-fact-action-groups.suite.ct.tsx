@@ -216,11 +216,12 @@ for (const regime of REGIMES) {
       await expect(confirm).toBeVisible();
       await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
       await expect(confirm).toHaveCount(0);
-      expect((await caller.connection.get({ connectionId: connection.id })).declared).not.toBeNull();
+      // The editor autosaves its facts, so the saved override reaches the row once its save window closes.
+      await expect.poll(async () => (await caller.connection.get({ connectionId: connection.id })).declared).not.toBeNull();
       await reset.click();
       await confirm.getByRole("button", { name: FACT_RESET_VERB, exact: true }).click();
       await expect(page.getByRole("button", { name: factOverrideName(FACT_NAMES.maxOutput), exact: true })).toBeVisible();
-      expect((await caller.connection.get({ connectionId: connection.id })).declared).toBeNull();
+      await expect.poll(async () => (await caller.connection.get({ connectionId: connection.id })).declared).toBeNull();
     });
   });
 }

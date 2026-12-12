@@ -4,9 +4,9 @@
 // The Purpose tier's background switch is the one control for `allowBackground`; the list row and the Model-roles
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
-import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, Task } from "@orb/contracts/inference";
+import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, ModelCheck, Task } from "@orb/contracts/inference";
 import { carriesOwnServerFeature, foldRouteFeatures, providerDisplayLabel, withOwnRoutes, withSamplerRecord } from "@orb/contracts/inference";
-import type { UserConnectionId } from "@orb/kit/ids";
+import type { ModelId, UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
 import { Badge } from "@orb/ui/badge";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
@@ -14,13 +14,13 @@ import { Field } from "@orb/ui/field";
 import { Container, Row, Stack } from "@orb/ui/layout";
 import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
-import { useQueryClient } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { peekQueryData, QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
+import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
+import type { AutosaveSession } from "#forms/editor";
 import type { FactGroup, FactRow } from "#lib";
 import {
   ALLOW_BACKGROUND_SETTING,
@@ -42,6 +42,8 @@ import {
 import type { ConnectionEditorFact } from "#state";
 import { openConfigTo, requestConnectionEditor } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
+import type { GuardedDraft, GuardedPlain } from "../hooks/use-guarded-connection-save.ts";
+import { draftOf, GuardedConnectionForm, guardedValuesOf, plainDraft, useGuardedConnectionSave } from "../hooks/use-guarded-connection-save.ts";
 import { isClaudeSubscription } from "../lib/add-connection-form-model.ts";
 import { statedDiagnostics } from "../lib/connection-account-model.ts";
 import {
@@ -84,7 +86,6 @@ import {
   CONNECTION_SERVER_URL_FIELD_NAME,
   DECLARED_FACTS_LABEL,
   ENDPOINT_QUIRKS_LABEL,
-  guardedEditName,
   STALE_ROUTE_UNDO_LABEL,
   staleRouteRemovedTitle,
 } from "../lib/credentials-names.ts";
@@ -226,11 +227,15 @@ function AvailableConnectionEditorBody(props: AvailableConnectionEditorProps): R
   return <ReadConnectionEditorBody {...props} capabilityView={answer} />;
 }
 
-/** A guarded edit not yet landed: the fields it writes, and the fact row it came from (`null` for a control above Advanced). */
-interface GuardedEdit {
-  readonly id: number;
-  readonly fields: readonly GuardedField[];
-  readonly factPath: string | null;
+type EditorForm = AutosaveSession<GuardedDraft>["form"];
+type ConnectionPatchPart = Parameters<ReturnType<typeof useUpdateConnection>["mutate"]>[0]["patch"];
+/** A patch as the editor's controls build it: the rebuild-checked fields typed as the editor reads them. */
+type EditorPatch = GuardedPlain & Omit<ConnectionPatchPart, keyof GuardedPlain>;
+
+/** The form's draft as the editor body reaches it from handlers: read it, and put an edit in it. */
+interface DraftHandle {
+  readonly values: () => GuardedPlain;
+  readonly put: (part: GuardedPlain) => void;
 }
 
 function ReadConnectionEditorBody({
@@ -277,13 +282,11 @@ function ReadConnectionEditorBody({
     }
   }, [arrivalFact]);
   const seeRow = (path: string): void => landOnFact(factNodes.current, path);
-  // Edits dropped because the editor was left say what they were, on which connection, and how to come back to it.
+  // A change dropped because the editor was left before its confirm was answered says what it was, on which connection,
+  // and how to come back to it.
   const reindex = useReindexConfirm({
     droppedNotice: (dropped) => ({
-      ...droppedEditsNotice(
-        dropped.flatMap((edit) => edit.name ?? []),
-        connectionSummary(connection),
-      ),
+      ...droppedEditsNotice(dropped.names ?? [], connectionSummary(connection)),
       action: {
         label: openConnectionName(connection),
         onClick: (): void => {
@@ -297,22 +300,40 @@ function ReadConnectionEditorBody({
   // the fact row it came from (`null` for a field above Advanced), so the reason is drawn where focus returns.
   const failure = useEditorWriteFailure();
   const embedRefusal = failure.embedRefusal;
-  // The guarded edits not yet landed, from their preview to their write's settling. A control that writes a field one of
-  // them writes is busy until it lands: a second edit of that field would be judged and written against a row that does
-  // not hold the first yet, and would undo it.
-  const editIds = useRef(0);
-  const [guardedEdits, setGuardedEdits] = useState<readonly GuardedEdit[]>([]);
-  const pendingFields = new Set(guardedEdits.flatMap((edit) => edit.fields));
-  const busyWith = (...fields: readonly GuardedField[]): boolean => busy || fields.some((field) => pendingFields.has(field));
-  // The fact row of the newest edit still pending from one: it says the check where its refusal would land.
-  const factEdit = guardedEdits.findLast((edit) => edit.factPath !== null);
-  const checking: EditorEmbedderCheck | null = factEdit === undefined ? null : { path: factEdit.factPath };
-  // Guarded edits not written (a cancelled confirm, a refused preview, the editor left), by field: a field still holding
-  // one's draft goes back to the saved value, and no other field loses what is being typed in it. Both counts only grow,
-  // so their sum changes whenever either does.
-  const [discards, setDiscards] = useState<Readonly<Partial<Record<GuardedField, number>>>>({});
-  const fieldReset = (field: GuardedField): number => failure.refusedWrites + (discards[field] ?? 0);
   const toastRefusalIfClosed = useEmbedRefusalToastAfterUnmount();
+  const write = (part: ConnectionPatchPart): Promise<ConnectionView> => {
+    const saved = update.mutateAsync({ connectionId, patch: part });
+    toastRefusalIfClosed(saved, (refusal) => embedRefusalText(refusal, connection.label));
+    return saved;
+  };
+  // A fact row's editor closes as the confirm opens, so focus returns to the row itself, not the page and not the row's first
+  // button (after a save that is Reset, one key press from undoing what was just saved).
+  const guarded = useGuardedConnectionSave({
+    connectionId,
+    trpc,
+    connection,
+    reindex,
+    write,
+    landed: failure.landed,
+    failed: failure.failed,
+    returnFocus: (path): boolean => {
+      const row = factNodes.current.get(path) ?? null;
+      row?.focus();
+      return row === null;
+    },
+  });
+  // The rebuild-checked fields are edited in the form; its session publishes its draft here once mounted, so an edit made
+  // from a handler, or a stale-route removal written as the editor goes, lands in the draft the teardown flush sends.
+  const draftRef = useRef<DraftHandle | null>(null);
+  // The saves not yet settled, from their preview to their write's landing. A control that writes a field one of them
+  // writes is busy until it lands; the one held at the confirm is not counted, because the confirm itself is on screen.
+  const busy = update.isPending;
+  const pendingFields = new Set(guarded.turns.flatMap((turn) => turn.fields));
+  const waiting = guarded.turns.length - (reindex.holding ? 1 : 0);
+  const busyWith = (...fields: readonly GuardedField[]): boolean => busy || fields.some((field) => pendingFields.has(field));
+  // The fact row of the newest save still pending from one: it says the check where its refusal would land.
+  const factTurn = guarded.turns.findLast((turn) => turn.factPath !== null);
+  const checking: EditorEmbedderCheck | null = factTurn === undefined ? null : { path: factTurn.factPath };
   const providerLabel = providerDisplayLabel(provider);
   // A connection reads the quirks of the server the user picked, else the one its detecting row (`features.detectServer`)
   // found; its own knob stays listed.
@@ -324,129 +345,76 @@ function ReadConnectionEditorBody({
   const [pickedRoute, setPickedRoute] = useState<DeclaredRouteKey | undefined>(undefined);
   // The model-fact rows write for every route until the user scopes them to the picked route alone.
   const [factScope, setFactScope] = useState<FactScope>("every-route");
-  const {
-    route,
-    choices: routeChoices,
-    stale: staleRoutes,
-    handle: routeHandle,
-    declared,
-    extras,
-    transport,
-  } = routeScopeOf(connection, capabilityView.route, pickedRoute, provider);
-  const quirkLayers = routeFeatureLayersOf(provider, detected, route);
-  // The server offers what some route of the connection can carry; the rows edit one route, so they offer what that
-  // route carries, by the resolver's own rule.
-  const routeFeatures = foldRouteFeatures(route.api, ...quirkLayers, declared?.features);
-  const ownServerFeatures = capabilityView.ownServerFeatures.filter((feature) => carriesOwnServerFeature(feature, { api: route.api, features: routeFeatures }));
-  const stored = connection.declared;
-  const imageSwitch = imageInputSwitch(capabilityView, declared);
-  const busy = update.isPending;
   // The editor takes focus as a whole on arrival: the header's Back is DetailHeader's own, so it has no ref to take it. A
   // door that names a fact or the parameter form has already focused it, and this effect runs after, so it stands down.
   const rootRef = useRef<HTMLDivElement>(null);
   useFocusOnSwap(rootRef, takesArrivalFocus);
 
-  // A patch that can move the user's vector space (an identity field of their embedder, or background work switched back
-  // on for it) can rebuild their index, so the server is asked first; any other field is written straight through. A fact
-  // row's Override or Reset button goes away with the change, so focus returns to the row, unless the control survives it
-  // (a switch), and a write the server checks the embedder for says so where its refusal would land.
-  const patch = (part: Parameters<typeof update.mutate>[0]["patch"], factPath: string | null = null, returnsFocus = true, onFailed?: () => void): void => {
-    // Returns the write's settling, so a guarded edit made meanwhile asks its preview only once this one has landed.
-    const write = (): Promise<void> => {
-      const saved = update.mutateAsync({ connectionId, patch: part });
-      toastRefusalIfClosed(saved, (refusal) => embedRefusalText(refusal, connection.label));
-      // an embedder refusal becomes `embedRefusal` alert state (TopEmbedderNote and the fact note); any other failure is said under its field or on EditorFailureLine, and the hook declares that line, so its errorToast stays silent while the editor is open. Ends if either surface goes.
-      return saved
-        .then(failure.landed, (error: unknown): void => {
-          failure.failed(error, part, factPath);
-          onFailed?.();
-        })
-        .finally((): void => {
-          if (returnsFocus) {
-            focusFact(factNodes.current, factPath);
-          }
-        });
-    };
-    // Whether the connection sits in the owner's vector space is the server's call (the preview reads the real bindings), so
-    // every write that can move a space asks it, and a write that moves nothing gets no confirm.
+  // A rebuild-checked field is edited in the form, whose one save seam asks the rebuild preview before it writes; any other
+  // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus moves to the
+  // row as the change is made, unless the control survives it (a switch).
+  const patch = (part: EditorPatch, factPath: string | null = null, returnsFocus = true, notStored?: () => void): void => {
+    const {
+      baseUrl: _baseUrl,
+      model: _model,
+      modelCheck: _modelCheck,
+      api: _api,
+      declared: _declared,
+      transport: _transport,
+      allowBackground: _allowBackground,
+      ...rest
+    } = part;
+    const draft = draftRef.current;
     const fields = guardedFieldsOf(part);
-    const [named] = fields;
-    if (named === undefined) {
-      // The chain already reports its own failure inline; a throw from that reporting must still surface.
-      write().catch(surfaceDeferredFailure);
-      return;
+    if (draft !== null && fields.length > 0) {
+      guarded.note(fields, { factPath, notStored });
+      draft.put(part);
+      if (returnsFocus) {
+        focusFact(factNodes.current, factPath);
+      }
     }
-    editIds.current += 1;
-    const id = editIds.current;
-    setGuardedEdits((edits) => [...edits, { id, fields, factPath }]);
-    const settled = (): void => setGuardedEdits((edits) => edits.filter((edit) => edit.id !== id));
-    reindex.guard({ kind: "update", connectionId, patch: part }, (): Promise<void> => write().finally(settled), {
-      name: guardedEditName(named, part),
-      site: factPath ?? fields.join(),
-      discarded: (): void => {
-        settled();
-        setDiscards((counts) => {
-          const next = { ...counts };
-          for (const field of fields) {
-            next[field] = (counts[field] ?? 0) + 1;
-          }
-          return next;
-        });
-      },
-      // A fact row's editor closes as the confirm opens, so focus returns to the row itself, not the page and not the
-      // row's first button (after a save that is Reset, one key press from undoing what was just saved).
-      ...(factPath === null
-        ? {}
-        : {
-            returnFocus: (): boolean => {
-              const row = factNodes.current.get(factPath) ?? null;
-              row?.focus();
-              return row === null;
-            },
-          }),
-    });
+    const straight = fields.length > 0 ? rest : part;
+    if (Object.keys(straight).length > 0) {
+      // The chain reports its own failure inline; a throw from that reporting must still surface.
+      write(straight)
+        .then(failure.landed, (error: unknown): void => failure.failed(error, straight, factPath))
+        .catch(surfaceDeferredFailure);
+    }
+  };
+  // A list answer that corrects the check of the model the form holds: a pick not yet saved carries it, else the row takes it.
+  const commitModel = (next: ModelId, check: ModelCheck): void => {
+    const draft = draftRef.current;
+    if (next !== (draft?.values().model ?? connection.model)) {
+      patch({ model: next, modelCheck: check });
+    } else if (draft !== null && next !== connection.model) {
+      draft.put({ modelCheck: check });
+    } else {
+      patch({ modelCheck: check });
+    }
   };
 
-  // A switch stays where it was pressed, so it keeps focus; the Override and Reset buttons go away with the change.
-  const overrideFact = (row: FactRow, value: unknown): void =>
-    patch({ declared: declaredFromRouteView(stored, route, withDeclaredOverride(declared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
-  const resetFact = (row: FactRow): void =>
-    patch({ declared: declaredFromRouteView(stored, route, withoutDeclaredOverride(declared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
-  const routeField = <ConnectionRouteField busy={busy} choices={routeChoices} onChange={setPickedRoute} route={route} />;
-  const factNote = factNoteOf(checking, embedRefusal);
-  // A row with one route has no route-only facts to state, so its rows always write for every route.
-  const { facts: factDeclared, write: writeFacts } = factScopeOf(stored, route, declared, factScope === "route" && routeChoices.length > 1);
-  const overrideCapabilityFact = (row: FactRow, value: unknown): void =>
-    patch({ declared: writeFacts(withDeclaredOverride(factDeclared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
-  const resetCapabilityFact = (row: FactRow): void =>
-    patch({ declared: writeFacts(withoutDeclaredOverride(factDeclared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
-  const capabilityRows = capabilityFactRows(capabilityView, factDeclared, explanation);
   // A removal waits while its notice offers Undo, because the door takes an entry for a route the row lacks only while the
   // stored block holds it, so an entry written away could not be written back. The entry leaves the list at once, which
-  // hands focus on (StaleRouteEntries), and is written away when the notice closes without Undo, over the block the cache
-  // holds then, less every removal already written, so a later edit and a second removal both stay. A removal still
-  // waiting is written at once when the page is hidden or the editor goes, so a closed tab does not bring it back.
+  // hands focus on (StaleRouteEntries), and is taken out of the draft when the notice closes without Undo, so a later edit and
+  // a second removal both stay. A removal still waiting is taken out when the page is hidden or the editor goes, before the
+  // form's teardown flush sends the draft, so a closed tab does not bring it back.
   const advancedTrigger = useRef<HTMLButtonElement>(null);
-  const queryClient = useQueryClient();
   const [heldStale, setHeldStale] = useState<readonly string[]>([]);
-  const writtenAway = useRef<DeclaredRouteKey[]>([]);
-  const waiting = useRef<{ readonly route: DeclaredRouteKey; readonly label: string }[]>([]);
+  const waitingRemovals = useRef<{ readonly route: DeclaredRouteKey; readonly label: string }[]>([]);
   const release = (label: string): void => setHeldStale((held) => held.filter((other) => other !== label));
   // The waiting removals of `of`, or every one, taken off the waiting list so each is written or undone once.
   const takeWaiting = (of?: DeclaredRouteKey): { readonly route: DeclaredRouteKey; readonly label: string }[] => {
-    const taken = waiting.current.filter((removal) => of === undefined || removal.route === of);
-    waiting.current = waiting.current.filter((removal) => !taken.includes(removal));
+    const taken = waitingRemovals.current.filter((removal) => of === undefined || removal.route === of);
+    waitingRemovals.current = waitingRemovals.current.filter((removal) => !taken.includes(removal));
     return taken;
   };
   const writeAway = (removals: readonly { readonly route: DeclaredRouteKey; readonly label: string }[]): void => {
     if (removals.length === 0) {
       return;
     }
-    writtenAway.current.push(...removals.map((removal) => removal.route));
-    const current = peekQueryData(queryClient, trpc.connection.get.queryKey({ connectionId }))?.declared ?? stored;
-    const declaredNow = writtenAway.current.reduce<DeclaredCapability | null>((block, away) => withoutRouteEntry(block, away), current);
+    const current = draftRef.current?.values().declared ?? connection.declared;
+    const declaredNow = removals.reduce<DeclaredCapability | null>((block, removal) => withoutRouteEntry(block, removal.route), current);
     patch({ declared: declaredNow }, null, false, (): void => {
-      writtenAway.current = writtenAway.current.filter((away) => !removals.some((removal) => removal.route === away));
       for (const removal of removals) {
         release(removal.label);
       }
@@ -454,7 +422,7 @@ function ReadConnectionEditorBody({
   };
   const removeStaleRoute = (entry: DeclaredRoute): void => {
     const gone = declaredRouteLabel(entry.route);
-    waiting.current.push({ route: entry.route, label: gone });
+    waitingRemovals.current.push({ route: entry.route, label: gone });
     setHeldStale((held) => [...held, gone]);
     notify.info({
       title: staleRouteRemovedTitle(gone),
@@ -485,22 +453,46 @@ function ReadConnectionEditorBody({
       writeWaiting();
     };
   }, []);
-  const shownStale = staleRoutes.filter((entry) => !heldStale.includes(entry.label));
 
-  return (
-    // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
-    <Container name="connection-editor">
-      {/* The field errors are not live regions themselves; the first says a refused field out loud, the second that edits
-          wait. Both stay mounted and outside the busy subtree, which holds back what is said inside it while it is busy. */}
-      <AriaAnnouncer message={failure.announcement} />
-      <AriaAnnouncer message={reindex.waiting === 0 ? "" : reindexWaitingText(reindex.waiting)} />
-      <Stack aria-busy={reindex.asking} data-slot="connection-editor" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
-        <ConnectionEditorHeader label={connection.label} onDone={onDone} />
-        <GuardedEditsWaiting count={reindex.waiting} />
-        {reindex.dialog}
-        <TopEmbedderNote checking={checking} refused={embedRefusal} />
-        <EditorFailureLine key={failure.lineKey} line={failure.line} onBack={onDone} />
-
+  // The tiers read the row with the form's draft over it, so an edit shows at once and the next edit builds on it.
+  const tiers = (draft: GuardedDraft): ReactElement => {
+    const view = { ...connection, ...plainDraft(draft) };
+    const {
+      route,
+      choices: routeChoices,
+      stale: staleRoutes,
+      handle: routeHandle,
+      declared,
+      extras,
+      transport,
+    } = routeScopeOf(view, capabilityView.route, pickedRoute, provider);
+    const quirkLayers = routeFeatureLayersOf(provider, detected, route);
+    // The server offers what some route of the connection can carry; the rows edit one route, so they offer what that
+    // route carries, by the resolver's own rule.
+    const routeFeatures = foldRouteFeatures(route.api, ...quirkLayers, declared?.features);
+    const ownServerFeatures = capabilityView.ownServerFeatures.filter((feature) =>
+      carriesOwnServerFeature(feature, { api: route.api, features: routeFeatures }),
+    );
+    const stored = view.declared;
+    const imageSwitch = imageInputSwitch(capabilityView, declared);
+    // A switch stays where it was pressed, so it keeps focus; the Override and Reset buttons go away with the change.
+    const overrideFact = (row: FactRow, value: unknown): void =>
+      patch({ declared: declaredFromRouteView(stored, route, withDeclaredOverride(declared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
+    const resetFact = (row: FactRow): void =>
+      patch({ declared: declaredFromRouteView(stored, route, withoutDeclaredOverride(declared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
+    const routeField = <ConnectionRouteField busy={busy} choices={routeChoices} onChange={setPickedRoute} route={route} />;
+    const factNote = factNoteOf(checking, embedRefusal);
+    // A row with one route has no route-only facts to state, so its rows always write for every route.
+    const { facts: factDeclared, write: writeFacts } = factScopeOf(stored, route, declared, factScope === "route" && routeChoices.length > 1);
+    const overrideCapabilityFact = (row: FactRow, value: unknown): void =>
+      patch({ declared: writeFacts(withDeclaredOverride(factDeclared, row, value)) }, factRowId(row.keys), row.edit.kind !== "switch");
+    const resetCapabilityFact = (row: FactRow): void =>
+      patch({ declared: writeFacts(withoutDeclaredOverride(factDeclared, row)) }, factRowId(row.keys), row.edit.kind !== "switch");
+    const capabilityRows = capabilityFactRows(capabilityView, factDeclared, explanation);
+    const shownStale = staleRoutes.filter((entry) => !heldStale.includes(entry.label));
+    const backgroundPending = pendingFields.has("allowBackground");
+    return (
+      <>
         <EditorTier defaultOpen={true} title={CONNECTION_EDITOR_TIER_TITLES.essential}>
           <Stack gap="row">
             <Field
@@ -513,7 +505,7 @@ function ReadConnectionEditorBody({
               <ConnectionBehavedAs behavedAs={behavedAs} label={quirkLabel} />
             </Field>
             <ConnectionServerType
-              api={connection.api}
+              api={view.api}
               busy={busyWith("declared", "api")}
               declared={stored}
               behavedAs={behavedAs}
@@ -522,13 +514,13 @@ function ReadConnectionEditorBody({
               register={registerFact}
             />
             <ConnectionProtocolPin
-              api={connection.api}
+              api={view.api}
               busy={busyWith("api")}
               declared={stored}
               onChange={(next): void => patch({ api: next })}
               provider={provider}
             />
-            {connection.baseUrl === null ? (
+            {view.baseUrl === null ? (
               <Field description="Stored once and never shown again. Replace or revoke it under Saved keys." label={API_KEY_FIELD_NAME}>
                 <Text voice="label">{credentialReadout(provider.auth, connection.credentialId)}</Text>
               </Field>
@@ -540,8 +532,8 @@ function ReadConnectionEditorBody({
                 clearedLine={clearedFieldLine("baseUrl")}
                 label={CONNECTION_SERVER_URL_FIELD_NAME}
                 onCommit={(next): void => patch({ baseUrl: next })}
-                resetKey={fieldReset("baseUrl")}
-                value={connection.baseUrl}
+                resetKey={failure.refusedWrites}
+                value={view.baseUrl}
               />
             )}
             {isClaudeSubscription(provider) ? <ClaudeSubscriptionNotice /> : null}
@@ -551,13 +543,11 @@ function ReadConnectionEditorBody({
               error={failure.fieldLine("model")}
               kind={inferredKindOf(connection.tasks)}
               listOwner={hostLabel(connection.baseUrl, providerLabel)}
-              model={connection.model}
-              modelCheck={connection.modelCheck}
-              // A same-model commit is the list answer's check correction: it writes the check alone, so a rebuild preview
-              // judges only the fields that changed.
-              onCommit={(next, check): void => patch(next === connection.model ? { modelCheck: check } : { model: next, modelCheck: check })}
+              model={view.model}
+              modelCheck={view.modelCheck}
+              onCommit={commitModel}
               provider={provider}
-              resetKey={fieldReset("model")}
+              resetKey={failure.refusedWrites}
             />
             <SavedTextField
               busy={busy}
@@ -619,14 +609,14 @@ function ReadConnectionEditorBody({
                 </Text>
               </Stack>
               {/* While its own edit is checked and written the switch is busy and read-only, not disabled, so it keeps
-                  focus and the confirm can hand focus back to it; another write in flight disables it. */}
+                    focus and the confirm can hand focus back to it; another write in flight disables it. */}
               <Switch
-                aria-busy={pendingFields.has("allowBackground")}
+                aria-busy={backgroundPending}
                 aria-label={allowBackgroundSwitchName(connection)}
-                checked={connection.allowBackground}
+                checked={view.allowBackground}
                 className="shrink-0"
-                disabled={busy && !pendingFields.has("allowBackground")}
-                readOnly={pendingFields.has("allowBackground")}
+                disabled={busy && !backgroundPending}
+                readOnly={backgroundPending}
                 onCheckedChange={(checked): void => patch({ allowBackground: checked })}
               />
             </Row>
@@ -739,7 +729,7 @@ function ReadConnectionEditorBody({
               key={routeHandle}
               onCommit={(next): void => patch({ declared: withRouteExtras(stored, route, next) })}
             />
-            {connection.baseUrl === null ? null : (
+            {view.baseUrl === null ? null : (
               <Stack gap="tight">
                 <Text voice="label">{TRANSPORT_SHAPING_NAME}</Text>
                 <Text voice="gloss">
@@ -770,9 +760,75 @@ function ReadConnectionEditorBody({
             />
           </Stack>
         </EditorTier>
+      </>
+    );
+  };
+
+  return (
+    // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
+    <Container name="connection-editor">
+      {/* The field errors are not live regions themselves; the first says a refused field out loud, the second that edits
+          wait. Both stay mounted and outside the busy subtree, which holds back what is said inside it while it is busy. */}
+      <AriaAnnouncer message={failure.announcement} />
+      <AriaAnnouncer message={waiting === 0 ? "" : reindexWaitingText(waiting)} />
+      <Stack aria-busy={waiting > 0} data-slot="connection-editor" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
+        <ConnectionEditorHeader label={connection.label} onDone={onDone} />
+        <GuardedEditsWaiting count={waiting} />
+        {reindex.dialog}
+        <TopEmbedderNote checking={checking} refused={embedRefusal} />
+        <EditorFailureLine key={failure.lineKey} line={failure.line} onBack={onDone} />
+        <GuardedConnectionForm entityId={connectionId} save={guarded.save} serverValues={guardedValuesOf(connection)}>
+          {({ form }): ReactElement => {
+            const Subscribe = form.Subscribe;
+            return (
+              <>
+                <PublishDraft handle={draftHandleOf(form)} intoRef={draftRef} />
+                <Subscribe<GuardedDraft> selector={(state): GuardedDraft => state.values}>{tiers}</Subscribe>
+              </>
+            );
+          }}
+        </GuardedConnectionForm>
       </Stack>
     </Container>
   );
+}
+
+/** The form's draft as the editor body reaches it. */
+function draftHandleOf(form: EditorForm): DraftHandle {
+  return { values: (): GuardedPlain => plainDraft(form.state.values), put: (part): void => draftInto(form, draftOf(part)) };
+}
+
+/** Hands the form's draft to the editor body, which edits it from handlers and as it goes. */
+function PublishDraft({ handle, intoRef }: { readonly handle: DraftHandle; readonly intoRef: RefObject<DraftHandle | null> }): null {
+  useEffect(() => {
+    intoRef.current = handle;
+  }, [handle, intoRef]);
+  return null;
+}
+
+/** Put the rebuild-checked fields `part` names in the form's draft. */
+function draftInto(form: EditorForm, part: GuardedDraft): void {
+  if (part.baseUrl !== undefined) {
+    form.setFieldValue("baseUrl", part.baseUrl);
+  }
+  if (part.model !== undefined) {
+    form.setFieldValue("model", part.model);
+  }
+  if (part.modelCheck !== undefined) {
+    form.setFieldValue("modelCheck", part.modelCheck);
+  }
+  if (part.api !== undefined) {
+    form.setFieldValue("api", part.api);
+  }
+  if (part.declared !== undefined) {
+    form.setFieldValue("declared", part.declared);
+  }
+  if (part.transport !== undefined) {
+    form.setFieldValue("transport", part.transport);
+  }
+  if (part.allowBackground !== undefined) {
+    form.setFieldValue("allowBackground", part.allowBackground);
+  }
 }
 
 /** Where a door-named fact lands: its row, or the group a door names whole. */

@@ -37,6 +37,7 @@ import {
   roleReadout,
   roleRequirementVerdicts,
   roleStatus,
+  surfaceDeferredFailure,
   VECTOR_ROLES,
 } from "#lib";
 import { openConfigTo, requestConnectionEditor } from "#state";
@@ -238,7 +239,7 @@ export function ConnectionRoleSlot({
                 }
                 const picked = pickedRow?.id ?? null;
                 const embedder = pickedRow?.label;
-                const write = (checksEmbedder: boolean): undefined => {
+                const write = (checksEmbedder: boolean): void => {
                   setDraft(picked);
                   setEmbedRefusal(null);
                   setBindingFailure(null);
@@ -264,7 +265,14 @@ export function ConnectionRoleSlot({
                 // Only the user's own vector roles define their index; a rule's or a plugin's binding never moves it.
                 if (isVectorRole) {
                   setAsked({ embedder });
-                  reindex.guard({ kind: "bind", task: row.task, connectionId: picked }, write);
+                  reindex
+                    .judge({ kind: "bind", task: row.task, connectionId: picked })
+                    .then((verdict): void => {
+                      if (verdict.kind === "write") {
+                        write(verdict.checksEmbedder);
+                      }
+                    })
+                    .catch(surfaceDeferredFailure);
                 } else {
                   write(false);
                 }

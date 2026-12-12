@@ -87,8 +87,10 @@ test("a key that spells Min-P is refused with a pointer to it, and a key no knob
   await expect(section.locator('[data-slot="connection-server-param-refusal"]')).toHaveCount(0);
   await add.click();
   await expect(section.locator('[data-slot="connection-server-param"]')).toHaveAttribute("data-param-key", "tail_free");
-  const stored = await caller.connection.get({ connectionId: row.id });
-  expect(stored.declared?.params).toEqual([{ type: "slider", key: "tail_free", label: "Minimum probability", min: 0, max: 1, default: 0.5 }]);
+  // The editor autosaves its declared facts, so the parameter reaches the row once its save window closes.
+  await expect
+    .poll(async () => (await caller.connection.get({ connectionId: row.id })).declared?.params)
+    .toEqual([{ type: "slider", key: "tail_free", label: "Minimum probability", min: 0, max: 1, default: 0.5 }]);
 });
 
 test("a name every object already has is refused as a key, with the reason, and cannot be added", async ({ mount, page }) => {
