@@ -7,7 +7,7 @@ import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
-import { EMBED_REFUSAL_SLOTS, embedderCheckingText, embedRefusalRowText, embedRefusalText } from "#lib";
+import { EMBED_REFUSAL_SLOTS, embedderCheckingText, embedRefusalRowText, embedRefusalText, reindexWaitingText } from "#lib";
 
 // The editor is as wide as the settings body; a sentence capped at the prose measure never runs across it.
 
@@ -67,6 +67,16 @@ export function EmbedderCheckingStatus(): ReactElement {
   return (
     <Text cap="prose" data-embedder-check="" role="status" voice="gloss">
       {embedderCheckingText()}
+    </Text>
+  );
+}
+
+/** Guarded edits the server is still checking, said for the whole queue: the one asking its preview and every edit
+ *  waiting its turn behind it, so an edit made meanwhile is seen to be pending rather than ignored. */
+export function GuardedEditsWaiting({ count }: { readonly count: number }): ReactNode {
+  return count === 0 ? null : (
+    <Text cap="prose" data-edits-waiting="" role="status" voice="gloss">
+      {reindexWaitingText(count)}
     </Text>
   );
 }

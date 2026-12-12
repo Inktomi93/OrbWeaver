@@ -251,3 +251,57 @@ Why not one combined preview and one confirm:
 - `pnpm test tests/server/domain/connection tests/server/domain/embeddings tests/client/lib/embedder-rebuild.test.ts`: 329 passed and 3 failed. All 3 were timeouts (10–20 s) in `chat-compaction-ledgers.suite.int.test.ts` and `chat-recall-audits.suite.int.test.ts`, which ran beside the 12-minute CT run. A quiet rerun of both files with `--maxWorkers=1` passed 6/6. The client change touches no server code.
 - `pnpm typecheck packages/client/tsconfig.json tsconfig.tests-dom.json`: exit 0.
 - `pnpm lint:eslint` on the 5 changed files: exit 0, after the floating-promise fix above. Biome on the changed files: exit 0.
+
+# Leg 6: 5340 reopened (review `reports/code-reviewer/2026-12-11-cn15-leg5-review.md`)
+
+## Survey (leg 6)
+
+- `useReindexConfirm`: `codegraph_callers` returns three callers: `ReadConnectionEditorBody` (`connection-editor.tsx:273`), `ConnectionRow` (`connections-list-section.tsx:279`) and `ConnectionRoleSlot` (`connection-role-slot.tsx:163`). The ast-grep pattern `useReindexConfirm($$$)` scanned 7752 `.ts` and 2404 `.tsx` files under `packages` and `tests`: 0 hits in ts, 3 in tsx, the same three files.
+- `$R.asking` (ast-grep, both languages): the only readers of the hook's `asking` are `connection-role-slot.tsx` (it disables the picker) and `connection-editor.tsx` (`aria-busy`). The other hits are the buddy feature's own `asking` fields.
+- `ModelField`: `codegraph_impact` shows the editor bodies and `connections-list-section.tsx` as the dependents. Its only commit sites are the list pick, the blur save and the check correction (`connection-editor-essential.tsx`).
+- I read `section-content.tsx` in full: every kept rail section is wrapped in `<Activity>`. A hidden section runs its effect cleanups and keeps its refs and state.
+
+## Decisions
+
+- One `finally` owns the release. Every judged or confirmed edit runs through `run()` in `reindex-confirm.tsx`; its `finally` is the only place the queue moves to the next edit. That covers an answered, refused, rejected or BAD_REQUEST preview, a non-tRPC fault (it still rejects to `surfaceDeferredFailure`), a cancel and a confirm. An edit the confirm holds gives the turn back through the cancel or the confirm, never through the `finally`.
+- Leaving drops the queue with a notice; it does not keep the edits. React gives a hidden `<Activity>` and an unmount the same effect cleanup, and nothing tells them apart. A kept queue would leak past an unmount or fire writes for a surface the user left. So the cleanup does four things:
+  - it bumps a generation, so an answer that arrives later is ignored;
+  - it empties the queue and frees the head;
+  - it closes the confirm;
+  - it raises `notify.warn(reindexDroppedNotice(n))`, where `n` counts the edits that were not written: the one asking or held at the confirm, plus every one waiting.
+  A write already sent still lands, and its own failure reporting is unchanged. On show the queue is empty and free, so the next edit asks at once.
+- The refusal line and the confirm now render side by side, so a refused edit never hides the next edit's confirm. A new edit clears the line when it is queued. An edit queued before the refusal arrived does not clear it, so the user still reads why the first edit did not save.
+- Pending state covers the whole queue. The hook exposes `waiting`: the edit asking its preview plus every edit waiting behind the head. The editor renders `GuardedEditsWaiting` (`connection-editor-refusal.tsx`, `role="status"`) with `reindexWaitingText(n)`, and `aria-busy` now includes `reindex.asking`. A held confirm does not count, because the confirm itself is on screen.
+- An extra defect, found while building the cancel case: the model field's blur save sent the picked id a second time when the confirm took focus, because the saved model was still the old one. Under latest-wins that duplicate replaced the first edit. Under the queue it became a second edit: it cleared the refusal line, showed as a waiting edit, and asked its confirm again after the user cancelled. The fix is a `sent` ref in `ModelField` (`connection-editor-essential.tsx`): the blur save skips a draft the field already sent. Typing clears the ref, so a retyped id still saves. A list pick always commits.
+- I corrected the stale "latest-wins guard" comment on the editor's model `onCommit`.
+
+## UX (for the ux review)
+
+- While edits wait, a quiet status line under the editor header says "Checking your change before it's saved…", or "Checking N changes before they're saved, one at a time…".
+- If the user leaves the settings section or the editor while an edit is still being checked, a warning toast appears: "A change wasn't saved" / "N changes weren't saved", with "You left while it was still being checked. Make it again to save it." When the user comes back, the control shows the stored value.
+- A refused pick's line stays visible above the confirm that the next pick opens.
+
+## Red proofs (leg 6)
+
+| Clause | Test (`connection-editor-background-rebuild.ct.tsx`) | Red against |
+| - | - | - |
+| F1: a refusal never hides a queued confirm | "a model refused while another pick waits…" | HEAD `reindex-confirm.tsx`: red at line 283 (`confirm` `toBeVisible`); the refusal line rendered and the confirm did not |
+| F2: hiding while a preview asks does not stall the queue | "in the production shell › leaving the settings section…" (the production `AppShell` through `ShellAmbientStory`; the rail hides the config section's `<Activity>`) | HEAD, with the notice assertion removed for one diagnostic run: red at line 353 (the second flip never reaches a confirm). Plant: delete `head.current = "none"` from the cleanup: red at line 355 |
+| F3: leaving says what was dropped | same case | HEAD: red at the `reindexDroppedNotice(1).title` assertion |
+| F3: pending covers the whole queue | "a model picked while the switch's preview asks…" (`reindexWaitingText(1)`, then `(2)` once the pick is queued) | HEAD: red at line 250 (no status) |
+| A cancel hands the turn to the edit queued behind it | "cancelling one pick's confirm…" | Plant: `onOpenChange` takes the edit without `run()`: red at line 307 (the second confirm never opens). HEAD advanced on cancel, so HEAD passes this clause |
+| A cancelled pick never asks again | same case | Plant: drop `draft !== sent.current` in `ModelField`'s blur: red at line 311 (the confirm re-opens) |
+| Two guarded edits both land (the 5340 done line) | "a model picked while the switch's preview asks…" (leg 5) and the refusal case (the second pick lands) | leg-5 proof stands |
+
+All planted files were restored byte-identical (`cmp`).
+
+## Commands (leg 6)
+
+- Red run on HEAD production files (`git show HEAD:<path>` into each of three files; the lib additions kept so the test compiles): `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/connection-editor-background-rebuild.ct.tsx`: 3 failed (cases 4, refusal and shell, at the lines above), 4 passed.
+- The same file on the final code: 7 passed.
+- Plant runs, as in the table.
+- `pnpm typecheck packages/client/tsconfig.json tsconfig.tests-dom.json`: exit 0.
+- `pnpm lint:eslint:changed`: 10 files, exit 0.
+- `pnpm exec biome check <changed paths> --diagnostic-level=error`: exit 0.
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 299 passed, exit 0.
+- Not run: `pnpm depcruise`. The tests use only doors other credentials CTs already import (`@orb/testkit/browser`, `#client/lib/dialog-verbs.ts`, `#client/features/credentials/lib/credentials-names.ts`). The orchestrator owes it on main.

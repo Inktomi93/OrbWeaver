@@ -95,7 +95,7 @@ import { ModelField, SavedTextField } from "./connection-editor-essential.tsx";
 import { factNoteOf, focusFact, landOnFact } from "./connection-editor-fact-note.tsx";
 import { CapabilityRail, KindVerdict, PurposeNotes } from "./connection-editor-purpose.tsx";
 import type { EditorEmbedderCheck } from "./connection-editor-refusal.tsx";
-import { EditorFailureLine, TopEmbedderNote } from "./connection-editor-refusal.tsx";
+import { EditorFailureLine, GuardedEditsWaiting, TopEmbedderNote } from "./connection-editor-refusal.tsx";
 import { ConnectionEditorHeader, ConnectionEditorUnavailable } from "./connection-editor-unavailable.tsx";
 import { ConnectionExplain } from "./connection-explain.tsx";
 import { ConnectionExtrasBlock } from "./connection-extras-editor.tsx";
@@ -433,12 +433,13 @@ function ReadConnectionEditorBody({
   return (
     // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
     <Container name="connection-editor">
-      <Stack aria-busy={checking !== null} data-slot="connection-editor" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
+      <Stack aria-busy={checking !== null || reindex.asking} data-slot="connection-editor" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
         {/* The field errors are not live regions themselves; this one says a refused field out loud. */}
         <AriaAnnouncer message={failure.announcement} />
         <ConnectionEditorHeader label={connection.label} onDone={onDone} />
         {reindex.dialog}
         <TopEmbedderNote checking={checking} refused={embedRefusal} />
+        <GuardedEditsWaiting count={reindex.waiting} />
         <EditorFailureLine key={failure.lineKey} line={failure.line} onBack={onDone} />
 
         <EditorTier defaultOpen={true} title={CONNECTION_EDITOR_TIER_TITLES.essential}>
@@ -487,8 +488,8 @@ function ReadConnectionEditorBody({
               listOwner={hostLabel(connection.baseUrl, providerLabel)}
               model={connection.model}
               modelCheck={connection.modelCheck}
-              // A same-model commit is the list answer's check correction: writing the model again would ask the rebuild
-              // preview, whose latest-wins guard would drop a switch pressed while it asks.
+              // A same-model commit is the list answer's check correction: it writes the check alone, so a rebuild preview
+              // judges only the fields that changed.
               onCommit={(next, check): void => patch(next === connection.model ? { modelCheck: check } : { model: next, modelCheck: check })}
               provider={provider}
               resetKey={failure.refusedWrites}

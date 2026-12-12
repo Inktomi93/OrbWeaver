@@ -213,7 +213,9 @@ export {
   REBUILD_STATUS_COPY,
   REINDEX_CONFIRM_COPY,
   reindexConfirmDescription,
+  reindexDroppedNotice,
   reindexNeedsConfirm,
+  reindexWaitingText,
   SEARCH_PAUSED_COPY,
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";

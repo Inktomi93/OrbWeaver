@@ -124,9 +124,14 @@ export function ModelField({
     setDraft(String(model));
   }
 
+  // The draft last sent. A model write can wait its turn behind a rebuild confirm, which takes focus, so the saved model
+  // is still the old one when focus leaves: the blur save would send the same pick again as a second edit, and that
+  // second edit would ask its confirm again after the user cancelled the first. Typing clears it, so a retyped id saves.
+  const sent = useRef<string | null>(null);
   const commit = (next: string): void => {
     const id = modelIdSchema.safeParse(next);
     if (id.success && id.data !== model) {
+      sent.current = next;
       onCommit(id.data, modelCheckOf(source, id.data));
     }
   };
@@ -146,7 +151,7 @@ export function ModelField({
       gap="tight"
       onBlur={(event): void => {
         // Focus leaving the whole field is the typed id's save; moving inside it is not.
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+        if (!event.currentTarget.contains(event.relatedTarget) && draft !== sent.current) {
           commit(draft);
         }
       }}
@@ -158,9 +163,11 @@ export function ModelField({
         listOwner={listOwner}
         onValueChange={(next): void => {
           setDraft(next);
-          // A list pick (a row, Enter, or "use as typed") is one deliberate choice: save it now.
+          // A list pick (a row, Enter, or "use as typed") is one deliberate choice: save it now, even when it repeats one.
           if (listShown) {
             commit(next);
+          } else {
+            sent.current = null;
           }
         }}
         placeholder={provider === undefined ? "" : modelIdExample(provider)}
