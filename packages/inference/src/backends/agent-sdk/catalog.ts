@@ -205,17 +205,22 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
     apiKeySource !== undefined &&
     expectedSources.some((source) => source === apiKeySource) &&
     (account?.apiProvider === undefined || account.apiProvider === FIRST_PARTY);
-  if (!throughOwnCredential) {
-    deps.log.warn({ apiKeySource, apiProvider: account?.apiProvider }, "agent-sdk: the verify turn did not run on the connection's own credential");
-  }
   // What the runtime answered is shown as it came, scrubbed of the connection's key: the reply and the account it names.
   const secrets = resolvedScrubSet(connection);
+  const shownSource = apiKeySource === undefined ? undefined : quotedText(apiKeySource, secrets);
+  const shownAccount = account === undefined ? undefined : scrubbedAccount(account, secrets);
+  if (!throughOwnCredential) {
+    deps.log.warn(
+      { apiKeySource: shownSource, apiProvider: shownAccount?.apiProvider },
+      "agent-sdk: the verify turn did not run on the connection's own credential",
+    );
+  }
   return {
     ok,
     reply: quotedText(reply.trim(), secrets),
     costUsd,
-    ...(apiKeySource !== undefined ? { apiKeySource: quotedText(apiKeySource, secrets) } : {}),
-    ...(account !== undefined ? { account: scrubbedAccount(account, secrets) } : {}),
+    ...(shownSource !== undefined ? { apiKeySource: shownSource } : {}),
+    ...(shownAccount !== undefined ? { account: shownAccount } : {}),
   };
 }
 

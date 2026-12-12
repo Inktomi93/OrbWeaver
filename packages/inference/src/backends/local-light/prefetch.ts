@@ -7,6 +7,7 @@
 import { errorMessage } from "@orb/kit/error-message";
 import type { LocalLightPrefetchHandle, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
+import { ownText } from "#src/contract/scrubbed.ts";
 import type { LocalLightPrefetchDeps } from "./contract.ts";
 
 export function createLocalLightPrefetch(deps: LocalLightPrefetchDeps): LocalLightPrefetchHandle {
@@ -38,7 +39,7 @@ export function createLocalLightPrefetch(deps: LocalLightPrefetchDeps): LocalLig
       if (targets.length === 0) {
         return (): void => undefined;
       }
-      deps.log.info({ targets: targets.map((t) => `${t.slot}:${t.modelId}`) }, "boot: local-light model prefetch scheduled (background, non-blocking)");
+      deps.log.info({ targets: targets.map((t) => ownText`${t.slot}:${t.modelId}`) }, "boot: local-light model prefetch scheduled (background, non-blocking)");
       deps.detach("local-light.prefetch.walk", () => walk(targets));
       return (): void => {
         stopped = true;

@@ -11,7 +11,8 @@ import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { InferenceTurnId } from "@orb/kit/ids";
 import { JsonSchemaLiftError, liftJsonSchema } from "@orb/kit/json-schema";
 import type { ZodRawShape } from "zod";
-import type { ChatTool, ToolCallInput } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import type { ChatTool, ScrubbedText, ToolCallInput } from "#contract";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
 import type { AgentSdkLog } from "./contract.ts";
 import { mcpToolPrefix, TERMINAL_MCP_NAMESPACE } from "./translate.ts";
@@ -74,10 +75,13 @@ export function terminalToolOptions(tools: readonly ChatTool[], turnId: Inferenc
   if (tools.length === 0) {
     return null;
   }
-  const toolNames = tools.map((t) => t.name);
+  // The caller's own tool names and the lifter's own words, quoted back for the log line.
+  const quoted = (text: string): ScrubbedText => quotedText(text, NO_PROVIDER_SECRETS);
+  const toolNames = tools.map((t) => quoted(t.name));
   const shapes = liftShapes(tools);
   if ("unliftable" in shapes) {
-    log.terminalTools({ turnId, mounted: false, toolNames, unliftable: shapes.unliftable });
+    const { tool: unlifted, construct, path } = shapes.unliftable;
+    log.terminalTools({ turnId, mounted: false, toolNames, unliftable: { tool: quoted(unlifted), construct: quoted(construct), path: quoted(path) } });
     return null;
   }
   log.terminalTools({ turnId, mounted: true, toolNames });

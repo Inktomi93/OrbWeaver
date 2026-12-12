@@ -4,6 +4,7 @@
 export { EMBED_CLAMPED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 export {
   NO_PROVIDER_SECRETS,
+  quotedFields,
   quotedText,
   resolvedScrubSet,
   sanitizeApiError,

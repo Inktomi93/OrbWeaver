@@ -32,6 +32,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     literals: `${MINT_RULING}: a ProviderScrubSet is minted only here, from the literals a resolved connection or the keyless constant states`,
     scrubbed: `${MINT_RULING}: the scrubber is the one mint of a \`ScrubbedText\` from a raw string, over text it scrubbed of the connection's secrets and of credential shapes`,
     rebuilt: `${MINT_RULING}: the scrubber is the one mint of a \`ScrubbedError\`, over an error \`scrubbedError\` rebuilt from a thrown value`,
+    walked: `${MINT_RULING}: \`quotedFields\` is the one mint of a \`QuotedFields\`, over a record whose every string leaf \`quotedText\` minted and every thrown value \`scrubbedError\` rebuilt`,
   },
   "packages/inference/src/contract/scrubbed.ts": {
     sentence: `${MINT_RULING}: \`ownText\` mints a \`ScrubbedText\` only from a sentence whose every part \`tsc\` read as scrubbed text, a number, a literal or a parsed brand, never a widened string`,

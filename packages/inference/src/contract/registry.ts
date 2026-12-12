@@ -1,10 +1,11 @@
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
 import type { LookupText, PluginId, UserId } from "@orb/kit/ids";
 import type { InferenceDeps, PluginRowSource } from "./runtime.ts";
+import type { ScrubbedText } from "./scrubbed.ts";
 
 export interface BackendDef {
   /** The missing need's name, or `null` when the wire can be built on these deps. */
-  readonly needs: (deps: InferenceDeps) => string | null;
+  readonly needs: (deps: InferenceDeps) => ScrubbedText | null;
 }
 
 export interface ProviderRegistry {

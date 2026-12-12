@@ -21,6 +21,7 @@ import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider"
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
 import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
+import type { ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
@@ -266,7 +267,7 @@ export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-com
   }
 }
 
-function clampWarning(log: ReturnType<typeof providerLogger>, model: string): ClampWarn {
+function clampWarning(log: ReturnType<typeof providerLogger>, model: ModelId): ClampWarn {
   return (index, clamp) => log.emit("warn", ownText`${EMBED_CLAMPED_EVENT}`, { model, index, ...clamp });
 }
 
