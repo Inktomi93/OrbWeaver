@@ -375,12 +375,16 @@ export interface ActiveChatDocumentView extends DocumentView {
   readonly sources: readonly DocumentScopeSource[];
 }
 
+const UPLOAD_OUTCOMES = ["created", "duplicate"] as const;
+/** Whether an upload stored a new document or found the same bytes already stored. */
+export type UploadOutcome = (typeof UPLOAD_OUTCOMES)[number];
+
 /** The producer verbs' return. `outcome:'duplicate'` = the `(ownerId, importHash)` unique hit (the existing
  *  document is returned, ingest skipped — its chunks already exist / are healing anyway). `warning` surfaces a
  *  succeeded-but-empty extraction (a scanned image-only PDF; `charCount ≈ 0`) — DATA, not a throw. */
 export interface UploadResult {
   readonly document: DocumentView;
-  readonly outcome: "created" | "duplicate";
+  readonly outcome: UploadOutcome;
   readonly ingest: IngestOutcome;
   readonly warning?: "empty-extraction";
 }

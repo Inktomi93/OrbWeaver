@@ -33,6 +33,10 @@ type ChatHandle = Branded<"PluginChatHandle">;
 export const PLUGIN_LOG_LEVELS = ["info", "warn", "error"] as const;
 export type PluginLogLevel = (typeof PLUGIN_LOG_LEVELS)[number];
 
+const PLUGIN_FETCH_METHODS = ["GET", "POST"] as const;
+/** The methods a plugin's `net.fetch` may send. */
+export type PluginFetchMethod = (typeof PLUGIN_FETCH_METHODS)[number];
+
 /** A REDUCED `MessageView` projection: the read floor is "what a member sees in the transcript" — no economics,
  *  no params, no `promptSnapshot`/`rawRequest` (those carry other participants' prompt internals + credential-
  *  adjacent request metadata; operator-tier, never plugin-tier). */
@@ -596,7 +600,7 @@ export interface PluginHostV1 {
     /** capability: net.fetch — host-performed fetch, allowlisted per-manifest hosts ONLY, GET/POST,
      *  5 s deadline, 1 MiB response cap, no redirects off-allowlist, SSRF-guarded (infra/network safeFetch,
      *  D61 B5a). */
-    fetch: (url: string, init?: { method?: "GET" | "POST"; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; body: string }>;
+    fetch: (url: string, init?: { method?: PluginFetchMethod; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; body: string }>;
     /** capability: net.fetch_asset — download a REMOTE IMAGE into the INSTALLER's OWN CAS and get back an
      *  assetId. The guest supplies ONLY the url string and receives ONLY an assetId;
      *  the BYTES never enter the guest realm and NO URL is ever spellable inside a rendered node — the

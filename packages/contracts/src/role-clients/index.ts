@@ -16,7 +16,7 @@ import type { ModelId, UserId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { NonBlankText } from "@orb/kit/strings";
 import { z } from "zod";
-import type { Capability, CapabilityFacts } from "#inference";
+import type { Capability, CapabilityFacts, EmbedInputType } from "#inference";
 import type { RolePresetParams } from "#preset";
 import type { EmbedResult, RerankResult, SummarizeResult } from "#providers";
 
@@ -129,7 +129,7 @@ export interface ResolvedTaskView {
 export interface RoleClients<Signal> {
   /** Text-embedding. Single string or array — result vectors are index-aligned. `inputType` is the
    *  asymmetric-retrieval hint ("query" vs "document"); symmetric embedders ignore it. */
-  embed: (input: string | readonly string[], opts: { inputType?: "query" | "document"; instruction?: string; signal: Signal }) => Promise<EmbedResult>;
+  embed: (input: string | readonly string[], opts: { inputType?: EmbedInputType; instruction?: string; signal: Signal }) => Promise<EmbedResult>;
   /** Cross-encoder rerank. Documents carry caller ids; hits preserve them. `opts.instruction` is the
    *  per-task `<Instruct>` for instruction-aware rerankers; text-only families ignore it. */
   rerank: (query: RerankQuery, documents: RerankDocument[], opts: RerankCallOptions<Signal>) => Promise<RerankResult>;

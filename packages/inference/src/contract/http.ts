@@ -1,4 +1,4 @@
-import type { ChatApi, ProviderId, ResolvedWarning, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { CacheTokenField, ChatApi, ProviderId, ResolvedWarning, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -40,10 +40,14 @@ export interface SchemaRejectionContext {
   readonly secrets: ProviderScrubSet;
 }
 
+const FETCH_JSON_METHODS = ["GET", "POST"] as const;
+/** The methods a provider JSON call is sent with: a read, or a body-carrying request. */
+export type FetchJsonMethod = (typeof FETCH_JSON_METHODS)[number];
+
 export interface FetchJsonArgs {
   readonly fetch: typeof fetch;
   readonly url: string;
-  readonly method?: "GET" | "POST" | undefined;
+  readonly method?: FetchJsonMethod | undefined;
   readonly headers?: Readonly<Record<string, string>> | undefined;
   readonly body?: unknown;
   /** A multipart body in place of a JSON one; its fields go in insertion order. */
@@ -171,7 +175,7 @@ interface ProviderCapabilityDrop {
 }
 
 // The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep.
-interface ProviderCacheLog extends Pick<TokenUsage, "cacheReadTokens" | "cacheWriteTokens"> {
+interface ProviderCacheLog extends Pick<TokenUsage, CacheTokenField> {
   readonly turnId: InferenceTurnId;
   readonly breakpointsPlaced: number;
   readonly breakpointOffsets: readonly number[];

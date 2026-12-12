@@ -7,8 +7,9 @@
 //   member added at one spelling leaves the other on two. A two-member union spelled in one module only stays: a one-off
 //   two-state type such as `"ok" | "error"` is not an axis worth homing.
 //
-// A key list handed to `Pick`, `Omit`, `Extract` or `Exclude` names properties or members of the type beside it, not an
-// axis, and passes. So does the expected type of a type assertion (`expectTypeOf<X>().toEqualTypeOf<"a" | "b">()`): it
+// The key list handed to `Pick` or `Omit`, or the members handed to `Extract` or `Exclude` as their second argument, in
+// a type or an interface's `extends` clause, names properties or members of the type beside it, not an axis, and
+// passes. Their first argument is judged. So does the expected type of a type assertion (`expectTypeOf<X>().toEqualTypeOf<"a" | "b">()`): it
 // pins the axis by spelling it, and a derived spelling would assert the type equals itself.
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -24,6 +25,7 @@ const ALIAS_MESSAGE =
 const PAIR_SIZE = 2;
 // The generics whose union argument lists keys or members of the type beside it.
 const KEY_LIST_GENERICS: ReadonlySet<string> = new Set(["Pick", "Omit", "Extract", "Exclude"]);
+const KEY_LIST_POSITION = 1;
 // The type matchers whose type argument is the expected type.
 const TYPE_ASSERTIONS: ReadonlySet<string> = new Set(["toEqualTypeOf", "toMatchTypeOf", "toExtend", "toMatchObjectType"]);
 
@@ -43,8 +45,10 @@ function pairKey(union: ts.UnionTypeNode): string | undefined {
   return members.length === PAIR_SIZE && values.length === PAIR_SIZE ? JSON.stringify(values.toSorted()) : undefined;
 }
 
-const isKeyListGeneric = (node: ts.Node): boolean =>
-  ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && KEY_LIST_GENERICS.has(node.typeName.text);
+// A key-list generic in a type position (`Pick<T, K>`) or an interface heritage clause (`extends Omit<T, K>`).
+const isKeyListGeneric = (node: ts.Node): node is ts.TypeReferenceNode | ts.ExpressionWithTypeArguments =>
+  (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && KEY_LIST_GENERICS.has(node.typeName.text)) ||
+  (ts.isExpressionWithTypeArguments(node) && ts.isIdentifier(node.expression) && KEY_LIST_GENERICS.has(node.expression.text));
 
 const isTypeAssertion = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && TYPE_ASSERTIONS.has(node.expression.name.text);
@@ -57,7 +61,12 @@ function pairSpellings(source: ts.SourceFile): readonly PairSpelling[] {
   // The production index parses without parent links, so a key list is marked from its generic on the way down.
   const keyLists = new Set<ts.Node>();
   const visit = (node: ts.Node): void => {
-    if ((isKeyListGeneric(node) && ts.isTypeReferenceNode(node)) || isTypeAssertion(node)) {
+    // Only the second argument lists keys or members; the first is the type they are taken from, which may be the axis.
+    const keyList = isKeyListGeneric(node) ? node.typeArguments?.[KEY_LIST_POSITION] : undefined;
+    if (keyList !== undefined) {
+      keyLists.add(unparenthesized(keyList));
+    }
+    if (isTypeAssertion(node)) {
       for (const argument of node.typeArguments ?? []) {
         keyLists.add(unparenthesized(argument));
       }

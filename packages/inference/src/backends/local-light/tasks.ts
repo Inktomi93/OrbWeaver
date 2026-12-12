@@ -14,7 +14,7 @@ import type { ModelId } from "@orb/kit/ids";
 import { clampToTokenBudget } from "@orb/kit/tokens";
 import { providerLogger, RERANK_CLAMPED_EVENT, sanitizeApiError } from "#backends/http";
 import { embeddingCountRefusal, fitToDim, soleOf } from "#backends/wire";
-import type { EmbedRequest, ImageEmbedRequest, RerankRequest, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
+import type { EmbedRequest, ImageEmbedRequest, RerankRequest, RerankSide, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
 import { ProviderError } from "#contract";
 import { abortableWait } from "#src/contract/abort-wait.ts";
 import type { InferenceLog, LocalLightModelCache } from "#src/contract/runtime.ts";
@@ -173,7 +173,7 @@ function rerankQueryText(query: RerankQuery): string {
 const PRETRIM_ESTIMATED_TOKENS_PER_WINDOW_TOKEN = 4;
 
 // The loose first cut of one side, logged when it shortens the text.
-function pretrimmerOf(req: RerankRequest, log: InferenceLog, budget: number): (text: string, side: "query" | "document", index: number) => string {
+function pretrimmerOf(req: RerankRequest, log: InferenceLog, budget: number): (text: string, side: RerankSide, index: number) => string {
   return (text, side, index) => {
     const clamped = clampToTokenBudget(text, budget);
     if (clamped.length !== text.length) {

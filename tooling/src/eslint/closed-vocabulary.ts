@@ -3,17 +3,20 @@
 // standard 1). The rule refuses six shapes:
 //
 // - a projection that copies a closed `kind`, `status` or `role` into a plain `string` slot;
-// - a lookup table, a `const` whose initializer is an object literal, declared `Partial` over a closed union's keys
-//   (`Partial<Record<U, V>>`, `{ [K in U]?: V }`): a missing member reads `undefined` and compiles clean; the total table
+// - a lookup table, a `const` or `let` whose initializer is an object literal, or an object literal nested in one, typed
+//   `Partial` over a closed union's keys (`Partial<Record<U, V>>`, `{ [K in U]?: V }`) by its declared type, a
+//   `satisfies`, an `as` or the slot it fills: a missing member reads `undefined` and compiles clean; the total table
 //   states it with an explicit empty value instead;
 // - a lookup table whose keys are all spelled in its initializer but whose declared type takes any string key
 //   (`const T: Record<string, V>`): its keys are a closed vocabulary the type throws away, so they belong in a tuple and
 //   the table in a `Record` over it, or the table keeps them under `satisfies`;
-// - an element read on an object our own source declares with a string index, by a key typed as string literals (a
-//   closed union, or a constant that names one key): the key is typed, the record is not, so a rename on the producer
-//   side reads `undefined` with no error;
-// - a single-test `if`/`else` or ternary on a closed string union of three or more members whose untested arm takes two
-//   or more members, where each arm yields a member of the closed union its slot is typed by: the branch maps one
+// - an element read, or a computed destructuring key, on an object our own source declares with a string index (a
+//   binding, a property, a call to our own function), by a key typed as string literals (a closed union, or a constant
+//   that names one key): the key is typed, the record is not, so a rename on the producer side reads `undefined` with
+//   no error;
+// - a single-test `if`/`else`, an `if` that returns followed by a `return`, or a ternary on a closed string union of
+//   three or more members whose untested arm takes two or more members, where each arm returns or assigns a member of
+//   the closed union its slot is typed by (an unannotated function's slot is the union it infers): the branch maps one
 //   vocabulary onto another, and its untested arm picks the word for the next member too. A branch whose arms yield
 //   anything else is a special case beside a general one, which no type tells from a defect. A chain of two or more
 //   tests on one subject is `orb/closed-union-dispatch`'s, and a switch is `@typescript-eslint/switch-exhaustiveness-check`'s;
@@ -23,14 +26,19 @@
 //   table total over its closed parameter, or rules members out of its closed parameter (`x !== "a"`).
 //
 // A table or record a library declares is the library's contract and passes; so does a slot of one member. A Partial
-// table whose `typeof` a type reads (`keyof typeof T`) is the home of the subset it declares: its keys are the
-// vocabulary, so a total table would declare a different one.
+// table under `satisfies` or `as const` whose file reads `keyof typeof T` is the home of the subset it declares: its
+// keys are the vocabulary, so a total table would declare a different one. A file-local Partial table the file only
+// enumerates (`Object.entries(T)`) is a relation, never read by a member key, so no member can read `undefined`. A
+// table whose keys a library type fixes (`NonNullable<Props["components"]>`) is that library's contract; a library type
+// among the values does not make it one. A seeded table typed as a mutable record and written under a computed key is
+// an accumulator the file builds, not a lookup table.
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
-import { applyEdits, totalTableEdits, tuplePredicateEdit } from "./closed-vocabulary-fixes.ts";
+import type { TextEdit } from "./closed-vocabulary-fixes.ts";
+import { applyEdits, isExported, referencesTo, returnedFrom, totalTableEdits, tuplePredicateEdit } from "./closed-vocabulary-fixes.ts";
 import { librarySources } from "./library-source.ts";
 import { isStringIndexed, keysOf, literalValues, probedMemberType, targetOf } from "./literal-types.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
@@ -87,17 +95,17 @@ function axisName(name: ts.PropertyName): string | undefined {
   return (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) && AXIS_NAME.test(name.text) ? name.text : undefined;
 }
 
-// The expression under `as`, `satisfies`, `!` and parentheses, with each `satisfies` type it passed.
-function peeled(expression: ts.Expression): { readonly inner: ts.Expression; readonly satisfied: readonly ts.TypeNode[] } {
-  const satisfied: ts.TypeNode[] = [];
+// The expression under `as`, `satisfies`, `!` and parentheses, with each `satisfies` or `as` type it passed.
+function peeled(expression: ts.Expression): { readonly inner: ts.Expression; readonly asserted: readonly ts.TypeNode[] } {
+  const asserted: ts.TypeNode[] = [];
   let inner = expression;
   while (ts.isAsExpression(inner) || ts.isSatisfiesExpression(inner) || ts.isParenthesizedExpression(inner) || ts.isNonNullExpression(inner)) {
-    if (ts.isSatisfiesExpression(inner)) {
-      satisfied.push(inner.type);
+    if (ts.isSatisfiesExpression(inner) || ts.isAsExpression(inner)) {
+      asserted.push(inner.type);
     }
     inner = inner.expression;
   }
-  return { inner, satisfied };
+  return { inner, asserted };
 }
 
 const closedKeys = (values: ReadonlySet<string> | undefined): ReadonlySet<string> | undefined =>
@@ -119,12 +127,123 @@ function isNamed(node: ts.Node, name: string): boolean {
   return ts.isIdentifier(value) && value.text === name;
 }
 
-// Whether the table's own `typeof` is read in a type position of its file (`keyof typeof T`, `(typeof T)[K]`).
+// Whether the table's keys are a subset type its file declares: no declared type widens the binding (it sits under
+// `satisfies` or `as const`), and the file reads `keyof typeof T`. Under a declared `Partial<Record<U, V>>`, `keyof`
+// is all of `U`, and the keys define nothing.
 function definesType(checker: ts.TypeChecker, declaration: ts.VariableDeclaration): boolean {
   const symbol = checker.getSymbolAtLocation(declaration.name);
+  const queried = (node: ts.TypeNode): boolean => {
+    const inner = ts.isParenthesizedTypeNode(node) ? node.type : node;
+    return ts.isTypeQueryNode(inner) && checker.getSymbolAtLocation(inner.exprName) === symbol;
+  };
   const visit = (node: ts.Node): boolean =>
-    (ts.isTypeQueryNode(node) && checker.getSymbolAtLocation(node.exprName) === symbol) || ts.forEachChild(node, visit) === true;
-  return symbol !== undefined && visit(declaration.getSourceFile());
+    (ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.KeyOfKeyword && queried(node.type)) || ts.forEachChild(node, visit) === true;
+  return declaration.type === undefined && symbol !== undefined && visit(declaration.getSourceFile());
+}
+
+// An object literal that states rows, with the types asserted on it. An empty literal is an accumulator a loop fills.
+function tableLiteral(initializer: ts.Expression): { readonly inner: ts.ObjectLiteralExpression; readonly asserted: readonly ts.TypeNode[] } | undefined {
+  const { inner, asserted } = peeled(initializer);
+  return ts.isObjectLiteralExpression(inner) && inner.properties.length > 0 ? { inner, asserted } : undefined;
+}
+
+// Whether a property sits in an object literal that, through enclosing literals, initializes a declared binding.
+function inDeclaredLiteral(property: ts.PropertyAssignment): boolean {
+  const literal = outermost(property.parent);
+  const { parent } = literal;
+  if (ts.isVariableDeclaration(parent)) {
+    return parent.initializer === literal;
+  }
+  return ts.isPropertyAssignment(parent) && parent.initializer === literal && inDeclaredLiteral(parent);
+}
+
+// Whether an annotation lets its rows be written: no `Readonly`, `readonly` operator or `readonly` mapped modifier.
+function isMutableAnnotation(checker: ts.TypeChecker, program: ts.Program, node: ts.TypeNode): boolean {
+  const readonlyNode = (child: ts.Node): boolean => {
+    if (ts.isTypeOperatorNode(child) && child.operator === ts.SyntaxKind.ReadonlyKeyword) {
+      return true;
+    }
+    if (ts.isMappedTypeNode(child) && child.readonlyToken !== undefined && child.readonlyToken.kind !== ts.SyntaxKind.MinusToken) {
+      return true;
+    }
+    const symbol = ts.isTypeReferenceNode(child) ? checker.getSymbolAtLocation(child.typeName) : undefined;
+    const standard = (symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? [])).some((declaration) =>
+      program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+    );
+    return (standard && symbol?.getName() === READONLY_WRAPPER) || ts.forEachChild(child, readonlyNode) === true;
+  };
+  return !readonlyNode(node);
+}
+
+// Whether a seeded table is an accumulator the file builds: typed as a mutable record, not frozen with `as const`, and
+// written under a key that is not a literal (`acc[key] = v`). A literal-key write onto a literal table is one more
+// row of a lookup table, and leaves it judged.
+function isAccumulator(checker: ts.TypeChecker, program: ts.Program, declaration: ts.VariableDeclaration): boolean {
+  const symbol = checker.getSymbolAtLocation(declaration.name);
+  const frozen = declaration.initializer !== undefined && isConstAsserted(declaration.initializer);
+  if (symbol === undefined || declaration.type === undefined || frozen || !isMutableAnnotation(checker, program, declaration.type)) {
+    return false;
+  }
+  return referencesTo(checker, declaration.getSourceFile(), symbol, declaration.name).some((reference) => {
+    const row = reference.parent;
+    const use = row.parent;
+    return (
+      ts.isElementAccessExpression(row) &&
+      row.expression === reference &&
+      ts.isBinaryExpression(use) &&
+      use.left === row &&
+      use.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      !checker.getTypeAtLocation(row.argumentExpression).isLiteral()
+    );
+  });
+}
+
+// Whether an initializer ends in `as const`.
+function isConstAsserted(initializer: ts.Expression): boolean {
+  let node = initializer;
+  while (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
+    if (ts.isAsExpression(node) && ts.isTypeReferenceNode(node.type) && ts.isIdentifier(node.type.typeName) && node.type.typeName.text === CONST_ASSERTION) {
+      return true;
+    }
+    node = node.expression;
+  }
+  return false;
+}
+
+const CONST_ASSERTION = "const";
+
+const ENUMERATORS: ReadonlySet<string> = new Set(["entries", "keys", "values"]);
+
+// The expression a reference reaches through casts and parentheses.
+function outermost(node: ts.Expression): ts.Expression {
+  const { parent } = node;
+  return ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)
+    ? outermost(parent)
+    : node;
+}
+
+// Whether a file-local table is only ever enumerated (`Object.entries(T)`): nothing reads a row by a member key, so a
+// missing member cannot read `undefined`. An exported table may be read by key in another file, and is judged.
+function onlyEnumerated(checker: ts.TypeChecker, declaration: ts.VariableDeclaration): boolean {
+  const symbol = checker.getSymbolAtLocation(declaration.name);
+  if (symbol === undefined || isExported(declaration)) {
+    return false;
+  }
+  const references = referencesTo(checker, declaration.getSourceFile(), symbol, declaration.name);
+  return (
+    references.length > 0 &&
+    references.every((reference) => {
+      const argument = outermost(reference);
+      const call = argument.parent;
+      return (
+        ts.isCallExpression(call) &&
+        call.arguments[0] === argument &&
+        ts.isPropertyAccessExpression(call.expression) &&
+        isNamed(call.expression.expression, OBJECT_GLOBAL) &&
+        ENUMERATORS.has(call.expression.name.text)
+      );
+    })
+  );
 }
 
 // The members a collection holds: its type's members, or for a set or map typed wider than its source
@@ -407,13 +526,70 @@ function isOpenValue(checker: ts.TypeChecker, value: ts.Type, depth: number): bo
 
 const isTypeofTest = ({ subject }: UnionTest): boolean => subject.type === AST_NODE_TYPES.UnaryExpression && subject.operator === "typeof";
 
-// The one value an `if` arm yields: a `return` of it, alone or as the one statement of its block.
-function yieldedBy(arm: TSESTree.Statement | null): TSESTree.Expression | undefined {
-  if (arm?.type === AST_NODE_TYPES.ReturnStatement) {
-    return arm.argument ?? undefined;
+// The one value an `if` arm hands on, alone or as the one statement of its block: a `return` of it (no target), or an
+// assignment of it (`t = value`, the target by its text).
+interface ArmValue {
+  readonly value: TSESTree.Expression;
+  readonly target: string | undefined;
+}
+
+function armValueOf(arm: TSESTree.Statement | null | undefined, textOf: (node: TSESTree.Node) => string): ArmValue | undefined {
+  if (arm?.type === AST_NODE_TYPES.BlockStatement) {
+    const [only] = arm.body;
+    return arm.body.length === 1 ? armValueOf(only, textOf) : undefined;
   }
-  const [only] = arm?.type === AST_NODE_TYPES.BlockStatement ? arm.body : [];
-  return arm?.type === AST_NODE_TYPES.BlockStatement && arm.body.length === 1 ? yieldedBy(only ?? null) : undefined;
+  if (arm?.type === AST_NODE_TYPES.ReturnStatement) {
+    return arm.argument === null ? undefined : { value: arm.argument, target: undefined };
+  }
+  const assigned = arm?.type === AST_NODE_TYPES.ExpressionStatement ? arm.expression : undefined;
+  return assigned?.type === AST_NODE_TYPES.AssignmentExpression && assigned.operator === "="
+    ? { value: assigned.right, target: textOf(assigned.left) }
+    : undefined;
+}
+
+// The return type an unannotated function infers, when the word is what it returns: the union its returns build is the
+// vocabulary its callers read.
+function inferredReturnSlot(checker: ts.TypeChecker, word: ts.Expression): ts.Type | undefined {
+  let returned = word;
+  while (ts.isParenthesizedExpression(returned.parent) || (ts.isConditionalExpression(returned.parent) && returned.parent.condition !== returned)) {
+    returned = returned.parent;
+  }
+  const fn = returnedFrom(returned);
+  const signature = fn === undefined || fn.type !== undefined ? undefined : checker.getSignatureFromDeclaration(fn);
+  return signature === undefined ? undefined : checker.getReturnTypeOfSignature(signature);
+}
+
+const isReturned = (arm: ArmValue | undefined): boolean => arm !== undefined && arm.target === undefined;
+
+// The two arms' values when both hand theirs on the same way: both return, or both assign one target.
+function pairedArms(yes: ArmValue | undefined, no: ArmValue | undefined): Pick<Branch, "yes" | "no"> {
+  return yes !== undefined && no !== undefined && yes.target === no.target ? { yes: yes.value, no: no.value } : { yes: undefined, no: undefined };
+}
+
+// The statements around an `if` with no `else`: the `return` right after it stands for its `else`, and the `if`s right
+// before it that return are the earlier tests of one chain.
+function earlyReturnBranch(
+  node: TSESTree.IfStatement,
+  textOf: (node: TSESTree.Node) => string,
+): { readonly branch: Branch; readonly tests: readonly TSESTree.Expression[] } | undefined {
+  const { parent } = node;
+  const body = parent.type === AST_NODE_TYPES.BlockStatement || parent.type === AST_NODE_TYPES.Program ? parent.body : [];
+  const at = body.indexOf(node);
+  const next = body[at + 1];
+  const returnsAlone = (statement: TSESTree.Node | undefined): statement is TSESTree.IfStatement =>
+    statement?.type === AST_NODE_TYPES.IfStatement && statement.alternate === null && isReturned(armValueOf(statement.consequent, textOf));
+  if (at < 0 || next?.type !== AST_NODE_TYPES.ReturnStatement || !returnsAlone(node)) {
+    return undefined;
+  }
+  const tests = [node.test];
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const earlier = body[index];
+    if (!returnsAlone(earlier)) {
+      break;
+    }
+    tests.push(earlier.test);
+  }
+  return { branch: { test: node.test, ...pairedArms(armValueOf(node.consequent, textOf), armValueOf(next, textOf)) }, tests };
 }
 
 /** Refuses the closed-vocabulary shapes in the file header. */
@@ -441,45 +617,65 @@ export const closedVocabularyRule: OrbRule = {
 
     const judgeTable = (node: TSESTree.VariableDeclarator): void => {
       const declaration = toTs.get(node);
-      if (!ts.isVariableDeclaration(declaration) || declaration.initializer === undefined) {
+      const literal = declaration.initializer === undefined ? undefined : tableLiteral(declaration.initializer);
+      if (literal === undefined) {
         return;
       }
-      const { inner, satisfied } = peeled(declaration.initializer);
-      // An empty literal is an accumulator a loop fills, not a table that states its rows.
-      if (!ts.isObjectLiteralExpression(inner) || inner.properties.length === 0) {
+      // An accumulator the file builds under computed keys is not looked up: its seed rows are not its keys.
+      if (isAccumulator(checker, program, declaration)) {
         return;
       }
-      const annotations = [...(declaration.type === undefined ? [] : [declaration.type]), ...satisfied];
-      if (!reportPartial(node, declaration, annotations, inner)) {
+      const { inner, asserted } = literal;
+      const declared = declaration.type === undefined ? [] : [declaration.type];
+      const partial = partialOf([...declared, ...asserted]);
+      if (partial === undefined) {
         // Only a declared type throws the keys away: under `satisfies` the binding keeps its literal keys.
-        reportOpenTable(node, declaration.type === undefined ? [] : [declaration.type], inner);
+        reportOpenTable(node, declared, inner);
+        return;
+      }
+      if (definesType(checker, declaration) || onlyEnumerated(checker, declaration)) {
+        return;
+      }
+      const edits = totalTableEdits({ checker, program, declaration, annotation: partial.annotation, table: inner, keys: partial.keys });
+      reportPartial(node.id, partial.keys, edits);
+    };
+    // A table nested in a declared object literal, typed Partial by the property's own annotation or by the slot the
+    // enclosing literal fills. It has no binding of its own, so no reader to follow, and no fix.
+    const judgeNestedTable = (node: TSESTree.Property): void => {
+      const property = toTs.get(node);
+      if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name) || !inDeclaredLiteral(property)) {
+        return;
+      }
+      const literal = tableLiteral(property.initializer);
+      if (literal === undefined) {
+        return;
+      }
+      const slot = checker.getContextualType(property.parent)?.getProperty(property.name.text)?.valueDeclaration;
+      const declared = slot !== undefined && ts.isPropertySignature(slot) && slot.type !== undefined && ownDeclaration(slot) ? [slot.type] : [];
+      const partial = partialOf([...declared, ...literal.asserted]);
+      if (partial !== undefined) {
+        reportPartial(node.key, partial.keys, undefined);
       }
     };
-    // A Partial table over a closed union, with the total form as its fix where no other reader could depend on its keys.
-    const reportPartial = (
-      node: TSESTree.VariableDeclarator,
-      declaration: ts.VariableDeclaration,
-      annotations: readonly ts.TypeNode[],
-      table: ts.ObjectLiteralExpression,
-    ): boolean => {
-      const annotation = annotations.find((candidate) => partialKeys(candidate, 0) !== undefined);
-      const partial = annotation === undefined ? undefined : partialKeys(annotation, 0);
-      if (annotation === undefined || partial === undefined) {
-        return false;
+    const partialOf = (annotations: readonly ts.TypeNode[]): { readonly annotation: ts.TypeNode; readonly keys: ReadonlySet<string> } | undefined => {
+      for (const annotation of annotations) {
+        const keys = partialKeys(annotation, 0);
+        if (keys !== undefined) {
+          return { annotation, keys };
+        }
       }
-      if (definesType(checker, declaration)) {
-        return true;
-      }
-      const edits = totalTableEdits({ checker, program, declaration, annotation, table, keys: partial });
+      return undefined;
+    };
+    // A Partial table over a closed union, with the total form as its fix where every reader is proven to answer the same.
+    const reportPartial = (node: TSESTree.Node, keys: ReadonlySet<string>, edits: readonly TextEdit[] | undefined): void => {
       context.report({
-        node: node.id,
+        node,
         ...(edits === undefined ? {} : { fix: applyEdits(edits) }),
-        message: `This lookup table is Partial over a closed union of ${String(partial.size)} members, so a missing member reads undefined and compiles clean. Type it total (\`satisfies Record<U, V | null>\`) and give each member without a value an explicit empty value.`,
+        message: `This lookup table is Partial over a closed union of ${String(keys.size)} members, so a missing member reads undefined and compiles clean. Type it total (\`satisfies Record<U, V | null>\`) and give each member without a value an explicit empty value.`,
       });
-      return true;
     };
     const reportOpenTable = (node: TSESTree.VariableDeclarator, annotations: readonly ts.TypeNode[], table: ts.ObjectLiteralExpression): void => {
-      const open = annotations.some((candidate) => isTypedTable(checker, checker.getTypeFromTypeNode(candidate)));
+      const open = annotations.some((candidate) => isTypedTable(checker, checker.getTypeFromTypeNode(candidate)) && !libraryTyped(candidate));
       if (open && allKeysStatic(table)) {
         context.report({
           node: node.id,
@@ -489,26 +685,88 @@ export const closedVocabularyRule: OrbRule = {
       }
     };
 
+    const fromLibrary = (declaration: ts.Node): boolean => {
+      const file = declaration.getSourceFile();
+      return isLibrary(file) && !program.isSourceFileDefaultLibrary(file);
+    };
+    // The declarations of the type an annotation names as the whole table, through the standard library's wrappers
+    // (`Readonly`, `NonNullable`) and an indexed access (`Props["components"]`). A `Record` fixes its keys in the
+    // annotation itself, so it names none.
+    const namedTable = (node: ts.TypeNode): readonly ts.Declaration[] => {
+      if (ts.isParenthesizedTypeNode(node)) {
+        return namedTable(node.type);
+      }
+      if (ts.isIndexedAccessTypeNode(node)) {
+        return namedTable(node.objectType);
+      }
+      return ts.isTypeReferenceNode(node) ? referencedTable(node) : [];
+    };
+    const referencedTable = (node: ts.TypeReferenceNode): readonly ts.Declaration[] => {
+      const symbol = checker.getSymbolAtLocation(node.typeName);
+      const declarations = symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? []);
+      const standard = declarations.some((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()));
+      const [first] = node.typeArguments ?? [];
+      if (!standard) {
+        return declarations;
+      }
+      return symbol?.getName() === RECORD_TYPE || first === undefined ? [] : namedTable(first);
+    };
+    // Whether a library fixes the table's keys (`StreamdownProps["components"]`): they are the library's contract. Only
+    // the key-fixing type counts, never a library type among the values (`Record<string, LucideIcon>` keys are ours).
+    const libraryTyped = (annotation: ts.TypeNode): boolean => {
+      const index = checker.getIndexInfoOfType(checker.getNonNullableType(checker.getTypeFromTypeNode(annotation)), ts.IndexKind.String);
+      return index?.declaration === undefined ? namedTable(annotation).some(fromLibrary) : fromLibrary(index.declaration);
+    };
+
     // An element read on a record our own source declares with a string index, by a key typed as string literals.
     const judgeLooseRead = (node: TSESTree.MemberExpression): void => {
       const { property, object } = node;
       if (!node.computed || property.type === AST_NODE_TYPES.Literal || property.type === AST_NODE_TYPES.TemplateLiteral || isWriteTarget(node)) {
         return;
       }
-      const key = literalValues(checker, checker.getTypeAtLocation(toTs.get(property)));
-      if (key === undefined || !isTypedTable(checker, checker.getTypeAtLocation(toTs.get(object)))) {
+      const objectNode = toTs.get(object);
+      const keyNode = toTs.get(property);
+      if (ts.isExpression(objectNode) && ts.isExpression(keyNode)) {
+        reportLooseRead(node, objectNode, keyNode);
+      }
+    };
+    // A computed key in a destructuring of a declared value: `const { [k]: v } = bag` reads `bag[k]`.
+    const judgeLooseDestructure = (node: TSESTree.Property): void => {
+      const element = toTs.get(node);
+      const pattern = element.parent;
+      const holder = pattern.parent;
+      if (!ts.isBindingElement(element) || element.propertyName === undefined || !ts.isComputedPropertyName(element.propertyName)) {
         return;
       }
-      const objectNode = toTs.get(object);
-      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(objectNode) ? objectNode.name : objectNode);
-      const declarations = symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? []);
-      if (declarations.length === 0 || !declarations.every(ownDeclaration)) {
+      if (!(ts.isVariableDeclaration(holder) && holder.name === pattern && holder.initializer !== undefined)) {
+        return;
+      }
+      const key = element.propertyName.expression;
+      if (ts.isStringLiteralLike(key)) {
+        return;
+      }
+      reportLooseRead(node, holder.initializer, key);
+    };
+    // A record read by a typed key, when the record takes any string key and our own source declares it: a binding, a
+    // property, or a call whose signature we declare.
+    const reportLooseRead = (node: TSESTree.Node, objectNode: ts.Expression, keyNode: ts.Expression): void => {
+      const key = literalValues(checker, checker.getTypeAtLocation(keyNode));
+      if (key === undefined || !isTypedTable(checker, checker.getTypeAtLocation(objectNode)) || !ownSource(peeled(objectNode).inner)) {
         return;
       }
       context.report({
         node,
-        message: `\`${textOf(object)}\` takes any string key, but it is read by \`${textOf(property)}\`, a key typed as ${[...key].map((value) => JSON.stringify(value)).join(" | ")}. Type the record by its keys (a \`Record\` over the key union, or the interface that declares them), so a renamed key fails tsc here instead of reading undefined.`,
+        message: `\`${objectNode.getText()}\` takes any string key, but it is read by \`${keyNode.getText()}\`, a key typed as ${[...key].map((value) => JSON.stringify(value)).join(" | ")}. Type the record by its keys (a \`Record\` over the key union, or the interface that declares them), so a renamed key fails tsc here instead of reading undefined.`,
       });
+    };
+    const ownSource = (objectNode: ts.Expression): boolean => {
+      if (ts.isCallExpression(objectNode)) {
+        const declared = checker.getResolvedSignature(objectNode)?.declaration;
+        return declared !== undefined && !ts.isJSDocSignature(declared) && ownDeclaration(declared);
+      }
+      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(objectNode) ? objectNode.name : objectNode);
+      const declarations = symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? []);
+      return declarations.length > 0 && declarations.every(ownDeclaration);
     };
 
     const reader: BranchReader = {
@@ -532,7 +790,7 @@ export const closedVocabularyRule: OrbRule = {
         return false;
       }
       const value = checker.getTypeAtLocation(word);
-      const slot = ts.isExpression(word) ? checker.getContextualType(word) : undefined;
+      const slot = ts.isExpression(word) ? (checker.getContextualType(word) ?? inferredReturnSlot(checker, word)) : undefined;
       const vocabulary = slot === undefined ? undefined : literalValues(checker, slot);
       return value.isStringLiteral() && vocabulary !== undefined && vocabulary.size >= VOCABULARY_MIN_MEMBERS && vocabulary.has(value.value);
     };
@@ -588,6 +846,7 @@ export const closedVocabularyRule: OrbRule = {
 
     return {
       "ObjectExpression > Property"(node: TSESTree.Property): void {
+        judgeNestedTable(node);
         const property = toTs.get(node);
         if (!(ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property))) {
           return;
@@ -611,17 +870,25 @@ export const closedVocabularyRule: OrbRule = {
           context.report({ node: node.key, message: `Derive the projected ${name} field from its closed source vocabulary.` });
         }
       },
-      "VariableDeclaration[kind='const'] > VariableDeclarator": judgeTable,
+      "VariableDeclaration[kind!='var'] > VariableDeclarator": judgeTable,
       "MemberExpression[computed=true]": judgeLooseRead,
+      "ObjectPattern > Property[computed=true]": judgeLooseDestructure,
       IfStatement: (node: TSESTree.IfStatement): void => {
-        if (node.alternate === null || (node.parent.type === AST_NODE_TYPES.IfStatement && node.parent.alternate === node)) {
+        if (node.parent.type === AST_NODE_TYPES.IfStatement && node.parent.alternate === node) {
+          return;
+        }
+        if (node.alternate === null) {
+          const early = earlyReturnBranch(node, textOf);
+          if (early !== undefined) {
+            judgeTail(node, early.branch, early.tests);
+          }
           return;
         }
         const tests: TSESTree.Expression[] = [node.test];
         for (let next: TSESTree.Statement | null = node.alternate; next?.type === AST_NODE_TYPES.IfStatement; next = next.alternate) {
           tests.push(next.test);
         }
-        judgeTail(node, { test: node.test, yes: yieldedBy(node.consequent), no: yieldedBy(node.alternate) }, tests);
+        judgeTail(node, { test: node.test, ...pairedArms(armValueOf(node.consequent, textOf), armValueOf(node.alternate, textOf)) }, tests);
       },
       ConditionalExpression: (node: TSESTree.ConditionalExpression): void => {
         if (node.parent.type === AST_NODE_TYPES.ConditionalExpression && node.parent.alternate === node) {

@@ -342,13 +342,17 @@ function samplerWarningsOf(
   return [...leftOut, ...changed];
 }
 
+const FINGERPRINT_READERS = ["raw-chunk", "extractor"] as const;
+/** Where a route reads the vendor fingerprint: the raw tap, from the chunk, or the package's metadata extractor. */
+export type FingerprintReader = (typeof FINGERPRINT_READERS)[number];
+
 /** The chat-completions tap: reads `delta.refusal` into one refusal and witnesses any other delta key the route's
  *  SDK would strip. `reasoningKeys` are the row's own reasoning spellings. */
 export function chatCompletionsTap(args: {
   /** The route's SDK package's delta verdicts (`Transport.deltaHandling`). */
   readonly handling: ChatDeltaHandling;
   /** Where the route's transport reads the vendor fingerprint; `raw-chunk` makes this tap its reader. */
-  readonly fingerprint: "raw-chunk" | "extractor";
+  readonly fingerprint: FingerprintReader;
   readonly reasoningKeys: readonly string[] | undefined;
   /** The knob a body key this route spells carries, so a server's report of a key names the knob. */
   readonly samplerKnobOfKey: (key: string) => SamplerKnob | undefined;

@@ -842,8 +842,22 @@ export const BUDDY_OWN_SHEET_POSES = {
   "sitting-right": "sitting",
 } as const satisfies Record<BuddyPose, BuddyOwnSheetRow>;
 
-/** Reaction lines a pet pack adds to the host pools for the events it names, said in its creatures' manner. */
-export type BuddyPackLines = Readonly<Partial<Record<BuddyEvent, readonly string[]>>>;
+/** Reaction lines a pet pack adds to the host pools per event, said in its creatures' manner; an empty pool adds none. */
+export type BuddyPackLines = Readonly<Record<BuddyEvent, readonly string[]>>;
+
+const NO_PACK_LINES: BuddyPackLines = {
+  talk: [],
+  fed: [],
+  "fed-favourite": [],
+  played: [],
+  "build-started": [],
+  landed: [],
+  failed: [],
+  "limit-warning": [],
+  capped: [],
+  "plugin-approved": [],
+  "memory-kept": [],
+};
 
 interface PetPack {
   /** The SPDX id of the license the pack ships under; only a license that allows redistribution is bundled. */
@@ -923,6 +937,12 @@ const COZY_PACK: CozyPack = {
     landed: ["*does a proud little lap of the Den*", "*wiggles all over* We did it!"],
     failed: ["*flattens its ears* Ugh, that one bit back.", "*paws at the broken bit* Let's sniff out what went wrong."],
     "plugin-approved": ["*spins in a happy circle* It's in!", "*bounces on the spot* It's really installed!"],
+    "fed-favourite": [],
+    played: [],
+    "build-started": [],
+    "limit-warning": [],
+    capped: [],
+    "memory-kept": [],
   },
 };
 
@@ -1010,6 +1030,10 @@ export const BUDDY_HATCH_MIRRORS = { "running-left": "running-right" } as const 
 export type BuddyHatchMirrorRow = keyof typeof BUDDY_HATCH_MIRRORS;
 export const buddyHatchMirrorRowSchema = z.enum(Object.keys(BUDDY_HATCH_MIRRORS) as [BuddyHatchMirrorRow]);
 
+const BUDDY_HATCH_SEVERITIES = ["error", "warning"] as const;
+/** How much a hatch row problem blocks: an error refuses the row, a warning keeps it. */
+export type BuddyHatchSeverity = (typeof BUDDY_HATCH_SEVERITIES)[number];
+
 /** What the measuring code can find wrong with one row. An error keeps the sheet from packing until that row is
  *  redrawn; a warning packs and is shown. */
 export const BUDDY_HATCH_ROW_PROBLEMS = {
@@ -1049,7 +1073,7 @@ export const BUDDY_HATCH_ROW_PROBLEMS = {
   "size-differs": "warning",
   /** The poses are drawn smaller than a cell wants; they were not enlarged. */
   "too-small": "warning",
-} as const satisfies Readonly<Record<string, "error" | "warning">>;
+} as const satisfies Readonly<Record<string, BuddyHatchSeverity>>;
 export type BuddyHatchRowProblem = keyof typeof BUDDY_HATCH_ROW_PROBLEMS;
 
 const buddyOwnSheetRowSchema = z.enum(BUDDY_OWN_SHEET_ROWS);
@@ -1100,10 +1124,10 @@ export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" }
 /** The reaction lines the pet's pack adds; a made-your-own sheet's pack adds none. */
 export function buddyPackLines(pet: BuddyPet): BuddyPackLines {
   if (pet.pack === BUDDY_OWN_PET_PACK) {
-    return {};
+    return NO_PACK_LINES;
   }
   const pack: PetPack = BUDDY_PET_PACKS[pet.pack];
-  return pack.lines ?? {};
+  return pack.lines ?? NO_PACK_LINES;
 }
 
 // The default pet's creature, resolved once: the generated pack data must hold it, as it must hold every atlas.
