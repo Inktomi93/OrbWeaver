@@ -151,7 +151,7 @@ export function createMirror<T, Missing = unknown>(args: {
 
   const warmOnce = async (
     signal: AbortSignal,
-    fetch: () => Promise<MirrorFetch<T, Missing>>,
+    fetch: (signal: AbortSignal) => Promise<MirrorFetch<T, Missing>>,
     secrets: ProviderScrubSet,
     current: (() => Promise<boolean>) | undefined,
   ): Promise<MirrorWarm<T, Missing>> => {
@@ -166,7 +166,7 @@ export function createMirror<T, Missing = unknown>(args: {
         deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.snapshot });
         return { ok: true, value: snapshot };
       }
-      const fetched = await fetch();
+      const fetched = await fetch(signal);
       if ("complete" in fetched) {
         return await publish(fetched.complete, startedAt, current);
       }

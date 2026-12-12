@@ -11,6 +11,11 @@ import { z } from "zod";
 export const PROVIDER_OPTIONS_KEY = { anthropic: "anthropic", google: "google", openai: "openai", openrouter: "openrouter" } as const;
 export type ProviderOptionsKey = (typeof PROVIDER_OPTIONS_KEY)[keyof typeof PROVIDER_OPTIONS_KEY];
 
+/** The span keys a router citation's source part carries under the router's provider metadata: the router frames write
+ *  them from the `url_citation` annotation and the stream fold reads them back. */
+export const ROUTER_CITATION_KEY = { startIndex: "startIndex", endIndex: "endIndex", content: "content" } as const;
+export type RouterCitationKey = (typeof ROUTER_CITATION_KEY)[keyof typeof ROUTER_CITATION_KEY];
+
 /** The provenance keys a part carries inside its provider's namespace, in each converter's own spelling. */
 export const PART_PROVENANCE_KEY = {
   thoughtSignature: "thoughtSignature",

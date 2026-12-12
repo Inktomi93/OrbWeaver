@@ -289,8 +289,10 @@ interface AttemptEnd {
 interface AttemptSeen {
   // The reply so far: the accepted prefix and this attempt's text, ended at a stop string that spans the attempt's start.
   text: string;
-  // Everything this attempt streamed, the stop string and what followed it included.
+  // Everything this attempt streamed as text, the stop string and what followed it included.
   generated: string;
+  // Everything this attempt streamed as reasoning: generated output too, though only the first attempt's reaches the reader.
+  reasoning: string;
   cut: PhraseCut<NativeEntry> | null;
   stopped: boolean;
   deltas: number;
@@ -386,20 +388,27 @@ class BannedTurn {
     const first = this.#attempts === 0;
     this.#attempts += 1;
     const startedAt = deps.now();
-    const seen: AttemptSeen = { text: accepted, generated: "", cut: null, stopped: false, deltas: 0 };
+    const seen: AttemptSeen = { text: accepted, generated: "", reasoning: "", cut: null, stopped: false, deltas: 0 };
     const onDelta = (delta: ModelDelta): void => {
       if (first && this.firstShown.ttftMs === null) {
         this.firstShown = { ...this.firstShown, ttftMs: deps.now() - startedAt };
       }
-      if (delta.kind !== "text") {
-        if (first) {
-          this.firstShown = { ...this.firstShown, reasoning: this.firstShown.reasoning + delta.text };
-          this.#sink?.(delta);
-        }
-        return;
-      }
-      if (seen.cut === null && !seen.stopped && this.#read(seen, delta.text, accepted.length)) {
-        controller.abort();
+      switch (delta.kind) {
+        case "reasoning":
+          seen.reasoning += delta.text;
+          seen.deltas += 1;
+          if (first) {
+            this.firstShown = { ...this.firstShown, reasoning: this.firstShown.reasoning + delta.text };
+            this.#sink?.(delta);
+          }
+          return;
+        case "text":
+          if (seen.cut === null && !seen.stopped && this.#read(seen, delta.text, accepted.length)) {
+            controller.abort();
+          }
+          return;
+        default:
+          assertNever(delta.kind, ownText`ModelDelta.kind`);
       }
     };
     const signal = AbortSignal.any([req.signal, controller.signal]);
@@ -414,7 +423,7 @@ class BannedTurn {
       if ((seen.cut === null && !seen.stopped) || req.signal.aborted) {
         throw err;
       }
-      this.cutTokensOut += await this.#countCut(seen.generated, seen.deltas, deps, req.signal);
+      this.cutTokensOut += await this.#countCut(`${seen.reasoning}${seen.generated}`, seen.deltas, deps, req.signal);
       return { text: seen.text, cut: seen.cut, stopped: seen.stopped, result: null };
     }
   }
@@ -436,8 +445,9 @@ class BannedTurn {
     return seen.cut !== null || (seen.stopped && this.results.length > 0);
   }
 
-  // An aborted attempt's output on the row's tokenizer. A tokenizer that fails right then counts one token per streamed
-  // text delta: an own server's unit, though one holding text back for a stop string sends several tokens in one.
+  // An aborted attempt's output, its reasoning and its text, on the row's tokenizer. A tokenizer that fails right then
+  // counts one token per streamed delta: an own server's unit, though one holding text back for a stop string sends
+  // several tokens in one.
   async #countCut(text: string, deltas: number, deps: OpenAiCompatChatDeps, signal: AbortSignal): Promise<number> {
     try {
       return await countTokens({ fetch: deps.transport.fetch, scheduleTimeout: deps.scheduleTimeout }, this.#target, text, signal);

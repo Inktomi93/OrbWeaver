@@ -12,11 +12,14 @@ import { windowReplyCeiling } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { EvidenceTier } from "../evidence.ts";
 import { EVIDENCE_TIERS } from "../evidence.ts";
+import type { EndpointFeatures } from "../features.ts";
 import type { Modality } from "../modalities.ts";
 import type { PromptCacheSettings } from "../prompt-cache.ts";
 import { effectivePromptCache } from "../prompt-cache.ts";
 import type { StructuredShape } from "../structured-shape.ts";
-import type { CapabilityRequirement } from "../tasks.ts";
+import type { CapabilityRequirement, Task } from "../tasks.ts";
+import type { Wire } from "../wires.ts";
+import { WIRE_DEFS } from "../wires.ts";
 import type { Capability } from "./capability.ts";
 import type { EmbeddingCapability } from "./embedding.ts";
 import type { AttemptCite, CapabilityWithFacts, FactSource, GenerationLeaves, LeafAttempt, LeafFact } from "./facts.ts";
@@ -582,8 +585,15 @@ const REQUIREMENT_CLAUSES = [
   "structured",
   "kind:generation",
   "features.rerankPath",
+  "features.rerankRequest",
   "features.listGated",
-] as const satisfies readonly (`${"input" | "output"}:${Modality}` | "tools" | "structured" | "kind:generation" | `features.${"rerankPath" | "listGated"}`)[];
+] as const satisfies readonly (
+  | `${"input" | "output"}:${Modality}`
+  | "tools"
+  | "structured"
+  | "kind:generation"
+  | `features.${"rerankPath" | "rerankRequest" | "listGated"}`
+)[];
 export type RequirementClause = (typeof REQUIREMENT_CLAUSES)[number];
 export const requirementClauseSchema = z.enum(REQUIREMENT_CLAUSES) satisfies z.ZodType<RequirementClause>;
 
@@ -594,6 +604,30 @@ export const requirementVerdictSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true) }),
   z.strictObject({ ok: z.literal(false), missing: z.array(requirementClauseSchema).readonly() }),
 ]) satisfies z.ZodType<RequirementVerdict>;
+
+/** A requirement clause a wire adds beyond the capability. */
+export type WireRequirementClause = Extract<RequirementClause, "features.rerankPath" | "features.rerankRequest">;
+
+/**
+ * The clauses a wire requires of a task beyond the capability: rerank on a wire whose rerank is a plain POST
+ * (`rerankNeedsPath` in {@link WIRE_DEFS}) needs the row's stated path and the body its server takes.
+ *
+ * @remarks No server's body is guessed for another, so a row that states neither reads `requirement-unmet`; every built-in
+ * row that states a path states its body. The resolver's verdict and the connection editor's notes both read this.
+ */
+export function wireRequirementGaps(
+  task: Task,
+  wire: Wire,
+  features: Pick<Partial<EndpointFeatures>, "rerankPath" | "rerankRequest">,
+): readonly WireRequirementClause[] {
+  if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath) {
+    return [];
+  }
+  return [
+    ...(features.rerankPath === undefined ? (["features.rerankPath"] as const) : []),
+    ...(features.rerankRequest === undefined ? (["features.rerankRequest"] as const) : []),
+  ];
+}
 
 /** Every clause a verdict on `requires` can name as missing, in the verdict's own spelling: what a reader matches a
  *  verdict's `missing`, or a resolve's unmet list, against to tell which requirement failed. */

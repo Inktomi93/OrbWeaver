@@ -235,12 +235,21 @@ async function failedResponse(args: WrapFetchArgs, res: Response, body: Record<s
   // The entry takes the RAW over-read text: `emitCapture` scrubs then slices in the same order, and handing it
   // the already-sliced copy would re-introduce the truncate-first order the pair exists to avoid.
   emitCapture(args, body, res.headers, capturesReply(args) ? { reply: raw } : undefined);
-  return await translated(args, new Response(scrubbedBodyText(raw, args.secrets), { status: res.status, statusText: res.statusText, headers: res.headers }));
+  return await translated(
+    args,
+    new Response(scrubbedBodyText(raw, args.secrets), { status: res.status, statusText: res.statusText, headers: res.headers }),
+    sent,
+  );
 }
 
-// A native route's reply as the SDK reads it; any other reply untouched.
-function translated(args: WrapFetchArgs, res: Response): Promise<Response> {
-  return args.translateResponse === undefined ? Promise.resolve(res) : args.translateResponse(res);
+// A native route's reply as the SDK reads it; any other reply untouched. A translator reads a body only through the
+// bounded read here, because a reply that does not declare JSON reaches it unread.
+function translated(args: WrapFetchArgs, res: Response, sent: RequestInit): Promise<Response> {
+  const readBody = async (reply: Response, limit: number = args.successLimit ?? SUCCESS_BODY_LIMIT): Promise<string> =>
+    await readSuccessBody(reply, args.label, limit).catch((cut: unknown) => {
+      throw cutOffReading(cut, reply, args, sent.signal?.aborted === true);
+    });
+  return args.translateResponse === undefined ? Promise.resolve(res) : args.translateResponse(res, readBody);
 }
 
 /** The wrapped `fetch`: host-pinned, error-body-capped, response-translated, wire-captured. */
@@ -271,7 +280,7 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     if (!taps) {
       emitCapture(args, prepared.capturedBody, res.headers, undefined);
     }
-    return await translated(args, await boundedSuccess(args, tapped, prepared.init));
+    return await translated(args, await boundedSuccess(args, tapped, prepared.init), prepared.init);
   };
 }
 

@@ -1,10 +1,11 @@
 // db-errors — the UNIFIED SQLite constraint classifier. The previous codebase walked ONE level of
 // `error.cause` and scattered per-domain marker predicates (`isCredentialUniqueViolation`, the workloads
-// single-active marker). This unifies them into ONE 4-depth `error.cause` walk that also discriminates
+// single-active marker). This unifies them into ONE whole-chain `causeChain` walk that also discriminates
 // WHICH constraint fired — so a domain reads `.kind` instead of re-walking, and a FK-on-`ownerId`
 // violation is never swallowed as "row already active". A db-layer concern (driver error shape), no
 // domain knowledge. (Core-0-Architecture-and-Structure.md §2, kit-purity + Tier-1-DB.md "db-errors unification depth".)
 
+import { causeChain } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { DbDriverError } from "../client/driver/errors.ts";
 
@@ -111,20 +112,4 @@ function classifyLevel(value: unknown): ConstraintViolation | undefined {
   }
   const kind = classify(read.code, read.message);
   return kind === undefined ? undefined : { kind };
-}
-
-/** Walk `err` and every `.cause` under it, outermost first. The `seen` set is the whole termination
- *  argument: a cause chain is finite unless it CYCLES, and a cycle revisits a link — so the walk ends
- *  when the chain runs out or when a link repeats, never at an arbitrary depth. */
-function* causeChain(err: unknown): Generator {
-  const seen = new Set<unknown>();
-  let current: unknown = err;
-  while (!seen.has(current)) {
-    seen.add(current);
-    yield current;
-    if (!(isPlainObject(current) && "cause" in current)) {
-      return;
-    }
-    current = current["cause"];
-  }
 }

@@ -18,7 +18,6 @@ import {
   notJsonReply,
   openAiPath,
   providerErrorOf,
-  readSuccessBody,
   requestDeadline,
   resolvedScrubSet,
   responseCacheOf,
@@ -137,11 +136,11 @@ async function runImagesApi(
   let usage = generationUsageOf(undefined, undefined, null);
   const model = imageModelFor({
     ...call,
-    translateResponse: async (response) => {
+    translateResponse: async (response, readBody) => {
       if (!response.ok) {
         return response;
       }
-      const bytes = await readSuccessBody(response, call.label, replyBodyLimitOf(call.api));
+      const bytes = await readBody(response, replyBodyLimitOf(call.api));
       const reply = parseJsonText(bytes);
       if (reply === undefined) {
         throw notJsonReply(call.label, response.status);

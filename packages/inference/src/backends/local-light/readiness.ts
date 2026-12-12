@@ -8,8 +8,11 @@
 // with the load's own error rather than a downloading status that never ends; the request after it starts a fresh
 // download, which reports downloading again: only a load that finished marks the model whole on disk, never the files a
 // failed one left behind.
+// A load runs at the priority of the caller that started it, and a person's query that finds it still queued behind
+// background calls moves it ahead, so the first search on a cold model waits for its load and not for queued indexing.
 import { errorMessage, toError } from "@orb/kit/error-message";
-import type { LocalLightPrefetchTarget, LocalLightReadiness, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
+import type { LocalLightLoadPriority, LocalLightPrefetchTarget, LocalLightReadiness, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
+import { LOCAL_LIGHT_LOAD_PRIORITY } from "#src/contract/backend-lifetimes.ts";
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import type { LocalLightReadinessDeps } from "./contract.ts";
 
@@ -31,10 +34,10 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
   const keyOf = (target: LocalLightPrefetchTarget): string => `${target.slot}:${target.modelId}`;
 
   // Settles the load's state and never rejects.
-  async function settle(load: Load, target: LocalLightPrefetchTarget): Promise<void> {
-    const { slot, modelId, onnx } = target;
+  async function settle(load: Load, target: LocalLightPrefetchTarget, priority: LocalLightLoadPriority): Promise<void> {
+    const { slot, modelId } = target;
     try {
-      await deps.cache().preload(slot, modelId, onnx);
+      await deps.load(target, priority);
     } catch (error) {
       load.state = "failed";
       load.error = toError(error);
@@ -50,16 +53,23 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
     }
   }
 
-  function begin(key: string, target: LocalLightPrefetchTarget): Load {
+  function begin(key: string, target: LocalLightPrefetchTarget, priority: LocalLightLoadPriority): Load {
     const load: Load = { state: "loading", error: undefined, download: !deps.completed(target), settled: Promise.resolve() };
-    load.settled = settle(load, target);
+    load.settled = settle(load, target, priority);
     loads.set(key, load);
     return load;
   }
 
-  const current = (target: LocalLightPrefetchTarget): Load => {
+  const current = (target: LocalLightPrefetchTarget, priority: LocalLightLoadPriority): Load => {
     const key = keyOf(target);
-    return loads.get(key) ?? begin(key, target);
+    const held = loads.get(key);
+    if (held === undefined) {
+      return begin(key, target, priority);
+    }
+    if (held.state === "loading" && priority === LOCAL_LIGHT_LOAD_PRIORITY.query) {
+      deps.hasten(target);
+    }
+    return held;
   };
 
   // A failed load leaves the map once a model call has met its error, so the request a check let through fails with that
@@ -71,16 +81,16 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
   };
 
   return {
-    check: async (target): Promise<LocalLightReadiness> => {
-      const load = current(target);
+    check: async (target, priority): Promise<LocalLightReadiness> => {
+      const load = current(target, priority);
       if (load.state === "loading" && load.download) {
         return "downloading";
       }
       await load.settled;
       return load.state === "failed" ? "failed" : "ready";
     },
-    ready: async (target): Promise<void> => {
-      const load = current(target);
+    ready: async (target, priority): Promise<void> => {
+      const load = current(target, priority);
       await load.settled;
       if (load.error !== undefined) {
         forget(target, load);
@@ -89,7 +99,7 @@ export function createLocalLightReadiness(deps: LocalLightReadinessDeps): LocalL
     },
     warm: async (target): Promise<void> => {
       if (loads.has(keyOf(target)) || deps.completed(target)) {
-        await current(target).settled;
+        await current(target, LOCAL_LIGHT_LOAD_PRIORITY.background).settled;
         await deps.copies(target);
       }
     },

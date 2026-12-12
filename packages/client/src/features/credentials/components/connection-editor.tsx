@@ -61,6 +61,7 @@ import {
   hostLabel,
   inferredKindOf,
   purposeNotes,
+  rerankWireNotes,
   servableRoles,
 } from "../lib/connection-editor-model.ts";
 import { explainedTask } from "../lib/connection-explain-model.ts";
@@ -595,6 +596,7 @@ function ReadConnectionEditorBody({
             <PurposeNotes
               notes={[
                 ...purposeNotes(capabilityView, provider.auth === "endpoint").map((text) => ({ text })),
+                ...rerankWireNotes(capabilityView.capability, route.wire, routeFeatures),
                 ...capabilityView.warnings.map((warning) => purposeWarningNote(capabilityView.capability.kind, warning)),
               ]}
             />

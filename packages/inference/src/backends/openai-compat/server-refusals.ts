@@ -84,8 +84,9 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     prefix: LITEROUTER_MEMORY_NOTICE_PREFIX,
     message: ownText`LiteRouter sent its chat-memory setup notice instead of a reply, so nothing was saved`,
   },
-  // LiteRouter wraps a reply whose reasoning used up the output cap as a 502 after its own provider attempts. The same
-  // turn under the same cap fails the same way, so it is the cap, never a retry.
+  // LiteRouter wraps a reply whose reasoning used up the output cap as a 502 after its own provider attempts
+  // (`docs/law/literouter-api-surface.md`, "Streaming" and its probe log). The same turn under the same cap fails the same
+  // way, so it is the cap, never a retry.
   "literouter-reasoning-cap": {
     on: "error",
     kind: "max_output",

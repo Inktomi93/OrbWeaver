@@ -1,4 +1,4 @@
-// The ONE home for "turn an unknown caught value into a human-readable message". This exact ternary
+// The ONE home for "turn an unknown caught value into a human-readable message", and for walking its `cause` chain. This exact ternary
 // was re-rolled ~50× across client + server before the lift (C3-1) — every catch block that wants
 // `err.message` when the throw was an Error and a best-effort stringification otherwise should import
 // this instead of re-typing the idiom.
@@ -20,4 +20,20 @@ export function errorMessage(err: unknown): string {
  *  rejection of a caught `unknown` or an abort `reason` goes through this so a consumer always sees an Error. */
 export function toError(value: unknown): Error {
   return Error.isError(value) ? value : new Error(String(value), { cause: value });
+}
+
+// One link's `cause`, or none.
+function causeOf(value: unknown): unknown {
+  return typeof value === "object" && value !== null && "cause" in value ? value.cause : undefined;
+}
+
+/** `value` and every `cause` beneath it, outermost first, ending at the first link with no `cause`. The `seen` set is the
+ *  whole termination argument: a chain is finite unless it cycles, and a cycle ends the walk at the link it revisits, so
+ *  no depth bound cuts a real chain short. */
+export function* causeChain(value: unknown): Generator<unknown, void, undefined> {
+  const seen = new Set<unknown>();
+  for (let link = value; link !== undefined && !seen.has(link); link = causeOf(link)) {
+    seen.add(link);
+    yield link;
+  }
 }

@@ -47,7 +47,7 @@
 // inside a credential-named subtree, and of a routing key that ends with a credential word (`prompt_cache_key`), is
 // deliberate: the key name declares the semantics, as it does for a custom auth header.
 
-import { errorMessage } from "@orb/kit/error-message";
+import { causeChain, errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { namesCredentialKey, PASSWORD_VALUE_MIN } from "@orb/kit/secret-redaction";
@@ -195,17 +195,29 @@ const REBUILT_ERROR_CLASSES = [TypeError, RangeError, ReferenceError, SyntaxErro
  * stderr tail); every inner link is scrubbed from its own.
  */
 export function scrubbedError(error: unknown, secrets: ProviderScrubSet, message?: ScrubbedText): ScrubbedError {
-  const text = message ?? scrubbedText(errorMessage(error), secrets);
-  if (!(error instanceof Error)) {
-    return mintedError(new Error(text));
+  // The chain's `Error` links, outermost first, and the first link past them that is not an `Error`: that one is
+  // rebuilt as a plain message and ends the chain. A cycle ends where `causeChain` ends it.
+  const links: Error[] = [];
+  let past: { readonly value: unknown } | undefined;
+  for (const link of causeChain(error)) {
+    if (!(link instanceof Error)) {
+      past = { value: link };
+      break;
+    }
+    links.push(link);
   }
-  const ErrorClass = REBUILT_ERROR_CLASSES.find((kind) => error instanceof kind) ?? Error;
-  const rebuilt = new ErrorClass(text, error.cause === undefined ? undefined : { cause: scrubbedError(error.cause, secrets) });
-  if ("code" in error && typeof error.code === "string") {
-    // An own data property, as Node sets a system error's `code`, so the rebuilt link keeps its class.
-    Object.defineProperty(rebuilt, "code", { value: error.code, enumerable: true, writable: true, configurable: true });
+  const textAt = (index: number, value: unknown): ScrubbedText => (index === 0 && message !== undefined ? message : scrubbedText(errorMessage(value), secrets));
+  let rebuilt: Error | undefined = past === undefined ? undefined : new Error(textAt(links.length, past.value));
+  for (const [index, link] of [...links.entries()].toReversed()) {
+    const ErrorClass = REBUILT_ERROR_CLASSES.find((kind) => link instanceof kind) ?? Error;
+    const next: Error = new ErrorClass(textAt(index, link), rebuilt === undefined ? undefined : { cause: rebuilt });
+    if ("code" in link && typeof link.code === "string") {
+      // An own data property, as Node sets a system error's `code`, so the rebuilt link keeps its class.
+      Object.defineProperty(next, "code", { value: link.code, enumerable: true, writable: true, configurable: true });
+    }
+    rebuilt = next;
   }
-  return mintedError(rebuilt);
+  return mintedError(rebuilt ?? new Error(textAt(0, error)));
 }
 
 /** The `cause` a boundary keeps of a thrown value: a typed failure scrubbed as one, any other value rebuilt by
@@ -228,27 +240,43 @@ export function scrubbedCause(error: unknown, secrets: ProviderScrubSet): Failur
  * producer already cut in half; a producer that bounds server text scrubs it with {@link scrubbedText} first.
  */
 export function scrubbedProviderError(error: ProviderError, secrets: ProviderScrubSet): ProviderError {
-  const message = minted(redactSecretsFromText(error.message, secrets));
-  const cause = scrubbedFailureCause(error.cause, secrets);
-  if (message === error.message && cause === error.cause) {
-    return error;
+  const typed: ProviderError[] = [];
+  for (const link of causeChain(error)) {
+    if (!(link instanceof ProviderError)) {
+      break;
+    }
+    typed.push(link);
   }
-  return new ProviderError({ ...error.carried(), message, ...(cause === undefined ? {} : { cause }) });
+  // The innermost typed link's cause is the untyped tail, or a typed link the walk already met on a cycle, which the
+  // rebuilt chain drops.
+  const tail = typed.at(-1)?.cause;
+  let cause = tail === undefined || tail instanceof ProviderError ? undefined : scrubbedUntypedCause(tail, secrets);
+  let rebuilt = error;
+  for (const link of typed.toReversed()) {
+    const message = minted(redactSecretsFromText(link.message, secrets));
+    rebuilt =
+      message === link.message && cause === link.cause ? link : new ProviderError({ ...link.carried(), message, ...(cause === undefined ? {} : { cause }) });
+    cause = rebuilt;
+  }
+  return rebuilt;
 }
 
-function scrubbedFailureCause(cause: FailureCause | undefined, secrets: ProviderScrubSet): FailureCause | undefined {
-  if (cause instanceof ProviderError) {
-    return scrubbedProviderError(cause, secrets);
-  }
-  return cause === undefined || keepsAsIs(cause, secrets) ? cause : scrubbedError(cause, secrets);
+// An untyped cause kept as it is when its chain spells no secret, else rebuilt scrubbed.
+function scrubbedUntypedCause(cause: ScrubbedError, secrets: ProviderScrubSet): FailureCause {
+  return keepsAsIs(cause, secrets) ? cause : scrubbedError(cause, secrets);
 }
 
-// Whether an untyped cause chain may stay as it is: every link is an `Error` whose message the scrub leaves unchanged.
+// Whether an untyped cause chain may stay as it is: every link is an `Error` whose message the scrub leaves unchanged,
+// and the chain ends. A chain that loops back is rebuilt, so the scrubbed chain a reader walks always ends.
 function keepsAsIs(error: unknown, secrets: ProviderScrubSet): boolean {
-  if (!Error.isError(error) || redactSecretsFromText(error.message, secrets) !== error.message) {
-    return false;
+  let last: Error | undefined;
+  for (const link of causeChain(error)) {
+    if (!Error.isError(link) || redactSecretsFromText(link.message, secrets) !== link.message) {
+      return false;
+    }
+    last = link;
   }
-  return error.cause === undefined || keepsAsIs(error.cause, secrets);
+  return last?.cause === undefined;
 }
 
 // The brand's one mint: the keyless constant and a resolved connection's literals are the only scrub sets.

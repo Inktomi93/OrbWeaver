@@ -7,7 +7,8 @@ import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { embedSpaceOf, localLightQueryWorkerSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
-import type { LocalLightPrefetchTarget, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
+import type { LocalLightLoadPriority, LocalLightPrefetchTarget, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
+import { LOCAL_LIGHT_LOAD_PRIORITY } from "#src/contract/backend-lifetimes.ts";
 import { resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
 import type { LocalLightModelCache } from "#src/contract/runtime.ts";
 import type { LocalLightBackend, LocalLightBackendDeps } from "./contract.ts";
@@ -24,27 +25,28 @@ import {
 } from "./tasks.ts";
 import { createWorkerModelCache } from "./worker-cache.ts";
 
+// A text embed marked as a person's query loads its model at the priority its call runs at; every other call is background.
+const loadPriorityOf = (inputType: Parameters<LocalLightModelCache["embedTexts"]>[2]): LocalLightLoadPriority =>
+  inputType === "query" ? LOCAL_LIGHT_LOAD_PRIORITY.query : LOCAL_LIGHT_LOAD_PRIORITY.background;
+
 // Every model call waits for its model's load through the readiness door before it runs, so a load a background job
-// starts is the same one a search's check reports as downloading, never a second load the door cannot see.
-function throughReadiness(cache: LocalLightModelCache, readiness: LocalLightReadinessHandle): LocalLightModelCache {
+// starts is the same one a search's check reports as downloading, never a second load the door cannot see. A text embed
+// hands the scheduler its wait, so a query's call can queue behind its load before the load ends.
+function throughReadiness(cache: ReturnType<typeof createScheduledCache>, readiness: LocalLightReadinessHandle): LocalLightModelCache {
   return {
-    embedTexts: async (modelId, ...rest): Promise<Float32Array[]> => {
-      await readiness.ready({ slot: "embed", modelId });
-      return await cache.embedTexts(modelId, ...rest);
-    },
-    embedClipTexts: async (modelId, ...rest): Promise<Float32Array[]> => {
-      await readiness.ready({ slot: "embed", modelId });
-      return await cache.embedClipTexts(modelId, ...rest);
-    },
+    embedTexts: (modelId, texts, inputType, encoding): Promise<Float32Array[]> =>
+      cache.embedTexts({ modelId, texts, inputType, encoding, loaded: readiness.ready({ slot: "embed", modelId }, loadPriorityOf(inputType)) }),
+    embedClipTexts: (modelId, texts, inputType, encoding): Promise<Float32Array[]> =>
+      cache.embedClipTexts({ modelId, texts, inputType, encoding, loaded: readiness.ready({ slot: "embed", modelId }, loadPriorityOf(inputType)) }),
     embedImages: async (modelId, images): Promise<Float32Array[]> => {
-      await readiness.ready({ slot: "embed", modelId });
+      await readiness.ready({ slot: "embed", modelId }, LOCAL_LIGHT_LOAD_PRIORITY.background);
       return await cache.embedImages(modelId, images);
     },
     scorePairs: async (modelId, query, documents, serving): Promise<number[]> => {
-      await readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx });
+      await readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx }, LOCAL_LIGHT_LOAD_PRIORITY.background);
       return await cache.scorePairs(modelId, query, documents, serving);
     },
-    preload: (slot, modelId, onnx): Promise<void> => readiness.ready({ slot, modelId, onnx }),
+    preload: (slot, modelId, onnx): Promise<void> => readiness.ready({ slot, modelId, onnx }, LOCAL_LIGHT_LOAD_PRIORITY.background),
     loadFailed: cache.loadFailed,
   };
 }
@@ -80,7 +82,8 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
   // A finished load leaves a marker beside the model's files, one per slot, since a slot loads its own files.
   const markerOf = (dir: string, { slot, modelId }: LocalLightPrefetchTarget): string => join(dir, modelId, `${LOADED_MARKER_PREFIX}${slot}`);
   const readiness = createLocalLightReadiness({
-    cache: () => scheduled,
+    load: (target, priority) => scheduled.load(target, priority),
+    hasten: (target) => scheduled.hasten(target),
     completed: (target) => cacheDir === undefined || existsSync(markerOf(cacheDir, target)),
     markCompleted: async (target) => {
       if (cacheDir !== undefined) {

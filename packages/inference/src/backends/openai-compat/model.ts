@@ -82,7 +82,7 @@ function replyTranslation(native: WrapFetchArgs["translateResponse"], mapped: Wr
   if (native === undefined || mapped === undefined) {
     return native ?? mapped;
   }
-  return async (res) => await mapped(await native(res));
+  return async (res, readBody) => await mapped(await native(res, readBody), readBody);
 }
 
 function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): WrapFetchArgs {
@@ -90,6 +90,7 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
   return {
     // Every factory here writes a key line from its `apiKey`, which is `""` on a row that holds no key.
     fetch: withoutEmptyKeyHeader(deps.fetch, BEARER_HEADER),
+    now: deps.now,
     secrets: resolvedScrubSet(connection),
     label: call.label,
     upstreamEcho: upstreamEchoOf(connection),
@@ -243,7 +244,7 @@ function ollamaNativeProvider(call: ModelCall): ReturnType<typeof createOpenAICo
     fetch: wrapFetch({
       ...fetchArgs(call, toNative),
       fetch: ollamaNativeFetch(deps.fetch, { baseUrl }),
-      translateResponse: (res) => fromOllamaChat(res, call.label),
+      translateResponse: (res, readBody) => fromOllamaChat(res, readBody, call.label),
     }),
     includeUsage: true,
     // The same usage reading as the chat factory: `fromOllamaChat` re-spells the native frame into the

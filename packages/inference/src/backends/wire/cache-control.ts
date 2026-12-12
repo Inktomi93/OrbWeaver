@@ -9,7 +9,14 @@ import { PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, PROVIDER_CACHE_SYSTEM_DYNAMIC_E
 import type { HistoryRole } from "#contract";
 import { ownText } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
-import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
+import type {
+  AnthropicCacheDirective,
+  BreakpointSlot,
+  CacheMarkerPlacement,
+  CacheMarkerRow,
+  CacheWriteReceipt,
+  ExplicitCachePlan,
+} from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
 
 function anthropicCacheDirective(ttl: PromptCacheTtl | null): AnthropicCacheDirective {
@@ -51,13 +58,11 @@ function cachePlanForAction(policy: CachePolicy, action: CachePolicy["prefix"]["
 // never holds it, and counting it would fold it into the user group above it, so a committed user row followed only
 // by the cue could never be pinned.
 //
-// Depth 0 is the newest role group whatever its role. For a CHAT turn it is the volatile tail, because that is what
-// `computeHistoryBreakpoint` counts (`stableCount = withTail.length - 1` — the tail is index 0 even when it is an
-// `assistantPrefill` row); re-anchoring it on the last real conversational message would shift every depth by
-// one group against its own producer. Its prefill is never a target (`computeHistoryBreakpoint` returns `undefined`
-// below depth 1). A BUILD copy is different: `sendCopy` pins the last row the RECORD wrote, a stored row rather
-// than a volatile tail, and a record that ends on a stored tool row covers depth 0 — so 0 is a PLACEABLE
-// depth the placer must honour for that shape.
+// Depth 0 is the newest role group whatever its role, counted over the same delivered rows
+// `computeHistoryBreakpoint` counts; re-anchoring it on the last real conversational message would shift every depth
+// by one group against its own producer. Which depth that producer hands over, 0 included, is its ruling, not this
+// file's: the placer honours any depth it receives. A BUILD copy pins through `sendCopy`, the last row the RECORD
+// wrote, and a record that ends on a stored tool row covers depth 0.
 
 // One delivered wire row as the breakpoint placer sees it.
 interface CacheBreakpointRow {
@@ -90,6 +95,9 @@ interface CacheBreakpointPlacement {
   readonly depth: number;
   readonly index: number;
 }
+
+// The history pair as placed: none, the requested depth alone, or it and the deeper leg.
+type HistoryPlacements = readonly [] | readonly [CacheBreakpointPlacement] | readonly [CacheBreakpointPlacement, CacheBreakpointPlacement];
 
 const TOOL_DEPTH_TRANSPARENT_ROLE = "system";
 
@@ -145,10 +153,9 @@ function computeCacheBreakpointPlacements(args: {
   readonly cacheMinTokens: number;
   // The transport's `provider.*` sink for the one loud arm below; absent ⇒ silent.
   readonly log?: ProviderLogger | undefined;
-}): readonly CacheBreakpointPlacement[] {
+}): HistoryPlacements {
   const { rows, depthFromEnd, cacheMinTokens } = args;
-  const placed: CacheBreakpointPlacement[] = [];
-  for (const depth of [depthFromEnd, depthFromEnd + 2]) {
+  const placementAt = (depth: number): CacheBreakpointPlacement | undefined => {
     const index = rowIndexAtCacheDepth(rows, depth);
     if (index === undefined) {
       // The REQUESTED depth (never the deeper leg, which runs off the front on every short-but-cacheable
@@ -161,7 +168,7 @@ function computeCacheBreakpointPlacements(args: {
           applied: null,
         });
       }
-      continue;
+      return undefined;
     }
     // `buildWirePlan` opens every plan whose static half is non-empty with a system row, so `rows[0]` already counts it; an
     // empty static half is 0 by `estimateTokens`. The prefix has no separate system term.
@@ -169,14 +176,26 @@ function computeCacheBreakpointPlacements(args: {
     for (let i = 0; i <= index; i += 1) {
       prefixTokens += rows[i]?.tokens ?? 0;
     }
-    if (prefixTokens >= cacheMinTokens) {
-      placed.push({ depth, index });
-    }
+    return prefixTokens >= cacheMinTokens ? { depth, index } : undefined;
+  };
+  const requested = placementAt(depthFromEnd);
+  // The deeper leg's prefix is a prefix of the requested one's, so it places only when the requested one did.
+  const deeper = requested === undefined ? undefined : placementAt(depthFromEnd + 2);
+  if (requested === undefined) {
+    return [];
   }
-  return placed;
+  return deeper === undefined ? [requested] : [requested, deeper];
 }
 
 const SYSTEM_ROLE = "system";
+
+function depthsOf(placements: HistoryPlacements): CacheWriteReceipt["historyDepths"] {
+  const [requested, deeper] = placements;
+  if (requested === undefined) {
+    return [];
+  }
+  return deeper === undefined ? [requested.depth] : [requested.depth, deeper.depth];
+}
 
 // The size the static system block must reach before it is marked: none where the route ignores a marker under the
 // cacheable minimum rather than refusing it (the curated `marksUnderCacheMinimum` fact), else the model's minimum.
@@ -201,9 +220,9 @@ export function placeExplicitCacheMarkers(args: {
   readonly staticSystem: string;
   readonly generation: GenerationCapability;
   /** The tool-list marker the wire's option builder places (1) or does not (0). */
-  readonly toolBlocks: number;
+  readonly toolBlocks: BreakpointSlot;
   /** The request-level automatic directive the wire sends (1) or does not (0). */
-  readonly requestBlocks: number;
+  readonly requestBlocks: BreakpointSlot;
   readonly log?: ProviderLogger | undefined;
 }): CacheMarkerPlacement {
   const { plan, rows, staticSystem, generation } = args;
@@ -211,7 +230,7 @@ export function placeExplicitCacheMarkers(args: {
     return { patches: new Map(), written: { historyDepths: [], systemBlocks: 0, toolBlocks: args.toolBlocks, requestBlocks: args.requestBlocks } };
   }
   const patches = new Map<number, JSONObject>();
-  let systemBlocks = 0;
+  let systemBlocks: BreakpointSlot = 0;
   if (plan.cacheSystem && staticSystem.length > 0 && rows[0]?.role === SYSTEM_ROLE && rows[0].text !== staticSystem) {
     args.log?.emit("warn", PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT, {
       applied: false,
@@ -228,18 +247,18 @@ export function placeExplicitCacheMarkers(args: {
     patches.set(0, { cacheControl: { ...plan.directive } });
     systemBlocks = 1;
   }
-  const historyDepths: number[] = [];
-  if (plan.historyDepth !== undefined && generation.turns?.explicitPromptCache === true) {
-    const placements = computeCacheBreakpointPlacements({
-      rows: rows.map((row) => ({ role: row.role, toolExchange: row.toolExchange, turnCue: row.turnCue, tokens: estimateTokens(row.text) })),
-      depthFromEnd: plan.historyDepth,
-      cacheMinTokens: cacheMinTokensOf(generation),
-      log: args.log,
-    });
-    for (const { index, depth } of placements) {
-      patches.set(index, { cacheControl: { ...plan.directive } });
-      historyDepths.push(depth);
-    }
+  const placements: HistoryPlacements =
+    plan.historyDepth !== undefined && generation.turns?.explicitPromptCache === true
+      ? computeCacheBreakpointPlacements({
+          rows: rows.map((row) => ({ role: row.role, toolExchange: row.toolExchange, turnCue: row.turnCue, tokens: estimateTokens(row.text) })),
+          depthFromEnd: plan.historyDepth,
+          cacheMinTokens: cacheMinTokensOf(generation),
+          log: args.log,
+        })
+      : [];
+  for (const { index } of placements) {
+    patches.set(index, { cacheControl: { ...plan.directive } });
   }
+  const historyDepths = depthsOf(placements);
   return { patches, written: { historyDepths, systemBlocks, toolBlocks: args.toolBlocks, requestBlocks: args.requestBlocks } };
 }

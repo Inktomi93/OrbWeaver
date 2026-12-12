@@ -14,7 +14,7 @@ const START = 1_000_000;
 const FAILED_HOLD_MS = 10_000;
 /** The words the scripted server fails with: the mirror holds them as the failure's reason, whatever else it says. */
 const SERVER_DOWN = "the server is down";
-/** The warm's own signal in every case but the cancel case: nobody cancels it. */
+/** The warm's own signal, which no case here cancels; the cancelled warm is `tests/inference/catalog/http-warm-abort.int.test.ts`. */
 const UNCANCELLED = new AbortController().signal;
 const OLD_ROWS = [{ id: "old" }];
 const LIVE_ROWS = [{ id: "live" }];

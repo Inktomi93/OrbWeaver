@@ -40,6 +40,9 @@ test("a Go duration sums its parts across units, and one that is not a duration 
   expect(reset("1.5s")).toBe(NOW + 1500);
   expect(reset("soon")).toBeUndefined();
   expect(reset("10")).toBeUndefined();
+  // A run of letters no unit spells, alone or after a real part, is not a duration.
+  expect(reset("5us")).toBeUndefined();
+  expect(reset("1s5d")).toBeUndefined();
 });
 
 test("the Anthropic family reads its RFC 3339 reset, and a header name in any letter case counts", () => {

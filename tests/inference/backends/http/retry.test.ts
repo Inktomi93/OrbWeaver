@@ -9,6 +9,8 @@ import { runWithPreCommitRetry } from "#inference/backends/http/retry.ts";
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#inference/contract/sanitize.ts";
 
 const MIDPOINT = (): number => 0.5;
+// The backoff every timed case states, so retuning the product's defaults moves no expectation here.
+const BACKOFF = { baseMs: 500, maxMs: 8000 } as const;
 const CLOCK_AT = 1_000_000;
 
 interface SpanEvent {
@@ -57,6 +59,7 @@ test("a turn that succeeds on its third try backs off 500 then 1000 ms, and name
     scheduleTimeout: timers.scheduleTimeout,
     signal: new AbortController().signal,
     random: MIDPOINT,
+    ...BACKOFF,
     addSpanEvent: (name, attrs) => events.push({ name, attrs }),
     onRetry: (notice) => retries.push({ attempt: notice.attempt, maxAttempts: notice.maxAttempts, delayMs: notice.delayMs }),
   });
@@ -80,6 +83,7 @@ test("jitter spreads a backoff over 80 to 120 percent of it, and no sleep passes
       scheduleTimeout: timers.scheduleTimeout,
       signal: new AbortController().signal,
       random,
+      ...BACKOFF,
       ...options,
     });
     return timers.delays[0] ?? Number.NaN;
@@ -109,6 +113,7 @@ test("a rate-limit reset that is near is waited out exactly, and one that is far
       scheduleTimeout: timers.scheduleTimeout,
       signal: new AbortController().signal,
       random: MIDPOINT,
+      ...BACKOFF,
       ...(now === undefined ? {} : { now }),
     });
     return timers.delays[0] ?? Number.NaN;
@@ -155,7 +160,7 @@ test("a non-retryable failure and the last attempt each stop the loop with their
   const events: SpanEvent[] = [];
   const addSpanEvent = (name: string, attrs: SpanEvent["attrs"]): number => events.push({ name, attrs });
   const timers = instantTimers();
-  const base = { scheduleTimeout: timers.scheduleTimeout, signal: new AbortController().signal, random: MIDPOINT, addSpanEvent };
+  const base = { scheduleTimeout: timers.scheduleTimeout, signal: new AbortController().signal, random: MIDPOINT, ...BACKOFF, addSpanEvent };
 
   const invalid = new ProviderError({ kind: "invalid", retryable: false, message: ownText`bad request` });
   const refused = failingThenDone([invalid]);

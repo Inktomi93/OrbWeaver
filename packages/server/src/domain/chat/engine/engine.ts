@@ -73,6 +73,7 @@ import { statementForOwner } from "@orb/db/wiring-owner";
 import type { ChatRunnerEvent, HistoryMediaKind, Resolved, ResolvedWarning } from "@orb/inference";
 import { GenerationObservationPersistenceError, generationReadOf, ProviderError, statedOnConnection, supportsManagedCompaction } from "@orb/inference";
 import { concealsBrokenHiddenTag } from "@orb/kit/content";
+import { causeChain } from "@orb/kit/error-message";
 import type { DomainOperationDetail } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, HostOwnedAssetId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
@@ -1566,17 +1567,18 @@ function captureTurnOutcome(ctx: EngineContext, prep: TurnPrep, result: Awaited<
  * classification; credential strike-out belongs to the execution boundary.
  *
  * Walks the `.cause` chain rather than dereferencing once — the `classifyDomainError` precedent: a re-wrap
- * layer anywhere between the runner and this catch would otherwise erase the whole classification. The
- * `seen` set makes a cyclic cause chain terminate.
+ * layer anywhere between the runner and this catch would otherwise erase the whole classification.
  */
 function providerErrorOf(err: unknown): ProviderError | null {
-  let cause: unknown = err;
-  const seen = new Set<unknown>();
-  while (cause instanceof Error && !(cause instanceof ProviderError) && cause.cause !== undefined && !seen.has(cause)) {
-    seen.add(cause);
-    cause = cause.cause;
+  for (const link of causeChain(err)) {
+    if (link instanceof ProviderError) {
+      return link;
+    }
+    if (!(link instanceof Error)) {
+      break;
+    }
   }
-  return cause instanceof ProviderError ? cause : null;
+  return null;
 }
 
 /**

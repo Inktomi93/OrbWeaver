@@ -51,6 +51,7 @@ export interface AnthropicBackendDeps {
 
 export interface AnthropicTransportDeps {
   readonly fetch: typeof fetch;
+  readonly now: Clock;
   readonly ids: IdSource;
   readonly captureWire?: WireCaptureSink | undefined;
   readonly captureWireScope?: WireCaptureScope | undefined;
