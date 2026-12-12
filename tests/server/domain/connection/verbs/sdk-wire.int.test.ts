@@ -6,6 +6,8 @@ import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
 import type { ToolCallInput } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { vi } from "vitest";
 import { z } from "zod";
@@ -13,7 +15,7 @@ import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "#inference/backends/agent-sdk
 import { MALFORMED_EXTERNAL_MESSAGE } from "#inference/backends/agent-sdk/wire-read-copy.ts";
 import { MODEL, rootFor, SDK_TOKEN, savedConnection } from "./sdk-wire.fixtures.ts";
 
-const PROBE_PARAMETERS: Record<string, unknown> = {
+const PROBE_PARAMETERS = {
   type: "object",
   properties: { label: { type: "string" } },
   required: ["label"],
@@ -71,7 +73,13 @@ test("the mounted tool server keeps the namespace every tool name is prefixed wi
       tools: {
         offer: {
           definitions: [
-            { type: "function", name: "probe", description: "Record the probe.", inputSchema: PROBE_PARAMETERS, inputShape: { label: z.string() } },
+            {
+              type: "function",
+              name: "probe",
+              description: "Record the probe.",
+              inputSchema: present(toolInputOf(PROBE_PARAMETERS)),
+              inputShape: { label: z.string() },
+            },
           ],
           execute: (call) => {
             calls.push(call);

@@ -1,10 +1,13 @@
 // @subject packages/inference/src/plan/request.ts
 // @subject packages/inference/src/backends/agent-sdk/translate.ts
+
 import type { ChatApi, Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
@@ -123,7 +126,7 @@ const SCENE_TOOL: ChatTool = {
   type: "function",
   name: "record_scene",
   description: "Record the scene state.",
-  inputSchema: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { mood: { type: "string" } }, required: ["mood"] })),
 };
 
 test("a preset's parallelToolCalls is ANNOUNCED as dropped on an agent-sdk turn that carries tools", async () => {

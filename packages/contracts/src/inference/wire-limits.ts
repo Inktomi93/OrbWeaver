@@ -3,6 +3,7 @@
 // moves weight between them (`strict-compatible` turns every optional into a nullable union).
 
 import { everyMember, isPlainObject } from "@orb/kit/guards";
+import { isObjectRootSchema, ROOT_COMBINATORS } from "@orb/kit/json-schema";
 import type { StructuredVehicle, WireSchemaLimits, WireSchemaMode } from "./wire-subset.ts";
 import { DEF_MAP_KEYWORDS, LONG_ENUM_VALUES, NAME_MAP_KEYWORDS, OBJECT_TYPE, requiredNamesOf, scrubWireSchema, WIRE_SUBSETS } from "./wire-subset.ts";
 
@@ -276,13 +277,28 @@ export function countWireSchemas(
   return violations;
 }
 
+/** Why `schema` fails {@link isObjectRootSchema}: a root type other than `object`, and each combinator at the root.
+ *  Empty when it is one. Every mode needs this of a tool's input root (`wire-subset.ts`, "a tool's input root"); a
+ *  response format needs it under a mode that reshapes. */
+export function objectRootViolations(schema: Record<string, unknown>, mode: WireSchemaMode): readonly WireSchemaViolation[] {
+  if (isObjectRootSchema(schema)) {
+    return [];
+  }
+  return [
+    ...(schema["type"] === OBJECT_TYPE ? [] : [{ kind: "root-not-object", mode, path: "" } as const]),
+    ...ROOT_COMBINATORS.filter((combinator) => schema[combinator] !== undefined).map(
+      (keyword): WireSchemaViolation => ({ kind: "refused-keyword", mode, keyword, path: "" }),
+    ),
+  ];
+}
+
 /** What a scrub refused, as violations: each refused construct, an ambiguous optional-and-nullable property, and a
- *  root that is not an object under a reshaping mode. */
+ *  root that is not one object of named fields when the caller needs one. */
 export function scrubViolations(scrub: ReturnType<typeof scrubWireSchema>, mode: WireSchemaMode, needsObjectRoot: boolean): readonly WireSchemaViolation[] {
   return [
     ...scrub.refused.map((refusal): WireSchemaViolation => ({ kind: "refused-keyword", mode, keyword: refusal.keyword, path: refusal.path })),
     ...scrub.ambiguousPaths.map((path): WireSchemaViolation => ({ kind: "ambiguous-null", mode, path })),
-    ...(needsObjectRoot && scrub.schema["type"] !== OBJECT_TYPE ? [{ kind: "root-not-object", mode, path: "" } as const] : []),
+    ...(needsObjectRoot ? objectRootViolations(scrub.schema, mode) : []),
   ];
 }
 
