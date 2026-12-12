@@ -2740,17 +2740,39 @@ const DOMAIN_AUTHORITY = [
   },
 ] satisfies IForbiddenRuleType[];
 
+// A script that reads an inference internal the public door does not export: per script, each file it reaches and why.
+const SCRIPT_INFERENCE_REACHES = {
+  "scripts/measure-local-light-query.ts": {
+    "packages/inference/src/backends/local-light/local-light-copy.ts":
+      "LOADED_MARKER_PREFIX: the harness links a model cache without the loaded markers, so a cold scenario starts cold, and reads the prefix the backend writes them under",
+  },
+} as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+const PROVIDERS_PUBLIC_SURFACE_COMMENT = "Deep imports bypass the public inference surface and can expose credential-bearing backend internals.";
+
 const EXECUTOR_BOUNDARIES = [
   {
     name: "providers-public-surface-only",
-    comment: "Deep imports bypass the public inference surface and can expose credential-bearing backend internals.",
+    comment: PROVIDERS_PUBLIC_SURFACE_COMMENT,
     severity: "error",
-    from: { pathNot: [INFERENCE, TEST_TREES] },
+    from: { pathNot: [INFERENCE, TEST_TREES, ...Object.keys(SCRIPT_INFERENCE_REACHES).map((path) => `^${RegExp.escape(path)}$`)] },
     to: {
       path: INFERENCE,
       pathNot: `${INFERENCE}index\\.ts$`,
     },
   },
+  ...Object.entries(SCRIPT_INFERENCE_REACHES).map(
+    ([script, files]): IForbiddenRuleType => ({
+      name: `providers-public-surface-only-listed-${withoutExtension(script.replace(/^scripts\//u, "")).replaceAll("/", "-")}`,
+      comment: PROVIDERS_PUBLIC_SURFACE_COMMENT,
+      severity: "error",
+      from: { path: `^${RegExp.escape(script)}$` },
+      to: {
+        path: INFERENCE,
+        pathNot: [`${INFERENCE}index\\.ts$`, ...Object.keys(files).map((file) => `^${RegExp.escape(file)}$`)],
+      },
+    }),
+  ),
   {
     name: "inference-area-classified",
     comment:
@@ -3042,6 +3064,7 @@ export const ADMISSIONS = {
       ...Object.keys(modules).map((module) => `packages/server/src/${module}`),
     ]),
     PACKAGE_TEST_REACHES: Object.entries(PACKAGE_TEST_REACHES).flatMap(([test, modules]) => [test, ...Object.keys(modules)]),
+    SCRIPT_INFERENCE_REACHES: Object.entries(SCRIPT_INFERENCE_REACHES).flatMap(([script, modules]) => [script, ...Object.keys(modules)]),
   },
 } as const;
 

@@ -16,6 +16,7 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Principal } from "@orb/contracts/identity";
+import { OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import type { LocalLightQueryWorker } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import { createBuddyDb, createDb, runMigrations } from "@orb/db";
@@ -29,6 +30,7 @@ import { createServices, NO_SHARE_RELAY, SessionsCrypto, UNSUPERVISED_RESTART } 
 import { createProcessSeams } from "@orb/server/entry/compose/process-seams";
 import { env } from "@orb/server/foundation/env";
 import { createAuditWiring } from "@orb/server/foundation/observability";
+import { LOADED_MARKER_PREFIX } from "#inference/backends/local-light/local-light-copy.ts";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -37,7 +39,6 @@ type Scenario = (typeof SCENARIOS)[number];
 const MODES = ["off", "on"] as const satisfies readonly LocalLightQueryWorker[];
 // The weights every scenario loads: the seeded encoder and reranker.
 const MODELS = LOCAL_LIGHT_SEED_ROWS.map((row) => row.model);
-const LOADED_RECORD_PREFIX = ".orb-loaded-";
 const QUERY = "a lighthouse keeper who writes letters to the sea";
 // Long enough after an indexing call is submitted for it to be inside the native model: nothing else is queued.
 const ACTIVE_DELAY_MS = 500;
@@ -258,7 +259,7 @@ async function child(scenario: Scenario, mode: LocalLightQueryWorker, cacheDir: 
     buddyDb: buddyDatabaseHandle(buddyDb),
     now: Date.now,
     ownerId: undefined,
-    rolePolicy: createSessionsRolePolicy({ ...env, ["OWNER_HANDLES"]: OWNER }),
+    rolePolicy: createSessionsRolePolicy({ ...env, [OWNER_HANDLES_KEY]: OWNER }),
     secretBoxKey: null,
     sessionSecret: null,
     sessionsCrypto: SessionsCrypto.production(),
@@ -310,7 +311,7 @@ async function linkTree(source: string, tree: string, withRecords: boolean): Pro
         const from = join(directory, entry.name);
         if (entry.isDirectory()) {
           await walk(from);
-        } else if (withRecords || !entry.name.startsWith(LOADED_RECORD_PREFIX)) {
+        } else if (withRecords || !entry.name.startsWith(LOADED_MARKER_PREFIX)) {
           const to = join(tree, relative(source, from));
           await mkdir(dirname(to), { recursive: true });
           await symlink(from, to);
