@@ -52,7 +52,8 @@ async function enableWitness(h: Room, guest = GUEST): Promise<Omit<Parameters<Ro
   return { caller: h.owner, pluginId: installed.plugin.id, name: COMMAND, args: "", signal: new AbortController().signal };
 }
 
-test("a native command refuses foreign rooms before guest execution and cannot turn its forged human hint into a human slot", async () => {
+// Each case enables a guest, which pays one watchdog and broker boot for its root plus a Worker for the guest, so each is tagged `slow`.
+test("a native command refuses foreign rooms before guest execution and cannot turn its forged human hint into a human slot", { tags: ["slow"] }, async () => {
   await using h = await textRoom(["The actual plugin requests this reply."], {
     group: { output: "per-speaker", policy: "list", allowSelfResponses: true },
     server: { pluginSpawn: spawn },
@@ -87,7 +88,7 @@ test("a native command refuses foreign rooms before guest execution and cannot t
   expect(await h.root.db.select().from(messages).where(eq(messages.chatId, foreignRoom.chat.id))).toEqual([]);
 });
 
-test("a plugin-requested first reply claims the unstarted room before its canon and accounting writes", async () => {
+test("a plugin-requested first reply claims the unstarted room before its canon and accounting writes", { tags: ["slow"] }, async () => {
   await using h = await textRoom(["The plugin opens the room."], { server: { pluginSpawn: spawn } });
   const listed = async (): Promise<boolean> => (await h.root.services.chat.listChats({ principal: h.owner })).items.some(({ id }) => id === h.chatId);
   const command = await enableWitness(h);
@@ -105,7 +106,7 @@ test("a plugin-requested first reply claims the unstarted room before its canon 
   expect(await h.root.services.stats.overview(h.owner.userId)).toEqual(live);
 });
 
-test("a plugin request naming a non-roster speaker is refused before it claims the unstarted room", async () => {
+test("a plugin request naming a non-roster speaker is refused before it claims the unstarted room", { tags: ["slow"] }, async () => {
   await using h = await textRoom([], { server: { pluginSpawn: spawn } });
   const listed = async (): Promise<boolean> => (await h.root.services.chat.listChats({ principal: h.owner })).items.some(({ id }) => id === h.chatId);
   const command = await enableWitness(h, requestingGuest({ speakerCharacterId: h.root.ids.typeId(ID_PREFIX.character) }));

@@ -7,6 +7,7 @@ import type { CssSupportIndex } from "@orb/tooling/browser-support";
 import { refusedDeclaration } from "@orb/tooling/browser-support";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
+import { compiledDeclarations } from "./css/declarations.ts";
 import type { CandidatesToCss } from "./ui-feature-classname.ts";
 
 interface Refusal {
@@ -15,7 +16,6 @@ interface Refusal {
 }
 
 const CLASS_TOKEN = /^[!\w@[\]:&>*()/.%#,'"=~-]+$/u;
-const DECLARATION = /^[ \t]*([a-z][\w-]*)\s*:\s*([^{;]*);[ \t]*$/gmu;
 const CLASS_HOLDERS = "JSXAttribute[name.name=/^(className|class)$/][value], CallExpression[callee.name=/^(cva|cn|clsx|cx|tv|twMerge)$/]";
 
 function childNodes(node: TSESTree.Node): TSESTree.Node[] {
@@ -33,7 +33,7 @@ const isPropertyName = (node: TSESTree.Identifier): boolean =>
   (node.parent.type === AST_NODE_TYPES.Property && node.parent.key === node && !node.parent.computed);
 
 /** Every string a class holder carries: literals, template pieces, named `const` strings and whatever they nest in (variant maps, ternaries, arrays). */
-function* stringsIn(node: TSESTree.Node, constantText: ConstantText): Generator<{ readonly site: TSESTree.Node; readonly text: string }> {
+export function* stringsIn(node: TSESTree.Node, constantText: ConstantText): Generator<{ readonly site: TSESTree.Node; readonly text: string }> {
   const named = node.type === AST_NODE_TYPES.Identifier && !isPropertyName(node) ? constantText(node) : undefined;
   if (named !== undefined) {
     yield { site: node, text: named };
@@ -63,8 +63,11 @@ export function classSupportVisitor(
       return cached;
     }
     const css = CLASS_TOKEN.test(token) ? (candidatesToCss([token])[0] ?? "") : "";
-    const declarations = css.includes("@supports") ? [] : [...css.matchAll(DECLARATION)];
-    const refused = declarations.map(([, property = "", value = ""]) => refusedDeclaration(index, property, value)).find((found) => found !== null) ?? null;
+    const declarations = compiledDeclarations(css);
+    const guarded = declarations.some(({ atRules }) => atRules.includes("supports"));
+    const refused = guarded
+      ? null
+      : (declarations.map(({ property, value }) => refusedDeclaration(index, property, value)).find((found) => found !== null) ?? null);
     refusals.set(token, refused);
     return refused;
   };

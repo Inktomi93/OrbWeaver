@@ -1,4 +1,7 @@
-// A sites in stylesheets. Line-based: one declaration per line is the house format, and the read is advisory.
+// The sites in stylesheets, read from the css-tree AST: every declaration and every viewport media query, wherever the
+// author breaks lines. The read is advisory.
+import type { Declaration } from "@eslint/css-tree";
+import { generate, parse, walk } from "@eslint/css-tree";
 import type { Source } from "../eslint/index.ts";
 import type { Site } from "./sites.ts";
 
@@ -22,10 +25,6 @@ const VIEWPORT_MEDIA = /@media[^{]*\((?:min-|max-)?(?:width|height|inline-size|b
 
 function isOwnerLayer(path: string): boolean {
   return TOKEN_FILES.has(path) || OWNER_LAYER.test(path);
-}
-
-function blankComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//gu, (comment) => comment.replace(/[^\n]/gu, " "));
 }
 
 function site(source: Source, line: number, kind: string, detail: string): Site {
@@ -79,20 +78,30 @@ function declarationSites(source: Source, line: number, property: string, value:
   return out;
 }
 
+// The value is read as written: css-tree's own printer drops the space between two values (`100%0`), and a custom
+// property's value keeps the author's edge whitespace.
+function writtenValue(source: Source, node: Declaration): string {
+  const range = node.value.loc;
+  const written = range === null || range === undefined ? generate(node.value) : source.text.slice(range.start.offset, range.end.offset);
+  return `${written.replace(/\s+/gu, " ").trim()}${node.important === false ? "" : " !important"}`;
+}
+
 export function scanCss(source: Source): readonly Site[] {
   const out: Site[] = [];
-  const lines = blankComments(source.text).split("\n");
-  for (const [index, text] of lines.entries()) {
-    const line = index + 1;
-    if (VIEWPORT_MEDIA.test(text)) {
-      out.push(site(source, line, "css-media", text));
-      continue;
-    }
-    const declaration = /^\s*(--[\w-]+|[a-z-]+)\s*:\s*(.+?)\s*;?\s*$/u.exec(text);
-    if (declaration?.[1] !== undefined && declaration[2] !== undefined && !text.trimStart().startsWith("@")) {
-      out.push(...declarationSites(source, line, declaration[1], declaration[2]));
-    }
-  }
+  walk(parse(source.text, { positions: true }), {
+    enter(node): void {
+      const line = node.loc?.start.line ?? 1;
+      if (node.type === "Atrule" && node.prelude !== null) {
+        // `@media` itself, and the `@custom-variant` that wraps one, which css-tree keeps as unparsed prelude text.
+        const query = `@${node.name} ${generate(node.prelude)}`;
+        if (VIEWPORT_MEDIA.test(query)) {
+          out.push(site(source, line, "css-media", query));
+        }
+      } else if (node.type === "Declaration" && this.atrulePrelude === null) {
+        out.push(...declarationSites(source, line, node.property, writtenValue(source, node)));
+      }
+    },
+  });
   if (!isOwnerLayer(source.path)) {
     out.push(site(source, 1, "css-file-outside-layers", source.path));
   }

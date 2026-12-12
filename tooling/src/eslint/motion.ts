@@ -3,6 +3,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
+import ts from "typescript";
 import { accessedName, isStyleMember, staticTextValue, unwrapTsValue } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
@@ -287,13 +288,26 @@ export interface BaseUiDoors {
 }
 
 const UI_PACKAGE = "@orb/ui";
+const BASE_UI_PACKAGE = "@base-ui/react";
+
+/** Whether a file imports or re-exports from Base UI, read from its import declarations: a comment or a string that names the package is no import. */
+function importsBaseUi(file: string, text: string): boolean {
+  if (!text.includes(BASE_UI_PACKAGE)) {
+    return false;
+  }
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  return source.statements.some((statement) => {
+    const specifier = ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) ? statement.moduleSpecifier : undefined;
+    return specifier !== undefined && ts.isStringLiteral(specifier) && (specifier.text === BASE_UI_PACKAGE || specifier.text.startsWith(`${BASE_UI_PACKAGE}/`));
+  });
+}
 
 /** Derive the Base UI-backed directories and their `@orb/ui/<door>` specifiers from the package tree itself. */
 export function baseUiDoors(uiRoot: string): BaseUiDoors {
   const srcRoot = join(uiRoot, "src");
   const dirs = new Set<string>();
   for (const entry of readdirSync(srcRoot, { recursive: true, withFileTypes: true })) {
-    if (entry.isFile() && /\.tsx?$/u.test(entry.name) && readFileSync(join(entry.parentPath, entry.name), "utf8").includes("@base-ui/react")) {
+    if (entry.isFile() && /\.tsx?$/u.test(entry.name) && importsBaseUi(entry.name, readFileSync(join(entry.parentPath, entry.name), "utf8"))) {
       dirs.add(entry.parentPath);
     }
   }
