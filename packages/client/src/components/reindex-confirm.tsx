@@ -6,15 +6,16 @@
 // Judgements run one at a time, in the order they were asked, so two confirms never stand at once and each is judged
 // against the row the one before it left.
 //
-// A refused edit's line names the edit and stands beside the next edit's confirm, so a refusal never hides a confirm. It
-// stays until the caller reports that a later edit from the same control landed, because until then it is still true.
+// A refused edit's line names the edit and stands beside the next edit's confirm, so a refusal never hides a confirm. The
+// caller places it under the control that made the edit (`refused`, with the row the caller named), never in the control's
+// own row. It stays until the caller reports that a later edit from the same control landed, because until then it is
+// still true.
 //
 // Leaving the surface (a hidden `<Activity>` or an unmount; React runs the same cleanup for both) cannot ask a confirm:
 // a judgement that needs one is dropped and named in a notice, and every other judgement still answers `write`, so an
 // edit that moves nothing is written as if the user had stayed.
 
 import type { EmbedSpaceChangePreview, EmbedTargetRefusal } from "@orb/contracts/inference";
-import { Text } from "@orb/ui/text";
 import type { inferInput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -34,6 +35,7 @@ import {
   trpcErrorCode,
 } from "#lib";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { EmbedRefusalAlert } from "./embed-refusal-alert.tsx";
 
 /** The tRPC code of a request the server refused as bad input. */
 const BAD_REQUEST_CODE = "BAD_REQUEST";
@@ -52,11 +54,14 @@ export type GateVerdict =
 
 /** What a caller says about one change. */
 interface GuardOptions {
-  /** The change in the user's words, one name per field it sets ("Model corpus-embed-v2"), for its refusal line and for
-   *  the notice that says it was dropped. */
+  /** The change in the user's words, one name per field it sets ("Model corpus-embed-v2"): its confirm names it by these
+   *  when the server cannot name the facts it moves, and so do its refusal line and the notice that says it was dropped. */
   readonly names?: readonly string[];
   /** The control that made the change: its refusal line stays until the caller reports a later landing from it. */
   readonly site?: string;
+  /** The row on the surface the change was made in, where the caller places its refusal line; none for a control that
+   *  has no row of its own. */
+  readonly row?: string;
   /** Where focus goes when the change's confirm closes and the control that made it is gone; `false` once it moved
    *  focus itself. */
   readonly returnFocus?: () => boolean;
@@ -108,7 +113,16 @@ export interface ReindexConfirm {
   readonly asking: boolean;
   /** The confirm is asking about a change. */
   readonly holding: boolean;
+  /** The line for the last change the server refused before its confirm, and the row the caller placed it at. */
+  readonly refused: RefusedLine | null;
   readonly dialog: ReactElement;
+}
+
+/** A refused change's line, for the caller to place under the control that made it. */
+interface RefusedLine {
+  readonly line: ReactElement;
+  /** {@link GuardOptions.row}, or `null` when the caller named none. */
+  readonly row: string | null;
 }
 
 export function useReindexConfirm({ finalFocus, droppedNotice = reindexDroppedNotice }: ReindexConfirmOptions = {}): ReindexConfirm {
@@ -235,48 +249,53 @@ export function useReindexConfirm({ finalFocus, droppedNotice = reindexDroppedNo
   const landed = (site: string): void => setRefused((line) => (line?.options.site === site ? null : line));
 
   // Focus goes back to the control that made the change, else where the change's caller says, else where the surface
-  // says. `false` tells the confirm that focus was placed.
+  // says. `false` tells the confirm that focus was placed. A control can still be on the page and take no focus (a closed
+  // list's option), so the origin counts only when focus landed on it.
   const returnFocus = (): boolean => {
     const origin = shown?.judgement.origin ?? null;
-    if (origin?.isConnected === true) {
-      origin.focus();
+    origin?.focus();
+    if (origin !== null && document.activeElement === origin) {
       return false;
     }
     return shown?.judgement.options.returnFocus?.() ?? finalFocus?.() ?? true;
   };
 
+  const refusedLine: RefusedLine | null =
+    refused === null
+      ? null
+      : {
+          line: (
+            <EmbedRefusalAlert refusal={refused.refusal}>
+              {refused.options.names === undefined || refused.options.names.length === 0
+                ? embedRefusalText(refused.refusal)
+                : refusedEditText(refused.options.names.join("; "), refused.refusal)}
+            </EmbedRefusalAlert>
+          ),
+          row: refused.options.row ?? null,
+        };
   const dialog = (
-    <>
-      {refused === null ? null : (
-        <Text role="alert" tone="destructive" voice="gloss">
-          {refused.options.names === undefined || refused.options.names.length === 0
-            ? embedRefusalText(refused.refusal)
-            : refusedEditText(refused.options.names.join("; "), refused.refusal)}
-        </Text>
-      )}
-      <ConfirmDialog
-        title={REINDEX_CONFIRM_COPY.title}
-        description={reindexConfirmDescription(shown?.preview ?? null)}
-        confirmLabel={REINDEX_CONFIRM_COPY.confirmLabel}
-        finalFocus={returnFocus}
-        open={pending !== null}
-        onOpenChange={(open): void => {
-          // A close the confirm did not answer is a cancel: that change is not written, and the next one takes its turn.
-          const cancelled = open ? null : take();
-          if (cancelled !== null) {
-            cancelled.judgement.answer({ kind: "cancelled" });
-            advance();
-          }
-        }}
-        onConfirm={(): void => {
-          const confirmed = take();
-          if (confirmed !== null) {
-            confirmed.judgement.answer({ kind: "write", checksEmbedder: confirmed.preview?.reindex ?? true });
-            advance();
-          }
-        }}
-      />
-    </>
+    <ConfirmDialog
+      title={REINDEX_CONFIRM_COPY.title}
+      description={reindexConfirmDescription(shown?.preview ?? null, shown?.judgement.options.names)}
+      confirmLabel={REINDEX_CONFIRM_COPY.confirmLabel}
+      finalFocus={returnFocus}
+      open={pending !== null}
+      onOpenChange={(open): void => {
+        // A close the confirm did not answer is a cancel: that change is not written, and the next one takes its turn.
+        const cancelled = open ? null : take();
+        if (cancelled !== null) {
+          cancelled.judgement.answer({ kind: "cancelled" });
+          advance();
+        }
+      }}
+      onConfirm={(): void => {
+        const confirmed = take();
+        if (confirmed !== null) {
+          confirmed.judgement.answer({ kind: "write", checksEmbedder: confirmed.preview?.reindex ?? true });
+          advance();
+        }
+      }}
+    />
   );
-  return { judge, landed, waiting, asking: waiting > 0, holding: pending !== null, dialog };
+  return { judge, landed, waiting, asking: waiting > 0, holding: pending !== null, refused: refusedLine, dialog };
 }

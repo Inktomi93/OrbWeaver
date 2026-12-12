@@ -25,6 +25,7 @@ export { DetailHeader } from "./detail-header.tsx";
 export { DialogFailure } from "./dialog-failure.tsx";
 export { EditableTagChip } from "./editable-tag-chip.tsx";
 export { EditorPage } from "./editor-page.tsx";
+export { EmbedRefusalAlert } from "./embed-refusal-alert.tsx";
 export { useEmbedRefusalToastAfterUnmount } from "./embedder-refusal-toast.ts";
 export { EntryListEditor } from "./entry-list-editor.tsx";
 export type { FaceStripItem } from "./face-strip.tsx";
