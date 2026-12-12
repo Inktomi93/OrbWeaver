@@ -8348,7 +8348,7 @@
                 "apis": ["anthropic-messages"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "path": "/anthropic",
-                "features": { "parallelToolControl": "none", "forcedToolNeedsReasoningOff": true }
+                "features": { "samplerCarriage": "options-with-top-k-without-penalties", "parallelToolControl": "none", "forcedToolNeedsReasoningOff": true }
               }
             ]
           },
@@ -8408,7 +8408,7 @@
                 "wire": "anthropic-messages",
                 "apis": ["anthropic-messages"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
-                "features": { "prefill": "uncarried", "forcedToolRefusedByManualThinking": false }
+                "features": { "prefill": "uncarried", "samplerCarriage": "options-with-top-k-without-penalties", "forcedToolRefusedByManualThinking": false }
               }
             ]
           },
@@ -8443,6 +8443,7 @@
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "features": {
                   "prefill": "uncarried",
+                  "samplerCarriage": "options-with-top-k-without-penalties",
                   "parallelToolControl": "none",
                   "structuredCarrier": "none",
                   "toolChoiceForms": ["required"],
@@ -8489,6 +8490,7 @@
                 "apis": ["anthropic-messages"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "features": {
+                  "samplerCarriage": "options-with-top-k-without-penalties",
                   "parallelToolControl": "none",
                   "structuredCarrier": "none",
                   "toolChoiceForms": [],
@@ -8544,6 +8546,7 @@
                 "apis": ["anthropic-messages"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "features": {
+                  "samplerCarriage": "options-with-top-k-without-penalties",
                   "parallelToolControl": "none",
                   "structuredCarrier": "none",
                   "toolChoiceForms": ["required"],
@@ -8598,6 +8601,7 @@
                 "apis": ["anthropic-messages"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "features": {
+                  "samplerCarriage": "options-with-top-k-without-penalties",
                   "parallelToolControl": "none",
                   "structuredCarrier": "none",
                   "toolChoiceForms": ["none"],
