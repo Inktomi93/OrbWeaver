@@ -29,7 +29,7 @@ import type { ScrubbedText } from "#contract";
 import { ownText } from "#contract";
 import { findModel } from "#identity";
 import { abortableWait } from "#src/contract/abort-wait.ts";
-import { CatalogDial } from "#src/contract/catalog-dial.ts";
+import type { CatalogDial } from "#src/contract/catalog-dial.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -83,12 +83,6 @@ type UpstreamReadiness = (
   warn: (message: ScrubbedText) => void,
 ) => Promise<ProxyReadiness>;
 
-/** A signal no caller holds, for a read shared by every caller coalesced onto it: each caller races its own signal
- *  against the shared answer (`contract/abort-wait.ts`), and each dial keeps its own deadline. */
-export function sharedWarmSignal(): AbortSignal {
-  return new AbortController().signal;
-}
-
 // Whether the warmed list already states this model's window.
 function statesWindow(rows: readonly EndpointModel[], model: ModelId): boolean {
   return typeof findModel(rows, model)?.contextLength === "number";
@@ -130,7 +124,6 @@ async function fillStatedLane(args: {
 }
 
 export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegistry, built: BuiltBackends, mirrors: CatalogMirrors): CatalogWarms {
-  const fetchImpl = deps.sdkFetch;
   const { openRouterCatalog, detectedServer, endpointModels, agentSdkCatalog, mirrorDeps } = mirrors;
   const openRouterBaseUrl = (): string => {
     const row = registry.deploymentRow(OPENROUTER_PROVIDER_ID);
@@ -176,7 +169,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     const warn = (message: ScrubbedText): void => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message);
     // The read is shared by every caller of this row, so it runs under its own deadline, never one caller's abort.
     const args = {
-      dial: new CatalogDial(fetchImpl, sharedWarmSignal()),
+      dial: mirrors.sharedDial(),
       baseUrl: openRouterBaseUrl(),
       warn,
       scheduleTimeout: deps.scheduleTimeout,
@@ -223,7 +216,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
   };
   const upstreamReadiness: UpstreamReadiness = async ({ model, headers }, baseUrl, secret, warn) => {
     const args = {
-      dial: new CatalogDial(fetchImpl, sharedWarmSignal()),
+      dial: mirrors.sharedDial(),
       baseUrl,
       secret,
       headers,
@@ -332,7 +325,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       warm,
       detected: detectedServer(baseUrl).get(),
       probe: {
-        dial: new CatalogDial(fetchImpl, sharedWarmSignal()),
+        dial: mirrors.sharedDial(),
         now: deps.now,
         baseUrl,
         secret,
@@ -346,7 +339,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     });
     // A list warmed for another model on this server, or without probes, carries none of this model's own.
     if (warm.ok && probing && source.probesModels) {
-      await probeUnprobedModel(mirror, argsUnder(new CatalogDial(fetchImpl, sharedWarmSignal())), connection.model);
+      await probeUnprobedModel(mirror, argsUnder(mirrors.sharedDial()), connection.model);
     }
   };
   // The daemon runs under the USER's token (`identity.credential`, re-read by id through the credentials door,

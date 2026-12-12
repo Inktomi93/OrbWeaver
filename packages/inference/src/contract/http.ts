@@ -22,7 +22,7 @@ export interface FlattenedAbort {
 export interface HttpAnswerContext {
   readonly secrets: ProviderScrubSet;
   readonly wire: Wire;
-  readonly now?: Clock | undefined;
+  readonly now: Clock;
 }
 
 /** Structured diagnostic peeled off an HTTP-error chain — safe to put on a log record (sanitized). */
@@ -159,8 +159,8 @@ export interface RetryOptions {
   readonly addSpanEvent?: AddSpanEvent;
   /** Called as each backoff sleep begins, so a caller can say the turn is waiting while it waits. */
   readonly onRetry?: (retry: RetryNotice) => void;
-  /** Injected clock (epoch-ms) for the `resetsAt`-proximity shortcut. Omit to skip it (pure backoff). */
-  readonly now?: Clock;
+  /** Injected clock (epoch-ms) for the `resetsAt`-proximity shortcut. */
+  readonly now: Clock;
 }
 
 /** One turn's cache placement, as the two hosted wires already count it for their own receipts. */

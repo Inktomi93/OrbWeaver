@@ -8,7 +8,7 @@ import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchEndpointModels } from "#inference/catalog/endpoint.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const CLOCK = createFrozenClock();
@@ -72,7 +72,7 @@ test.for(READERS)(
     const models = await fetchEndpointModels({
       now: CLOCK.now,
       scheduleTimeout: () => () => undefined,
-      dial: new CatalogDial(
+      dial: mintCatalogDial(
         server([row("vendor/plain", ["text", "image"]), row("vendor/holo", ["text", UNKNOWN_WORD, "image"])]),
         new AbortController().signal,
       ),

@@ -2860,6 +2860,22 @@ const EXECUTOR_BOUNDARIES = [
     },
   },
   {
+    name: "catalog-dial-mint-importers",
+    comment:
+      "A catalog dial is minted only where its cancel is the read's own: the mirror on a warm's signal, a draft listing and a backend's list door on the request's, and the shared reads' source. A warm's read dials through the dial it is handed, so roles/catalog-warms.ts and every reader import the type alone.",
+    severity: "error",
+    from: {
+      pathNot: [
+        `${INFERENCE}catalog/(mirror|listing)\\.ts$`,
+        `${INFERENCE}backends/(anthropic-messages|google)/index\\.ts$`,
+        `${INFERENCE}roles/(catalog-mirrors|runtime-reads)\\.ts$`,
+        `${INFERENCE}contract/catalog-dial\\.ts$`,
+        TEST_TREES,
+      ],
+    },
+    to: { path: `${INFERENCE}contract/catalog-dial\\.ts$`, dependencyTypesNot: ["type-only", "type-import"] },
+  },
+  {
     name: "workbench-public-surface-only",
     comment: "The buddy's bash runtime (D363) is entered through its public surface; its sandbox internals stay behind the door.",
     severity: "error",

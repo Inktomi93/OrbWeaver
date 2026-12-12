@@ -274,7 +274,7 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest<"op
   try {
     return await sendPlan(plan, { ...req, signal: deadline.signal }, deps, call);
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   } finally {
     deadline.dispose();
   }

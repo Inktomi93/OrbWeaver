@@ -40,7 +40,7 @@ import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import type { CatalogListingDeps, DetectArgs } from "../contract/catalog.ts";
-import { CatalogDial } from "../contract/catalog-dial.ts";
+import { mintCatalogDial } from "../contract/catalog-dial.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
@@ -207,7 +207,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
           secret: key,
           transport: draft.headers === undefined ? null : { headers: draft.headers },
           label: ownText`${provider.id} models`,
-          dial: new CatalogDial(deps.fetch, draft.signal),
+          dial: mintCatalogDial(deps.fetch, draft.signal),
           now: deps.now,
           warn: warnOf(provider),
         });
@@ -256,7 +256,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       const args = {
         scheduleTimeout: deps.scheduleTimeout,
         now: deps.now,
-        dial: new CatalogDial(deps.fetch, draft.signal),
+        dial: mintCatalogDial(deps.fetch, draft.signal),
         baseUrl: target.baseUrl,
         secret: target.secret,
         headers: draft.headers,
@@ -285,7 +285,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       const rows = await fetchEndpointModels({
         scheduleTimeout: deps.scheduleTimeout,
         now: deps.now,
-        dial: new CatalogDial(deps.fetch, draft.signal),
+        dial: mintCatalogDial(deps.fetch, draft.signal),
         baseUrl,
         secret,
         headers: draft.headers,

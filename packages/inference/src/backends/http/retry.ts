@@ -3,8 +3,8 @@
 // to the UI, so the error is surfaced instead. The agent-sdk runner has the SDK's own internal retry.
 //
 // DETERMINISM (`Spine-Testing.md` §3): the jitter RNG and the `resetsAt`-proximity clock are injected through
-// `RetryOptions`, with no ambient `Math.random` or `Date.now` on the production path. `random` and `scheduleTimeout` are
-// required; `now` is optional, and without it the `resetsAt` shortcut is skipped (pure exponential backoff).
+// `RetryOptions`, with no ambient `Math.random` or `Date.now` on the production path. `random`, `scheduleTimeout` and
+// `now` are required.
 //
 // TRACE VOCABULARY: every retry decision annotates the active request span (`addSpanEvent`, a no-op when there is none):
 // `provider.retry` {attempt, kind, delayMs} per scheduled backoff, and exactly one `provider.retry.abandoned`
@@ -35,7 +35,7 @@ const JITTER_CENTER = 0.5;
 function computeBackoffMs(attempt: number, err: ProviderError, opts: RetryOptions): number {
   const baseMs = opts.baseMs ?? DEFAULT_BASE_MS;
   const maxMs = opts.maxMs ?? DEFAULT_MAX_MS;
-  if (err.kind === "rate_limit" && err.resetsAt !== undefined && opts.now !== undefined) {
+  if (err.kind === "rate_limit" && err.resetsAt !== undefined) {
     const wait = err.resetsAt - opts.now();
     if (wait > 0 && wait <= RESETS_AT_NEAR_MS) {
       return Math.min(wait, maxMs);

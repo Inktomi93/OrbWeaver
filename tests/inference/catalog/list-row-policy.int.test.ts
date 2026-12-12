@@ -12,7 +12,7 @@ import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { fetchGoogleModels } from "#inference/catalog/readers/google.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
@@ -34,7 +34,7 @@ function openRouterHost(rows: readonly Record<string, unknown>[]): typeof fetch 
 async function openRouterRows(rows: readonly Record<string, unknown>[], warnings: string[] = []): Promise<Awaited<ReturnType<typeof fetchOpenRouterCatalog>>> {
   return await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(openRouterHost(rows), new AbortController().signal),
+    dial: mintCatalogDial(openRouterHost(rows), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: (message) => warnings.push(message),
   });
@@ -97,7 +97,7 @@ function googleDial(host: typeof fetch, warn?: (message: string) => void): Param
     secret: KEY,
     secrets: NO_PROVIDER_SECRETS,
     label: ownText`google models`,
-    dial: new CatalogDial(host, new AbortController().signal),
+    dial: mintCatalogDial(host, new AbortController().signal),
     ...(warn === undefined ? {} : { warn }),
   };
 }

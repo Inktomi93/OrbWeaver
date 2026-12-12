@@ -312,7 +312,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
     return { vectors, model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 
@@ -326,6 +326,6 @@ export async function runOpenAiCompatImageEmbedSole(req: SoleImageEmbedRequest<"
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
     return { vectors: [vector], model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }

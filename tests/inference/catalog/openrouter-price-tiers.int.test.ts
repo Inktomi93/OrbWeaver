@@ -8,7 +8,7 @@ import { createFrozenClock, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { namedItems, unreadPriceOverridesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const CLOCK = createFrozenClock();
@@ -44,7 +44,7 @@ test("an override with a prompt threshold becomes a priced step and a time-windo
   const warnings: string[] = [];
   const catalog = await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host([CHAT_ROW, FLAT_ROW]), new AbortController().signal),
+    dial: mintCatalogDial(host([CHAT_ROW, FLAT_ROW]), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: (message) => warnings.push(message),
   });
@@ -111,7 +111,7 @@ test("each price part prices as the docs define: windows by the clock, audio inp
   };
   const catalog = await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host([WINDOWED_ROW, AUDIO_ROW, discounted]), new AbortController().signal),
+    dial: mintCatalogDial(host([WINDOWED_ROW, AUDIO_ROW, discounted]), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: () => undefined,
   });
@@ -175,7 +175,7 @@ test("a row that charges per request is priced by its fee, never free, though it
   const free = { ...reranker, id: "vendor/free-reranker", pricing: { prompt: "0", completion: "0", request: "0" } };
   const catalog = await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host([reranker, free]), new AbortController().signal),
+    dial: mintCatalogDial(host([reranker, free]), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: () => undefined,
   });
@@ -205,7 +205,7 @@ test("a row's one-hour cache-write and reasoning rates are read, base and step, 
   const sameReasoning = { ...claude, id: "vendor/same-reasoning", pricing: { ...claude.pricing, ["internal_reasoning"]: claude.pricing.completion } };
   const catalog = await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host([claude, sameReasoning, FLAT_ROW]), new AbortController().signal),
+    dial: mintCatalogDial(host([claude, sameReasoning, FLAT_ROW]), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: () => undefined,
   });
@@ -267,7 +267,7 @@ test("an override that is neither a prompt-length step nor a time window reads w
   ];
   const catalog = await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host(rows), new AbortController().signal),
+    dial: mintCatalogDial(host(rows), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: (message) => warnings.push(message),
   });

@@ -7,6 +7,7 @@
 import type { Capability } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, RERANK_REQUEST } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -451,7 +452,6 @@ test.for(noImageReplies)("$name answering with no image is a final server error,
 });
 
 const RETRY_AFTER_SECONDS = 30;
-const MS_PER_SECOND = 1000;
 
 /** A 429 body that sends its opening, then breaks off as a dropped connection does. */
 function cutRateLimitBody(): ReadableStream<Uint8Array> {

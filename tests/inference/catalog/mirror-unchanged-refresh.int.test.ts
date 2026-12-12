@@ -11,7 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const CLOCK = createFrozenClock();
@@ -76,7 +76,7 @@ function harness(): {
       mirror.invalidate();
       const warmed = await mirror.warm(
         new AbortController().signal,
-        (dial) => fetchOpenRouterCatalog({ now: CLOCK.now, dial: new CatalogDial(fetchImpl, dial.signal), baseUrl: BASE_URL, warn: () => undefined }),
+        (dial) => fetchOpenRouterCatalog({ now: CLOCK.now, dial: mintCatalogDial(fetchImpl, dial.signal), baseUrl: BASE_URL, warn: () => undefined }),
         NO_PROVIDER_SECRETS,
       );
       return warmed.ok ? warmed.value.length : -1;

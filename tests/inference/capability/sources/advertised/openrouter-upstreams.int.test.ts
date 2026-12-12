@@ -9,7 +9,7 @@ import { createControlledTimers, createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { advertisedFromOpenRouter } from "#inference/capability/sources/advertised/openrouter.ts";
 import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "#inference/catalog/readers/openrouter.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import type { RecordedModel } from "../../../catalog/openrouter-upstreams.fixtures.ts";
 import {
   DEEPSEEK_V3_2,
@@ -32,7 +32,7 @@ type GenerationStatement = Extract<ReturnType<typeof advertisedFromOpenRouter>, 
 async function entryOf(model: RecordedModel, withUpstreams: boolean): Promise<ModelCatalogEntry> {
   const warnings: string[] = [];
   const args = {
-    dial: new CatalogDial(routerHost([model]).fetch, new AbortController().signal),
+    dial: mintCatalogDial(routerHost([model]).fetch, new AbortController().signal),
     baseUrl: BASE_URL,
     warn: (line: string): number => warnings.push(line),
     scheduleTimeout: createControlledTimers(createFrozenClock()).timeout,

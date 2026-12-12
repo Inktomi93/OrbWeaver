@@ -8,7 +8,7 @@ import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { AnthropicChatRequest, Backend, ChatResult, ListModelsRequest, ModelsDial, StructuredRequest, SummarizeRequest } from "#contract";
 import { ownText } from "#contract";
-import { CatalogDial } from "#src/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#src/contract/catalog-dial.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
@@ -23,7 +23,7 @@ function dialOf(req: ListModelsRequest, fetch: typeof globalThis.fetch, now: Mod
     secret: connection.credential.secret,
     transport: connection.transport,
     label: ownText`${connection.providerId} models`,
-    dial: new CatalogDial(fetch, req.signal),
+    dial: mintCatalogDial(fetch, req.signal),
     now,
   });
 }

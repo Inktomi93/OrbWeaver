@@ -11,7 +11,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { refusedLimitsLine, skippedRowsLine, unservedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const CLOCK = createFrozenClock();
@@ -106,7 +106,7 @@ test("a chat row the schema cannot read is skipped and reported, and never costs
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host, new AbortController().signal),
+    dial: mintCatalogDial(host, new AbortController().signal),
     baseUrl: openRouterBaseUrl(),
     warn: (message) => warnings.push(message),
   });
@@ -128,7 +128,7 @@ test("a chat row stating a window of zero lists with its window assumed, and the
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host, new AbortController().signal),
+    dial: mintCatalogDial(host, new AbortController().signal),
     baseUrl: openRouterBaseUrl(),
     warn: (message) => warnings.push(message),
   });
@@ -241,7 +241,7 @@ test("a row served on no route the provider dials is left out of the list, and t
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host, new AbortController().signal),
+    dial: mintCatalogDial(host, new AbortController().signal),
     baseUrl: openRouterBaseUrl(),
     warn: (message) => warnings.push(message),
   });
@@ -257,7 +257,7 @@ test("a warn line names the first three rows it reports and counts the rest", as
   const warnings: string[] = [];
   await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host, new AbortController().signal),
+    dial: mintCatalogDial(host, new AbortController().signal),
     baseUrl: openRouterBaseUrl(),
     warn: (message) => warnings.push(message),
   });

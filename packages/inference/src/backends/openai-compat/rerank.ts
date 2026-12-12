@@ -188,7 +188,7 @@ export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">,
   try {
     return await rerank(req, deps, label);
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 

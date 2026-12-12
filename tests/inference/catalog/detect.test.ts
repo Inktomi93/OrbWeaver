@@ -11,7 +11,7 @@ import type { ScheduleOp } from "@orb/kit/time";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { detectServer, fetchProxyLane, proxyModelReady } from "#inference/catalog/detect.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import type { DetectedServer, EndpointModel } from "#inference/contract/runtime.ts";
 
 const CLOCK = createFrozenClock();
@@ -68,7 +68,7 @@ async function run(
   const answer = await detectServer({
     now: CLOCK.now,
     baseUrl: BASE_URL,
-    dial: new CatalogDial(scripted.fetch, SIGNAL),
+    dial: mintCatalogDial(scripted.fetch, SIGNAL),
     scheduleTimeout: options.scheduleTimeout ?? NO_TIMER,
     secret: options.secret ?? null,
   });
@@ -150,7 +150,7 @@ test("a detect disposes its deadline when a probe throws", async () => {
   const schedule = recordingSchedule();
   const failing: typeof fetch = () => Promise.reject(new TypeError("dial failed"));
   await expect(
-    detectServer({ now: CLOCK.now, baseUrl: BASE_URL, dial: new CatalogDial(failing, SIGNAL), scheduleTimeout: schedule.scheduleTimeout, secret: null }),
+    detectServer({ now: CLOCK.now, baseUrl: BASE_URL, dial: mintCatalogDial(failing, SIGNAL), scheduleTimeout: schedule.scheduleTimeout, secret: null }),
   ).rejects.toThrow(TypeError);
   expect(schedule.cancels()).toBe(1);
 });
@@ -159,7 +159,7 @@ test("proxyModelReady disposes its deadline", async () => {
   const schedule = recordingSchedule();
   const scripted = edge({ "/running": () => Response.json({ running: [{ model: "m", state: "ready" }] }) });
   const ready = await proxyModelReady(
-    { now: CLOCK.now, baseUrl: BASE_URL, dial: new CatalogDial(scripted.fetch, SIGNAL), scheduleTimeout: schedule.scheduleTimeout, secret: null },
+    { now: CLOCK.now, baseUrl: BASE_URL, dial: mintCatalogDial(scripted.fetch, SIGNAL), scheduleTimeout: schedule.scheduleTimeout, secret: null },
     "m",
   );
   expect(ready).toBe(true);
@@ -178,7 +178,7 @@ async function lane(
   const found = await fetchProxyLane({
     now: CLOCK.now,
     baseUrl: BASE_URL,
-    dial: new CatalogDial(scripted.fetch, SIGNAL),
+    dial: mintCatalogDial(scripted.fetch, SIGNAL),
     scheduleTimeout: options.scheduleTimeout ?? NO_TIMER,
     secret: null,
     model,

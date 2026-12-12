@@ -32,7 +32,7 @@ const loadPriorityOf = (inputType: Parameters<LocalLightModelCache["embedTexts"]
 
 // Every model call waits for its model's load through the readiness door before it runs, so a load a background job
 // starts is the same one a search's check reports as downloading, never a second load the door cannot see. A text embed
-// hands the scheduler its wait, so a query's call can queue behind its load before the load ends.
+// and a rerank hand the scheduler their wait, so a query's call can queue behind its load before the load ends.
 function throughReadiness(cache: ReturnType<typeof createScheduledCache>, readiness: LocalLightReadinessHandle): LocalLightModelCache {
   return {
     embedTexts: (modelId, texts, inputType, encoding): Promise<Float32Array[]> =>
@@ -43,10 +43,14 @@ function throughReadiness(cache: ReturnType<typeof createScheduledCache>, readin
       await readiness.ready({ slot: "embed", modelId }, LOCAL_LIGHT_LOAD_PRIORITY.background);
       return await cache.embedImages(modelId, images);
     },
-    scorePairs: async (modelId, query, documents, serving): Promise<number[]> => {
-      await readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx }, LOCAL_LIGHT_LOAD_PRIORITY.query);
-      return await cache.scorePairs(modelId, query, documents, serving);
-    },
+    scorePairs: (modelId, query, documents, serving): Promise<number[]> =>
+      cache.scorePairs({
+        modelId,
+        query,
+        documents,
+        serving,
+        loaded: readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx }, LOCAL_LIGHT_LOAD_PRIORITY.query),
+      }),
     preload: (slot, modelId, onnx): Promise<void> => readiness.ready({ slot, modelId, onnx }, LOCAL_LIGHT_LOAD_PRIORITY.background),
     loadFailed: cache.loadFailed,
   };

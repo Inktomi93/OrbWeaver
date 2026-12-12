@@ -48,7 +48,7 @@ test("a failed answer carries the vendor's request id, as the SDK path's failure
       responseBody: "{}",
     }),
     ownText`chat`,
-    { secrets: SECRETS, wire: "openai-compat" },
+    { now: CLOCK.now, secrets: SECRETS, wire: "openai-compat" },
   );
   expect(sdk.requestId).toBe(REQUEST_ID);
   expect((await failureOf(() => Response.json({}, { status: 500 }))).requestId, "an answer that names no id carries none").toBeUndefined();

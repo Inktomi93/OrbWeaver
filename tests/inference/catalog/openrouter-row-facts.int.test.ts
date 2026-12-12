@@ -5,7 +5,7 @@ import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { refusedLimitsLine, unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 
 const CLOCK = createFrozenClock();
 
@@ -26,7 +26,7 @@ async function read(
   const warnings: string[] = [];
   const catalog = await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host(rows), new AbortController().signal),
+    dial: mintCatalogDial(host(rows), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: (message) => warnings.push(message),
   });

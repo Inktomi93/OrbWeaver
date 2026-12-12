@@ -225,6 +225,31 @@ test("a search's rerank runs ahead of indexing queued before it on the shared wo
   await Promise.all([running, queued, search]);
 });
 
+test("a search's rerank on a cold reranker loads it ahead of indexing queued before it, and the rerank runs next", async () => {
+  const cold = coldModel();
+  await using root = await createRuntimeRoot({ localLightCache: cold.model.cache });
+  const signal = new AbortController().signal;
+  const text = await runtimeConnection(root, "embed", { providerId: "local-light", model: DEFAULT_EMBED_MODEL, baseUrl: null, allowBackground: true });
+  if (text.capability.kind !== "embedding") {
+    throw new Error("the local-light text connection did not resolve an embedding capability");
+  }
+  cold.setWidth(text.capability.embedding.dims);
+  const reranker = await runtimeConnection(root, "rerank", { providerId: "local-light", model: RERANKER, baseUrl: null, allowBackground: true });
+  const index = (input: string): Promise<unknown> => root.app.runtime.executor.embed({ signal, connection: text, input, inputType: "document" });
+  // Only the encoder is warm: the reranker's first load is the search's own.
+  await index("warm");
+
+  cold.model.holding.on = true;
+  const running = index("a");
+  await expect.poll(() => cold.model.started.length).toBe(1);
+  const queued = index("b");
+  await nextTask();
+  const search = root.app.runtime.executor.rerank({ signal, connection: reranker, query: "search", documents: [{ id: "doc-0", text: "a document" }] });
+  await nextTask();
+  expect(await startedOrder(cold.model, 4)).toEqual(["index a", "load rerank", "rerank search", "index b"]);
+  await Promise.all([running, queued, search]);
+});
+
 const LOAD_REFUSAL = "scripted load refusal";
 
 // A query's call queues behind its load before the load ends, so a load that fails must fail that call, never leave it

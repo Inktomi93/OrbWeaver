@@ -1,11 +1,16 @@
 // A Gemini turn whose reply headers put a rate-limit axis at or past the warning line raises the same `rate_limit`
-// canary every hosted wire raises, beside the snapshot the result already carries.
+// canary every hosted wire raises, beside the snapshot the result already carries. A Gemini embed refused by a rate limit
+// resets when its `retry-after` says, read on the root's clock as a plain fetch's reset is.
 // @subject packages/inference/src/backends/google/chat.ts
 // @subject packages/inference/src/backends/http/turn-finish.ts
+// @subject packages/inference/src/backends/http/error-classify.ts
 import type { ChatResult } from "@orb/inference";
 import { textPart } from "@orb/inference";
+import { MS_PER_SECOND } from "@orb/kit/time";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
+import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const FRAME = {
@@ -50,4 +55,26 @@ test("a Gemini turn at 95% of a rate-limit axis raises the canary, and one at 10
   const calm = await turnWithRemaining(90);
   expect(calm.rateLimit).toMatchObject({ status: "allowed" });
   expect(calm.events.filter((event) => event.kind === "rate_limit")).toEqual([]);
+});
+
+const RETRY_AFTER_SECONDS = 30;
+
+test("a Gemini embed refused by a rate limit resets when its retry-after says, on the root's clock", async () => {
+  const clock = createFrozenClock();
+  const providerFetch: typeof fetch = () =>
+    Promise.resolve(
+      Response.json(
+        { error: { code: 429, message: "Resource exhausted", status: "RESOURCE_EXHAUSTED" } },
+        { status: 429, headers: { "retry-after": String(RETRY_AFTER_SECONDS) } },
+      ),
+    );
+  await using root = await createRuntimeRoot({ providerFetch, clock });
+  const connection = await wireConnection(root, {
+    task: "embed",
+    providerId: "google",
+    model: "gemini-embedding-001",
+    capability: { kind: "embedding", embedding: { dims: 3, maxInputTokens: 2048, mrl: true, input: ["text"], output: ["vector"], instructionAware: false } },
+  });
+  const { error } = await settledProviderError(() => root.app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "a lake" }));
+  expect(error).toMatchObject({ kind: "rate_limit", apiErrorStatus: 429, resetsAt: clock.now() + RETRY_AFTER_SECONDS * MS_PER_SECOND });
 });

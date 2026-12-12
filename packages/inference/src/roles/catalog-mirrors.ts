@@ -10,6 +10,8 @@ import { claudeRuntimeScopeOf } from "#backends/agent-sdk";
 import { createMirror, proxyUpstreamBase, proxyUpstreamUrl } from "#catalog";
 import type { InferenceRuntime } from "../contract/api.ts";
 import type { Mirror, MirrorDeps } from "../contract/catalog.ts";
+import type { CatalogDial } from "../contract/catalog-dial.ts";
+import { sharedCatalogDial } from "../contract/catalog-dial.ts";
 import type { AgentSdkCatalogKey } from "../contract/catalog-keys.ts";
 import {
   AGENT_SDK_CATALOG_PREFIX,
@@ -30,6 +32,9 @@ import type { BuiltBackends } from "./backends.ts";
 /** The runtime's mirrors, the fact-reader hooks the resolver calls, and the verbs that forget a mirror. */
 export interface CatalogMirrors {
   readonly mirrorDeps: MirrorDeps;
+  /** A dial for a read shared by every caller coalesced onto it (a late model probe, an upstream list, a proxy's
+   *  readiness), on a cancel no caller holds. A warm's own read never takes one: it dials through the dial it is handed. */
+  readonly sharedDial: () => CatalogDial;
   readonly readsFacts: ResolverContext["readsFacts"];
   readonly oneFactsChange: ResolverContext["oneFactsChange"];
   readonly openRouterCatalog: Mirror<ModelCatalogEntry[], ModelKind>;
@@ -226,6 +231,7 @@ export function createCatalogMirrors(deps: InferenceDeps, registry: ProviderRegi
 
   return {
     mirrorDeps,
+    sharedDial: () => sharedCatalogDial(deps.sdkFetch),
     readsFacts,
     oneFactsChange,
     openRouterCatalog,

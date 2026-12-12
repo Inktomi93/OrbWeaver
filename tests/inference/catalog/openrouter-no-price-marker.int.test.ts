@@ -13,7 +13,7 @@ import { z } from "zod";
 import { noPriceMarkersLine } from "#inference/backends/wire/list-copy.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
@@ -49,7 +49,7 @@ test("a row stating -1 reads as unpriced and is named on the warn line, and a pr
   const warnings: string[] = [];
   const catalog = await fetchOpenRouterCatalog({
     now: CLOCK.now,
-    dial: new CatalogDial(host([AUTO_ROW, PRICED_ROW]), new AbortController().signal),
+    dial: mintCatalogDial(host([AUTO_ROW, PRICED_ROW]), new AbortController().signal),
     baseUrl: BASE_URL,
     warn: (message) => warnings.push(message),
   });

@@ -3,7 +3,7 @@ import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Resolved, ScrubbedText, StructuredRequest, SummarizeRequest } from "#contract";
 import { ownText } from "#contract";
-import { CatalogDial } from "#src/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#src/contract/catalog-dial.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
 import type { GoogleBackend, GoogleBackendDeps } from "./contract.ts";
@@ -24,7 +24,7 @@ function dialOf(req: ListModelsRequest, warn: (message: ScrubbedText) => void, f
     secret: connection.credential.secret,
     transport: connection.transport,
     label: ownText`Google models`,
-    dial: new CatalogDial(fetch, req.signal),
+    dial: mintCatalogDial(fetch, req.signal),
     now,
     warn,
   });

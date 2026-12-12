@@ -6,7 +6,8 @@
 // A model load is queued at its caller's priority and can be moved ahead while it still waits, and a query's call queues
 // behind its load at once and waits for it there, so a query's first load and its call both run ahead of queued indexing.
 // Background text waits for its load before it queues, so a long download holds no slot under the pending bound.
-// A rerank always serves a live read (a search, a turn's retrieval), so it queues as a query. An image's own pixels are
+// A rerank always serves a live read (a search, a turn's retrieval), so it queues as a query, behind its load at once. An
+// image's own pixels are
 // embedded only to index it, so `embedImages` stays background; an image search embeds its text through the clip tower.
 
 import type { LocalTextEncoding } from "@orb/contracts/inference";
@@ -178,11 +179,23 @@ interface ScheduledText {
 }
 type ScheduledTextEmbed = (call: ScheduledText) => Promise<Float32Array[]>;
 
+/** A rerank with the wait for its model's load: it queues at once behind that load, as a text query does. */
+interface ScheduledRerank {
+  readonly modelId: ModelId;
+  readonly query: string;
+  readonly documents: Parameters<LocalLightModelCache["scorePairs"]>[2];
+  readonly serving: Parameters<LocalLightModelCache["scorePairs"]>[3];
+  readonly loaded: Promise<void>;
+}
+
 /** The scheduled cache, its model loads at a priority, and the wait for every worker's copy of a slot's model. */
 // Its `load` runs on the shared worker, and an encoder then loads into the query worker.
-interface ScheduledCache extends Omit<LocalLightModelCache, "preload" | "embedTexts" | "embedClipTexts">, Pick<LocalLightReadinessDeps, "load" | "hasten"> {
+interface ScheduledCache
+  extends Omit<LocalLightModelCache, "preload" | "embedTexts" | "embedClipTexts" | "scorePairs">,
+    Pick<LocalLightReadinessDeps, "load" | "hasten"> {
   readonly embedTexts: ScheduledTextEmbed;
   readonly embedClipTexts: ScheduledTextEmbed;
+  readonly scorePairs: (call: ScheduledRerank) => Promise<number[]>;
   /** Settles once each worker that serves the slot holds the model, or has failed to load it; it never rejects. A
    *  preload settles at the shared worker's load, so a first query waits for one load only. */
   readonly copies: (slot: LocalLightModelSlot, modelId: ModelId) => Promise<void>;
@@ -287,8 +300,25 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
     embedClipTexts: ({ modelId, texts, inputType, encoding, loaded }) =>
       text("embedClipTexts", modelId, texts, { isQuery: inputType === "query", encoding, loaded }),
     embedImages: (modelId, images) => admit(() => enqueue(shared, (target) => target.embedImages(modelId, images), LOCAL_LIGHT_LOAD_PRIORITY.background)),
-    scorePairs: (modelId, queryText, documents, serving) =>
-      admit(() => enqueue(shared, (target) => target.scorePairs(modelId, queryText, documents, serving), LOCAL_LIGHT_LOAD_PRIORITY.query)),
+    // TRAP: the call holds the lane while it awaits its load, sound for the reason a text query's batch is (`text` above):
+    // the readiness door queued that load at query priority, or moved it there, before this call queued behind it. The
+    // load's failure is a value, so a load that fails before the call's turn is never an unhandled rejection.
+    scorePairs: ({ modelId, query: queryText, documents, serving, loaded }): Promise<number[]> => {
+      const loadFailure = loaded.then(() => null, toError);
+      return admit(() =>
+        enqueue(
+          shared,
+          async (target) => {
+            const failure = await loadFailure;
+            if (failure !== null) {
+              throw failure;
+            }
+            return await target.scorePairs(modelId, queryText, documents, serving);
+          },
+          LOCAL_LIGHT_LOAD_PRIORITY.query,
+        ),
+      );
+    },
     // The query worker runs only text embeds, so only the encoder loads there too, and only after the shared worker's load
     // has the files on disk: two loads at once would download the same weights twice.
     load: (target, priority) =>

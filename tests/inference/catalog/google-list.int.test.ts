@@ -14,7 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchGoogleModels } from "#inference/catalog/readers/google.ts";
-import { CatalogDial } from "#inference/contract/catalog-dial.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { recordedGoogleModelsPage } from "./google-models-list.fixtures.ts";
@@ -76,7 +76,7 @@ test("a Google row the schema cannot read is skipped and reported, and never cos
       secret: RUNTIME_KEY,
       secrets: NO_PROVIDER_SECRETS,
       label: ownText`${GOOGLE_LIST_LABEL}`,
-      dial: new CatalogDial(host, new AbortController().signal),
+      dial: mintCatalogDial(host, new AbortController().signal),
       warn: (message) => warnings.push(message),
     },
     providerIdSchema.parse(GOOGLE_PROVIDER),
@@ -187,7 +187,7 @@ function readList(host: typeof fetch, secret: string | null): ReturnType<typeof 
       secret,
       secrets: NO_PROVIDER_SECRETS,
       label: ownText`${GOOGLE_LIST_LABEL}`,
-      dial: new CatalogDial(host, new AbortController().signal),
+      dial: mintCatalogDial(host, new AbortController().signal),
       warn: () => undefined,
     },
     PROVIDER_ID,
