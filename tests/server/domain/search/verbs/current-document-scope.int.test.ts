@@ -18,6 +18,7 @@ import {
   seedChatInvite,
   seedCorpusActors,
   seedRecallRoom,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 
 test("room document consent is current at the native scan, not frozen before query embedding", async () => {
@@ -37,6 +38,8 @@ test("room document consent is current at the native scan, not frozen before que
   const root = resources.use(
     await createServerHarness({
       db,
+      // The case runs each admitted sweep itself, so it finishes when the sweep does and not when a clock tick finds it done.
+      startJobs: false,
       providerFetch: async (input, init) => {
         const request = new Request(input, init);
         if (new URL(request.url).pathname === "/v1/embeddings" && held !== undefined) {
@@ -107,14 +110,15 @@ test("room document consent is current at the native scan, not frozen before que
       await actor.workloads.start({ input: { kind: "databank-reindex", params: { scope: { kind: "owner" }, mode: "chunk-embed" } }, mode: "singular" }),
     );
   }
-  await expect
-    .poll(async () => {
-      root.timers.advance(2000);
-      const jobs = (await caller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
-      expect(jobs.filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
-      return jobs.length === sweeps.length && jobs.every((job) => job.status === "succeeded");
-    })
-    .toBe(true);
+  const runAdmitted = root.runAdmittedWorkload;
+  if (runAdmitted === undefined) {
+    throw new Error("the harness owns workload execution only with startJobs: false");
+  }
+  for (const sweep of sweeps) {
+    await runAdmitted(sweep.id, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+  }
+  const finished = (await caller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
+  expect(finished.map((job) => job.status)).toEqual(sweeps.map(() => "succeeded"));
   expect(await root.services.search.spaceStatus({ ownerId: owner.userId })).toMatchObject({ embed: false });
   const search = (): ReturnType<typeof root.services.search.documents> =>
     root.services.search.documents({

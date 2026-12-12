@@ -165,7 +165,7 @@ test("a held physical post-turn marker remains single-flight across the next rea
   await using fixture = await sdkRoom({ history: 8, policy: { marker: "hold" } });
   try {
     expect((await fixture.turn(SMALL_INTENT)).aborted).toBe(false);
-    await expect.poll(() => fixture.held.size).toBe(1);
+    await fixture.whenHeld(1);
     expect(fixture.receipts.filter(({ marker }) => marker)).toHaveLength(1);
     expect((await fixture.turn(SMALL_INTENT)).aborted).toBe(false);
     expect(fixture.held.size).toBe(1);
@@ -193,11 +193,11 @@ test("owner cancellation stops the held physical pre-turn marker and never dispa
   const running = fixture.turn(SMALL_INTENT);
   const settled = Promise.allSettled([running]);
   try {
-    await expect.poll(() => fixture.held.size).toBe(1);
+    await fixture.whenHeld(1);
     expect(fixture.receipts.map(({ marker }) => marker)).toEqual([true]);
     await fixture.h.root.services.chat.abort({ principal: fixture.h.owner, chatId: fixture.h.chatId });
     expect(await running).toMatchObject({ aborted: true, abortReason: "user" });
-    await expect.poll(() => fixture.held.size).toBe(0);
+    await fixture.whenHeld(0);
     expect(fixture.receipts.filter(({ marker }) => !marker)).toEqual([]);
     expect((await fixture.marker()).compactSummary).toBeNull();
   } finally {
