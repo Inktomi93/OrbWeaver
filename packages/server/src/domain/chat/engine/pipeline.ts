@@ -48,7 +48,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_NAMES_BEHAVIOR, foldGenerationParams, materializeMaxOutput } from "@orb/contracts/preset";
+import { DEFAULT_NAMES_BEHAVIOR } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   ChatRunnerEvent,
@@ -70,7 +70,6 @@ import {
   reasoningPartsFor,
   replayableReasoningParts,
   resolveCarryReasoning,
-  statedOnConnection,
   supportsManagedCompaction,
   turnAttachmentVerdict,
   turnRouteOf,
@@ -132,6 +131,7 @@ import {
   voiceContextForSpeaker,
 } from "../substrate/assembly-access.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
+import { effectiveTurnIntent } from "../substrate/turn-intent.ts";
 import {
   appendToolExchange,
   buildWireHistory,
@@ -219,9 +219,8 @@ interface RunTurnPipelineArgs {
    *  classes are partitioned by tool NAME at {@link attachTerminalTools} and every reader downstream is blind to the
    *  other class. */
   readonly terminalTools?: readonly ChatTool[] | undefined;
-  /** A structured-output request for this turn (D79). Absent on every turn today — the chat loop sets `tools`,
-   *  never `responseFormat` (mutually exclusive by construction, 04 §8); a future structured chat consumer
-   *  (agents CW2) sets it, and the gate below drops+warns when the model can't honor it. */
+  /** A structured-output request for this turn (D79). The chat loop sets `tools`, never `responseFormat`; a structured
+   *  consumer sets it, and {@link attachResponseFormat} always sends it. */
   readonly responseFormat?: ResponseFormat | undefined;
   readonly toolRecurseLimit: number;
   /** The principal-blind identity frame `executeToolCalls` receives. */
@@ -855,6 +854,12 @@ function structuredNeedOf(format: RunTurnPipelineArgs["responseFormat"]): TurnSt
   return format === undefined ? undefined : { format };
 }
 
+// The params the turn runs under: the preset's, with the host's stops joined on ({@link effectiveTurnIntent}) and its DRY
+// breakers resolved to literals.
+function turnIntentOf(input: RunTurnPipelineArgs, ctx: AssembleContext): UserIntent {
+  return withLiteralBreakers(effectiveTurnIntent(input.connection, ctx.promptConfig.params, input.extraStopSequences ?? []), ctx, input);
+}
+
 /** Executes one single-speaker turn: BUILD → SHAPE → FIT → REQUEST → REDUCE. Pure orchestration of
  *  injected ops; persists nothing. */
 export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnPipelineResult> {
@@ -870,9 +875,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // STATED: a value whose control no offered route's model takes is removed here, before any reader (D68), so the seed,
   // the request and the reply row's recorded params never carry it. A value some route takes stays, so the selector can
   // send the turn to the route that carries it; the route it is sent on drops the rest with a warning.
-  const effectiveIntent = materializeMaxOutput(
-    withLiteralBreakers(statedOnConnection(foldGenerationParams(ctx.promptConfig.params, input.extraStopSequences), input.connection), ctx, input),
-  );
+  const effectiveIntent = turnIntentOf(input, ctx);
   let streamedText = "";
   let nextToolOrdinal = 0;
   let nextReceiptEvent = 0;

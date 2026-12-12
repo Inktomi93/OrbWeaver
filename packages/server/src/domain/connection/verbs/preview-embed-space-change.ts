@@ -1,6 +1,6 @@
 // Preview the prospective encoders through owned, validated rows before reporting the cost of rebuilding.
 import type { VectorScope, WidthProbe } from "@orb/contracts/embeddings";
-import { VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
+import { VECTOR_SCOPES, VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type { EmbedSpaceChangePreview, EmbedTargetRefusal, MovedSpaceFact, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
@@ -185,7 +185,7 @@ export function createPreviewEmbedSpaceChange(ctx: ConnectionContext): Connectio
     const targets = await proposedTargets(ctx, principal, change, signal);
     const { scopes, refusal, spaceMove } = await checkTargets(ctx, principal, targets, signal);
     const counts = await ctx.countOwnedVectors(principal.userId);
-    const stored = {
+    const stored: Record<VectorScope, number> = {
       cards: scopes.includes("cards") ? counts.cards : 0,
       memory: scopes.includes("memory") ? counts.memory : 0,
       documents: scopes.includes("documents") ? counts.documents : 0,
@@ -197,7 +197,7 @@ export function createPreviewEmbedSpaceChange(ctx: ConnectionContext): Connectio
       refusal,
       reindex: refusal === null && scopes.length > 0,
       stored,
-      embedCalls: stored.cards + stored.memory + stored.documents + stored.images,
+      embedCalls: VECTOR_SCOPES.reduce((sum, scope) => sum + stored[scope], 0),
       spaceMove,
       utilityModelSet: (utility?.connectionId ?? null) !== null,
     };

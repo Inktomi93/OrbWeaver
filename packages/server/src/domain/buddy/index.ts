@@ -26,3 +26,4 @@ export { createBuddyService } from "./service.ts";
 // back to the hatch whose own sheet write raised it.
 export { createRecordHatchFire, readBuddyTrace, readHatchTrace, recordBuddyTrace } from "./trace/index.ts";
 export { createBuddyBackup } from "./verbs/portability.ts";
+export { createBuddyRoleStanding } from "./verbs/role-standing.ts";

@@ -1,11 +1,11 @@
 // `capabilityOverrideSchema`: the one shape for every capability statement that is not synthesized: a curated row
-// (`capability/sources/curated/*.ts`), a connection's `declared` block, a plugin's `capabilities: [...]` manifest entry.
+// (`capability/sources/curated/*.ts`) and the measured rows, and the base of a connection's `declared` block.
 // Every field is partial: a higher evidence tier overrides only what it states.
 //
 // `match` exists because a curated cell can be a function of (id × route), not of id alone, so a model row may repeat
 // per (wire, api) arm. A connection's `declared` block carries no `match` (it is that row's).
 // `match.model` is a regex source string; `packages/inference/src/capability/sources/rows.ts`, which serves the curated and
-// measured tiers, is the only place it is compiled. Nothing checks that.
+// measured tiers, is the only place it is compiled, at load, so a source that does not compile fails the boot.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { isForbiddenKey } from "@orb/kit/custom-parameters";
@@ -27,7 +27,8 @@ import type { CatalogReader, ServerDiagnostics, Wire } from "../wires.ts";
 import { WIRE, WIRES } from "../wires.ts";
 import { embeddingCapabilitySchema } from "./embedding.ts";
 import { capabilityEvidenceSchema, ROW_DERIVATIONS } from "./facts.ts";
-import { generationCapabilitySchema } from "./generation.ts";
+import type { Range } from "./generation.ts";
+import { generationCapabilitySchema, SAMPLER_KNOBS, SAMPLING_RANGE_KNOBS } from "./generation.ts";
 import { rerankCapabilitySchema } from "./rerank.ts";
 
 const matchRouteFields = {
@@ -120,6 +121,26 @@ const declaredGeneration = deepPartialGeneration.extend({
     .optional(),
 });
 
+const INVERTED_RANGE_TEXT = "the minimum is above the maximum";
+
+/** The write door's check that every range a connection declares runs low to high: a clamp over an inverted pair sends
+ *  every preset value at one end of it. The read shape stays unrefined, so a stored row never fails to open. */
+function refineRangeOrder(generation: z.infer<typeof declaredGeneration>, ctx: z.RefinementCtx): void {
+  const refuse = (range: Range | undefined, path: readonly (string | number)[]): void => {
+    if (range !== undefined && range.min > range.max) {
+      ctx.addIssue({ code: "custom", path: [...path], message: INVERTED_RANGE_TEXT });
+    }
+  };
+  for (const knob of SAMPLING_RANGE_KNOBS) {
+    refuse(generation.sampling?.[knob], ["sampling", knob]);
+  }
+  for (const knob of SAMPLER_KNOBS) {
+    refuse(generation.samplerSpellings?.[knob]?.suggested, ["samplerSpellings", knob, "suggested"]);
+  }
+  refuse(generation.output?.maxTokens, ["output", "maxTokens"]);
+  refuse(generation.reasoning?.budgetRange, ["reasoning", "budgetRange"]);
+}
+
 /** The model facts a connection states: the `declared` tier's patch for each kind. A user states the number itself, so
  *  it carries no `derive`; a reranker's ONNX serving picks the files the shared in-process cache loads for every user of
  *  that model, so it is shipped curated data only and a connection that states it is refused, never silently dropped. */
@@ -147,7 +168,7 @@ export type RouteBodyTransport = z.infer<typeof routeBodyTransportSchema>;
 /** What a connection states for ONE route of its row: how that endpoint spells a request (its api features, its price
  *  among them), the model facts that hold on it alone, and the body it sends there. The fold reads an entry above the
  *  row's route and above the connection-wide model facts, for the route its key names and no other. */
-export const declaredRouteSchema = z
+const declaredRouteSchema = z
   .object({
     route: declaredRouteKeySchema,
     features: apiFeaturesSchema.optional(),
@@ -158,6 +179,11 @@ export const declaredRouteSchema = z
   })
   .strip();
 export type DeclaredRoute = z.infer<typeof declaredRouteSchema>;
+
+const declaredCapabilityPatchWriteSchema = declaredCapabilityPatchSchema.extend({ generation: declaredGeneration.superRefine(refineRangeOrder).optional() });
+
+/** {@link declaredRouteSchema} with the bounds a connection write meets. */
+export const declaredRouteWriteSchema = declaredRouteSchema.extend({ capability: declaredCapabilityPatchWriteSchema.optional() });
 
 /** A body key as one top-level request field: a name, never a path. The preset stores a value under it, and the form
  *  addresses the value by it, so a dot or a bracket would read as a path. */
@@ -514,7 +540,11 @@ export const declaredCapabilitySchema = declaredCapabilityPatchSchema
 export type DeclaredCapability = z.infer<typeof declaredCapabilitySchema>;
 
 /** {@link declaredCapabilitySchema} with the bounds a connection write meets; a stored row reads through the read shape. */
-export const declaredCapabilityWriteSchema = declaredCapabilitySchema.extend({ params: declaredParamsWriteSchema.optional() });
+export const declaredCapabilityWriteSchema = declaredCapabilitySchema.extend({
+  generation: declaredCapabilityPatchWriteSchema.shape.generation,
+  routes: z.array(declaredRouteWriteSchema).optional(),
+  params: declaredParamsWriteSchema.optional(),
+});
 
 /** The entry a declaration states for one route, or `undefined` when it states none. */
 export function declaredRouteOf(declared: DeclaredCapability | null | undefined, route: DeclaredRouteKey): DeclaredRoute | undefined {

@@ -246,7 +246,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         serves: [...TEXT_TASKS, "embed", "generateImage"],
         features: {
           effort: EFFORT_SPELLING.reasoningEffort,
-          // gpt-5.x / o-series reject the SDK's `max_tokens`.
+          // gpt-5.x / o-series reject the SDK's `max_tokens` (docs/law/openai-api-surface.md, Chat Completions request).
           outputCapField: OUTPUT_CAP_FIELD.maxCompletionTokens,
           images: "images-api",
           strictJson: "declared-only",

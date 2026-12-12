@@ -173,6 +173,7 @@ import {
   selectSpeakersVia,
   smartArbitrateVia,
 } from "../substrate/turn-access.ts";
+import { hostStopSequences } from "../substrate/turn-intent.ts";
 
 /** The shared per-round identity + ctx the driver reuses by reference. */
 type RoundBase = Parameters<typeof driveRoundVia>[0]["base"];
@@ -543,7 +544,7 @@ function sharedTurnPrepFields(env: {
     triggeredBy: identity.triggeredBy,
     funderUserId: identity.funderUserId,
     runAsUserId: identity.runAsUserId,
-    extraStopSequences: built.chatBehavior.customStoppingStrings,
+    extraStopSequences: hostStopSequences(built.chatBehavior),
     attachmentQuality: built.chatBehavior.attachmentQuality,
     memoryConfig: built.memoryConfig,
     ...(built.memoryRecall !== null ? { memoryRecall: built.memoryRecall } : {}),
@@ -2664,7 +2665,7 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
           // group arm, script.js:3010-3029 — one stop per present member). Measured need: the voice-lock
           // nudge alone leaves 28% character bleed on the local 8B (scripts/probes/impersonate). Rides the
           // host's own custom stops; a stop-less model drops them capability-gated + loud (resolveChat).
-          extraStopSequences: [...chatBehavior.customStoppingStrings, ...foreignLabelStops(room.speakerCandidates.map((c) => c.name))],
+          extraStopSequences: [...hostStopSequences(chatBehavior), ...foreignLabelStops(room.speakerCandidates.map((c) => c.name))],
           attachmentQuality: chatBehavior.attachmentQuality,
           memoryConfig,
           ...(memoryRecall !== null ? { memoryRecall } : {}),

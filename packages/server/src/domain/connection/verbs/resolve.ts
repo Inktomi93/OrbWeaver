@@ -27,7 +27,7 @@ import {
 import { getLog } from "#foundation/observability";
 import { ConnectionNotFoundError, RoleModelUnsetError } from "../contract/errors.ts";
 import type { TokenizeWordsParams } from "../contract/params.ts";
-import type { ConnectionCapabilityView } from "../contract/results.ts";
+import type { ConnectionCapabilityRead, ConnectionCapabilityView } from "../contract/results.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";
 import { toResolvedView } from "../substrate/resolved-view.ts";
@@ -156,15 +156,9 @@ export function createWordStatus(ctx: ConnectionContext): ConnectionService["wor
 
 export function createCapabilities(ctx: ConnectionContext): ConnectionService["capabilities"] {
   return async (params): Promise<ConnectionCapabilityView> => {
-    // The OWNER BELT runs HERE, before the runtime read — the same pre-gate every other id-taking verb in
-    // this domain runs (`diagnostics.ts::resolveRow`, `catalogs.ts::catalogModels`, `bindings.ts`). The
-    // runtime holds its own belt (`@orb/inference` `ownedConnection` → `requireOwned`) and keeps it as
-    // defense in depth, but it throws a `ProviderError`, which no domain class covers, so it reaches the
-    // wire as a raw provider failure rather than this domain's curated 404. It USED TO answer "not yours"
-    // and "no such row" differently — an existence oracle for a foreign id (caught by the transport
-    // cross-tenant sweep); that belt now collapses both arms itself, so the two layers agree
-    // and neither depends on the other for confidentiality. `ConnectionNotFoundError` is the domain's one
-    // refusal for both, and it is what a client keys on.
+    // The owner check runs before the runtime read, as in every other id-taking verb of this domain. The runtime keeps
+    // its own check, but it throws a `ProviderError`, which reaches the wire as a raw provider failure rather than this
+    // domain's `ConnectionNotFoundError`, the one refusal a client keys on for a foreign and a missing id alike.
     if ((await fetchOwnedConnection(ctx.db, params.principal.userId, params.connectionId)) === null) {
       throw new ConnectionNotFoundError(params.connectionId);
     }
@@ -191,9 +185,9 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
       route: read.route,
       baseline: read.baseline,
       tasks: read.tasks,
-      ...(read.behavedAs === undefined ? {} : { behavedAs: read.behavedAs }),
+      behavedAs: read.behavedAs,
       ownServerFeatures: read.ownServerFeatures,
-    };
+    } satisfies { readonly [K in keyof ConnectionCapabilityRead]-?: unknown };
   };
 }
 

@@ -2,7 +2,7 @@
 
 import type { GenerationObservationParent } from "@orb/contracts/chat";
 import { parseVariantMetadata } from "@orb/contracts/chat";
-import { generationUsageLegSchema, projectGenerationUsage, responseCacheSchema, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
+import { generationUsageLegSchema, projectGenerationUsage, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
 import type { RetainedChatAccountingScope } from "@orb/contracts/stats";
 import { generationObservationSpendDelta } from "@orb/contracts/stats";
 import { chatGenerationObservations, chats, messages, messageVariants, userConnections } from "@orb/db";
@@ -21,6 +21,7 @@ import type {
   GenerationObservationSession,
 } from "../contract/generation-observation.ts";
 import { groupObservationRows } from "../substrate/generation-observation.ts";
+import { resultUsageFacts } from "../substrate/result-usage.ts";
 import { appendStatsDeltas, canonMessageDelta, canonRowOf, swipeRowOf, swipeVariantDelta } from "../substrate/stats-delta.ts";
 import { isRetainedParentFenceViolation, retainedChatFenceStatement } from "./canon-write.ts";
 
@@ -194,7 +195,7 @@ async function loadGenerationObservations(ctx: GenerationObservationContext, par
     ordinal: row.ordinal,
     funderUserId: row.funderUserId,
     connectionId: row.connectionId,
-    leg: storedGenerationUsageLegSchema.parse({ ...row, responseCache: responseCacheSchema.safeParse(row.responseCache).data }),
+    leg: storedGenerationUsageLegSchema.parse({ ...row, responseCache: row.responseCache ?? undefined }),
   }));
 }
 
@@ -369,13 +370,8 @@ export function createGenerationObservationSession(
           route: source.route,
           wire: null,
           observedAt: ctx.now(),
-          modelCalls: result.numTurns,
           durationApiMs: result.durationApiMs,
-          ttftMs: result.ttftMs,
-          finishReason: result.finishReason,
-          stopReason: result.stopReason,
-          terminalReason: result.terminalReason,
-          generationId: result.generationId ?? null,
+          ...resultUsageFacts(result),
         });
         const retained = await appendGenerationObservation(ctx, parent, {
           ordinal: factOrdinal,

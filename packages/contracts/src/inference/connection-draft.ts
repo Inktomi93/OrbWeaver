@@ -12,7 +12,7 @@ import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { EMBED_SPACE_FIELDS } from "./capability/embedding.ts";
-import { declaredCapabilityWriteSchema, declaredRouteSchema } from "./capability/override.ts";
+import { declaredCapabilityWriteSchema, declaredRouteWriteSchema } from "./capability/override.ts";
 import { connectionApiSchema, connectionTransportSchema, modelCheckSchema } from "./connection.ts";
 import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
@@ -114,7 +114,7 @@ const draftBaseUrlSchema = z
 
 /** A drafted declaration: every fact the door takes, with no route's body fields or body transforms. */
 const draftDeclaredSchema = declaredCapabilityWriteSchema.extend({
-  routes: z.array(declaredRouteSchema.omit({ extras: true, transport: true })).optional(),
+  routes: z.array(declaredRouteWriteSchema.omit({ extras: true, transport: true })).optional(),
 });
 
 /** The fields an agent's draft may fill: the door's own schemas for each, and nothing that holds or routes a secret. */

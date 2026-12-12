@@ -2,38 +2,21 @@
 // what every domain reads. The full `Resolved<Task>` (credential, base URL, folded features, extras, transport) lives in
 // `@orb/inference`'s contract because it carries a secret, and this module must stay importable by a bus contract.
 
-import type { ModelId, UserConnectionId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { capabilitySchema } from "./capability/capability.ts";
-import type { CapabilityFacts } from "./capability/facts.ts";
 import { capabilityFactsSchema } from "./capability/facts.ts";
-import type { Capability, RequirementVerdict } from "./capability/index.ts";
 import { requirementVerdictSchema } from "./capability/reads.ts";
 import { modelIdSchema } from "./model-schema.ts";
-import type { ProviderDef } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
-import type { RouteKey } from "./route-key.ts";
 import { routeKeySchema } from "./route-key.ts";
-import type { Task } from "./tasks.ts";
 import { taskSchema } from "./tasks.ts";
 
-export interface ResolvedConnectionView {
-  readonly task: Task;
-  readonly connectionId: UserConnectionId;
-  /** The route the resolve selected, as a structured key: what every route-scoped fact was read under, and the one
-   *  home of its provider, wire and chat api (`null` on a non-chat kind) in the view. */
-  readonly route: RouteKey;
-  readonly model: ModelId;
-  readonly capability: Capability;
-  /** Every leaf of `capability` with the attempts that decided it: a reader asks a leaf's winner where a value came from. */
-  readonly facts: CapabilityFacts;
-  /** Whether the task's `requires` clause holds on this row — a verdict, never a throw. */
-  readonly requirement: RequirementVerdict;
-}
-
-/** Strict: installed as the tRPC output parser of the procedures that return a resolved view. */
-export const resolvedConnectionViewSchema: z.ZodType<ResolvedConnectionView> = z.strictObject({
+/** What a resolve hands a client: the route the resolve selected as a structured key (what every route-scoped fact was
+ *  read under, and the one home of its provider, wire and chat api, `null` on a non-chat kind), the capability with
+ *  every leaf's deciding attempts in `facts` (a reader asks a leaf's winner where a value came from), and the verdict
+ *  of whether the task's `requires` clause holds on this row, a verdict and never a throw. */
+const resolvedConnectionViewObjectSchema = z.strictObject({
   task: taskSchema,
   connectionId: typeIdSchema(ID_PREFIX.userConnection),
   route: routeKeySchema,
@@ -42,6 +25,10 @@ export const resolvedConnectionViewSchema: z.ZodType<ResolvedConnectionView> = z
   facts: capabilityFactsSchema,
   requirement: requirementVerdictSchema,
 });
+export interface ResolvedConnectionView extends z.infer<typeof resolvedConnectionViewObjectSchema> {}
+
+/** Strict: installed as the tRPC output parser of the procedures that return a resolved view. */
+export const resolvedConnectionViewSchema: z.ZodType<ResolvedConnectionView> = resolvedConnectionViewObjectSchema;
 
 // Why a task cannot be served deterministically right now — the composer's pre-send verdict, the
 //  picker's row state. `no-connection` = no binding in the fold or the bound row was deleted/unset;
@@ -75,17 +62,14 @@ export type SendAvailability = { readonly available: true } | { readonly availab
 /** What the picker may OFFER, per provider row: a row on a wire whose backend is not built reads `unavailable`; an
  *  agent-sdk row with no `claude` executable reads `runtime-missing` and renders disabled with its reason. The picker
  *  never offers a source that is not wired. */
-export interface ProviderAvailability {
-  readonly provider: ProviderDef;
-  readonly available: boolean;
-  readonly cause?: Extract<UnavailableCause, "unavailable" | "runtime-missing"> | undefined;
-}
-
-export const providerAvailabilitySchema: z.ZodType<ProviderAvailability> = z.strictObject({
+const providerAvailabilityObjectSchema = z.strictObject({
   provider: providerDefSchema,
   available: z.boolean(),
   cause: unavailableCauseSchema.extract(["unavailable", "runtime-missing"]).optional(),
 });
+export interface ProviderAvailability extends z.infer<typeof providerAvailabilityObjectSchema> {}
+
+export const providerAvailabilitySchema: z.ZodType<ProviderAvailability> = providerAvailabilityObjectSchema;
 
 export const sendAvailabilitySchema = z.discriminatedUnion("available", [
   z.strictObject({ available: z.literal(true) }),

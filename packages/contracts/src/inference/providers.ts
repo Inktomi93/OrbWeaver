@@ -25,7 +25,7 @@ import type { Task } from "./tasks.ts";
 import { taskDef } from "./tasks.ts";
 import { parseUrl } from "./url-parse.ts";
 import type { CatalogReader, OwnCatalogSource, ServerDiagnostics, Wire } from "./wires.ts";
-import { CATALOG_READER_DEFS, DIAGNOSTICS_ROUTES, inspectsOnRoute, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
+import { CATALOG_READER_DEFS, catalogReadersImpliedBy, DIAGNOSTICS_ROUTES, inspectsOnRoute, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare and a plugin row's is namespaced. The parse refuses the other spelling in each place, so
 //  the two populations can never cross.
@@ -185,8 +185,7 @@ export function catalogSourceOf(provider: ProviderDef): CatalogSource {
 
 /** The one reader a row's routes imply, or `undefined` when they imply none or two. */
 function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
-  const readers = new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => CATALOG_READER_DEFS[reader].namesList));
-  const [only, ...rest] = readers;
+  const [only, ...rest] = catalogReadersImpliedBy(routes);
   return rest.length > 0 ? undefined : only;
 }
 

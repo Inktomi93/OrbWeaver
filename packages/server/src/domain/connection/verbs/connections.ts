@@ -10,12 +10,12 @@
 // column diff: the space is derived from the row's model AND its resolved capability, so a provider or
 // `declared` patch can move it without touching `model`, and an unrelated `declared` edit moves nothing.
 
-import type { ConnectionView, UserConnection } from "@orb/contracts/inference";
+import type { ConnectionView, DeclaredCapability, UserConnection } from "@orb/contracts/inference";
 import { mintConnectionLabel, providerDisplayLabel, withOwnRoutes } from "@orb/contracts/inference";
 import { isConstraintViolation } from "@orb/db/query";
 import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
-import type { CreateConnectionParams, UpdateConnectionParams } from "../contract/params.ts";
+import type { ConnectionFields, CreateConnectionParams, UpdateConnectionParams } from "../contract/params.ts";
 import type { EmbedSpaces } from "../contract/results.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { lookupBinding } from "../persistence/bindings.ts";
@@ -99,6 +99,26 @@ async function insertAtFreeLabel(
   }
 }
 
+/** The row's writable columns from a create: every `ConnectionFields` key but the label, which `insertAtFreeLabel` mints.
+ *  A field added to `ConnectionFields` fails `tsc` here until create writes it. */
+function createColumns(
+  params: CreateConnectionParams,
+  validated: Pick<UserConnection, "providerId" | "model" | "api"> & { readonly declared: DeclaredCapability | null | undefined },
+): { readonly [K in Exclude<keyof ConnectionFields, "label">]-?: UserConnection[Extract<K, keyof UserConnection>] } {
+  return {
+    providerId: validated.providerId,
+    credentialId: params.credentialId,
+    baseUrl: params.baseUrl,
+    model: validated.model,
+    api: validated.api,
+    declared: validated.declared ?? null,
+    transport: params.transport ?? null,
+    modelCheck: params.modelCheck ?? "unchecked",
+    allowBackground: params.allowBackground ?? false,
+    promptCache: params.promptCache ?? null,
+  };
+}
+
 function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
   return async (params: CreateConnectionParams): Promise<ConnectionView> => {
     const ownerId = params.principal.userId;
@@ -119,16 +139,7 @@ function createCreate(ctx: ConnectionContext): ConnectionService["create"] {
       {
         id,
         ownerId,
-        providerId: provider.id,
-        credentialId: params.credentialId,
-        baseUrl: params.baseUrl,
-        model,
-        api,
-        declared: declared ?? null,
-        transport: params.transport ?? null,
-        modelCheck: params.modelCheck ?? "unchecked",
-        allowBackground: params.allowBackground ?? false,
-        promptCache: params.promptCache ?? null,
+        ...createColumns(params, { providerId: provider.id, model, api, declared }),
         createdAt: now,
         updatedAt: now,
       },

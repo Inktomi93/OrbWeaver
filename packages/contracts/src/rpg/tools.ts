@@ -37,6 +37,10 @@ export type RpgToolName = (typeof RPG_LITE_TOOL_NAMES)[number];
  *  never drift from a typo (the plugin plane's `PLUGIN_TOOL_NAME_PREFIX` precedent for a claimed wire name). */
 export const ROLL_DICE_TOOL_NAME = "roll_dice" satisfies RpgToolName;
 
+/** The `update_inventory` wire tool name — the one spelling a round that answers only for items and coin filters its tool
+ *  set by, pinned to the validated tuple like {@link ROLL_DICE_TOOL_NAME}. */
+export const UPDATE_INVENTORY_TOOL_NAME = "update_inventory" satisfies RpgToolName;
+
 // ── shared arg fragments ──────────────────────────────────────────────────────────────────────────────
 // A model-facing actor reference: a NAME the server alias-resolves to a character/user/npc (never
 // a branded id — projection-clean). The wallet/inventory-on-every-actor ruling means this reaches cast too.

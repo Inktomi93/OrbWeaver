@@ -142,6 +142,9 @@ async function summarizeBatchIsolated(
     const res = await ctx.summarize(call.funderUserId, [...inputs], call.opts);
     return inputs.map((_, i) => res.items.at(i)?.text ?? null);
   } catch (batchErr) {
+    // A cancel is not a summarizer fault: the unfinished items are not re-sent under a settled signal, and none is
+    // logged as the isolated failure the cancel caused.
+    call.opts.signal.throwIfAborted();
     // The items the batch finished before it stopped are kept, never re-sent: each one is already billed.
     const finished = batchErr instanceof ProviderError ? batchErr.partialItems : undefined;
     const out: (string | null)[] = [];

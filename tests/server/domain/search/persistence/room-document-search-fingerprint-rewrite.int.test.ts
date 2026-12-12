@@ -19,6 +19,7 @@ import {
   seedChatInvite,
   seedCorpusActors,
   seedRecallRoom,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 
@@ -26,14 +27,12 @@ import { eq } from "drizzle-orm";
 // generation row that code wrote for the corpus connections, never derived from the code under test.
 const STORED_BEFORE_NARROWING = "e2e54a81f33a797e355228d19a2950bdbeadc28e3db53535e8b50173b3a88840";
 const SEARCH_K = 10;
-const SWEEP_STEP_MS = 2000;
-// Six sweeps over two owners finish well inside a second alone and past it when the suite shares the box.
-const SWEEP_BUDGET_MS = 20_000;
 
 const ORDERS = [{ rewrites: "host" }, { rewrites: "member" }] as const;
 
 test.for(ORDERS)(
   "a room's document search still finds a member's library when only the $rewrites's generation was rewritten to the narrowed fingerprint",
+  { tags: ["slow"] },
   async ({ rewrites }) => {
     const provider = createCorpusProviderExecution({
       modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -42,7 +41,8 @@ test.for(ORDERS)(
       structuredReplies: CORPUS_STRUCTURED_REPLIES,
       images: [],
     });
-    await using root = await createServerHarness({ providerFetch: provider.execute });
+    // The case runs each admitted sweep itself, so it finishes when the sweep does and not when a clock tick finds it done.
+    await using root = await createServerHarness({ providerFetch: provider.execute, startJobs: false });
     const { owner: host, secondUserId } = await seedCorpusActors(root);
     const member = await root.principalFor(secondUserId);
     const hostCaller = await root.internalCallerFor(host.userId);
@@ -88,17 +88,15 @@ test.for(ORDERS)(
         await actor.workloads.start({ input: { kind: "databank-reindex", params: { scope: { kind: "owner" }, mode: "chunk-embed" } }, mode: "singular" }),
       );
     }
-    await expect
-      .poll(
-        async () => {
-          root.timers.advance(SWEEP_STEP_MS);
-          const jobs = (await hostCaller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
-          expect(jobs.filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
-          return jobs.length === sweeps.length && jobs.every((job) => job.status === "succeeded");
-        },
-        { timeout: SWEEP_BUDGET_MS },
-      )
-      .toBe(true);
+    const runAdmitted = root.runAdmittedWorkload;
+    if (runAdmitted === undefined) {
+      throw new Error("the harness owns workload execution only with startJobs: false");
+    }
+    for (const sweep of sweeps) {
+      await runAdmitted(sweep.id, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+    }
+    const finished = (await hostCaller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
+    expect(finished.map((job) => job.status)).toEqual(sweeps.map(() => "succeeded"));
 
     const fingerprintOf = async (ownerId: typeof host.userId): Promise<readonly string[]> =>
       (await root.db.select({ fingerprint: embedGenerations.fingerprint }).from(embedGenerations).where(eq(embedGenerations.ownerId, ownerId))).map(

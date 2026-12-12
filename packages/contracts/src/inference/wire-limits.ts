@@ -118,12 +118,9 @@ export interface StructuredSchemaTarget {
   readonly limits: WireSchemaLimits | undefined;
 }
 
-/** The target a check uses with no connection in hand: the hosted vocabulary under every documented vendor
- *  ceiling, so a schema that fits it fits any hosted route. */
-export const HOSTED_INTERSECTION_TARGET: StructuredSchemaTarget = {
-  mode: "hosted-common",
-  limits: { ...WIRE_SUBSETS["strict-compatible"].limits, ...WIRE_SUBSETS["anthropic-format"].limits },
-};
+/** The mode a check uses with no connection in hand: the hosted grammar, which names what a hosted wire strips and
+ *  refuses nothing, so a schema that passes it can still be refused by one vendor's own mode. */
+export const HOSTED_COMMON_MODE = "hosted-common" satisfies WireSchemaMode;
 
 /** The ceilings that bind a model: the named mode's documented defaults with the capability's own overrides merged
  *  over them field by field. `undefined` when neither states one. */

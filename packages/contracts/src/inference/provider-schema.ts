@@ -11,6 +11,7 @@
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { isPlainObject } from "@orb/kit/guards";
 import type { MemberMap } from "@orb/kit/strings";
+import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
@@ -20,7 +21,7 @@ import { providerIdSchema } from "./provider-id.ts";
 import type { Task } from "./tasks.ts";
 import { RETIRED_TASKS, taskSchema } from "./tasks.ts";
 import type { Wire } from "./wires.ts";
-import { CATALOG_READER_DEFS, WIRE_DEFS, WIRES } from "./wires.ts";
+import { catalogReadersImpliedBy, WIRE_DEFS, WIRES } from "./wires.ts";
 
 /** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`.
  *  `openai` builds the route with `@ai-sdk/openai`'s own models, which type the fields the compatible package does
@@ -113,7 +114,7 @@ function catalogReaderIssues(row: { readonly features?: ServerFeatures | undefin
   if (row.features?.catalogReader !== undefined) {
     return [];
   }
-  const readers = new Set(row.routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => CATALOG_READER_DEFS[reader].namesList));
+  const readers = catalogReadersImpliedBy(row.routes);
   return readers.size > 1
     ? [{ path: ["features", "catalogReader"], message: `the routes publish ${[...readers].join(" and ")} lists; name the one to read` }]
     : [];
@@ -228,7 +229,7 @@ export type ProviderRouteInput = z.input<typeof providerRouteInputSchema>;
 const providerDefInputSchema = z.union([providerDefRoutedInputSchema, providerDefFlatInputSchema]);
 
 /** The canonical row: a server, its server-level block and at least one route. */
-export const providerDefDocumentSchema = z
+const providerDefDocumentSchema = z
   .object({
     ...rowShape,
     /** The server-level features: one copy, because they describe the server every route dials. */
@@ -303,17 +304,19 @@ function documentOf(row: FlatInput | RoutedInput): z.input<typeof providerDefDoc
 /** The one provider-row parse: either authored spelling in, the canonical routed row out. */
 export const providerDefSchema = providerDefInputSchema.transform(documentOf).pipe(providerDefDocumentSchema);
 
-/** {@link providerDefSchema} for a row a new upload authors: each feature block is strict, so a key this build does not
- *  know (an old spelling) is refused with its path instead of dropped. The stored-row read stays on the strip-mode
- *  schema, because a row an older release stored may carry a key this one retired. */
-export const authoredProviderDefSchema = z
-  .union([
+/** {@link providerDefSchema} for a row a new upload authors: every object the row reaches is strict, so a key this build
+ *  does not know (an old spelling, a misspelt key inside a nested feature block) is refused with its path instead of
+ *  dropped. The stored-row read stays on the strip-mode schema, because a row an older release stored may carry a key
+ *  this one retired. */
+export const authoredProviderDefSchema = strictTwin(
+  z.union([
     providerDefRoutedInputSchema.extend({
-      features: serverFeaturesSchema.strict().optional(),
-      routes: z.array(providerRouteInputSchema.extend({ features: apiFeaturesSchema.strict().optional() })).min(1),
+      features: serverFeaturesSchema.optional(),
+      routes: z.array(providerRouteInputSchema.extend({ features: apiFeaturesSchema.optional() })).min(1),
     }),
-    providerDefFlatInputSchema.extend({ features: endpointFeaturesSchema.strict().optional() }),
-  ])
+    providerDefFlatInputSchema.extend({ features: endpointFeaturesSchema.optional() }),
+  ]),
+)
   .transform(documentOf)
   .pipe(providerDefDocumentSchema);
 

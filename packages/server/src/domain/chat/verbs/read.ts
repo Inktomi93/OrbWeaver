@@ -78,7 +78,7 @@ import {
   windowForPreset,
   windowSourceOf,
 } from "@orb/contracts/inference";
-import type { GuidedActionKind, PromptConfig, TemplateDefId, UserMacroSpec } from "@orb/contracts/preset";
+import type { GuidedActionKind, PromptConfig, TemplateDefId, UserIntent, UserMacroSpec } from "@orb/contracts/preset";
 import {
   DEFAULT_FORMAT_STRINGS,
   DEFAULT_GUIDED_ACTIONS,
@@ -207,6 +207,7 @@ import { createPromptHistoryMemos } from "../substrate/prompt-history-memo.ts";
 import { drawsOnDisplay, regexAllowOf, resolveHostTierRegexEntries, resolveRegexTiers } from "../substrate/regex-tier.ts";
 import { createSingleFlight } from "../substrate/single-flight.ts";
 import { collectTeaching, resolveTeachingKnobs } from "../substrate/teaching.ts";
+import { effectiveTurnIntent, hostStopSequences } from "../substrate/turn-intent.ts";
 import { eventViewMessageId, withViewPosition } from "../substrate/view-position.ts";
 import { resolveViewerOwnedCharacterIds } from "../substrate/viewer-gallery.ts";
 import { buildWireHistory, convertsToEmptyWireRow, replayToolMessageIds, shapeConvertFit } from "../substrate/wire-history.ts";
@@ -997,7 +998,11 @@ function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getR
     // beside them, and the bias can move the route.
     const { assembleContext, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros: null, signal });
     const route = turnRouteOf(inputs.connection, {
-      params: await ctx.wordedIntent(inputs.connection, inputs.foreign.promptConfig.params, turnSpeakerNames(assembleContext)),
+      params: await ctx.wordedIntent(
+        inputs.connection,
+        effectiveTurnIntent(inputs.connection, inputs.foreign.promptConfig.params, hostStopSequences(inputs.foreign.chatBehavior)),
+        turnSpeakerNames(assembleContext),
+      ),
       tools: turnTools.tools,
       terminal: turnTools.terminal,
       continues: false,
@@ -1422,6 +1427,8 @@ async function shapeNextTurn(
   rows: ReturnType<typeof toShapeCanon>;
   shape: Parameters<typeof shapeConvertFit>[0]["shape"];
   route: PreviewRoute;
+  /** The params the next turn runs under ({@link effectiveTurnIntent}). */
+  params: UserIntent;
 }> {
   const { chatId, inputs, assembleContext, assembled, historyMemo } = args;
   // The per-chat macro name producer over the full canon — resolves each history row's own macro stamps
@@ -1430,7 +1437,7 @@ async function shapeNextTurn(
   const canon = await loadCanonHistory(ctx.db, chatId);
   const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canon }));
   const inChatInjections: ChatInjection[] = [...(assembleContext.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
-  const params = assembleContext.promptConfig.params;
+  const params = effectiveTurnIntent(inputs.connection, assembleContext.promptConfig.params, hostStopSequences(inputs.foreign.chatBehavior));
   const sent = await ctx.wordedIntent(inputs.connection, params, turnSpeakerNames(assembleContext));
   const route = previewRouteOf(ctx, inputs, { params, sent, tools: args.turnTools, inChatInjections });
   // The SAME turns reads the turn makes (`engine/pipeline.ts`), off the route the turn is sent on: an estimated local
@@ -1471,7 +1478,7 @@ async function shapeNextTurn(
       squashSystemMessages: params.advanced?.squashSystemMessages,
       prose: assembleContext.prose,
     });
-  return { canon, rows, shape, route };
+  return { canon, rows, shape, route, params };
 }
 
 /** Run the SAME SHAPE → CONVERT → FIT sequence the engine's turn pipeline runs over the stored rows: the budget
@@ -1492,7 +1499,7 @@ async function fitShapedHistory(args: {
   readonly assembleContext: Awaited<ReturnType<ChatContext["gatherAssembleContext"]>>;
   readonly assembled: AssembledPrompt;
   /** The stored rows, the turn's SHAPE over them and the route it is sent on ({@link shapeNextTurn}). */
-  readonly next: Pick<Awaited<ReturnType<typeof shapeNextTurn>>, "rows" | "shape" | "route">;
+  readonly next: Pick<Awaited<ReturnType<typeof shapeNextTurn>>, "rows" | "shape" | "route" | "params">;
   /** The CONVERT env — the previews' twin of the turn's (`runTurnPipeline`), resolved under the HOST because
    *  every preview already is (`resolvePreviewInputs`: connection, preset, `{{user}}`). */
   readonly convert: {
@@ -1511,7 +1518,7 @@ async function fitShapedHistory(args: {
   budget: ReturnType<typeof buildHistoryBudget>;
   countMechanism: TokenCountMechanism;
 }> {
-  const params = args.assembleContext.promptConfig.params;
+  const { params } = args.next;
   const { capability, toolsCarried, attachmentVerdict, passageCounter } = args.next.route;
   const carriesConversation = resolveCarryReasoning(params, capability.generation, []) === "conversation";
   const systemTokens = estimateTokens([args.assembled.static, args.assembled.dynamic].join("\n\n"));

@@ -14,12 +14,12 @@ import {
   seedChatInvite,
   seedCorpusActors,
   seedRecallRoom,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 
 const SEARCH_K = 10;
-const SWEEP_STEP_MS = 2000;
 
-test("a disabled member's global document leaves the room's panel and retrieval, and returns once re-enabled", async () => {
+test("a disabled member's global document leaves the room's panel and retrieval, and returns once re-enabled", { tags: ["slow"] }, async () => {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -27,7 +27,8 @@ test("a disabled member's global document leaves the room's panel and retrieval,
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
   });
-  await using root = await createServerHarness({ providerFetch: provider.execute });
+  // The case runs each admitted sweep itself, so it finishes when the sweep does and not when a clock tick finds it done.
+  await using root = await createServerHarness({ providerFetch: provider.execute, startJobs: false });
   const { owner: host, secondUserId } = await seedCorpusActors(root);
   const member = await root.principalFor(secondUserId);
   const hostCaller = await root.internalCallerFor(host.userId);
@@ -74,15 +75,16 @@ test("a disabled member's global document leaves the room's panel and retrieval,
       await actor.workloads.start({ input: { kind: "databank-reindex", params: { scope: { kind: "owner" }, mode: "chunk-embed" } }, mode: "singular" }),
     );
   }
+  const runAdmitted = root.runAdmittedWorkload;
+  if (runAdmitted === undefined) {
+    throw new Error("the harness owns workload execution only with startJobs: false");
+  }
+  for (const sweep of sweeps) {
+    await runAdmitted(sweep.id, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+  }
   // The box owner hosts the room, so the host's job list holds every sweep.
-  await expect
-    .poll(async () => {
-      root.timers.advance(SWEEP_STEP_MS);
-      const jobs = (await hostCaller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
-      expect(jobs.filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
-      return jobs.length === sweeps.length && jobs.every((job) => job.status === "succeeded");
-    })
-    .toBe(true);
+  const finished = (await hostCaller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
+  expect(finished.map((job) => job.status)).toEqual(sweeps.map(() => "succeeded"));
   const panel = async (): Promise<string[]> =>
     (await root.services.databank.listActiveForChat({ signal: new AbortController().signal, principal: host, chatId })).map((row) => row.id).toSorted();
   const retrieved = async (): Promise<string[]> =>

@@ -204,7 +204,7 @@ export const resolvedWarningSchema = z.strictObject({
   features: z.array(z.enum(OWN_SERVER_FEATURES)).optional(),
 });
 type WarningWire = z.infer<typeof resolvedWarningSchema>;
-type WarningDetail = Exclude<keyof WarningWire, "message" | "code">;
+export type WarningDetail = Exclude<keyof WarningWire, "message" | "code">;
 
 const KNOB_ONLY_CODES = [WARNING_CODE.carryReasoningDowngraded, WARNING_CODE.sdkUnsupportedSetting] as const;
 const LEAF_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;

@@ -1,13 +1,15 @@
 // All db access for `connection_bindings` (queries only). The actor is spelled ONCE here as the
-// `(actorKind, actorId)` pair the runtime's `BindingStore.lookup` uses; each arm's partial unique makes the
-// upsert's conflict target — the tree's NULL-distinctness idiom, never a coalesce expression.
+// `(actorKind, actorId)` pair the runtime's `BindingStore.lookup` uses; each arm's partial unique is the upsert's
+// conflict target — the tree's NULL-distinctness idiom, never a coalesce expression.
 
 import type { BindingActorKey, ConnectionBinding, RoutableTask } from "@orb/contracts/inference";
 import { connectionBindingSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { connectionBindings } from "@orb/db";
 import type { ConnectionBindingId, UserConnectionId } from "@orb/kit/ids";
-import { and, eq, isNull } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 type BindingRow = typeof connectionBindings.$inferSelect;
 
@@ -71,18 +73,33 @@ export async function deleteBinding(db: Db, actor: BindingActorKey, task: Routab
   await db.delete(connectionBindings).where(and(actorWhere(actor), eq(connectionBindings.task, task)));
 }
 
-/** Upsert one actor's binding for a task — the per-arm partial unique is the conflict target, so an existing
- *  row is re-pointed in place (never a second row). Returns the row as written. */
+/** The conflict target of one actor's partial unique index: its id column and task, under the arm's predicate. SQLite
+ *  matches the predicate textually, so the kind is a literal in the SQL, never a bound parameter. */
+function conflictArm(actor: BindingActorKey): { readonly target: [SQLiteColumn, SQLiteColumn]; readonly targetWhere: SQL } {
+  if (actor.actorKind === "user") {
+    return { target: [connectionBindings.userId, connectionBindings.task], targetWhere: sql`${connectionBindings.actorKind} = 'user'` };
+  }
+  if (actor.actorKind === "automation-rule") {
+    return { target: [connectionBindings.ruleId, connectionBindings.task], targetWhere: sql`${connectionBindings.actorKind} = 'automation-rule'` };
+  }
+  return { target: [connectionBindings.pluginId, connectionBindings.task], targetWhere: sql`${connectionBindings.actorKind} = 'plugin-grant'` };
+}
+
+/** Upsert one actor's binding for a task. The insert's conflict arm is the actor's partial unique, so an existing row is
+ *  re-pointed in place (never a second row) and two first binds that interleave both land, the later write winning.
+ *  Returns the row as written. */
 export async function upsertBinding(
   db: Db,
   args: { readonly id: ConnectionBindingId; readonly actor: BindingActorKey; readonly task: RoutableTask; readonly connectionId: UserConnectionId | null },
 ): Promise<ConnectionBinding> {
-  const existing = await lookupBinding(db, args.actor, args.task);
-  if (existing !== null) {
-    await db.update(connectionBindings).set({ connectionId: args.connectionId }).where(eq(connectionBindings.id, existing.id));
-    return { ...existing, connectionId: args.connectionId };
+  const rows = await db
+    .insert(connectionBindings)
+    .values({ id: args.id, ...actorColumns(args.actor), task: args.task, connectionId: args.connectionId })
+    .onConflictDoUpdate({ ...conflictArm(args.actor), set: { connectionId: args.connectionId } })
+    .returning();
+  const [row] = rows;
+  if (row === undefined) {
+    throw new Error("the binding upsert returned no row");
   }
-  const columns = actorColumns(args.actor);
-  await db.insert(connectionBindings).values({ id: args.id, ...columns, task: args.task, connectionId: args.connectionId });
-  return toBinding({ id: args.id, ...columns, task: args.task, connectionId: args.connectionId });
+  return toBinding(row);
 }

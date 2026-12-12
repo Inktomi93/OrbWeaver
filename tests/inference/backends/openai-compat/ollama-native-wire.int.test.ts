@@ -9,10 +9,11 @@
 // the turn fails with. Entry: `runChatTurn` on the `ollama` row, the
 // server scripted at `/api/chat`.
 import { toolCallIdSchema } from "@orb/contracts/chat";
-import { joinRoleText } from "@orb/contracts/inference";
+import { ANTISLOP_FIELDS, joinRoleText, ROUTE_BODY_KEY } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { mediaPart, ProviderError, reasoningPart, toolCallPart } from "@orb/inference";
+import type { JsonObject } from "@orb/kit/json";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -70,6 +71,8 @@ interface Turn {
   readonly responseFormat?: ResponseFormat;
   readonly keepAlive?: string;
   readonly numBatch?: number;
+  /** Body fields the connection sends on every route of its row. */
+  readonly extras?: JsonObject;
   /** The bearer the connection holds; an Ollama row holds none unless a case gives it one. */
   readonly key?: string;
 }
@@ -100,6 +103,7 @@ async function turn(scripted: Scripted, options: Turn = {}): Promise<{ readonly 
     model: MODEL,
     baseUrl: OLLAMA_URL,
     ...(options.key === undefined ? {} : { key: options.key }),
+    ...(options.extras === undefined ? {} : { extras: options.extras }),
     capability: generationCapability(),
     declaredFeatures: {
       ...(options.keepAlive === undefined ? {} : { keepAlive: options.keepAlive }),
@@ -161,6 +165,25 @@ test("the history goes out as Ollama's messages: inline images, object tool argu
   expect(body["stream"]).toBe(true);
   // The OpenAI spellings the native route has no field for are not sent beside their translations.
   for (const key of ["max_tokens", "max_completion_tokens", "temperature", "stream_options", "reasoning_effort", "tool_choice", "parallel_tool_calls"]) {
+    expect(body, key).not.toHaveProperty(key);
+  }
+});
+
+test("the cache, session and antislop fields a row's own body declares stay in the native body, where the OpenAI spellings of the translated keys do not", async () => {
+  const declared = {
+    [ROUTE_BODY_KEY.cacheControl]: { type: "ephemeral" },
+    [ROUTE_BODY_KEY.promptCacheKey]: "chat-key",
+    [ROUTE_BODY_KEY.promptCacheRetention]: "24h",
+    [ROUTE_BODY_KEY.promptCacheOptions]: { breakpoint: "auto" },
+    [ROUTE_BODY_KEY.sessionId]: "session-1",
+    [ANTISLOP_FIELDS.slopAllow]: ["Nate"],
+  } satisfies JsonObject;
+  const { sent } = await turn(ndjson(reply({ content: "ok" }), DONE), { extras: { ...declared, user: "u-1", ["logit_bias"]: { "1": -5 } } });
+  const body = bodyOf(sent);
+  for (const [key, value] of Object.entries(declared)) {
+    expect(body[key], key).toEqual(value);
+  }
+  for (const key of ["user", "logit_bias"]) {
     expect(body, key).not.toHaveProperty(key);
   }
 });

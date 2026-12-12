@@ -31,8 +31,6 @@ export const SPACE_PATCH_FIELDS = spacePatchFieldsOf<Exclude<keyof ConnectionFie
 /** The routable tasks whose binding defines a vector space. Both are `scope: "owner"` in `TASK_DEFS`. */
 export const VECTOR_TASKS: readonly RoutableTask[] = EMBEDDING_TASKS;
 
-/** Resolve every vector task's space tag for `principal` RIGHT NOW — the snapshot the write verbs take
- *  before and after their write. The shape is {@link EmbedSpaces} (contract/results.ts). */
 /** Runs inside the owner's write queue, which must judge a write's before and after spaces to land or undo it, so
  *  no request cancel may stop it half-judged; each resolve keeps its own deadline. */
 export async function vectorSpacesOf(ctx: SpaceResolveCtx, principal: Principal): Promise<EmbedSpaces> {

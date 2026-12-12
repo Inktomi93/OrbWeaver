@@ -75,7 +75,15 @@ import {
 } from "#domain/assets";
 import type { AutomationOps, AutomationService } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
-import { createBuddyBackup, createBuddyService, createRecordHatchFire, readBuddyTrace, readHatchTrace, recordBuddyTrace } from "#domain/buddy";
+import {
+  createBuddyBackup,
+  createBuddyRoleStanding,
+  createBuddyService,
+  createRecordHatchFire,
+  readBuddyTrace,
+  readHatchTrace,
+  recordBuddyTrace,
+} from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
 import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
 import {
@@ -882,16 +890,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     providerKeysHeld: createProviderKeysHeld(db),
     ruleOwnedBy: createRuleOwnedBy(db),
     pluginGrantTasksOf: createPluginGrantTasksOf(db),
-    buddyRoleStanding: async (userId) => {
-      if (!settings.getEffectiveConfig().buddyEnabled) {
-        return "disabled";
-      }
-      const agentUserId = await sessions.findAgentPrincipal(userId);
-      if (agentUserId === null) {
-        return "not-hatched";
-      }
-      return (await createResolveUserEnabled(sessions)(agentUserId)) ? "ready" : "off";
-    },
+    buddyRoleStanding: createBuddyRoleStanding({
+      getEffectiveConfig: () => settings.getEffectiveConfig(),
+      findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+      resolveUserEnabled: createResolveUserEnabled(sessions),
+    }),
     endpointAdmission: egress.resolvedEndpointAdmission,
     localEndpoint: egress.localEndpoint,
     recordProbeOutcome: credentials.recordProbeOutcome,

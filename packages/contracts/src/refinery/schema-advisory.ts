@@ -4,7 +4,7 @@
 
 import type { Unprojected } from "@orb/kit/json-schema";
 import { RENDER_HINT_KEY } from "@orb/kit/json-schema";
-import { checkWireSchema, HOSTED_INTERSECTION_TARGET } from "#inference";
+import { checkWireSchema, HOSTED_COMMON_MODE } from "#inference";
 
 // One advisory class. A closed union so the editor's copy is a mapped Record and a new class cannot ship without
 //  a sentence for it.
@@ -174,7 +174,7 @@ export function refinerySchemaAdvisoryOf(schema: Unprojected): RefinerySchemaAss
     strippedKeys: new Set<string>(),
     advisories: [],
   };
-  const wire = checkWireSchema([schema], HOSTED_INTERSECTION_TARGET.mode, undefined).wire[0] ?? {};
+  const wire = checkWireSchema([schema], HOSTED_COMMON_MODE, undefined).wire[0] ?? {};
   walk({ node: schema, wire, path: "#", depth: 0 }, state);
 
   const stats: RefinerySchemaStats = {

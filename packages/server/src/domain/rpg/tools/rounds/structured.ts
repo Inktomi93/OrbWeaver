@@ -26,6 +26,7 @@ import {
   stateRoundPatchSchema,
   structuredChangesToToolCalls,
   toolCallsToExtraction,
+  UPDATE_INVENTORY_TOOL_NAME,
 } from "@orb/contracts/rpg";
 import type { ForcedToolRoundInput, Resolved, WordFreeIntent } from "@orb/inference";
 import { GenerationObservationPersistenceError, planStructuredFor, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
@@ -88,7 +89,7 @@ const INVENTORY_NAME_WHITESPACE = /\s+/u;
  *       back to this round and inherits the audit with it. So the fold's write-surface repair is its TOOL
  *       DESCRIPTION, not a second pass; that is why the clause had to be ported onto the description at all. */
 function needsInventoryAudit(baseState: RpgSnapshotState, transcript: readonly RpgTurnTranscriptMessage[], calls: readonly RpgToolCall[]): boolean {
-  if (calls.some((call) => call.name === "update_inventory")) {
+  if (calls.some((call) => call.name === UPDATE_INVENTORY_TOOL_NAME)) {
     return false;
   }
   const latestBeat = transcript.at(-1)?.content.toLocaleLowerCase() ?? "";
@@ -167,7 +168,7 @@ export async function withInventoryAudit(args: {
   if (!needsInventoryAudit(args.baseState, args.transcript, args.calls)) {
     return { calls: args.calls, failure: null };
   }
-  const tools = args.wireTools.filter((tool) => tool.name === "update_inventory" || tool.name === RPG_NO_CHANGES_TOOL);
+  const tools = args.wireTools.filter((tool) => tool.name === UPDATE_INVENTORY_TOOL_NAME || tool.name === RPG_NO_CHANGES_TOOL);
   const audit = await runInventoryAudit({ deps: args.deps, round: args.round, prose: args.prose, tools, turnId: args.turnId });
   return { calls: [...args.calls, ...audit.calls], failure: audit.failure };
 }
@@ -409,7 +410,7 @@ async function structuredInventoryAudit(
 ): Promise<{ readonly calls: readonly RpgToolCall[]; readonly unassembled: readonly RpgRecordedToolCall[]; readonly failure: unknown }> {
   const { chatId, turnId, turnConnection, signal } = args.input;
   const prose = turnConnection.prose;
-  const tools = args.round.tools.filter((tool) => tool.name === "update_inventory" || tool.name === RPG_NO_CHANGES_TOOL);
+  const tools = args.round.tools.filter((tool) => tool.name === UPDATE_INVENTORY_TOOL_NAME || tool.name === RPG_NO_CHANGES_TOOL);
   const round = structuredRound(args.round.shape, shapeSchema(args.round.shape, args.refs, tools), tools, {
     lead: resolveProseText("rpg.extract.plane.inventory", prose),
     prose,

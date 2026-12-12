@@ -21,7 +21,7 @@ import type { GenerationCapability, SamplerKnob, SamplerStage } from "./capabili
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
-import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE, WIRE_ADDS_THINKING_BUDGET, WIRE_HAS_VERBOSITY_FIELD, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
+import { CATALOG_READERS, SERVER_DIAGNOSTICS, WIRE_ADDS_THINKING_BUDGET, WIRE_HAS_VERBOSITY_FIELD, WIRE_OF_API, WIRE_REQUIRES_OUTPUT_CAP } from "./wires.ts";
 
 /** The request key each sampler rides under when the row names no other: the OpenAI / vLLM / llama.cpp
  *  vocabulary, which a server reads except where its row says otherwise (`features.samplerKeys`). Which knobs
@@ -858,6 +858,16 @@ export type RouteFeatureDefaults = { readonly [K in DefaultedRouteFeature]-?: Ex
  *  each fan-out cap. */
 export type ResolvedRouteFeatures = FoldedFeatures & RouteFeatureDefaults;
 
+/** The three facts of a protocol's own wire that its defaults state. */
+function wireFactsOf(api: ChatApi): Pick<RouteFeatureDefaults, "thinkingBudgetAddsToCap" | "outputCapRequired" | "verbosityField"> {
+  const wire = WIRE_OF_API[api];
+  return {
+    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[wire],
+    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[wire],
+    verbosityField: WIRE_HAS_VERBOSITY_FIELD[wire],
+  };
+}
+
 /** The features shared by every route that sends an OpenAI-shaped body. `prefillWithTools: refused`: a stamped
  *  continuation (vLLM's `continue_final_message`) makes the template continue the assistant message, so the model cannot
  *  open a tool call in it; a server measured to do both states `honored`. */
@@ -881,9 +891,7 @@ const OPENAI_SHAPED_DEFAULTS = {
   // A Responses input with nothing stored on the vendor's side has no way to name a server tool's item, and a
   // Chat Completions body has no slot for one.
   providerItemReplay: "none",
-  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.openaiCompat],
-  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.openaiCompat],
-  verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.openaiCompat],
+  ...wireFactsOf("chat-completions"),
   mergesExtras: true,
   contextCompression: false,
   forcedToolRefusedByManualThinking: false,
@@ -921,9 +929,7 @@ const ANTHROPIC_SHAPED_DEFAULTS = {
   forcedToolNeedsReasoningOff: false,
   nativeFormatRefusedByPrefill: true,
   prefillRefusedWhileThinking: true,
-  thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.anthropicMessages],
-  outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.anthropicMessages],
-  verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.anthropicMessages],
+  ...wireFactsOf("anthropic-messages"),
 } as const satisfies RouteFeatureDefaults;
 
 /** The fallback each chat protocol gives a route that states nothing: the fold's lowest layer, under every route
@@ -946,9 +952,7 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     samplerCarriage: "options-with-top-k",
     parallelToolControl: "parallel-only",
     providerItemReplay: "verbatim",
-    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.googleGenerativeAi],
-    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.googleGenerativeAi],
-    verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.googleGenerativeAi],
+    ...wireFactsOf("google-generative-ai"),
   },
   // The SDK owns the prompt and mounts tools as a server it drives, validates `outputFormat` itself, and exposes no
   // sampler or parallel-tool control.
@@ -966,9 +970,7 @@ export const PROTOCOL_DEFAULT_FEATURES: { readonly [A in ChatApi]: RouteFeatureD
     forcedToolNeedsReasoningOff: false,
     nativeFormatRefusedByPrefill: false,
     prefillRefusedWhileThinking: false,
-    thinkingBudgetAddsToCap: WIRE_ADDS_THINKING_BUDGET[WIRE.agentSdk],
-    outputCapRequired: WIRE_REQUIRES_OUTPUT_CAP[WIRE.agentSdk],
-    verbosityField: WIRE_HAS_VERBOSITY_FIELD[WIRE.agentSdk],
+    ...wireFactsOf("agent-sdk"),
   },
 };
 

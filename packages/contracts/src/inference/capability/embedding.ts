@@ -43,6 +43,9 @@ const EMBED_INPUT_TYPES = ["query", "document"] as const;
 /** The side of a retrieval an embedding request is for; {@link EmbeddingCapability.inputTypes} names the word a model takes for each. */
 export type EmbedInputType = (typeof EMBED_INPUT_TYPES)[number];
 
+// One word per side of a retrieval, keyed by the union so a third side fails `tsc` here.
+const inputTypeWordsShape = { query: z.string().min(1), document: z.string().min(1) } satisfies Record<EmbedInputType, z.ZodString>;
+
 // The conversation scaffolds an embedder was trained on (`promptScaffold` below).
 const EMBEDDING_PROMPT_SCAFFOLDS = ["chatml", "gemini-retrieval"] as const;
 
@@ -75,7 +78,7 @@ export const embeddingCapabilitySchema = z
     /** The word this model's `input_type` takes for each side of a retrieval, where it is not `query` and `document`
      *  (Cohere Embed 5 says `search_query` and `search_document`), and for an item that carries an image, where that is
      *  not the document word (Cohere Embed 5 says `image`). Read only when `takesInputType` is set. */
-    inputTypes: z.strictObject({ query: z.string().min(1), document: z.string().min(1), image: z.string().min(1).optional() }).optional(),
+    inputTypes: z.strictObject({ ...inputTypeWordsShape, image: z.string().min(1).optional() }).optional(),
     /** The form one image item takes in an embeddings `input` array, on a server whose image route is
      *  `embedding-items`: `content-object` = `{ content: [parts] }`, `part-array` = a bare array of parts. */
     imageItem: z.enum(EMBEDDING_IMAGE_ITEMS).optional(),
@@ -105,7 +108,7 @@ interface LeafSpaceRole {
  *  `imageEmbedApi` feature as it stands). */
 export interface EmbedSpaceScope {
   readonly via?: EmbedSpaceTask;
-  readonly imageEmbedApi?: unknown;
+  readonly imageEmbedApi?: ImageEmbedRoute | undefined;
 }
 
 /** What each embedding leaf does to a request or its reply. A leaf that can change what geometry a reply lands in rides the
