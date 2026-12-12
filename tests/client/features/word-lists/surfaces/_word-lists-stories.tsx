@@ -1,5 +1,5 @@
 import { QueryBoundary } from "@orb/client/components";
-import type { CollectionMemberId } from "@orb/client/lib";
+import type { CollectionMemberId, ConfigTeacherTabId, ResolvedContextTabs } from "@orb/client/lib";
 import { openConfigTo, selectCollectionMember, useSectionRegistry } from "@orb/client/state";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { WordListId } from "@orb/kit/ids";
@@ -7,7 +7,7 @@ import { CtClientProviders, CtUserBus } from "@orb/testkit/browser";
 import { Button } from "@orb/ui/button";
 import { Container, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { WordListAboutBody, WordListContextBody } from "#client/features/word-lists/components/word-list-context-body.tsx";
 
@@ -72,6 +72,41 @@ export function WordListAboutStory({ listId }: { readonly listId: WordListId }):
         <QueryBoundary fallback={null} resetKeys={[]}>
           <WordListAboutBody memberId={listId} />
         </QueryBoundary>
+      </Container>
+    </CtClientProviders>
+  );
+}
+
+const ABOUT_TAB = "config.about" satisfies ConfigTeacherTabId;
+
+function ResolvedAbout({ useResolved }: { readonly useResolved: () => ResolvedContextTabs | null }): ReactNode {
+  return useResolved()?.tabs.find((tab) => tab.id === ABOUT_TAB)?.node ?? null;
+}
+
+function AboutTab({ listId }: { readonly listId: WordListId }): ReactElement {
+  useState(() => {
+    openConfigTo("wordLists");
+    selectCollectionMember("wordLists", listId);
+    return true;
+  });
+  const { context } = useSectionRegistry().get("config");
+  if (context.kind !== "tabs") {
+    throw new Error("Configuration has no context tabs");
+  }
+  return (
+    <QueryBoundary fallback={null} resetKeys={[]}>
+      <ResolvedAbout useResolved={context.useResolved} />
+    </QueryBoundary>
+  );
+}
+
+/** One open list's About tab as the Settings context pane resolves it: the registered config context, its teacher, and the
+ *  Word lists collection's own `about` arm under it. */
+export function WordListAboutTabStory({ listId }: { readonly listId: WordListId }): ReactElement {
+  return (
+    <CtClientProviders>
+      <Container style={{ inlineSize: 360 }}>
+        <AboutTab listId={listId} />
       </Container>
     </CtClientProviders>
   );

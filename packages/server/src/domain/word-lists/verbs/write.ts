@@ -5,10 +5,11 @@ import { WordListNameConflictError, WordListNotFoundError } from "../contract/er
 import type { WordListsContext, WordListsService } from "../contract/service.ts";
 import { WORD_LIST_AUDIT_ENTITY } from "../contract/service.ts";
 import { deleteRow, insertRow, loadOwnedRow, loadOwnedView, ownedNameTaken, renameRow, updateRow, viewOf } from "../persistence/queries.ts";
+import { storedDescription } from "../substrate/description.ts";
 import { withPhrases } from "../substrate/entries.ts";
 
 export function createCreate(ctx: WordListsContext): WordListsService["create"] {
-  return async ({ principal, name, effect, entries, source }) => {
+  return async ({ principal, name, description, effect, entries, source }) => {
     const ownerId = principal.userId;
     if (await ownedNameTaken(ctx.db, ownerId, name)) {
       throw new WordListNameConflictError(name);
@@ -16,7 +17,17 @@ export function createCreate(ctx: WordListsContext): WordListsService["create"] 
     const kept = withPhrases(name, [], entries).entries;
     const at = ctx.now();
     const id = ctx.newWordListId();
-    await insertRow(ctx.db, { id, ownerId, name, effect, entries: kept, source: source ?? null, createdAt: at, updatedAt: at });
+    await insertRow(ctx.db, {
+      id,
+      ownerId,
+      name,
+      description: storedDescription(description ?? null),
+      effect,
+      entries: kept,
+      source: source ?? null,
+      createdAt: at,
+      updatedAt: at,
+    });
     await ctx.audit(
       { actorUserId: ownerId, action: "wordList.create", entityType: WORD_LIST_AUDIT_ENTITY, entityId: id, metadata: { name, entries: kept.length } },
       at,
@@ -27,7 +38,7 @@ export function createCreate(ctx: WordListsContext): WordListsService["create"] 
 }
 
 export function createUpdate(ctx: WordListsContext): WordListsService["update"] {
-  return async ({ principal, id, effect, add }) => {
+  return async ({ principal, id, description, effect, add }) => {
     const ownerId = principal.userId;
     const row = await loadOwnedRow(ctx.db, ownerId, id);
     if (row === undefined) {
@@ -35,7 +46,7 @@ export function createUpdate(ctx: WordListsContext): WordListsService["update"] 
     }
     const entries = add === undefined ? undefined : withPhrases(row.name, viewOf(row).entries, add).entries;
     const at = ctx.now();
-    await updateRow(ctx.db, ownerId, id, { effect, entries, updatedAt: at });
+    await updateRow(ctx.db, ownerId, id, { description: storedDescription(description), effect, entries, updatedAt: at });
     await ctx.audit(
       {
         actorUserId: ownerId,

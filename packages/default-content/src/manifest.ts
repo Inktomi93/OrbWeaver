@@ -35,9 +35,13 @@ function campaign(slug: string, name: string, description: string, handles: read
 const SLOP_EFFECTS = { strong: -3, medium: -2, mild: -1 } as const;
 
 /** One shipped Word list at one effect: the source's phrases whose weight maps to `effect` (`word-lists.ts`). */
-function wordList(slug: string, name: string, effect: number): SeedManifestItem {
-  return { kind: "wordList", key: `wordList:${slug}`, name, effect };
+function wordList(slug: string, name: string, description: string, effect: number): SeedManifestItem {
+  return { kind: "wordList", key: `wordList:${slug}`, name, description, effect };
 }
+
+// What every shipped slop list says after its own line: the three are one set, split only by how hard they push.
+const SLOP_SET_LINE =
+  "It is one of a set of three slop lists that hold different phrases. Attach all three to a preset together to push down every phrase in the set.";
 
 /** Every seeded item, in seed order: characters before the roster presets that seat them. */
 export const SEED_MANIFEST: readonly SeedManifestItem[] = [
@@ -61,7 +65,22 @@ export const SEED_MANIFEST: readonly SeedManifestItem[] = [
     "An RPG campaign: you and a sellsword knight take the contract on the Ashen Spire, and its undying queen is expecting you.",
     ["sabine", "morgatha"],
   ),
-  wordList("antislop-sampler-strong", "Slop 1 of 3: the most overused phrases, pushed down hardest", SLOP_EFFECTS.strong),
-  wordList("antislop-sampler-medium", "Slop 2 of 3: often overused phrases, pushed down firmly", SLOP_EFFECTS.medium),
-  wordList("antislop-sampler-mild", "Slop 3 of 3: less overused phrases, pushed down lightly", SLOP_EFFECTS.mild),
+  wordList(
+    "antislop-sampler-strong",
+    "Slop 1 of 3: the most overused phrases, pushed down hardest",
+    `The phrases models overuse most in roleplay, pushed down hardest. ${SLOP_SET_LINE}`,
+    SLOP_EFFECTS.strong,
+  ),
+  wordList(
+    "antislop-sampler-medium",
+    "Slop 2 of 3: often overused phrases, pushed down firmly",
+    `Phrases models often overuse in roleplay, pushed down firmly. ${SLOP_SET_LINE}`,
+    SLOP_EFFECTS.medium,
+  ),
+  wordList(
+    "antislop-sampler-mild",
+    "Slop 3 of 3: less overused phrases, pushed down lightly",
+    `Phrases models overuse less often in roleplay, pushed down lightly. ${SLOP_SET_LINE}`,
+    SLOP_EFFECTS.mild,
+  ),
 ];

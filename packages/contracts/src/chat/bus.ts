@@ -13,7 +13,7 @@ import type { ImageAspectRatio } from "#imagery";
 import type { ChatApi, EffortLevel, ModelDelta, OwnServerFeature, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
-import type { AdjustedKnob, KnobDropCause } from "./adjusted-knobs.ts";
+import type { AdjustedKnob, KnobDropCause, PrefillHome } from "./adjusted-knobs.ts";
 
 import type { MessageView } from "./messages.ts";
 import type { ReactionEmoji } from "./reactions.ts";
@@ -348,6 +348,8 @@ export interface ChatSettingsAdjustedWarning {
   cause?: KnobDropCause | undefined;
   /** The library list that held a ban skipped as a name in the room (`name-in-room`), by id: the host's client names it. */
   wordListId?: WordListId | undefined;
+  /** Where the response prefill the tools stood down was written (`tail_prefill_suppressed_by_tools`): the host's door. */
+  prefillHome?: PrefillHome | undefined;
   /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`). */
   autoApi?: ChatApi | undefined;
   /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */
@@ -763,6 +765,8 @@ export type ChatBusEvent =
       /** The library list that held a ban skipped as a name in the room: an id, never the list's name, which is the
        *  host's free text. The host's client names it from its own library; a member's names nothing. */
       wordListId?: WordListId | undefined;
+      /** Where the response prefill the tools stood down was written: an enum literal, never the section's key. */
+      prefillHome?: PrefillHome | undefined;
       /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`): an enum literal, never a URL. */
       autoApi?: ChatApi | undefined;
       /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */

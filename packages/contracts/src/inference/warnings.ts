@@ -1,6 +1,6 @@
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import { ADJUSTED_KNOBS, KNOB_DROP_CAUSES } from "../chat/adjusted-knobs.ts";
+import { ADJUSTED_KNOBS, KNOB_DROP_CAUSES, PREFILL_HOMES } from "../chat/adjusted-knobs.ts";
 import { chatApiSchema } from "./apis.ts";
 import { effortLevelSchema } from "./capability/generation.ts";
 import type { OwnServerFeature } from "./features.ts";
@@ -194,6 +194,8 @@ export const resolvedWarningSchema = z.strictObject({
   /** The library list that held a ban the turn skipped (`name-in-room`), by id: its name is the host's free text, so the
    *  host's client names it from its own library. */
   wordListId: typeIdSchema(ID_PREFIX.wordList).optional(),
+  /** Where the response prefill the turn's tools stood down was written ({@link WARNING_CODE.tailPrefillSuppressedByTools}). */
+  prefillHome: z.enum(PREFILL_HOMES).optional(),
   /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack}). */
   autoApi: chatApiSchema.optional(),
   /** The setting a conflict kept, beside the `knob` it dropped ({@link WARNING_CODE.samplingKnobConflict}). */
@@ -221,6 +223,7 @@ const DETAIL_CODES = {
   partial: [WARNING_CODE.samplingKnobDropped],
   cause: [WARNING_CODE.samplingKnobDropped],
   wordListId: [WARNING_CODE.samplingKnobDropped],
+  prefillHome: [WARNING_CODE.tailPrefillSuppressedByTools],
   autoApi: [WARNING_CODE.pinnedRouteFellBack],
   keptKnob: [WARNING_CODE.samplingKnobConflict],
   features: [WARNING_CODE.ownServerFeaturesIgnored],
@@ -286,8 +289,24 @@ export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, route, field, leaf, appliedBudget, appliedWindow, askedWindow, appliedEffort, partial, cause, wordListId, autoApi, keptKnob } =
-  resolvedWarningSchema.shape;
+const {
+  message,
+  knob,
+  key,
+  route,
+  field,
+  leaf,
+  appliedBudget,
+  appliedWindow,
+  askedWindow,
+  appliedEffort,
+  partial,
+  cause,
+  wordListId,
+  prefillHome,
+  autoApi,
+  keptKnob,
+} = resolvedWarningSchema.shape;
 const features = z.array(z.enum(OWN_SERVER_FEATURES)).min(1).readonly();
 
 // One strict arm per droppable image field, total over {@link ImageDropField}: a field added to the tuple fails `tsc` here
@@ -320,5 +339,6 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.contextWindowClamped), message, askedWindow, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
   z.strictObject({ code: z.literal(WARNING_CODE.pinnedRouteFellBack), message, autoApi }),
+  z.strictObject({ code: z.literal(WARNING_CODE.tailPrefillSuppressedByTools), message, prefillHome }),
   z.strictObject({ code: z.literal(WARNING_CODE.ownServerFeaturesIgnored), message, features }),
 ]) satisfies z.ZodType<ResolvedWarning>;

@@ -20,6 +20,7 @@ export function settingsAdjustedOf(adjustment: ChatSettingsAdjustedWarning["adju
     sentCount: warning.partial?.sent,
     cause: warning.cause,
     wordListId: warning.wordListId,
+    prefillHome: warning.prefillHome,
     autoApi: warning.autoApi,
     keptKnob: warning.keptKnob,
   };

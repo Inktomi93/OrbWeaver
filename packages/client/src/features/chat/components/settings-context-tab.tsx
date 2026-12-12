@@ -181,7 +181,11 @@ function InjectionsSection({ chatId, isHost }: { readonly chatId: ChatId; readon
   const trpc = useTRPC();
   const { data } = useQuery(trpc.chat.listChatInjections.queryOptions({ chatId }));
   return (
-    <DisclosureSection defaultOpen={CLOSED_BY_DEFAULT} kicker={<HeadingWithCount count={data?.length ?? 0} label={INJECTIONS_LABEL} />} sectionId="injections">
+    <DisclosureSection
+      defaultOpen={CLOSED_BY_DEFAULT}
+      kicker={<HeadingWithCount count={data?.length ?? 0} label={INJECTIONS_LABEL} />}
+      sectionId={CHAT_CONTEXT_SECTION_IDS.injections}
+    >
       <QueryBoundary
         resetKeys={[chatId]}
         fallback={<InjectionsSkeleton count={data?.length ?? 1} isHost={isHost} />}

@@ -27,6 +27,7 @@ export function viewOf(row: WordListRow): WordListView {
   return {
     id: row.id,
     name: row.name,
+    description: row.description,
     effect: row.effect,
     entries: storedEntriesSchema.parse(row.entries),
     source: storedSourceSchema.parse(row.source),
@@ -35,7 +36,15 @@ export function viewOf(row: WordListRow): WordListView {
 }
 
 export function summaryOfView(view: WordListView): WordListSummary {
-  return { id: view.id, name: view.name, effect: view.effect, source: view.source, entryCount: view.entries.length, updatedAt: view.updatedAt };
+  return {
+    id: view.id,
+    name: view.name,
+    description: view.description,
+    effect: view.effect,
+    source: view.source,
+    entryCount: view.entries.length,
+    updatedAt: view.updatedAt,
+  };
 }
 
 export function summaryOf(row: WordListRow): WordListSummary {
@@ -104,6 +113,8 @@ export async function insertRow(db: Db, row: WordListInsert): Promise<void> {
 /** The fields one write changes on an owned list. */
 export interface ListPatch {
   readonly name?: string | undefined;
+  /** `null` clears the description. */
+  readonly description?: string | null | undefined;
   readonly effect?: number | undefined;
   readonly entries?: readonly string[] | undefined;
   readonly updatedAt: number;
@@ -114,6 +125,7 @@ function updateStatement(db: Db, ownerId: UserId, id: WordListId, patch: ListPat
     .update(wordLists)
     .set({
       ...(patch.name === undefined ? {} : { name: patch.name }),
+      ...(patch.description === undefined ? {} : { description: patch.description }),
       ...(patch.effect === undefined ? {} : { effect: patch.effect }),
       ...(patch.entries === undefined ? {} : { entries: patch.entries }),
       updatedAt: patch.updatedAt,

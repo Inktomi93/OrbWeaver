@@ -79,7 +79,9 @@ export interface OrbSocketRecorder {
 }
 
 export interface RouteOrbSocketOptions {
-  /** Frames for each connection; a supplier can await producer events and must release its subscription when the signal aborts. */
+  /** Frames for each connection; a supplier can await producer events and must release its subscription when the signal
+   *  aborts, which it does when the page closes or gives up on that connection. A supplier takes frames for the
+   *  connection it serves, so on abort it hands over nothing: what it returns then is not served. */
   readonly frames?: readonly ScriptedFrame[] | ((signal: AbortSignal) => Promise<readonly ScriptedFrame[]>);
   /** Serve the body only once this many attach entries have been admitted (the handshake). @defaultValue 0 */
   readonly awaitAttaches?: number;
@@ -261,13 +263,27 @@ export async function routeOrbSocket(page: Page, opts: RouteOrbSocketOptions = {
     return success;
   };
 
-  const fulfillSocket = async (route: Route, clean: boolean): Promise<void> => {
+  // A connection's frames are taken once, so a connection the page gave up on (the first socket of a remounted
+  // subscription) must hand its supplier an aborted signal and serve nothing; otherwise it takes the frames the live
+  // connection beside it is owed, into a request nobody reads. Its route is still answered, with an abort, because an
+  // unanswered route holds `unrouteAll({ behavior: "wait" })` open.
+  const fulfillSocket = async (route: Route, clean: boolean, gone: AbortSignal): Promise<void> => {
     const stop = new AbortController();
     const closed = (): void => stop.abort();
     page.once("close", closed);
+    gone.addEventListener("abort", closed, { once: true });
+    // A supplier only releases its producer on abort and may never settle after it, so the handler stops waiting
+    // there: a handler left pending would hold `unrouteAll({ behavior: "wait" })` open.
+    const ended = new Promise<null>((resolve) => {
+      stop.signal.addEventListener("abort", () => resolve(null), { once: true });
+    });
     try {
-      const supplied = typeof frames === "function" ? await frames(stop.signal) : frames;
+      const supplied = typeof frames === "function" ? await Promise.race([frames(stop.signal), ended]) : frames;
       if (page.isClosed()) {
+        return;
+      }
+      if (supplied === null || gone.aborted) {
+        await route.abort("aborted");
         return;
       }
       await route.fulfill({
@@ -289,7 +305,20 @@ export async function routeOrbSocket(page: Page, opts: RouteOrbSocketOptions = {
     } finally {
       stop.abort();
       page.off("close", closed);
+      gone.removeEventListener("abort", closed);
     }
+  };
+
+  // Aborts once the page gives up on `request`, until disposed.
+  const watchAbandoned = (request: Request): { readonly signal: AbortSignal } & Disposable => {
+    const abandoned = new AbortController();
+    const failed = (failure: Request): void => {
+      if (failure === request) {
+        abandoned.abort();
+      }
+    };
+    page.on("requestfailed", failed);
+    return { signal: abandoned.signal, [Symbol.dispose]: (): void => void page.off("requestfailed", failed) };
   };
 
   await page.route("**/api/trpc/**", async (route) => {
@@ -302,14 +331,19 @@ export async function routeOrbSocket(page: Page, opts: RouteOrbSocketOptions = {
     // both would get socket frames on its impersonation stream. A non-socket stream falls through.
     if ((req.headers()["accept"] ?? "").includes("text/event-stream") && isOrbSocketRequest(req)) {
       connects += 1;
+      using gone = watchAbandoned(req);
       // The handshake: hold the stream open until the rooms this script targets have attached. A route
       // handler is async, so "not answering yet" IS a live stream from the client's point of view.
       if (!(await awaitSuccessfulAttaches(route))) {
         return;
       }
+      if (gone.signal.aborted) {
+        await route.abort("aborted");
+        return;
+      }
       // Dropped connections omit `return` → EOF → the link reconnects under the scripted process identity.
       const clean = closeStream && connects > dropConnectionCount;
-      await fulfillSocket(route, clean);
+      await fulfillSocket(route, clean, gone.signal);
       return;
     }
 

@@ -29,6 +29,7 @@ import type {
   ChatSource,
   ContentSignatures,
   MessageView,
+  PrefillHome,
   ProviderExecutedItem,
   ToolCallRecord,
   TurnKind,
@@ -76,6 +77,7 @@ import {
   withPresetWindow,
 } from "@orb/inference";
 import type { CharacterId, ChatId, MessageId, PersonaId, WorldEntryId } from "@orb/kit/ids";
+import { isAssistantPrefill } from "@orb/kit/injection";
 import type { MacroRegistry, RandomSource, RowCharacterName, RowPersonaName } from "@orb/kit/macro";
 import { globalMacroRegistry } from "@orb/kit/macro";
 import { NO_SEATS } from "@orb/kit/message-author";
@@ -765,6 +767,7 @@ async function applyDynamicTransform(args: RunTurnPipelineArgs, built: Assembled
 function prefillVerdictOf(
   args: RunTurnPipelineArgs,
   inChatInjections: readonly ChatInjection[],
+  presetSections: readonly ChatInjection[],
 ): { readonly honored: boolean; readonly warning: ResolvedWarning | null } {
   if (!acceptsAssistantPrefill(generationReadOf(args.connection))) {
     return { honored: false, warning: null };
@@ -776,8 +779,28 @@ function prefillVerdictOf(
   if (args.kind === "continue") {
     return { honored: fit.honored, warning: fit.warning };
   }
-  const authoredTail = inChatInjections.some((inj) => inj.role === "assistant" && inj.depth === 0);
-  return { honored: fit.honored, warning: authoredTail ? { code: WARNING_CODE.tailPrefillSuppressedByTools, message: fit.warning.message } : null };
+  if (!inChatInjections.some(isTailPrefill)) {
+    return { honored: fit.honored, warning: null };
+  }
+  const home = prefillHomeOf(inChatInjections, presetSections);
+  return {
+    honored: fit.honored,
+    warning: { code: WARNING_CODE.tailPrefillSuppressedByTools, message: fit.warning.message, ...(home === undefined ? {} : { prefillHome: home }) },
+  };
+}
+
+function isTailPrefill(injection: ChatInjection): boolean {
+  return isAssistantPrefill(injection.role, injection.depth);
+}
+
+/** Where the stood-down prefill was written, for the host's door: a section of the preset the turn ran, or one of the
+ *  chat's own injections (a persisted row is the only `user` origin). The preset is named first when both hold one,
+ *  since its section is in every chat the preset runs. A prefill from lore, a persona or a card's note names no home. */
+function prefillHomeOf(inChatInjections: readonly ChatInjection[], presetSections: readonly ChatInjection[]): PrefillHome | undefined {
+  if (presetSections.some(isTailPrefill)) {
+    return "preset";
+  }
+  return inChatInjections.some((injection) => injection.origin === "user" && isTailPrefill(injection)) ? "chat" : undefined;
 }
 
 /** The preset's authored chain of thought (`reasoningSeed`) rides the turn WHOLESALE: the transports own every
@@ -895,7 +918,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   };
   // THE TURN'S PREFILL VERDICT — one value, two readers: SHAPE (keep an assistant@depth-0 injection at depth 0
   // and skip the continuation nudge) and {@link shapeTail} (drop the continue verb's fallback row).
-  const { honored: prefillHonored, warning: prefillWarning } = prefillVerdictOf(args, inChatInjections);
+  const { honored: prefillHonored, warning: prefillWarning } = prefillVerdictOf(args, inChatInjections, assembled.afterHistory);
 
   // §8.8 REASONING CARRY — resolved HERE, once, off the ONE funnel policy (`resolveCarryReasoning`): SHAPE reads it
   // for the cue replay and the CONVERT step below for the carried thinking, both upstream of every wire call. The

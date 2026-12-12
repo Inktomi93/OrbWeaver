@@ -463,6 +463,13 @@
       "when": 1797024939949,
       "tag": "0065_word-list-source",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "6",
+      "when": 1797038478143,
+      "tag": "0066_word-list-description",
+      "breakpoints": true
     }
   ]
 }

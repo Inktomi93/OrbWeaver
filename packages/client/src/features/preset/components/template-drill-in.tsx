@@ -30,7 +30,7 @@ import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useRef } from "react";
 import { Notice } from "#components";
-import { CAPPED_FIELD_MAX_ROWS, showsCappedFieldCounter } from "#forms";
+import { CAPPED_FIELD_MAX_ROWS, cappedFieldOverMessage, showsCappedFieldCounter } from "#forms";
 import type { AppFormInstance } from "#forms/editor";
 import { CappedFieldCounter, macroFieldHelper, macroFieldInvalid } from "#forms/editor";
 import { useFocusOnSwap } from "#lib";
@@ -275,7 +275,7 @@ function ProseFooter({ footer, length }: { readonly footer: ProseFooterState; re
     <Row align="center" gap="field">
       {footer.over > 0 ? (
         <Badge tone="destructive" role="alert" size="sm">
-          {footer.over} characters over the {PROSE_MAX_CHARS} limit: trim it to save
+          {cappedFieldOverMessage(footer.over, PROSE_MAX_CHARS)}
         </Badge>
       ) : null}
       {footer.missing.map((token) => (

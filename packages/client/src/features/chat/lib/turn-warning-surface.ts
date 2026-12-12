@@ -16,8 +16,13 @@
 // A ban skipped as a name in the room names its library list by id, so for the host the surface reads the host's own
 // library before it speaks, and the notice names the list. A member's notice names no list and gives no editing advice:
 // the preset and the library are the host's. Only the notice's words wait on that read; the cadence has already decided.
+//
+// A response prefill the turn's tools stood down names where it was written: the host's notice opens the preset's Prompt
+// view or the chat's Injections, and a home the warning does not name opens nothing. A member's notice has no door: the
+// preset and the chat's injections are the host's to edit. The Continue's own notice has no prefill door either: the row
+// it continues is the verb's, not a prefill anyone wrote.
 
-import type { AdjustedKnob, ChatRegexNotAppliedWarning, ChatSettingsAdjustedWarning, ChatWarning } from "@orb/contracts/chat";
+import type { AdjustedKnob, ChatRegexNotAppliedWarning, ChatSettingsAdjustedWarning, ChatWarning, PrefillHome } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { RegexScriptRow } from "@orb/contracts/regex";
@@ -48,6 +53,10 @@ export interface WarningSurfaceDeps {
   readonly presetOf: (chatId: ChatId) => PresetId | null;
   /** Opens a preset's editor on its Params view, landing on `knob` when one is named. */
   readonly openParams: (presetId: PresetId, knob?: PresetKnobTarget) => NotifyAction;
+  /** Opens a preset's editor on its Prompt view, where a section's row marks a tail prefill. */
+  readonly openPrompt: (presetId: PresetId) => NotifyAction;
+  /** Opens the room's This chat tab with its Injections section open. */
+  readonly openInjections: NotifyAction;
   /** The host's own script with this id, or `null` when the library does not hold it or cannot be read. */
   readonly scriptOf: (scriptId: RegexScriptId) => Promise<Pick<RegexScriptRow, "id" | "name" | "findRegex"> | null>;
   /** Whether this viewer hosts the room, and so owns the preset and the word lists its turns run. */
@@ -82,6 +91,18 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
       warnings.map(knobToFix).find((knob) => knob !== undefined),
     );
   };
+  // A prefill the tools stood down is fixed where it was written, by the host who wrote it.
+  const prefillDoor = (warnings: readonly ChatWarning[], chatId: ChatId): NotifyAction | undefined => {
+    const home = warnings.map(prefillHomeOf).find((found) => found !== undefined);
+    if (home === undefined || !deps.viewerIsHost(chatId)) {
+      return undefined;
+    }
+    if (home === "chat") {
+      return deps.openInjections;
+    }
+    const presetId = deps.presetOf(chatId);
+    return presetId === null ? undefined : deps.openPrompt(presetId);
+  };
   // Own-server options a paid connection dropped are turned off where they are set: the host lands on them, and a member,
   // who cannot edit the host's connection, gets the plain connection door.
   const ownServerDoor = (warnings: readonly ChatWarning[], chatId: ChatId): NotifyAction | undefined =>
@@ -93,6 +114,7 @@ export function createWarningSurface(deps: WarningSurfaceDeps): WarningCallbacks
       ownServerDoor(warnings, chatId) ??
       warnings.map((warning) => actionFor.get(warning.code)).find((found) => found !== undefined) ??
       tokenizerDoor(warnings) ??
+      prefillDoor(warnings, chatId) ??
       paramsDoor(warnings, chatId);
     deps.warn(action === undefined ? notice : { ...notice, action });
   };
@@ -192,6 +214,11 @@ function isMissingList(warning: ChatWarning): boolean {
 /** A ban skipped because it names someone in the room: the preset's Words section holds it or the list it attaches. */
 function isNameInRoom(warning: ChatWarning): boolean {
   return warning.code === SETTINGS_ADJUSTED_CODE && warning.cause === "name-in-room";
+}
+
+/** Where a stood-down response prefill was written, when the warning names it. */
+function prefillHomeOf(warning: ChatWarning): PrefillHome | undefined {
+  return warning.code === SETTINGS_ADJUSTED_CODE && warning.adjustment === WARNING_CODE.tailPrefillSuppressedByTools ? warning.prefillHome : undefined;
 }
 
 /** A warning that names a word list by id, which only the reader's library can name. */

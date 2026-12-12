@@ -119,5 +119,5 @@ export async function readSeedWordList(item: WordListItem): Promise<SeedWordList
   const entries = merged([weighted(rowsOf(weightedText, WEIGHTED_FILE)), ranked(rowsOf(rankedText, RANKED_FILE))])
     .filter(({ weight }) => effectOf(weight) === item.effect)
     .map(({ phrase }) => phrase);
-  return { name: item.name, effect: item.effect, entries, source: ANTISLOP_SAMPLER };
+  return { name: item.name, description: item.description, effect: item.effect, entries, source: ANTISLOP_SAMPLER };
 }

@@ -22,3 +22,9 @@ export const CAPPED_FIELD_MAX_ROWS = 12;
 export function showsCappedFieldCounter(length: number, max: number, counterAt: number = DEFAULT_COUNTER_AT): boolean {
   return length >= max * counterAt;
 }
+
+/** The refusal a capped field states when its text is past the cap: how far over, and that the text will not save until
+ *  it is trimmed. One home, so every capped field words the block the same way. */
+export function cappedFieldOverMessage(over: number, max: number): string {
+  return `${String(over)} characters over the ${String(max)} limit: trim it to save`;
+}

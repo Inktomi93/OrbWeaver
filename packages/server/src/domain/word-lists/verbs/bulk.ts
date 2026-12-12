@@ -1,14 +1,17 @@
 // verbs: removeWords, moveWords, importWords and previewImport — bulk edit and the one import path. A move writes both
 // lists in one batch, so a phrase is never in both or in neither. An import into a new list refuses a taken name before
-// it reads.
+// it reads. A list file this app wrote, read as a list file (`json`), brings its description to a new list; read in any
+// other format it is that format's phrases and describes nothing. An import into an existing list keeps that list's own.
 
 import type { ImportWordsInput } from "@orb/contracts/word-lists";
 import { wordPhraseKey } from "@orb/contracts/word-lists";
 import type { UserId, WordListId } from "@orb/kit/ids";
+import { parseWordList } from "#primitives/serde/word-list";
 import { WordListMoveToSelfError, WordListNameConflictError, WordListNotFoundError } from "../contract/errors.ts";
 import type { WordListsContext, WordListsService } from "../contract/service.ts";
 import { WORD_LIST_AUDIT_ENTITY } from "../contract/service.ts";
 import { insertRow, loadOwnedRow, loadOwnedView, ownedNameTaken, summaryOfView, updateRow, updateTwoRows, viewOf } from "../persistence/queries.ts";
+import { storedDescription } from "../substrate/description.ts";
 import { importedEntries, withoutPhrases, withPhrases } from "../substrate/entries.ts";
 
 export function createRemoveWords(ctx: WordListsContext): WordListsService["removeWords"] {
@@ -69,7 +72,9 @@ export function createMoveWords(ctx: WordListsContext): WordListsService["moveWo
 // One import, read and judged and not yet written: the preview reports it, the import writes it, so the two cannot
 // disagree. A new list's name is refused when taken before anything is read.
 interface ImportPlan {
-  readonly target: { readonly kind: "new"; readonly name: string; readonly effect: number } | { readonly kind: "existing"; readonly id: WordListId };
+  readonly target:
+    | { readonly kind: "new"; readonly name: string; readonly description: string | null; readonly effect: number }
+    | { readonly kind: "existing"; readonly id: WordListId };
   readonly read: ReturnType<typeof importedEntries>;
   /** Phrases the list holds after the import and did not before, and phrases it held before and does not after. */
   readonly added: number;
@@ -83,7 +88,12 @@ async function planImport(ctx: WordListsContext, ownerId: UserId, input: ImportW
       throw new WordListNameConflictError(into.name);
     }
     const fresh = importedEntries({ name: into.name, format, text, mode: "replace", existing: [] });
-    return { target: { kind: "new", name: into.name, effect: into.effect }, read: fresh, added: fresh.added, removed: 0 };
+    return {
+      target: { kind: "new", name: into.name, description: format === "json" ? describedBy(text) : null, effect: into.effect },
+      read: fresh,
+      added: fresh.added,
+      removed: 0,
+    };
   }
   const list = await loadOwnedView(ctx.db, ownerId, into.id);
   const read = importedEntries({ name: list.name, format, text, mode: into.mode, existing: list.entries });
@@ -95,6 +105,12 @@ async function planImport(ctx: WordListsContext, ownerId: UserId, input: ImportW
     added: [...after].filter((key) => !before.has(key)).length,
     removed: [...before].filter((key) => !after.has(key)).length,
   };
+}
+
+// The description a list file this app wrote carries, read by the one serde; any other text describes nothing.
+function describedBy(text: string): string | null {
+  const parsed = parseWordList(new TextEncoder().encode(text));
+  return parsed.ok ? storedDescription(parsed.value.description) : null;
 }
 
 export function createPreviewImport(ctx: WordListsContext): WordListsService["previewImport"] {
@@ -114,7 +130,17 @@ export function createImportWords(ctx: WordListsContext): WordListsService["impo
     if (target.kind === "new") {
       id = ctx.newWordListId();
       // A shared file reads as phrases only and never names a source, so it cannot pass as a shipped, licensed list.
-      await insertRow(ctx.db, { id, ownerId, name: target.name, effect: target.effect, entries: read.entries, source: null, createdAt: at, updatedAt: at });
+      await insertRow(ctx.db, {
+        id,
+        ownerId,
+        name: target.name,
+        description: target.description,
+        effect: target.effect,
+        entries: read.entries,
+        source: null,
+        createdAt: at,
+        updatedAt: at,
+      });
     } else {
       id = target.id;
       await updateRow(ctx.db, ownerId, id, { entries: read.entries, updatedAt: at });

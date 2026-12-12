@@ -80,3 +80,10 @@ export const ADJUSTED_KNOBS: readonly AdjustedKnob[] = Object.keys(ADJUSTED_KNOB
  *  lists, a metered service). */
 export const KNOB_DROP_CAUSES = ["sequence", "tokenizer", "missing-list", "kept-after-retries", "reply-out-of-retries", "no-names", "name-in-room"] as const;
 export type KnobDropCause = (typeof KNOB_DROP_CAUSES)[number];
+
+/** Where the response prefill the turn's tools stood down was written (`tail_prefill_suppressed_by_tools`): `preset` = a
+ *  section of the preset the turn ran, `chat` = one of the chat's own injections. The host's notice opens that place. A
+ *  prefill written anywhere else (lore, a persona, a card's note) names no home, so its notice offers no door. A closed
+ *  union, never the section's key: a key can be imported text, and the bus is the room's. */
+export const PREFILL_HOMES = ["preset", "chat"] as const;
+export type PrefillHome = (typeof PREFILL_HOMES)[number];
