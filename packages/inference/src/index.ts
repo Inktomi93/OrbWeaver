@@ -27,6 +27,7 @@ import {
   providersAvailable,
   tokenReads,
 } from "./roles/runtime-reads.ts";
+import { wordedIntent } from "./roles/words.ts";
 
 export type { ModelDeltaSink, ResolvedWarning } from "@orb/contracts/inference";
 export type { SummarizeResult } from "@orb/contracts/providers";
@@ -105,11 +106,14 @@ export type {
   ProviderSnapshot,
   ProviderStore,
   SnapshotStore,
+  WordedIntentOp,
 } from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 // The route a turn is sent on and what it carries there, asked before the request exists: every pre-turn question a
 // caller asks reads this answer, never the connection's first offered route.
 export type { ForcedToolRoundInput, TurnNeeds, TurnPrefill, TurnRoute, TurnStructured, TurnSystemRows } from "./contract/turn-route.ts";
+// A chat turn's params with its word lists expanded once, for the turn-route door and the send alike (D358).
+export type { SentIntent, WordedIntent, WordFreeIntent } from "./contract/words.ts";
 export { resolveCachePolicy } from "./plan/cache.ts";
 export { structuredFitFor } from "./plan/compose.ts";
 export { presetCarriageOf } from "./plan/preset-carriage.ts";
@@ -136,7 +140,6 @@ export type { AttachmentVerdict } from "./roles/attachment-fit.ts";
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
 // The two non-turn chat calls behind neutral inputs: a structured-output call and a forced tool round.
 export {
-  forcesToolRound,
   runStructuredChat,
   toForcedToolRoundRequest,
 } from "./roles/chat-rounds.ts";
@@ -206,6 +209,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     loadVerdict: (resolved) => loadVerdict(built.localLight.loadFailed, resolved),
     modelKind: modelKindRead(ctx),
     executor,
+    wordedIntent: (connection, intent, names) => wordedIntent(deps.readWordLists, connection, intent, names),
     wireCapture,
     embeddingExecution,
     modelTasks: (connection, read) => modelTasks(ctx, connection, read),

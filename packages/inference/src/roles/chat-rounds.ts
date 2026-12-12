@@ -4,16 +4,14 @@
 // backend is decided here; what to ask for and when to ask stays with the caller.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderExecutor } from "../contract/backend.ts";
-import type { ChatRequest, ChatTool, ChatTurnTask, StructuredChatInput, TranscriptChatRequest } from "../contract/chat.ts";
-import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
+import type { ChatRequest, ChatTurnTask, StructuredChatInput, TranscriptChatRequest } from "../contract/chat.ts";
+import { holdsTranscript } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection } from "../contract/resolved.ts";
 import type { ForcedToolRoundInput } from "../contract/turn-route.ts";
-import { composedTurnOf, selectChatRequest } from "../route/index.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
 /** A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
@@ -32,39 +30,6 @@ export function forcedRoundConnection(connection: Resolved<ChatTurnTask>): Trans
  *  asks before attaching tools it only offers. */
 export function carriesOfferedTools(connection: Pick<Resolved, "features" | "capability">): boolean {
   return connection.capability.kind === "generation" && connection.capability.generation.tools !== undefined && connection.features.toolCarriage !== "none";
-}
-
-// The forced round's request with no turn behind it, for asking where the round would go: the tools and the forced
-// choice are the round's own, and the history is one empty user row.
-function probeForcedRound(connection: Resolved<"chat">, tools: readonly ChatTool[], params: UserIntent): ChatRequest | null {
-  const forced = forcedRoundConnection(connection);
-  return forced === null
-    ? null
-    : forcedRoundRequest(forced, {
-        systemPrompt: "",
-        history: [{ role: "user", content: [{ type: "text", text: "" }] }],
-        tools,
-        params,
-        signal: new AbortController().signal,
-      });
-}
-
-/** Does a forced round with these tools and the round's own `params` go out forced on this connection? `false` where
- *  the composed turn sends `required` as `auto` (the tools planner's own fallback, or a row such as thinking on a route
- *  that cannot force a call while it thinks), so the model may answer without a call, or where the route refuses the
- *  turn outright. It judges the route the selector sends the round on, which an `auto` row may move off the first
- *  route, so a caller's fallback and the wire agree. */
-export function forcesToolRound(connection: Resolved<"chat">, tools: readonly ChatTool[], params: UserIntent): boolean {
-  const probe = probeForcedRound(connection, tools, params);
-  if (probe === null) {
-    return false;
-  }
-  const selected = selectChatRequest(probe);
-  if (!(selected.ok && carriesHistory(selected.request))) {
-    return false;
-  }
-  const composed = composedTurnOf(selected.request);
-  return composed.ok && composed.chosen.tools.trait === "forced";
 }
 
 // The arm on `connection` that carries a forced round: the tools under the forced choice, with the caller's params.

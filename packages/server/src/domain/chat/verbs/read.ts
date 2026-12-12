@@ -90,7 +90,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import type { Resolved, TurnRoute, TurnSystemRows } from "@orb/inference";
+import type { Resolved, SentIntent, TurnRoute, TurnSystemRows } from "@orb/inference";
 import { generationReadOf, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
@@ -183,6 +183,7 @@ import {
   shapeTurn,
   speakerCue,
   toShapeCanon,
+  turnSpeakerNames,
   voiceContextForSpeaker,
 } from "../substrate/assembly-access.ts";
 import { assemblyTimeZone } from "../substrate/assembly-time-zone.ts";
@@ -544,10 +545,16 @@ async function resolvePreviewInputs(
 function previewRouteOf(
   ctx: ChatContext,
   inputs: PreviewInputs,
-  turn: { readonly params: PromptConfig["params"]; readonly tools: PreviewTurnTools; readonly inChatInjections: readonly ChatInjection[] },
+  turn: {
+    readonly params: PromptConfig["params"];
+    /** The params the turn sends, its word lists expanded as the turn expands them. */
+    readonly sent: SentIntent;
+    readonly tools: PreviewTurnTools;
+    readonly inChatInjections: readonly ChatInjection[];
+  },
 ): PreviewRoute {
   const route: TurnRoute = turnRouteOf(inputs.connection, {
-    params: turn.params,
+    params: turn.sent,
     tools: turn.tools.tools,
     terminal: turn.tools.terminal,
     continues: turn.inChatInjections.some((injection) => isAssistantPrefill(injection.role, injection.depth)),
@@ -985,8 +992,9 @@ function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getR
     // own gather offers, as the preview reads them.
     const inputs = await resolvePreviewInputs(ctx, deps, chatId, { anchorPersonaId: membership.chat.anchorPersonaId, signal });
     const { turnTools } = await previewGather(ctx, inputs, chatId, deps);
+    // The composer has no assembled room to name, so its lists expand as a turn that states no names would.
     const route = turnRouteOf(inputs.connection, {
-      params: inputs.foreign.promptConfig.params,
+      params: await ctx.wordedIntent(inputs.connection, inputs.foreign.promptConfig.params),
       tools: turnTools.tools,
       terminal: turnTools.terminal,
       continues: false,
@@ -1420,7 +1428,8 @@ async function shapeNextTurn(
   const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canon }));
   const inChatInjections: ChatInjection[] = [...(assembleContext.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
   const params = assembleContext.promptConfig.params;
-  const route = previewRouteOf(ctx, inputs, { params, tools: args.turnTools, inChatInjections });
+  const sent = await ctx.wordedIntent(inputs.connection, params, turnSpeakerNames(assembleContext));
+  const route = previewRouteOf(ctx, inputs, { params, sent, tools: args.turnTools, inChatInjections });
   // The SAME turns reads the turn makes (`engine/pipeline.ts`), off the route the turn is sent on: an estimated local
   // floor lets the preset's level through and an estimated prefill cell continues, so a raw-floor read here would show
   // folds the wire never has.

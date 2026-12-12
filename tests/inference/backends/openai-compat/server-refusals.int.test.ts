@@ -17,8 +17,7 @@ import {
   VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatTool } from "@orb/inference";
+import type { ChatTool, SentIntent } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
@@ -185,7 +184,7 @@ test.for([
 
 // An own server that takes temperature and top-k, so a turn that sets both sends both.
 const TOP_K_SERVER = chatCapability({ sampling: { temperature: { min: 0, max: 2 }, topK: { min: 0, max: 200 } } });
-const SAMPLED: UserIntent = { temperature: 0.7, topK: 40 };
+const SAMPLED: SentIntent = { temperature: 0.7, topK: 40 };
 const refusedField =
   (param: string, status: number = HTTP_STATUS.badRequest) =>
   (): Response =>
@@ -194,7 +193,7 @@ const refusedField =
 interface FieldCase {
   readonly name: string;
   readonly param: string;
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly tools?: true;
   /** Whether the turn's request carried the field the server named. */
   readonly sent: boolean;

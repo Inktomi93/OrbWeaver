@@ -62,6 +62,7 @@ import type {
   ToolCallInput,
   TurnRoute,
   TurnStructured,
+  WordedIntentOp,
 } from "@orb/inference";
 import {
   generationOf,
@@ -153,6 +154,7 @@ interface RunTurnPipelineArgs {
   readonly passageCounter: EngineContext["passageCounter"];
   readonly onFitNotice: (notice: NonNullable<Awaited<ReturnType<typeof shapeConvertFit>>["notice"]>) => void | Promise<void>;
   readonly runChatTurn: RunChatTurnOp;
+  readonly wordedIntent: WordedIntentOp;
   /** The turn's clock (`ChatContext.now`) — the pipeline's ONE time source, used to measure the reasoning
    *  stream window. Injected, never ambient: no `Date.now()` in a verb (determinism law). */
   readonly now: Clock;
@@ -903,8 +905,11 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // verdicts, whether the tools and a continued row ride) is that route's, never the connection's first offered route.
   // The window rides every offered route: on a route whose request sets it (Ollama's native `num_ctx`), the effective
   // Max context, so the fit and the request read one value.
+  // The turn's word lists expand here, once: the route is asked with the knobs they become, and the request sends that
+  // same value, so the probe and the send weigh one set of knobs (D358).
+  const sent = await input.wordedIntent(input.connection, effectiveIntent, turnSpeakerNames(ctx));
   const turn = turnRouteOf(withPresetWindow(input.connection, effectiveIntent.maxContextTokens), {
-    params: effectiveIntent,
+    params: sent,
     tools: offersTools(input),
     terminal: (input.terminalTools?.length ?? 0) > 0,
     continues: input.kind === "continue" || inChatInjections.some(isTailPrefill),
@@ -1049,6 +1054,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     prompt: { ...assembled, afterHistory: shaped.sentInjections },
     history,
     intent: effectiveIntent,
+    sent,
     kind: args.kind,
     cacheBreakpointFromEnd,
     // The F-table "Adopt" row: the preset's tag pair rides ONLY when the user asked for auto-parse, so a

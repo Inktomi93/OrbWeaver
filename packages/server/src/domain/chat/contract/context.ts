@@ -57,7 +57,7 @@ import type { CopyHandoffBooksArgs, CountHandoffBooks } from "@orb/contracts/wor
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { StatementToken } from "@orb/db/wiring";
-import type { ChatTool, Resolved, RoleClientsWithSignal, SummarizeResult } from "@orb/inference";
+import type { ChatTool, Resolved, RoleClientsWithSignal, SummarizeResult, WordedIntentOp } from "@orb/inference";
 import type {
   AssetId,
   CharacterId,
@@ -243,6 +243,7 @@ export type QuietGenerate = (p: QuietGenerateParams) => Promise<QuietGenerateRes
  *  routing/credential resolution: the caller supplies the already-resolved connection). */
 export interface QuietGenerateDeps {
   readonly runChatTurn: RunChatTurnOp;
+  readonly wordedIntent: WordedIntentOp;
   /** The chat host's active-preset params. Folded UNDER the caller's `intent` (compaction's per-pass override
    *  wins) and OVER the `quiet_generate` posture; a hostless/stale room degrades to the system default. */
   readonly resolveChatPresetParams: ResolveChatPresetParamsOp;

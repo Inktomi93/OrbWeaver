@@ -8,8 +8,8 @@
 
 import type { RolePresetParams, UserIntent } from "@orb/contracts/preset";
 import { foldGenerationParams } from "@orb/contracts/preset";
-import type { Resolved } from "@orb/inference";
-import { statedOnConnection } from "@orb/inference";
+import type { Resolved, SentIntent, WordedIntent, WordFreeIntent } from "@orb/inference";
+import { resolveSideGenSampling, statedOnConnection } from "@orb/inference";
 import { BUDDY_CARRY, buddyOutputCap } from "../contract/loop.ts";
 
 /** The preset folded the way a familiar turn folds it, before the session sizes its output cap: what the turn's route
@@ -22,7 +22,13 @@ export function presetFold(preset: RolePresetParams | undefined): UserIntent {
 /** A familiar turn's generation intent, for the session it runs on. No preset (`undefined`) is the loop's own defaults
  *  under the same fold, so the no-preset turn is byte-identical to the hand-built intent this replaced apart from the
  *  cap above. */
-export function presetIntent(preset: RolePresetParams | undefined, connection: Resolved, size: number): UserIntent {
-  const stated = statedOnConnection(presetFold(preset), connection);
+export function presetIntent(intent: WordedIntent, connection: Resolved, size: number): SentIntent {
+  const stated = statedOnConnection(intent, connection);
   return { ...stated, maxOutputTokens: buddyOutputCap(stated.maxOutputTokens, size), carryReasoning: BUDDY_CARRY };
+}
+
+/** A side turn's posture with no preset behind it. It states no word list, so it sends as it is. */
+export function postureIntent(posture: UserIntent): WordFreeIntent {
+  const { wordLists: _lists, wordExtras: _extras, slopList: _slop, ...intent } = resolveSideGenSampling(posture);
+  return intent;
 }

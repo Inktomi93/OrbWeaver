@@ -57,7 +57,7 @@ import type {
   WiresServing,
 } from "@orb/contracts/inference";
 import { carriesTranscript, ROLE_MERGE_SEPARATOR, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
+import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { WordCut } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
@@ -72,6 +72,7 @@ import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
 import { dataUrlOf, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, parseDataUrl, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
+import type { SentIntent } from "./words.ts";
 
 /** `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
  *  ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
@@ -564,7 +565,8 @@ export interface ChatRequestBase {
   /** The buddy build step this turn runs for; absent on a chat turn, which has a `chatId` instead. Every backend stamps
    *  it on the wire capture, so a build's request carries the same ref its own trace record does. */
   readonly buddyStep?: BuddyStepRef | undefined;
-  readonly params: UserIntent;
+  /** The turn's params with its word lists expanded once, before its route is chosen ({@link SentIntent}). */
+  readonly params: SentIntent;
   /** How the turn's reasoning resolves ({@link ChatPosture}); absent is a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;
   /** Split system prompt: a stable static prefix + a volatile dynamic tail (cache placement). */
@@ -742,7 +744,7 @@ export interface StructuredChatInput {
   readonly responseFormat: ResponseFormat;
   /** The caller's generation params. The call runs under the side-generation posture: an effort left unset runs
    *  reasoning off, and a level or budget the caller states stands. `{}` states nothing. */
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly signal: AbortSignal;
 }
 

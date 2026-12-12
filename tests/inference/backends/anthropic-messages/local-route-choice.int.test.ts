@@ -8,8 +8,7 @@
 
 import type { Capability } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, ChatTool, Resolved } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatTool, Resolved, SentIntent } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -44,7 +43,7 @@ interface Turn {
 }
 
 /** One Messages turn on a local row pinned to the Messages api, and the one request it sent. */
-async function turnOn(providerId: string, options: { readonly toolChoice?: ToolChoice; readonly params?: UserIntent }): Promise<Turn> {
+async function turnOn(providerId: string, options: { readonly toolChoice?: ToolChoice; readonly params?: SentIntent }): Promise<Turn> {
   const recorded: RecordedRequest[] = [];
   const providerFetch: typeof fetch = async (input, init) => {
     recorded.push(await recordRequest(input, init));
@@ -104,7 +103,7 @@ test("a none choice rides where the Messages route carries it, and where it drop
 });
 
 test("thinking off rides where the Messages route reads a disabled block, and clamps up, said, where it does not", async () => {
-  const off: UserIntent = { effort: "none" };
+  const off: SentIntent = { effort: "none" };
   const vllm = await turnOn(VLLM_PROVIDER_ID, { params: off });
   expect(vllm.sent.body["thinking"]).toEqual({ type: "disabled" });
   expect(vllm.warnings).not.toContain(WARNING_CODE.reasoningMandatoryClamp);
@@ -115,7 +114,7 @@ test("thinking off rides where the Messages route reads a disabled block, and cl
 });
 
 test("a thinking budget rides where the Messages route reads one, and is dropped, said, where the server reads only on and off", async () => {
-  const budget: UserIntent = { thinkingBudgetTokens: 2048 };
+  const budget: SentIntent = { thinkingBudgetTokens: 2048 };
   const llama = await turnOn(LLAMA_CPP, { params: budget });
   expect(llama.sent.body["thinking"]).toEqual({ type: "enabled", ["budget_tokens"]: 2048 });
   // Ollama turns `think` on from an enabled block and never reads its budget; it reads the effort instead.

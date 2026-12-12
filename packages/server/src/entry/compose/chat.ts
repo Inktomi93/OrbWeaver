@@ -23,7 +23,7 @@ import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { DatabaseHandle } from "@orb/db/wiring";
-import type { ProviderExecutor } from "@orb/inference";
+import type { ProviderExecutor, WordedIntentOp } from "@orb/inference";
 import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -205,6 +205,7 @@ export interface ChatComposeInput {
   /** The compose-tier executor FENCE (§7.5-1a): chat receives exactly the bound `runChatTurn`. */
   readonly passageCounter: ChatAssemblyContext["passageCounter"];
   readonly runChatTurn: ProviderExecutor["runChatTurn"];
+  readonly wordedIntent: WordedIntentOp;
   /** The deployment's Anthropic prompt-cache depth FLOOR, read per turn off the resolved AppSettings tier
    *  (`EffectiveAppConfig.promptCacheMinDepth`, Settings › Admin › System tuning). A thunk, not a value, so an
    *  admin flip reaches the next turn without a restart. Absent ⇒ the floor 0 (byte-identical no-op). */
@@ -350,6 +351,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     roleClientsFor: input.roleClientsFor,
     resolveHostPrincipal: realHostPrincipal,
     resolveUtilityPresetParams: input.resolveUtilityPresetParams,
+    wordedIntent: input.wordedIntent,
     beginObservation: (parent) => createGenerationObservationSink({ db, now, applyStatsDelta: stats.applyStatsDelta }, parent, chatCtx),
     newChatTurnId,
     speakerRerankerDownloading: input.speakerRerankerDownloading,
@@ -445,6 +447,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
       runChatTurn: input.runChatTurn,
       ...(input.promptCacheMinDepth === undefined ? {} : { promptCacheMinDepth: input.promptCacheMinDepth }),
     }),
+    wordedIntent: input.wordedIntent,
     resolveChatPresetParams,
     resolveChatProse,
     resolveMemoryConfig,

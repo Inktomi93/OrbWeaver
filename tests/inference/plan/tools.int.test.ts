@@ -4,8 +4,8 @@
 // @subject packages/inference/src/plan/tools.ts
 import type { ChatApi, ParallelToolControl, Wire } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import { forcesToolRound, ProviderError } from "@orb/inference";
+import type { SentIntent } from "@orb/inference";
+import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ToolsOption, ToolsProposal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
@@ -14,16 +14,16 @@ import type { ToolsAsk } from "#inference/plan/tools.ts";
 import { noToolToForceReason, planParallelControl, planTools } from "#inference/plan/tools.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
-import { askOf, BUDGET_REASONING, EFFORT_REASONING, FORCED, LOOKUP_TOOL, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";
+import { askOf, BUDGET_REASONING, EFFORT_REASONING, FORCED, forcedRoundOn, LOOKUP_TOOL, planRoute, ROUTE_LABEL } from "./plan.fixtures.ts";
 
 type Root = Awaited<ReturnType<typeof createRuntimeRoot>>;
 type Provider = Parameters<typeof planRoute>[1]["providerId"];
 
 const TOOLS = [LOOKUP_TOOL];
 const NAMED = { type: "tool", toolName: LOOKUP_TOOL.name } as const;
-const BUDGET = { thinkingBudgetTokens: 2048 } satisfies UserIntent;
-const ONE_AT_A_TIME = { advanced: { parallelToolCalls: false } } satisfies UserIntent;
-const PARALLEL_STORED = { advanced: { parallelToolCalls: true } } satisfies UserIntent;
+const BUDGET = { thinkingBudgetTokens: 2048 } satisfies SentIntent;
+const ONE_AT_A_TIME = { advanced: { parallelToolCalls: false } } satisfies SentIntent;
+const PARALLEL_STORED = { advanced: { parallelToolCalls: true } } satisfies SentIntent;
 
 function accepted(proposal: ToolsProposal): Extract<ToolsProposal, { readonly ok: true }>["candidates"] {
   if (!proposal.ok) {
@@ -303,12 +303,12 @@ test("a forced round asks the tools planner: a toolless route and a model that r
       model: "plan-model",
       capability: generationCapability(capability),
     });
-  expect(forcesToolRound(await chat({ tools: undefined }), TOOLS, {})).toBe(false);
-  expect(forcesToolRound(await chat({ tools: { parallel: true, requiredChoice: false } }), TOOLS, {})).toBe(false);
+  expect(forcedRoundOn(await chat({ tools: undefined }))).toBe(false);
+  expect(forcedRoundOn(await chat({ tools: { parallel: true, requiredChoice: false } }))).toBe(false);
   // No tool to force is no forced round.
-  expect(forcesToolRound(await chat({}), [], {})).toBe(false);
+  expect(forcedRoundOn(await chat({}), {}, false)).toBe(false);
   // Control: a model that takes a forced choice goes out forced.
-  expect(forcesToolRound(await chat({}), TOOLS, {})).toBe(true);
+  expect(forcedRoundOn(await chat({}))).toBe(true);
 });
 
 test("a forced round judges the turn composed with the round's own params: thinking on withdraws the forced choice", async () => {
@@ -320,6 +320,6 @@ test("a forced round judges the turn composed with the round's own params: think
     model: "deepseek-flash",
     capability: generationCapability({ reasoning: EFFORT_REASONING }),
   });
-  expect(forcesToolRound(connection, TOOLS, { effort: "high" })).toBe(false);
-  expect(forcesToolRound(connection, TOOLS, { effort: "none" })).toBe(true);
+  expect(forcedRoundOn(connection, { effort: "high" })).toBe(false);
+  expect(forcedRoundOn(connection, { effort: "none" })).toBe(true);
 });

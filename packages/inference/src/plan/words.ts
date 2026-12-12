@@ -15,8 +15,9 @@
 //   since the user asked for that ban by hand; a slop list's skip is its design and stays quiet. The room hears the
 //   knob, the cause and the list's id, never its name or a phrase: a list name is the host's free text, so the host's
 //   client names the list from its own library.
-// - On a model that takes neither word bias nor banned phrases, the lists and the extras are hidden controls, and a
-//   hidden stored value leaves the turn as if unset (D68). A slop list the row cannot take keeps riding by name, so the
+// - On a row no offered route of which takes word bias or banned phrases, the lists and the extras are hidden controls,
+//   and a hidden stored value leaves the turn as if unset (D68). A list some route takes expands, and a route that then
+//   cannot carry it names its drop, so a list never leaves a turn silently because of the route it went out on. A slop list the row cannot take keeps riding by name, so the
 //   route's planner names its drop as it always has.
 // - The preset's extras outrank the lists for a phrase both hold; a ban outranks any other effect.
 
@@ -27,7 +28,7 @@ import { statesKnob } from "@orb/contracts/preset";
 import type { WordEntry, WordListView } from "@orb/contracts/word-lists";
 import { isBanEffect, WORD_EFFECT_DEFAULT, wordPhraseKey } from "@orb/contracts/word-lists";
 import type { Resolved } from "../contract/resolved.ts";
-import { generationOf } from "../contract/resolved.ts";
+import { generationOf, routesOf } from "../contract/resolved.ts";
 
 /** The knobs the expansion reads and writes. */
 type WordKnobs = Pick<UserIntent, "wordLists" | "wordExtras" | "bannedStrings" | "logitBias" | "slopList">;
@@ -46,14 +47,17 @@ export interface WordRow {
   readonly names: readonly string[] | undefined;
 }
 
-/** The facts the expansion reads off `connection`, with the names the turn leaves alone. */
+/** The facts the expansion reads off `connection`, with the names the turn leaves alone. They are read over every offered
+ *  route, as the turn's stated params are ({@link statedOnConnection}): the lists expand before the route is chosen, so a
+ *  list any route takes rides into the choice, and a route that then cannot carry its knobs names the drop. */
 export function wordRowOf(connection: Resolved, names: readonly string[] | undefined): WordRow {
-  const generation = generationOf(connection);
+  const routes = routesOf(connection);
+  const generations = routes.map((route) => generationOf(route));
   return {
-    antislop: connection.features.antislop,
+    antislop: routes.some((route) => route.features.antislop),
     metered: connection.provider.metered,
-    listsStated: statesKnob(generation, "wordLists"),
-    slopStated: statesKnob(generation, "slopList"),
+    listsStated: generations.some((generation) => statesKnob(generation, "wordLists")),
+    slopStated: generations.some((generation) => statesKnob(generation, "slopList")),
     names,
   };
 }

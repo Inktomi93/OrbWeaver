@@ -7,9 +7,8 @@
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, ChatApi, GenerationCapability } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult, SentIntent } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -72,7 +71,7 @@ test("a stop list of 17 goes out as 16 on the chat route with one warning, and a
   using server = openAiServer(recorded, () => ({ content: "ok" }), 2);
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, { task: "chat", providerId: "deepseek", model: MODEL, api: "chat-completions" });
-  const turn = async (params: UserIntent): Promise<ChatResult> =>
+  const turn = async (params: SentIntent): Promise<ChatResult> =>
     await root.app.runtime.executor.runChatTurn({
       signal: new AbortController().signal,
       connection: transcriptConnection(connection),

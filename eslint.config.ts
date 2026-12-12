@@ -680,11 +680,8 @@ const ASYNC_SAFETY_RULES: Linter.RulesRecord = {
 // because a later block's options replace the earlier ones for its files; its files sit in no home.
 type ServerImportRow = (typeof SERVER_IMPORT_HOMES)[number];
 const serverImportGlob = (home: string): string => (home.endsWith("/") ? `${home}**/*.{ts,tsx}` : home);
-// A per-turn verdict reads the route the turn is sent on, which only inference's `turnRouteOf` answers. These capability
-// reads take any connection, so a server caller would answer for the connection's first offered route. No server source
-// is a home.
 // The per-route chat facts a server caller would read off a connection's first offered route. Each is a field of the
-// turn route inference's `turnRouteOf` answers for the route the turn is sent on.
+// turn route inference's `turnRouteOf` answers for the route the turn is sent on. No server source is a home.
 const TURN_VERDICT_RESTRICTION = {
   regex: "^@orb/contracts/inference(?:/|$)",
   importNames: [

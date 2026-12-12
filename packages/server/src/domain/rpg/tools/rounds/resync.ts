@@ -1,10 +1,9 @@
 // The host resync model call (§1.3): resolves the room connection AS THE HOST and re-derives the tracked state from
 // the story window.
 
-import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgGameConfig, RpgSnapshotState, RpgToolCall } from "@orb/contracts/rpg";
 import { buildStructuredRoundTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
-import type { Resolved } from "@orb/inference";
+import type { Resolved, WordFreeIntent } from "@orb/inference";
 import { GenerationObservationPersistenceError, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
@@ -209,7 +208,7 @@ function resyncNeededTokens(
   conn: Resolved<"chat">,
   inputs: PromptInputs,
   userPrompt: string,
-  mode: { readonly toolRound: boolean; readonly params: UserIntent },
+  mode: { readonly toolRound: boolean; readonly params: WordFreeIntent },
 ): number {
   const { toolRound, params } = mode;
   const primary = stateRoundNeededTokens(stateRoundRequestText(conn, inputs, userPrompt, { vehicle: toolRound ? "resync-tools" : "extraction", params }));

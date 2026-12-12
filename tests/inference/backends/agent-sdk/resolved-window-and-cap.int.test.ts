@@ -6,8 +6,7 @@
 // The request is read off the wire capture (the SDK query input the spawn env is built from), the record off the turn.
 import type { Capability } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatEvent } from "@orb/inference";
+import type { ChatEvent, SentIntent } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
@@ -28,7 +27,7 @@ const STATED: Capability = chatCapability({
   output: { maxTokens: { min: 1, max: CAPABILITY_CEILING }, structured: ["schema"], modalities: ["text"] },
 });
 
-async function turnOn(params: UserIntent, capability: Capability | undefined): Promise<RouteTurn> {
+async function turnOn(params: SentIntent, capability: Capability | undefined): Promise<RouteTurn> {
   return await driveRouteTurn(
     ROUTE,
     { deltas: ["ok"], stop: "stop", tokensIn: 5, tokensOut: 1, runtime: { contextWindow: RUNTIME_WINDOW, maxOutputTokens: RUNTIME_CAP } },

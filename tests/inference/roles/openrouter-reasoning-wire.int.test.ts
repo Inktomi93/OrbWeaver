@@ -2,8 +2,7 @@
 
 import type { EffortLevel } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult, SentIntent } from "@orb/inference";
 import { reasoningPart, textPart } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -112,7 +111,7 @@ test("a replayed assistant reasoning part carries its OpenRouter reasoning_detai
 
 interface OpenRouterTurn {
   readonly model: string;
-  readonly params: UserIntent;
+  readonly params: SentIntent;
 }
 
 /** One OpenRouter chat-completions turn on the model's own shipped facts: the reasoning block it sent, and the turn. */

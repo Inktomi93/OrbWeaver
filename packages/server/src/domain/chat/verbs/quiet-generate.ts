@@ -80,14 +80,16 @@ function quietIntent(intent: UserIntent | undefined, chatParams: RolePresetParam
 export function createQuietGenerate(deps: QuietGenerateDeps): QuietGenerate {
   return async (params: QuietGenerateParams) => {
     const chatParams = await deps.resolveChatPresetParams(params.chatId);
+    // A value no offered route's model takes never reaches the turn (D68).
+    const intent = statedOnConnection(quietIntent(params.intent, chatParams), params.connection);
     const stream = deps.runChatTurn({
       // The chat's own window on a route that sends one: the server neither reloads the model nor cuts the transcript.
       connection: withPresetWindow(params.connection, chatParams.maxContextTokens),
       chatId: params.chatId,
       prompt: quietPrompt(params.systemPrompt),
       history: quietHistory(params.userText),
-      // A value no offered route's model takes never reaches the turn (D68).
-      intent: statedOnConnection(quietIntent(params.intent, chatParams), params.connection),
+      intent,
+      sent: await deps.wordedIntent(params.connection, intent),
       kind: "generate",
       cacheBreakpointFromEnd: null,
       signal: params.signal,

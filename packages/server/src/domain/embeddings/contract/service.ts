@@ -28,7 +28,7 @@ import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ListCorpusOwners, TargetSnapshotOp } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { EmbeddingExecution, RoleClientsWithSignal } from "@orb/inference";
+import type { EmbeddingExecution, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import type {
   AssetId,
   CharacterEmbeddingId,
@@ -149,6 +149,8 @@ export interface EmbeddingsContext {
   readonly roleClientsFor: (ownerId: UserId) => Promise<RoleClientsWithSignal>;
   /** The owner's Utility-role preset params (D304), `undefined` under task defaults — avatar analysis sampling. */
   readonly resolveUtilityPresetParams: ResolveUtilityPresetParams;
+  /** An analysis item's word lists expanded once, for the route its image is read on. */
+  readonly wordedIntent: WordedIntentOp;
   readonly resolveEmbeddingConnection: ResolveEmbeddingConnection;
   /** Serialize target publication with connection writes; binding settlement already holds this queue. */
   readonly withStableEmbeddingBinding: <T>(ownerId: UserId, read: () => Promise<T>) => Promise<T>;

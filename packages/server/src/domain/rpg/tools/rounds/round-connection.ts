@@ -4,7 +4,7 @@
 // account.
 
 import type { UserIntent } from "@orb/contracts/preset";
-import type { Resolved } from "@orb/inference";
+import type { Resolved, WordFreeIntent } from "@orb/inference";
 import { generationOf, isResolveRefusal, runStructuredChat, turnRouteOf, withPresetWindow } from "@orb/inference";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
@@ -19,11 +19,11 @@ const EXTRACTION_SCHEMA_NAME = "rpg_state_extraction";
 /** The params every state round sends: the room preset's reasoning, and the output cap that thinking is paid from, so
  *  an admin turns a round's thinking down, or off, where every other turn of the room is dialed. The rest of the
  *  preset is the narrator's voice, which a tool round must not inherit. */
-export async function stateRoundIntent(deps: RpgRoundsDeps, chatId: ChatId): Promise<UserIntent> {
+export async function stateRoundIntent(deps: RpgRoundsDeps, chatId: ChatId): Promise<WordFreeIntent> {
   return roundIntentOf(await deps.rpgChatOps.resolveChatPresetParams(chatId));
 }
 
-function roundIntentOf({ effort, thinkingBudgetTokens, maxOutputTokens }: UserIntent): UserIntent {
+function roundIntentOf({ effort, thinkingBudgetTokens, maxOutputTokens }: UserIntent): WordFreeIntent {
   return {
     ...(effort === undefined ? {} : { effort }),
     ...(thinkingBudgetTokens === undefined ? {} : { thinkingBudgetTokens }),
@@ -31,11 +31,11 @@ function roundIntentOf({ effort, thinkingBudgetTokens, maxOutputTokens }: UserIn
   };
 }
 
-/** The params a state round and the room's character turn send, from one read of the room preset: the route each is
- *  sent on is asked with them. */
-export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId): Promise<RpgStateParams> {
+/** The params a state round and the room's character turn send on `conn`, from one read of the room preset: the
+ *  route each is sent on is asked with them. */
+export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId, conn: Resolved<"chat">): Promise<RpgStateParams> {
   const turn = await deps.rpgChatOps.resolveChatPresetParams(chatId);
-  return { round: roundIntentOf(turn), turn };
+  return { round: roundIntentOf(turn), turn: await deps.wordedIntent(conn, turn) };
 }
 
 /** The window of the route a state round is sent on, which can differ from the connection's first offered route: a
@@ -43,7 +43,7 @@ export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId): Promis
  *  sends it. The round is priced against it. */
 export function stateRoundWindowOf(
   conn: Resolved<"chat">,
-  round: { readonly toolRound: boolean; readonly params: UserIntent; readonly extractionSchema: WireReady },
+  round: { readonly toolRound: boolean; readonly params: WordFreeIntent; readonly extractionSchema: WireReady },
 ): number {
   const sentOn = round.toolRound
     ? toolRoundRoute(conn, round.params)

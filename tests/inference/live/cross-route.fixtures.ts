@@ -39,8 +39,7 @@ import {
   WIRE_DEFS,
   WIRES,
 } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatToolDefinition, ChatTurnInput, Resolved } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, SentIntent } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
@@ -683,7 +682,7 @@ function generationOf(connection: Resolved<"chat">): GenerationCapability {
 }
 
 interface TurnShape {
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly tools: boolean;
   readonly forced: boolean;
   readonly structured: boolean;
@@ -695,8 +694,8 @@ interface TurnShape {
 
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "What is the weather in Oslo?" }] };
 const MID_CHAT_ROW: ChatHistoryMessage = { role: "system", content: MID_CHAT_SYSTEM_NOTE };
-const CAP = { maxOutputTokens: MAX_OUTPUT_TOKENS } satisfies UserIntent;
-const CALL_CAP = { maxOutputTokens: CALL_OUTPUT_TOKENS } satisfies UserIntent;
+const CAP = { maxOutputTokens: MAX_OUTPUT_TOKENS } satisfies SentIntent;
+const CALL_CAP = { maxOutputTokens: CALL_OUTPUT_TOKENS } satisfies SentIntent;
 
 const PLAIN: TurnShape = { params: CAP, tools: false, forced: false, structured: false, history: [ASK], system: SYSTEM_PROMPT, sends: 1 };
 

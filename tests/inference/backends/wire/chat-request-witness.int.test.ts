@@ -329,7 +329,8 @@ async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKi
       return stateEverything(
         {
           ...common,
-          params: PARAMS,
+          // The turn's lists expand once, through the runtime's own mint, as a chat turn expands them.
+          params: await root.app.runtime.wordedIntent(connection, PARAMS, [NAME_MARK]),
           history: setup.history,
           attachmentQuality: { imageDetail: "low", videoMaxResolution: "720" },
           cacheBreakpointDepth: 1,

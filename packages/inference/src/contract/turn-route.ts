@@ -1,14 +1,14 @@
 // The shapes of the turn-route door (`roles/turn-route.ts`): what a turn asks of its route before its request exists,
-// and the branded answer. The brand lives here so a request input (`ForcedToolRoundInput`) can demand a door answer.
+// and the door's answer. The answer's class lives here so a request input (`ForcedToolRoundInput`) can demand one.
 
 import type { CarriedOnlyAttachmentType } from "@orb/contracts/assets";
 import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatId } from "@orb/kit/ids";
 import type { ChatHistoryMessage, ChatTool, ChatTurnTask, GenerationObservationCallback } from "./chat.ts";
 import type { ChatPosture } from "./chat-posture.ts";
 import type { Resolved } from "./resolved.ts";
+import type { SentIntent } from "./words.ts";
 
 /** A structured payload the turn asks for. */
 export interface TurnStructured {
@@ -21,8 +21,9 @@ export interface TurnStructured {
 
 /** What a turn asks of its route before its request exists. */
 export interface TurnNeeds {
-  /** The params the turn states; a value no offered route's model takes is removed here, as the turn removes it (D68). */
-  readonly params: UserIntent;
+  /** The params the turn sends, its word lists expanded once for the door and the send alike; a value no offered
+   *  route's model takes is removed here, as the turn removes it (D68). */
+  readonly params: SentIntent;
   /** The posture the turn's request carries: a structured or summarize item is `side-gen`. Absent is a chat turn. */
   readonly posture?: ChatPosture | undefined;
   /** The turn offers tools it executes. */
@@ -53,9 +54,7 @@ export interface TurnSystemRows {
   readonly turnScoped: boolean;
 }
 
-declare const turnRouteBrand: unique symbol;
-
-/** What a turn carries on the route it is sent on: a {@link TurnRoute} before its brand. */
+/** What a turn carries on the route it is sent on: the facts a {@link TurnRoute} holds. */
 export interface TurnRouteFacts<T extends ChatTurnTask = "chat"> {
   /** The connection addressed by that route. Its offered routes stay on it, so the runner still chooses over the real
    *  request, and every fact read off it is the route's. */
@@ -68,6 +67,10 @@ export interface TurnRouteFacts<T extends ChatTurnTask = "chat"> {
   readonly toolsRide: boolean;
   /** The turn's forced round rides as a forced `tools[]` array; false unless the needs asked for one. */
   readonly forcedRound: boolean;
+  /** The forced round goes out forced: false where the round composed on the route sends `required` as `auto` (a
+   *  model that refuses a required choice, or thinking on a route that cannot force a call while it thinks), so the
+   *  model may answer without a call. Never true unless {@link TurnRouteFacts.forcedRound} is. */
+  readonly choiceForced: boolean;
   /** The turn's terminal declarations ride. */
   readonly terminalRides: boolean;
   readonly prefill: TurnPrefill;
@@ -80,8 +83,70 @@ export interface TurnRouteFacts<T extends ChatTurnTask = "chat"> {
   readonly systemRows: TurnSystemRows;
 }
 
-/** The route a turn with given {@link TurnNeeds} is sent on, and what it carries there. Only `turnRouteOf` mints one. */
-export type TurnRoute<T extends ChatTurnTask = "chat"> = TurnRouteFacts<T> & { readonly [turnRouteBrand]: true };
+/**
+ * The route a turn with given {@link TurnNeeds} is sent on, and what it carries there. Only the turn-route door
+ * constructs one: the package exports its type, never the class.
+ *
+ * @remarks The facts live in a private field behind getters, so a copy is not a `TurnRoute`: a spread keeps no getter
+ * and no private member, and the type of `{ ...route, connection }` is refused wherever a `TurnRoute` is asked for. A
+ * route the door never chose cannot reach a request input that demands one.
+ */
+export class TurnRoute<T extends ChatTurnTask = "chat"> {
+  readonly #facts: TurnRouteFacts<T>;
+
+  constructor(facts: TurnRouteFacts<T>) {
+    this.#facts = facts;
+  }
+
+  /** {@link TurnRouteFacts.connection} */
+  get connection(): Resolved<T> {
+    return this.#facts.connection;
+  }
+  /** {@link TurnRouteFacts.carriesTools} */
+  get carriesTools(): boolean {
+    return this.#facts.carriesTools;
+  }
+  /** {@link TurnRouteFacts.coEmitsProse} */
+  get coEmitsProse(): boolean {
+    return this.#facts.coEmitsProse;
+  }
+  /** {@link TurnRouteFacts.toolsRide} */
+  get toolsRide(): boolean {
+    return this.#facts.toolsRide;
+  }
+  /** {@link TurnRouteFacts.forcedRound} */
+  get forcedRound(): boolean {
+    return this.#facts.forcedRound;
+  }
+  /** {@link TurnRouteFacts.choiceForced} */
+  get choiceForced(): boolean {
+    return this.#facts.choiceForced;
+  }
+  /** {@link TurnRouteFacts.terminalRides} */
+  get terminalRides(): boolean {
+    return this.#facts.terminalRides;
+  }
+  /** {@link TurnRouteFacts.prefill} */
+  get prefill(): TurnPrefill {
+    return this.#facts.prefill;
+  }
+  /** {@link TurnRouteFacts.structured} */
+  get structured(): readonly StructuredVehicle[] {
+    return this.#facts.structured;
+  }
+  /** {@link TurnRouteFacts.attachable} */
+  get attachable(): readonly CarriedOnlyAttachmentType[] {
+    return this.#facts.attachable;
+  }
+  /** {@link TurnRouteFacts.imageInput} */
+  get imageInput(): boolean {
+    return this.#facts.imageInput;
+  }
+  /** {@link TurnRouteFacts.systemRows} */
+  get systemRows(): TurnSystemRows {
+    return this.#facts.systemRows;
+  }
+}
 
 /**
  * A state-only TOOL ROUND on a CHAT connection: one request whose model MUST answer with tool calls
@@ -99,6 +164,6 @@ export interface ForcedToolRoundInput {
   readonly tools: readonly ChatTool[];
   /** The caller's generation params. The round runs under the chat posture: an effort left unset rides the model's
    *  default, so a caller that must not think states `effort: "none"`. `{}` states nothing. */
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly signal: AbortSignal;
 }

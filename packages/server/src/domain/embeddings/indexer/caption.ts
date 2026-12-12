@@ -40,7 +40,7 @@ import { imageBreakdownSchema } from "@orb/contracts/embeddings";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { Resolved, RoleClientsWithSignal } from "@orb/inference";
+import type { Resolved, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import { ProviderError, resolveSideGenSampling, runStructuredTurn, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { Logger } from "#foundation/observability";
@@ -72,19 +72,23 @@ const skipped = (model: AvatarAnalysis["captionMeta"]["model"]): AvatarAnalysis 
 /** Why an analysis on this resolved structured role would make no provider call, or `null` when it would. The
  *  analysis and the sweep's call count both decide it here, so the count never promises a call the analysis skips.
  *  The image is read by the route the analysis item goes out on, which can differ from the connection's first route. */
-function analysisSkipCause(
+async function analysisSkipCause(
   resolved: Resolved<"structured"> | null,
   availability: AvatarAnalysisAvailability,
   posture: RolePresetParams,
-): "no-connection" | "unservable" | "no-image-input" | null {
+  wordedIntent: WordedIntentOp,
+): Promise<"no-connection" | "unservable" | "no-image-input" | null> {
   if (resolved === null) {
     return "no-connection";
   }
   if (availability.unservable(resolved.model)) {
     return "unservable";
   }
-  return resolved.capability.kind === "generation" &&
-    turnRouteOf(resolved, { params: posture, tools: false, terminal: false, continues: false, structured: { format: ANALYSIS_RESPONSE_FORMAT } }).imageInput
+  if (resolved.capability.kind !== "generation") {
+    return "no-image-input";
+  }
+  const params = await wordedIntent(resolved, posture);
+  return turnRouteOf(resolved, { params, tools: false, terminal: false, continues: false, structured: { format: ANALYSIS_RESPONSE_FORMAT } }).imageInput
     ? null
     : "no-image-input";
 }
@@ -94,9 +98,10 @@ export async function avatarAnalysisCallsModel(
   roleClients: Pick<RoleClientsWithSignal, "resolved">,
   presetParams: RolePresetParams | undefined,
   availability: AvatarAnalysisAvailability,
-  signal: AbortSignal,
+  env: { readonly signal: AbortSignal; readonly wordedIntent: WordedIntentOp },
 ): Promise<boolean> {
-  return analysisSkipCause(await roleClients.resolved("structured", signal), availability, resolveSideGenSampling(ANALYSIS_FLOOR, presetParams)) === null;
+  const resolved = await roleClients.resolved("structured", env.signal);
+  return (await analysisSkipCause(resolved, availability, resolveSideGenSampling(ANALYSIS_FLOOR, presetParams), env.wordedIntent)) === null;
 }
 
 /**
@@ -111,14 +116,19 @@ export async function analyzeAvatarImage(
   roleClients: Pick<RoleClientsWithSignal, "resolved" | "structured">,
   bytes: Uint8Array,
   presetParams: RolePresetParams | undefined,
-  env: { readonly logger: Logger; readonly availability: AvatarAnalysisAvailability; readonly signal: AbortSignal },
+  env: {
+    readonly logger: Logger;
+    readonly availability: AvatarAnalysisAvailability;
+    readonly signal: AbortSignal;
+    readonly wordedIntent: WordedIntentOp;
+  },
 ): Promise<AvatarAnalysis> {
   const { logger, availability, signal } = env;
   // The CAPTION lens is a `structured` call WITH an image input (inference program §7.5-1): it names its task
   // and reads the vision requirement off the route the item goes out on — the turn route's `imageInput`.
   const resolved = await roleClients.resolved("structured", signal);
   const posture = resolveSideGenSampling(ANALYSIS_FLOOR, presetParams);
-  const skipCause = analysisSkipCause(resolved, availability, posture);
+  const skipCause = await analysisSkipCause(resolved, availability, posture, env.wordedIntent);
   if (resolved === null) {
     return skipped(NO_CAPTION_MODEL);
   }

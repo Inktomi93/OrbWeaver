@@ -12,7 +12,7 @@ import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ExtractionRefs, RpgGameConfig, RpgStateRoundTool, RpgStructuredRoundShape } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { GenerationObservationCallback, ProviderExecutor, Resolved, ResolveOutcome } from "@orb/inference";
+import type { GenerationObservationCallback, ProviderExecutor, Resolved, ResolveOutcome, WordedIntentOp } from "@orb/inference";
 import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { Logger } from "#foundation/observability";
@@ -48,6 +48,8 @@ export interface RpgRoundsDeps {
    *  re-resolve nothing: they ride the character turn's already-resolved connection. */
   readonly connection: { readonly resolve: (params: ResolveTaskParams & { readonly signal: AbortSignal }) => Promise<ResolveOutcome> };
   readonly executor: Pick<ProviderExecutor, "runChatTurn">;
+  /** The room's character-turn word lists expanded once, as the turn expands them, for the fold's route. */
+  readonly wordedIntent: WordedIntentOp;
   /** The host's REAL `Principal` by userId (D19). */
   readonly resolveHostPrincipal: (userId: UserId) => Promise<Principal>;
   /** R4 PROMOTION's durable half: the card mint, its stable marker lookup, and the owner-handle probe. */

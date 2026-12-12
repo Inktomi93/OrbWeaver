@@ -4,7 +4,7 @@
 // no wire body.
 
 import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
-import type { ReasoningTagPair, UserIntent } from "@orb/contracts/preset";
+import type { ReasoningTagPair } from "@orb/contracts/preset";
 import { rolePresetParamsOf, splittableTagPair, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -20,6 +20,8 @@ import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-gen.ts";
+import type { SentIntent, WordedIntent } from "../contract/words.ts";
+import { WORD_EXPANSION } from "../contract/words.ts";
 import { routedChatRequest } from "../route/index.ts";
 
 // A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role
@@ -52,7 +54,7 @@ export function sideGenChatRequest(args: {
   readonly connection: Resolved<"chat">;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   readonly item: SideGenItem;
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly responseFormat?: ResponseFormat | undefined;
   readonly withheld?: readonly StructuredVehicle[] | undefined;
   readonly reasoningTags?: ReasoningTagPair | undefined;
@@ -100,9 +102,11 @@ export function sideGenReplyOf(result: ChatResult, model: ModelId): string {
 }
 
 // The role's params as a turn's intent, and its tag pair apart: the request names its output cap `maxTokens`.
-function paramsOf(req: SummarizeRequest | StructuredRequest): { readonly params: UserIntent; readonly reasoningTags: ReasoningTagPair | undefined } {
-  const { reasoningTags, ...params } = rolePresetParamsOf(req);
-  return { params: { ...params, ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}) }, reasoningTags };
+// The batch's params. The executor expanded the request's word lists before the batch ran (`sideGenWithWords`) and
+// logged the drops it named, so the params are the expanded intent with no drop left to send.
+function paramsOf(req: SummarizeRequest | StructuredRequest): { readonly params: WordedIntent; readonly reasoningTags: ReasoningTagPair | undefined } {
+  const { reasoningTags, wordLists: _lists, wordExtras: _extras, ...params } = rolePresetParamsOf(req);
+  return { params: { ...params, ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}), [WORD_EXPANSION]: [] }, reasoningTags };
 }
 
 // The batch's task is its connection's own, which the request type fixes to the task it carries.

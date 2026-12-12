@@ -46,6 +46,7 @@ export function createEmbeddingsService(input: DbAssemblyInput<EmbeddingsContext
         logger: input.logger,
         availability: ctx.latches.avatarAnalysis,
         signal,
+        wordedIntent: ctx.wordedIntent,
       }),
   });
   return {
@@ -64,7 +65,10 @@ export function createEmbeddingsService(input: DbAssemblyInput<EmbeddingsContext
     embedAssets: createEmbedAssets(ctx, { indexAsset }),
     countAssetAnalysisCalls: createImageAnalysisCounter(ctx, {
       analysisCallsModel: async (ownerId, signal): Promise<boolean> =>
-        avatarAnalysisCallsModel(await ctx.roleClientsFor(ownerId), await ctx.resolveUtilityPresetParams(ownerId), ctx.latches.avatarAnalysis, signal),
+        avatarAnalysisCallsModel(await ctx.roleClientsFor(ownerId), await ctx.resolveUtilityPresetParams(ownerId), ctx.latches.avatarAnalysis, {
+          signal,
+          wordedIntent: ctx.wordedIntent,
+        }),
     }),
     purgeMemoryVectors: createPurgeMemoryVectors(ctx),
     pruneDocumentChunks: createPruneDocumentChunks(ctx),

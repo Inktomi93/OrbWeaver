@@ -33,6 +33,7 @@ import {
   tokenPricingSchema,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { WordListView } from "@orb/contracts/word-lists";
@@ -47,6 +48,7 @@ import type { ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
 import type { EmbedRequest, RoleClientsWithSignal } from "./roles.ts";
 import type { ImageToPng } from "./wire.ts";
+import type { WordedIntent } from "./words.ts";
 
 export interface SpanAttrs {
   readonly [key: string]: string | number | boolean | undefined;
@@ -372,6 +374,10 @@ type InferenceSecurityEvent = "connection_owner_mismatch";
 
 /** Reads the owner's Word lists library lists by name, for a turn's expansion of a preset's attached lists. */
 export type ReadWordListsOp = (ownerId: UserId, names: readonly string[]) => Promise<readonly WordListView[]>;
+
+/** Expand `intent`'s word lists for a chat turn on `connection` that leaves `names` alone: the one read of the turn's
+ *  lists. The caller hands the result to the turn-route door and to the send. */
+export type WordedIntentOp = (connection: Resolved, intent: UserIntent, names?: readonly string[] | undefined) => Promise<WordedIntent>;
 
 export interface InferenceDeps {
   readonly scheduleTimeout: ScheduleOp;

@@ -9,9 +9,8 @@
 // server scripted at `/api/chat`.
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { joinRoleText } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { mediaPart, ProviderError, reasoningPart, toolCallPart } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -45,7 +44,7 @@ type Scripted = string | { readonly status: number; readonly body: string } | nu
 interface Turn {
   readonly history?: readonly ChatHistoryMessage[];
   readonly tools?: readonly ChatTool[];
-  readonly params?: UserIntent;
+  readonly params?: SentIntent;
   readonly responseFormat?: ResponseFormat;
   readonly keepAlive?: string;
   readonly numBatch?: number;

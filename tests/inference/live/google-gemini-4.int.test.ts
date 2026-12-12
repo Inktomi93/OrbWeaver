@@ -4,8 +4,7 @@
 // Tagged `live`, so only `E2E_LIVE=1` runs it, and it skips naming the key it looked for when none is set. It spends a
 // fraction of a cent on the cheapest Gemini 4 model.
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatResult } from "@orb/inference";
+import type { ChatResult, SentIntent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -25,7 +24,7 @@ test("Gemini 4 Hydrogen takes a picked level, returns a thought summary, and acc
   }
   await using root = await createRuntimeRoot({ providerFetch: fetch, networkExecution: { resolver: resolveHost } });
   const connection = await wireConnection(root, { task: "chat", providerId: "google", model: MODEL, key: KEY });
-  const turnAt = (params: UserIntent): Promise<ChatResult> =>
+  const turnAt = (params: SentIntent): Promise<ChatResult> =>
     root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,

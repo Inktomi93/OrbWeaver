@@ -4,9 +4,8 @@ import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExecutor } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExecutor, SentIntent } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -344,7 +343,7 @@ export interface ChatArmResult {
 export interface ChatArmOptions {
   readonly script: ChatScript;
   readonly signal?: AbortSignal | undefined;
-  readonly params?: UserIntent | undefined;
+  readonly params?: SentIntent | undefined;
   readonly capability?: Capability | undefined;
   /** The row's declared capability as written, for a leaf only `null` clears (a curated row's tools block); wins over `capability`. */
   readonly declared?: DeclaredCapability | undefined;

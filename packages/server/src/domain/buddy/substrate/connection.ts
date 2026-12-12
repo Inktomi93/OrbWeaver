@@ -4,7 +4,7 @@
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
-import type { ChatResult, Resolved } from "@orb/inference";
+import type { ChatResult, Resolved, WordedIntent } from "@orb/inference";
 import { NoConnectionError, turnRouteOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
@@ -19,10 +19,25 @@ export type BuddyConnection = Resolved<typeof BUDDY_TASK>;
  *  window, the turn cells and the replay facts every caller reads are that route's. Its offered routes stay on it, so
  *  a round without tools is still sent where the selector chooses. */
 export async function loopConnection(
-  ctx: Pick<BuddyContext, "resolveBuddyConnection" | "resolveBuddyPresetParams">,
+  ctx: Pick<BuddyContext, "resolveBuddyConnection" | "resolveBuddyPresetParams" | "wordedIntent">,
   principal: Principal,
   signal: AbortSignal,
 ): Promise<BuddyConnection> {
+  return (await loopTurnRoute(ctx, principal, signal)).resolved;
+}
+
+/** The familiar's connection ({@link loopConnection}) beside the preset intent its route was asked with, word lists
+ *  expanded once: a turn sends that same value, so its route and its send weigh one set of knobs. */
+export interface LoopTurnRoute {
+  readonly resolved: BuddyConnection;
+  readonly intent: WordedIntent;
+}
+
+export async function loopTurnRoute(
+  ctx: Pick<BuddyContext, "resolveBuddyConnection" | "resolveBuddyPresetParams" | "wordedIntent">,
+  principal: Principal,
+  signal: AbortSignal,
+): Promise<LoopTurnRoute> {
   let resolved: BuddyConnection;
   try {
     resolved = await ctx.resolveBuddyConnection(principal, signal);
@@ -34,12 +49,12 @@ export async function loopConnection(
     }
     throw err;
   }
-  const params = presetFold(await ctx.resolveBuddyPresetParams(principal.userId));
-  const route = turnRouteOf(resolved, { params, tools: true, terminal: false, continues: false });
+  const intent = await ctx.wordedIntent(resolved, presetFold(await ctx.resolveBuddyPresetParams(principal.userId)));
+  const route = turnRouteOf(resolved, { params: intent, tools: true, terminal: false, continues: false });
   if (!route.toolsRide) {
     throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your familiar's model makes no tool calls; assign a model that does");
   }
-  return route.connection;
+  return { resolved: route.connection, intent };
 }
 
 export function usageOf(result: ChatResult): BuddyStepUsage {

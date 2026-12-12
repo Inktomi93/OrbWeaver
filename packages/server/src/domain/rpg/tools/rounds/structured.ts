@@ -2,7 +2,6 @@
 // audit both tool vehicles run, and the fold of a round's tool calls into a state delta.
 
 import type { RpgTurnTranscriptMessage } from "@orb/contracts/chat";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type {
@@ -28,15 +27,15 @@ import {
   structuredChangesToToolCalls,
   toolCallsToExtraction,
 } from "@orb/contracts/rpg";
-import type { ForcedToolRoundInput, Resolved } from "@orb/inference";
-import { forcesToolRound, GenerationObservationPersistenceError, planStructuredFor, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
+import type { ForcedToolRoundInput, Resolved, WordFreeIntent } from "@orb/inference";
+import { GenerationObservationPersistenceError, planStructuredFor, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
 import type { ChatId, ChatTurnId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { StateRoundPlans } from "#src/domain/rpg/contract/params.ts";
 import type { RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
-import { STATE_ROUND_WITHHELD, structuredRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { STATE_ROUND_WITHHELD, structuredRoundRoute, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundIntent } from "./round-connection.ts";
@@ -242,7 +241,7 @@ export function structuredShapes(
   conn: Resolved<"chat">,
   refs: ExtractionRefs,
   tools: StructuredRoundTools,
-  params: UserIntent,
+  params: WordFreeIntent,
 ): { readonly schemas: () => Readonly<Record<RpgStructuredRoundShape, WireReady>>; readonly plans: StateRoundPlans } {
   let schemas: Readonly<Record<RpgStructuredRoundShape, WireReady>> | undefined;
   const built = (): Readonly<Record<RpgStructuredRoundShape, WireReady>> => {
@@ -257,7 +256,7 @@ export function structuredShapes(
     return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [format], withheld: STATE_ROUND_WITHHELD }).ok;
   };
   const structuredShape = (): RpgStructuredRoundShape | null => RPG_STRUCTURED_ROUND_SHAPES.find(fits) ?? null;
-  return { schemas: built, plans: { toolRoundForced: forcesToolRound(conn, tools.union, params), structuredShape } };
+  return { schemas: built, plans: { toolRoundForced: toolRoundRoute(conn, params).choiceForced, structuredShape } };
 }
 
 /** Build the structured round in `shape`. The system prompt is `lead` (the tool round's own header, plane teaching

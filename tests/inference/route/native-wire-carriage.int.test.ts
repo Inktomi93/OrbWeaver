@@ -8,7 +8,7 @@
 // Model ids: gpt-4.1 stays: the cases need a model that takes seed, stop and both penalties, which no GPT-6 id does.
 import type { ProviderId, ResolvedWarning, TranscriptChatApi } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
+import type { SentIntent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -18,8 +18,8 @@ const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const ANTHROPIC: ProviderId = providerIdSchema.parse("anthropic");
 
-const PENALTIES_SEED_STOP: UserIntent = { frequencyPenalty: 0.5, presencePenalty: 0.2, seed: 3, stop: ["XYZ"] };
-const COMPRESSION: UserIntent = { providerContextCompression: true };
+const PENALTIES_SEED_STOP: SentIntent = { frequencyPenalty: 0.5, presencePenalty: 0.2, seed: 3, stop: ["XYZ"] };
+const COMPRESSION: SentIntent = { providerContextCompression: true };
 
 interface Sent {
   readonly path: string;
@@ -41,7 +41,7 @@ function chatReply(model: string): Response {
 
 /** A chat turn stating `params` on a `model` connection of `providerId` addressed by `api`, run by the real executor:
  *  the path its one request reached, the body it sent and the warnings the turn raised. */
-async function sentOn(providerId: ProviderId, model: string, api: TranscriptChatApi | "auto", params: UserIntent): Promise<Sent> {
+async function sentOn(providerId: ProviderId, model: string, api: TranscriptChatApi | "auto", params: SentIntent): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   using responses = openAiResponsesServer(recorded, () => ({ kind: "text", text: "Hi." }));
   const providerFetch: typeof fetch = async (input, init) => {

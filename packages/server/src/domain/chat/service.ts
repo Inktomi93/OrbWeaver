@@ -72,7 +72,11 @@ export function createChatService(
   });
   // The quiet-generation seam: a non-canon generation through the chat's OWN resolved connection (the marker
   // build's model access — never the summarizer rail). Standalone factory, the ExtractQuiet precedent.
-  const quietGenerate = createQuietGenerate({ runChatTurn: ctx.runChatTurn, resolveChatPresetParams: ctx.resolveChatPresetParams });
+  const quietGenerate = createQuietGenerate({
+    runChatTurn: ctx.runChatTurn,
+    wordedIntent: ctx.wordedIntent,
+    resolveChatPresetParams: ctx.resolveChatPresetParams,
+  });
   // THE ONE husk→real transition (R0). Built here and injected into every verb bundle that can be the first
   // real activity in a room, so no verb owns the column, the stats timing or the list fan.
   const claimChat = createClaimChat(ctx);
@@ -99,6 +103,7 @@ export function createChatService(
       prng: ctx.prng,
       passageCounter: ctx.passageCounter,
       runChatTurn: ctx.runChatTurn,
+      wordedIntent: ctx.wordedIntent,
       tools: ctx.tools,
       resolveImageUrl: ctx.resolveImageUrl,
       storeInlineReplyImage: ctx.storeInlineReplyImage,

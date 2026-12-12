@@ -5,7 +5,7 @@
 // through the injected `getMembership` op (§4.4); wire types the verb RETURNS live in `@orb/contracts/rpg`.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { UserIntent, UserMacroSpec } from "@orb/contracts/preset";
+import type { UserMacroSpec } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type {
   RpgActorEntry,
@@ -27,6 +27,7 @@ import type {
   RpgTrackerDef,
   RpgTrackerView,
 } from "@orb/contracts/rpg";
+import type { WordedIntent, WordFreeIntent } from "@orb/inference";
 import type { CelValue } from "@orb/kit/cel";
 
 import type {
@@ -45,8 +46,10 @@ import type {
 /** The params the two state writes send, which can move the route each is sent on (D68): a state round's own
  *  (`stateRoundIntent`) and the room's character turn's, the room preset's. */
 export interface RpgStateParams {
-  readonly round: UserIntent;
-  readonly turn: UserIntent;
+  /** A state round's own params, which state no word list. */
+  readonly round: WordFreeIntent;
+  /** The room's character turn's params, its word lists expanded as the turn expands them. */
+  readonly turn: WordedIntent;
 }
 
 // ── persistence-layer params (W1a) ──────────────────────────────────────────────────────────────────────

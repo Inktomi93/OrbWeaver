@@ -7,8 +7,7 @@
 
 import type { ChatApi, ProviderId } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -31,7 +30,7 @@ const LOOKUP: ChatTool = {
 
 interface Turn {
   readonly model: string;
-  readonly params?: UserIntent;
+  readonly params?: SentIntent;
   readonly tools?: boolean;
   readonly api?: OfferedApi | "auto";
 }

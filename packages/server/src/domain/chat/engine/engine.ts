@@ -2228,6 +2228,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       onObservedResult: observations.onObservedResult,
       passageCounter: ctx.passageCounter,
       onFitNotice: (code): Promise<void> => emitBackground(deps, { type: "warning", chatId: prep.chatId, code }),
+      wordedIntent: ctx.wordedIntent,
       runChatTurn: watchProviderWait(ctx.runChatTurn, ctx.timers.timeout, (phase): void =>
         deps.emitProviderWait({ type: "providerWait", chatId: prep.chatId, turnId: announcedTurnId, phase }),
       ),
@@ -2586,6 +2587,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
       passageCounter: ctx.passageCounter,
       onFitNotice: (code) => getLog(ctx.logger).warn({ chatId: prep.chatId, code }, "Unpersisted generation history fit"),
       runChatTurn: ctx.runChatTurn,
+      wordedIntent: ctx.wordedIntent,
       attachmentQuality: prep.attachmentQuality,
       now: ctx.now,
       random: ctx.prng,

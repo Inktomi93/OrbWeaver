@@ -11,8 +11,8 @@
 // A side generation's item is sent only among its own wire's routes, so the door asks among those for a summarize or
 // structured role, under the item's `side-gen` posture, through the reach the item's send reads (`sideGenReach`).
 //
-// The answer is branded: only this module mints a `TurnRoute`, so a caller cannot hand a first-route connection to a
-// door that asks a per-turn question.
+// Only this module constructs a `TurnRoute`, and a copy of one is not one, so a caller cannot hand a first-route
+// connection, or a re-addressed answer, to a door that asks a per-turn question.
 
 import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
 import {
@@ -32,10 +32,11 @@ import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { generationOf, generationReadOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
-import type { TurnNeeds, TurnPrefill, TurnRoute, TurnRouteFacts } from "../contract/turn-route.ts";
+import type { TurnNeeds, TurnPrefill, TurnRouteFacts } from "../contract/turn-route.ts";
+import { TurnRoute } from "../contract/turn-route.ts";
 import { prefillFitFor } from "../plan/compose.ts";
 import { structuredTargetOf } from "../plan/target.ts";
-import { selectChatRequest } from "../route/index.ts";
+import { composedTurnOf, selectChatRequest } from "../route/index.ts";
 import type { AttachmentVerdict } from "./attachment-fit.ts";
 import { attachableTypesOf, attachmentVerdictOf } from "./attachment-fit.ts";
 import { carriesOfferedTools, FORCED_TOOL_CHOICE, forcedRoundConnection } from "./chat-rounds.ts";
@@ -104,11 +105,6 @@ function prefillOn(route: Resolved<ChatTurnTask>, toolsRide: boolean): TurnPrefi
   return prefillFitFor(route, { tools: toolsRide ? "offered" : "absent" });
 }
 
-function minted(route: TurnRouteFacts<ChatTurnTask>): TurnRoute<ChatTurnTask> {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the TurnRoute brand mints only at this step (UNSAFE_CAST_HOMES)
-  return route as TurnRoute<ChatTurnTask>;
-}
-
 // One probe: the route the asked needs are sent on, what it carries, and the needs it leaves the turn's request.
 interface ProbeStep {
   readonly sent: Resolved<ChatTurnTask>;
@@ -133,17 +129,31 @@ function sameAsked(a: Asked, b: Asked): boolean {
   return a.tools === b.tools && a.terminal === b.terminal && a.continues === b.continues;
 }
 
+// Whether the turn's forced round rides on its route as a forced `tools[]` array, and whether the round composed there
+// keeps the forced choice. A model that refuses a required choice, or one that cannot force a call while it thinks,
+// sends the choice as `auto`, so the model may answer without a call.
+function forcedOn(sent: Resolved<ChatTurnTask>, needs: TurnNeeds, left: Asked): { readonly rides: boolean; readonly held: boolean } {
+  const forced = left.tools && needs.forced === true ? forcedRoundConnection(sent) : null;
+  if (forced === null) {
+    return { rides: false, held: false };
+  }
+  const composed = composedTurnOf(probeTurn(forced, needs, left));
+  return { rides: true, held: composed.ok && composed.chosen.tools.trait === "forced" };
+}
+
 // The route's facts once the probe settled: what the turn's request still asks, and what the route carries.
 function settled(step: ProbeStep, needs: TurnNeeds, prefill: TurnPrefill): TurnRouteFacts<ChatTurnTask> {
   const { sent, left } = step;
   const generation = generationOf(sent);
+  const forced = forcedOn(sent, needs, left);
   const withheld: readonly StructuredVehicle[] = needs.structured?.withheld ?? [];
   return {
     connection: sent,
     carriesTools: step.carriesTools,
     coEmitsProse: step.coEmitsProse,
     toolsRide: left.tools,
-    forcedRound: left.tools && needs.forced === true && forcedRoundConnection(sent) !== null,
+    forcedRound: forced.rides,
+    choiceForced: forced.held,
     terminalRides: left.terminal,
     prefill,
     structured: structuredTargetOf(sent).vehicles.filter((vehicle) => !withheld.includes(vehicle)),
@@ -169,7 +179,7 @@ function routeAmong(connection: Resolved<ChatTurnTask>, needs: TurnNeeds, reache
     if (sameAsked(asked, step.left)) {
       // A continuation a probe dropped stays dropped: the turn sends no stamp, so no later route revives it.
       const prefill = needs.continues ? { honored: step.left.continues, ...(stoodDown === undefined ? {} : { warning: stoodDown }) } : step.fit;
-      return minted(settled(step, needs, prefill));
+      return new TurnRoute(settled(step, needs, prefill));
     }
     asked = step.left;
   }

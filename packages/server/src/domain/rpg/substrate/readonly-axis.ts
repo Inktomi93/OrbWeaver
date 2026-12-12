@@ -20,7 +20,6 @@
 // on this verdict; the derivation itself is silent truth.
 
 import type { StructuredVehicle } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   RpgEffectiveDelivery,
@@ -31,7 +30,7 @@ import type {
   RpgToolCall,
 } from "@orb/contracts/rpg";
 import { isUsableToolCall } from "@orb/contracts/rpg";
-import type { Resolved, TurnRoute } from "@orb/inference";
+import type { Resolved, SentIntent, TurnRoute, WordFreeIntent } from "@orb/inference";
 import { turnRouteOf } from "@orb/inference";
 import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
 
@@ -49,14 +48,14 @@ export const STATE_ROUND_WITHHELD: readonly StructuredVehicle[] = ["offered-tool
 
 /** The route a forced state-tool round with the round's own params is sent on. Its `forcedRound` gates the round, and
  *  the round is built on it. */
-export function toolRoundRoute(conn: Resolved<"chat">, roundParams: UserIntent): TurnRoute {
+export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent): TurnRoute {
   return turnRouteOf(conn, { params: roundParams, tools: true, forced: true, terminal: false, continues: false });
 }
 
 /** The route a structured state write is sent on: a side generation with the round's own params, under
  *  {@link STATE_ROUND_WITHHELD}. `format` is the write's own; a gate asked before the schema exists omits it and learns
  *  whether the route carries a structured payload at all. */
-export function structuredRoundRoute(conn: Resolved<"chat">, roundParams: UserIntent, format?: ResponseFormat): TurnRoute {
+export function structuredRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, format?: ResponseFormat): TurnRoute {
   return turnRouteOf(conn, {
     params: roundParams,
     posture: "side-gen",
@@ -72,13 +71,13 @@ export function structuredRoundRoute(conn: Resolved<"chat">, roundParams: UserIn
  *  `resyncFromStory` catch-up round's first choice as well: a multi-call tool round asks for one SMALL schema per
  *  plane instead of one 46-optional monolith, which is what the hosted grammar walls are made of. Same fail-closed
  *  contract as the rest of this module. */
-export function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: UserIntent): boolean {
+export function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: WordFreeIntent): boolean {
   return conn !== null && toolRoundRoute(conn, roundParams).toolsRide;
 }
 
 /** Does the route a folded character turn is sent on silence the model's prose once tools ride (D112)? There the fold
  *  would trade the narrative for the state calls, so the fold stands down. */
-export function silencesProseOnFold(conn: Resolved<"chat">, turnParams: UserIntent): boolean {
+export function silencesProseOnFold(conn: Resolved<"chat">, turnParams: SentIntent): boolean {
   return !turnRouteOf(conn, { params: turnParams, tools: false, terminal: true, continues: false }).coEmitsProse;
 }
 
@@ -131,7 +130,7 @@ export function deriveEffectiveDelivery(
  *  room-level twin of the round's own `rpg.toolround.vehicle_fallback` warn: both read the route a structured write is
  *  sent on, and the patch-list shape carries no optional or union-typed property, so structured output alone decides
  *  it. */
-export function structuredVehicleUnavailable(vehicle: RpgStateCaptureVehicle, conn: Resolved<"chat"> | null, roundParams: UserIntent): boolean {
+export function structuredVehicleUnavailable(vehicle: RpgStateCaptureVehicle, conn: Resolved<"chat"> | null, roundParams: WordFreeIntent): boolean {
   return vehicle === "structured" && !hasStructuredWriter(conn, roundParams);
 }
 
@@ -140,7 +139,7 @@ export function structuredVehicleUnavailable(vehicle: RpgStateCaptureVehicle, co
  *  the host's knob: the host `resyncFromStory` rebuild, and the agent-sdk degrade a tool-vehicle mode falls into when
  *  the wire carries no `tools[]`. Same fail-closed contract as `deriveTrackersReadOnly` — an unresolved connection has
  *  no write path. */
-export function hasStructuredWriter(conn: Resolved<"chat"> | null, roundParams: UserIntent): boolean {
+export function hasStructuredWriter(conn: Resolved<"chat"> | null, roundParams: WordFreeIntent): boolean {
   return conn !== null && structuredRoundRoute(conn, roundParams).structured.length > 0;
 }
 

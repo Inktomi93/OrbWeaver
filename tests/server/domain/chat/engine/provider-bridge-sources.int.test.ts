@@ -106,6 +106,7 @@ async function turnRequestOf(harness: ServerTestHarness): Promise<TurnRequest> {
     },
     history: [{ role: "user", content: [{ type: "text", text: "what is new?" }] }],
     intent: {},
+    sent: {},
     kind: "send",
     cacheBreakpointFromEnd: null,
     signal: new AbortController().signal,

@@ -7,6 +7,9 @@ import { PDF_MIME } from "@orb/contracts/assets";
 import type { ChatWarningCode } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
+import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -43,6 +46,7 @@ async function routeRoom(
   host: string | null,
   replies: readonly TurnReply[],
   transcript: ChatRootOptions["transcript"] = [],
+  params: UserIntent = {},
 ): Promise<ChatRoot & { readonly sent: readonly SentTurn[] }> {
   const corpus = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -59,6 +63,7 @@ async function routeRoom(
       memoryEnabled: false,
       group: CORE_ROOM_GROUP,
       transcript,
+      promptConfig: { ...DEFAULT_PROMPT_CONFIG, params },
       server: {
         secretBoxKey: SECRET_BOX_TEST_KEY,
         ...(host === null
@@ -285,4 +290,97 @@ test("the composer offers the attachments of the route the room's next send goes
   // Control: with the react tool off the next send offers no tools, goes out on chat completions and carries no PDF.
   await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: false });
   expect((await h.root.services.chat.getRoomInput({ principal: h.owner, chatId: h.chatId, signal })).attachable).not.toContain(PDF_MIME);
+});
+
+const WORD_LIST = "Tells";
+const WORD_PHRASE = "shiver";
+/** A preset whose effort only the second route takes and whose word list rides as word bias. */
+const WORDED_EFFORT = { effort: "high", wordLists: [WORD_LIST] } satisfies UserIntent;
+
+// An own server answering two protocols, with no curated row and no native api to rank them: chat completions takes no
+// effort and has the smaller window; Responses takes effort, has the larger window and spells no word bias, which
+// `responsesStatesNoBias` also states in its capability. Each route gives up one of the preset's knobs, so the list
+// decides the route: without it Responses keeps everything.
+async function bindWordedRow(h: ChatRoot, responsesStatesNoBias: boolean): Promise<void> {
+  const sampling = { temperature: { min: 0, max: 2 }, logitBias: true };
+  const route = (api: "chat-completions" | "responses") => ({ wire: "openai-compat", api, path: null }) as const;
+  const row = await h.root.services.connection.create({
+    principal: h.owner,
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        output: { maxTokens: { min: 1, max: 256 } },
+        tools: { parallel: true, silencesProse: false },
+        sampling,
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      },
+      server: { detectServer: false },
+      ownRoutes: [
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+      ],
+      routes: [
+        {
+          route: route("chat-completions"),
+          capability: { generation: { reasoning: { mode: "none", enabled: false }, context: { window: FIRST_ROUTE_WINDOW } } },
+        },
+        {
+          route: route("responses"),
+          capability: {
+            generation: {
+              context: { window: SECOND_ROUTE_WINDOW },
+              ...(responsesStatesNoBias ? { sampling: { ...sampling, logitBias: false } } : {}),
+            },
+          },
+        },
+      ],
+    },
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });
+  await h.caller.wordLists.create({ name: WORD_LIST, effect: WORD_EFFECT_DEFAULT, entries: [WORD_PHRASE] });
+}
+
+// The pipeline's window fit and the send read one route: the door weighs the bias the word list becomes, which only chat
+// completions spells, so the turn goes out there with its history fitted to that window. Red when the door weighs the
+// unexpanded params: it answers Responses, the history is fitted to the larger window, and the request goes out on the
+// other route or carries a history its route was never fitted for.
+test("a preset's word list moves the turn's window with it: the turn is sent on the route its history was fitted to", async () => {
+  await using h = await routeRoom(
+    null,
+    [prose("Hello.")],
+    [
+      { role: "user", content: LONG_LINE },
+      { role: "assistant", content: "The keeper nods." },
+    ],
+    WORDED_EFFORT,
+  );
+  await bindWordedRow(h, false);
+
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
+  expect(h.sent.map(({ path }) => path)).toEqual(["/chat/completions"]);
+  expect(JSON.stringify(h.sent[0]?.body)).not.toContain(LONG_LINE_MARK);
+});
+
+// Responses states it takes no word bias, but chat completions does, so the list stays on the turn (D358): the turn goes
+// out where its bias is spelled, and what of it cannot be spelled is named. Red when the list is read off the route the
+// turn is addressed to: on Responses it leaves the turn as if unset, with no notice, and the turn moves there because
+// the list is gone.
+test("a preset's word list is never dropped silently by the route a turn is addressed to", async () => {
+  await using h = await routeRoom(null, [prose("Hello.")], [], WORDED_EFFORT);
+  await bindWordedRow(h, true);
+
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
+  expect(h.sent.map(({ path }) => path)).toEqual(["/chat/completions"]);
+  // The corpus server has no tokenizer, so the bias is spelled for no phrase; that drop is named, never silent.
+  const events = await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId });
+  const dropped = events.flatMap(({ event }) =>
+    event.type === "warning" && event.code === SETTINGS_ADJUSTED_CODE && event.adjustment === WARNING_CODE.samplingKnobDropped ? [event.knob] : [],
+  );
+  expect(dropped).toEqual(["logitBias"]);
+  expect(field(h.sent[0]?.body, "logit_bias")).toEqual({});
 });

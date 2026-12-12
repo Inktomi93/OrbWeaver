@@ -2,9 +2,8 @@
 // over the room funder's chat connection. A member's read only resolves that connection's capability and sends no
 // request on it, so it spends nothing of a host's account, a disabled host's included.
 
-import type { UserIntent } from "@orb/contracts/preset";
 import { buildStructuredRoundTools, constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
-import type { Resolved } from "@orb/inference";
+import type { Resolved, WordFreeIntent } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
@@ -48,7 +47,7 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
     if (conn === null) {
       return closed;
     }
-    const params = await stateParamsOf(deps, chatId);
+    const params = await stateParamsOf(deps, chatId, conn);
     return {
       trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn, params),
       foldGuarded: silencesProseOnFold(conn, params.turn),
@@ -61,7 +60,7 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
 /** Build the `resolveStateParams` op: the params the flush asks a state write's route with. */
 export function buildResolveStateParams(input: RpgRoundsAssemblyDeps): RpgContext["resolveStateParams"] {
   const deps = createRpgRoundsContext(input);
-  return async (chatId) => await stateParamsOf(deps, chatId);
+  return async (chatId, conn) => await stateParamsOf(deps, chatId, conn);
 }
 
 /** Which request a state round prices: the structured extraction, the in-turn cheap tool round, or the host resync's tool round. */
@@ -78,7 +77,7 @@ export function stateRoundRequestText(
   conn: Resolved<"chat">,
   inputs: PromptInputs,
   userPrompt: string,
-  { vehicle, params }: { readonly vehicle: StateRoundVehicle; readonly params: UserIntent },
+  { vehicle, params }: { readonly vehicle: StateRoundVehicle; readonly params: WordFreeIntent },
 ): readonly string[] {
   const { refs, config, prose } = inputs;
   if (vehicle === "extraction") {

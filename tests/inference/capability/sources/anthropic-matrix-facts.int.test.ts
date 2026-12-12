@@ -92,7 +92,7 @@ async function requestSentOn(model: string, params: UserIntent = {}): Promise<Re
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
-    params,
+    params: await root.app.runtime.wordedIntent(connection, params),
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],
   });

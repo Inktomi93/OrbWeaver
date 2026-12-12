@@ -23,7 +23,7 @@ import { routedChatRequest } from "../route/index.ts";
 import { fitAttachmentsToRoute } from "./attachment-fit.ts";
 import type { DocumentUploads } from "./document-upload.ts";
 import { unavailableRefusal } from "./role-clients.ts";
-import { chatTurnWithWords, sideGenWithWords } from "./words.ts";
+import { sideGenWithWords, wordWarningsOf } from "./words.ts";
 
 // The tool-count ceiling (`GenerationCapability.maxToolDefinitions`) a chat turn is refused past, naming both
 // counts. A vendor answers a 400 for the whole `tools` array, so the guard is the difference between a named refusal
@@ -204,9 +204,9 @@ export function createProviderExecutor(args: {
       // ceiling from a 400. The attachments are fitted to the chosen route, which can take less than the leading route
       // the caller admitted them for. The declared parameters join the extras first, so whichever route is chosen
       // carries them.
-      // The word lists expand before the route is chosen, so the selector weighs the knobs they become.
-      const worded = await chatTurnWithWords(args.readWordLists, withServerParamsOf(asked));
-      const req = hidingReasoning(fitAttachmentsToRoute(routedChatRequest(worded.req)));
+      // The word lists expanded once, before the caller asked its turn route, so the selector weighs the knobs they
+      // became, as the door did; the turn sends the drops that expansion named.
+      const req = hidingReasoning(fitAttachmentsToRoute(routedChatRequest(withServerParamsOf(asked))));
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {
         throw refusal;
@@ -243,7 +243,7 @@ export function createProviderExecutor(args: {
         }
       });
       const at = args.now();
-      const listed = worded.warnings.map((warning) => ({ kind: "warning" as const, at, ...warning }));
+      const listed = wordWarningsOf(asked.params).map((warning) => ({ kind: "warning" as const, at, ...warning }));
       return withoutReasoningText(req, listed.length === 0 ? result : { ...result, events: [...listed, ...result.events] });
     },
     embed: (req): Promise<EmbedResult> =>

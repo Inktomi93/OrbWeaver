@@ -2,7 +2,7 @@
 
 import type { BindingActor } from "@orb/contracts/inference";
 import { RERANK_FLOOR, windowForPreset } from "@orb/contracts/inference";
-import type { NoConnectionError, Resolved, RoleClientsWithSignal } from "@orb/inference";
+import type { NoConnectionError, Resolved, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import { generationReadOf, turnRouteOf, unavailableRefusal } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ChatContext } from "../contract/context.ts";
@@ -20,6 +20,7 @@ function createTaskWindowReaders(deps: {
   readonly availability: ChatConnectionOps["availability"];
   readonly resolveHostPrincipal: ChatInferenceDeps["resolveHostPrincipal"];
   readonly resolveUtilityPresetParams: ChatInferenceDeps["resolveUtilityPresetParams"];
+  readonly wordedIntent: ChatInferenceDeps["wordedIntent"];
 }): { readonly summarize: ChatContext["summarizerContextTokens"]; readonly embed: ChatContext["embedContextTokens"] } {
   // `resolved()` reads null for every reason the task cannot run; the availability verdict names the first one,
   // so the funder is told what to fix instead of always "nothing is bound".
@@ -37,7 +38,8 @@ function createTaskWindowReaders(deps: {
         throw unavailableRefusal("summarize", "requirement-unmet");
       }
       const preset = await deps.resolveUtilityPresetParams(funderUserId);
-      const route = turnRouteOf(resolved, { params: preset ?? {}, tools: false, terminal: false, continues: false });
+      const params = await deps.wordedIntent(resolved, preset ?? {});
+      const route = turnRouteOf(resolved, { params, tools: false, terminal: false, continues: false });
       return windowForPreset(generationReadOf(route.connection), preset?.maxContextTokens).generation.context.window;
     },
     embed: async (funderUserId, signal): Promise<number> => {
@@ -64,12 +66,14 @@ async function speakerArbiterFor(
   roles: Pick<RoleClientsWithSignal, "resolved" | "structured">,
   signal: AbortSignal,
   preset: Awaited<ReturnType<ChatInferenceDeps["resolveUtilityPresetParams"]>>,
+  wordedIntent: WordedIntentOp,
 ): ReturnType<ChatContext["resolveSpeakerArbiter"]> {
   const view = await roles.resolved("structured", signal);
   if (view?.capability.kind !== "generation") {
     return null;
   }
-  const route = turnRouteOf(view, { params: preset ?? {}, tools: false, terminal: false, continues: false, structured: {} });
+  const params = await wordedIntent(view, preset ?? {});
+  const route = turnRouteOf(view, { params, tools: false, terminal: false, continues: false, structured: {} });
   if (route.structured.length === 0) {
     return null;
   }
@@ -96,6 +100,7 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
     availability: deps.connection.availability,
     resolveHostPrincipal: deps.resolveHostPrincipal,
     resolveUtilityPresetParams: deps.resolveUtilityPresetParams,
+    wordedIntent: deps.wordedIntent,
   });
   return {
     resolveChat: (params) => resolveChatFor(params.funderUserId, params.signal),
@@ -119,7 +124,12 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
       return { capability, rerank: (query, documents, opts) => roles.rerank(query, documents, opts) };
     },
     resolveSpeakerArbiter: async (funderUserId, chatId, signal): ReturnType<ChatInferenceOps["resolveSpeakerArbiter"]> => {
-      const arbiter = await speakerArbiterFor(await deps.roleClientsFor(funderUserId), signal, await deps.resolveUtilityPresetParams(funderUserId));
+      const arbiter = await speakerArbiterFor(
+        await deps.roleClientsFor(funderUserId),
+        signal,
+        await deps.resolveUtilityPresetParams(funderUserId),
+        deps.wordedIntent,
+      );
       if (arbiter === null) {
         return null;
       }
