@@ -19,7 +19,6 @@ import { expect, test } from "@orb/testkit/node";
 import { overreadLimit } from "#inference/backends/http/capped-body.ts";
 import { ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
-import { fromOllamaChat } from "#inference/backends/openai-compat/ollama-native.ts";
 import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/contract/sanitize.ts";
 
@@ -315,37 +314,6 @@ test.each([
   // The control: the same reads, ended on their own, reach the SDK whole.
   expect(await (await sendJson(chunked(['{"data":[', "0.5]}"]))).json()).toStrictEqual({ data: [0.5] });
 });
-
-// Each reply translator reads a body only through the reading door `wrapFetch` hands it, so a translated route keeps the
-// same reading: the row's response map and Ollama's native reply alike.
-const TRANSLATORS = {
-  "a response map": responseMapTranslation({ responseMap: MAP, reasoningKeys: undefined, label: ownText`torn map` }),
-  "the Ollama native reply": (res, readBody): Promise<Response> => fromOllamaChat(res, readBody, ownText`torn ollama`),
-} as const satisfies Readonly<Record<string, Parameters<typeof wrapFetch>[0]["translateResponse"]>>;
-
-test.for(Object.entries(TRANSLATORS))(
-  "a declared-JSON success that %s translates and that is cut off is a final failure that keeps its status",
-  async ([, translateResponse]) => {
-    const sendTranslated = (body: ReadableStream<Uint8Array>): Promise<Response> =>
-      wrapFetch({
-        fetch: () => Promise.resolve(new Response(body, { status: 200, headers: JSON_HEADERS })),
-        secrets: NO_PROVIDER_SECRETS,
-        label: ownText`torn translated`,
-        now: CLOCK.now,
-        upstreamEcho: null,
-        translateResponse,
-      })(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
-    const reset = new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
-    const failure = await sendTranslated(chunked(['{"message":{"role":"assistant",'], reset)).then(
-      () => null,
-      (thrown: unknown) => thrown,
-    );
-    expect(failure).toBeInstanceOf(ProviderError);
-    expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("cut off") });
-    // The control: the same reads, ended on their own, reach the SDK translated.
-    expect((await sendTranslated(chunked(['{"message":{"role":"assistant",', '"content":"hi"},"done":true}']))).status).toBe(200);
-  },
-);
 
 test("a declared-JSON success cut off because the send's own signal aborted stays that abort", async () => {
   const controller = new AbortController();

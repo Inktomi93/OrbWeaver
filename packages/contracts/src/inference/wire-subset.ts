@@ -303,14 +303,43 @@ const XGRAMMAR_UNSUPPORTED_FORMAT: NodeRefusal = {
 // lost, and errors on the fallback. A flag group (`(?i)`, `(?s)`, `(?i:…)`, `(?-i)`) errors on the fallback
 // (`RegexConverter::HandleGroupModifier` in `cpp/regex_converter.cc`) and on the FSM path in every form but a leading
 // `(?i)`; ECMA-262, the dialect JSON Schema names for `pattern`, has no leading flag group, so none is sent. Named and
-// non-capturing groups compile on both paths.
-const XGRAMMAR_UNSUPPORTED_REGEX = /\\[1-9bBpPk]|(?<!\\)\(\?(?:<?[=!]|[a-zA-Z-])|(?<!\\)\[\]/u;
+// non-capturing groups compile on both paths. The pattern is read by its structure: an escape takes the character after
+// it, and inside a character class a group opener is a literal.
+const XGRAMMAR_REFUSED_ESCAPES: ReadonlySet<string> = new Set("123456789bBpPk");
+// A group opener's modifier xgrammar refuses: a lookahead, a lookbehind or a flag group.
+const XGRAMMAR_REFUSED_GROUP = /^\(\?(?:<?[=!]|[a-zA-Z-])/u;
+
+function xgrammarRefusesRegex(pattern: string): boolean {
+  let inClass = false;
+  for (let at = 0; at < pattern.length; at += 1) {
+    const char = pattern.charAt(at);
+    if (char === "\\") {
+      if (XGRAMMAR_REFUSED_ESCAPES.has(pattern.charAt(at + 1))) {
+        return true;
+      }
+      at += 1;
+    } else if (inClass) {
+      inClass = char !== "]";
+    } else if (refusedOutsideClass(pattern, at)) {
+      return true;
+    } else {
+      inClass = char === "[";
+    }
+  }
+  return false;
+}
+
+// An empty class, or a group whose modifier xgrammar refuses, opening at `at`.
+function refusedOutsideClass(pattern: string, at: number): boolean {
+  const char = pattern.charAt(at);
+  return char === "[" ? pattern.charAt(at + 1) === "]" : char === "(" && XGRAMMAR_REFUSED_GROUP.test(pattern.slice(at));
+}
 
 const XGRAMMAR_UNSUPPORTED_PATTERN: NodeRefusal = {
   label: "regex feature xgrammar cannot compile",
   test: (node) => {
     const pattern = keywordOf(node, PATTERN_KEYWORD);
-    return typeof pattern === "string" && XGRAMMAR_UNSUPPORTED_REGEX.test(pattern);
+    return typeof pattern === "string" && xgrammarRefusesRegex(pattern);
   },
 };
 

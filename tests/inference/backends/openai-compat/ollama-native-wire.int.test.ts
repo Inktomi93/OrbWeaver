@@ -5,7 +5,8 @@
 // `options` beside the window and the row's batch size, the row's `keep_alive` rides, reasoning off is `think: false`,
 // and the OpenAI-only keys have no place. A remote image URL is refused before any send, since the route takes inline
 // bytes only. Reply: a call with no id is numbered, a turn that called a tool finishes as one, the cached-prompt count is
-// kept, and the server's own error line is what the turn fails with. Entry: `runChatTurn` on the `ollama` row, the
+// kept, a stream the connection drops is a final failure that keeps its status, and the server's own error line is what
+// the turn fails with. Entry: `runChatTurn` on the `ollama` row, the
 // server scripted at `/api/chat`.
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { joinRoleText } from "@orb/contracts/inference";
@@ -38,8 +39,29 @@ const ndjson = (...lines: readonly object[]): string => lines.map((line) => JSON
 const reply = (message: object): object => ({ model: MODEL, message: { role: "assistant", ...message }, done: false });
 const DONE = { model: MODEL, message: { role: "assistant", content: "" }, done: true, ["done_reason"]: "stop" };
 
+/** A 200 whose body sends `first`, then breaks off as a dropped connection does. */
+interface Torn {
+  readonly tornAfter: string;
+}
+
 /** What `/api/chat` answers; `null` for a turn that must never reach it. */
-type Scripted = string | { readonly status: number; readonly body: string } | null;
+type Scripted = string | { readonly status: number; readonly body: string } | Torn | null;
+
+const NDJSON_HEADERS = { "content-type": "application/x-ndjson" };
+
+function tornBody(first: string): ReadableStream<Uint8Array> {
+  let sent = false;
+  return new ReadableStream<Uint8Array>({
+    pull: (controller): void => {
+      if (sent) {
+        controller.error(new TypeError("terminated"));
+        return;
+      }
+      sent = true;
+      controller.enqueue(new TextEncoder().encode(first));
+    },
+  });
+}
 
 interface Turn {
   readonly history?: readonly ChatHistoryMessage[];
@@ -64,8 +86,11 @@ async function turn(scripted: Scripted, options: Turn = {}): Promise<{ readonly 
       }
       sent.push(await recordRequest(request));
       const answer = plan.take();
-      return typeof answer === "string"
-        ? new Response(answer, { headers: { "content-type": "application/x-ndjson" } })
+      if (typeof answer === "string") {
+        return new Response(answer, { headers: NDJSON_HEADERS });
+      }
+      return "tornAfter" in answer
+        ? new Response(tornBody(answer.tornAfter), { headers: NDJSON_HEADERS })
         : new Response(answer.body, { status: answer.status });
     },
   });
@@ -204,6 +229,16 @@ test("a reply the server cut at the output cap finishes as length, and a plain e
   expect(cut.result).toMatchObject({ reply: "Half a", finishReason: "length" });
   const plain = await turn(ndjson(reply({ content: "Whole." }), DONE));
   expect(plain.result).toMatchObject({ reply: "Whole.", finishReason: "stop" });
+});
+
+test("a streamed reply the connection drops after its first line fails the turn for good, keeping its status, never as a short answer", async () => {
+  // The control: the same first line, ended by the server, is the turn's answer.
+  const whole = await turn(ndjson(reply({ content: "Half" }), DONE));
+  expect(whole.result).toMatchObject({ reply: "Half", finishReason: "stop" });
+  // A single scripted reply, so a retry would find the server silent and fail differently.
+  const { error, value } = await settledProviderError(() => turn({ tornAfter: `${JSON.stringify(reply({ content: "Half" }))}\n` }));
+  expect(value).toBeUndefined();
+  expect(error).toMatchObject({ retryable: false, apiErrorStatus: 200 });
 });
 
 test("a refusal the server answers with its error line fails the turn in the server's words, without a retry", async () => {

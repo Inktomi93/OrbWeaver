@@ -13,7 +13,6 @@ import type {
   FactSource,
   ModelKind,
   ProviderDef,
-  RequirementClause,
   RequirementVerdict,
   ResolvedRouteFeatures,
   RouteKey,
@@ -33,7 +32,7 @@ import {
   routeBaseUrl,
   routeKeyOf,
   taskDef,
-  WIRE_DEFS,
+  wireRequirementGaps,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { CapabilityRecord, Restatement, RouteFacts } from "#capability";
@@ -164,21 +163,9 @@ function googleAdvertised(entry: EndpointModel | undefined, route: RouteKey, mod
   };
 }
 
-// The one requirement a WIRE adds beyond the capability: rerank on a wire whose rerank is a plain POST
-// (`WIRE_DEFS[wire].rerankNeedsPath`) needs the row's `features.rerankPath` and the body its server takes
-// (`features.rerankRequest`), so a row without either — an LM Studio / Ollama / custom row whose connection never
-// declared it — reads `requirement-unmet`, never a 404 at send or one server's body sent to another. An unknown server's
-// body is not guessed (inference-model-facts-detail.md standards 3 and 9): every built-in row that states a path states
-// its body, so only a row the user describes can go unmet here. A verdict on the folded features, which is why it lives
-// here and not on the provider row.
+// A wire's own requirement on the folded features (`wireRequirementGaps`), so it lives here and not on the provider row.
 function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, features: EndpointFeatures): RequirementVerdict {
-  if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath) {
-    return base;
-  }
-  const missing: RequirementClause[] = [
-    ...(features.rerankPath === undefined ? ["features.rerankPath" as const] : []),
-    ...(features.rerankRequest === undefined ? ["features.rerankRequest" as const] : []),
-  ];
+  const missing = wireRequirementGaps(task, wire, features);
   return missing.length === 0 ? base : { ok: false, missing: [...(base.ok ? [] : base.missing), ...missing] };
 }
 

@@ -1,7 +1,8 @@
 // @subject packages/inference/src/backends/openai-compat/response-map.ts
 // A reply that declares itself JSON and does not parse followed an answer the server accepted and may have billed, so on a
 // connection that reads replies through its own response map the turn refuses on the first attempt as a final failure that
-// keeps the status, and never asks for a retry window. The guard's own outcomes are read in `reply-body-guard.test.ts`.
+// keeps the status, and never asks for a retry window. A mapped stream the connection drops after its first event fails
+// the same way, never as a short answer. The guard's own outcomes are read in `reply-body-guard.test.ts`.
 // The pre-commit retry is driven with the runtime's timer harness: the root's own timers never fire in a test.
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -22,7 +23,7 @@ const VALID = `data: ${JSON.stringify({ result: { text: "Answered." }, meta: { s
 
 interface Attempt {
   readonly status: number;
-  readonly body: string;
+  readonly body: string | ReadableStream<Uint8Array>;
   readonly headers: Record<string, string>;
 }
 
@@ -82,4 +83,31 @@ test("a 2xx that declares JSON and does not parse refuses the turn on its first 
   const refused = await turnOn({ status: 200, body: "<html>bad gateway</html>", headers: JSON_HEADERS });
   expect(refused.outcome).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200 });
   expect(refused).toMatchObject({ attempts: 1, retryWaits: 0 });
+});
+
+/** A body that sends `first`, then breaks off as a dropped connection does. */
+function tornBody(first: string): ReadableStream<Uint8Array> {
+  let sent = false;
+  return new ReadableStream<Uint8Array>({
+    pull: (controller): void => {
+      if (sent) {
+        controller.error(new TypeError("terminated"));
+        return;
+      }
+      sent = true;
+      controller.enqueue(new TextEncoder().encode(first));
+    },
+  });
+}
+
+test("a mapped stream the connection drops after its first event refuses the turn on its first attempt as a final failure keeping its status", async () => {
+  const [firstEvent] = VALID.split("\n\n");
+  // The control: the same first event, ended by the server, is the turn's answer.
+  expect(await turnOn({ status: 200, body: `${firstEvent}\n\ndata: [DONE]\n\n`, headers: EVENT_STREAM_HEADERS })).toMatchObject({
+    outcome: "Answered.",
+    attempts: 1,
+  });
+  const torn = await turnOn({ status: 200, body: tornBody(`${firstEvent}\n\n`), headers: EVENT_STREAM_HEADERS });
+  expect(torn.outcome).toMatchObject({ retryable: false, apiErrorStatus: 200 });
+  expect(torn).toMatchObject({ attempts: 1, retryWaits: 0 });
 });

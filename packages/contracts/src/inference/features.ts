@@ -564,7 +564,8 @@ export const serverFeaturesSchema = z
     forbiddenIsNotCredentialVerdict: z.boolean().optional(),
     /** A rerank endpoint path relative to `baseUrl` (vLLM `/rerank`); absent ⇒ the wire serves no rerank. */
     rerankPath: declaredPathSchema.optional(),
-    /** The rerank body this server takes ({@link RERANK_REQUESTS}); absent ⇒ `score-params`. */
+    /** The rerank body this server takes ({@link RERANK_REQUESTS}); absent on a wire that posts a plain rerank body, the
+     *  route cannot rerank ({@link wireRequirementGaps}). */
     rerankRequest: z.enum(RERANK_REQUESTS).optional(),
     /** The sleep/wake pair a server exposes (vLLM `/is_sleeping` + `/wake_up`), at the server root. Set ⇒ a sleeping
      *  server reads AVAILABLE and is woken before the request; unset ⇒ sleeping IS down. */

@@ -106,6 +106,8 @@ const XGRAMMAR_REFUSED = [
   { construct: "an inline flag group", field: { type: "string", pattern: "^grit(?s).+$" }, label: "regex feature xgrammar cannot compile" },
   { construct: "a scoped flag group", field: { type: "string", pattern: "^(?i:grit)$" }, label: "regex feature xgrammar cannot compile" },
   { construct: "a flag-clearing group", field: { type: "string", pattern: "^(?-i)grit$" }, label: "regex feature xgrammar cannot compile" },
+  // An escaped backslash ends its escape, so the group after it is a real lookahead.
+  { construct: "a lookahead after an escaped backslash", field: { type: "string", pattern: "^\\\\(?=a)" }, label: "regex feature xgrammar cannot compile" },
 ] as const;
 
 test.for(XGRAMMAR_REFUSED)(
@@ -139,3 +141,24 @@ test.for(XGRAMMAR_REFUSED)(
     expect(plain).toMatchObject({ ok: true, mode: "guided-decoding", downgrades: [] });
   },
 );
+
+// Inside a character class a group opener is a literal, and an escaped one is a literal anywhere, so neither is a group.
+test.for([
+  { text: "group-like text inside a character class", pattern: "^[(?i)]+$" },
+  { text: "an escaped group opener", pattern: "^\\(?i\\)$" },
+])("a strict tool on a guided-decoding route whose pattern holds $text rides strict", async ({ pattern }) => {
+  await using root = await createRuntimeRoot();
+  const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: STRUCTURED_CAPABILITY });
+  const tool: ChatTool = {
+    type: "function",
+    name: "record_slug",
+    description: "Record the slug.",
+    inputSchema: present(toolInputOf({ type: "object", properties: { slug: { type: "string", pattern } }, required: ["slug"], additionalProperties: false })),
+  };
+  expect(planStructuredFor(route.connection, { tools: [tool], toolChoice: { type: "required" } })).toMatchObject({
+    ok: true,
+    mode: "guided-decoding",
+    tools: [{ name: "record_slug", strict: true }],
+    downgrades: [],
+  });
+});
