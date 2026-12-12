@@ -11,7 +11,7 @@ import type { FactsReach, RoutableTask } from "@orb/contracts/inference";
 import type { InferenceRuntime, LocalLightModelSlot, LocalLightPrefetchTarget } from "@orb/inference";
 import { LOCAL_LIGHT_MODEL_SLOTS, localLightTargetOf, NoConnectionError } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
-import type { SearchModelReadiness } from "#domain/search";
+import type { SearchModelReadiness, SearchReadiness } from "#domain/search";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 
@@ -89,12 +89,12 @@ const PREFETCH_READINESS = {
   ready: "ready",
   downloading: "downloading",
   failed: "ready",
-} as const satisfies Readonly<Record<LoadReadiness, "ready" | "downloading">>;
+} as const satisfies Readonly<Record<LoadReadiness, SearchReadiness>>;
 
-const readyUnlessDownloading = (state: LoadReadiness): "ready" | "downloading" => PREFETCH_READINESS[state];
+const readyUnlessDownloading = (state: LoadReadiness): SearchReadiness => PREFETCH_READINESS[state];
 
 /** A slot's load state, or `ready` for a route that loads nothing in process. */
-async function targetReadiness(deps: SearchModelReadinessDeps, target: LocalLightPrefetchTarget | null): Promise<"ready" | "downloading"> {
+async function targetReadiness(deps: SearchModelReadinessDeps, target: LocalLightPrefetchTarget | null): Promise<SearchReadiness> {
   return target === null ? "ready" : readyUnlessDownloading(await deps.readiness.check(target));
 }
 
@@ -102,8 +102,8 @@ async function targetReadiness(deps: SearchModelReadinessDeps, target: LocalLigh
  *  resolves here, and one that does not resolve is `ready` because the search degrades it. */
 export function createSearchModelReadiness(deps: SearchModelReadinessDeps): SearchModelReadiness {
   return {
-    encoder: async (connection): Promise<"ready" | "downloading"> => await targetReadiness(deps, localLightTargetOf(connection, "embed")),
-    reranker: async ({ ownerId, signal }): Promise<"ready" | "downloading"> => {
+    encoder: async (connection): Promise<SearchReadiness> => await targetReadiness(deps, localLightTargetOf(connection, "embed")),
+    reranker: async ({ ownerId, signal }): Promise<SearchReadiness> => {
       const principal = await deps.principalOf(ownerId);
       // A reranker that will not resolve is the search's to report: its rerank degrade logs the failure and keeps the
       // vector order, so this read logs it at debug only and lets the search run.

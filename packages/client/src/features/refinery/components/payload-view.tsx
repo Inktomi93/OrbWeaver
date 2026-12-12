@@ -372,7 +372,7 @@ function EnumRow({ field, widget, value }: { field: PlanField; widget: ChipEnumW
           <NoValue />
         </Text>
       ) : (
-        <Text data-hint-tone={tone} tone={HINT_TONE[tone] ?? "neutral"} {...(verdict === undefined ? { voice: "reading" } : {})}>
+        <Text data-hint-tone={tone} tone={HINT_TONE[tone]} {...(verdict === undefined ? { voice: "reading" } : {})}>
           {verdict === undefined ? v : verdictWordOf(verdict)}
         </Text>
       )}

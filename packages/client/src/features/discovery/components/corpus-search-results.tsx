@@ -1,6 +1,7 @@
 // The Corpus omnibox dispatches typed search results into readable artifact destinations.
 // Disclosure comes from the response metadata; repeated prose retains every source occurrence.
 
+import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { FieldSearchResult, KeywordSearchResult, SearchFallbackCause } from "@orb/contracts/search";
 import { SEARCH_FALLBACK_CAUSES, SEARCH_FALLBACK_REASONS } from "@orb/contracts/search";
 import { Button } from "@orb/ui/button";
@@ -49,7 +50,7 @@ const EMBEDDER_TASK = {
   characters: "embed",
   discover: "embed",
   digests: "embed",
-} as const satisfies Readonly<Record<UnifiedOver, "imageEmbed" | "embed">>;
+} as const satisfies Readonly<Record<UnifiedOver, EmbeddingTask>>;
 
 const SKELETON_ROW_COUNT = 5;
 

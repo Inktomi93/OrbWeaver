@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { Badge, STATUS_PILL_VARIANT } from "#primitives/badge";
 import { Button } from "#primitives/button";
@@ -65,7 +65,7 @@ const DECISION_VARIANT = {
   kept: "solid",
   discarded: "outline",
   undecided: "outline",
-} as const satisfies Readonly<Record<DecisionState, "solid" | "outline">>;
+} as const satisfies Readonly<Record<DecisionState, ComponentProps<typeof Button>["variant"]>>;
 
 const DECISION_WORD: Record<DecisionState, string> = {
   kept: "Kept",

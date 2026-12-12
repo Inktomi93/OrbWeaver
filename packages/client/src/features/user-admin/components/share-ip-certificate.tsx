@@ -7,7 +7,7 @@ import { CopyButton } from "@orb/ui/copy-button";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { Tone } from "@orb/ui/tokens";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { StatusChip } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { RETRY_NAME, rethrowUnlessTrpcFailure, timeLib } from "#lib";
@@ -39,7 +39,7 @@ const OFFER_VARIANT = {
   new: "outline",
   retry: "solid",
   change: "outline",
-} as const satisfies Readonly<Record<OfferKind, "solid" | "outline">>;
+} as const satisfies Readonly<Record<OfferKind, ComponentProps<typeof Button>["variant"]>>;
 
 const OFFER_SUBMIT_LABEL: Record<OfferKind, string> = {
   new: "Get a certificate",

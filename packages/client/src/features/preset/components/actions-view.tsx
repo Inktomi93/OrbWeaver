@@ -43,7 +43,7 @@ import { Row, Section, Stack, Surface } from "@orb/ui/layout";
 import { editActionName } from "@orb/ui/lib";
 import { ListRow } from "@orb/ui/list-row";
 import { Text } from "@orb/ui/text";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { Band, MutedLine } from "#components";
 import type { AppFormInstance } from "#forms/editor";
@@ -75,7 +75,7 @@ const MARKER_HEALTH_TONE = {
   healthy: "info",
   off: "warning",
   absent: "warning",
-} as const satisfies Readonly<Record<MarkerHealth, "info" | "warning">>;
+} as const satisfies Readonly<Record<MarkerHealth, ComponentProps<typeof Badge>["tone"]>>;
 
 const MARKER_HEALTH_LABEL: Record<MarkerHealth, string> = {
   healthy: "Delivers via Guided instruction",
