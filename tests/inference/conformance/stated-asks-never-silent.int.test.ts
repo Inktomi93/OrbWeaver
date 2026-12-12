@@ -4,9 +4,12 @@
 // a tool's input examples on the compatible routes (the AI SDK's `addToolInputExamplesMiddleware` exists because those
 // wires have no examples channel), a sampler the Messages and Google wires have no field for, an offered tool set a
 // route cannot carry, the one-call-at-a-time switch on each route, and a continuation a route cannot make.
+
 import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatTool } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveChat } from "./runtime.fixtures.ts";
 
@@ -16,7 +19,7 @@ const TOOL: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look one thing up.",
-  inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { query: { type: "string" } }, required: ["query"] })),
   inputExamples: [{ input: { query: EXAMPLE } }],
 };
 

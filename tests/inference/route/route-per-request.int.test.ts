@@ -5,6 +5,7 @@
 // sent there fails the case. A pinned connection and a one-route row are never moved; a pin's refusal says whether
 // auto would carry the turn, and a pin that sent with a fallback names the route auto would send it on whole.
 // @subject packages/inference/src/route/select.ts
+
 import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
@@ -18,6 +19,8 @@ import type { UserIntent } from "@orb/contracts/preset";
 import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
 import { forcesToolRound, ProviderError, statedOnConnection } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -55,7 +58,7 @@ const LOOKUP: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
 };
 
 interface Shape {

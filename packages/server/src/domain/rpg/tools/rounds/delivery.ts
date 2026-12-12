@@ -4,7 +4,7 @@
 
 import { coEmitsProseWithTools } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
+import { buildStructuredRoundTools, constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
 import { carriesForcedToolRound, generationOf } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -72,11 +72,12 @@ export function stateRoundRequestText(
   if (vehicle === "extraction") {
     return [extractionSystem(inputs), userPrompt, JSON.stringify(constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs))];
   }
-  const wireTools = buildToolRoundWireTools(refs, config, prose);
-  const shapes = structuredShapes(conn, refs, wireTools, params);
+  const roundTools = buildStructuredRoundTools(refs, config, prose);
+  const wireTools = roundTools.union;
+  const shapes = structuredShapes(conn, refs, roundTools, params);
   const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
   if (primary !== null) {
-    const round = structuredRound(primary, shapes.schemas()[primary], wireTools, { lead: toolRoundSystem(inputs), prose });
+    const round = structuredRound(primary, shapes.schemas()[primary], roundTools[primary], { lead: toolRoundSystem(inputs), prose });
     return [round.systemPrompt, userPrompt, JSON.stringify(round.format.schema)];
   }
   return vehicle === "cheap-tools"

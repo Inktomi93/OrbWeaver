@@ -32,7 +32,8 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent, ChatHistoryMessage, ChatTool } from "@orb/inference";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { makeChatId, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -154,7 +155,7 @@ test("the compatible route sends all four samplers to the same reasoning model, 
 
 // A schema OpenAI's grammar refuses in three places: a property-name constraint, a lookaround pattern, and the singleton
 // `allOf` a recursive reference is written as.
-const REFUSED_SCHEMA: ChatTool["inputSchema"] & JsonObject = {
+const REFUSED_SCHEMA: JsonObject = {
   type: "object",
   properties: {
     labels: { type: "object", propertyNames: { type: "string", pattern: "^[a-z]+$" }, additionalProperties: { type: "string" } },
@@ -174,7 +175,7 @@ const NORMALIZED_SCHEMA: JsonObject = {
   $defs: { node: { type: "object", properties: { name: { type: "string" } } } },
 };
 
-const TOOL: ChatTool = { type: "function", name: "lookup", description: "Look one thing up.", inputSchema: REFUSED_SCHEMA };
+const TOOL: ChatTool = { type: "function", name: "lookup", description: "Look one thing up.", inputSchema: present(toolInputOf(REFUSED_SCHEMA)) };
 
 /** The parameters of the one tool the body carries. */
 function toolParameters(body: RecordedRequest["body"]): JsonValue {

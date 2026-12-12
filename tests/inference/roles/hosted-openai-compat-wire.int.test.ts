@@ -1,6 +1,7 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // The hosted OpenAI-compatible rows chat with only a key: each stream ends with its usage, NanoGPT carries the
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
+
 import type { ModelDelta, PromptCacheSettings, SamplerKnob } from "@orb/contracts/inference";
 import {
   LITEROUTER_PROVIDER_ID,
@@ -11,8 +12,9 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { ChatTool, ProviderErrorKind } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
 import { MS_PER_SECOND } from "@orb/kit/time";
-import { FROZEN_AT_MS } from "@orb/testkit/iso";
+import { FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -135,7 +137,7 @@ const LOOKUP_TOOL: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look a city up.",
-  inputSchema: { type: "object", properties: { city: { type: "string" } } },
+  inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } } })),
 };
 const LOOKUP_ARGUMENTS = '{"city":"Paris"}';
 

@@ -15,7 +15,7 @@ import {
   WIRE_SUBSETS,
 } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { isObjectRootSchema } from "@orb/kit/json-schema";
+import { toolInputOf } from "@orb/kit/json-schema";
 import type { ChatTool } from "../contract/chat.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 
@@ -155,12 +155,12 @@ function toolVehicleAttempt(
   { target, downgrades }: PlanningTurn,
 ): Attempt {
   // A payload is any schema, but a tool's input root is one object on every wire: refuse before building the tool.
-  const { schema } = format;
-  if (!isObjectRootSchema(schema)) {
-    return { ok: false, violations: objectRootViolations(schema, target.mode) };
+  const inputSchema = toolInputOf(format.schema);
+  if (inputSchema === null) {
+    return { ok: false, violations: objectRootViolations(format.schema, target.mode) };
   }
   const planned = planTool(
-    { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema: schema },
+    { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema },
     target,
     downgrades,
   );

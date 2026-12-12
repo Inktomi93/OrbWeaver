@@ -1,7 +1,10 @@
 // A game whose actors carry different trackers records state on the Messages wire: the dedicated round's
 // `update_party` goes out with an object root (a batch of per-group entries), so the vendor takes it in cheap mode and
 // on the folded fallback, and the batch call lands each entry. The scripted edge answers the vendor's documented 400
-// for a tool root that is not one object; a game whose trackers apply to everyone is the control.
+// for a tool root that is not one object; a game whose trackers apply to everyone is the control. A batch with one bad
+// entry is still a usable round: the good entry applies once, the bad one is dropped by name, and no structured retry
+// goes out to restate or lose it.
+// @subject packages/server/src/domain/rpg/substrate/readonly-axis.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/tool-round.ts
 // @subject packages/contracts/src/rpg/extraction-prompt.ts
 
@@ -24,10 +27,15 @@ import { z } from "zod";
 const MODEL = modelIdSchema.parse("claude-opus-5-5");
 const MESSAGES_PATH = "/v1/messages";
 const STEELED = "steeled against the dark";
+const GRIT = "grit";
 
 /** One wire tool as the Messages body carries it. */
 const wireToolSchema = z.looseObject({ name: z.string(), ["input_schema"]: z.record(z.string(), z.unknown()) });
-const messagesBodySchema = z.looseObject({ tools: z.array(wireToolSchema).optional() });
+const messagesBodySchema = z.looseObject({
+  tools: z.array(wireToolSchema).optional(),
+  // A structured state round asks for its change list here; the tool round never does.
+  ["output_config"]: z.looseObject({ format: z.unknown().optional() }).optional(),
+});
 
 /** The Messages API's tool contract: `input_schema.type` is `"object"`, and no union stands at the root. */
 function vendorRefusal(tools: readonly z.infer<typeof wireToolSchema>[]): string | null {
@@ -53,9 +61,18 @@ interface AnthropicRpgRoom extends AsyncDisposable {
   readonly bodies: readonly z.infer<typeof messagesBodySchema>[];
 }
 
-/** A lite game on the shipped `anthropic` row with one set tracker, `resolve`: on the user's own actor only (two write
- *  groups: the user, and the roster that carries nothing) or on everyone (one group). */
-async function anthropicRpgRoom(replies: readonly Reply[], options: { readonly mode: "cheap" | "folded"; readonly split: boolean }): Promise<AnthropicRpgRoom> {
+/** The game's one actor tracker: `resolve` (text, set) or `grit` (meter, delta), on the user only (two write groups:
+ *  the user, and the roster that carries nothing) or on everyone (one group). */
+interface RoomOptions {
+  readonly mode: "cheap" | "folded";
+  readonly split: boolean;
+  readonly tracker?: "resolve" | "grit";
+  /** The answer to a structured state retry, should the round send one; a room without it answers from `replies`. */
+  readonly retry?: Reply;
+}
+
+/** A lite game on the shipped `anthropic` row, its one tracker per {@link RoomOptions}. */
+async function anthropicRpgRoom(replies: readonly Reply[], options: RoomOptions): Promise<AnthropicRpgRoom> {
   await using construction = new AsyncDisposableStack();
   const nextReply = construction.use(finiteReplies("anthropic rpg round", replies)).take;
   const endpoint = builtinProvider("anthropic")?.baseUrl;
@@ -86,6 +103,9 @@ async function anthropicRpgRoom(replies: readonly Reply[], options: { readonly m
         if (refusal !== null) {
           return Response.json({ type: "error", error: { type: "invalid_request_error", message: refusal } }, { status: 400 });
         }
+        if (options.retry !== undefined && body["output_config"]?.format !== undefined) {
+          return options.retry();
+        }
         return nextReply()();
       },
     }),
@@ -100,13 +120,16 @@ async function anthropicRpgRoom(replies: readonly Reply[], options: { readonly m
   });
   await room.root.services.connection.setBinding({ principal: room.owner, task: "chat", connectionId: connection.id });
   const appliesTo: RpgTrackerDef["appliesTo"] = options.split ? [actorRefKey({ kind: "user", userId: room.owner.userId })] : "everyone";
-  const resolve = rpgTrackerDefSchema.parse({ key: "resolve", label: "Resolve", shape: "text", write: "set", subject: "actor", appliesTo });
+  const tracker =
+    options.tracker === "grit"
+      ? rpgTrackerDefSchema.parse({ key: GRIT, label: "Grit", shape: "meter", max: 100, write: "delta", subject: "actor", appliesTo })
+      : rpgTrackerDefSchema.parse({ key: "resolve", label: "Resolve", shape: "text", write: "set", subject: "actor", appliesTo });
   await room.root.services.rpg.createGame({ principal: room.owner, chatId: room.chatId, mode: "lite" });
   await room.root.services.rpg.updateConfig({
     principal: room.owner,
     chatId: room.chatId,
     extractionMode: options.mode,
-    patch: { stateCaptureVehicle: "tools", trackers: [resolve] },
+    patch: { stateCaptureVehicle: "tools", trackers: [tracker] },
   });
   const lifetime = construction.move();
   return { root: room.root, owner: room.owner, chatId: room.chatId, bodies, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
@@ -181,3 +204,61 @@ test("a one-group game in cheap mode keeps the flat update_party and records sta
   expect(turn.failed).toBe(false);
   expect(turn.view).toContain(STEELED);
 });
+
+const GRIT_SPENT = { targetRef: "player", trackerDeltas: [{ key: GRIT, delta: -7 }] };
+// No `targetRef`: the entry the drop lens names, beside a good one.
+const NAMELESS_ENTRY = { trackerDeltas: [{ key: GRIT, delta: -1 }] };
+
+/** The structured retry's answers a round with a usable call must never ask for: one restates the good write in the
+ *  patch list the route sends, the other is no list of changes at all. */
+const RETRY_KINDS = ["restates", "fails"] as const;
+const RETRY_ANSWERS = {
+  restates: () =>
+    anthropicSse(
+      anthropicTextReply(
+        MODEL,
+        JSON.stringify({
+          changes: [
+            { plane: "update_party", call: 0, field: "targetRef", item: 0, value: "player" },
+            { plane: "update_party", call: 0, field: "trackerDeltas.key", item: 0, value: GRIT },
+            { plane: "update_party", call: 0, field: "trackerDeltas.delta", item: 0, value: "-7" },
+          ],
+        }),
+      ),
+    ),
+  fails: () => anthropicSse(anthropicTextReply(MODEL, "The party presses on.")),
+} as const satisfies Record<(typeof RETRY_KINDS)[number], Reply>;
+
+/** One cheap two-group turn whose round answers `update_party` with `batch`: the user's grit afterwards, the structured
+ *  requests the turn sent, and the verdicts the round recorded per entry. */
+async function gritTurn(
+  batch: readonly unknown[],
+  retry: Reply,
+): Promise<{ readonly grit: unknown; readonly retries: number; readonly verdicts: readonly string[] }> {
+  await using room = await anthropicRpgRoom([prose("A spear grazes your ribs."), partyCall({ party: batch })], {
+    mode: "cheap",
+    split: true,
+    tracker: "grit",
+    retry,
+  });
+  const turn = await playTurn(room);
+  const view = await room.root.services.rpg.getTrackerView({ principal: room.owner, chatId: room.chatId });
+  const user = view.actors.find((actor) => actor.actorRef.kind === "user");
+  const toolEvents = (room.root.app.rpgTrace?.recent({ chatId: room.chatId }) ?? []).map(({ event }) => event).filter((event) => event.phase === "tool");
+  return {
+    grit: user?.volatile?.trackerValues[GRIT]?.value ?? null,
+    retries: turn.bodies.filter((body) => body["output_config"]?.format !== undefined).length,
+    verdicts: toolEvents.flatMap((event) => ("calls" in event ? event.calls.map((call) => call.verdict) : [])),
+  };
+}
+
+test.each(RETRY_KINDS)(
+  "a batch with one bad entry applies the good entry once, drops the bad one by name, and sends no structured retry (retry that %s)",
+  async (answer) => {
+    const control = await gritTurn([GRIT_SPENT], RETRY_ANSWERS[answer]);
+    const partial = await gritTurn([GRIT_SPENT, NAMELESS_ENTRY], RETRY_ANSWERS[answer]);
+    expect(control).toMatchObject({ retries: 0, verdicts: ["applied"] });
+    expect(control.grit).not.toBeNull();
+    expect(partial).toEqual({ grit: control.grit, retries: 0, verdicts: ["applied", "dropped"] });
+  },
+);

@@ -23,7 +23,7 @@
 // Strip mode: these schemas also read model output, which can carry keys this release does not declare.
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
-import type { ObjectRootSchema, WireReady } from "@orb/kit/json-schema";
+import type { ObjectRootSchema } from "@orb/kit/json-schema";
 import { projectObjectNode } from "@orb/kit/json-schema";
 import { z } from "zod";
 import { rpgNpcSlug } from "./actor.ts";
@@ -124,6 +124,12 @@ type JsonSchemaNode = Record<string, unknown>;
 /** The per-actor plane's field: the extraction schema's `party` array, and `update_party`'s batch of entries. */
 export const PARTY_PLANE = "party";
 
+// The field every per-actor entry (`party[]`, `inventory[]`) names its actor by.
+const TARGET_REF_KEY = "targetRef";
+
+/** `no_changes` takes no arguments: an object of no fields, closed. */
+const noChangesArgsSchema = z.strictObject({});
+
 /** `update_party`'s input when the write surface diverges ({@link isPartyBatched}): a batch of `party` entries, each
  *  one per-group branch. A tool's input root must be one object (no root `anyOf`), so the per-group union nests
  *  under this property instead of standing at the root. The fold reads each entry as one flat `update_party` call. */
@@ -159,7 +165,7 @@ function itemsOf(node: unknown): JsonSchemaNode | undefined {
 
 // Constrain one `inventory[]` entry's `targetRef` to the given enum.
 function constrainInventoryEntry(item: unknown, values: readonly string[]): void {
-  constrainStringProperty(propsOf(item)?.["targetRef"], values);
+  constrainStringProperty(propsOf(item)?.[TARGET_REF_KEY], values);
 }
 
 // Constrain `inventory.items.targetRef` to the given enum, when both the array + its item property exist.
@@ -198,7 +204,7 @@ function constrainPartyItem(item: JsonSchemaNode, group: RpgTrackerWriteGroup, c
   if (props === undefined) {
     return;
   }
-  constrainStringProperty(props["targetRef"], group.targetRefs);
+  constrainStringProperty(props[TARGET_REF_KEY], group.targetRefs);
   // A retirement names ONE currently-active condition (a comma-joined list becomes untypeable under an
   // enforcing grammar).
   constrainStringProperty(props["removeCondition"], conditionNames);
@@ -227,7 +233,7 @@ function constrainPartyEntry(item: JsonSchemaNode, refs: ExtractionRefs): void {
   const [group] = refs.trackerWriteGroups;
   constrainPartyItem(item, group ?? { targetRefs: refs.actorRefs, deltaKeys: [], setKeys: [] }, refs.conditionNames);
   if (group !== undefined) {
-    constrainStringProperty(propsOf(item)?.["targetRef"], refs.actorRefs);
+    constrainStringProperty(propsOf(item)?.[TARGET_REF_KEY], refs.actorRefs);
   }
 }
 
@@ -416,7 +422,7 @@ export function cacheStableExtractionRefs(refs: ExtractionRefs, defs: readonly R
 }
 
 /** A state tool's input schema: projected from its own arg schema, so its root is one object by type. */
-type StateToolInputSchema = WireReady & ObjectRootSchema;
+type StateToolInputSchema = ObjectRootSchema;
 
 /** The state tools' input schemas for one call's refs. `trackers` is `null` when the game defines no writable
  *  game-subject tracker (the tool is then omitted, never offered as an empty husk). */
@@ -427,6 +433,7 @@ export interface RpgStateToolSchemas {
   readonly trackers: StateToolInputSchema | null;
   readonly quests: StateToolInputSchema;
   readonly journal: StateToolInputSchema;
+  readonly noChanges: StateToolInputSchema;
 }
 
 /**
@@ -458,7 +465,7 @@ export function constrainStateToolSchemas(refs: ExtractionRefs): RpgStateToolSch
   }
   const journal = projectObjectNode(addJournalEntryArgsSchema);
   constrainJournalEntry(journal);
-  return { party, inventory, scene, trackers, quests: projectObjectNode(upsertQuestArgsSchema), journal };
+  return { party, inventory, scene, trackers, quests: projectObjectNode(upsertQuestArgsSchema), journal, noChanges: projectObjectNode(noChangesArgsSchema) };
 }
 
 /** The entry schema of an `update_party` batch input, or `null` for any other input. A reader that addresses one
@@ -629,8 +636,22 @@ function partyBatchEntries(call: RpgToolCall): readonly unknown[] | null {
     return null;
   }
   const args = parseToolCallArgs(call.arguments);
-  const entries = isPlainObject(args) ? args[PARTY_PLANE] : undefined;
+  // Every flat entry requires `targetRef`, and a batch's root has none: a flat call that also carries a stray `party`
+  // stays the flat call it is, and the stray key is reported as stripped.
+  if (!isPlainObject(args) || args[TARGET_REF_KEY] !== undefined) {
+    return null;
+  }
+  const entries = args[PARTY_PLANE];
   return Array.isArray(entries) && entries.length > 0 ? entries : null;
+}
+
+/** Whether the fold can use any write in `call`: a state tool (or `no_changes`), not an invented name, with at least
+ *  one entry that parses. A batch is judged entry by entry, as the same writes sent as flat calls would be, so one bad
+ *  entry is dropped by name and never makes its good siblings look unusable. */
+export function isUsableToolCall(call: RpgToolCall): boolean {
+  return (
+    (RPG_TOOL_ROUND_TOOL_NAMES as readonly string[]).includes(call.name) && expandPartyBatches([call]).some((entry) => malformedToolCalls([entry]).length === 0)
+  );
 }
 
 /**

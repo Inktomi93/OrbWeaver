@@ -38,10 +38,10 @@ import { resolveProseFrom, spliceProseTokens } from "#prose-slot";
 import { RPG_WEATHER_TYPES, TIME_OF_DAY } from "./ambient.ts";
 import type { RpgGameConfig } from "./config.ts";
 import { isDeceptionActive, rpgGameConfigSchema } from "./config.ts";
-import type { ExtractionRefs, RpgExtraction, rpgExtractionSchema } from "./extraction.ts";
+import type { ExtractionRefs, RpgExtraction, RpgStateToolSchemas, rpgExtractionSchema } from "./extraction.ts";
 import { constrainStateToolSchemas, isPartyBatched, PARTY_PLANE, RPG_NO_CHANGES_TOOL } from "./extraction.ts";
 import { RPG_PROSE_SLOTS } from "./prose.ts";
-import type { RpgStateRoundTool } from "./structured-round.ts";
+import type { RpgStateRoundTool, RpgStructuredRoundShape } from "./structured-round.ts";
 import type { RpgTrackerDef } from "./tracker.ts";
 import { gameTrackers, sortTrackers } from "./tracker.ts";
 
@@ -391,8 +391,26 @@ export function withStateToolExamples(tools: readonly RpgStateRoundTool[]): RpgS
  *  Homed here so the compose that sends these tools and the contract suite that reads them
  *  (`tests/contracts/rpg/structured-patch-public-contract.contract.test.ts`) build the SAME list. */
 export function buildToolRoundWireTools(refs: ExtractionRefs, config: RpgGameConfig, prose: ProseOverrides): RpgStateRoundTool[] {
+  return stateTools(constrainStateToolSchemas(refs), buildRpgToolDescriptions({ config, prose }, isPartyBatched(refs)), { config, prose });
+}
+
+/** The state round's tools for each structured shape. `union` carries every call whole, so it is the tool round's own
+ *  list ({@link buildToolRoundWireTools}). `patch` addresses one entry's fields (`partyBatchEntrySchema` reads through a
+ *  batch), so its `update_party` teaches the flat entry: each shape's descriptions match the grammar it sends. */
+export function buildStructuredRoundTools(
+  refs: ExtractionRefs,
+  config: RpgGameConfig,
+  prose: ProseOverrides,
+): Readonly<Record<RpgStructuredRoundShape, RpgStateRoundTool[]>> {
   const schemas = constrainStateToolSchemas(refs);
-  const descriptions = buildRpgToolDescriptions({ config, prose }, isPartyBatched(refs));
+  return {
+    union: stateTools(schemas, buildRpgToolDescriptions({ config, prose }, isPartyBatched(refs)), { config, prose }),
+    patch: stateTools(schemas, buildRpgToolDescriptions({ config, prose }, false), { config, prose }),
+  };
+}
+
+// The state tools in wire order, from one call's schemas and descriptions.
+function stateTools(schemas: RpgStateToolSchemas, descriptions: ReadonlyMap<string, string>, ctx: ExtractionPromptContext): RpgStateRoundTool[] {
   const describeTool = (name: string): string => descriptions.get(name) ?? "";
   const tools: RpgStateRoundTool[] = [
     { type: "function", name: "update_party", description: describeTool("update_party"), inputSchema: schemas.party },
@@ -410,8 +428,8 @@ export function buildToolRoundWireTools(refs: ExtractionRefs, config: RpgGameCon
     {
       type: "function",
       name: RPG_NO_CHANGES_TOOL,
-      description: rpgProse({ config, prose }, "rpg.extract.tool.noChanges"),
-      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      description: rpgProse(ctx, "rpg.extract.tool.noChanges"),
+      inputSchema: schemas.noChanges,
     },
   );
   return tools;

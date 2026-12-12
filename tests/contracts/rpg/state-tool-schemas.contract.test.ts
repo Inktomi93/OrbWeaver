@@ -1,14 +1,17 @@
 // Every state tool's input is one object of named fields, built by the planes' own constrainers: on one write group
 // each tool's schema is byte-identical to its plane's entry in the constrained extraction schema, and on several groups
 // `update_party` takes a batch whose entries are the per-group branches. A batch call folds, drops and records entry by
-// entry, exactly as the same writes sent as separate calls.
+// entry, exactly as the same writes sent as separate calls, and one bad entry never makes its good siblings unusable.
+// Each structured shape describes `update_party` as the grammar it sends addresses it.
 // @subject packages/contracts/src/rpg/extraction.ts
 // @subject packages/contracts/src/rpg/extraction-prompt.ts
 
 import type { ExtractionRefs, RpgToolCall } from "@orb/contracts/rpg";
 import {
+  buildStructuredRoundTools,
   buildToolRoundWireTools,
   constrainExtractionSchema,
+  isUsableToolCall,
   recordToolCalls,
   rpgExtractionSchema,
   rpgGameConfigSchema,
@@ -133,4 +136,40 @@ test("a batch with one bad entry records that entry dropped and the good one app
   expect(strippedToolCallKeys([call("update_party", { party: [PLAYER_ENTRY], status: "winded" })])).toEqual(["update_party.status"]);
   // An empty batch stays one call, so its loss is recorded rather than vanishing.
   expect(recordToolCalls([call("update_party", { party: [] })]).map((row) => row.verdict)).toEqual(["dropped"]);
+});
+
+test("a batch with one bad entry is a usable call, and a call with no entry that parses is not", () => {
+  expect(isUsableToolCall(call("update_party", { party: [PLAYER_ENTRY, { trackerDeltas: [{ key: "grit", delta: -1 }] }] }))).toBe(true);
+  expect(isUsableToolCall(call("update_party", { party: [{ trackerDeltas: [{ key: "grit", delta: -1 }] }] }))).toBe(false);
+  expect(isUsableToolCall(call("update_party", { trackerDeltas: [{ key: "grit", delta: -1 }] }))).toBe(false);
+  expect(isUsableToolCall(call("update_party", PLAYER_ENTRY))).toBe(true);
+  expect(isUsableToolCall(call("cast_spell", PLAYER_ENTRY))).toBe(false);
+});
+
+test("a flat update_party that also carries a stray party array keeps its own write, and the stray key is named as stripped", () => {
+  const stray = call("update_party", { ...PLAYER_ENTRY, party: [MIRA_ENTRY] });
+  expect(toolCallsToExtraction([stray]).party).toEqual([PLAYER_ENTRY]);
+  expect(strippedToolCallKeys([stray])).toEqual(["update_party.party"]);
+  expect(recordToolCalls([stray]).map((row) => row.verdict)).toEqual(["applied"]);
+});
+
+test("the patch shape describes update_party as the flat entry it addresses, and the union shape is the tool round's own list", () => {
+  const config = rpgGameConfigSchema.parse({});
+  const shapes = buildStructuredRoundTools(TWO_GROUPS, config, {});
+  const describe = (tools: readonly { readonly name: string; readonly description: string }[]): Record<string, string> =>
+    Object.fromEntries(tools.map((tool) => [tool.name, tool.description]));
+  expect(JSON.stringify(shapes.union)).toBe(JSON.stringify(buildToolRoundWireTools(TWO_GROUPS, config, {})));
+  // The flat render: a one-group game's descriptions, which differ from a batched one only in the party example.
+  expect(describe(shapes.patch)).toEqual(describe(buildToolRoundWireTools(ONE_GROUP, config, {})));
+  expect(describe(shapes.patch)["update_party"]).not.toBe(describe(shapes.union)["update_party"]);
+  // The patch shape still reads the batch schema (`partyBatchEntrySchema` reads through it); only the prose changes.
+  expect(shapes.patch.find((tool) => tool.name === "update_party")?.inputSchema).toMatchObject({
+    type: "object",
+    properties: { party: { items: { anyOf: [{ properties: { targetRef: { enum: ["player"] } } }, { properties: { targetRef: { enum: ["Mira"] } } }] } } },
+  });
+});
+
+test("no_changes takes a closed object of no fields, byte for byte as before", () => {
+  const noChanges = buildToolRoundWireTools(ONE_GROUP, rpgGameConfigSchema.parse({}), {}).find((tool) => tool.name === "no_changes");
+  expect(JSON.stringify(noChanges?.inputSchema)).toBe(JSON.stringify({ type: "object", properties: {}, additionalProperties: false }));
 });

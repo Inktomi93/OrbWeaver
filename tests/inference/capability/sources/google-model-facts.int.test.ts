@@ -9,6 +9,8 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { mediaPart, textPart } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -205,7 +207,7 @@ test("Gemini states no tool ceiling, so a turn with 129 declarations reaches the
     type: "function",
     name: `t${String(index)}`,
     description: "A fixture tool.",
-    inputSchema: { type: "object", properties: {} },
+    inputSchema: present(toolInputOf({ type: "object", properties: {} })),
   }));
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
