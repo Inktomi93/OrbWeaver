@@ -78,6 +78,7 @@ async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise
   const url = readUrl(connection.baseUrl, path);
   const result = await fetchJson({
     fetch: deps.fetch,
+    now: deps.now,
     url,
     headers: authHeaders(connection.credential.secret, connection.transport?.headers),
     secrets: resolvedScrubSet(connection),

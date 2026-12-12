@@ -188,7 +188,7 @@ export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">,
   try {
     return await rerank(req, deps, label);
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 
@@ -245,6 +245,7 @@ async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, lab
   try {
     const result = await fetchJson({
       fetch: taskPostFetch(call),
+      now: deps.now,
       url: `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`,
       method: "POST",
       headers: taskHeadersOf(call),

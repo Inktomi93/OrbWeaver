@@ -3,13 +3,18 @@
 // rewritten, so what reads the store is not woken, and the held copy is still seeded. A refresh that fetches different
 // bytes writes (the control), and a stored copy past the ceiling is written again. Only an answer whose bytes differ
 // from the held one reports a change to the owners who read the mirror.
+
 import { modelCatalogEntrySchema } from "@orb/contracts/inference";
 import { MS_PER_DAY, MS_PER_WEEK } from "@orb/kit/time";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
+
+const CLOCK = createFrozenClock();
 
 const KEY = "catalog:openrouter";
 const BASE_URL = "https://catalog.test/api/v1";
@@ -39,6 +44,8 @@ function harness(): {
     key: KEY,
     schema: z.array(modelCatalogEntrySchema),
     deps: {
+      // Each refresh names the host it reads through, on the dial its warm hands it.
+      fetch: (): Promise<Response> => Promise.reject(new Error("a refresh dials through its own host")),
       now: () => now,
       snapshotStore: {
         read: (key) => Promise.resolve(store.get(key) ?? null),
@@ -69,7 +76,7 @@ function harness(): {
       mirror.invalidate();
       const warmed = await mirror.warm(
         new AbortController().signal,
-        () => fetchOpenRouterCatalog({ fetch: fetchImpl, baseUrl: BASE_URL, signal: new AbortController().signal, warn: () => undefined }),
+        (dial) => fetchOpenRouterCatalog({ now: CLOCK.now, dial: mintCatalogDial(fetchImpl, dial.signal), baseUrl: BASE_URL, warn: () => undefined }),
         NO_PROVIDER_SECRETS,
       );
       return warmed.ok ? warmed.value.length : -1;

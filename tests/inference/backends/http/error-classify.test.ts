@@ -6,6 +6,7 @@
 import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { ProviderError } from "@orb/inference";
 import { ownText } from "@orb/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { errors } from "undici";
 import { assertSdkMessageRead } from "#inference/backends/agent-sdk/wire-read.ts";
@@ -37,7 +38,7 @@ const ANTHROPIC_OVERFLOW = { type: "error", error: { type: "invalid_request_erro
 
 const ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions";
 /** A keyless llama.cpp server answers on the openai-compatible wire. */
-const ENDPOINT_ANSWER = { secrets: NO_PROVIDER_SECRETS, wire: "openai-compat" } as const;
+const ENDPOINT_ANSWER = { secrets: NO_PROVIDER_SECRETS, wire: "openai-compat", now: createFrozenClock().now } as const;
 
 /** The failure every SDK model throws for an HTTP error: the status and the raw upstream body. */
 function refused(statusCode: number, body: unknown): APICallError {

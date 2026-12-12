@@ -67,13 +67,12 @@ function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEn
 
 const KEY_HEADER = "x-goog-api-key";
 
-export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelCatalogEntry[]> {
+export async function fetchGoogleModels(dial: ModelsDial, provider: ProviderId): Promise<ModelCatalogEntry[]> {
   if (dial.secret === null || dial.secret.length === 0) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google model discovery requires an API key` });
   }
   const listed = await readPagedList({
     dial,
-    fetch: fetchImpl,
     wire: WIRE.googleGenerativeAi,
     headers: listHeaders(dial, { [KEY_HEADER]: dial.secret }),
     envelope: modelsSchema,
@@ -93,10 +92,10 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
   return rows.flatMap((row) => catalogEntry(row, provider));
 }
 
-export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ScrubbedListing> {
+export async function listGoogleModels(dial: ModelsDial, provider: ProviderId): Promise<ScrubbedListing> {
   // Discovery is optional: a failure is `{ listed: false, reason }` with the scrubbed reason, and an explicit model id still runs.
   try {
-    return listingOf(await fetchGoogleModels(dial, fetchImpl, provider), {
+    return listingOf(await fetchGoogleModels(dial, provider), {
       route: { provider, wire: WIRE.googleGenerativeAi },
       label: dial.label,
       warn: dial.warn,

@@ -11,6 +11,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
+import type { Clock } from "@orb/kit/time";
 import { z } from "zod";
 import type { ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, Resolved, ScrubbedText } from "#contract";
 import { ownText, ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL } from "#contract";
@@ -600,7 +601,7 @@ export function providerErrorFromHttp(error: unknown, prefix: ScrubbedText, answ
   // A rate limit's `retry-after` (seconds or an HTTP date) is when the service takes the request again; the retry
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
-  const resetsAt = kind === "rate_limit" && now !== undefined && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
+  const resetsAt = kind === "rate_limit" && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
   const requestId = requestIdOf(headers, secrets);
   // Every failure's message is the body's own words where it carries any: the SDK keeps only the status text for a
   // bare-string `error`, so a refusal would otherwise show its label alone.
@@ -647,7 +648,7 @@ export function typedTurnFailure(error: unknown, reading: TurnFailureReading): P
 }
 
 /** A failure a media or embedding runner lets out: a {@link ProviderError} it already raised goes through, anything else is
- *  classified with the scrub set of the connection the call carried. */
-export function providerErrorOf(error: unknown, label: ScrubbedText, connection: Resolved): ProviderError {
-  return error instanceof ProviderError ? error : providerErrorFromHttp(error, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
+ *  classified with the scrub set of the connection the call carried, a rate limit's reset read on `now`. */
+export function providerErrorOf(error: unknown, label: ScrubbedText, connection: Resolved, now: Clock): ProviderError {
+  return error instanceof ProviderError ? error : providerErrorFromHttp(error, label, { secrets: resolvedScrubSet(connection), wire: connection.wire, now });
 }

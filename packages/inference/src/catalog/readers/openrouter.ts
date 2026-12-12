@@ -24,7 +24,7 @@ import {
   WIRE,
 } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
-import type { ScheduleOp } from "@orb/kit/time";
+import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { deadlineSignal, fetchJson, MODELS_PATH, NO_PROVIDER_SECRETS, SERVER_READ_TIMEOUT_MS, TRAILING_SLASH_RE } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
@@ -47,6 +47,7 @@ import {
   STATED_TEXT,
   statedLimits,
 } from "#src/catalog/rows.ts";
+import type { CatalogDial } from "#src/contract/catalog-dial.ts";
 import type { MirrorFetch } from "#src/contract/runtime.ts";
 
 const rowSchema = z.looseObject({
@@ -390,21 +391,22 @@ const KIND_LISTS: readonly KindList[] = NON_CHAT_OUTPUTS.map(({ word, kind }) =>
 }));
 
 interface CatalogFetchArgs {
-  readonly fetch: typeof fetch;
+  readonly dial: CatalogDial;
+  readonly now: Clock;
   readonly baseUrl: string;
-  readonly signal: AbortSignal;
   /** Where a row this reader cannot read is reported; it never fails the list. */
   readonly warn: (message: ScrubbedText) => void;
 }
 
 async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<ModelCatalogEntry[]> {
   const result = await fetchJson({
-    fetch: args.fetch,
+    fetch: args.dial.fetch,
+    now: args.now,
     url: `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}${list.query}`,
     secrets: NO_PROVIDER_SECRETS,
     label: list.label,
     wire: WIRE.openaiCompat,
-    signal: args.signal,
+    signal: args.dial.signal,
   });
   const listed = listEnvelopeOf(catalogSchema, result.json, list.label, NO_PROVIDER_SECRETS).data;
   const { rows: decoded, skipped } = decodeRows(listed, rowSchema);
@@ -503,10 +505,11 @@ interface UpstreamFetchArgs extends CatalogFetchArgs {
 export async function fetchOpenRouterUpstreams(args: UpstreamFetchArgs, model: string): Promise<UpstreamList> {
   const path = model.split("/").map(encodeURIComponent).join("/");
   const url = `${args.baseUrl.replace(TRAILING_SLASH_RE, "")}${MODELS_PATH}/${path}/${UPSTREAMS_SEGMENT}`;
-  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  const deadline = deadlineSignal(args.dial.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
     const result = await fetchJson({
-      fetch: args.fetch,
+      fetch: args.dial.fetch,
+      now: args.now,
       url,
       secrets: NO_PROVIDER_SECRETS,
       label: UPSTREAMS_LABEL,

@@ -52,6 +52,7 @@ function wakeBeforeSend(reachability: ReachabilityProber): (req: WakeRequest) =>
       return;
     }
     const target = {
+      connectionId: connection.connectionId,
       baseUrl: connection.baseUrl,
       secret: connection.credential.secret,
       headers: connection.transport?.headers,
@@ -90,7 +91,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),
   };
-  const tokens = createTokenLexicon({ fetch: deps.fetch, scheduleTimeout: deps.scheduleTimeout, snapshotStore: deps.snapshotStore });
+  const tokens = createTokenLexicon({ fetch: deps.fetch, scheduleTimeout: deps.scheduleTimeout, now: deps.now, snapshotStore: deps.snapshotStore });
   const chatDeps = {
     now: deps.now,
     random: deps.random,
@@ -128,7 +129,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
       ),
       summarize: woken(awake, sideGen),
       structured: woken(awake, sideGen),
-      generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { scheduleTimeout: deps.scheduleTimeout, transport, normalize })),
+      generateImage: woken(awake, (req) => runOpenAiCompatGenerateImage(req, { scheduleTimeout: deps.scheduleTimeout, now: deps.now, transport, normalize })),
       probe: (req) => probeOpenAiCompat(req, diagnostics),
       accountCredits: (req) => accountCredits(req, diagnostics),
       inspect: woken(awake, (req) =>

@@ -98,6 +98,7 @@ function endpointVerdict(probe: ReachabilityProbe | undefined, resolved: Resolve
     return Promise.resolve(AVAILABLE);
   }
   return probe({
+    connectionId: resolved.connectionId,
     baseUrl: resolved.baseUrl,
     secret: resolved.credential.secret,
     headers: resolved.transport?.headers,

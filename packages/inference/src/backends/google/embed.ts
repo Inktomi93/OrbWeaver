@@ -175,7 +175,7 @@ async function embedInputs(
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, warnings);
     return { vectors, model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 
@@ -208,7 +208,7 @@ export async function runGoogleEmbedSole(req: SoleEmbedRequest<"google-generativ
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, warnings);
     return { vectors: [vector], model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 
@@ -267,6 +267,6 @@ export async function runGoogleImageEmbed(req: ImageEmbedRequest<"google-generat
           );
     return await embedInputs({ connection, input: [], inputType: "document", signal: req.signal, embeddingAccounting: req.embeddingAccounting }, inputs, deps);
   } catch (err) {
-    throw providerErrorOf(err, ownText`${connection.providerId} imageEmbed (${connection.model})`, connection);
+    throw providerErrorOf(err, ownText`${connection.providerId} imageEmbed (${connection.model})`, connection, deps.now);
   }
 }

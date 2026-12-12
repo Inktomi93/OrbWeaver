@@ -21,10 +21,10 @@ export function isProbeModel(args: EndpointFetchArgs, id: string): boolean {
 }
 
 /** One read that loads nothing on the server, bounded by {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. */
-export async function boundedRead(args: EndpointFetchArgs, read: Omit<FetchJsonArgs, "fetch" | "secrets" | "signal" | "wire">): Promise<unknown> {
-  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+export async function boundedRead(args: EndpointFetchArgs, read: Omit<FetchJsonArgs, "fetch" | "secrets" | "signal" | "wire" | "now">): Promise<unknown> {
+  const deadline = deadlineSignal(args.dial.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
-    return (await fetchJson({ ...read, wire: WIRE.openaiCompat, fetch: args.fetch, secrets: args.secrets, signal: deadline.signal })).json;
+    return (await fetchJson({ ...read, wire: WIRE.openaiCompat, fetch: args.dial.fetch, secrets: args.secrets, signal: deadline.signal, now: args.now })).json;
   } finally {
     deadline.dispose();
   }
@@ -67,10 +67,10 @@ export function nativeReader(args: EndpointFetchArgs): NativeRead {
  *  a redirect and a body that is not JSON are returned rather than thrown. Only a server that does not answer
  *  at all throws. Every caller reads the status or a zod `safeParse` of `json`. */
 export async function probeNative(args: EndpointFetchArgs, path: string, body: unknown): Promise<FetchJsonResult> {
-  const deadline = deadlineSignal(args.signal, MODEL_PROBE_TIMEOUT_MS, args.scheduleTimeout);
+  const deadline = deadlineSignal(args.dial.signal, MODEL_PROBE_TIMEOUT_MS, args.scheduleTimeout);
   try {
     return await fetchJson({
-      fetch: args.fetch,
+      fetch: args.dial.fetch,
       url: `${serverRootOf(args.baseUrl)}${path}`,
       method: "POST",
       headers: authHeaders(args.secret, args.headers),
@@ -78,6 +78,7 @@ export async function probeNative(args: EndpointFetchArgs, path: string, body: u
       secrets: args.secrets,
       signal: deadline.signal,
       wire: WIRE.openaiCompat,
+      now: args.now,
       label: ownText`${args.modelInfoApi ?? "endpoint"} ${scrubbedText(path, args.secrets)}`,
       answerAnyStatus: true,
     });

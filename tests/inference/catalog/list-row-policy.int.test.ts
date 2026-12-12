@@ -5,13 +5,18 @@
 // is named on the warn line. A Google list sends the row's own headers beside its key, as the chat model does, and a paged
 // list that repeats a cursor is refused. Entries: the OpenRouter catalog fetch and the Google list reader, each over a
 // scripted host.
+
 import { providerIdSchema } from "@orb/contracts/inference";
 import { ownText } from "@orb/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { fetchGoogleModels } from "#inference/catalog/readers/google.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+
+const CLOCK = createFrozenClock();
 
 const BASE_URL = "https://catalog.test/api/v1";
 const GOOGLE_BASE_URL = "https://google.test/v1beta";
@@ -28,9 +33,9 @@ function openRouterHost(rows: readonly Record<string, unknown>[]): typeof fetch 
 
 async function openRouterRows(rows: readonly Record<string, unknown>[], warnings: string[] = []): Promise<Awaited<ReturnType<typeof fetchOpenRouterCatalog>>> {
   return await fetchOpenRouterCatalog({
-    fetch: openRouterHost(rows),
+    now: CLOCK.now,
+    dial: mintCatalogDial(openRouterHost(rows), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: (message) => warnings.push(message),
   });
 }
@@ -85,13 +90,14 @@ function googleHost(pages: readonly unknown[], seen: Headers[] = []): typeof fet
 
 const GENERATE = ["generateContent"];
 
-function googleDial(warn?: (message: string) => void): Parameters<typeof fetchGoogleModels>[0] {
+function googleDial(host: typeof fetch, warn?: (message: string) => void): Parameters<typeof fetchGoogleModels>[0] {
   return {
+    now: CLOCK.now,
     baseUrl: GOOGLE_BASE_URL,
     secret: KEY,
     secrets: NO_PROVIDER_SECRETS,
     label: ownText`google models`,
-    signal: new AbortController().signal,
+    dial: mintCatalogDial(host, new AbortController().signal),
     ...(warn === undefined ? {} : { warn }),
   };
 }
@@ -99,15 +105,17 @@ function googleDial(warn?: (message: string) => void): Parameters<typeof fetchGo
 test("a Google row with a wrong-typed optional field keeps its model, and a limit that is no whole number is named on the warn line", async () => {
   const warnings: string[] = [];
   const entries = await fetchGoogleModels(
-    googleDial((message) => warnings.push(message)),
-    googleHost([
-      {
-        models: [
-          { name: "models/gemini-odd", supportedGenerationMethods: GENERATE, thinking: "yes", topP: "high", inputTokenLimit: 0.5, outputTokenLimit: 8192 },
-          { name: "models/gemini-plain", supportedGenerationMethods: GENERATE, inputTokenLimit: 1_000_000 },
-        ],
-      },
-    ]),
+    googleDial(
+      googleHost([
+        {
+          models: [
+            { name: "models/gemini-odd", supportedGenerationMethods: GENERATE, thinking: "yes", topP: "high", inputTokenLimit: 0.5, outputTokenLimit: 8192 },
+            { name: "models/gemini-plain", supportedGenerationMethods: GENERATE, inputTokenLimit: 1_000_000 },
+          ],
+        },
+      ]),
+      (message) => warnings.push(message),
+    ),
     GOOGLE,
   );
   const [odd, plain] = entries;
@@ -141,5 +149,5 @@ test("a Google model list carries the row's own headers beside its key, on every
 
 test("a paged Google list that names a page token twice is refused rather than followed forever", async () => {
   const loop = { models: [{ name: "models/gemini-a", supportedGenerationMethods: GENERATE }], nextPageToken: "again" };
-  await expect(fetchGoogleModels(googleDial(), googleHost([loop]), GOOGLE)).rejects.toThrow("the list repeated a page cursor");
+  await expect(fetchGoogleModels(googleDial(googleHost([loop])), GOOGLE)).rejects.toThrow("the list repeated a page cursor");
 });

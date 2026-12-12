@@ -48,6 +48,8 @@ function harness(initial?: Rows): Harness {
     key: KEY,
     schema: rowsSchema,
     deps: {
+      // The case's warms answer from a script and dial nothing.
+      fetch: (): Promise<Response> => Promise.reject(new Error("the mirror case dials nothing")),
       now: () => now,
       addSpanEvent: (name, attributes) => {
         const outcome = attributes?.["outcome"];

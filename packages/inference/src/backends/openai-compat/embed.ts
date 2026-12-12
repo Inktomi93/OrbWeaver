@@ -192,7 +192,7 @@ async function postBatch(run: PostRun, batch: readonly KeptInput[]): Promise<Emb
       dimensions: run.dimensions,
       signal: post.signal,
     }).catch((err: unknown) => {
-      throw providerErrorOf(err, label, req.connection);
+      throw providerErrorOf(err, label, req.connection, run.now);
     });
     const observation = batchObservationOf(req, result, batch.length, run.now());
     ledgerSlot?.record(observation);
@@ -241,7 +241,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
     logTaskWarnings(log, connection.model, call.warnings);
     return { vectors, model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 
@@ -263,7 +263,7 @@ export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-com
     logTaskWarnings(log, connection.model, call.warnings);
     return { vectors: [vector], model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 

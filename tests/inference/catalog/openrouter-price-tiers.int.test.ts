@@ -4,11 +4,14 @@
 // route price a resolve folds, which is where the cost estimate reads them.
 import type { TokenPricing } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, ratesFor } from "@orb/contracts/inference";
-import { present } from "@orb/testkit/iso";
+import { createFrozenClock, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { namedItems, unreadPriceOverridesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
+
+const CLOCK = createFrozenClock();
 
 const BASE_URL = "https://catalog.test/api/v1";
 const LONG_PROMPT = 200_000;
@@ -40,9 +43,9 @@ function host(rows: readonly Record<string, unknown>[]): typeof fetch {
 test("an override with a prompt threshold becomes a priced step and a time-window override becomes a priced window", async () => {
   const warnings: string[] = [];
   const catalog = await fetchOpenRouterCatalog({
-    fetch: host([CHAT_ROW, FLAT_ROW]),
+    now: CLOCK.now,
+    dial: mintCatalogDial(host([CHAT_ROW, FLAT_ROW]), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: (message) => warnings.push(message),
   });
   if (!("complete" in catalog)) {
@@ -107,9 +110,9 @@ test("each price part prices as the docs define: windows by the clock, audio inp
     },
   };
   const catalog = await fetchOpenRouterCatalog({
-    fetch: host([WINDOWED_ROW, AUDIO_ROW, discounted]),
+    now: CLOCK.now,
+    dial: mintCatalogDial(host([WINDOWED_ROW, AUDIO_ROW, discounted]), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: () => undefined,
   });
   if (!("complete" in catalog)) {
@@ -171,9 +174,9 @@ test("a row that charges per request is priced by its fee, never free, though it
   };
   const free = { ...reranker, id: "vendor/free-reranker", pricing: { prompt: "0", completion: "0", request: "0" } };
   const catalog = await fetchOpenRouterCatalog({
-    fetch: host([reranker, free]),
+    now: CLOCK.now,
+    dial: mintCatalogDial(host([reranker, free]), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: () => undefined,
   });
   if (!("complete" in catalog)) {
@@ -201,9 +204,9 @@ test("a row's one-hour cache-write and reasoning rates are read, base and step, 
   // cannot leave the step's reasoning at the base rate.
   const sameReasoning = { ...claude, id: "vendor/same-reasoning", pricing: { ...claude.pricing, ["internal_reasoning"]: claude.pricing.completion } };
   const catalog = await fetchOpenRouterCatalog({
-    fetch: host([claude, sameReasoning, FLAT_ROW]),
+    now: CLOCK.now,
+    dial: mintCatalogDial(host([claude, sameReasoning, FLAT_ROW]), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: () => undefined,
   });
   if (!("complete" in catalog)) {
@@ -263,9 +266,9 @@ test("an override that is neither a prompt-length step nor a time window reads w
     ]),
   ];
   const catalog = await fetchOpenRouterCatalog({
-    fetch: host(rows),
+    now: CLOCK.now,
+    dial: mintCatalogDial(host(rows), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: (message) => warnings.push(message),
   });
   if (!("complete" in catalog)) {

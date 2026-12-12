@@ -28,6 +28,7 @@ import {
 } from "#backends/http";
 import { ownText } from "#contract";
 import type { DetectArgs } from "../contract/catalog.ts";
+import type { CatalogDial } from "../contract/catalog-dial.ts";
 import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
 import { POSITIVE_INT } from "./endpoint-read.ts";
@@ -92,17 +93,15 @@ const PROBES = everyRow<DetectionProbe, "server">()([
   { server: VLLM_PROVIDER_ID, path: MODEL_LIST_PATH, schema: vllmModelsSchema },
 ]);
 
-type AnswerArgs = DetectArgs & { readonly signal: AbortSignal };
-
 // One GET: the body of a 2xx (JSON parsed, or a capped text), `null` for any other answer, and a throw only when
 // nothing answered. A redirect is never followed: it would carry the transport headers to another origin, and that
 // origin's answer would decide the shared detect cache.
-async function answer(args: AnswerArgs, path: string, body: DetectionProbe["body"]): Promise<unknown> {
+async function answer(args: DetectArgs, path: string, body: DetectionProbe["body"]): Promise<unknown> {
   const res = await pinnedGet({
-    fetch: args.fetch,
+    fetch: args.dial.fetch,
     url: `${serverRootOf(args.baseUrl)}${path}`,
     headers: authHeaders(args.secret, args.headers),
-    signal: args.signal,
+    signal: args.dial.signal,
   });
   if (!res.ok || isRedirect(res)) {
     return null;
@@ -124,9 +123,9 @@ async function answer(args: AnswerArgs, path: string, body: DetectionProbe["body
  * matched none is `null`, which is cached like a match.
  */
 export async function detectServer(args: DetectArgs): Promise<DetectedServer> {
-  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  const deadline = deadlineSignal(args.dial.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
-    const signalled = { ...args, signal: deadline.signal };
+    const signalled = { ...args, dial: args.dial.under(deadline.signal) };
     // The proxy's stamp and vLLM's cards are both read from the model list; it is asked once.
     const models = await answer(signalled, MODEL_LIST_PATH, undefined);
     if (llamaSwapModelsSchema.safeParse(models).success) {
@@ -180,24 +179,24 @@ export class ProxyModelNotLoaded extends Error {
   }
 }
 
-/** `fetch` through the proxy's pass-through that asks `/running` before every request and throws
+/** The proxy's dial, gated to ask `/running` before every request through its pass-through and throw
  *  {@link ProxyModelNotLoaded} unless `model` is ready: each request would start a stopped model, and the model can stop
  *  between two probes. `proxy` is the proxy's own URL and transport. */
-export function whileLoaded(proxy: DetectArgs, model: string): typeof fetch {
-  return async (input, init) => {
+export function whileLoaded(proxy: DetectArgs, model: string): CatalogDial {
+  return proxy.dial.through((fetch) => async (input, init) => {
     if (!(await proxyModelReady(proxy, model))) {
       throw new ProxyModelNotLoaded(model);
     }
-    return await proxy.fetch(input, init);
-  };
+    return await fetch(input, init);
+  });
 }
 
 /** Whether llama-swap reports `model` loaded and ready, so its pass-through answers without starting it. Any other
  *  answer is not ready; a throw means `/running` did not answer. */
 export async function proxyModelReady(args: DetectArgs, model: string): Promise<boolean> {
-  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  const deadline = deadlineSignal(args.dial.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
-    const running = llamaSwapRunningSchema.safeParse(await answer({ ...args, signal: deadline.signal }, "/running", undefined));
+    const running = llamaSwapRunningSchema.safeParse(await answer({ ...args, dial: args.dial.under(deadline.signal) }, "/running", undefined));
     return running.success && running.data.running.some((entry) => entry.model === model && entry.state === LLAMA_SWAP_READY);
   } finally {
     deadline.dispose();
@@ -209,9 +208,9 @@ export async function proxyModelReady(args: DetectArgs, model: string): Promise<
  *  not know. A connection may name an alias, which the lane carries; the row takes the id the lane states for that
  *  name, which is the id the resolve looks up. Unlike {@link whileLoaded}'s pass-through, this read starts no model. */
 export async function fetchProxyLane(args: DetectArgs & { readonly model: ModelId }): Promise<EndpointModel | undefined> {
-  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  const deadline = deadlineSignal(args.dial.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
-    const lanes = llamaSwapLanesSchema.safeParse(await answer({ ...args, signal: deadline.signal }, MODELS_PATH, undefined));
+    const lanes = llamaSwapLanesSchema.safeParse(await answer({ ...args, dial: args.dial.under(deadline.signal) }, MODELS_PATH, undefined));
     if (!lanes.success) {
       return;
     }

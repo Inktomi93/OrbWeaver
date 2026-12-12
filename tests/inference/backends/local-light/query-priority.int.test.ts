@@ -3,12 +3,13 @@
 // @subject packages/inference/src/backends/local-light/readiness.ts
 // A person's search runs ahead of queued indexing on the local-light worker (Knowledge-Cluster.md, local native CPU
 // budget): a text-to-image query through the clip text tower takes the same query priority as a text query embed, while a
-// caption embedded for indexing waits its turn. The first query on a cold model loads it at that priority too, and moves a
+// caption embedded for indexing waits its turn, and a search's rerank runs ahead of indexing too. The first query on a cold model loads it at that priority too, and moves a
 // load indexing started ahead of the work queued before it. The model edge is scripted through the harness's cache seam;
 // every model call and load holds until the case lets it finish, so the case reads the order the scheduler started them in.
 import type { EmbedInputType } from "@orb/contracts/inference";
-import { LOCAL_LIGHT_SEED_ROWS, modelIdSchema } from "@orb/contracts/inference";
+import { LOCAL_LIGHT_MODELS, LOCAL_LIGHT_SEED_ROWS, modelIdSchema } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
+import { LOCAL_LIGHT_LOAD_PRIORITY } from "@orb/inference";
 import { DEFAULT_EMBED_MODEL } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, runtimeConnection } from "../../roles/runtime.fixtures.ts";
@@ -29,7 +30,6 @@ interface HeldModel {
 
 /** A model whose calls each hold until finished while `holding.on`; `started` lists the held calls in the order they began. */
 function heldModel(width: () => number): HeldModel {
-  const unscripted = (): Promise<never> => Promise.reject(new Error("unscripted local-light model call"));
   const started: HeldCall[] = [];
   const holding = { on: false };
   const held = <T>(label: string, value: T): Promise<T> => {
@@ -53,7 +53,11 @@ function heldModel(width: () => number): HeldModel {
         `rerank ${query}`,
         documents.map(() => 1),
       ),
-    embedImages: unscripted,
+    embedImages: (_model, images): Promise<Float32Array[]> =>
+      held(
+        "image",
+        images.map(() => new Float32Array(width()).fill(1)),
+      ),
     preload: (slot): Promise<void> => held(`load ${slot}`, undefined),
     loadFailed: (): boolean => false,
   };
@@ -106,6 +110,7 @@ test("a text-to-image query runs ahead of queued indexing, and a caption embedde
 });
 
 const RERANKER = modelIdSchema.parse(LOCAL_LIGHT_SEED_ROWS[1].model);
+const LIGHT_RERANKER = modelIdSchema.parse(LOCAL_LIGHT_MODELS.lightReranker);
 
 interface ColdModel {
   readonly model: HeldModel;
@@ -122,14 +127,14 @@ function coldModel(): ColdModel {
   };
 }
 
-/** Warm the root's reranker and leave its encoder never loaded, with two reranks holding the shared worker: the first
- *  running, the second queued as background work. */
-async function coldEncoderBehindReranks(
+/** Warm the root's reranker and leave its encoder never loaded, with the shared worker held by a running rerank and a
+ *  background load of the light reranker queued behind it. */
+async function coldEncoderBehindWork(
   root: Awaited<ReturnType<typeof createRuntimeRoot>>,
   { model, setWidth }: ColdModel,
 ): Promise<{
   readonly embed: (input: string, inputType: EmbedInputType) => Promise<unknown>;
-  readonly reranks: Promise<unknown>;
+  readonly held: Promise<unknown>;
 }> {
   const signal = new AbortController().signal;
   const text = await runtimeConnection(root, "embed", { providerId: "local-light", model: DEFAULT_EMBED_MODEL, baseUrl: null, allowBackground: true });
@@ -145,11 +150,11 @@ async function coldEncoderBehindReranks(
   model.holding.on = true;
   const first = rerank("first");
   await expect.poll(() => model.started.length).toBe(1);
-  const second = rerank("second");
+  const background = root.app.runtime.localLight.readiness.ready({ slot: "rerank", modelId: LIGHT_RERANKER }, LOCAL_LIGHT_LOAD_PRIORITY.background);
   await nextTask();
   return {
     embed: (input, inputType) => root.app.runtime.executor.embed({ signal, connection: text, input, inputType }),
-    reranks: Promise.all([first, second]),
+    held: Promise.all([first, background]),
   };
 }
 
@@ -165,31 +170,84 @@ async function startedOrder(model: HeldModel, count: number): Promise<readonly s
 test("a query on a cold encoder loads it ahead of the background work queued before it, and the query runs next", async () => {
   const cold = coldModel();
   await using root = await createRuntimeRoot({ localLightCache: cold.model.cache });
-  const { embed, reranks } = await coldEncoderBehindReranks(root, cold);
+  const { embed, held } = await coldEncoderBehindWork(root, cold);
   const query = embed("q", "query");
   await nextTask();
-  expect(await startedOrder(cold.model, 4)).toEqual(["rerank first", "load embed", "index q", "rerank second"]);
-  await Promise.all([query, reranks]);
+  expect(await startedOrder(cold.model, 4)).toEqual(["rerank first", "load embed", "index q", "load rerank"]);
+  await Promise.all([query, held]);
 });
 
 test("a load indexing started on a cold encoder moves ahead of the queued background work once a query waits on it", async () => {
   const cold = coldModel();
   await using root = await createRuntimeRoot({ localLightCache: cold.model.cache });
-  const { embed, reranks } = await coldEncoderBehindReranks(root, cold);
+  const { embed, held } = await coldEncoderBehindWork(root, cold);
   const indexing = embed("b", "document");
   await nextTask();
   const query = embed("q", "query");
   await nextTask();
-  expect(await startedOrder(cold.model, 5)).toEqual(["rerank first", "load embed", "index q", "rerank second", "index b"]);
-  await Promise.all([indexing, query, reranks]);
+  expect(await startedOrder(cold.model, 5)).toEqual(["rerank first", "load embed", "index q", "load rerank", "index b"]);
+  await Promise.all([indexing, query, held]);
   // The control: the same load with no query waiting stays behind the background work queued before it.
   const quietModel = coldModel();
   await using quietRoot = await createRuntimeRoot({ localLightCache: quietModel.model.cache });
-  const quiet = await coldEncoderBehindReranks(quietRoot, quietModel);
+  const quiet = await coldEncoderBehindWork(quietRoot, quietModel);
   const alone = quiet.embed("b", "document");
   await nextTask();
-  expect(await startedOrder(quietModel.model, 4)).toEqual(["rerank first", "rerank second", "load embed", "index b"]);
-  await Promise.all([alone, quiet.reranks]);
+  expect(await startedOrder(quietModel.model, 4)).toEqual(["rerank first", "load rerank", "load embed", "index b"]);
+  await Promise.all([alone, quiet.held]);
+});
+
+test("a search's rerank runs ahead of indexing queued before it on the shared worker", async () => {
+  const cold = coldModel();
+  await using root = await createRuntimeRoot({ localLightCache: cold.model.cache });
+  const signal = new AbortController().signal;
+  const text = await runtimeConnection(root, "embed", { providerId: "local-light", model: DEFAULT_EMBED_MODEL, baseUrl: null, allowBackground: true });
+  if (text.capability.kind !== "embedding") {
+    throw new Error("the local-light text connection did not resolve an embedding capability");
+  }
+  cold.setWidth(text.capability.embedding.dims);
+  const reranker = await runtimeConnection(root, "rerank", { providerId: "local-light", model: RERANKER, baseUrl: null, allowBackground: true });
+  const rerank = (query: string): Promise<unknown> =>
+    root.app.runtime.executor.rerank({ signal, connection: reranker, query, documents: [{ id: "doc-0", text: "a document" }] });
+  const index = (input: string): Promise<unknown> => root.app.runtime.executor.embed({ signal, connection: text, input, inputType: "document" });
+  // Warm both models, so no first-load preload queues ahead of the calls the case orders.
+  await rerank("warm");
+  await index("warm");
+
+  cold.model.holding.on = true;
+  const running = index("a");
+  await expect.poll(() => cold.model.started.length).toBe(1);
+  const queued = index("b");
+  await nextTask();
+  const search = rerank("search");
+  await nextTask();
+  expect(await startedOrder(cold.model, 3)).toEqual(["index a", "rerank search", "index b"]);
+  await Promise.all([running, queued, search]);
+});
+
+test("a search's rerank on a cold reranker loads it ahead of indexing queued before it, and the rerank runs next", async () => {
+  const cold = coldModel();
+  await using root = await createRuntimeRoot({ localLightCache: cold.model.cache });
+  const signal = new AbortController().signal;
+  const text = await runtimeConnection(root, "embed", { providerId: "local-light", model: DEFAULT_EMBED_MODEL, baseUrl: null, allowBackground: true });
+  if (text.capability.kind !== "embedding") {
+    throw new Error("the local-light text connection did not resolve an embedding capability");
+  }
+  cold.setWidth(text.capability.embedding.dims);
+  const reranker = await runtimeConnection(root, "rerank", { providerId: "local-light", model: RERANKER, baseUrl: null, allowBackground: true });
+  const index = (input: string): Promise<unknown> => root.app.runtime.executor.embed({ signal, connection: text, input, inputType: "document" });
+  // Only the encoder is warm: the reranker's first load is the search's own.
+  await index("warm");
+
+  cold.model.holding.on = true;
+  const running = index("a");
+  await expect.poll(() => cold.model.started.length).toBe(1);
+  const queued = index("b");
+  await nextTask();
+  const search = root.app.runtime.executor.rerank({ signal, connection: reranker, query: "search", documents: [{ id: "doc-0", text: "a document" }] });
+  await nextTask();
+  expect(await startedOrder(cold.model, 4)).toEqual(["index a", "load rerank", "rerank search", "index b"]);
+  await Promise.all([running, queued, search]);
 });
 
 const LOAD_REFUSAL = "scripted load refusal";

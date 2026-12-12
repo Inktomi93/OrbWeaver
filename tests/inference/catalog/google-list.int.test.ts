@@ -5,17 +5,22 @@
 // with the audio output its curated row states. A family whose curated row says no task this app sends serves it is left
 // off the list and named on the warn line; a family recorded as chat stays.
 // Model ids: the rows are Google's recorded list, which names retired ids beside served ones (gemini-2.5-*, gemini-4-argon), so the list reader's skip and drop paths meet the ids the vendor lists.
+
 import type { CatalogUnlisted, ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, providerIdSchema, UNLISTED_REASONS } from "@orb/contracts/inference";
 import { ownText } from "@orb/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { skippedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchGoogleModels } from "#inference/catalog/readers/google.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 import { recordedGoogleModelsPage } from "./google-models-list.fixtures.ts";
 import { unlistedEntriesOf, unlistedReasonsOf } from "./unlisted-line.fixtures.ts";
+
+const CLOCK = createFrozenClock();
 
 const GOOGLE_PROVIDER = "google";
 const GOOD_MODEL = "gemini-good";
@@ -66,14 +71,14 @@ test("a Google row the schema cannot read is skipped and reported, and never cos
   const warnings: string[] = [];
   await fetchGoogleModels(
     {
+      now: CLOCK.now,
       baseUrl: googleBaseUrl(),
       secret: RUNTIME_KEY,
       secrets: NO_PROVIDER_SECRETS,
       label: ownText`${GOOGLE_LIST_LABEL}`,
-      signal: new AbortController().signal,
+      dial: mintCatalogDial(host, new AbortController().signal),
       warn: (message) => warnings.push(message),
     },
-    host,
     providerIdSchema.parse(GOOGLE_PROVIDER),
   );
   // The line ends in the schema's own words for the field, so the case pins everything before them.
@@ -177,14 +182,14 @@ const PROVIDER_ID = providerIdSchema.parse(GOOGLE_PROVIDER);
 function readList(host: typeof fetch, secret: string | null): ReturnType<typeof fetchGoogleModels> {
   return fetchGoogleModels(
     {
+      now: CLOCK.now,
       baseUrl: googleBaseUrl(),
       secret,
       secrets: NO_PROVIDER_SECRETS,
       label: ownText`${GOOGLE_LIST_LABEL}`,
-      signal: new AbortController().signal,
+      dial: mintCatalogDial(host, new AbortController().signal),
       warn: () => undefined,
     },
-    host,
     PROVIDER_ID,
   );
 }

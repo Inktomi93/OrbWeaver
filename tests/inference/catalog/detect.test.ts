@@ -5,11 +5,16 @@
 // (detect.int, detect-proxy.int) prove the rows this answer reaches; these cases pin the boundary itself.
 // The proxy's own lane list is a second boundary: it states a configured lane's window even where the OpenAI card
 // names no lane, and it is read with the same deadline and refusal rules.
+
 import { modelIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ScheduleOp } from "@orb/kit/time";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { detectServer, fetchProxyLane, proxyModelReady } from "#inference/catalog/detect.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import type { DetectedServer, EndpointModel } from "#inference/contract/runtime.ts";
+
+const CLOCK = createFrozenClock();
 
 const BASE_URL = "http://8.8.8.8:9999/v1";
 const MODELS_PATH = "/v1/models";
@@ -61,11 +66,11 @@ async function run(
 ): Promise<{ readonly answer: DetectedServer; readonly asked: readonly Asked[] }> {
   const scripted = edge(routes);
   const answer = await detectServer({
+    now: CLOCK.now,
     baseUrl: BASE_URL,
-    fetch: scripted.fetch,
+    dial: mintCatalogDial(scripted.fetch, SIGNAL),
     scheduleTimeout: options.scheduleTimeout ?? NO_TIMER,
     secret: options.secret ?? null,
-    signal: SIGNAL,
   });
   return { answer, asked: scripted.asked };
 }
@@ -144,9 +149,9 @@ test("a detect disposes its deadline on a match", async () => {
 test("a detect disposes its deadline when a probe throws", async () => {
   const schedule = recordingSchedule();
   const failing: typeof fetch = () => Promise.reject(new TypeError("dial failed"));
-  await expect(detectServer({ baseUrl: BASE_URL, fetch: failing, scheduleTimeout: schedule.scheduleTimeout, secret: null, signal: SIGNAL })).rejects.toThrow(
-    TypeError,
-  );
+  await expect(
+    detectServer({ now: CLOCK.now, baseUrl: BASE_URL, dial: mintCatalogDial(failing, SIGNAL), scheduleTimeout: schedule.scheduleTimeout, secret: null }),
+  ).rejects.toThrow(TypeError);
   expect(schedule.cancels()).toBe(1);
 });
 
@@ -154,7 +159,7 @@ test("proxyModelReady disposes its deadline", async () => {
   const schedule = recordingSchedule();
   const scripted = edge({ "/running": () => Response.json({ running: [{ model: "m", state: "ready" }] }) });
   const ready = await proxyModelReady(
-    { baseUrl: BASE_URL, fetch: scripted.fetch, scheduleTimeout: schedule.scheduleTimeout, secret: null, signal: SIGNAL },
+    { now: CLOCK.now, baseUrl: BASE_URL, dial: mintCatalogDial(scripted.fetch, SIGNAL), scheduleTimeout: schedule.scheduleTimeout, secret: null },
     "m",
   );
   expect(ready).toBe(true);
@@ -171,11 +176,11 @@ async function lane(
 ): Promise<{ readonly found: EndpointModel | undefined; readonly asked: readonly Asked[] }> {
   const scripted = edge(routes);
   const found = await fetchProxyLane({
+    now: CLOCK.now,
     baseUrl: BASE_URL,
-    fetch: scripted.fetch,
+    dial: mintCatalogDial(scripted.fetch, SIGNAL),
     scheduleTimeout: options.scheduleTimeout ?? NO_TIMER,
     secret: null,
-    signal: SIGNAL,
     model,
   });
   return { found, asked: scripted.asked };

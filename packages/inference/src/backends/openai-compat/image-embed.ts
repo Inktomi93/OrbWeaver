@@ -137,6 +137,7 @@ interface PostArgs {
   readonly req: ImageEmbedRequest<"openai-compat">;
   // The call's `taskPostFetch`: the user's body and the capture ride every send.
   readonly fetch: typeof fetch;
+  readonly now: Clock;
   readonly headers: Record<string, string>;
   readonly signal: AbortSignal;
   readonly label: ScrubbedText;
@@ -157,6 +158,7 @@ async function embedOne(args: PostArgs): Promise<EmbeddedOne> {
   const post = (body: Record<string, unknown>): Promise<EmbeddedOne> =>
     fetchJson({
       fetch: args.fetch,
+      now: args.now,
       url: openAiPath(connection.baseUrl, EMBEDDINGS_PATH),
       method: "POST",
       headers: args.headers,
@@ -265,6 +267,7 @@ async function sendBody(args: {
     const sent = await embedOne({
       req,
       fetch: setup.post,
+      now: args.now,
       headers: setup.headers,
       signal: deadline.signal,
       label: setup.label,
@@ -309,7 +312,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
     return { vectors, model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }
 
@@ -323,6 +326,6 @@ export async function runOpenAiCompatImageEmbedSole(req: SoleImageEmbedRequest<"
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
     return { vectors: [vector], model: connection.model };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   }
 }

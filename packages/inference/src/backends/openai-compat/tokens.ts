@@ -8,7 +8,7 @@ import { TOKEN_ID_KEY, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { WordStatusReason } from "@orb/contracts/word-lists";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
-import type { ScheduleOp } from "@orb/kit/time";
+import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { authHeaders, fetchJson, quotedText, requestDeadline, resolvedScrubSet, scrubbedCause, serverRootOf } from "#backends/http";
 import type { FailureCause, Resolved, ResolvedSampling, ScrubbedWarning } from "#contract";
@@ -107,6 +107,7 @@ function tokenizeAbort(cause: FailureCause): ProviderError {
 interface TokenizeSend {
   readonly fetch: typeof fetch;
   readonly scheduleTimeout: ScheduleOp;
+  readonly now: Clock;
 }
 
 async function requestTokens(send: TokenizeSend, target: TokenTarget, text: string, signal: AbortSignal): Promise<ReturnType<TokenizeSpec["read"]>> {
@@ -116,6 +117,7 @@ async function requestTokens(send: TokenizeSend, target: TokenTarget, text: stri
   try {
     const result = await fetchJson({
       fetch: send.fetch,
+      now: send.now,
       url: `${serverRootOf(target.baseUrl)}${spec.path}`,
       method: "POST",
       headers: authHeaders(target.secret, target.headers),

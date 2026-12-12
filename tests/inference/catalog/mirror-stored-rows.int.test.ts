@@ -21,6 +21,8 @@ function mirrorOver(storedText: string): { readonly mirror: ReturnType<typeof cr
     key: KEY,
     schema: endpointModelsSchema,
     deps: {
+      // The case's warms answer from a script and dial nothing.
+      fetch: (): Promise<Response> => Promise.reject(new Error("the mirror case dials nothing")),
       now: () => FETCHED_AT,
       snapshotStore: {
         read: (key) => Promise.resolve(store.get(key) ?? null),

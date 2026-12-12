@@ -1134,6 +1134,10 @@ const TEST_CONSTANT_HOMES = {
     "planTurns, planItemReplay, userOwnedBodyKeys, userDecidesTemplateKwarg, agentSdkTurn, NATIVE_PREFILL_REFUSED and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan and the refusal it writes, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference/src/contract/resolve.ts":
     "ADAPTIVE_DEFAULT_EFFORT: the effort an adaptive model runs at when a turn states none, which the Claude matrix suite reads off the request a turn sends",
+  "packages/inference/src/contract/catalog-dial.ts":
+    "CatalogDial: the dial every catalog reader takes in place of a fetch and a signal, which a reader suite mints over its scripted host and the warm-dial type suite holds nominal; no inference door forwards it",
+  "packages/inference/src/contract/catalog.ts":
+    "DetectArgs and Mirror: the reader arguments and the warm signature the warm-dial type suite holds to the handed dial, which the inference door does not re-export",
   "packages/inference/src/contract/runtime.ts":
     "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
@@ -2854,6 +2858,22 @@ const EXECUTOR_BOUNDARIES = [
       path: INFERENCE,
       pathNot: [`${INFERENCE}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
     },
+  },
+  {
+    name: "catalog-dial-mint-importers",
+    comment:
+      "A catalog dial is minted only where its cancel is the read's own: the mirror on a warm's signal, a draft listing and a backend's list door on the request's, and the shared reads' source. A warm's read dials through the dial it is handed, so roles/catalog-warms.ts and every reader import the type alone.",
+    severity: "error",
+    from: {
+      pathNot: [
+        `${INFERENCE}catalog/(mirror|listing)\\.ts$`,
+        `${INFERENCE}backends/(anthropic-messages|google)/index\\.ts$`,
+        `${INFERENCE}roles/(catalog-mirrors|runtime-reads)\\.ts$`,
+        `${INFERENCE}contract/catalog-dial\\.ts$`,
+        TEST_TREES,
+      ],
+    },
+    to: { path: `${INFERENCE}contract/catalog-dial\\.ts$`, dependencyTypesNot: ["type-only", "type-import"] },
   },
   {
     name: "workbench-public-surface-only",
