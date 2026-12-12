@@ -438,6 +438,25 @@ export interface ToolCallInput {
   readonly partOrdinal?: number;
 }
 
+/** The vendor metadata a tool call hands back on the next request: what a record keeps beside the call. */
+export type ToolCallReplayMeta = Pick<ToolCallInput, "thoughtSignature" | "openrouter">;
+
+/** A tool call as a record keeps it for replay: its identity, its arguments and its {@link ToolCallReplayMeta}. */
+export type ToolCallReplay = Pick<ToolCallInput, "toolCallId" | "name" | "arguments"> & ToolCallReplayMeta;
+
+/** The call's {@link ToolCallReplayMeta}, with an unset field left out rather than stored as `undefined`. */
+export function toolCallReplayMetaOf(call: ToolCallReplayMeta): ToolCallReplayMeta {
+  return {
+    ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
+    ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
+  };
+}
+
+/** The call as a record keeps it ({@link ToolCallReplay}); a stream position the call carries is left out. */
+export function toolCallReplayOf(call: ToolCallReplay): ToolCallReplay {
+  return { toolCallId: call.toolCallId, name: call.name, arguments: call.arguments, ...toolCallReplayMetaOf(call) };
+}
+
 /** The SDK function tool, its `inputSchema` narrowed to the plain JSON object the registry cached at registration:
  *  the planner walks that object to scrub it for the wire's subset, which the SDK's `JSONSchema7` interface does not
  *  admit as a record. Every value is still a `LanguageModelV4FunctionTool`. The root is one object of named fields on
@@ -729,26 +748,6 @@ export type ChatTurnInput = ChatRequestCommon & {
   /** The names a slop list leaves alone (see the {@link HistoryArm} field of the same name). */
   readonly slopAllowNames?: readonly string[] | undefined;
 };
-
-/**
- * A one-shot SCHEMA-CONSTRAINED generation on a CHAT connection, whatever its wire: the caller hands over the two
- * prompts and the response format, and `runStructuredChat` (`roles/chat-rounds.ts`) runs it as one side-generation
- * chat turn. The format passes through untouched — the backend plans how it rides.
- */
-export interface StructuredChatInput {
-  readonly connection: Resolved<"chat">;
-  /** The vehicles the caller withholds, the same set it asked its turn route with. */
-  readonly withheld?: readonly StructuredVehicle[] | undefined;
-  /** The wire-capture correlation key; only the backends whose request carries a chat id stamp it. */
-  readonly chatId: ChatId;
-  readonly systemPrompt: string;
-  readonly userPrompt: string;
-  readonly responseFormat: ResponseFormat;
-  /** The caller's generation params. The call runs under the side-generation posture: an effort left unset runs
-   *  reasoning off, and a level or budget the caller states stands. `{}` states nothing. */
-  readonly params: SentIntent;
-  readonly signal: AbortSignal;
-}
 
 /** The Agent SDK backend's request: its wire's arm, so the backend stops compiling if its protocol's
  *  {@link CHAT_API_TRANSCRIPT} row stops saying `session`. */

@@ -64,6 +64,7 @@ import {
   runStructuredTurn,
   StructuredOutputError,
   toChatRequest,
+  toolCallReplayOf,
   wireToolsOf,
 } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
@@ -604,16 +605,7 @@ async function storeStep(
         kind: "assistant",
         text: result.reply,
         reasoning: replayableReasoningParts(result.reasoningParts ?? [], result.reasoning, reasoningReplayOf(generation)),
-        calls: [
-          ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
-          ...calls.map((call) => ({
-            toolCallId: call.toolCallId,
-            name: call.name,
-            arguments: call.arguments,
-            ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
-            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
-          })),
-        ],
+        calls: [...backendCalls.map(toolCallReplayOf), ...calls.map(toolCallReplayOf)],
         usage,
         restatement: copy.restatement,
       },

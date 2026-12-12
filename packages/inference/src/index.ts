@@ -89,6 +89,8 @@ export {
   statedOnConnection,
   textPart,
   toolCallPart,
+  toolCallReplayMetaOf,
+  toolCallReplayOf,
   toolResultRow,
   toolResultText,
   withPresetWindow,
@@ -113,7 +115,7 @@ export { LOCAL_LIGHT_MODEL_SLOTS } from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 // The route a turn is sent on and what it carries there, asked before the request exists: every pre-turn question a
 // caller asks reads this answer, never the connection's first offered route.
-export type { ForcedToolRoundInput, TurnAsk, TurnRoute, TurnSystemRows } from "./contract/turn-route.ts";
+export type { ForcedToolRoundInput, StructuredRoundSend, TurnAsk, TurnRoute, TurnSystemRows } from "./contract/turn-route.ts";
 // A chat turn's params with its word lists expanded once, for the turn-route door and the send alike (D358).
 export type { SentIntent, WordedIntent, WordFreeIntent } from "./contract/words.ts";
 export { resolveCachePolicy } from "./plan/cache.ts";
@@ -160,6 +162,7 @@ export {
   quietTurnAsk,
   sideGenAsk,
   structuredRoundAsk,
+  structuredRoundSend,
 } from "./roles/turn-ask.ts";
 export { turnAttachmentVerdict, turnRouteOf } from "./roles/turn-route.ts";
 export { presetRouteOf } from "./route/index.ts";

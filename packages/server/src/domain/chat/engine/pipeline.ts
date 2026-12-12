@@ -72,6 +72,7 @@ import {
   replayableReasoningParts,
   resolveCarryReasoning,
   supportsManagedCompaction,
+  toolCallReplayMetaOf,
   turnAttachmentVerdict,
   turnRouteOf,
 } from "@orb/inference";
@@ -1659,20 +1660,20 @@ function toolDepthSignatures(
   firstOrdinal: number,
 ): NonNullable<ContentSignatures["tools"]> {
   const reasoningParts = economics?.reasoningParts ?? [];
-  return calls.flatMap((call, index) =>
-    call.thoughtSignature === undefined && call.openrouter === undefined && reasoningParts.length === 0
+  return calls.flatMap((call, index) => {
+    const meta = toolCallReplayMetaOf(call);
+    return Object.keys(meta).length === 0 && reasoningParts.length === 0
       ? []
       : [
           {
             toolCallId: call.toolCallId,
             turnId,
             callOrdinal: firstOrdinal + index,
-            ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
-            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
+            ...meta,
             ...(reasoningParts.length === 0 ? {} : { reasoningParts: [...reasoningParts] }),
           },
-        ],
-  );
+        ];
+  });
 }
 
 /** One depth's thinking as the parts a later call may replay ({@link replayableReasoningParts}): set on the depth's

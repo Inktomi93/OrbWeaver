@@ -17,9 +17,9 @@ const LONG_REPLY = `${LONG_REPLY_MARK} ${"names every ember the keepers carried 
 const onResponses = (text: string): EdgeReply => ({ on: "/responses", reply: { kind: "text", text } });
 
 // The turn states its carry rung to the door, which sends it to Responses, the route that takes thinking back; the round
-// is fitted to that route's window, so the earlier long reply rides. Red on an ask without the carry rung: the door ties
-// the routes and answers chat completions, the round is fitted to its small window and drops the reply, while the send,
-// which carries the rung, still goes out on Responses.
+// is fitted to that route's window, so the earlier long reply rides. Red on an ask without the carry rung: the send
+// reads its params off the ask, so it carries no rung, the routes tie, and the round goes out on chat completions, where
+// the plan scripted no reply.
 test("a familiar's carry rung moves its round's fit with it to the route that takes thinking back", async () => {
   using plan = finiteReplies<EdgeReply>("turn-ask-carry", [onResponses(LONG_REPLY), onResponses("Noted.")]);
   const edge = planEdge(plan);

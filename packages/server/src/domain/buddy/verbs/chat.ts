@@ -20,7 +20,7 @@
 
 import { reasoningReplayOf } from "@orb/contracts/inference";
 import type { ChatTurnInput, ToolCallInput, WordedIntent } from "@orb/inference";
-import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
+import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, toolCallReplayOf, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -168,16 +168,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
         kind: "assistant",
         text: result.reply,
         reasoning: replayableReasoningParts(result.reasoningParts ?? [], result.reasoning, reasoningReplayOf(generation)),
-        calls: [
-          ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
-          ...calls.map((call) => ({
-            toolCallId: call.toolCallId,
-            name: call.name,
-            arguments: call.arguments,
-            ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
-            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
-          })),
-        ],
+        calls: [...backendCalls.map(toolCallReplayOf), ...calls.map(toolCallReplayOf)],
         usage,
         restatement: false,
       },

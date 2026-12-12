@@ -7,12 +7,12 @@ import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { ChatId } from "@orb/kit/ids";
 import { ownText } from "#contract";
 import type { ProviderExecutor } from "../contract/backend.ts";
-import type { ChatRequest, ChatTurnTask, StructuredChatInput, TranscriptChatRequest } from "../contract/chat.ts";
+import type { ChatRequest, ChatTurnTask, TranscriptChatRequest } from "../contract/chat.ts";
 import { holdsTranscript } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection } from "../contract/resolved.ts";
-import type { ForcedToolRoundInput } from "../contract/turn-route.ts";
+import type { ForcedToolRoundInput, StructuredChatInput } from "../contract/turn-route.ts";
 import type { SentIntent } from "../contract/words.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
@@ -72,16 +72,17 @@ export function toForcedToolRoundRequest(input: ForcedToolRoundInput): ChatReque
 /** Run a structured-output call as one side-generation chat turn on the connection's own api, and return the model's
  *  JSON payload (`""` where a tool vehicle went uncalled). The chat id rides for wire-capture correlation. */
 export async function runStructuredChat(executor: Pick<ProviderExecutor, "runChatTurn">, input: StructuredChatInput): Promise<string> {
+  const { send } = input;
   const result = await executor.runChatTurn(
     sideGenChatRequest({
-      connection: input.connection,
+      connection: send.ask.connection,
       item: { systemPrompt: input.systemPrompt, userPrompt: input.userPrompt },
-      params: input.params,
-      responseFormat: input.responseFormat,
-      withheld: input.withheld,
+      params: send.ask.params,
+      responseFormat: send.format,
+      withheld: send.ask.needs.structured?.withheld,
       chatId: input.chatId,
       signal: input.signal,
     }),
   );
-  return sideGenReplyOf(result, input.connection.model);
+  return sideGenReplyOf(result, send.ask.connection.model);
 }

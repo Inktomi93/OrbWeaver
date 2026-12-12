@@ -16,7 +16,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { WordedIntentOp } from "../contract/runtime.ts";
 import type { SideGenTask } from "../contract/side-gen.ts";
-import type { TurnAsk, TurnStructured } from "../contract/turn-route.ts";
+import type { StructuredRoundSend, TurnAsk, TurnStructured } from "../contract/turn-route.ts";
 import { mintTurnAsk } from "../contract/turn-route.ts";
 import type { SentIntent, WordedIntent, WordFreeIntent } from "../contract/words.ts";
 
@@ -179,4 +179,13 @@ export function structuredRoundAsk(
     continues: false,
     structured: { ...(round.format === null ? {} : { format: round.format }), withheld: round.withheld },
   });
+}
+
+/** A structured round's send: the ask {@link structuredRoundAsk} mints for its format, beside the format the request
+ *  sends. A caller probes the route with `send.ask` and sends the same value, so the two read one ask. */
+export function structuredRoundSend(
+  connection: Resolved<"chat">,
+  round: { readonly params: WordFreeIntent; readonly format: ResponseFormat; readonly withheld: readonly StructuredVehicle[] },
+): StructuredRoundSend {
+  return { ask: structuredRoundAsk(connection, round), format: round.format };
 }

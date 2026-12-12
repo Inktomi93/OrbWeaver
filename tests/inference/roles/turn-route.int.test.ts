@@ -125,10 +125,9 @@ test("the door weighs a Continue: it answers the route that continues the row, a
     ],
   });
   const connection = await wireConnection(root, { task: "chat", providerId: VLLM_PROVIDER_ID, model: "qwen3.8-27b", api: "auto", declared });
-  expect(turnRouteOf(await chatAsk(root, connection, { ...PLAIN, continues: true }))).toMatchObject({
-    connection: { api: "chat-completions" },
-    prefill: { honored: true },
-  });
+  const continued = turnRouteOf(await chatAsk(root, connection, { ...PLAIN, continues: true }));
+  expect(continued.connection.api).toBe("chat-completions");
+  expect(continued.prefill).toEqual({ honored: true });
   // Control: a fresh turn ties the routes and goes to the first.
   expect(turnRouteOf(await chatAsk(root, connection, PLAIN)).connection.api).toBe("responses");
 });

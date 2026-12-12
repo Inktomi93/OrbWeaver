@@ -20,7 +20,6 @@
 // on this verdict; the derivation itself is silent truth.
 
 import type { StructuredVehicle } from "@orb/contracts/inference";
-import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   RpgEffectiveDelivery,
   RpgExtractionMode,
@@ -53,11 +52,11 @@ export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeInte
   return turnRouteOf(forcedRoundAsk(conn, { params: roundParams, tools: toolDefinitions ?? null }));
 }
 
-/** The route a structured state write is sent on: a side generation with the round's own params, under
- *  {@link STATE_ROUND_WITHHELD}. `format` is the write's own; a gate asked before the schema exists omits it and learns
- *  whether the route carries a structured payload at all. */
-export function structuredRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, format?: ResponseFormat): TurnRoute {
-  return turnRouteOf(structuredRoundAsk(conn, { params: roundParams, format: format ?? null, withheld: STATE_ROUND_WITHHELD }));
+/** The route a structured state write is sent on, asked before its schema exists: a side generation with the round's
+ *  own params, under {@link STATE_ROUND_WITHHELD}, which learns whether the route carries a structured payload at all.
+ *  A write with its schema asks through its own send (`structuredShapes`). */
+function structuredRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent): TurnRoute {
+  return turnRouteOf(structuredRoundAsk(conn, { params: roundParams, format: null, withheld: STATE_ROUND_WITHHELD }));
 }
 
 // Does this connection have the tool-call write path: do a forced tool round's tools ride on the route the round is

@@ -9,7 +9,7 @@ import type { RpgRunExtraction } from "#src/domain/rpg/contract/service.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs } from "./prompts.ts";
-import { extractStructured } from "./round-connection.ts";
+import { extractionSend, extractStructured, stateRoundIntent } from "./round-connection.ts";
 import { isCancelled, logCancelled, logExtractionOutcome, logStrippedKeys, roundFailure, safeJson } from "./round-log.ts";
 
 /** Build the STRUCTURED-OUTPUT extraction op (§4.6). No longer a delivery mode of its own (the `reliable` knob
@@ -50,7 +50,7 @@ export function buildRunExtraction(deps: RpgRoundsDeps): RpgRunExtraction {
       chatId,
       systemPrompt: extractionSystem(inputs),
       userPrompt: buildExtractionUserPrompt(turnConnection.transcript, baseState, config, prose),
-      schema,
+      send: extractionSend(conn, await stateRoundIntent(deps, chatId), schema),
       signal,
     };
     // The structured-output extraction can THROW at the backend (e.g. a backend that doesn't honor

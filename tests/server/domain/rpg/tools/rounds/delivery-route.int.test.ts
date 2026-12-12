@@ -405,3 +405,66 @@ test("a state round's preview and its send read one ask, which the round's effor
     stateRoundOverflow: { windowTokens: SMALL_WINDOW },
   });
 });
+
+// No route carries tools, so the game's state rides the structured extraction. Both routes carry its payload; chat
+// completions, listed first, takes no effort and has a small window, and Responses takes the effort with the large one.
+const EXTRACTION_EFFORT: Pick<DeclaredCapability, "generation" | "routes"> = {
+  generation: {
+    input: ["text"],
+    context: { window: 64_000 },
+    tools: null,
+    output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text"] },
+    reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+  },
+  routes: [
+    { route: CHAT_ROUTE, features: NO_TOOLS, capability: { generation: { reasoning: { mode: "none", enabled: false }, context: { window: SMALL_WINDOW } } } },
+    { route: RESPONSES_ROUTE, features: NO_TOOLS },
+  ],
+};
+
+// The resync's window fit (`stateRoundWindowOf`) and its extraction request read one send (`extractionSend`), so the
+// round is fitted to the window of the route it goes out on. Red on a request that sends other params than its send's
+// ask: the fit reads Responses, and the request goes out on chat completions.
+test("a structured extraction's window fit and its request read one send, which the round's effort moves", async () => {
+  await using h = await resyncRoomOn(EXTRACTION_EFFORT, "auto", { effort: "high" });
+  await h.root.services.rpg.resyncFromStory({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
+  expect(h.sent.map(({ path }) => path)).toEqual(["/responses"]);
+  // Control: with no effort the routes tie and the fit reads chat completions' window, which the round cannot fit, so
+  // the resync refuses before any request.
+  await using unstated = await resyncRoomOn(EXTRACTION_EFFORT, "auto");
+  expect(
+    await unstated.root.services.rpg.resyncFromStory({ principal: unstated.owner, chatId: unstated.chatId, signal: new AbortController().signal }),
+  ).toMatchObject({ ok: false });
+  expect(unstated.sent).toEqual([]);
+});
+
+// Both routes carry tools and a structured payload; chat completions, listed first, takes no effort and Responses takes
+// it. A game that asks for a structured state round gets one.
+const STRUCTURED_EFFORT: Pick<DeclaredCapability, "generation" | "routes"> = {
+  generation: {
+    input: ["text"],
+    context: { window: 64_000 },
+    tools: { parallel: true, silencesProse: false },
+    output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text"] },
+    reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+  },
+  routes: [
+    { route: CHAT_ROUTE, capability: { generation: { reasoning: { mode: "none", enabled: false } } } },
+    { route: RESPONSES_ROUTE, features: { structuredMode: "guided-decoding" } },
+  ],
+};
+
+// The structured round's shape plan and its request read one send (`structuredShapes`), so the round goes out on the
+// route its shape was planned on, where its effort sends it. Red on a request that sends other params than its send's
+// ask: the round goes out on chat completions.
+test("a structured state round's plan and its request read one send, which the round's effort moves", async () => {
+  await using h = await resyncRoomOn(STRUCTURED_EFFORT, "structured", { effort: "high" });
+  await h.root.services.rpg.resyncFromStory({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
+  expect(h.sent).toEqual([
+    { path: "/responses", body: expect.objectContaining({ text: expect.objectContaining({ format: expect.objectContaining({ type: "json_schema" }) }) }) },
+  ]);
+  // Control: with no effort the routes tie and the round goes to the first.
+  await using unstated = await resyncRoomOn(STRUCTURED_EFFORT, "structured");
+  await unstated.root.services.rpg.resyncFromStory({ principal: unstated.owner, chatId: unstated.chatId, signal: new AbortController().signal });
+  expect(unstated.sent.map(({ path }) => path)).toEqual(["/chat/completions"]);
+});

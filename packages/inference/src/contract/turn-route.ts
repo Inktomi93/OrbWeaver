@@ -9,7 +9,7 @@ import type { ChatHistoryMessage, ChatTool, ChatTurnTask, GenerationObservationC
 import type { ChatPosture } from "./chat-posture.ts";
 import type { Resolved } from "./resolved.ts";
 import type { SideGenTask } from "./side-gen.ts";
-import type { SentIntent } from "./words.ts";
+import type { SentIntent, WordFreeIntent } from "./words.ts";
 
 /** A structured payload the turn asks for. */
 export interface TurnStructured {
@@ -83,6 +83,27 @@ export class TurnAsk<T extends TurnAskTask = "chat", P extends SentIntent = Sent
   get needs(): TurnNeeds {
     return this.#needs;
   }
+}
+
+/** A structured round's send: the ask its route is asked with, and the format the request sends. The ask holds the
+ *  round's params, its connection and the vehicles it withholds, so a probe and the send read one value. */
+export interface StructuredRoundSend {
+  readonly ask: TurnAsk<"chat", WordFreeIntent>;
+  readonly format: ResponseFormat;
+}
+
+/**
+ * A one-shot SCHEMA-CONSTRAINED generation on a CHAT connection, whatever its wire: the caller hands over the two
+ * prompts and the round's send, and `runStructuredChat` (`roles/chat-rounds.ts`) runs it as one side-generation chat
+ * turn on the send's connection with its params. The format passes through untouched; the backend plans how it rides.
+ */
+export interface StructuredChatInput {
+  readonly send: StructuredRoundSend;
+  /** The wire-capture correlation key; only the backends whose request carries a chat id stamp it. */
+  readonly chatId: ChatId;
+  readonly systemPrompt: string;
+  readonly userPrompt: string;
+  readonly signal: AbortSignal;
 }
 
 /** The turn-ask builders' mint; the package door does not export it. */

@@ -5,7 +5,8 @@
 // @subject packages/inference/src/roles/chat-rounds.ts
 import type { StructuredVehicle } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { forcedRoundAsk, runStructuredChat, structuredRoundAsk, toForcedToolRoundRequest, turnRouteOf } from "@orb/inference";
+import type { StructuredRoundSend } from "@orb/inference";
+import { forcedRoundAsk, runStructuredChat, structuredRoundAsk, structuredRoundSend, toForcedToolRoundRequest, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -24,6 +25,7 @@ const LOOKUP = {
   inputSchema: present(toolInputOf({ type: "object", properties: { q: { type: "string" } }, required: ["q"], additionalProperties: false })),
 };
 const ALL_VEHICLES: readonly StructuredVehicle[] = ["response-format", "forced-tool", "offered-tool"];
+const ANSWER_FORMAT = { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) };
 
 function chunk(delta: Record<string, unknown>, finish: string | null): SseEvent {
   return {
@@ -89,12 +91,10 @@ test("a structured call is carried while a vehicle is left, and returns the mode
   expect(turnRouteOf(structuredRoundAsk(connection, { params: {}, format: null, withheld: ALL_VEHICLES })).structured).toEqual([]);
 
   const reply = await runStructuredChat(root.app.runtime.executor, {
-    connection,
+    send: structuredRoundSend(connection, { params: {}, format: ANSWER_FORMAT, withheld: [] }),
     chatId: root.idSource.typeId("chat"),
     systemPrompt: "Answer in JSON.",
     userPrompt: "Say it.",
-    responseFormat: { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) },
-    params: {},
     signal: new AbortController().signal,
   });
   expect(JSON.parse(reply)).toEqual({ answer: "seen" });
@@ -112,12 +112,10 @@ test("a structured call the model's filter ended is refused, never returned as a
   });
   await expect(
     runStructuredChat(root.app.runtime.executor, {
-      connection,
+      send: structuredRoundSend(connection, { params: {}, format: ANSWER_FORMAT, withheld: [] }),
       chatId: root.idSource.typeId("chat"),
       systemPrompt: "Answer in JSON.",
       userPrompt: "Say it.",
-      responseFormat: { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) },
-      params: {},
       signal: new AbortController().signal,
     }),
   ).rejects.toMatchObject({ kind: "refused", retryable: false, message: "the model refused the request" });
@@ -134,17 +132,11 @@ test("a vehicle the caller withholds is not sent: the structured call rides a fo
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
   });
-  const ask = {
-    connection,
-    chatId: root.idSource.typeId("chat"),
-    systemPrompt: "Answer in JSON.",
-    userPrompt: "Say it.",
-    responseFormat: { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) },
-    params: {},
-    signal: new AbortController().signal,
-  };
-  await runStructuredChat(root.app.runtime.executor, ask).catch(() => undefined);
-  await runStructuredChat(root.app.runtime.executor, { ...ask, withheld: ["response-format"] }).catch(() => undefined);
+  const item = { chatId: root.idSource.typeId("chat"), systemPrompt: "Answer in JSON.", userPrompt: "Say it.", signal: new AbortController().signal };
+  const sendOf = (vehicles: readonly StructuredVehicle[]): StructuredRoundSend =>
+    structuredRoundSend(connection, { params: {}, format: ANSWER_FORMAT, withheld: vehicles });
+  await runStructuredChat(root.app.runtime.executor, { ...item, send: sendOf([]) }).catch(() => undefined);
+  await runStructuredChat(root.app.runtime.executor, { ...item, send: sendOf(["response-format"]) }).catch(() => undefined);
   const [native, withheld] = recorded.map((request) => request.body);
   expect(native).toHaveProperty("response_format");
   expect(native).not.toHaveProperty("tool_choice");

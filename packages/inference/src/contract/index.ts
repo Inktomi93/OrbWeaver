@@ -61,6 +61,8 @@ export {
   replayableReasoningParts,
   textPart,
   toolCallPart,
+  toolCallReplayMetaOf,
+  toolCallReplayOf,
   toolResultRow,
   toolResultText,
 } from "./chat.ts";

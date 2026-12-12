@@ -6,7 +6,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { composePopulateTeaching, constrainPopulateSchema, rpgGameConfigSchema, rpgPopulateSchema, salvagePopulate } from "@orb/contracts/rpg";
-import type { Resolved } from "@orb/inference";
+import type { Resolved, WordFreeIntent } from "@orb/inference";
 import { isResolveRefusal } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId, UserId } from "@orb/kit/ids";
@@ -18,7 +18,7 @@ import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
 import { hasStructuredWriter } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
-import { extractStructured, roomWindowed, stateRoundIntent } from "./round-connection.ts";
+import { extractionSend, extractStructured, roomWindowed, stateRoundIntent } from "./round-connection.ts";
 import { logExtractionOutcome, safeJson } from "./round-log.ts";
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -80,7 +80,7 @@ async function resolveHostRoundConnection(
   chatId: ChatId,
   hostUserId: UserId,
   signal: AbortSignal,
-): Promise<{ readonly ok: true; readonly conn: Resolved<"chat"> } | { readonly ok: false; readonly reason: string }> {
+): Promise<{ readonly ok: true; readonly conn: Resolved<"chat">; readonly params: WordFreeIntent } | { readonly ok: false; readonly reason: string }> {
   const host = await deps.resolveHostPrincipal(hostUserId);
   let conn: Resolved<"chat">;
   try {
@@ -92,14 +92,16 @@ async function resolveHostRoundConnection(
     }
     throw err;
   }
-  if (!hasStructuredWriter(conn, await stateRoundIntent(deps, chatId))) {
+  // The gate and the round's send read these params, so the writer the gate finds is the one the round is sent on.
+  const params = await stateRoundIntent(deps, chatId);
+  if (!hasStructuredWriter(conn, params)) {
     deps.logger.warn(
       { event: "rpg.populate.readonly", chatId, model: conn.model, api: conn.api },
       "rpg populate: connection has no structured writer — no round",
     );
     return { ok: false, reason: POPULATE_READONLY_REASON };
   }
-  return { ok: true, conn };
+  return { ok: true, conn, params };
 }
 
 /** The populate round's REF surface: the ONE target actor and nothing else. Every other axis is empty because
@@ -139,7 +141,7 @@ export function buildRunPopulateExtraction(input: RpgRoundsAssemblyDeps): RpgCon
       chatId,
       systemPrompt: `${resolveProseText("rpg.populate.systemHeader", prose)}\n\n${composePopulateTeaching({ config: game?.config ?? rpgGameConfigSchema.parse({}), prose })}`,
       userPrompt: populateUserPrompt(corpus, targetRef, prose),
-      schema: constrainPopulateSchema(projectJsonSchema(rpgPopulateSchema), targetRef),
+      send: extractionSend(conn, resolved.params, constrainPopulateSchema(projectJsonSchema(rpgPopulateSchema), targetRef)),
       signal,
     };
     let text: string;
