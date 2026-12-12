@@ -1,5 +1,6 @@
 // orb/unbracketed-host-judgement refuses an address judgement whose argument is a URL host still spelled with its IPv6
-// brackets, read directly, through string calls, a conditional or a `const`, and passes a host unbracketed first.
+// brackets, read directly, through string calls, a conditional, any write of a variable, a destructured `hostname` or
+// a helper's parameter, and passes a host unbracketed first.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -52,6 +53,16 @@ test.for([
   ["a hand-made unbracket", 'export const judged = parseIp(url.hostname.replace(/^\\[|\\]$/gu, ""));'],
   ["a conditional arm", 'export const judged = (local: boolean): boolean => isPrivateOrLoopback(local ? "127.0.0.1" : url.hostname);'],
   ["an optional read", 'declare const maybe: URL | null;\nexport const judged = parseIp(maybe?.hostname ?? "");'],
+  ["a destructured read", "const { hostname } = url;\nexport const judged = parseIp(hostname);"],
+  ["a renamed destructured read with a default", 'const { hostname: host = "" } = url;\nexport const judged = isPrivateOrLoopback(host);'],
+  ["a destructured parameter", "export const judged = ({ hostname }: URL): boolean => isPrivateOrLoopback(hostname);"],
+  ["a let host trimmed in place", "let host = url.hostname;\nhost = host.trim();\nexport const judged = parseIp(host);"],
+  ["a let host assigned after its declaration", 'let host = "";\nhost = url.hostname;\nexport const judged = parseIp(host);'],
+  ["a helper's parameter", "function judge(host: string): boolean {\n  return parseIp(host) !== null;\n}\nexport const judged = judge(url.hostname);"],
+  [
+    "an arrow helper's later parameter",
+    "const inRange = (list: readonly string[], host: string): boolean => isInRanges(host, list);\nexport const judged = inRange(ranges, url.hostname.toLowerCase());",
+  ],
 ] as const)("refuses %s", async ([, body]) => {
   expect((await findings(body)).map(({ line }) => line)).toHaveLength(1);
 });
@@ -61,6 +72,12 @@ test.for([
   ["an unbracketed read bound to a const", "const host = unbracketHost(url.hostname).toLowerCase();\nexport const judged = isPrivateOrLoopback(host);"],
   ["a socket address", "declare const peer: string;\nexport const judged = isInRanges(peer, ranges);"],
   ["a host read by a function that is no address judgement", 'export const named = url.hostname.endsWith(".lan");'],
+  ["a destructured field that is no host", "const { port } = url;\nexport const judged = parseIp(port);"],
+  ["a let host unbracketed in every write", "let host = unbracketHost(url.hostname);\nhost = host.trim();\nexport const judged = parseIp(host);"],
+  [
+    "a helper every call passes an unbracketed host or a socket address",
+    "declare const peer: string;\nfunction judge(host: string): boolean {\n  return parseIp(host) !== null;\n}\nexport const judged = [judge(unbracketHost(url.hostname)), judge(peer)];",
+  ],
 ] as const)("passes %s", async ([, body]) => {
   expect(await findings(body)).toEqual([]);
 });

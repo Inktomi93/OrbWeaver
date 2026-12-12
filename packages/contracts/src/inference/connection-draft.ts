@@ -11,6 +11,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
+import { EMBED_SPACE_FIELDS } from "./capability/embedding.ts";
 import { declaredCapabilityWriteSchema, declaredRouteSchema } from "./capability/override.ts";
 import { connectionApiSchema, connectionTransportSchema, modelCheckSchema } from "./connection.ts";
 import { modelIdSchema } from "./model-schema.ts";
@@ -41,6 +42,41 @@ export const connectionFieldsSchema = z.strictObject({
   allowBackground: z.boolean().optional(),
   promptCache: promptCacheSettingsSchema.nullable().optional(),
 });
+
+/** A connection field a vector space's identity is derived from. */
+export type SpaceIdentityField = (typeof EMBED_SPACE_FIELDS)[number];
+type ResolutionField = Exclude<keyof z.input<typeof connectionFieldsSchema>, SpaceIdentityField>;
+const SPACE_EFFECTS = ["resolves", "inert"] as const;
+type SpaceEffect = (typeof SPACE_EFFECTS)[number];
+
+/** Every writable field outside a space's identity, by whether its patch can change which encoder a vector task
+ *  resolves. A field added to {@link connectionFieldsSchema} fails `tsc` here until it is classified.
+ *
+ *  @remarks A changed credential can make an unresolvable encoder resolve, and background work switched on funds a
+ *  paused encoder again, so either can move a space the patch never named. */
+export const CONNECTION_RESOLUTION_EFFECT = {
+  label: "inert",
+  credentialId: "resolves",
+  modelCheck: "inert",
+  allowBackground: "resolves",
+  promptCache: "inert",
+} as const satisfies Record<ResolutionField, SpaceEffect>;
+
+/** The fields whose patch can move an owner's vector space, from a classification of every field the caller writes:
+ *  the server derives its own over the verb's field type, so a field only the verb writes is classified too. */
+export function spacePatchFieldsOf<Field extends string>(effects: Readonly<Record<Field, SpaceEffect>>): readonly (SpaceIdentityField | Field)[] {
+  const isField = (key: string): key is Field => Object.hasOwn(effects, key);
+  return [
+    ...EMBED_SPACE_FIELDS,
+    ...Object.keys(effects)
+      .filter(isField)
+      .filter((field) => effects[field] === "resolves"),
+  ];
+}
+
+/** The connection fields whose patch can move an owner's vector space: a write naming one asks the rebuild preview
+ *  first, runs in the owner's write queue and settles the space it may have moved. */
+export const SPACE_PATCH_FIELDS = spacePatchFieldsOf(CONNECTION_RESOLUTION_EFFECT);
 
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/u;
 

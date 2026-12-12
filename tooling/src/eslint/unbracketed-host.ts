@@ -1,11 +1,13 @@
 // A URL host reaches an address judgement only through `unbracketHost` (`@orb/kit/ip`). `new URL("http://[::1]").hostname`
 // keeps the brackets, `parseIp` reads `[::1]` as no address, and a host that is no address sits in no range, so every range
-// check passes it in silence. The rule follows the judged argument back through string calls, conditionals and `const`
-// bindings, and refuses it when it ends at a `.hostname` read; a call to any other function ends the trace.
+// check passes it in silence. The rule follows the judged argument back through string calls, conditionals, every write
+// of a variable (`const`, `let`, a later assignment), a destructured `hostname`, and a parameter to each argument the
+// file's own calls of that function pass it; it refuses the argument when a path ends at a `.hostname` read. A call to
+// any other function ends the trace, and so does a function the file never calls by name (an export, a callback).
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
-import { AST_NODE_TYPES } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
@@ -26,7 +28,7 @@ const HOST_PRESERVING_METHODS: ReadonlySet<string> = new Set([
   "slice",
 ]);
 const HOSTNAME = "hostname";
-// A bound on the `const` chain the trace follows, so a binding cycle cannot loop it.
+// A bound on the binding and call chain the trace follows, so a cycle (`host = host.trim()`, recursion) cannot loop it.
 const TRACE_DEPTH = 8;
 
 function calleeName(call: TSESTree.CallExpression): string | null | undefined {
@@ -57,21 +59,81 @@ function carriesHostname(context: OrbRuleContext, node: TSESTree.Node, depth: nu
         carriesHostname(context, node.callee.object, depth)
       );
     case AST_NODE_TYPES.Identifier:
-      return constInitializers(context, node).some((init) => carriesHostname(context, init, depth + 1));
+      return identifierCarriesHostname(context, node, depth + 1);
     default:
       return false;
   }
 }
 
-/** The initializer of the `const` an identifier reads, when it has exactly one plain declarator. */
-function constInitializers(context: OrbRuleContext, identifier: TSESTree.Identifier): readonly TSESTree.Expression[] {
+/** Whether any value the variable an identifier reads can hold is a host: a write to it (its initializer or a later
+ *  assignment), a `hostname` it was destructured from, or an argument a call passes to it as a parameter. */
+function identifierCarriesHostname(context: OrbRuleContext, identifier: TSESTree.Identifier, depth: number): boolean {
   const variable = context.sourceCode.getScope(identifier).references.find((reference) => reference.identifier === identifier)?.resolved;
-  const [def, ...more] = variable?.defs ?? [];
-  if (def === undefined || more.length > 0 || def.node.type !== AST_NODE_TYPES.VariableDeclarator || def.node.id.type !== AST_NODE_TYPES.Identifier) {
+  if (variable === null || variable === undefined) {
+    return false;
+  }
+  return (
+    variable.defs.some(
+      (def) => destructuredKey(def.name) === HOSTNAME || parameterArguments(context, def).some((arg) => carriesHostname(context, arg, depth)),
+    ) ||
+    variable.references.some(
+      (reference) => reference.writeExpr !== null && reference.writeExpr !== undefined && carriesHostname(context, reference.writeExpr, depth),
+    )
+  );
+}
+
+/** The property a binding was destructured from (`{ hostname }`, `{ hostname: host }`, `{ hostname = "" }`), at any depth
+ *  of a declaration's or a parameter's pattern. */
+function destructuredKey(name: TSESTree.Node): string | undefined {
+  const holder = name.parent?.type === AST_NODE_TYPES.AssignmentPattern && name.parent.left === name ? name.parent : name;
+  const property = holder.parent;
+  if (property?.type !== AST_NODE_TYPES.Property || property.value !== holder || property.parent.type !== AST_NODE_TYPES.ObjectPattern) {
+    return undefined;
+  }
+  if (property.key.type === AST_NODE_TYPES.Identifier && !property.computed) {
+    return property.key.name;
+  }
+  return property.key.type === AST_NODE_TYPES.Literal ? String(property.key.value) : undefined;
+}
+
+/** The name a function is called by and the node that declares it: its own declaration, or a declarator it initializes. */
+function calledName(
+  fn: TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression,
+): { readonly owner: TSESTree.Node; readonly name: string } | null {
+  if (fn.type === AST_NODE_TYPES.FunctionDeclaration) {
+    return fn.id === null ? null : { owner: fn, name: fn.id.name };
+  }
+  const declarator = fn.parent;
+  if (declarator.type !== AST_NODE_TYPES.VariableDeclarator || declarator.init !== fn || declarator.id.type !== AST_NODE_TYPES.Identifier) {
+    return null;
+  }
+  return { owner: declarator, name: declarator.id.name };
+}
+
+/** The arguments the file's own calls pass to a parameter, when its function is declared or bound to a name it is called
+ *  by; an export or a callback is called from somewhere this file cannot see. */
+function parameterArguments(context: OrbRuleContext, def: TSESLint.Scope.Definition): readonly TSESTree.Node[] {
+  if (def.type !== TSESLint.Scope.DefinitionType.Parameter) {
     return [];
   }
-  const declaration = def.parent;
-  return declaration?.type === AST_NODE_TYPES.VariableDeclaration && declaration.kind === "const" && def.node.init !== null ? [def.node.init] : [];
+  const fn = def.node;
+  if (fn.type !== AST_NODE_TYPES.FunctionDeclaration && fn.type !== AST_NODE_TYPES.FunctionExpression && fn.type !== AST_NODE_TYPES.ArrowFunctionExpression) {
+    return [];
+  }
+  const index = fn.params.findIndex((param) => param === def.name || (param.type === AST_NODE_TYPES.AssignmentPattern && param.left === def.name));
+  const named = calledName(fn);
+  if (index === -1 || named === null) {
+    return [];
+  }
+  return context.sourceCode
+    .getDeclaredVariables(named.owner)
+    .filter((variable) => variable.name === named.name)
+    .flatMap((variable) => variable.references)
+    .flatMap((reference) => {
+      const call = reference.identifier.parent;
+      const argument = call.type === AST_NODE_TYPES.CallExpression && call.callee === reference.identifier ? call.arguments[index] : undefined;
+      return argument === undefined || argument.type === AST_NODE_TYPES.SpreadElement ? [] : [argument];
+    });
 }
 
 /** Refuses an address judgement whose argument is a URL host still spelled with its IPv6 brackets. */
