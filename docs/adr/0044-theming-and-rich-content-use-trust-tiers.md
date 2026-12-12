@@ -17,7 +17,7 @@ User theming + rich message content: **two trust tiers, isolation by physics** â
 
 ## Consequences
 
-A theme is a token value set, never a structural mode. Per-character styling covers the ST token subset (accent, role bubbles, name color, prose semantics, font, radius and surface) with no injection surface. The live emit surface is `THEME_SCOPE_EMIT_VARS` in `packages/ui/src/content/theme-scope/clamp.ts`, and it grows only for chrome whose absence leaves an unthemed edge on a themed panel. Native `<audio controls>` and `<video controls>` are the one declaratively interactive HTML class, because a card can play media with no card JS.
+A theme is a token value set, never a structural mode. Per-character styling covers the ST token subset (accent, role bubbles, name color, prose semantics, font, radius and surface) with no injection surface. The live emit surface is `THEME_SCOPE_EMIT_VARS` in `packages/ui/src/content/theme-scope/emit-vars.ts`, and it grows only for chrome whose absence leaves an unthemed edge on a themed panel. Native `<audio controls>` and `<video controls>` are the one declaratively interactive HTML class, because a card can play media with no card JS.
 
 ## Alternatives rejected
 

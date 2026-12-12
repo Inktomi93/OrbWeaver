@@ -63,7 +63,7 @@ export const useResetPreset = createEntityMutation<inferInput<Trpc["preset"]["re
 });
 
 /** Set (or clear) the ACTIVE-for-generation preset — patches the `seeds` section's `defaultPresetId`
- *  (settings/index.ts), the SAME live-flip seam persona identity uses (`useSetPersonaSeed`). A settings
+ *  (the `seeds` section of `packages/contracts/src/settings/index.ts`), the SAME live-flip seam persona identity uses (`useSetPersonaSeed`). A settings
  *  write, not a preset write: the preset rows never change, only which one the runner picks. `busDriven` —
  *  `updateUserSettingsSection` emits `settingsChanged` UNCONDITIONALLY and `USER_BUS_FILTERS.settingsChanged`
  *  covers `getUserSettings` (the LIST dropdown + CONTEXT Usage tab both read it), so the echo reconciles the

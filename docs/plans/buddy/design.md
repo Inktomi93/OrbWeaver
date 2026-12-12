@@ -225,7 +225,7 @@ Where it diverges from the rulings:
 
 ## Coupled sites
 
-- packages/plugin-toolchain/src/index.ts: ts.createCompilerHost at :219 and readFile at :217, :265 and :282 read the disk directly; the file-source seam lands here, and the CLI keeps its disk adapter.
+- `compileSource` in `packages/plugin-toolchain/src/index.ts`: ts.createCompilerHost and the readFile calls read the disk directly; the file-source seam lands here, and the CLI keeps its disk adapter.
 - packages/server/src/infra/plugin-host/: the broker, the runtime pool and the README's runtime pin and memory measurements; buddy test runs take a bounded share under D347, D348 and D349.
 - packages/server/src/domain/plugin/: the install funnel, consent and activation, and plugin.list invalidation that makes an approved plugin appear live. The path from approval to a live plugin has not been traced end to end.
 - packages/server/src/domain/workloads/: the durable build job, admission and boot reclaim.

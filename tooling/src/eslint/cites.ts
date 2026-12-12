@@ -22,17 +22,22 @@ export const RELATIVE = new RegExp(String.raw`(?<![\w./*@-])\.{1,2}\/[\w./+@-]*\
 // so a `-model.ts` suffix pattern stays prose, and a `.d.ts` name is a package's published types, not a repo file.
 export const BARE = /(?<![\w./*@-])[A-Za-z0-9_][\w-]*(?:\.[\w-]+)*(?:\.md|(?<!\.d)\.tsx?)(?![\w*{/-])/gu;
 export const URL_RE = /\bhttps?:\/\/\S+/gu;
-// A code file cited by its line ("features.ts:855", "stream.ts:55-58"): any edit above the line moves it, so the cite
-// silently points at other code. A cite names the symbol or a stable anchor instead.
-export const CODE_LINE_CITE = /(?<![\w./*@+-])(?:\.{1,2}\/)*[\w+@-]+(?:[./][\w+@-]+)*\.(?:tsx?|mjs):\d+/gu;
-// A code file named with a line in words ("`row.tsx` line 113", "view.ts lines 75-80") is the same line cite.
-export const CODE_LINE_WORDS = /(?<![\w./*@+-])(?:\.{1,2}\/)*[\w+@-]+(?:[./][\w+@-]+)*\.(?:tsx?|mjs)`? lines? \d+/gu;
+// A file the repository owns and edits, cited by its line ("features.ts:855", "README.md:40", "shell.css:448",
+// "stream.ts:55-58"): any edit above the line moves it, so the cite silently points at other text. A cite names the
+// symbol, the heading or a stable anchor instead. Left out: `.js`, where the only tracked file is a vendored asset, so a
+// `.js` line names a package's shipped bundle at a pinned version, and `.d.ts`, a package's published types.
+const LINE_CITED_EXT = String.raw`(?:(?<!\.d)\.tsx?|\.[cm]js|\.md|\.ya?ml|\.jsonc?|\.css|\.html|\.sh|\.sql|\.toml|\.env)`;
+const LINE_CITED_PATH = String.raw`(?<![\w./*@+-])(?:\.{1,2}\/)*[\w+@-]+(?:[./][\w+@-]+)*${LINE_CITED_EXT}`;
+export const LINE_CITE = new RegExp(String.raw`${LINE_CITED_PATH}:\d+`, "gu");
+// The same file named with a line in words ("`row.tsx` line 113", "view.ts lines 75-80") or by a hosting anchor
+// ("README.md#L40").
+export const LINE_WORDS = new RegExp(String.raw`${LINE_CITED_PATH}(?:\x60? lines? \d+|#L\d+)`, "gu");
 // A bare line number (" :781", "(`:571`)") continues the nearest file named before it in the same comment or paragraph,
-// on its line or an earlier one; after a code file it is the same line cite. A file name that ends the search for that
-// nearest file is any `name.ext`.
+// on its line or an earlier one; after a line-cited file it is the same line cite. A file name that ends the search for
+// that nearest file is any `name.ext`.
 export const LINE_CONTINUATION = /(?<=[\s(`]):\d+(?:[-–]\d+)?(?=[\s`),;.]|$)/gu;
 export const FILE_NAME = /(?<![\w.+-])[\w+-]+(?:\.[\w+-]+)*\.[a-z]{1,5}\b/gu;
-export const CODE_FILE = /\.(?:tsx?|mjs)$/u;
+export const LINE_CITED_FILE = new RegExp(`${LINE_CITED_EXT}$`, "u");
 // A glob, brace, placeholder or elision is a prose pattern, never a literal cite.
 export const NON_LITERAL = /[*{}<>…]|\.\.\.|NNNN/u;
 

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { configureFixtureGitIdentity, execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { docFileCount, docLayerProblems, newAdr, newItems, newPlan, readBatch } from "../../../../tooling/src/doc/index.ts";
+import { scaledBudget } from "../../_load-budget.ts";
 import { WRITTEN_CONTENT, written } from "../_written-item.ts";
 
 const TODAY = "2026-09-23";
@@ -154,7 +155,8 @@ test("the text rules read AGENTS.md and the .claude rules, skills and agents, bu
   ]);
 });
 
-test("the real repository's governed docs are clean", ({ repoRoot }) => {
+// One structural parse of every governed doc is the cost, so the deadline scales with box load.
+test("the real repository's governed docs are clean", { timeout: scaledBudget(60_000) }, ({ repoRoot }) => {
   expect(docFileCount(repoRoot)).toBeGreaterThan(0);
   expect(docLayerProblems(repoRoot)).toEqual([]);
 });

@@ -84,7 +84,7 @@ This section is the one home of the cite grammar for comments, `AGENTS.md`, `.cl
 
 Quoted text is an example and cites nothing. A glob, a placeholder and a build output directory (`node_modules/`, `dist/`) cite nothing.
 
-Cite code by a symbol in its file, never by line number: an edit above the line moves it. `tests/tooling/doc/comment-path-citations.repo.int.test.ts` refuses a `.ts`, `.tsx` or `.mjs` path followed by `:<line>` or `line <n>`, and a parenthesized `:<line>` after such a path earlier in the paragraph, in a code comment, a law document, a rule and a `docs/work` item. It also refuses a symbol in its file that the file does not declare. Quoted text and a fenced sample are exempt, and a report is not read.
+Cite code by a symbol in its file, never by line number: an edit above the line moves it. Cite a Markdown, YAML, JSON, CSS or other non-code file by its heading, key or selector, or by `§<n>` for a doc section. `tests/tooling/doc/comment-path-citations.repo.int.test.ts` refuses a path followed by `:<line>`, `:<line>-<line>`, `#L<line>` or `line <n>`, and a parenthesized `:<line>` after such a path earlier in the paragraph. It reads every tracked Markdown file except a report and vendored text, and the comments of every file a cite can sit in. The refused extensions are `.ts`, `.tsx`, `.cjs`, `.mjs`, `.md`, `.yml`, `.yaml`, `.json`, `.jsonc`, `.css`, `.html`, `.sh`, `.sql`, `.toml` and `.env`. A `.js` or `.d.ts` path names a package's shipped bundle or published types, and a URL pinned to a commit keeps its line number, so those are exempt. The test also refuses a symbol in its file that the file does not declare. Quoted text and a fenced sample are exempt, and a report is not read.
 
 ## Enforcement claims
 
