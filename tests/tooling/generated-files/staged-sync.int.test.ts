@@ -195,11 +195,19 @@ test("after a pathspec commit, an output the real index holds stale is reset; on
   expect(readFileSync(join(repo, "gen/surface.txt"), "utf8")).toBe("EDITING\n");
 });
 
-test("the hook's first decision reads only the listed paths: a source or output before a commit, an output after", () => {
+test("the hook's first decision reads the index: a staged or deleted source or output before a commit, a held output after", ({ scratch }) => {
+  const repo = plantRepo(scratch);
   const rows = [TOKENS, SURFACE];
-  expect(rowsApply("pre-commit", ["notes.txt"], rows)).toBe(false);
-  expect(rowsApply("pre-commit", ["notes.txt", "src/tokens/base.txt"], rows)).toBe(true);
-  expect(rowsApply("pre-commit", ["gen/surface.txt"], rows)).toBe(true);
-  expect(rowsApply("post-commit", ["src/tokens/base.txt"], rows)).toBe(false);
-  expect(rowsApply("post-commit", ["gen/tokens.txt"], rows)).toBe(true);
+  plantFile(repo, "notes.txt", "more notes\n");
+  execFixtureGit(repo, ["add", "notes.txt"]);
+  expect(rowsApply("pre-commit", repo, {}, rows)).toBe(false);
+  expect(rowsApply("post-commit", repo, {}, rows)).toBe(false);
+
+  execFixtureGit(repo, ["rm", "-q", "src/tokens/base.txt"]);
+  expect(rowsApply("pre-commit", repo, {}, rows)).toBe(true);
+  expect(rowsApply("post-commit", repo, {}, rows)).toBe(false);
+
+  plantFile(repo, "gen/surface.txt", "HAND EDIT\n");
+  execFixtureGit(repo, ["add", "gen/surface.txt"]);
+  expect(rowsApply("post-commit", repo, {}, rows)).toBe(true);
 });

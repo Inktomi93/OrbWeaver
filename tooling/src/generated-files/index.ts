@@ -16,16 +16,28 @@ import { GENERATED_FILES } from "./table.ts";
 export const GENERATED_FILE_HOOKS = ["pre-commit", "post-commit"] as const;
 export type GeneratedFileHook = (typeof GENERATED_FILE_HOOKS)[number];
 
-// What each hook's paths must match for a row to apply: a staged source or output before a commit, an output the
-// index still holds after one.
-const HOOK_GLOBS: Readonly<Record<GeneratedFileHook, (row: GeneratedFileRow) => readonly string[]>> = {
-  "pre-commit": (row) => [...row.sources, ...row.outputs],
-  "post-commit": (row) => row.outputs,
+// The paths a commit stages, both sides of a rename included.
+const STAGED_PATHS_ARGS: readonly string[] = ["diff", "--cached", "--name-only", "--no-renames", "-z"];
+
+// The staged paths that make a row run: its sources, and its outputs, since a hand-edited output is stale too.
+const triggers = (row: GeneratedFileRow): readonly string[] => [...row.sources, ...row.outputs];
+
+// The outputs the index holds apart from HEAD.
+const heldOutputs = (git: Git, rows: readonly GeneratedFileRow[]): string[] =>
+  nulList(git.read(["diff", "--cached", "--name-only", "-z", "--", ...pathspecs(rows.flatMap((row) => row.outputs))]));
+
+// Whether a hook has work: a staged source or output before a commit, an output the index still holds after one.
+const HOOK_WORK: Readonly<Record<GeneratedFileHook, (git: Git, rows: readonly GeneratedFileRow[]) => boolean>> = {
+  "pre-commit": (git, rows) => {
+    const staged = nulList(git.read(STAGED_PATHS_ARGS));
+    return rows.some((row) => matching(staged, triggers(row)).length > 0);
+  },
+  "post-commit": (git, rows) => heldOutputs(git, rows).length > 0,
 };
 
-/** Whether any row applies to the paths a hook lists, decided without spawning git or a generator. */
-export function rowsApply(hook: GeneratedFileHook, paths: readonly string[], rows: readonly GeneratedFileRow[] = GENERATED_FILES): boolean {
-  return rows.some((row) => matching(paths, HOOK_GLOBS[hook](row)).length > 0);
+/** Whether any row applies to the hook's index, decided by one git read before any generator or tool runner loads. */
+export function rowsApply(hook: GeneratedFileHook, root: string, index: HookIndex = {}, rows: readonly GeneratedFileRow[] = GENERATED_FILES): boolean {
+  return HOOK_WORK[hook](gitIn(root, index), rows);
 }
 
 /** The index a git hook names: a commit with pathspecs runs its hooks over a temporary index. */
@@ -62,8 +74,6 @@ type RowOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "regenerated"; readonly files: readonly string[]; readonly drift: readonly string[] };
 
-// The paths a commit stages, both sides of a rename included.
-const STAGED_PATHS_ARGS: readonly string[] = ["diff", "--cached", "--name-only", "--no-renames", "-z"];
 const MARKDOWN_LINK = /\]\(([^)]+\.md)\)/gu;
 const DIFF_BODY_LINE = /^[+-](?![+-]{2} )/u;
 // The tail of a failed generator's output a refusal quotes.
@@ -135,7 +145,7 @@ function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "r
 }
 
 function syncRow(pass: Pass, row: GeneratedFileRow): RowOutcome {
-  const touched = matching(pass.staged, HOOK_GLOBS["pre-commit"](row));
+  const touched = matching(pass.staged, triggers(row));
   if (touched.length === 0) {
     return CURRENT;
   }
@@ -190,8 +200,7 @@ export function syncStagedGenerated(root: string, index: HookIndex = {}, rows: r
  */
 export function restageCommittedOutputs(root: string, index: HookIndex = {}, rows: readonly GeneratedFileRow[] = GENERATED_FILES): string[] {
   const git = gitIn(root, index);
-  const held = nulList(git.read(["diff", "--cached", "--name-only", "-z", "--", ...pathspecs(rows.flatMap((row) => row.outputs))]));
-  const reset = held.filter((file) => git.status(["diff", "--quiet", "HEAD", "--", file]) === 0);
+  const reset = heldOutputs(git, rows).filter((file) => git.status(["diff", "--quiet", "HEAD", "--", file]) === 0);
   for (const file of reset) {
     git.read(["reset", "--quiet", "HEAD", "--", file]);
   }
