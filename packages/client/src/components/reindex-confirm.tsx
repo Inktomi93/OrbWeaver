@@ -5,6 +5,10 @@
 // Guarded edits run one at a time, in the order they were made: a second edit waits until the first has landed, been
 // cancelled or been refused, and only then asks its own preview, so neither is lost and each is judged against the row
 // the one before it left. A switch turning background work back on and a model change made with it are two such edits.
+// An edit counts as waiting from its preview until its write lands, so a caller can mark its control busy for all of it.
+//
+// A refused edit's line names the edit and stands beside the next edit's confirm, so a refusal never hides a confirm. It
+// stays until a later edit from the same control lands, because until then it is still true.
 //
 // Leaving the surface ends the queue. A hidden `<Activity>` and an unmount run the same effect cleanup, and React cannot
 // say which it is, so the cleanup cannot wait for a return: it drops every edit not yet written, says so in a notice, and
@@ -14,13 +18,15 @@ import type { EmbedSpaceChangePreview, EmbedTargetRefusal } from "@orb/contracts
 import { Text } from "@orb/ui/text";
 import type { inferInput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Trpc } from "#data";
 import { useTRPCClient } from "#data";
+import type { NotifyNotice } from "#lib";
 import {
   embedRefusalText,
   notify,
   REINDEX_CONFIRM_COPY,
+  refusedEditText,
   reindexConfirmDescription,
   reindexDroppedNotice,
   reindexNeedsConfirm,
@@ -28,7 +34,6 @@ import {
   surfaceDeferredFailure,
   trpcErrorCode,
 } from "#lib";
-import type { ConfirmDialogProps } from "./confirm-dialog.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 
 /** The tRPC code of a request the server refused as bad input. */
@@ -41,55 +46,91 @@ type EmbedSpaceChange = inferInput<Trpc["connection"]["embedSpaceChangePreview"]
  *  write's landing holds the next guarded edit until it settles; its failure stays the caller's to report. */
 type GuardedWrite = (checksEmbedder: boolean) => PromiseLike<unknown> | undefined;
 
-/** A guarded edit waiting for its turn to ask the preview. `discarded` runs when the edit is decided not to be written: its
- *  confirm cancelled, its preview refused, or the surface left before it was written. */
+/** What a caller says about one guarded edit. */
+export interface GuardOptions {
+  /** The change in the user's words ("Model corpus-embed-v2"), named by its refusal line and by the notice that says it
+   *  was dropped. */
+  readonly name?: string;
+  /** The control that made the edit: its refusal line stays until a later edit from the same control lands. */
+  readonly site?: string;
+  /** Runs when the edit is decided not to be written: its confirm cancelled, its preview refused, or the surface left
+   *  before it was written, so a field holding the edit's draft can go back to the saved value. */
+  readonly discarded?: () => void;
+  /** Where focus goes when the edit's confirm closes and the control that made the edit is gone; `false` once it moved
+   *  focus itself. */
+  readonly returnFocus?: () => boolean;
+}
+
+/** A guarded edit waiting for its turn to ask the preview. `origin` is the control that had focus when the edit was made. */
 interface QueuedEdit {
   readonly change: EmbedSpaceChange;
   readonly write: GuardedWrite;
-  readonly discarded: (() => void) | undefined;
+  readonly options: GuardOptions;
+  readonly origin: HTMLElement | null;
 }
 
 /** Where the edit at the head of the queue stands: none, asking its preview, held at the confirm (`preview` is `null`
- *  when the preview could not be read, so the confirm asks without counts), or written and settling. */
+ *  when the preview could not be read, so the confirm asks without counts), or written and landing. */
 type Head =
   | { readonly phase: "none" }
   | { readonly phase: "asking"; readonly edit: QueuedEdit }
   | { readonly phase: "held"; readonly edit: QueuedEdit; readonly preview: EmbedSpaceChangePreview | null }
-  | { readonly phase: "settling" };
+  | { readonly phase: "landing"; readonly edit: QueuedEdit };
 
 type HeldEdit = Extract<Head, { readonly phase: "held" }>;
 
 const NO_HEAD: Head = { phase: "none" };
-const SETTLING: Head = { phase: "settling" };
 
 /** How one judged edit left the head: settled, so the next takes its turn, or held at the confirm until the user answers. */
 type Judged = "settled" | "held";
 
+interface RefusedEdit {
+  readonly refusal: EmbedTargetRefusal;
+  readonly options: GuardOptions;
+}
+
+export interface ReindexConfirmOptions {
+  /** Where focus lands when the confirm closes and neither the edit's control nor its own `returnFocus` took it; `false`
+   *  once it moved focus itself. */
+  readonly finalFocus?: () => boolean;
+  /** The notice for edits dropped because the surface was left, from what each edit's caller said about it. */
+  readonly droppedNotice?: (dropped: readonly GuardOptions[]) => NotifyNotice;
+}
+
 export interface ReindexConfirm {
   /** Write `change` through `write`, after the user confirms when it would rebuild a non-empty index. An edit made while
-   *  another is still being judged or confirmed waits its turn. `discarded` runs when the edit is not written (a cancelled
-   *  confirm, a refused preview, the surface left), so a field holding the edit's draft can go back to the saved value. */
-  readonly guard: (change: EmbedSpaceChange, write: GuardedWrite, discarded?: () => void) => void;
-  /** How many guarded edits are not yet decided: the one asking its preview and every one waiting behind the head. */
+   *  another is still being judged, confirmed or landed waits its turn. */
+  readonly guard: (change: EmbedSpaceChange, write: GuardedWrite, options?: GuardOptions) => void;
+  /** How many guarded edits are not yet decided or landed: the one asking its preview or landing its write, and every one
+   *  waiting behind the head. The one held at the confirm is not counted: the confirm itself is on screen. */
   readonly waiting: number;
-  /** Some guarded edit is still being checked or waits its turn; the caller says it is checking meanwhile. */
+  /** Some guarded edit is still being checked, waits its turn, or is landing; the caller says it is checking meanwhile. */
   readonly asking: boolean;
   readonly dialog: ReactElement;
 }
 
-/** `finalFocus`: where focus lands when the confirm closes, because the control that opened it may be gone. */
-export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"]): ReindexConfirm {
+const countedPhases: ReadonlySet<Head["phase"]> = new Set<Head["phase"]>(["asking", "landing"]);
+
+function defaultDroppedNotice(dropped: readonly GuardOptions[]): NotifyNotice {
+  return reindexDroppedNotice(dropped.length);
+}
+
+export function useReindexConfirm({ finalFocus, droppedNotice = defaultDroppedNotice }: ReindexConfirmOptions = {}): ReindexConfirm {
   const client = useTRPCClient();
   const queue = useRef<QueuedEdit[]>([]);
   // The confirm's edit is taken out of the head once, by whichever of confirm and cancel answers first.
   const head = useRef<Head>(NO_HEAD);
   // Bumped when the surface is left: an answer asked before it belongs to a queue that no longer exists.
   const generation = useRef(0);
-  const [refusal, setRefusal] = useState<EmbedTargetRefusal | null>(null);
+  const [refused, setRefused] = useState<RefusedEdit | null>(null);
   const [pending, setPending] = useState<HeldEdit | null>(null);
+  // The edit the confirm asked about last: it keeps the confirm's words and its focus return through the close.
+  const [shown, setShown] = useState<HeldEdit | null>(null);
   const [waiting, setWaiting] = useState(0);
 
-  const countWaiting = (): void => setWaiting(queue.current.length + (head.current.phase === "asking" ? 1 : 0));
+  const countWaiting = (): void => setWaiting(queue.current.length + (countedPhases.has(head.current.phase) ? 1 : 0));
+  // Read at the cleanup, so a caller's notice built each render never re-runs the cleanup that drops the queue.
+  const sayDropped = useEffectEvent((dropped: readonly GuardOptions[]): void => notify.warn(droppedNotice(dropped)));
 
   useEffect(
     () => (): void => {
@@ -100,25 +141,31 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
       setPending(null);
       setWaiting(0);
       for (const edit of unwritten) {
-        edit.discarded?.();
+        edit.options.discarded?.();
       }
       if (unwritten.length > 0) {
-        notify.warn(reindexDroppedNotice(unwritten.length));
+        sayDropped(unwritten.map((edit) => edit.options));
       }
     },
     [],
   );
 
-  // A rejected landing is the caller's to report; the queue only needs it settled.
-  const landing = async (write: PromiseLike<unknown> | undefined): Promise<void> => {
-    head.current = SETTLING;
+  // A rejected landing is the caller's to report; the queue only needs it settled. A landed edit retires the refusal line
+  // of an earlier edit from the same control, which is no longer what that control holds.
+  const landing = async (edit: QueuedEdit, write: PromiseLike<unknown> | undefined, current: () => boolean): Promise<void> => {
+    head.current = { phase: "landing", edit };
+    countWaiting();
     await Promise.allSettled([write]);
+    if (current() && edit.options.site !== undefined) {
+      setRefused((line) => (line?.options.site === edit.options.site ? null : line));
+    }
   };
 
   const hold = (edit: QueuedEdit, preview: EmbedSpaceChangePreview | null): Judged => {
     const held: HeldEdit = { phase: "held", edit, preview };
     head.current = held;
     setPending(held);
+    setShown(held);
     countWaiting();
     return "held";
   };
@@ -140,21 +187,21 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
       if (trpcErrorCode(error) !== BAD_REQUEST_CODE) {
         return hold(edit, null);
       }
-      await landing(edit.write(false));
+      await landing(edit, edit.write(false), current);
       return "settled";
     }
     if (!current()) {
       return "settled";
     }
     if (preview.refusal !== null) {
-      setRefusal(preview.refusal);
-      edit.discarded?.();
+      setRefused({ refusal: preview.refusal, options: edit.options });
+      edit.options.discarded?.();
       return "settled";
     }
     if (reindexNeedsConfirm(preview)) {
       return hold(edit, preview);
     }
-    await landing(edit.write(preview.reindex));
+    await landing(edit, edit.write(preview.reindex), current);
     return "settled";
   };
 
@@ -192,15 +239,15 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
   const take = (): HeldEdit | null => {
     const held = head.current.phase === "held" ? head.current : null;
     if (held !== null) {
-      head.current = SETTLING;
+      head.current = { phase: "landing", edit: held.edit };
     }
     setPending(null);
     return held;
   };
 
-  const guard = (change: EmbedSpaceChange, write: GuardedWrite, discarded?: () => void): void => {
-    setRefusal(null);
-    queue.current.push({ change, write, discarded });
+  const guard = (change: EmbedSpaceChange, write: GuardedWrite, options: GuardOptions = {}): void => {
+    const focused = document.activeElement;
+    queue.current.push({ change, write, options, origin: focused instanceof HTMLElement ? focused : null });
     if (head.current.phase === "none") {
       advance();
     } else {
@@ -208,33 +255,43 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
     }
   };
 
+  // Focus goes back to the control that made the edit, else where the edit's caller says, else where the surface says.
+  // `false` tells the confirm that focus was placed.
+  const returnFocus = (): boolean => {
+    const origin = shown?.edit.origin ?? null;
+    if (origin?.isConnected === true) {
+      origin.focus();
+      return false;
+    }
+    return shown?.edit.options.returnFocus?.() ?? finalFocus?.() ?? true;
+  };
+
   const dialog = (
     <>
-      {/* A refused edit's line and the next edit's confirm stand side by side, so a refusal never hides a confirm. */}
-      {refusal === null ? null : (
+      {refused === null ? null : (
         <Text role="alert" tone="destructive" voice="gloss">
-          {embedRefusalText(refusal)}
+          {refused.options.name === undefined ? embedRefusalText(refused.refusal) : refusedEditText(refused.options.name, refused.refusal)}
         </Text>
       )}
       <ConfirmDialog
         title={REINDEX_CONFIRM_COPY.title}
-        description={reindexConfirmDescription(pending?.preview ?? null)}
+        description={reindexConfirmDescription(shown?.preview ?? null)}
         confirmLabel={REINDEX_CONFIRM_COPY.confirmLabel}
-        {...(finalFocus === undefined ? {} : { finalFocus })}
+        finalFocus={returnFocus}
         open={pending !== null}
         onOpenChange={(open): void => {
           // A close the confirm did not answer is a cancel: that edit is not written, and the next one takes its turn.
           const cancelled = open ? null : take();
           if (cancelled !== null) {
-            cancelled.edit.discarded?.();
+            cancelled.edit.options.discarded?.();
             run(() => Promise.resolve<Judged>("settled"));
           }
         }}
         onConfirm={(): void => {
           const confirmed = take();
           if (confirmed !== null) {
-            run(async () => {
-              await landing(confirmed.edit.write(confirmed.preview?.reindex ?? true));
+            run(async (current) => {
+              await landing(confirmed.edit, confirmed.edit.write(confirmed.preview?.reindex ?? true), current);
               return "settled";
             });
           }

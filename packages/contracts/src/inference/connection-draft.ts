@@ -78,6 +78,13 @@ export function spacePatchFieldsOf<Field extends string>(effects: Readonly<Recor
  *  first, runs in the owner's write queue and settles the space it may have moved. */
 export const SPACE_PATCH_FIELDS = spacePatchFieldsOf(CONNECTION_RESOLUTION_EFFECT);
 
+type ResolvingField = {
+  [Field in keyof typeof CONNECTION_RESOLUTION_EFFECT]: (typeof CONNECTION_RESOLUTION_EFFECT)[Field] extends "resolves" ? Field : never;
+}[keyof typeof CONNECTION_RESOLUTION_EFFECT];
+
+/** A field whose patch can move an owner's vector space: a member of {@link SPACE_PATCH_FIELDS}. */
+export type SpacePatchField = SpaceIdentityField | ResolvingField;
+
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/u;
 
 /** Why a drafted base URL is refused, or `undefined` for one a draft may carry. */

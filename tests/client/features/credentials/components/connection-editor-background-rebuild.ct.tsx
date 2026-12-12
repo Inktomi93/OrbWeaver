@@ -3,19 +3,14 @@
 // the switch moves the owner's vector space: the editor asks for the rebuild preview and holds the write until the user
 // confirms. The same switch on an embedder whose space did not change writes straight through with no confirm, even
 // when the model list answers while its preview asks: the list's check correction must not take the switch's place. A
-// model picked while the switch's preview asks waits its turn, then asks its own: both edits land, and the editor says
-// how many edits wait meanwhile. A refused edit's line never hides the next edit's confirm, a cancelled confirm hands the
-// turn to the edit behind it, and leaving the settings section while an edit asks drops it with a notice and leaves
-// the queue free for the next edit.
-
-import {
-  allowBackgroundSwitchName,
-  connectionSummary,
-  embedRefusalText,
-  REINDEX_CONFIRM_COPY,
-  reindexDroppedNotice,
-  reindexWaitingText,
-} from "@orb/client/lib";
+// model picked while the switch's preview asks waits its turn, then asks its own: both edits land.
+//
+// While an edit waits, the editor says so in a band on screen and through a standing announcer, and the control that made
+// it stays busy until its write lands. The confirm hands focus back to that control. A refused edit's line names the edit,
+// stands beside the next confirm and goes once a later edit of the field lands; a refused or cancelled edit puts back only
+// its own field. Leaving the settings section while an edit asks drops it with a notice that names it and reopens the
+// connection.
+import { allowBackgroundSwitchName, connectionSummary, openConnectionName, REINDEX_CONFIRM_COPY, refusedEditText, reindexWaitingText } from "@orb/client/lib";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
@@ -33,7 +28,14 @@ import {
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
-import { CONNECTIONS_GROUP_LABEL } from "#client/features/credentials/lib/credentials-names.ts";
+import { backgroundStateLabel, droppedEditsNotice } from "#client/features/credentials/lib/connections-copy.ts";
+import {
+  CONNECTION_EDITOR_TIER_TITLES,
+  CONNECTION_NAME_FIELD_NAME,
+  CONNECTIONS_GROUP_LABEL,
+  guardedEditName,
+  VECTOR_WIDTH_FACT_NAME,
+} from "#client/features/credentials/lib/credentials-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
@@ -41,6 +43,8 @@ const STORY = "tests/client/features/credentials/components/_connections-list-st
 const SHELL_STORY = "tests/support/browser/ct-shell-reads-stories/ShellAmbientStory";
 const THIRD_EMBED_MODEL = modelIdSchema.parse(`${CORPUS_EMBED_MODEL}-third`);
 const EMBEDDINGS_URL = `${CORPUS_PROVIDER_ENDPOINT}/embeddings`;
+// What the name test types into the Name field while a refusal arrives.
+const TYPED = " draft";
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -124,6 +128,28 @@ async function mountEditor(
   return await openEditor(page, embedder);
 }
 
+/** Mount the production shell on the settings section over `embedder`, `held` as in {@link mountEditor}, open Connections
+ *  and then the embedder's editor. The shell's content pane is the editor's real scrollport. */
+async function mountShellEditor(
+  { mount, page }: Pick<PlaywrightTestArgs, "mount" | "page">,
+  embedder: EmbedderRoot,
+  held: (caller: Caller) => Partial<TrpcRoutes<Served>> = () => ({}),
+): Promise<Locator> {
+  const { root, caller } = embedder;
+  await routeTrpc(page, {
+    ...createShellAmbientReads(root.corpus.wire, root.ownerId),
+    ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...SERVED]),
+    ...held(caller),
+  });
+  await seedShellState(page, { activeSection: "config", panelOverrides: { config: { list: "docked", context: "docked" } } });
+  await mount<typeof ShellAmbientStory>(SHELL_STORY, {});
+  await page
+    .getByRole("button", { name: new RegExp(`^${CONNECTIONS_GROUP_LABEL}`, "u") })
+    .first()
+    .click();
+  return await openEditor(page, embedder);
+}
+
 /** Pause the corpus's bound text embedder, run `whilePaused`, then open its editor and return its background switch. */
 async function pausedEmbedderSwitch(
   args: Pick<PlaywrightTestArgs, "mount" | "page">,
@@ -167,6 +193,12 @@ function editsWaiting(page: Page): Locator {
   return page.locator("[data-edits-waiting]");
 }
 
+/** While the embedder is paused its model moves to the alternate, checked against the list, so switching background work
+ *  back on moves the owner's vector space and asks the confirm. */
+async function changeModelWhilePaused(caller: Caller, connectionId: ConnectionId): Promise<void> {
+  await caller.connection.update({ connectionId, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL, modelCheck: "listed" } });
+}
+
 /** What the confirm names for a change of the embedder's model away from the corpus's own. */
 function modelChange(to: ModelId): string {
   return `model changed from ${CORPUS_EMBED_MODEL} to ${to}`;
@@ -174,9 +206,7 @@ function modelChange(to: ModelId): string {
 
 test("switching background work back on after the paused embedder's model changed previews the rebuild before it writes", async ({ mount, page }) => {
   await using stack = new AsyncDisposableStack();
-  const backgroundSwitch = await pausedEmbedderSwitch({ mount, page }, stack, async (caller, connectionId) => {
-    await caller.connection.update({ connectionId, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL, modelCheck: "listed" } });
-  });
+  const backgroundSwitch = await pausedEmbedderSwitch({ mount, page }, stack, changeModelWhilePaused);
   await flip(backgroundSwitch);
   const confirm = rebuildConfirm(page);
   await expect(confirm).toBeVisible();
@@ -264,7 +294,142 @@ test("a model picked while the switch's preview asks waits its turn, and both ed
   await expect(editsWaiting(page)).toHaveCount(0);
 });
 
-test("a model refused while another pick waits does not hide the waiting pick's confirm", async ({ mount, page }) => {
+/** Pause the embedder after a model change, mount its editor with the switch's preview and its write both held, and press
+ *  the switch: its edit is now waiting on its preview. */
+async function switchEditWaiting(
+  args: Pick<PlaywrightTestArgs, "mount" | "page">,
+  stack: AsyncDisposableStack,
+): Promise<{ readonly backgroundSwitch: Locator; readonly preview: ReturnType<typeof holdServed>; readonly write: ReturnType<typeof holdServed> }> {
+  const preview = holdServed();
+  const write = holdServed();
+  const embedder = await embedderRoot(stack);
+  await pauseThen(embedder, changeModelWhilePaused);
+  const backgroundSwitch = await mountShellEditor(args, embedder, (caller) => ({
+    ...holdFirstPreview(preview)(caller),
+    ...serveCorpusProcedures(caller, ["connection.update"], () => write),
+  }));
+  await flip(backgroundSwitch);
+  await preview.requested;
+  return { backgroundSwitch, preview, write };
+}
+
+/** Confirm the switch's rebuild once its preview answers, and wait for its write to be asked. */
+async function confirmInto(
+  page: Page,
+  { preview, write }: { readonly preview: ReturnType<typeof holdServed>; readonly write: ReturnType<typeof holdServed> },
+): Promise<void> {
+  preview.release();
+  await rebuildConfirm(page).getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
+  await write.requested;
+}
+
+test.describe("while the switch's edit waits, in the production shell", () => {
+  // The desktop the review measured on: the switch sits below the fold of the editor's head.
+  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1280, height: 800 } });
+
+  test("the waiting band is on screen and on top beside the switch, from its preview until its write lands", async ({ mount, page }) => {
+    await using stack = new AsyncDisposableStack();
+    const held = await switchEditWaiting({ mount, page }, stack);
+    const band = editsWaiting(page);
+    await expect(band).toHaveText(reindexWaitingText(1));
+    // Where the user is when they press it: the switch on screen, a screen below the editor's head.
+    await held.backgroundSwitch.scrollIntoViewIfNeeded();
+    await expect(held.backgroundSwitch).toBeInViewport();
+    await expect(page.locator('[data-slot="config-drill-header"]')).not.toBeInViewport();
+    await expect(band).toBeInViewport();
+    const drawnOnTop = await band.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    });
+    expect(drawnOnTop).toBe(true);
+    await confirmInto(page, held);
+    // The write is in flight: the band stays until it lands.
+    await expect(band).toHaveText(reindexWaitingText(1));
+    await expect(band).toBeInViewport();
+    held.write.release();
+    await expect(held.backgroundSwitch).toBeChecked();
+    await expect(band).toHaveCount(0);
+  });
+
+  test("the switch is marked busy from its preview until its write lands", async ({ mount, page }) => {
+    await using stack = new AsyncDisposableStack();
+    const held = await switchEditWaiting({ mount, page }, stack);
+    await expect(held.backgroundSwitch).toHaveAttribute("aria-busy", "true");
+    await confirmInto(page, held);
+    await expect(held.backgroundSwitch).toHaveAttribute("aria-busy", "true");
+    await expect(held.backgroundSwitch).not.toBeChecked();
+    held.write.release();
+    await expect(held.backgroundSwitch).toBeChecked();
+    await expect(held.backgroundSwitch).toHaveAttribute("aria-busy", "false");
+  });
+
+  test("the waiting words are said by a standing announcer outside the busy subtree", async ({ mount, page }) => {
+    await using stack = new AsyncDisposableStack();
+    const held = await switchEditWaiting({ mount, page }, stack);
+    const announced = page.getByRole("status").filter({ hasText: reindexWaitingText(1) });
+    await expect(announced).toHaveCount(1);
+    // A busy ancestor holds back what is said inside it, and a region that mounts holding its words is not reliably read.
+    expect(await announced.evaluate((node) => node.closest('[aria-busy="true"]') === null)).toBe(true);
+    const region = await announced.elementHandle();
+    await confirmInto(page, held);
+    held.write.release();
+    await expect(held.backgroundSwitch).toBeChecked();
+    expect(await region.evaluate((node) => node.isConnected && node.textContent === "")).toBe(true);
+  });
+});
+
+test("the confirm hands focus back to the switch that opened it, not to the vector-width row", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const embedder = await embedderRoot(stack);
+  await pauseThen(embedder, changeModelWhilePaused);
+  const backgroundSwitch = await mountEditor({ mount, page }, embedder);
+  const advanced = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") });
+  await advanced.focus();
+  await advanced.press("Enter");
+  // The width row is on the page, where a confirm used to send focus whichever control opened it.
+  await expect(page.locator('[data-slot="connection-fact-row"]').filter({ hasText: VECTOR_WIDTH_FACT_NAME })).toHaveCount(1);
+
+  const confirm = rebuildConfirm(page);
+  await flip(backgroundSwitch);
+  await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(backgroundSwitch).toBeFocused();
+
+  await flip(backgroundSwitch);
+  await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(backgroundSwitch).toBeFocused();
+  await expect(backgroundSwitch).toBeChecked();
+});
+
+test("a refused pick's line names the pick, stands beside the next pick's confirm, and goes once that pick lands", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const embedder = await embedderRoot(stack, CORPUS_ALTERNATE_EMBED_MODEL);
+  const { label } = await embedder.caller.connection.get({ connectionId: embedder.connectionId });
+  await mountEditor({ mount, page }, embedder);
+  const alternate = page.getByRole("option", { name: CORPUS_ALTERNATE_EMBED_MODEL, exact: true });
+  await expect(alternate).toBeVisible();
+  await alternate.click();
+
+  // The provider refuses the pick, so its preview says so by name and writes nothing.
+  const refusedLine = page
+    .getByRole("alert", { includeHidden: true })
+    .filter({ hasText: refusedEditText(guardedEditName("model", { model: CORPUS_ALTERNATE_EMBED_MODEL }), { kind: "auth" }) });
+  await expect(refusedLine).toHaveCount(1);
+  await page.getByRole("option", { name: THIRD_EMBED_MODEL, exact: true }).click();
+  const confirm = rebuildConfirm(page);
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText(modelChange(THIRD_EMBED_MODEL));
+  // The confirm is modal, so the line behind it is read with the hidden part of the tree: it is still there and true.
+  await expect(refusedLine).toHaveCount(1);
+  await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
+  const landed = page.getByRole("switch", { name: allowBackgroundSwitchName({ label, model: THIRD_EMBED_MODEL }), exact: true });
+  await expect(landed).toBeChecked();
+  // A later pick landed on the same field, so the line about the refused one is gone.
+  await expect(refusedLine).toHaveCount(0);
+});
+
+test("a refused pick puts only the model field back: a name being typed keeps its text and its focus", async ({ mount, page }) => {
   await using stack = new AsyncDisposableStack();
   const preview = holdServed();
   const embedder = await embedderRoot(stack, CORPUS_ALTERNATE_EMBED_MODEL);
@@ -274,74 +439,79 @@ test("a model refused while another pick waits does not hide the waiting pick's 
   await expect(alternate).toBeVisible();
   await alternate.click();
   await preview.requested;
-  await page.getByRole("option", { name: THIRD_EMBED_MODEL, exact: true }).click();
+  const name = page.getByRole("textbox", { name: CONNECTION_NAME_FIELD_NAME, exact: true });
+  await name.focus();
+  await name.press("End");
+  await page.keyboard.type(TYPED);
   preview.release();
 
-  // The provider refuses the first pick, so its preview says so and writes nothing; the second pick still asks.
-  // The confirm is modal, so the line behind it is read with the hidden part of the tree.
-  await expect(page.getByRole("alert", { includeHidden: true }).filter({ hasText: embedRefusalText({ kind: "auth" }) })).toHaveCount(1);
-  const confirm = rebuildConfirm(page);
-  await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(modelChange(THIRD_EMBED_MODEL));
-  await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
-  const landed = page.getByRole("switch", { name: allowBackgroundSwitchName({ label, model: THIRD_EMBED_MODEL }), exact: true });
-  await expect(landed).toBeChecked();
+  const picked = page.locator('[data-slot="model-picker-picked"]');
+  await expect(picked).not.toContainText(CORPUS_ALTERNATE_EMBED_MODEL);
+  await expect(picked).toContainText(CORPUS_EMBED_MODEL);
+  await expect(name).toHaveValue(`${label}${TYPED}`);
+  await expect(name).toBeFocused();
 });
 
-test("cancelling one pick's confirm writes nothing for it and hands the confirm to the pick waiting behind it", async ({ mount, page }) => {
+test("cancelling a pick's confirm writes nothing and puts the field back on the saved model", async ({ mount, page }) => {
   await using stack = new AsyncDisposableStack();
-  const preview = holdServed();
   const embedder = await embedderRoot(stack);
-  await mountEditor({ mount, page }, embedder, holdFirstPreview(preview));
+  await mountEditor({ mount, page }, embedder);
   const alternate = page.getByRole("option", { name: CORPUS_ALTERNATE_EMBED_MODEL, exact: true });
   await expect(alternate).toBeVisible();
   await alternate.click();
+  const confirm = rebuildConfirm(page);
+  await expect(confirm).toContainText(modelChange(CORPUS_ALTERNATE_EMBED_MODEL));
+  // The field shows the pick while its confirm asks.
+  const picked = page.locator('[data-slot="model-picker-picked"]');
+  await expect(picked).toContainText(CORPUS_ALTERNATE_EMBED_MODEL);
+  await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(picked).not.toContainText(CORPUS_ALTERNATE_EMBED_MODEL);
+  await expect(picked).toContainText(CORPUS_EMBED_MODEL);
+  expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).model).toBe(CORPUS_EMBED_MODEL);
+});
+
+test("cancelling the switch's confirm hands the turn to the pick waiting behind it", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const preview = holdServed();
+  const embedder = await embedderRoot(stack);
+  await pauseThen(embedder, changeModelWhilePaused);
+  const backgroundSwitch = await mountEditor({ mount, page }, embedder, holdFirstPreview(preview));
+  const own = page.getByRole("option", { name: CORPUS_EMBED_MODEL, exact: true });
+  await expect(own).toBeVisible();
+  await flip(backgroundSwitch);
   await preview.requested;
-  await page.getByRole("option", { name: THIRD_EMBED_MODEL, exact: true }).click();
+  // A pick on another control waits behind the switch's preview.
+  await own.click();
+  await expect(editsWaiting(page)).toHaveText(reindexWaitingText(2));
   preview.release();
 
   const confirm = rebuildConfirm(page);
   await expect(confirm).toContainText(modelChange(CORPUS_ALTERNATE_EMBED_MODEL));
-  // The field shows the last pick while its edits wait.
-  const picked = page.locator('[data-slot="model-picker-picked"]');
-  await expect(picked).toContainText(THIRD_EMBED_MODEL);
   await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
-  // The second pick is judged against the row the cancel left, which still holds the corpus's own model.
-  await expect(confirm).toContainText(modelChange(THIRD_EMBED_MODEL));
-  await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
-  // Each pick asked once: with both cancelled nothing waits, no confirm asks again, and the row keeps its model.
+  // The switch was not written; the pick behind it took its turn and landed.
+  await expect.poll(async () => (await embedder.caller.connection.get({ connectionId: embedder.connectionId })).model).toBe(CORPUS_EMBED_MODEL);
   await expect(editsWaiting(page)).toHaveCount(0);
-  await expect(confirm).toHaveCount(0);
-  expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).model).toBe(CORPUS_EMBED_MODEL);
-  // Neither pick was written, so the field shows the saved model again, not a pick the user cancelled.
-  await expect(picked).not.toContainText(THIRD_EMBED_MODEL);
-  await expect(picked).not.toContainText(CORPUS_ALTERNATE_EMBED_MODEL);
-  await expect(picked).toContainText(CORPUS_EMBED_MODEL);
+  // The switch is named for the model it now runs, the one the pick put back.
+  const { label } = await embedder.caller.connection.get({ connectionId: embedder.connectionId });
+  await expect(page.getByRole("switch", { name: allowBackgroundSwitchName({ label, model: CORPUS_EMBED_MODEL }), exact: true })).not.toBeChecked();
+  expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(false);
 });
 
 test.describe("in the production shell", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
 
-  test("leaving the settings section while a switch's preview asks drops that edit with a notice, and the next edit still asks", async ({ mount, page }) => {
+  test("leaving the settings section while a switch's preview asks drops that edit with a notice that names it and reopens the connection", async ({
+    mount,
+    page,
+  }) => {
     await using stack = new AsyncDisposableStack();
     const preview = holdServed();
     const embedder = await embedderRoot(stack);
-    await pauseThen(embedder, async (paused, connectionId) => {
-      await paused.connection.update({ connectionId, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL } });
-    });
-    const { root, caller } = embedder;
-    await routeTrpc(page, {
-      ...createShellAmbientReads(root.corpus.wire, root.ownerId),
-      ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...SERVED]),
-      ...holdFirstPreview(preview)(caller),
-    });
-    await seedShellState(page, { activeSection: "config", panelOverrides: { config: { list: "docked", context: "docked" } } });
-    await mount<typeof ShellAmbientStory>(SHELL_STORY, {});
-    await page
-      .getByRole("button", { name: new RegExp(`^${CONNECTIONS_GROUP_LABEL}`, "u") })
-      .first()
-      .click();
-    const backgroundSwitch = await openEditor(page, embedder);
+    await pauseThen(embedder, changeModelWhilePaused);
+    const { caller } = embedder;
+    const connection = await caller.connection.get({ connectionId: embedder.connectionId });
+    const backgroundSwitch = await mountShellEditor({ mount, page }, embedder, holdFirstPreview(preview));
     await flip(backgroundSwitch);
     await preview.requested;
 
@@ -351,10 +521,13 @@ test.describe("in the production shell", () => {
     const answered = page.waitForResponse((response) => response.url().includes("connection.embedSpaceChangePreview"));
     preview.release();
     await answered;
-    await expect(page.getByText(reindexDroppedNotice(1).title, { exact: true })).toBeVisible();
-    await rail.getByRole("button", { name: SECTION_LABELS.settings, exact: true }).click();
+    // The notice names the dropped change and its connection, and its action is the way back to it.
+    const notice = droppedEditsNotice([backgroundStateLabel(true)], connectionSummary(connection));
+    await expect(page.getByText(notice.title, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: openConnectionName(connection), exact: true }).click();
 
     // The dropped edit wrote nothing, and the same edit made again asks its own preview.
+    await expect(backgroundSwitch).toBeVisible();
     await expect(backgroundSwitch).not.toBeChecked();
     expect((await caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(false);
     await flip(backgroundSwitch);

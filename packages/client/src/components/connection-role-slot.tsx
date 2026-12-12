@@ -160,9 +160,11 @@ export function ConnectionRoleSlot({
   const pickerLabel = connectionRolePickerName(row.label);
   // The confirm opens from the picker's own popup, which is gone by the time it closes; focus returns to the picker.
   const pickerRef = useRef<HTMLButtonElement>(null);
-  const reindex = useReindexConfirm((): boolean => {
-    pickerRef.current?.focus();
-    return false;
+  const reindex = useReindexConfirm({
+    finalFocus: (): boolean => {
+      pickerRef.current?.focus();
+      return false;
+    },
   });
   const isVectorRole = actor === undefined && VECTOR_ROLES.includes(row.task);
   const rebuild = useEmbedderRebuild(trpc, isVectorRole, row.task);

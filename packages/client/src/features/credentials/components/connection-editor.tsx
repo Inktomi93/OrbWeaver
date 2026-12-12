@@ -5,14 +5,7 @@
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, Task } from "@orb/contracts/inference";
-import {
-  carriesOwnServerFeature,
-  foldRouteFeatures,
-  providerDisplayLabel,
-  SPACE_PATCH_FIELDS,
-  withOwnRoutes,
-  withSamplerRecord,
-} from "@orb/contracts/inference";
+import { carriesOwnServerFeature, foldRouteFeatures, providerDisplayLabel, withOwnRoutes, withSamplerRecord } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
 import { Badge } from "@orb/ui/badge";
@@ -32,17 +25,22 @@ import type { FactGroup, FactRow } from "#lib";
 import {
   ALLOW_BACKGROUND_SETTING,
   allowBackgroundSwitchName,
+  CONNECTIONS_LIST_ADDRESS,
   clearedFieldLine,
+  connectionSummary,
   declaredRouteLabel,
   embedRefusalText,
   FACT_GROUPS,
   factGroupId,
   factRowId,
   notify,
+  openConnectionName,
+  reindexWaitingText,
   surfaceDeferredFailure,
   useFocusOnSwap,
 } from "#lib";
 import type { ConnectionEditorFact } from "#state";
+import { openConfigTo, requestConnectionEditor } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
 import { isClaudeSubscription } from "../lib/add-connection-form-model.ts";
 import { statedDiagnostics } from "../lib/connection-account-model.ts";
@@ -52,13 +50,14 @@ import {
   imageInputSwitch,
   purposeWarningNote,
   turnsFactRows,
-  VECTOR_WIDTH_FACT_KEYS,
   withImageInput,
 } from "../lib/connection-capability-fact-model.ts";
+import type { GuardedField } from "../lib/connection-editor-model.ts";
 import {
   credentialReadout,
   declaredOverrideCount,
   diagnosticsSetCount,
+  guardedFieldsOf,
   hostLabel,
   inferredKindOf,
   purposeNotes,
@@ -76,7 +75,7 @@ import {
   withoutRouteEntry,
   withRouteExtras,
 } from "../lib/connection-route-scope.ts";
-import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
+import { CONNECTION_PROVIDER_FIELD_NAME, droppedEditsNotice, TRANSPORT_SHAPING_NAME } from "../lib/connections-copy.ts";
 import {
   API_KEY_FIELD_NAME,
   CONNECTION_EDITOR_TIER_TITLES,
@@ -84,6 +83,7 @@ import {
   CONNECTION_SERVER_URL_FIELD_NAME,
   DECLARED_FACTS_LABEL,
   ENDPOINT_QUIRKS_LABEL,
+  guardedEditName,
   STALE_ROUTE_UNDO_LABEL,
   staleRouteRemovedTitle,
 } from "../lib/credentials-names.ts";
@@ -225,6 +225,13 @@ function AvailableConnectionEditorBody(props: AvailableConnectionEditorProps): R
   return <ReadConnectionEditorBody {...props} capabilityView={answer} />;
 }
 
+/** A guarded edit not yet landed: the fields it writes, and the fact row it came from (`null` for a control above Advanced). */
+interface GuardedEdit {
+  readonly id: number;
+  readonly fields: readonly GuardedField[];
+  readonly factPath: string | null;
+}
+
 function ReadConnectionEditorBody({
   advancedOpen,
   arrivalFact,
@@ -255,8 +262,6 @@ function ReadConnectionEditorBody({
   const explanation = explained?.data;
   // The editor says every failed write itself: under the field that holds the fix, or on the line above the tiers.
   const update = useUpdateConnection({ trpc, invalidation, failureShownInline: "the editor's refusal line" });
-  // The width editor closes as the confirm opens, so focus returns to the vector-width row itself, not the page and
-  // not the row's first button (after a save that is Reset, one key press from undoing what was just saved).
   const factNodes = useRef(new Map<string, HTMLElement>());
   const registerFact = (path: string, node: HTMLElement | null): void => {
     if (node === null) {
@@ -271,20 +276,41 @@ function ReadConnectionEditorBody({
     }
   }, [arrivalFact]);
   const seeRow = (path: string): void => landOnFact(factNodes.current, path);
-  const reindex = useReindexConfirm((): boolean => {
-    const widthRow = factNodes.current.get(factRowId(VECTOR_WIDTH_FACT_KEYS)) ?? null;
-    widthRow?.focus();
-    return widthRow === null;
+  // Edits dropped because the editor was left say what they were, on which connection, and how to come back to it.
+  const reindex = useReindexConfirm({
+    droppedNotice: (dropped) => ({
+      ...droppedEditsNotice(
+        dropped.flatMap((edit) => edit.name ?? []),
+        connectionSummary(connection),
+      ),
+      action: {
+        label: openConnectionName(connection),
+        onClick: (): void => {
+          openConfigTo(CONNECTIONS_LIST_ADDRESS.group, CONNECTIONS_LIST_ADDRESS.sub);
+          requestConnectionEditor(connectionId);
+        },
+      },
+    }),
   });
   // The last write the server refused because the embedder does not make the width it would state, or did not answer, and
   // the fact row it came from (`null` for a field above Advanced), so the reason is drawn where focus returns.
   const failure = useEditorWriteFailure();
   const embedRefusal = failure.embedRefusal;
-  const [checking, setChecking] = useState<EditorEmbedderCheck | null>(null);
-  // Guarded edits not written (a cancelled confirm, a refused preview, the editor left): a field still holding one's draft
-  // goes back to the saved value. Both counts only grow, so their sum changes whenever either does.
-  const [discardedEdits, setDiscardedEdits] = useState(0);
-  const fieldReset = failure.refusedWrites + discardedEdits;
+  // The guarded edits not yet landed, from their preview to their write's settling. A control that writes a field one of
+  // them writes is busy until it lands: a second edit of that field would be judged and written against a row that does
+  // not hold the first yet, and would undo it.
+  const editIds = useRef(0);
+  const [guardedEdits, setGuardedEdits] = useState<readonly GuardedEdit[]>([]);
+  const pendingFields = new Set(guardedEdits.flatMap((edit) => edit.fields));
+  const busyWith = (...fields: readonly GuardedField[]): boolean => busy || fields.some((field) => pendingFields.has(field));
+  // The fact row of the newest edit still pending from one: it says the check where its refusal would land.
+  const factEdit = guardedEdits.findLast((edit) => edit.factPath !== null);
+  const checking: EditorEmbedderCheck | null = factEdit === undefined ? null : { path: factEdit.factPath };
+  // Guarded edits not written (a cancelled confirm, a refused preview, the editor left), by field: a field still holding
+  // one's draft goes back to the saved value, and no other field loses what is being typed in it. Both counts only grow,
+  // so their sum changes whenever either does.
+  const [discards, setDiscards] = useState<Readonly<Partial<Record<GuardedField, number>>>>({});
+  const fieldReset = (field: GuardedField): number => failure.refusedWrites + (discards[field] ?? 0);
   const toastRefusalIfClosed = useEmbedRefusalToastAfterUnmount();
   const providerLabel = providerDisplayLabel(provider);
   // A connection reads the quirks of the server the user picked, else the one its detecting row (`features.detectServer`)
@@ -325,10 +351,7 @@ function ReadConnectionEditorBody({
   // (a switch), and a write the server checks the embedder for says so where its refusal would land.
   const patch = (part: Parameters<typeof update.mutate>[0]["patch"], factPath: string | null = null, returnsFocus = true, onFailed?: () => void): void => {
     // Returns the write's settling, so a guarded edit made meanwhile asks its preview only once this one has landed.
-    const write = (checksEmbedder: boolean): Promise<void> => {
-      if (checksEmbedder) {
-        setChecking({ path: factPath });
-      }
+    const write = (): Promise<void> => {
       const saved = update.mutateAsync({ connectionId, patch: part });
       toastRefusalIfClosed(saved, (refusal) => embedRefusalText(refusal, connection.label));
       // an embedder refusal becomes `embedRefusal` alert state (TopEmbedderNote and the fact note); any other failure is said under its field or on EditorFailureLine, and the hook declares that line, so its errorToast stays silent while the editor is open. Ends if either surface goes.
@@ -338,7 +361,6 @@ function ReadConnectionEditorBody({
           onFailed?.();
         })
         .finally((): void => {
-          setChecking(null);
           if (returnsFocus) {
             focusFact(factNodes.current, factPath);
           }
@@ -346,12 +368,42 @@ function ReadConnectionEditorBody({
     };
     // Whether the connection sits in the owner's vector space is the server's call (the preview reads the real bindings), so
     // every write that can move a space asks it, and a write that moves nothing gets no confirm.
-    if (SPACE_PATCH_FIELDS.some((field) => part[field] !== undefined)) {
-      reindex.guard({ kind: "update", connectionId, patch: part }, write, (): void => setDiscardedEdits((count) => count + 1));
-    } else {
+    const fields = guardedFieldsOf(part);
+    const [named] = fields;
+    if (named === undefined) {
       // The chain already reports its own failure inline; a throw from that reporting must still surface.
-      write(false).catch(surfaceDeferredFailure);
+      write().catch(surfaceDeferredFailure);
+      return;
     }
+    editIds.current += 1;
+    const id = editIds.current;
+    setGuardedEdits((edits) => [...edits, { id, fields, factPath }]);
+    const settled = (): void => setGuardedEdits((edits) => edits.filter((edit) => edit.id !== id));
+    reindex.guard({ kind: "update", connectionId, patch: part }, (): Promise<void> => write().finally(settled), {
+      name: guardedEditName(named, part),
+      site: factPath ?? fields.join(),
+      discarded: (): void => {
+        settled();
+        setDiscards((counts) => {
+          const next = { ...counts };
+          for (const field of fields) {
+            next[field] = (counts[field] ?? 0) + 1;
+          }
+          return next;
+        });
+      },
+      // A fact row's editor closes as the confirm opens, so focus returns to the row itself, not the page and not the
+      // row's first button (after a save that is Reset, one key press from undoing what was just saved).
+      ...(factPath === null
+        ? {}
+        : {
+            returnFocus: (): boolean => {
+              const row = factNodes.current.get(factPath) ?? null;
+              row?.focus();
+              return row === null;
+            },
+          }),
+    });
   };
 
   // A switch stays where it was pressed, so it keeps focus; the Override and Reset buttons go away with the change.
@@ -437,13 +489,15 @@ function ReadConnectionEditorBody({
   return (
     // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
     <Container name="connection-editor">
-      <Stack aria-busy={checking !== null || reindex.asking} data-slot="connection-editor" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
-        {/* The field errors are not live regions themselves; this one says a refused field out loud. */}
-        <AriaAnnouncer message={failure.announcement} />
+      {/* The field errors are not live regions themselves; the first says a refused field out loud, the second that edits
+          wait. Both stay mounted and outside the busy subtree, which holds back what is said inside it while it is busy. */}
+      <AriaAnnouncer message={failure.announcement} />
+      <AriaAnnouncer message={reindex.waiting === 0 ? "" : reindexWaitingText(reindex.waiting)} />
+      <Stack aria-busy={reindex.asking} data-slot="connection-editor" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
         <ConnectionEditorHeader label={connection.label} onDone={onDone} />
+        <GuardedEditsWaiting count={reindex.waiting} />
         {reindex.dialog}
         <TopEmbedderNote checking={checking} refused={embedRefusal} />
-        <GuardedEditsWaiting count={reindex.waiting} />
         <EditorFailureLine key={failure.lineKey} line={failure.line} onBack={onDone} />
 
         <EditorTier defaultOpen={true} title={CONNECTION_EDITOR_TIER_TITLES.essential}>
@@ -459,33 +513,39 @@ function ReadConnectionEditorBody({
             </Field>
             <ConnectionServerType
               api={connection.api}
-              busy={busy}
+              busy={busyWith("declared", "api")}
               declared={stored}
               behavedAs={behavedAs}
               onPatch={patch}
               provider={provider}
               register={registerFact}
             />
-            <ConnectionProtocolPin api={connection.api} busy={busy} declared={stored} onChange={(next): void => patch({ api: next })} provider={provider} />
+            <ConnectionProtocolPin
+              api={connection.api}
+              busy={busyWith("api")}
+              declared={stored}
+              onChange={(next): void => patch({ api: next })}
+              provider={provider}
+            />
             {connection.baseUrl === null ? (
               <Field description="Stored once and never shown again. Replace or revoke it under Saved keys." label={API_KEY_FIELD_NAME}>
                 <Text voice="label">{credentialReadout(provider.auth, connection.credentialId)}</Text>
               </Field>
             ) : (
               <SavedTextField
-                busy={busy}
+                busy={busyWith("baseUrl")}
                 description="Your own server. Nothing is sent anywhere else."
                 error={failure.fieldLine("baseUrl")}
                 clearedLine={clearedFieldLine("baseUrl")}
                 label={CONNECTION_SERVER_URL_FIELD_NAME}
                 onCommit={(next): void => patch({ baseUrl: next })}
-                resetKey={fieldReset}
+                resetKey={fieldReset("baseUrl")}
                 value={connection.baseUrl}
               />
             )}
             {isClaudeSubscription(provider) ? <ClaudeSubscriptionNotice /> : null}
             <ModelField
-              busy={busy}
+              busy={busyWith("model")}
               connectionId={connectionId}
               error={failure.fieldLine("model")}
               kind={inferredKindOf(connection.tasks)}
@@ -496,7 +556,7 @@ function ReadConnectionEditorBody({
               // judges only the fields that changed.
               onCommit={(next, check): void => patch(next === connection.model ? { modelCheck: check } : { model: next, modelCheck: check })}
               provider={provider}
-              resetKey={fieldReset}
+              resetKey={fieldReset("model")}
             />
             <SavedTextField
               busy={busy}
@@ -505,7 +565,7 @@ function ReadConnectionEditorBody({
               clearedLine={clearedFieldLine("label")}
               label={CONNECTION_NAME_FIELD_NAME}
               onCommit={(next): void => patch({ label: next })}
-              resetKey={fieldReset}
+              resetKey={failure.refusedWrites}
               value={connection.label}
             />
           </Stack>
@@ -514,7 +574,7 @@ function ReadConnectionEditorBody({
         <EditorTier defaultOpen={true} title={CONNECTION_EDITOR_TIER_TITLES.purpose}>
           <Stack gap="row">
             <KindVerdict
-              busy={busy}
+              busy={busyWith("declared")}
               declared={declared}
               kind={inferredKindOf(capabilityView.tasks)}
               onChange={(next): void => patch({ declared: declaredFromRouteView(stored, route, { ...declared, kind: next }) })}
@@ -542,7 +602,7 @@ function ReadConnectionEditorBody({
               <ConnectionImageSwitch
                 answer={imageSwitch}
                 checked={imageSwitch.on}
-                disabled={busy}
+                disabled={busyWith("declared")}
                 onCheckedChange={(checked): void =>
                   patch({ declared: declaredFromRouteView(stored, route, withImageInput(declared, imageSwitch, checked)) }, factRowId(imageSwitch.row.keys))
                 }
@@ -556,11 +616,15 @@ function ReadConnectionEditorBody({
                   for a subscription you'd rather spend on chat.
                 </Text>
               </Stack>
+              {/* While its own edit is checked and written the switch is busy and read-only, not disabled, so it keeps
+                  focus and the confirm can hand focus back to it; another write in flight disables it. */}
               <Switch
+                aria-busy={pendingFields.has("allowBackground")}
                 aria-label={allowBackgroundSwitchName(connection)}
                 checked={connection.allowBackground}
                 className="shrink-0"
-                disabled={busy}
+                disabled={busy && !pendingFields.has("allowBackground")}
+                readOnly={pendingFields.has("allowBackground")}
                 onCheckedChange={(checked): void => patch({ allowBackground: checked })}
               />
             </Row>
@@ -602,7 +666,7 @@ function ReadConnectionEditorBody({
         >
           <Stack gap="block">
             {routeField}
-            <StaleRouteEntries busy={busy} fallbackFocus={advancedTrigger} onRemove={removeStaleRoute} stale={shownStale} />
+            <StaleRouteEntries busy={busyWith("declared")} fallbackFocus={advancedTrigger} onRemove={removeStaleRoute} stale={shownStale} />
             <FactBlock
               gloss="What we measured or were told about this model. It is a statement about the server, not a setting. Changing a line here tells us what to believe, it does not change what the server does."
               label={DECLARED_FACTS_LABEL}
@@ -610,7 +674,7 @@ function ReadConnectionEditorBody({
               <ConnectionFactScopeField busy={busy} choices={routeChoices} onChange={setFactScope} route={routeHandle} scope={factScope} />
               <AssumedRowsGloss rows={capabilityRows} />
               <FactRowList
-                busy={busy}
+                busy={busyWith("declared")}
                 note={factNote}
                 onOverride={overrideCapabilityFact}
                 onReset={resetCapabilityFact}
@@ -619,7 +683,7 @@ function ReadConnectionEditorBody({
               />
             </FactBlock>
             <ConnectionTurnsSection
-              busy={busy}
+              busy={busyWith("declared")}
               note={factNote}
               onOverride={overrideCapabilityFact}
               onReset={resetCapabilityFact}
@@ -627,7 +691,7 @@ function ReadConnectionEditorBody({
               rows={turnsFactRows(capabilityView, factDeclared, explanation)}
             />
             <QuirksBlock
-              busy={busy}
+              busy={busyWith("declared")}
               declared={declared}
               note={factNote}
               onOverride={overrideFact}
@@ -642,7 +706,7 @@ function ReadConnectionEditorBody({
               rowRef={registerFact}
             />
             <ConnectionSamplerGrid
-              busy={busy}
+              busy={busyWith("declared")}
               capability={capabilityView.capability}
               declared={stored}
               features={routeFeatures}
@@ -660,21 +724,27 @@ function ReadConnectionEditorBody({
         >
           <Stack gap="block">
             {routeField}
-            <ConnectionParamsBlock busy={busy} focusForm={serverParamsOpen} onPatch={patch} ownServer={provider.auth === "endpoint"} stored={stored} />
+            <ConnectionParamsBlock
+              busy={busyWith("declared")}
+              focusForm={serverParamsOpen}
+              onPatch={patch}
+              ownServer={provider.auth === "endpoint"}
+              stored={stored}
+            />
             <ConnectionExtrasBlock
-              busy={busy}
+              busy={busyWith("declared")}
               extras={extras}
               key={routeHandle}
               onCommit={(next): void => patch({ declared: withRouteExtras(stored, route, next) })}
             />
             {connection.baseUrl === null ? null : (
               <Stack gap="tight">
-                <Text voice="label">Request &amp; response shaping</Text>
+                <Text voice="label">{TRANSPORT_SHAPING_NAME}</Text>
                 <Text voice="gloss">
                   For a server that doesn't speak plain OpenAI. Headers go out with the request; the map reads a reply that puts things in different places.
                 </Text>
                 <ConnectionTransportEditor
-                  busy={busy}
+                  busy={busyWith("transport", "declared")}
                   key={routeHandle}
                   onCommit={(next): void => patch(routeTransportPatch(stored, route, next))}
                   transport={transport}

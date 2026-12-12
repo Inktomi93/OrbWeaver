@@ -143,6 +143,19 @@ export function embedRefusalText(refusal: EmbedTargetRefusal, embedder?: string)
   }
 }
 
+/** A refused edit's line, naming the edit: `edit` is the change in the user's words ("Model corpus-embed-v2"), so the
+ *  line stays true after another edit lands. */
+export function refusedEditText(edit: string, refusal: EmbedTargetRefusal): string {
+  switch (refusal.kind) {
+    case "unreachable":
+      return `${edit} wasn't saved: the embedder couldn't be reached to check its vector width. ${UNREACHABLE_NEXT_STEP}`;
+    case "auth":
+      return `${edit} wasn't saved: the embedder refused its key, so its vector width couldn't be checked. ${AUTH_NEXT_STEP}`;
+    case "width":
+      return `${edit} wasn't saved: this model ${makesWidth(refusal)}. Set its vector width under Advanced to ${groupThousands(refusal.measured)}.`;
+  }
+}
+
 /** The same refusal said on the editor row whose change it refused. The rollback already put the row back, so it says
  *  what was kept rather than what to set. */
 export function embedRefusalRowText(refusal: EmbedTargetRefusal): string {

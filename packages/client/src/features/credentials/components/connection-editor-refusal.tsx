@@ -4,7 +4,7 @@
 
 import type { EmbedTargetRefusal } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
-import { Row } from "@orb/ui/layout";
+import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { EMBED_REFUSAL_SLOTS, embedderCheckingText, embedRefusalRowText, embedRefusalText, reindexWaitingText } from "#lib";
@@ -71,13 +71,17 @@ export function EmbedderCheckingStatus(): ReactElement {
   );
 }
 
-/** Guarded edits the server is still checking, said for the whole queue: the one asking its preview and every edit
- *  waiting its turn behind it, so an edit made meanwhile is seen to be pending rather than ignored. */
+/** Guarded edits not yet landed, said for the whole queue: the one asking its preview or landing its write, and every
+ *  edit waiting behind it. The band pins to the top of the editor's scrollport, so it is on screen beside whichever
+ *  control made the edit, however far down that control sits. It is visual only: the editor's persistent announcer,
+ *  outside the busy subtree, says the same words, because a live region mounted holding its text is not reliably read. */
 export function GuardedEditsWaiting({ count }: { readonly count: number }): ReactNode {
   return count === 0 ? null : (
-    <Text cap="prose" data-edits-waiting="" role="status" voice="gloss">
-      {reindexWaitingText(count)}
-    </Text>
+    <Stack data-edits-waiting="" divider="bottom" ground="card" layer="raised" paddingBlock="tight" placed="pinned">
+      <Text cap="prose" voice="gloss">
+        {reindexWaitingText(count)}
+      </Text>
+    </Stack>
   );
 }
 

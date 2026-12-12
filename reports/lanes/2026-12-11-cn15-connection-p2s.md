@@ -334,3 +334,73 @@ The field's draft resets only when the saved model changes or a refusal bumps `r
 - `pnpm lint:eslint` on the 3 changed source and test files: exit 0. Biome `--write` on them: no fixes.
 - `pnpm depcruise`: no violations (11469 modules), exit 0.
 - `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 299 passed, exit 0.
+
+# Leg 8: UX review fixes (`reports/ux-reviewer/2026-12-12-cn15-connection-editor.md`)
+
+## Survey (leg 8)
+
+- `useReindexConfirm` callers are unchanged from the leg-6 survey: the editor, the role slot and the list row. The role slot moved to the options object (`finalFocus`). The list row keeps the defaults.
+- I read `section-content.tsx`, `detail-header.tsx` (not sticky), `placed.ts` (`pinned`), the `aria-announcer` header, `config-nav-store.ts`, `connection-editor-request-store.ts`, the Switch primitive and Base UI's `SwitchRoot` props. The Switch has `readOnly` and no focus-while-disabled option.
+- The client test front-door rule (`tests-client-front-doors-only`, `.dependency-cruiser.ts`) admits `credentials-names.ts` and `connections-copy.ts` as constant homes. So the edit-name helper lives in `credentials-names.ts`, not in the editor model.
+
+## Decisions
+
+- F1, placement. The waiting band is pinned to the top of the editor's scrollport (`placed="pinned"`, `ground="card"`, `layer="raised"`). It is on screen whichever control made the edit, including fact rows, samplers and transport, with one home. The review offered "at the control or the visible head"; the detail header is not sticky, so the band is the visible head.
+- F1, lifetime. The hook counts the landing head in `waiting`, so the band, the editor's `aria-busy` and the announcer last from the preview until the write settles.
+- F1, busy control. The editor tracks its guarded edits by the patch fields they write, from the guard call until the write settles or the edit is discarded.
+  - A control that writes one of those fields is busy until then. This also closes a second defect: two `declared` edits in one round trip would have the second computed from a row without the first, and undo it on landing.
+  - The background switch is `readOnly` and `aria-busy` during its own edit, not disabled. It keeps focus, so the confirm can hand focus back to it. Another write in flight still disables it.
+- F2. The waiting words go through a second `AriaAnnouncer`. The editor's two announcers now sit outside the `aria-busy` Stack and stay mounted. The band is visual only.
+- F3. The hook records the focused element when an edit is made, and the confirm's `finalFocus` returns there when it is still connected. Otherwise it calls the edit's own `returnFocus`, which the editor sets for fact-row edits to focus that row, and then the surface's `finalFocus`. The editor no longer has a surface-wide width-row return.
+- F4.
+  - The refusal line names the refused edit: `refusedEditText(name, refusal)`, for example "Model corpus-embed-v2-alternate wasn't saved: …".
+  - It clears when a later edit with the same `site` (the fact row, else the patch's guarded fields) lands, and no longer when any edit is queued.
+  - Callers that give no name (the role slot, the list row) keep `embedRefusalText`.
+- F5. The hook takes `droppedNotice` from the caller, through `useEffectEvent`, so a notice rebuilt on each render never re-runs the cleanup. The editor's notice:
+  - names each dropped edit and the connection (`droppedEditsNotice`, `connections-copy.ts`);
+  - carries the action `openConnectionName(connection)`, which runs `openConfigTo(CONNECTIONS_LIST_ADDRESS…)` and `requestConnectionEditor(id)`, the door the role slot already uses.
+- F6. Discards are counted per guarded field. The Server URL and Model fields key on their own count, and Name keys only on write refusals.
+- Copy and names:
+  - `connections-copy.ts`: `BACKGROUND_WORK_NAME`, `TRANSPORT_SHAPING_NAME` (now the Diagnostics label too) and `droppedEditsNotice`.
+  - `credentials-names.ts`: `GUARDED_FIELD_NAMES` (`satisfies Record<SpacePatchField, string>`) and `guardedEditName`.
+  - `embedder-rebuild.ts`: `refusedEditText`, which the shared hook renders.
+- Contracts: `SpacePatchField`, the precise union of `SPACE_PATCH_FIELDS` members. `spacePatchFieldsOf`'s return type is wider than the members it returns.
+- Side fix: the confirm keeps the last held edit (`shown`) through its close. Its description no longer flips to the generic copy during the fade (review F8, fourth bullet), and its focus return reads the right edit.
+- Test consequence: one control can no longer queue a second edit behind its own. The leg-6 two-picks cases were rewritten:
+  - the refusal case is now sequential on one field;
+  - the cancel-with-a-queued-edit case queues a model pick behind the switch.
+
+## Red proofs (leg 8)
+
+All cases are in `connection-editor-background-rebuild.ct.tsx`. "Red on leg 7" means `reindex-confirm.tsx`, `connection-role-slot.tsx`, `connection-editor.tsx` and `connection-editor-refusal.tsx` at d85105c9c2, with the new copy and lib exports kept so the file compiles.
+
+| Clause | Case | Red against |
+| - | - | - |
+| F1: band on screen and on top while the switch is a screen below the head, until the write lands | shell › "the waiting band is on screen…" (1280x800, header row asserted off screen) | leg 7: red at line 339, band viewport ratio 0 |
+| F1: control busy from preview until landing | shell › "the switch is marked busy…" | leg 7: red at line 357, no `aria-busy` |
+| F2: standing announcer outside the busy subtree | shell › "the waiting words are said by a standing announcer…" | leg 7: red at line 372, the status sat inside `aria-busy="true"` |
+| F3: focus returns to the switch, with Advanced open | "the confirm hands focus back to the switch…" | leg 7: red at line 336, the switch not focused |
+| F4: the line names the edit | "a refused pick's line names the pick…" | leg 7: red at line 358 |
+| F4: the line goes once a later edit of the field lands | same case | Plant: drop the clear in `landing`: red at line 429 |
+| F5: the notice names the edit and the connection, and its action reopens the editor | shell › "leaving the settings section…" | leg 7: red at line 477 |
+| F6: typing in Name survives a refused pick | "a refused pick puts only the model field back…" | leg 7: red at line 391, the Name value was reset |
+
+The planted file was restored byte-identical (`cmp`).
+
+## Commands (leg 8)
+
+- Red runs as in the table: 5 failed / 6 passed, then the three split shell cases 3 failed.
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/connection-editor-background-rebuild.ct.tsx`, final code: every case passed inside the directory run below.
+- `pnpm typecheck packages/contracts/tsconfig.json packages/client/tsconfig.json tsconfig.tests-dom.json`: exit 0.
+- `pnpm lint:eslint:changed`: 14 files, exit 0.
+- Biome on the changed paths: exit 0.
+- `pnpm depcruise`: no violations, exit 0. The first run caught the test importing `connection-editor-model.ts`; `guardedEditName` moved to `credentials-names.ts`.
+- `pnpm test tests/client/features/credentials/lib/connections-copy.test.ts`: 1 passed.
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 305 passed, exit 0.
+
+## Left for the board (review P3s not taken)
+
+- F7: the preview refusal and the write refusal render with two components and two tones. The shared hook cannot import the credentials `EmbedRefusalAlert`; one home needs a shared refusal line in `#components`.
+- F8, bullets 1–3: the confirm's lowercase sentence start, the seven-sentence paragraph, and "settings weren't recorded" on a width edit. Copy in `embedder-rebuild.ts`.
+- F9: the background switch jumps 48 px when the resolver line above it mounts.
+- F1's suggested 400 ms show delay: not taken. The band lives from the preview to the landing; a delay would hide a short wait the coordinator asked to show.

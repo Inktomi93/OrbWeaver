@@ -20,9 +20,25 @@ export function connectionRailGroupName(label: string, connection: string): stri
   return `${label}: ${connection}`;
 }
 
+/** What a connection's `allowBackground` setting governs, in the words its state and its edits are named by. */
+export const BACKGROUND_WORK_NAME = "Background work";
+
 /** A connection row's background state; the switch that sets it is in the connection's editor. */
 export function backgroundStateLabel(allowed: boolean): string {
-  return allowed ? "Background work on" : "Background work off";
+  return `${BACKGROUND_WORK_NAME} ${allowed ? "on" : "off"}`;
+}
+
+/** The Diagnostics tier's `transport` block: its label and the name an edit of it goes by. */
+export const TRANSPORT_SHAPING_NAME = "Request & response shaping";
+
+/** The notice for editor edits dropped because the user left the editor before they were checked: what was dropped, on
+ *  which connection, and that the notice's action reopens it. `edits` name each dropped change in the user's words. */
+export function droppedEditsNotice(edits: readonly string[], connection: string): { readonly title: string; readonly description: string } {
+  const one = edits.length === 1;
+  return {
+    title: one ? `${edits.join("")} wasn't saved on ${connection}` : `${String(edits.length)} changes weren't saved on ${connection}`,
+    description: `${one ? "" : `${edits.join("; ")}. `}You left the connection while ${one ? "it was" : "they were"} still being checked. Open it to make ${one ? "it" : "them"} again.`,
+  };
 }
 
 /** The connection forms' provider select. */
