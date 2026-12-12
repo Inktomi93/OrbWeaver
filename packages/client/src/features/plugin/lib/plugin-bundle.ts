@@ -28,6 +28,7 @@
 
 import type { PluginManifest } from "@orb/contracts/plugin";
 import {
+  PLUGIN_BUNDLE_ENTRY_MTIME,
   PLUGIN_BUNDLE_MAX_BYTES,
   PLUGIN_MAIN_ENTRY,
   PLUGIN_MANIFEST_ENTRY,
@@ -58,8 +59,6 @@ export interface PluginBundlePreview {
   /** The untouched zip — what `install`/`upgrade` send, base64-encoded at the call site. */
   readonly bytes: Uint8Array;
 }
-
-const BUNDLE_MTIME_MS = 331_257_600_000;
 
 function selectedFolderPath(file: File): { readonly root: string | null; readonly path: string } | null {
   const relative = Reflect.get(file, "webkitRelativePath");
@@ -133,9 +132,9 @@ async function packPluginFolder(files: readonly File[]): Promise<Uint8Array> {
     selection = admitFolderFile(selected, file, selection);
   }
 
-  const entries: Record<string, [Uint8Array, { mtime: number }]> = {};
+  const entries: Record<string, [Uint8Array, { mtime: string }]> = {};
   for (const [path, file] of [...selected].sort(([a], [b]) => a.localeCompare(b))) {
-    entries[path] = [new Uint8Array(await file.arrayBuffer()), { mtime: BUNDLE_MTIME_MS }];
+    entries[path] = [new Uint8Array(await file.arrayBuffer()), { mtime: PLUGIN_BUNDLE_ENTRY_MTIME }];
   }
   let bytes: Uint8Array;
   try {

@@ -144,6 +144,12 @@ test.each<readonly [string, number, (units: number) => string]>([
   ["many unclosed tags on one line", 25_000, (n: number): string => `${"<a ".repeat(n)}\nend`],
   ["many lone open tag lines that never close", 25_000, (n: number): string => "<b>\n\n".repeat(n)],
   ["many elements each closed far below", 12_500, (n: number): string => `${"<b>\n".repeat(n)}${"</b>\n".repeat(n)}after`],
+  // The stream holds every frame for every viewer, up to the message cap. These shapes made one element's close search
+  // rescan the rest of the text, or a block's end search rescan every line.
+  ["an opener, then a line of the same name's openers that never close", 33_000, (n: number): string => `<x>\n${"<x ".repeat(n)}`],
+  ["a block opener, then a line of block openers that never close", 20_000, (n: number): string => `<div>\n${"<div ".repeat(n)}`],
+  ["openers of one name, one per line, none closed", 25_000, (n: number): string => "<x>\n".repeat(n)],
+  ["elements each closed on the next line", 2000, (n: number): string => "<x>\n</x>\n".repeat(n)],
 ])("%s is read in linear time", (_name, units, build) => {
   const read = readLinearTime(build, readBothWays, units);
   expect(read.largeMs).toBeLessThan(read.allowedMs);

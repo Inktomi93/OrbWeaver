@@ -245,6 +245,10 @@ export const PLUGIN_UI_ENTRY = "ui.js";
 /** The compressed install unit's byte ceiling. Shared by every producer and consumer of bundle bytes so a
  * folder packer, a git transport, a browser preview and the authoritative server funnel cannot disagree. */
 export const PLUGIN_BUNDLE_MAX_BYTES = 1_048_576;
+/** The modification time every bundle packer stamps on each zip entry, so the same files pack to the same bytes.
+ *  @remarks A civil time with no zone, on purpose: a zip entry's DOS date has no zone and fflate fills it through
+ *  local getters, so an epoch number packs different bytes on hosts in different time zones. */
+export const PLUGIN_BUNDLE_ENTRY_MTIME = "1980-07-01T00:00:00";
 /** The owner-only download of an install's bundle zip, the unit every install source and the distribution take (D147,
  *  D280): `GET /api/plugin-bundle/:pluginId`. */
 export const PLUGIN_BUNDLE_ROUTE = "/api/plugin-bundle";

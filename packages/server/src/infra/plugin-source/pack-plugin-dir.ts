@@ -6,6 +6,7 @@ import type { FileHandle } from "node:fs/promises";
 import { lstat, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  PLUGIN_BUNDLE_ENTRY_MTIME,
   PLUGIN_BUNDLE_MAX_BYTES,
   PLUGIN_MAIN_ENTRY,
   PLUGIN_MANIFEST_ENTRY,
@@ -20,8 +21,6 @@ import {
 } from "@orb/contracts/plugin";
 import { isAbsentPath } from "@orb/kit/guards";
 import { zipSync } from "fflate";
-
-const BUNDLE_MTIME_MS = 331_257_600_000;
 
 async function readOptionalPathEntry(directory: string, entry: string, maxBytes: number): Promise<Uint8Array | null> {
   try {
@@ -146,15 +145,15 @@ function packEntries(
   uiSource: Uint8Array | null,
   assets: readonly { path: string; bytes: Uint8Array }[],
 ): Uint8Array {
-  const entries: Record<string, [Uint8Array, { mtime: number }]> = {
-    [PLUGIN_MANIFEST_ENTRY]: [required[0], { mtime: BUNDLE_MTIME_MS }],
-    [PLUGIN_MAIN_ENTRY]: [required[1], { mtime: BUNDLE_MTIME_MS }],
+  const entries: Record<string, [Uint8Array, { mtime: string }]> = {
+    [PLUGIN_MANIFEST_ENTRY]: [required[0], { mtime: PLUGIN_BUNDLE_ENTRY_MTIME }],
+    [PLUGIN_MAIN_ENTRY]: [required[1], { mtime: PLUGIN_BUNDLE_ENTRY_MTIME }],
   };
   if (uiSource !== null) {
-    entries[PLUGIN_UI_ENTRY] = [uiSource, { mtime: BUNDLE_MTIME_MS }];
+    entries[PLUGIN_UI_ENTRY] = [uiSource, { mtime: PLUGIN_BUNDLE_ENTRY_MTIME }];
   }
   for (const asset of assets) {
-    entries[asset.path] = [asset.bytes, { mtime: BUNDLE_MTIME_MS }];
+    entries[asset.path] = [asset.bytes, { mtime: PLUGIN_BUNDLE_ENTRY_MTIME }];
   }
   const bundle = zipSync(entries);
   if (bundle.byteLength > PLUGIN_BUNDLE_MAX_BYTES) {

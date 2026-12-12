@@ -145,7 +145,7 @@ export const GENERATED_FILES: readonly GeneratedFileRow[] = [
     imports: [
       "packages/ui/{tokens.build,tokens.near-duplicate,tokens.pigments,tokens.tones,token-contract}.ts",
       "packages/ui/src/content/**",
-      ...under("packages/kit/src", ["path-containment", "strings", "theme-derivation"]),
+      ...under("packages/kit/src", ["objects", "path-containment", "strings", "theme-derivation"]),
     ],
     reads: ["packages/ui/src/tokens/**/*.json", LOCKFILE],
     command: ["pnpm", "--filter", "@orb/ui", "tokens:build"],
@@ -208,12 +208,18 @@ export const GENERATED_FILES: readonly GeneratedFileRow[] = [
     name: "showcase release entries",
     mechanism: "regenerate",
     outputs: ["packages/showcase-plugins/release-entries.json"],
-    imports: ["tooling/src/plugin-author-showcase/**", "packages/plugin-toolchain/src/**", "packages/showcase-plugins/src/**"],
+    // The plugin contracts carry the entry names and the zip entry time the packer stamps, so they move the bytes.
+    imports: [
+      "tooling/src/plugin-author-showcase/**",
+      "packages/plugin-toolchain/src/**",
+      "packages/showcase-plugins/src/**",
+      "packages/contracts/src/plugin/**",
+    ],
     // The bundle sources and the SDK the toolchain compiles them against.
     reads: ["packages/showcase-plugins/bundles/**", "packages/showcase-plugins/package.json", "packages/plugin-sdk/**", LOCKFILE],
     command: ["pnpm", "--filter", "@orb/showcase-plugins", "build"],
-    // The bundle bytes are the transpiled sources, the raw manifest and the assets; contracts and kit reach the
-    // compile only through manifest and registration validation.
+    // The bundle bytes are the transpiled sources, the raw manifest, the assets and the plugin contracts above; the rest of
+    // contracts and kit reach the compile only through manifest and registration validation.
     validationOnly: ["packages/contracts/src/**", "packages/kit/src/**"],
     freshness: "pnpm --filter @orb/showcase-plugins check:artifacts",
   },
@@ -230,7 +236,7 @@ export const GENERATED_FILES: readonly GeneratedFileRow[] = [
     name: "doc indexes",
     mechanism: "regenerate",
     outputs: ["docs/adr/README.md", "docs/law/README.md", "docs/plans/README.md", "docs/work/README.md", "docs/plans/*/tasks.md"],
-    imports: ["tooling/src/doc/**", "tooling/src/floor/prose/**", ...under("packages/kit/src", ["path-containment", "strings"])],
+    imports: ["tooling/src/doc/**", "tooling/src/floor/prose/**", ...under("packages/kit/src", ["objects", "path-containment", "strings"])],
     reads: ["docs/{adr,law,work}/*.md", "docs/plans/**/*.md", LOCKFILE],
     command: ["pnpm", "doc", "index"],
     freshness: "tests/tooling/doc/ops/check.int.test.ts",
