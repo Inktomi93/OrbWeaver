@@ -1,6 +1,6 @@
 import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
-import type { ResolveTaskParams, TaskAvailabilityOp } from "@orb/contracts/inference";
-import type { ResolveOutcome, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
+import type { TaskAvailabilityOp } from "@orb/contracts/inference";
+import type { InferenceRuntime, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ChatContext, ChatServiceDeps } from "./context.ts";
 import type { BeginGenerationObservation } from "./generation-observation.ts";
@@ -9,7 +9,7 @@ import type { BeginGenerationObservation } from "./generation-observation.ts";
 
 /** The connection domain's turn-time reads, as chat reaches them. */
 export interface ChatConnectionOps {
-  readonly resolve: (params: ResolveTaskParams & { readonly signal: AbortSignal }) => Promise<ResolveOutcome>;
+  readonly resolve: InferenceRuntime["resolve"];
   readonly availability: TaskAvailabilityOp<AbortSignal>;
 }
 

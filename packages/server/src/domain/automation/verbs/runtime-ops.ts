@@ -2,7 +2,7 @@
 
 import { automationRuleToolViewSchema } from "@orb/contracts/automation";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
-import { resolveSideGenSampling } from "@orb/inference";
+import { resolveSideGenSampling, soleItemText } from "@orb/inference";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { AutomationRuntimeDeps, AutomationRuntimeOps } from "../contract/runtime-ops.ts";
 
@@ -135,8 +135,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
         responseFormat === undefined
           ? await rc.summarize(inputs, { ...sampling, signal })
           : await rc.structured(inputs, { ...sampling, responseFormat, signal });
-      const item = res.items[0];
-      return { text: (item?.text ?? "").trim() };
+      return { text: soleItemText(res).trim() };
     },
     listRuleTools: (userId): ReturnType<AutomationRuntimeOps["listRuleTools"]> => {
       const names = deps.toolUse.listDrivableToolNames(userId);

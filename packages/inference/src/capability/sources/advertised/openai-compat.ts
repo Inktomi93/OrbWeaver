@@ -7,9 +7,9 @@
 
 import type { EmbeddingCapability, EndpointFeatures, ModelKind } from "@orb/contracts/inference";
 import { DEFAULT_SAMPLER_KEYS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
-import type { EndpointModel } from "#contract";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 import { LEAF_PICKS } from "#src/contract/capability.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
 import { effortLevelsOf, isModelEffortLevel, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
 // A stated window, else the server's floor for an unstated one.

@@ -6,7 +6,7 @@ updated: 2026-12-06
 
 # OpenAI model fact matrix — every current model, per route
 
-One table per axis group for every model the direct OpenAI API lists that serves a chat, reasoning or embedding turn. Each cell names the vendor value, its source tag, and our resolved state on that route. The vendor-level surface (fields, errors, cache table, prices) lives in `docs/law/openai-api-surface.md`; this doc does not restate it. The probe request ids are in `docs/law/model-matrix-openai-2.md`.
+One table per axis group for every model the direct OpenAI API lists that serves a chat, reasoning or embedding turn. Each cell names the vendor value, its source tag, and our resolved state on that route. The vendor-level surface (fields, errors, cache table, prices) lives in `docs/law/openai-api-surface.md`; this doc does not restate it. The probe request ids are in `docs/law/model-matrix-openai-2.md`. Our cells report the rows under `packages/inference/src/capability/sources/`. Those rows are the truth, and no checker compares this doc with them.
 
 ## Tags and states
 

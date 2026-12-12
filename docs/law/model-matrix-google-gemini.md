@@ -6,7 +6,7 @@ updated: 2026-12-07
 
 # Google Gemini model matrix — per-model facts on each route
 
-One row per current Gemini chat model, one table per axis group, with the vendor's value and what we resolve on each route. The vendor-level surface (fields, errors, prices) lives in `docs/law/google-gemini-api-surface.md`; this doc does not restate it.
+One row per current Gemini chat model, one table per axis group, with the vendor's value and what we resolve on each route. The vendor-level surface (fields, errors, prices) lives in `docs/law/google-gemini-api-surface.md`; this doc does not restate it. Our cells report the rows under `packages/inference/src/capability/sources/`. Those rows are the truth, and no checker compares this doc with them.
 
 ## Routes, tags and the Ours column
 

@@ -204,3 +204,31 @@ test("a thinking budget on a model that reasons by level is dropped by name, ada
   expect(budget.reasoning).toMatchObject({ enabled: true, budgetTokens: 2048 });
   expect(budget.warnings).toEqual([]);
 });
+
+test("a sampler the model takes only with reasoning off is withheld whenever the reasoning fold says the model thinks", () => {
+  // A mandatory model thinks on an unset turn even where it states reasoning off by default.
+  const mandatory: Partial<GenerationCapability> = {
+    reasoning: { mode: "effort", enabled: true, mandatory: true, defaultEnabled: false, effortLevels: ["low", "high"], offOnlySamplers: ["temperature"] },
+    sampling: { temperature: { min: 0, max: 2 } },
+  };
+  const withheld = resolved(mandatory, { temperature: 0.7 });
+  expect(withheld.sampling.temperature).toBeUndefined();
+  expect(warned(withheld.warnings, WARNING_CODE.samplingKnobDropped)).toEqual([expect.objectContaining({ knob: "temperature" })]);
+  // The control: the same model with no mandate, turned off, does not think, so the sampler rides.
+  const optional = resolved(
+    { ...mandatory, reasoning: { ...mandatory.reasoning, mode: "effort", enabled: true, mandatory: false } },
+    { temperature: 0.7, effort: "none" },
+  );
+  expect(optional.sampling.temperature).toBe(0.7);
+});
+
+test("a logprob depth past the route's ceiling is sent at the ceiling and named, and one within it rides silent", () => {
+  const route = { logprobs: { maxDepth: 5 } } as const;
+  const cut = resolved(route, { logprobs: 20 });
+  expect(cut.logprobs).toBe(5);
+  expect(warned(cut.warnings, WARNING_CODE.samplingKnobClamped)).toEqual([expect.objectContaining({ knob: "logprobs", value: 5 })]);
+  // The control: a depth the route takes rides as asked, with no warning.
+  const kept = resolved(route, { logprobs: 3 });
+  expect(kept.logprobs).toBe(3);
+  expect(kept.warnings).toEqual([]);
+});

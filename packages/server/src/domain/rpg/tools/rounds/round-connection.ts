@@ -100,8 +100,7 @@ export async function resolveFunderChat(deps: RpgRoundsDeps, funderUserId: Conse
   try {
     // The delivery and fit verdicts read under no request signal yet, so nothing above can cancel this resolve; it
     // keeps its own deadline.
-    return (await deps.connection.resolve({ task: "chat", principal: funder, signal: new AbortController().signal, reach: "full" }))
-      .resolved as Resolved<"chat">;
+    return (await deps.connection.resolve({ task: "chat", principal: funder, signal: new AbortController().signal, reach: "full" })).resolved;
   } catch (err) {
     if (isResolveRefusal(err)) {
       return null;

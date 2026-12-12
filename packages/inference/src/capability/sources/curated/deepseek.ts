@@ -8,6 +8,7 @@
 
 import type { PriceWeekday } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
+import { OPENAI_TEMPERATURE } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // The direct API's Flash ids. `deepseek-chat` and `deepseek-reasoner` are documented as retired but still answer, served
@@ -177,7 +178,7 @@ export const deepseekRows = [
       },
       turns: { ...TURNS, assistantPrefill: true },
       sampling: {
-        temperature: { min: 0, max: 2 },
+        temperature: OPENAI_TEMPERATURE,
         topP: TOP_P,
         stop: true,
       },
@@ -217,7 +218,7 @@ export const deepseekRows = [
       },
       turns: { ...TURNS, assistantPrefill: false },
       sampling: {
-        temperature: { min: 0, max: 2 },
+        temperature: OPENAI_TEMPERATURE,
         topP: TOP_P,
         stop: false,
       },

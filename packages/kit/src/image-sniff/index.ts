@@ -36,6 +36,20 @@ export const IMAGE_EXTENSION_BY_MIME = {
   [WEBP_MIME]: "webp",
   [AVIF_MIME]: "avif",
 } as const satisfies Readonly<Record<string, string>>;
+/** The image type each image file extension claims, read case-blind by {@link imageMimeOfExtension}. */
+const IMAGE_MIME_BY_EXTENSION: ReadonlyMap<string, keyof typeof IMAGE_EXTENSION_BY_MIME> = new Map([
+  ["png", PNG_MIME],
+  ["jpg", JPEG_MIME],
+  ["jpeg", JPEG_MIME],
+  ["gif", GIF_MIME],
+  ["webp", WEBP_MIME],
+  ["avif", AVIF_MIME],
+]);
+
+/** The image type a file extension (without its dot) claims, or `undefined` for an extension no image type names. */
+export function imageMimeOfExtension(extension: string): keyof typeof IMAGE_EXTENSION_BY_MIME | undefined {
+  return IMAGE_MIME_BY_EXTENSION.get(extension.toLowerCase());
+}
 /** Animated PNG: it carries the PNG signature, so a claim of this type is accepted for bytes that sniff as PNG. */
 export const APNG_MIME = "image/apng";
 // Exported (contracts/types-in-contract doesn't apply to `kit` — it's the leaf below contracts, and

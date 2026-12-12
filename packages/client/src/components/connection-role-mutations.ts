@@ -20,6 +20,8 @@ type ConnectionView = inferOutput<Trpc["connection"]["get"]>;
 export const useUpdateConnection = createEntityMutation<inferInput<Trpc["connection"]["update"]>, ConnectionView>({
   options: (trpc) => trpc.connection.update.mutationOptions(),
   invalidates: connectionWriteReads,
+  // The response is the row `get` serves, so an editor judging its next change reads the row this write left.
+  echo: (trpc, vars) => trpc.connection.get.queryKey({ connectionId: vars.connectionId }),
   errorToast: connectionUpdateToast("Couldn't save that connection."),
 });
 

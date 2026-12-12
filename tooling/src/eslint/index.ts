@@ -27,6 +27,7 @@ import { PRINCIPAL_RULES } from "./principal.ts";
 import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
 import { roleComparisonRule } from "./role-comparison.ts";
+import { noResolutionCastRule, soleItemReadRule } from "./role-reads.ts";
 import { roomTokenMintRule } from "./room-token-mint.ts";
 import { routeIdentityRule } from "./route-identity.ts";
 import {
@@ -343,6 +344,8 @@ export function createOrbPlugin(options: {
       "no-direct-row-reads": directRowReadRule,
       "no-context-returntype": contextReturnTypeRule,
       "prefer-to-sorted": preferToSortedRule,
+      "no-resolution-cast": noResolutionCastRule,
+      "sole-item-read": soleItemReadRule,
       "no-hand-cause-walk": noHandCauseWalkRule,
       "unbracketed-host-judgement": unbracketedHostJudgementRule,
       "dialog-failure-via-owner": dialogFailureViaOwnerRule,

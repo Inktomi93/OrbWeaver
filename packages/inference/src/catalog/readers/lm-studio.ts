@@ -6,6 +6,9 @@ import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, PO
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 
+/** LM Studio's v0 REST model list, the native read this reader and the server probe share. */
+export const LM_STUDIO_MODELS_PATH = "/api/v0/models";
+
 // The v0 REST list's rows: `type` says which route answers a model, `max_context_length` is the window it supports,
 // and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
 // absent or null while the model is not loaded. `type` is a plain string so a value LM Studio adds later states no
@@ -42,7 +45,7 @@ const LM_STUDIO_MLX_TOOL_CHOICE = { required: false, named: false, none: true, p
 // states either, because the proxy relabels every model with its own list.
 async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
-  const listed = await nativeRead(args, () => read("/api/v0/models").then((json) => lmStudioRowsSchema.parse(json).data));
+  const listed = await nativeRead(args, () => read(LM_STUDIO_MODELS_PATH).then((json) => lmStudioRowsSchema.parse(json).data));
   const byId = new Map((listed ?? []).map((row) => [row.id, row]));
   const out: EndpointModel[] = [];
   for (const row of rows) {

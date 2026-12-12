@@ -16,6 +16,7 @@
 //      (`packages/inference/src/resolve/fact-fold.ts`);
 //   7. the requirement verdict and `canFund`: verdicts on the result, never throws.
 
+import type { DataType } from "@huggingface/transformers";
 import type {
   Capability,
   CapabilityExplanation,
@@ -67,6 +68,26 @@ export class NoConnectionError extends ProviderError {
     super({ kind: "invalid", retryable: false, message });
     this.name = "NoConnectionError";
   }
+}
+
+// A built-in encoder row that declares a dtype this deployment does not serve: a vector it wrote would carry a space
+// the encoder never produces. It is a fault for every binding reader (`isUnresolvableBinding` in
+// `packages/server/src/primitives/embedding-generation/binding.ts`), so it is no resolve refusal; only the availability
+// readout names it, as that row's own state.
+class UnservedDtypeError extends ProviderError {
+  constructor(declaredDtype: string, servedDtype: DataType) {
+    super({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`local-light embedding dtype "${quotedText(declaredDtype, NO_PROVIDER_SECRETS)}" is not served by this deployment (served dtype: "${servedDtype}")`,
+    });
+    this.name = "UnservedDtypeError";
+  }
+}
+
+/** Whether a resolve failed on a built-in encoder row that declares a dtype this deployment does not serve. */
+export function isUnservedDtype(error: unknown): boolean {
+  return error instanceof UnservedDtypeError;
 }
 
 /** The one definition of a resolve that ended in no usable row: no binding or no such row ({@link NoConnectionError}),
@@ -126,11 +147,7 @@ function withLocalLightEmbedDtype(
   }
   const servedDtype = resolveEmbedDtype(configuredDtype);
   if (declaredDtype !== undefined && declaredDtype !== servedDtype) {
-    throw new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: ownText`local-light embedding dtype "${quotedText(declaredDtype, NO_PROVIDER_SECRETS)}" is not served by this deployment (served dtype: "${servedDtype}")`,
-    });
+    throw new UnservedDtypeError(declaredDtype, servedDtype);
   }
   return { ...capability, embedding: { ...capability.embedding, dtype: servedDtype } };
 }

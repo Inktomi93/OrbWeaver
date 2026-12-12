@@ -76,6 +76,21 @@ async function gitWorktree(owner: AsyncDisposableStack): Promise<{ readonly repo
   return { repository, worktree };
 }
 
+// The Messages API's ceiling on cache breakpoints in one request (`docs/law/anthropic-api-surface.md`, prompt caching).
+const MESSAGES_BREAKPOINT_LIMIT = 4;
+const CACHE_CONTROL = "cache_control";
+
+// Every cache directive a body carries, wherever the runtime or this backend placed it.
+function cacheDirectives(value: unknown): unknown[] {
+  if (Array.isArray(value)) {
+    return value.flatMap(cacheDirectives);
+  }
+  if (value === null || typeof value !== "object") {
+    return [];
+  }
+  return Object.entries(value).flatMap(([key, child]: [string, unknown]) => (key === CACHE_CONTROL ? [child] : cacheDirectives(child)));
+}
+
 test("the runtime's requests carry no host fact, and the prompt, a seeded system row and the hook context still arrive", { tags: "slow" }, async () => {
   await using lifetime = new AsyncDisposableStack();
   const { repository, worktree } = await gitWorktree(lifetime);
@@ -138,5 +153,13 @@ test("the runtime's requests carry no host fact, and the prompt, a seeded system
       expect(text).not.toContain(fact);
     }
     expect(text).not.toMatch(ISO_DATE);
+    // The runtime marks its two system blocks and the last message; with the one breakpoint this backend may add beside
+    // them the request must stay within the Messages API's ceiling, and none may outlive another: a longer lifetime after
+    // a shorter one is refused.
+    const directives = cacheDirectives(body);
+    expect(directives).toHaveLength(MESSAGES_BREAKPOINT_LIMIT - 1);
+    expect(new Set(directives.map((directive) => JSON.stringify(directive))).size).toBe(1);
+    // The model is offered no tool the runtime bundles: a bundled tool the denylist misses would ride here.
+    expect(z.looseObject({ tools: z.array(z.unknown()) }).parse(body).tools).toEqual([]);
   }
 });

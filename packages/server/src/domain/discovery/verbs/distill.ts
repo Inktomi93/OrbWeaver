@@ -26,7 +26,7 @@ import type { Db } from "@orb/db";
 import { characterSummaries } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany, batchStmt } from "@orb/db/query";
-import { isStructuredTurnFailure, resolveSideGenSampling, runStructuredTurn } from "@orb/inference";
+import { isStructuredTurnFailure, resolveSideGenSampling, runStructuredTurn, soleItemText } from "@orb/inference";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -308,7 +308,7 @@ async function retryDistillOne(target: DistillTarget, correction: string, pass: 
     [{ systemPrompt: pass.system, userPrompt: `${target.text.slice(0, MAX_CARD_CHARS)}\n\n${correction}` }],
     pass.sampleOpts,
   );
-  return res.items[0]?.text ?? "";
+  return soleItemText(res);
 }
 
 /** Commit the summary upserts in bounded (chunked) `db.batch`es — N parses, one round-trip per chunk. */

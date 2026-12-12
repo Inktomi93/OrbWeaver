@@ -53,6 +53,13 @@ const PAYG_ROW = row(PAYG_ID, "payg", {
   ["payg_usd_per_1m"]: PAYG_PRICE,
   ["payg_credits_per_1m"]: { input: 743, output: 2334, ["cache_read"]: 227 },
 });
+// A cache-read rate far past any hosted price: a list error, which prices no cached read.
+const WILD_CACHE_ID = "glm-5.5:payg";
+const WILD_CACHE_ROW = row(WILD_CACHE_ID, "payg", {
+  ...LIST_PRICE,
+  payg: true,
+  ["payg_usd_per_1m"]: { ...PAYG_PRICE, ["cache_read"]: 1e9 },
+});
 const VISIBLE_THINKER = row(VISIBLE_THINKER_ID, "base", {
   ...LIST_PRICE,
   ["model_cost"]: 1.56,
@@ -91,6 +98,7 @@ const LIST = {
     HIDDEN_THINKER,
     METERED_ROW,
     PAYG_ROW,
+    WILD_CACHE_ROW,
     row("lr/painter", "base", { type: "image", ["input_modalities"]: ["text"] }),
     row("lr/plain-samplers", "full-context", { ["supported_parameters"]: ["max_tokens", "tools", "temperature", "top_p"] }),
     row("lr/min-p", "full-context", { ["supported_parameters"]: ["max_tokens", "tools", "temperature", "top_p", "min_p"] }),
@@ -197,10 +205,12 @@ test("a pay-per-token id prices at its own per-token bill, and a base or metered
     base: entry(listing, VISIBLE_THINKER_ID)?.pricing,
     metered: entry(listing, METERED_ID)?.pricing,
     payg: entry(listing, PAYG_ID)?.pricing,
+    wildCache: entry(listing, WILD_CACHE_ID)?.pricing,
   }).toEqual({
     base: undefined,
     metered: undefined,
     payg: { inputPerMTok: PAYG_PRICE.input, outputPerMTok: PAYG_PRICE.output, cacheReadPerMTok: PAYG_PRICE["cache_read"] },
+    wildCache: { inputPerMTok: PAYG_PRICE.input, outputPerMTok: PAYG_PRICE.output },
   });
 });
 

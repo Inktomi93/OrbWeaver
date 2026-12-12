@@ -34,6 +34,7 @@ import {
   outputSizingOf,
   postureIntent,
   REASONING_ALLOWANCE_RANGE,
+  reasoningOnThisTurn,
   resolveCarryReasoning,
   resolveReasoning,
   UNSTATED_ALLOWANCE_EFFORT,
@@ -183,16 +184,9 @@ function resolveSlop(
   return { ...(slopList !== undefined ? { slopList } : {}), ...(slopStrength !== undefined ? { slopStrength } : {}) };
 }
 
-// Whether the model reasons on this turn: it sends reasoning, or it leaves the effort unset on a model that reasons
-// unless told not to. A model off by default (`defaultEnabled: false`) does not reason on an unset turn.
-function thinksThisTurn(capability: GenerationCapability, reasoning: ResolvedReasoning): boolean {
-  const { enabled, defaultEnabled } = capability.reasoning;
-  return reasoning.enabled || (enabled && reasoning.offChosen !== true && defaultEnabled !== false);
-}
-
-function resolveSampling(params: UserIntent, capability: GenerationCapability, reasoning: ResolvedReasoning, warnings: ScrubbedWarning[]): ResolvedSampling {
+function resolveSampling(params: UserIntent, capability: GenerationCapability, warnings: ScrubbedWarning[]): ResolvedSampling {
   const s = capability.sampling;
-  const withheld = new Set(thinksThisTurn(capability, reasoning) ? (capability.reasoning.offOnlySamplers ?? []) : []);
+  const withheld = new Set(reasoningOnThisTurn(params, capability) ? (capability.reasoning.offOnlySamplers ?? []) : []);
   const flag = <T>(label: Exclude<SamplerKnob, SamplingRangeKnob>, value: T | undefined): T | undefined =>
     s[label] === true && withheld.has(label) ? dropWithheld(label, value, warnings) : resolveFlag(label, value, s[label], warnings);
   const numeric = (knob: SamplingRangeKnob, value: number | undefined): number | undefined =>
@@ -341,7 +335,17 @@ function resolveLogprobs(
     warnings.push(droppedKnob("logprobs", ownText`${LOGPROBS_REASONING_WARNING}`));
     return;
   }
-  return Math.min(wanted, offered.maxDepth);
+  // One preset serves many routes, so a depth saved against a deeper route is cut here and named, as a sampler clamp is.
+  if (wanted > offered.maxDepth) {
+    warnings.push({
+      code: WARNING_CODE.samplingKnobClamped,
+      knob: "logprobs",
+      value: offered.maxDepth,
+      message: ownText`logprobs ${wanted} sent as ${offered.maxDepth}: this route returns at most ${offered.maxDepth} alternatives per token`,
+    });
+    return offered.maxDepth;
+  }
+  return wanted;
 }
 
 export function resolveChat(params: UserIntent, read: GenerationRead, options: ResolveChatOptions): ResolvedChatKnobs {
@@ -359,7 +363,7 @@ export function resolveChat(params: UserIntent, read: GenerationRead, options: R
   const maxOutputTokens = sentOutputCap(capability, reasoning, sizing);
   // Where the wire refuses a chosen off and the model then reasons at its own default, the cap a replay sends.
   const replayMaxOutputTokens = reasoning.offChosen === true ? sentOutputCap(capability, { mode: reasoning.mode, enabled: true }, sizing) : maxOutputTokens;
-  const sampling = resolveSampling(intent, capability, reasoning, warnings);
+  const sampling = resolveSampling(intent, capability, warnings);
   const verbosity = resolveVerbosity(intent.verbosity, capability.verbosity, warnings);
   const reasoningMode = resolveReasoningMode(intent.reasoningMode, capability.reasoning.executionModes, warnings);
   const replyImages = resolveReplyImages(intent, capability, warnings);

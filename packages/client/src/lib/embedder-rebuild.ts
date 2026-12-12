@@ -182,11 +182,11 @@ export function reindexWaitingText(count: number): string {
   return count === 1 ? "Checking your change before it's saved…" : `Checking ${String(count)} changes before they're saved, one at a time…`;
 }
 
-/** Leaving the surface while guarded edits were still being checked drops every one not yet written; this says so. */
-export function reindexDroppedNotice(count: number): NotifyNotice {
+/** Leaving the surface before a change's confirm was answered drops that change; this says so. */
+export function reindexDroppedNotice(): NotifyNotice {
   return {
-    title: count === 1 ? "A change wasn't saved" : `${String(count)} changes weren't saved`,
-    description: `You left while ${count === 1 ? "it was" : "they were"} still being checked. Make ${count === 1 ? "it" : "them"} again to save ${count === 1 ? "it" : "them"}.`,
+    title: "A change wasn't saved",
+    description: "You left before its rebuild was confirmed. Make it again to save it.",
   };
 }
 

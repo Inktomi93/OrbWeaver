@@ -11,14 +11,13 @@ import type {
   ResolveRpgParticipants,
 } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { ResolveTaskParams } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ExtractionRefs, RpgGameConfig, RpgStateRoundTool, RpgStructuredRoundShape } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { GenerationObservationCallback, ProviderExecutor, Resolved, ResolveOutcome, WordedIntentOp } from "@orb/inference";
+import type { GenerationObservationCallback, InferenceRuntime, ProviderExecutor, Resolved, WordedIntentOp } from "@orb/inference";
 import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { Logger } from "#foundation/observability";
@@ -53,7 +52,7 @@ export interface RpgRoundsDeps {
   readonly rpgChatOps: RpgRoundsChatOps;
   /** The runtime fold, for the READ-side delivery verdicts and the two HOST doors. The in-turn state ROUNDS
    *  re-resolve nothing: they ride the character turn's already-resolved connection. */
-  readonly connection: { readonly resolve: (params: ResolveTaskParams & { readonly signal: AbortSignal }) => Promise<ResolveOutcome> };
+  readonly connection: { readonly resolve: InferenceRuntime["resolve"] };
   readonly executor: Pick<ProviderExecutor, "runChatTurn">;
   /** The room's character-turn word lists expanded once, as the turn expands them, for the fold's route. */
   readonly wordedIntent: WordedIntentOp;

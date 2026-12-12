@@ -2,6 +2,7 @@
 // File order is composition order: a later row refines an earlier one.
 
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
@@ -403,10 +404,10 @@ export const openaiRows = [
     match: { model: `^(openai/)?${GPT4_FAMILY_IDS}$`, wire: WIRE.openaiCompat },
     generation: {
       sampling: {
-        temperature: { min: 0, max: 2 },
-        topP: { min: 0, max: 1 },
-        frequencyPenalty: { min: -2, max: 2 },
-        presencePenalty: { min: -2, max: 2 },
+        temperature: OPENAI_TEMPERATURE,
+        topP: PROBABILITY,
+        frequencyPenalty: PENALTY,
+        presencePenalty: PENALTY,
         seed: true,
         stop: true,
         logitBias: true,
@@ -744,8 +745,8 @@ export const openaiRows = [
     },
     generation: {
       sampling: {
-        temperature: { min: 0, max: 2 },
-        topP: { min: 0, max: 1 },
+        temperature: OPENAI_TEMPERATURE,
+        topP: PROBABILITY,
       },
       reasoning: {
         offOnlySamplers: ["temperature", "topP"],
@@ -760,7 +761,7 @@ export const openaiRows = [
   // restates the pair it extends.
   {
     match: { model: "^gpt-6-(sol|luna)$", provider: OPENAI_PROVIDER_ID },
-    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, seed: true } },
+    generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, seed: true } },
     evidence: {
       dated: "2026-12-06",
       cite: "docs/law/model-matrix-openai.md, Samplers: gpt-6-luna takes seed at effort low and none on Chat and on Responses (probe record docs/law/model-matrix-openai-2.md)",

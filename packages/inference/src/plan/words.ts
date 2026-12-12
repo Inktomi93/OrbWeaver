@@ -21,8 +21,9 @@
 //   route's planner names its drop as it always has.
 // - The preset's extras outrank the lists for a phrase both hold; a ban outranks any other effect.
 
+import type { SamplerKnob } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
+import type { CapabilityKnob, UserIntent } from "@orb/contracts/preset";
 import { statesKnob } from "@orb/contracts/preset";
 import type { WordEntry, WordListView } from "@orb/contracts/word-lists";
 import { isBanEffect, WORD_EFFECT_DEFAULT, wordPhraseKey } from "@orb/contracts/word-lists";
@@ -31,6 +32,7 @@ import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf } from "../contract/resolved.ts";
+import { routeSendsKnob } from "./sampling.ts";
 
 /** The knobs the expansion reads and writes. */
 type WordKnobs = Pick<UserIntent, "wordLists" | "wordExtras" | "bannedStrings" | "logitBias" | "slopList">;
@@ -54,15 +56,23 @@ export interface WordRow {
  *  list any route takes rides into the choice, and a route that then cannot carry its knobs names the drop. */
 export function wordRowOf(connection: Resolved, names: readonly string[] | undefined): WordRow {
   const routes = routesOf(connection);
-  const generations = routes.map((route) => generationOf(route));
+  // A route takes a knob its model states only where its own sampling plan sends the knob that carries it: a stated
+  // knob the plan never writes would make the readout call a list taken where every send drops it.
+  const takes = (knob: CapabilityKnob, carriers: readonly SamplerKnob[]): boolean =>
+    routes.some((route) => statesKnob(generationOf(route), knob) && (route.features.antislop || carriers.some((carrier) => routeSendsKnob(route, carrier))));
   return {
     antislop: routes.some((route) => route.features.antislop),
     metered: connection.provider.metered,
-    listsStated: generations.some((generation) => statesKnob(generation, "wordLists")),
-    slopStated: generations.some((generation) => statesKnob(generation, "slopList")),
+    listsStated: takes("wordLists", WORD_LIST_CARRIERS),
+    slopStated: takes("slopList", SLOP_CARRIERS),
     names,
   };
 }
+
+// The samplers a list's phrases ride: banned phrases and word bias. The slop list's phrases ride word bias away from an
+// antislop proxy, which takes the list by name.
+const WORD_LIST_CARRIERS = ["bannedStrings", "logitBias"] as const satisfies readonly SamplerKnob[];
+const SLOP_CARRIERS = ["logitBias"] as const satisfies readonly SamplerKnob[];
 
 /** The knobs after expansion: the list fields are gone, and their phrases ride in the knobs every route reads. */
 export type ExpandedWords<K extends WordKnobs> = Omit<K, keyof WordKnobs> & {

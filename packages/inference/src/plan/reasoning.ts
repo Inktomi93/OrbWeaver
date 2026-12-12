@@ -11,12 +11,14 @@ import type { CandidateTag, ChatApi, EffortLevel, GenerationCapability, Range, R
 import {
   bindsThinkingToPrefix,
   EFFORT_LEVELS,
+  EFFORT_SPELLING,
   maxOutputCoversThinking,
   NATIVE_CHAT_DEFS,
   REASONING_OFF_DEFAULT,
   reasoningOffModeOf,
   reasoningReplayOf,
   survivesPrefixEdit,
+  THINKING_OFF_SPELLING,
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
@@ -280,6 +282,13 @@ function reasoningEnabledFor(
   return { enabled: r.enabled && effort !== undefined && effort !== EFFORT_OFF, on: r.enabled && effort !== EFFORT_OFF && !defaultOff, effort };
 }
 
+/** Whether the model reasons on this turn: the one home for that question. It reasons when the turn sends reasoning,
+ *  and when the turn leaves its effort unset on a model that reasons unless told not to or must reason. The clamp's
+ *  warnings are the funnel's to emit, so this read discards them. */
+export function reasoningOnThisTurn(intent: UserIntent, capability: GenerationCapability): boolean {
+  return reasoningEnabledFor(intent, capability, []).on;
+}
+
 // What a chat template's own thinking switch is told this turn, on a row that has one (`features.thinkingOff`: the
 // template kwargs, or the effort field's off word). `true` or `false` when the preset chose (after the mandatory clamp);
 // with the preset unset, `false` on a turn that attaches terminal tools, because a folded turn needs prose and state in
@@ -324,7 +333,7 @@ export function resolveCarryReasoning(params: UserIntent, capability: Generation
     return "off";
   }
   // The engine hands in the preset's raw params; the chat posture's intent is what the turn runs.
-  const on = reasoningEnabledFor(postureIntent(params, capability, "chat", []), capability, []).on;
+  const on = reasoningOnThisTurn(postureIntent(params, capability, "chat", []), capability);
   const progressOnly = !on && reasoningOffModeOf(capability) === "between-tools";
   if (!(on || progressOnly)) {
     warnings.push(droppedKnob("carryReasoning", ownText`${CARRY_NEEDS_REASONING_WARNING}`));
@@ -377,8 +386,9 @@ export function postureIntent(params: UserIntent, capability: GenerationCapabili
   };
 }
 
-/** The thinking room for an effort level on a model that states no budget range: Anthropic's documented budget
- *  range, which the effort ladder maps onto the same way a budget model's own range does. */
+/** The thinking room for an effort level on a model that states no budget range: a house sizing allowance from the
+ *  Messages API's documented budget minimum up to a top the output cap can still hold. It sizes the cap and is never
+ *  sent as a budget. The effort ladder maps onto it the way a budget model's own range does. */
 export const REASONING_ALLOWANCE_RANGE: Range = { min: MIN_THINKING_BUDGET, max: 32_000 };
 /** An effort-mode model that names no default effort reasons at a level the wire does not say: size for high. */
 export const UNSTATED_ALLOWANCE_EFFORT: EffortLevel = "high";
@@ -433,6 +443,18 @@ export interface OutputSizing {
   readonly spelled?: readonly EffortLevel[] | undefined;
 }
 
+// The effort levels each reasoning channel spells as given; `undefined` spells every level. A level outside the list is
+// dropped or respelled by the channel's speller, so the mandatory clamp lands only on a listed one. Google's speller
+// respells by the model's own level table and names the respelling.
+const CHANNEL_EFFORTS: { readonly [C in ReasoningChannel]: readonly EffortLevel[] | undefined } = {
+  "effort-word": undefined,
+  "openrouter-block": undefined,
+  "anthropic-thinking": ANTHROPIC_EFFORTS,
+  "google-thinking-config": undefined,
+  // `agentSdkEffortOf` respells `minimal` as `low`, so the SDK spells the Messages vocabulary.
+  "agent-sdk-thinking": ANTHROPIC_EFFORTS,
+};
+
 /** The sizing of one turn: its visible cap and the model's, the posture, and what the route does with a budget. */
 export function outputSizingOf(visible: number | undefined, modelMax: number, posture: ChatPosture, route: OutputRoute): OutputSizing {
   return {
@@ -441,8 +463,12 @@ export function outputSizingOf(visible: number | undefined, modelMax: number, po
     grows: postureFactsOf(posture).growsOutputCap,
     adds: route.features.thinkingBudgetAddsToCap,
     requires: route.features.outputCapRequired,
-    spelled: route.features.reasoningChannel === "anthropic-thinking" ? ANTHROPIC_EFFORTS : undefined,
+    spelled: channelEfforts(route.features.reasoningChannel),
   };
+}
+
+function channelEfforts(channel: ReasoningChannel | undefined): readonly EffortLevel[] | undefined {
+  return channel === undefined ? undefined : CHANNEL_EFFORTS[channel];
 }
 
 // A budget beside the visible cap takes what the model's own cap leaves beside the visible answer. Where that is
@@ -632,8 +658,6 @@ function wireEffortOf(effort: EffortLevel, maxLiteral: boolean): EffortLevel {
   return effort === "max" && !maxLiteral ? "xhigh" : effort;
 }
 
-const THINKING_SWITCH_NONE = "none";
-const EFFORT_WORD_SWITCH = "reasoning_effort";
 const EFFORT_UNSENT = "effort ignored: this endpoint's row spells no reasoning-effort field";
 const DISPLAY_UNSENT = "thinkingDisplay ignored: this route's reasoning field has no display";
 const BUDGET_UNSENT = "thinkingBudgetTokens ignored: this endpoint's row spells no reasoning-budget field";
@@ -667,7 +691,7 @@ function openRouterBlock(resolved: ResolvedReasoning): OpenRouterReasoningBlock 
 // `none` whenever the template must not think. An unset effort sends nothing, so the model reasons at its own default.
 function effortWord(args: SpellArgs): ReasoningWord | undefined {
   const { features } = args.connection;
-  if (args.templateThinking === false && features.thinkingOff === EFFORT_WORD_SWITCH) {
+  if (args.templateThinking === false && features.thinkingOff === THINKING_OFF_SPELLING.reasoningEffort) {
     return EFFORT_OFF;
   }
   if (args.resolved.enabled) {
@@ -681,7 +705,7 @@ function effortWord(args: SpellArgs): ReasoningWord | undefined {
 
 // The word, where the row spells `reasoning_effort`; a level the row cannot spell is named.
 function compatibleWord(args: SpellArgs): ReasoningWord | undefined {
-  const spellsEffort = args.connection.features.effort === EFFORT_WORD_SWITCH;
+  const spellsEffort = args.connection.features.effort === EFFORT_SPELLING.reasoningEffort;
   if (args.resolved.enabled && args.resolved.effort !== undefined && !spellsEffort) {
     dropEffort(args, ownText`${EFFORT_UNSENT}`);
   }
@@ -825,7 +849,7 @@ function templateSwitches(args: SpellArgs): Pick<EffortWordSpelling, "templateKw
       : {}),
   };
   const field = features.reasoningBudgetField;
-  const switchNamed = features.thinkingOff !== THINKING_SWITCH_NONE;
+  const switchNamed = features.thinkingOff !== THINKING_OFF_SPELLING.none;
   const budgetOff =
     args.templateThinking === false && field !== undefined && switchNamed && !userOwnedBodyKeys(args.connection).has(field) && !userThinking
       ? field

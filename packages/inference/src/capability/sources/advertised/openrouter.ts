@@ -17,18 +17,23 @@
 // so the list narrows a curated statement and never widens one. No upstream pin is read, so a route that pins one still folds every upstream.
 
 import type { AttemptCite, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability, ToolChoiceForm } from "@orb/contracts/inference";
-import { generationInputOf, LOGPROB_DEPTH_MAX, PARALLEL_TOOL_CALLS_FIELD, parseModalities, refusedToolCells, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import {
+  generationInputOf,
+  LOGPROB_DEPTH_MAX,
+  LOGPROBS_PARAMETER,
+  PARALLEL_TOOL_CALLS_FIELD,
+  parseModalities,
+  refusedToolCells,
+  STRUCTURED_OUTPUTS_PARAMETER,
+  TOOL_CHOICE_PARAMETER,
+  TOOLS_PARAMETER,
+} from "@orb/contracts/inference";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 import { LEAF_PICKS } from "#src/contract/capability.ts";
 import { effortLevelsOf, isModelEffortLevel, listedKnobs, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";
 
-// The `supported_parameters` member without which an upstream ignores every `tool_choice` form.
-const TOOL_CHOICE_PARAMETER = "tool_choice";
-const STRUCTURED_OUTPUTS_PARAMETER = "structured_outputs";
-// The `supported_parameters` member that says a model returns token logprobs, to the vendor's 20 alternatives. The
-// router does not route on it (a turn that asks can land on an upstream that sends none), so with the provider list
-// read it holds only where every upstream lists it.
-const LOGPROBS_PARAMETER = "logprobs";
+// Logprobs reach the vendor's 20 alternatives. The router does not route on them (a turn that asks can land on an
+// upstream that sends none), so with the provider list read they hold only where every upstream lists them.
 
 type UpstreamList = NonNullable<ModelCatalogEntry["upstreams"]>;
 type Upstream = UpstreamList["endpoints"][number];

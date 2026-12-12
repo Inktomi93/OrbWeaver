@@ -40,7 +40,7 @@ import type { RefineryScorePayload, RefineryScoreSweepResult, RefinerySelection 
 import { REFINERY_STAGE_PAYLOADS } from "@orb/contracts/refinery";
 import type { RoleClients, StructuredOptions } from "@orb/contracts/role-clients";
 import type { ReportProgress } from "@orb/contracts/workloads";
-import { isStructuredTurnFailure, ProviderError, runStructuredTurn } from "@orb/inference";
+import { isStructuredTurnFailure, ProviderError, runStructuredTurn, soleItemText } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { Logger } from "#foundation/observability";
@@ -323,5 +323,5 @@ async function parseOneScore(
  *  the SAME resolved posture AND the same assembled prompt the batch call used. */
 async function retryScoreOne(rc: RoleClients<AbortSignal>, item: SweepItem, correction: string, sampleOpts: StructuredOptions<AbortSignal>): Promise<string> {
   const res = await rc.structured([{ systemPrompt: item.system, userPrompt: `${item.user}\n\n${correction}` }], sampleOpts);
-  return res.items[0]?.text ?? "";
+  return soleItemText(res);
 }

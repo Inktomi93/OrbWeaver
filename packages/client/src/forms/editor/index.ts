@@ -1,6 +1,6 @@
 // forms/editor — owning editor composition: shared hook, factories, bound controls, and rendered chrome.
 
-export type { AutosaveSession } from "./autosave-contract.ts";
+export type { AutosaveSave, AutosaveSession } from "./autosave-contract.ts";
 export type { AutosaveStatusProps } from "./autosave-status.tsx";
 export { AutosaveStatus } from "./autosave-status.tsx";
 export { AUTOSAVE_NOT_SAVED_TEXT, AUTOSAVE_SAVED_TEXT } from "./autosave-status-names.ts";

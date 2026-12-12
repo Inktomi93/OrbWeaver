@@ -1,18 +1,17 @@
-// The embedder-change confirm. A change that moves the owner to a new embedding generation deletes their index
-// at once and rebuilds it, so the pane asks the server what the change would rebuild before writing it, and asks
-// the user only when something stored would be rebuilt. Cancel writes nothing.
+// The embedder-change gate. A change that moves the owner to a new embedding generation deletes their index at once
+// and rebuilds it, so the caller asks the gate before writing it: the gate reads the server's preview of what the change
+// would rebuild and asks the user only when something stored would be rebuilt. The gate never writes. It answers, and
+// the caller's own save path writes, so a surface's one persistence seam stays its only save driver (D78).
 //
-// Guarded edits run one at a time, in the order they were made: a second edit waits until the first has landed, been
-// cancelled or been refused, and only then asks its own preview, so neither is lost and each is judged against the row
-// the one before it left. A switch turning background work back on and a model change made with it are two such edits.
-// An edit counts as waiting from its preview until its write lands, so a caller can mark its control busy for all of it.
+// Judgements run one at a time, in the order they were asked, so two confirms never stand at once and each is judged
+// against the row the one before it left.
 //
 // A refused edit's line names the edit and stands beside the next edit's confirm, so a refusal never hides a confirm. It
-// stays until a later edit from the same control lands, because until then it is still true.
+// stays until the caller reports that a later edit from the same control landed, because until then it is still true.
 //
-// Leaving the surface ends the queue. A hidden `<Activity>` and an unmount run the same effect cleanup, and React cannot
-// say which it is, so the cleanup cannot wait for a return: it drops every edit not yet written, says so in a notice, and
-// fences off any answer still on its way. A write already sent still lands.
+// Leaving the surface (a hidden `<Activity>` or an unmount; React runs the same cleanup for both) cannot ask a confirm:
+// a judgement that needs one is dropped and named in a notice, and every other judgement still answers `write`, so an
+// edit that moves nothing is written as if the user had stayed.
 
 import type { EmbedSpaceChangePreview, EmbedTargetRefusal } from "@orb/contracts/inference";
 import { Text } from "@orb/ui/text";
@@ -41,48 +40,47 @@ const BAD_REQUEST_CODE = "BAD_REQUEST";
 
 type EmbedSpaceChange = inferInput<Trpc["connection"]["embedSpaceChangePreview"]>["change"];
 
-/** Makes the write. `checksEmbedder`: the server will check the new embedder before the write lands, because the write
- *  moves the index (or the preview could not tell), so the caller can say it is checking. A caller that returns the
- *  write's landing holds the next guarded edit until it settles; its failure stays the caller's to report. */
-type GuardedWrite = (checksEmbedder: boolean) => PromiseLike<unknown> | undefined;
+/** The gate's answer about one change. `write`: write it now; `checksEmbedder` says the server will check the new
+ *  embedder before the write lands (the write moves the index, or the preview could not tell). Every other answer means
+ *  the change is not to be written: the server refused it, the user cancelled its confirm, or the surface was left
+ *  before a confirm it needed could be asked or answered. */
+export type GateVerdict =
+  | { readonly kind: "write"; readonly checksEmbedder: boolean }
+  | { readonly kind: "refused" }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "dropped" };
 
-/** What a caller says about one guarded edit. */
+/** What a caller says about one change. */
 interface GuardOptions {
-  /** The change in the user's words ("Model corpus-embed-v2"), named by its refusal line and by the notice that says it
-   *  was dropped. */
-  readonly name?: string;
-  /** The control that made the edit: its refusal line stays until a later edit from the same control lands. */
+  /** The change in the user's words, one name per field it sets ("Model corpus-embed-v2"), for its refusal line and for
+   *  the notice that says it was dropped. */
+  readonly names?: readonly string[];
+  /** The control that made the change: its refusal line stays until the caller reports a later landing from it. */
   readonly site?: string;
-  /** Runs when the edit is decided not to be written: its confirm cancelled, its preview refused, or the surface left
-   *  before it was written, so a field holding the edit's draft can go back to the saved value. */
-  readonly discarded?: () => void;
-  /** Where focus goes when the edit's confirm closes and the control that made the edit is gone; `false` once it moved
+  /** Where focus goes when the change's confirm closes and the control that made it is gone; `false` once it moved
    *  focus itself. */
   readonly returnFocus?: () => boolean;
 }
 
-/** A guarded edit waiting for its turn to ask the preview. `origin` is the control that had focus when the edit was made. */
-interface QueuedEdit {
+/** A judgement waiting for its turn. `origin` is the control that had focus when the change was asked about. */
+interface Judgement {
   readonly change: EmbedSpaceChange;
-  readonly write: GuardedWrite;
   readonly options: GuardOptions;
   readonly origin: HTMLElement | null;
+  readonly answer: (verdict: GateVerdict) => void;
 }
 
-/** Where the edit at the head of the queue stands: none, asking its preview, held at the confirm (`preview` is `null`
- *  when the preview could not be read, so the confirm asks without counts), or written and landing. */
+/** The judgement at the head of the queue: none, asking its preview, or held at the confirm (`preview` is `null` when
+ *  the preview could not be read, so the confirm asks without counts). */
 type Head =
   | { readonly phase: "none" }
-  | { readonly phase: "asking"; readonly edit: QueuedEdit }
-  | { readonly phase: "held"; readonly edit: QueuedEdit; readonly preview: EmbedSpaceChangePreview | null }
-  | { readonly phase: "landing"; readonly edit: QueuedEdit };
+  | { readonly phase: "asking"; readonly judgement: Judgement }
+  | { readonly phase: "held"; readonly judgement: Judgement; readonly preview: EmbedSpaceChangePreview | null };
 
-type HeldEdit = Extract<Head, { readonly phase: "held" }>;
+type HeldJudgement = Extract<Head, { readonly phase: "held" }>;
 
 const NO_HEAD: Head = { phase: "none" };
-
-/** How one judged edit left the head: settled, so the next takes its turn, or held at the confirm until the user answers. */
-type Judged = "settled" | "held";
+const WRITE_UNCHECKED: GateVerdict = { kind: "write", checksEmbedder: false };
 
 interface RefusedEdit {
   readonly refusal: EmbedTargetRefusal;
@@ -90,79 +88,100 @@ interface RefusedEdit {
 }
 
 export interface ReindexConfirmOptions {
-  /** Where focus lands when the confirm closes and neither the edit's control nor its own `returnFocus` took it; `false`
-   *  once it moved focus itself. */
+  /** Where focus lands when the confirm closes and neither the change's control nor its own `returnFocus` took it;
+   *  `false` once it moved focus itself. */
   readonly finalFocus?: () => boolean;
-  /** The notice for edits dropped because the surface was left, from what each edit's caller said about it. */
-  readonly droppedNotice?: (dropped: readonly GuardOptions[]) => NotifyNotice;
+  /** The notice for a change dropped because the surface was left before its confirm, from what its caller said. */
+  readonly droppedNotice?: (dropped: GuardOptions) => NotifyNotice;
 }
 
 export interface ReindexConfirm {
-  /** Write `change` through `write`, after the user confirms when it would rebuild a non-empty index. An edit made while
-   *  another is still being judged, confirmed or landed waits its turn. */
-  readonly guard: (change: EmbedSpaceChange, write: GuardedWrite, options?: GuardOptions) => void;
-  /** How many guarded edits are not yet decided or landed: the one asking its preview or landing its write, and every one
-   *  waiting behind the head. The one held at the confirm is not counted: the confirm itself is on screen. */
+  /** Ask whether `change` may be written now. Resolves once the preview answered and, when the change would rebuild a
+   *  non-empty index, once the user answered its confirm. A change asked while another is judged waits its turn. */
+  readonly judge: (change: EmbedSpaceChange, options?: GuardOptions) => Promise<GateVerdict>;
+  /** A change from the control `site` was written: its refusal line, if any, is no longer true. */
+  readonly landed: (site: string) => void;
+  /** How many changes are being judged: the one asking its preview and every one waiting its turn. The one held at the
+   *  confirm is not counted: the confirm itself is on screen. */
   readonly waiting: number;
-  /** Some guarded edit is still being checked, waits its turn, or is landing; the caller says it is checking meanwhile. */
+  /** Some change is being judged; the caller says it is checking meanwhile. */
   readonly asking: boolean;
+  /** The confirm is asking about a change. */
+  readonly holding: boolean;
   readonly dialog: ReactElement;
 }
 
-const countedPhases: ReadonlySet<Head["phase"]> = new Set<Head["phase"]>(["asking", "landing"]);
-
-function defaultDroppedNotice(dropped: readonly GuardOptions[]): NotifyNotice {
-  return reindexDroppedNotice(dropped.length);
-}
-
-export function useReindexConfirm({ finalFocus, droppedNotice = defaultDroppedNotice }: ReindexConfirmOptions = {}): ReindexConfirm {
+export function useReindexConfirm({ finalFocus, droppedNotice = reindexDroppedNotice }: ReindexConfirmOptions = {}): ReindexConfirm {
   const client = useTRPCClient();
-  const queue = useRef<QueuedEdit[]>([]);
-  // The confirm's edit is taken out of the head once, by whichever of confirm and cancel answers first.
+  const queue = useRef<Judgement[]>([]);
+  // The confirm's judgement is taken out of the head once, by whichever of confirm and cancel answers first.
   const head = useRef<Head>(NO_HEAD);
-  // Bumped when the surface is left: an answer asked before it belongs to a queue that no longer exists.
-  const generation = useRef(0);
+  // True while the surface is hidden or gone: no confirm can be asked or answered.
+  const left = useRef(false);
   const [refused, setRefused] = useState<RefusedEdit | null>(null);
-  const [pending, setPending] = useState<HeldEdit | null>(null);
-  // The edit the confirm asked about last: it keeps the confirm's words and its focus return through the close.
-  const [shown, setShown] = useState<HeldEdit | null>(null);
+  const [pending, setPending] = useState<HeldJudgement | null>(null);
+  // The judgement the confirm asked about last: it keeps the confirm's words and its focus return through the close.
+  const [shown, setShown] = useState<HeldJudgement | null>(null);
   const [waiting, setWaiting] = useState(0);
 
-  const countWaiting = (): void => setWaiting(queue.current.length + (countedPhases.has(head.current.phase) ? 1 : 0));
-  // Read at the cleanup, so a caller's notice built each render never re-runs the cleanup that drops the queue.
-  const sayDropped = useEffectEvent((dropped: readonly GuardOptions[]): void => notify.warn(droppedNotice(dropped)));
-
-  useEffect(
-    () => (): void => {
-      const unwritten = head.current.phase === "asking" || head.current.phase === "held" ? [head.current.edit, ...queue.current] : queue.current;
-      generation.current += 1;
-      queue.current = [];
-      head.current = NO_HEAD;
-      setPending(null);
-      setWaiting(0);
-      for (const edit of unwritten) {
-        edit.options.discarded?.();
-      }
-      if (unwritten.length > 0) {
-        sayDropped(unwritten.map((edit) => edit.options));
-      }
-    },
-    [],
-  );
-
-  // A rejected landing is the caller's to report; the queue only needs it settled. A landed edit retires the refusal line
-  // of an earlier edit from the same control, which is no longer what that control holds.
-  const landing = async (edit: QueuedEdit, write: PromiseLike<unknown> | undefined, current: () => boolean): Promise<void> => {
-    head.current = { phase: "landing", edit };
-    countWaiting();
-    await Promise.allSettled([write]);
-    if (current() && edit.options.site !== undefined) {
-      setRefused((line) => (line?.options.site === edit.options.site ? null : line));
-    }
+  const countWaiting = (): void => setWaiting(queue.current.length + (head.current.phase === "asking" ? 1 : 0));
+  const drop = (judgement: Judgement): void => {
+    notify.warn(droppedNotice(judgement.options));
+    judgement.answer({ kind: "dropped" });
   };
 
-  const hold = (edit: QueuedEdit, preview: EmbedSpaceChangePreview | null): Judged => {
-    const held: HeldEdit = { phase: "held", edit, preview };
+  // A confirm held when the surface goes can no longer be answered: its change is dropped and the next takes its turn.
+  const leave = useEffectEvent((): void => {
+    left.current = true;
+    const current = head.current;
+    if (current.phase === "held") {
+      head.current = NO_HEAD;
+      setPending(null);
+      drop(current.judgement);
+      advance();
+    }
+  });
+
+  useEffect(() => {
+    left.current = false;
+    return (): void => leave();
+  }, []);
+
+  /** Ask one change's preview and answer it, or hold it at the confirm. */
+  const ask = async (judgement: Judgement): Promise<"answered" | "held"> => {
+    let preview: EmbedSpaceChangePreview;
+    try {
+      preview = await client.connection.embedSpaceChangePreview.mutate({ change: judgement.change });
+    } catch (error) {
+      rethrowUnlessTrpcFailure(error);
+      // A preview the server refused as bad input (`BAD_REQUEST`) says nothing about the user's index, so it never raises
+      // the "deletes your search index" confirm: the write goes on, and its own refusal of the same change (both run
+      // `validatedPatch` first) is the answer the user reads. Any other tRPC failure cannot establish that writing is safe;
+      // retain the unknown-cost confirmation. Any non-tRPC fault rejects.
+      if (trpcErrorCode(error) === BAD_REQUEST_CODE) {
+        judgement.answer(WRITE_UNCHECKED);
+        return "answered";
+      }
+      return hold(judgement, null);
+    }
+    if (preview.refusal !== null) {
+      setRefused({ refusal: preview.refusal, options: judgement.options });
+      judgement.answer({ kind: "refused" });
+      return "answered";
+    }
+    if (reindexNeedsConfirm(preview)) {
+      return hold(judgement, preview);
+    }
+    judgement.answer({ kind: "write", checksEmbedder: preview.reindex });
+    return "answered";
+  };
+
+  const hold = (judgement: Judgement, preview: EmbedSpaceChangePreview | null): "answered" | "held" => {
+    if (left.current) {
+      drop(judgement);
+      return "answered";
+    }
+    const held: HeldJudgement = { phase: "held", judgement, preview };
     head.current = held;
     setPending(held);
     setShown(held);
@@ -170,107 +189,69 @@ export function useReindexConfirm({ finalFocus, droppedNotice = defaultDroppedNo
     return "held";
   };
 
-  /** Ask one edit's preview and act on the answer. `current` is false once the surface was left while it asked. */
-  const judge = async (edit: QueuedEdit, current: () => boolean): Promise<Judged> => {
-    let preview: EmbedSpaceChangePreview;
-    try {
-      preview = await client.connection.embedSpaceChangePreview.mutate({ change: edit.change });
-    } catch (error) {
-      rethrowUnlessTrpcFailure(error);
-      if (!current()) {
-        return "settled";
-      }
-      // A preview the server refused as bad input (`BAD_REQUEST`) says nothing about the user's index, so it never raises
-      // the "deletes your search index" confirm: the write goes on, and its own refusal of the same change (both run
-      // `validatedPatch` first) is the answer the user reads. Any other tRPC failure cannot establish that writing is safe;
-      // retain the unknown-cost confirmation. Any non-tRPC fault rejects.
-      if (trpcErrorCode(error) !== BAD_REQUEST_CODE) {
-        return hold(edit, null);
-      }
-      await landing(edit, edit.write(false), current);
-      return "settled";
+  // The `finally` is the only place a judgement that was not held gives the turn on, so no exit (answered, refused, a
+  // fault) can leave the queue stuck; a held one gives it on when the confirm, a cancel or a leave answers it.
+  function advance(): void {
+    const judgement = queue.current.shift();
+    if (judgement === undefined) {
+      head.current = NO_HEAD;
+      countWaiting();
+      return;
     }
-    if (!current()) {
-      return "settled";
-    }
-    if (preview.refusal !== null) {
-      setRefused({ refusal: preview.refusal, options: edit.options });
-      edit.options.discarded?.();
-      return "settled";
-    }
-    if (reindexNeedsConfirm(preview)) {
-      return hold(edit, preview);
-    }
-    await landing(edit, edit.write(preview.reindex), current);
-    return "settled";
-  };
-
-  /** Hand the queue to `settle`'s edit and, once it is settled, to the next one. The `finally` is the only place a
-   *  judged or confirmed edit gives the queue back, so no exit (answered, refused, rejected, a fault, or answered after
-   *  the surface was left) can leave it stuck. */
-  const run = (settle: (current: () => boolean) => Promise<Judged>): void => {
-    const asked = generation.current;
-    const current = (): boolean => generation.current === asked;
-    let judged: Judged = "settled";
-    settle(current)
-      .then((outcome): void => {
-        judged = outcome;
+    head.current = { phase: "asking", judgement };
+    countWaiting();
+    let outcome: "answered" | "held" = "answered";
+    ask(judgement)
+      .then((asked): void => {
+        outcome = asked;
       })
       .finally((): void => {
-        if (current() && judged === "settled") {
-          head.current = NO_HEAD;
+        if (outcome === "answered") {
           advance();
         }
       })
       .catch(surfaceDeferredFailure);
-  };
-
-  function advance(): void {
-    const edit = queue.current.shift();
-    if (edit === undefined) {
-      countWaiting();
-      return;
-    }
-    head.current = { phase: "asking", edit };
-    countWaiting();
-    run((current) => judge(edit, current));
   }
 
-  const take = (): HeldEdit | null => {
+  const take = (): HeldJudgement | null => {
     const held = head.current.phase === "held" ? head.current : null;
-    if (held !== null) {
-      head.current = { phase: "landing", edit: held.edit };
-    }
+    head.current = NO_HEAD;
     setPending(null);
     return held;
   };
 
-  const guard = (change: EmbedSpaceChange, write: GuardedWrite, options: GuardOptions = {}): void => {
+  const judge = (change: EmbedSpaceChange, options: GuardOptions = {}): Promise<GateVerdict> => {
     const focused = document.activeElement;
-    queue.current.push({ change, write, options, origin: focused instanceof HTMLElement ? focused : null });
+    const { promise, resolve } = Promise.withResolvers<GateVerdict>();
+    queue.current.push({ change, options, origin: focused instanceof HTMLElement ? focused : null, answer: resolve });
     if (head.current.phase === "none") {
       advance();
     } else {
       countWaiting();
     }
+    return promise;
   };
 
-  // Focus goes back to the control that made the edit, else where the edit's caller says, else where the surface says.
-  // `false` tells the confirm that focus was placed.
+  const landed = (site: string): void => setRefused((line) => (line?.options.site === site ? null : line));
+
+  // Focus goes back to the control that made the change, else where the change's caller says, else where the surface
+  // says. `false` tells the confirm that focus was placed.
   const returnFocus = (): boolean => {
-    const origin = shown?.edit.origin ?? null;
+    const origin = shown?.judgement.origin ?? null;
     if (origin?.isConnected === true) {
       origin.focus();
       return false;
     }
-    return shown?.edit.options.returnFocus?.() ?? finalFocus?.() ?? true;
+    return shown?.judgement.options.returnFocus?.() ?? finalFocus?.() ?? true;
   };
 
   const dialog = (
     <>
       {refused === null ? null : (
         <Text role="alert" tone="destructive" voice="gloss">
-          {refused.options.name === undefined ? embedRefusalText(refused.refusal) : refusedEditText(refused.options.name, refused.refusal)}
+          {refused.options.names === undefined || refused.options.names.length === 0
+            ? embedRefusalText(refused.refusal)
+            : refusedEditText(refused.options.names.join("; "), refused.refusal)}
         </Text>
       )}
       <ConfirmDialog
@@ -280,24 +261,22 @@ export function useReindexConfirm({ finalFocus, droppedNotice = defaultDroppedNo
         finalFocus={returnFocus}
         open={pending !== null}
         onOpenChange={(open): void => {
-          // A close the confirm did not answer is a cancel: that edit is not written, and the next one takes its turn.
+          // A close the confirm did not answer is a cancel: that change is not written, and the next one takes its turn.
           const cancelled = open ? null : take();
           if (cancelled !== null) {
-            cancelled.edit.options.discarded?.();
-            run(() => Promise.resolve<Judged>("settled"));
+            cancelled.judgement.answer({ kind: "cancelled" });
+            advance();
           }
         }}
         onConfirm={(): void => {
           const confirmed = take();
           if (confirmed !== null) {
-            run(async (current) => {
-              await landing(confirmed.edit, confirmed.edit.write(confirmed.preview?.reindex ?? true), current);
-              return "settled";
-            });
+            confirmed.judgement.answer({ kind: "write", checksEmbedder: confirmed.preview?.reindex ?? true });
+            advance();
           }
         }}
       />
     </>
   );
-  return { guard, waiting, asking: waiting > 0, dialog };
+  return { judge, landed, waiting, asking: waiting > 0, holding: pending !== null, dialog };
 }

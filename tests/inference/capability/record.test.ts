@@ -4,7 +4,7 @@
 // `LEAF_GRANULARITY` declares; a generated capability survives the trip into the record and back, guesses included; each
 // leaf names the source that won it, whether a tier stated it, a measurement did or a derivation computed it; and a stage
 // adds an attempt only where it moved a value or named a leaf. The type half is `record.test-d.ts`.
-import type { Capability, CapabilityBlockName } from "@orb/contracts/inference";
+import type { Capability, CapabilityBlockName, TurnsCapability } from "@orb/contracts/inference";
 import { capabilityOverrideSchema, GENERATION_INPUT_MODALITIES, granularityOf } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/node";
@@ -245,7 +245,7 @@ test("a declared window wins as the declaration's statement, and a stored mark k
   expect(stored.generation?.context).toEqual({ window: CURATED_WINDOW });
 });
 
-test("a model list with no row is a miss on every leaf but the turn cells, and a miss never wins", () => {
+test("a model list with no row is a miss on every leaf it can state, and a miss never wins", () => {
   const { record } = synthesizeCapability("generation", { catalogRead: true });
   if (record.kind !== "generation") {
     throw new Error("a generation fold wrote another kind");
@@ -256,8 +256,12 @@ test("a model list with no row is a miss on every leaf but the turn cells, and a
   ]);
   // Every input member a chat turn can carry is its own leaf, audio and file included, and each is a miss.
   expect(attemptsAt(record, ["input"]).filter((attempt) => attempt.outcome === "catalog-miss")).toHaveLength(GENERATION_INPUT_MODALITIES.length);
-  expect(attemptsAt(record, ["turns"]).filter((attempt) => attempt.outcome === "catalog-miss")).toEqual([]);
-  expect(attemptsAt(record, ["turns"]).length).toBeGreaterThan(0);
+  // A list states a local server's prefill and a router's implicit cache, and no other turn cell.
+  const missedCells = (cell: keyof TurnsCapability): boolean => attemptsAt(record, ["turns", cell]).some((attempt) => attempt.outcome === "catalog-miss");
+  expect(missedCells("assistantPrefill")).toBe(true);
+  expect(missedCells("providerImplicitPromptCache")).toBe(true);
+  // The control: no list states a mid-history system row, so its cell records no miss.
+  expect(missedCells("midConversationSystem")).toBe(false);
 });
 
 test("attempts under a key come back in application order across their leaves", () => {
