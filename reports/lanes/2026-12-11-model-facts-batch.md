@@ -1,0 +1,11 @@
+# model-facts batch 5225 5235 5236 5237 5238
+
+Survey: codegraph callers probeWidth (3 callers); embed backends read by hand (openai-compat embed and image-embed, google embed, local-light tasks and scheduled-cache). ast-grep not run.
+
+- 5225: turn-stream.ts dispatch `default` witnesses `unmodelledFrameType(message)` (wire-read.ts) under "frame type". Test turn-guards.int.test.ts. Red: default planted as no-op, `expected [] to deeply equal ['a_future_frame']`. Green: tests/inference/backends/agent-sdk 245 passed.
+- 5235: corpus-provider.ts `completion.scoredTokens` streams one choice per token with logprobs when the request has `logprobs: true`. CT drops getVariantWire override; builds a logprobs-declaring connection and preset depth. Red: canon-write.ts:373 planted `logprobs: null`, CT failed (scores section missing, Send settings showed logprobs 2). Green restored. Responder case in corpus-provider.test.ts. No republish owed.
+- 5236: REFUSED the type close. Every backend returns null only for blank input; probe text is not blank; each backend throws on count mismatch (openai-compat embed.ts count refusal, image-embed soleItem, google storeBatch, local-light scheduled-cache.ts plus embed-short-reply.int.test.ts). So no backend reaches the branch, but the contract `vectors: (V|null)[]` is nullable per slot by design, so a type close needs a dependent EmbedResult (shared contract change). Stale @subject (embed-failure.ts) removed. Branch kept; needs owner/orchestrator decision.
+- 5237: docs/law/model-matrix-openai.md section "Efforts of o3-pro and the codex ids" (appended at end of file, own hunk). Curated openai.ts and measured openrouter.ts cites point at it. webread read: developers.openai.com/api/docs/models/{o3-pro,gpt-5.1-codex,-mini,-max,gpt-5.2-codex}.md and guides/reasoning.md. Only gpt-5.2-codex page states efforts. SDK table lists `none` for 5.1-codex(-mini) and codex-max; our rows exclude it (OpenRouter list says low..high mandatory); recorded as unprobed.
+- 5238: reply-body-guard.test.ts case. Mutation run on capped-body.ts: the line 83 slice mutant Killed; hand-planted removal fails only the new case.
+
+Floor: tests above, CT 2 passed (CT_PORT=3811), typecheck packages/inference, tsconfig.node, tsconfig.tests-dom pass, lint:eslint:changed 11 files exit 0, depcruise clean, doc format --check clean.
