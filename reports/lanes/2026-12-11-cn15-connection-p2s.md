@@ -455,3 +455,30 @@ P2 (an in-flight snapshot dedupe) survived: the decline memory already covers th
 - Whole-tree checks owed to main: the full CT run (the echo on `useUpdateConnection` changes what `connection.get` holds right after any connection write), `pnpm lint:eslint:parts`.
 
 Closes: 5351. Done-line map: boundary with no second driver (the deleted `guard` path, `GuardedConnectionForm`); shell flip saved on hide (the chat-row shell case); confirm-needing edit is the only drop, with its notice (the embedder shell case, P4 and P5); credentials CT directory (301 + the 5 rerun in the 46-case run).
+
+# Leg 10: review H1 and H2 on leg 9 (`reports/code-reviewer/2026-12-11-cn15-leg5-review.md`, leg 9 section)
+
+## H1: a waiting save sent back a field another writer moved
+
+- Cause, confirmed: `patchOf` sent every form field that differed from the cached row. The form holds every rebuild-checked field, so a field another writer moved differed from the form's older value and was sent back.
+- Fix: the D78 session now hands the seam the values last stored (`AutosaveSeam.saved`, beside `stored`). The seam sends only the fields that differ from those values (the user's edits), then drops any the row already holds and any declined value, and judges that patch against the cached row. D78's ADR paragraph names both members.
+- Red: new case "a save waiting its turn sends only the fields the user changed, so a protocol another writer set stays". It is the reviewer's probe E on the corpus text row: the switch preview is held, the second text model is picked, the band shows two saves, a second writer sets `api`, and the preview is released. On c6904f7072 it was red at the `api` assert (received `auto`); the model and the switch landed. Green after the fix.
+
+## H2: guarded edits sat in the 500 ms debounce with no crash draft
+
+- Not mirrored, because the evidence refutes "every other D78 form" and there are reasons against it here. Only one of the 34 mints configures a draft store (`presetDraftStore`; `rg "createEntityDraftStore("` finds one). The form holds the transport headers and declared extras, free-form fields that can hold a credential, and a mirror writes them to localStorage. The editor has no status line, so a restored draft (held for an explicit retry under D78) would show unsaved values as the connection's own.
+- Fixed by removing the window instead: `GuardedConnectionForm` sets `debounceMs: 0`. Every control in the form commits a finished value (a switch click, a list pick, a blur, a Save press; checked in the extras, transport, sampler and params editors), so there are no keystrokes to gather, and each commit reaches its preview at once, as it did before leg 9. Commits made in one tick still form one save. The reasoning is in the hook's header.
+
+## Commands (leg 10)
+
+- Red: `CT_PORT=3915 pnpm test:ct …/connection-editor-background-rebuild.ct.tsx -g "sends only the fields"` on c6904f7072: 1 failed at the `api` assert.
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/`: 307 passed.
+- `CT_PORT=3915 pnpm test:ct` on reply-failure-notice, params-deck-sent-as and params-deck-add-sampler: 29 passed. Together with first-model-setup, the server-params case and the fact-action suite, which run in the directory, this is the 46-case caller set.
+- `pnpm typecheck packages/contracts/tsconfig.json packages/client/tsconfig.json tsconfig.tests-dom.json`: exit 0.
+- `pnpm lint:eslint:changed`: 19 files, exit 0.
+- Biome on `packages/client/src` and `tests/client/features/credentials`: exit 0.
+- `pnpm depcruise`: no violations (11515 modules), exit 0.
+- `pnpm knip`: first run flagged `AutosaveSeam` as an unused export; unexported (the exported `AutosaveSave` names it); exit 0. `pnpm knip:prod`: exit 0.
+- `pnpm test:tools tests/tooling/doc/comment-path-citations.repo.int.test.ts` (the ADR cites `AutosaveSeam`): 26 passed.
+- The reviewer's report file in this worktree (`reports/code-reviewer/2026-12-11-cn15-leg5-review.md`) shows as modified; it is the reviewer's and is not in this commit.
+- After a formatting-only tightening of `patchOf`: typecheck client and ESLint on the file exit 0; the rebuild CT 15 passed.

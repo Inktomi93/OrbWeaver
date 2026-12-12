@@ -166,8 +166,11 @@ export function createAutosaveEntityForm<TValues extends object, TKey extends st
             throw new Error(`createAutosaveEntityForm: no save function supplied for entity "${entityId}" (neither config.save nor a call-time save)`);
           }
           let persisted = value;
-          await save(value, (stored): void => {
-            persisted = stored;
+          await save(value, {
+            saved: lastSavedRef.current,
+            stored: (stored): void => {
+              persisted = stored;
+            },
           });
           if (submitEpoch === submitEpochRef.current) {
             landed(value, persisted);

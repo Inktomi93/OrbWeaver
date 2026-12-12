@@ -11,8 +11,8 @@
 // its own field. Leaving the settings section saves an edit whose preview moves nothing, as any autosave does; only an edit
 // whose rebuild is not yet confirmed is dropped, with a notice that names it and reopens the connection.
 import { allowBackgroundSwitchName, connectionSummary, openConnectionName, REINDEX_CONFIRM_COPY, refusedEditText, reindexWaitingText } from "@orb/client/lib";
-import type { Task } from "@orb/contracts/inference";
-import { modelIdSchema } from "@orb/contracts/inference";
+import type { ChatApi, Task } from "@orb/contracts/inference";
+import { CONNECTION_API_AUTO, modelIdSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
@@ -41,8 +41,11 @@ import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
+// The protocol a second writer pins while the editor's saves wait.
+const OTHER_WRITER_API = "chat-completions" satisfies ChatApi;
 const SHELL_STORY = "tests/support/browser/ct-shell-reads-stories/ShellAmbientStory";
 const THIRD_EMBED_MODEL = modelIdSchema.parse(`${CORPUS_EMBED_MODEL}-third`);
+const SECOND_TEXT_MODEL = modelIdSchema.parse(`${CORPUS_TEXT_MODEL}-second`);
 const EMBEDDINGS_URL = `${CORPUS_PROVIDER_ENDPOINT}/embeddings`;
 // What the name test types into the Name field while a refusal arrives.
 const TYPED = " draft";
@@ -85,7 +88,7 @@ async function embedderRoot(stack: AsyncDisposableStack, refused?: ModelId): Pro
 /** The corpus as {@link embedderRoot} builds it, and the connection bound to `task`, its model checked against the list. */
 async function boundRoot(stack: AsyncDisposableStack, task: Task, refused?: ModelId): Promise<EmbedderRoot> {
   const provider = createCorpusProviderExecution({
-    modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, THIRD_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, THIRD_EMBED_MODEL, CORPUS_TEXT_MODEL, SECOND_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     structuredReplies: new Map(),
     chatText: (): never => {
@@ -509,6 +512,39 @@ test("cancelling the switch's confirm hands the turn to the pick waiting behind 
   const { label } = await embedder.caller.connection.get({ connectionId: embedder.connectionId });
   await expect(page.getByRole("switch", { name: allowBackgroundSwitchName({ label, model: CORPUS_EMBED_MODEL }), exact: true })).not.toBeChecked();
   expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(false);
+});
+
+test("a save waiting its turn sends only the fields the user changed, so a protocol another writer set stays", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const preview = holdServed();
+  // The corpus's own text row, whose model list is the corpus provider's, so the second text model is offered.
+  const corpus = await embedderRoot(stack);
+  const text = (await corpus.caller.connection.list()).find((row) => row.model === CORPUS_TEXT_MODEL);
+  if (text === undefined) {
+    throw new Error("The corpus holds no text row");
+  }
+  const chat = { ...corpus, connectionId: text.id };
+  const { caller, connectionId } = chat;
+  await caller.connection.update({ connectionId, patch: { modelCheck: "listed" } });
+  const before = await caller.connection.get({ connectionId });
+  expect(before.api).toBe(CONNECTION_API_AUTO);
+  const backgroundSwitch = await mountEditor({ mount, page }, chat, holdFirstPreview(preview));
+  const second = page.getByRole("option", { name: SECOND_TEXT_MODEL, exact: true });
+  await expect(second).toBeVisible();
+  await flip(backgroundSwitch);
+  await preview.requested;
+  // The pick's save waits behind the switch's preview.
+  await second.click();
+  await expect(editsWaiting(page)).toHaveText(reindexWaitingText(2));
+  // Another writer (a second tab) sets the protocol while both saves wait; neither edit touched it.
+  await caller.connection.update({ connectionId, patch: { api: OTHER_WRITER_API } });
+  preview.release();
+
+  await expect(editsWaiting(page)).toHaveCount(0);
+  const after = await caller.connection.get({ connectionId });
+  expect(after.model).toBe(SECOND_TEXT_MODEL);
+  expect(after.allowBackground).toBe(!before.allowBackground);
+  expect(after.api).toBe(OTHER_WRITER_API);
 });
 
 test.describe("in the production shell", () => {

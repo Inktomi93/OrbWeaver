@@ -9,9 +9,19 @@
 // depends on the change before it: background work switched back on, then the model changed, judged against the stored
 // row would read "paused, no move" and land a space move with no confirm.
 //
+// A save sends only the fields the user changed since the values last stored, and of those only the ones the row does not
+// already hold. The form holds every rebuild-checked field, so a field another writer moved (a second tab, through the
+// bus refetch) differs from the form's older value; sending it would revert that writer.
+//
 // A change the seam does not store (its confirm cancelled or dropped, its preview refused, its write failed) is declined:
 // the seam reports the row as stored, so the session puts the field back, and a save asked before the decline that still
 // carries the declined value does not send it again.
+//
+// The form saves each commit at once, with no debounce: every control here commits a finished value (a click, a pick, a
+// blur), so there are no keystrokes to gather, and an edit reaches its preview as soon as it is made. With no window to
+// cover, the form keeps no crash draft. A draft would also write the transport headers and declared extras, free-form
+// fields that can hold a credential, to the browser's storage, and the editor has no status line to say a restored draft
+// is not yet saved.
 
 import type { ConnectionTransportDoc, DeclaredCapability } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -70,7 +80,11 @@ export function draftOf({ declared, transport, ...flat }: GuardedPlain): Guarded
   return { ...flat, ...(declared === undefined ? {} : { declared: whole(declared) }), ...(transport === undefined ? {} : { transport: whole(transport) }) };
 }
 
-export const GuardedConnectionForm = createAutosaveEntityForm<GuardedDraft, UserConnectionId>({ defaultValues: {}, canonicalValues: plainDraft });
+export const GuardedConnectionForm = createAutosaveEntityForm<GuardedDraft, UserConnectionId>({
+  defaultValues: {},
+  canonicalValues: plainDraft,
+  debounceMs: 0,
+});
 
 /** The rebuild-checked fields of `row`: the form's server values, and what a declined save reports as stored. */
 export function guardedValuesOf(row: ConnectionView): GuardedValues {
@@ -105,19 +119,23 @@ interface Decline {
   readonly upTo: number;
 }
 
-/** The patch that puts `draft` on `row`: each field that differs, less what `declined` says not to send. The model check
- *  goes with the model only; on its own it is the list's correction, which the editor writes straight. */
-function patchOf(draft: GuardedPlain, row: Required<GuardedPlain>, declined: (field: GuardedField, value: unknown) => boolean): ConnectionPatch {
+/** The patch of `draft`'s fields that differ from every one of `from`, less what `declined` says not to send. The model
+ *  check goes with the model only; on its own it is the list's correction, which the editor writes straight. */
+function patchOf(
+  draft: GuardedPlain,
+  from: readonly GuardedPlain[],
+  declined: (field: GuardedField, value: unknown) => boolean = (): boolean => false,
+): ConnectionPatch {
   const { baseUrl, model, modelCheck, api, declared, transport, allowBackground } = draft;
-  const sends = (field: GuardedField, value: unknown, stored: unknown): boolean =>
-    value !== undefined && !formValuesEqual(value, stored) && !declined(field, value);
+  const sends = (field: GuardedField, value: unknown, of: (base: GuardedPlain) => unknown): boolean =>
+    value !== undefined && from.every((base) => !formValuesEqual(value, of(base))) && !declined(field, value);
   return {
-    ...(sends("baseUrl", baseUrl, row.baseUrl) && baseUrl !== undefined ? { baseUrl } : {}),
-    ...(sends("model", model, row.model) && model !== undefined ? { model, ...(modelCheck === undefined ? {} : { modelCheck }) } : {}),
-    ...(sends("api", api, row.api) && api !== undefined ? { api } : {}),
-    ...(sends("declared", declared, row.declared) && declared !== undefined ? { declared } : {}),
-    ...(sends("transport", transport, row.transport) && transport !== undefined ? { transport } : {}),
-    ...(sends("allowBackground", allowBackground, row.allowBackground) && allowBackground !== undefined ? { allowBackground } : {}),
+    ...(sends("baseUrl", baseUrl, (base) => base.baseUrl) && baseUrl !== undefined ? { baseUrl } : {}),
+    ...(sends("model", model, (base) => base.model) && model !== undefined ? { model, ...(modelCheck === undefined ? {} : { modelCheck }) } : {}),
+    ...(sends("api", api, (base) => base.api) && api !== undefined ? { api } : {}),
+    ...(sends("declared", declared, (base) => base.declared) && declared !== undefined ? { declared } : {}),
+    ...(sends("transport", transport, (base) => base.transport) && transport !== undefined ? { transport } : {}),
+    ...(sends("allowBackground", allowBackground, (base) => base.allowBackground) && allowBackground !== undefined ? { allowBackground } : {}),
   };
 }
 
@@ -182,11 +200,11 @@ export function useGuardedConnectionSave({
     }
   };
 
-  /** Judge and write one save; resolves with the values now stored. */
-  const settle = async (values: GuardedPlain, id: number): Promise<GuardedValues> => {
+  /** Judge and write the fields of one save the user changed since `saved`; resolves with the values now stored. */
+  const settle = async (values: GuardedPlain, saved: GuardedPlain, id: number): Promise<GuardedValues> => {
     declines.current = declines.current.filter((declined) => declined.upTo >= id);
     const row = rowNow();
-    const patch = patchOf(values, plainRow(row), (field, value) =>
+    const patch = patchOf(values, [saved, plainRow(row)], (field, value) =>
       declines.current.some((declined) => declined.field === field && formValuesEqual(declined.value, value)),
     );
     const fields = guardedFieldsOf(patch);
@@ -222,15 +240,16 @@ export function useGuardedConnectionSave({
     }
   };
 
-  const save: AutosaveSave<GuardedDraft> = (draft, stored) => {
+  const save: AutosaveSave<GuardedDraft> = (draft, { saved: savedDraft, stored }) => {
     const values = plainDraft(draft);
+    const saved = plainDraft(savedDraft);
     asked.current += 1;
     const id = asked.current;
-    const fields = guardedFieldsOf(patchOf(values, plainRow(rowNow()), () => false));
+    const fields = guardedFieldsOf(patchOf(values, [saved]));
     if (fields.length > 0) {
       setTurns((pending) => [...pending, { id, fields, factPath: noteOf(fields).factPath }]);
     }
-    const settled = queue.current.then(() => settle(values, id));
+    const settled = queue.current.then(() => settle(values, saved, id));
     const done = (): void => {
       setTurns((pending) => pending.filter((turn) => turn.id !== id));
     };
