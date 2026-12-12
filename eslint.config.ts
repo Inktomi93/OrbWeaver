@@ -2719,7 +2719,9 @@ export default [
   { files: rootSources("@db"), rules: { "no-restricted-syntax": restrictedSyntax(...MODULE_LOADER_SYNTAX, CLOCK_SYNTAX) } },
   {
     files: DB_SCHEMA_SOURCES,
-    rules: { "no-restricted-syntax": restrictedSyntax(...MODULE_LOADER_SYNTAX, CLOCK_SYNTAX, ...PLAIN_TEXT_COLUMN_SYNTAX, ...STAMP_DEFAULT_SYNTAX) },
+    rules: {
+      "no-restricted-syntax": restrictedSyntax(...MODULE_LOADER_SYNTAX, CLOCK_SYNTAX, ...PLAIN_TEXT_COLUMN_SYNTAX, ...STAMP_DEFAULT_SYNTAX),
+    },
   },
   {
     files: rootSources("@kit", "@default-content", "@showcase", "@plugin-toolchain"),
@@ -2792,6 +2794,12 @@ export default [
     files: ["packages/**/*.{ts,tsx}", "tooling/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"],
     plugins: { orb: localPlugin },
     rules: { "orb/enforcement-claim-cites-checker": "error" },
+  },
+  {
+    // Every package's source and the test helpers; a test case may walk a chain by hand to prove it ends.
+    files: ["packages/**/*.{ts,tsx}", "tooling/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}", "tests/support/**/*.{ts,tsx}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-hand-cause-walk": "error" },
   },
   {
     files: ["packages/**/*.{ts,tsx}", "tooling/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"],

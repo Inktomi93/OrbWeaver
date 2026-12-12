@@ -2,6 +2,7 @@ import type { CustomPropertyUses } from "../floor/shared-facts/custom-properties
 import { browserNoNodeGlobalsRule, rawEgressRule, rawHttpClientRule, sessionChannelBoundaryRule, soleEnvReaderRule } from "./ambient.ts";
 import { blindCatchRule, detachedWorkRule } from "./async.ts";
 import { browserSupportRule } from "./browser-support.ts";
+import { noHandCauseWalkRule } from "./cause-walk.ts";
 import { CLIENT_DATA_RESTRICTIONS, effectOnSharedSelectionRule } from "./client-data-policy.ts";
 import { closedUnionDispatchRule } from "./closed-union-dispatch.ts";
 import { closedVocabularyRule } from "./closed-vocabulary.ts";
@@ -345,6 +346,7 @@ export function createOrbPlugin(options: {
       "prefer-to-sorted": preferToSortedRule,
       "no-resolution-cast": noResolutionCastRule,
       "sole-item-read": soleItemReadRule,
+      "no-hand-cause-walk": noHandCauseWalkRule,
       "unbracketed-host-judgement": unbracketedHostJudgementRule,
       "dialog-failure-via-owner": dialogFailureViaOwnerRule,
       "no-raw-id": rawIdRule,

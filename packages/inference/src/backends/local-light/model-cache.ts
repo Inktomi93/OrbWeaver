@@ -23,12 +23,12 @@ import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
 import { EMBED_WINDOWED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
-import { NO_PROVIDER_SECRETS, scrubbedCause, scrubbedError, scrubbedText } from "#src/contract/sanitize.ts";
+import { NO_PROVIDER_SECRETS, quotedText, scrubbedCause, scrubbedError, scrubbedText } from "#src/contract/sanitize.ts";
 import type { ScrubbedText } from "#src/contract/scrubbed.ts";
 import { ownText } from "#src/contract/scrubbed.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
 import { localLightCpuThreads, readsUnder } from "./cpu-budget.ts";
-import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, LOCAL_LIGHT_ABORTED_MESSAGE, TRANSFORMERS_LOADER_FRAMES } from "./local-light-copy.ts";
+import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, TRANSFORMERS_LOADER_FRAMES } from "./local-light-copy.ts";
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
@@ -74,18 +74,6 @@ everyMember<DeviceType>()(LOCAL_LIGHT_DEVICES);
 // Unset, the CPU: the device the lib runs on everywhere. A name outside the vocabulary never gets here (the boot refuses it).
 function resolveDevice(configured: LocalLightDevice | undefined): DeviceType {
   return configured ?? CPU_DEVICE;
-}
-
-function abortedError(): ProviderError {
-  return new ProviderError({ kind: "aborted", retryable: false, message: ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}` });
-}
-
-// In-process ONNX work can't be interrupted mid-run, so a request checks at task boundaries and stops WAITING on
-// the model (see `abortableWait`) rather than stopping the model.
-export function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) {
-    throw abortedError();
-  }
 }
 
 function tensorRows(t: Tensor): Float32Array[] {
@@ -329,8 +317,9 @@ function createMemo<T, K extends string>(
 
 // SECURITY: the resolved path goes to the log, never into the message. A `ProviderError.message` reaches the tRPC wire,
 // and an absolute host path discloses the deployment layout and, under `/home/<user>/…`, the OS account. The caller keeps
-// the actionable half (which env var to set), the operator keeps the diagnostic half on the log line `ensureCacheDir`
-// writes beside the throw, and `cause` stays attached so an err-serializing logger further up loses nothing either.
+// the actionable half (which env var to set), and the operator keeps the diagnostic half on the log line `ensureCacheDir`
+// writes beside the throw. That line is the whole evidence: the worker boundary (`toWorkerFailure`) carries the message
+// and the typed fields across, never the `cause`.
 function cacheDirError(cause: unknown): ProviderError {
   return new ProviderError({
     kind: "server",
@@ -344,7 +333,10 @@ function cacheDirError(cause: unknown): ProviderError {
 // is operator-only and is logged here rather than carried on the error — see cacheDirError.
 async function ensureCacheDir(dir: string, log: InferenceLog): Promise<void> {
   await mkdir(dir, { recursive: true }).catch((err: unknown) => {
-    log.error({ err: scrubbedCause(err, NO_PROVIDER_SECRETS), cacheDir: dir }, "local-light: the model cache directory is not creatable");
+    log.error(
+      { err: scrubbedCause(err, NO_PROVIDER_SECRETS), cacheDir: quotedText(dir, NO_PROVIDER_SECRETS) },
+      "local-light: the model cache directory is not creatable",
+    );
     throw cacheDirError(err);
   });
 }

@@ -4,7 +4,7 @@
 
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
-import type { ScrubbedWarning } from "./scrubbed.ts";
+import type { ScrubbedText, ScrubbedWarning } from "./scrubbed.ts";
 
 const COMPACTION_TRIGGERS = ["manual", "auto"] as const;
 export const compactionTriggerSchema = z.enum(COMPACTION_TRIGGERS);
@@ -19,18 +19,19 @@ const SDK_ACTIVITY_STATUSES = ["compacting", "requesting"] as const;
 export const sdkActivityStatusSchema = z.enum(SDK_ACTIVITY_STATUSES);
 const ACTIVITY_STATUSES = [...SDK_ACTIVITY_STATUSES, "unknown"] as const;
 
-/** The ban-risk canary surfaced loudly on the subscription path. */
+/** The ban-risk canary surfaced loudly on the subscription path. Its words are what a server or the runtime said, so
+ *  they arrive scrubbed: the snapshot rides the turn record and the `provider.rate_limit` log line. */
 export interface RateLimitSnapshot {
   readonly status: RateLimitStatus;
-  readonly rateLimitType: string | undefined;
+  readonly rateLimitType: ScrubbedText | undefined;
   readonly resetsAt: number | undefined;
   readonly utilization: number | undefined;
   readonly isUsingOverage: boolean | undefined;
   readonly surpassedThreshold: number | undefined;
   readonly overageStatus: RateLimitStatus | undefined;
   readonly overageResetsAt: number | undefined;
-  readonly overageDisabledReason: string | undefined;
-  readonly errorCode: string | undefined;
+  readonly overageDisabledReason: ScrubbedText | undefined;
+  readonly errorCode: ScrubbedText | undefined;
 }
 
 /** The refusal a wire lands on the turn record, in one shape for every wire. */

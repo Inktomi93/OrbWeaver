@@ -46,7 +46,11 @@ function parseSseLine(line: string): SseLine {
 
 function assertSseLineBound(line: string): void {
   if (line.length > SSE_BUFFER_LIMIT) {
-    throw new Error(`OpenAI-compatible SSE line exceeded the ${SSE_BUFFER_LIMIT}-character limit`);
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`OpenAI-compatible SSE line exceeded the ${SSE_BUFFER_LIMIT}-character limit`,
+    });
   }
 }
 

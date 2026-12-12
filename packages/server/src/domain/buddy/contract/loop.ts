@@ -5,9 +5,10 @@
 import { BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
 import type { ChatReasoningPart, TokenProvenance, ToolCallId } from "@orb/contracts/chat";
 import type { GlobalAction } from "@orb/contracts/identity";
+import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
-import type { ToolCallInput } from "@orb/inference";
+import type { Resolved, ToolCallInput } from "@orb/inference";
 import { estimateTokens, windowReplyCeiling } from "@orb/kit/tokens";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { HOST_COMMANDS } from "@orb/workbench";
@@ -104,12 +105,20 @@ export type BuddyLoopEntry =
       readonly manual: boolean;
       /** Every answered attempt's reported usage. */
       readonly usage: BuddyStepUsage;
+    }
+  | {
+      /** The familiar's own model line about a build's end. It holds only the spend, so the workspace counts it
+       *  beside the steps; the model's copy and the pane never show it. */
+      readonly kind: "reaction";
+      readonly seq: number;
+      /** Every answered attempt's reported usage. */
+      readonly usage: BuddyStepUsage;
     };
 
 /** An entry as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. A refused compaction
- *  is spend only, so the pane never lists it. */
+ *  and a reaction line are spend only, so the pane never lists them. */
 export type BuddyTranscriptEntry =
-  | Exclude<BuddyLoopEntry, { readonly kind: "assistant" | "compaction-refused" }>
+  | Exclude<BuddyLoopEntry, { readonly kind: "assistant" | "compaction-refused" | "reaction" }>
   | (Omit<Extract<BuddyLoopEntry, { readonly kind: "assistant" }>, "reasoning" | "calls"> & {
       readonly reasoning: string;
       readonly calls: readonly BuddyTranscriptCall[];
@@ -230,6 +239,13 @@ export function storedToolResult(
     text: verbatimRefusal(result.length, tokens, room),
     shown: false,
   };
+}
+
+/** What one send is sized on: the route the selector sends it on, and the session's context there. A send's window,
+ *  reply cap and replay facts are that route's, never the tool route's. */
+export interface BuddySendFit {
+  readonly route: Resolved<typeof BUDDY_TASK>;
+  readonly view: Omit<BuddyContextView, "fill">;
 }
 
 /** What the pane reads: the user's size against the model's window, and the current fill. */

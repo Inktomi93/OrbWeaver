@@ -16,11 +16,11 @@
 // Empty inputs filter to `null` (the `EmbedResult` contract); vectors land L2-normalized (the same primitive
 // local-light uses — the local↔hosted swap needs byte-identical norms).
 
-import type { OpenAICompatibleEmbeddingModelOptions } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
 import type { EmbeddingBatchObservation } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability } from "@orb/contracts/inference";
 import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
+import type { ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
@@ -125,13 +125,15 @@ interface EmbedOnceArgs {
   readonly model: EmbeddingModelV4;
   readonly values: readonly string[];
   readonly dimensions: number | undefined;
-  readonly key: string;
   readonly signal: AbortSignal;
 }
 
+// The width rides the V4 call option, which every transport's embedding model reads, never a provider-options key: the
+// compatible SDK reads its options under a spelling of the provider id and warns on a hyphenated one.
 function embedOnce(args: EmbedOnceArgs): Promise<EmbeddingModelV4Result> {
-  const options = (args.dimensions === undefined ? {} : { dimensions: args.dimensions }) satisfies OpenAICompatibleEmbeddingModelOptions;
-  return Promise.resolve(args.model.doEmbed({ values: [...args.values], abortSignal: args.signal, providerOptions: { [args.key]: options } }));
+  return Promise.resolve(
+    args.model.doEmbed({ values: [...args.values], abortSignal: args.signal, ...(args.dimensions === undefined ? {} : { dimensions: args.dimensions }) }),
+  );
 }
 
 function postDeadlineMs(tokens: number, baseMs: number, floorTokensPerSec: number | undefined): number {
@@ -188,7 +190,6 @@ async function postBatch(run: PostRun, batch: readonly KeptInput[]): Promise<Emb
       model,
       values: batch.map((item) => item.prompt),
       dimensions: run.dimensions,
-      key: req.connection.providerId,
       signal: post.signal,
     }).catch((err: unknown) => {
       throw providerErrorOf(err, label, req.connection);
@@ -266,7 +267,7 @@ export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-com
   }
 }
 
-function clampWarning(log: ReturnType<typeof providerLogger>, model: string): ClampWarn {
+function clampWarning(log: ReturnType<typeof providerLogger>, model: ModelId): ClampWarn {
   return (index, clamp) => log.emit("warn", ownText`${EMBED_CLAMPED_EVENT}`, { model, index, ...clamp });
 }
 

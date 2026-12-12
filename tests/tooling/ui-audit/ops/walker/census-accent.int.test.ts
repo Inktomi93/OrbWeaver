@@ -10,7 +10,7 @@
 //
 // The three arms below are the tooling/src/ui-audit/ops/walker/RULE-AUTHORING.md checklist in one fixture: the codebase's own idiom must
 // FIRE (step 2), the adjacent pseudo idiom the rule does NOT ask about — the full-box gradient RING at
-// packages/ui/src/styles/globals.css:377 — must stay SILENT (step 3), and the ratified illustrated-picker
+// `[data-slot="tabs-tab"][data-active]::after` in packages/ui/src/styles/primitives.css — must stay SILENT (step 3), and the ratified illustrated-picker
 // art exemption must reach the new channel the day it lands rather than being re-opened by
 // this repair (step 4: a printed `excluded`, not a silent skip).
 import { writeFile } from "node:fs/promises";

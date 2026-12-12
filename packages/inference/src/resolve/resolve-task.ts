@@ -417,14 +417,14 @@ async function resolveTaskFold<T extends Task>(
 }
 
 export async function resolveTask<T extends Task>(ctx: ResolverContext, args: ResolveArgs<T>): Promise<ResolveOutcome<T>> {
-  requireActiveSignal(args.signal);
+  requireActiveSignal(args.signal, RESOLUTION_ABORTED_MESSAGE);
   return (await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE)).outcome;
 }
 
 /** The capability pane's read: normal resolution plus the same loaded evidence folded without the row's
  * declaration. Kept separate so turn-time resolution does not synthesize an unused baseline. */
 export async function resolveTaskWithBaseline(ctx: ResolverContext, args: ResolveArgs): Promise<CapabilityResolveOutcome> {
-  requireActiveSignal(args.signal);
+  requireActiveSignal(args.signal, RESOLUTION_ABORTED_MESSAGE);
   return (await abortableWait(resolveTaskFold(ctx, args, true), args.signal, RESOLUTION_ABORTED_MESSAGE)).outcome;
 }
 
@@ -435,7 +435,7 @@ export interface ExplanationResolveOutcome extends ResolveOutcome {
 }
 
 export async function resolveTaskExplanation(ctx: ResolverContext, args: ResolveArgs): Promise<ExplanationResolveOutcome> {
-  requireActiveSignal(args.signal);
+  requireActiveSignal(args.signal, RESOLUTION_ABORTED_MESSAGE);
   const { outcome, route } = await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE);
   const counting = planTokenCount(outcome.resolved);
   return {

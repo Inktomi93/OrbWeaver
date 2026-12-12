@@ -1,5 +1,5 @@
 import type { Backend } from "#src/contract/backend.ts";
-import type { LocalLightLifetime, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
+import type { LocalLightLifetime, LocalLightLoadPriority, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
 import type { LoadTransformersKernel } from "#src/contract/local-light-kernel.ts";
 import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
 
@@ -37,7 +37,10 @@ export interface PairTokenizer {
 }
 
 export interface LocalLightReadinessDeps {
-  readonly cache: () => Pick<LocalLightModelCache, "preload">;
+  /** Load the target's model on the scheduler at `priority`. */
+  readonly load: (target: LocalLightPrefetchTarget, priority: LocalLightLoadPriority) => Promise<void>;
+  /** Move the target's load, while it is still queued behind background calls, to query priority. */
+  readonly hasten: (target: LocalLightPrefetchTarget) => void;
   /** Whether a load of this target has finished on this machine before, so its files are whole on disk. A folder the
    *  lib created is no proof: a download that failed or was cut off leaves part of the model behind. */
   readonly completed: (target: LocalLightPrefetchTarget) => boolean;

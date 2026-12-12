@@ -48,7 +48,8 @@ import type { WireCaptureSink } from "./backend.ts";
 import type { FailureCause, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
 import type { EmbedRequest, RoleClientsWithSignal } from "./roles.ts";
-import type { OwnWords, ScrubbedText } from "./scrubbed.ts";
+import type { QuotedFields } from "./sanitize.ts";
+import type { OwnPart, ScrubbedWarning } from "./scrubbed.ts";
 import type { ImageToPng } from "./wire.ts";
 import type { WordedIntent } from "./words.ts";
 
@@ -295,16 +296,44 @@ export interface CatalogDraft {
   readonly signal: AbortSignal;
 }
 
-// The fields a failure and a server's words ride in. Each takes only the scrubbed brands, so a raw provider error or string
-// in one fails `tsc`; every other field is one of the app's own facts (an id, a count, a literal, a local path).
-const LOG_TEXT_FIELDS = ["err", "error", "cause", "detail", "reason", "body", "message", "reported", "authError"] as const;
-type LogTextField = (typeof LOG_TEXT_FIELDS)[number];
+/** A log line's fields as a sink receives them, already checked at the call by {@link OwnLogFields}. */
+export type LogFields = Readonly<Record<string, unknown>>;
 
-/** A log line's fields: its failure and text fields scrubbed (SECURITY: an operator log gets pasted into bug reports). */
-export type LogFields = Readonly<Record<string, unknown>> & { readonly [Field in LogTextField]?: ScrubbedText | FailureCause | null | undefined };
+// One field's value: a value the scrubber built (a walked record, a typed failure, a warning), an absent value, an own
+// part, or a list or record of those at any depth. A widened `string` is `never` under any field name, so provider text
+// reaches a field only through the scrubber. An `Error` the scrubber did not rebuild is read as a record, and its
+// `message` string refuses it.
+// SECURITY: the walked record is admitted by its brand, never by its shape: `any` is assignable to every shape, so a
+// record holding an `any` at depth would pass a shape test whole.
+type OwnLogValue<Value> = unknown extends Value
+  ? never
+  : Value extends QuotedFields | FailureCause | ScrubbedWarning | null | undefined
+    ? Value
+    : Value extends string | number | bigint | boolean
+      ? OwnPart<Value>
+      : Value extends object
+        ? OwnLogFields<Value>
+        : never;
+
+/**
+ * Every field of `Fields` as a log line takes it, whatever its name: scrubbed text, a typed failure, or one of the app's
+ * own values (a literal or closed union, a parsed brand, a number, a flag), at any depth.
+ *
+ * @remarks SECURITY: an operator log gets pasted into bug reports. Naming the fields that carry a server's words left every
+ * other name open to provider text, so the rule reads values, never names. `any` fields are `never`. A record
+ * {@link QuotedFields} names is taken whole by its brand: the scrubber walked every leaf of it.
+ */
+export type OwnLogFields<Fields> = unknown extends Fields
+  ? never
+  : Fields extends QuotedFields
+    ? Fields
+    : { readonly [Field in keyof Fields]: OwnLogValue<Fields[Field]> };
 
 /** One log level: fields, then a message the code names or the scrubber minted. */
-type LogLine = <const Message extends string>(fields: LogFields, message: Message & OwnWords<Message>) => void;
+type LogLine = <const Fields extends LogFields, const Message extends string>(
+  fields: Fields & OwnLogFields<Fields>,
+  message: Message & OwnPart<Message>,
+) => void;
 
 export interface InferenceLog {
   readonly debug: LogLine;

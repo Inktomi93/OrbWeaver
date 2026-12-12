@@ -4,8 +4,8 @@
 // sends `/api/chat` instead. Both ends are translated inside `wrapFetch`, the request in `shapeBody` and the reply
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
-import type { ChatReplySlot } from "@orb/contracts/inference";
-import { joinRoleText, OUTPUT_CAP_FIELDS, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
+import type { ChatReplySlot, PlannedBodyKey } from "@orb/contracts/inference";
+import { joinRoleText, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { readingSource } from "@orb/kit/stream-read";
@@ -17,12 +17,12 @@ import {
   encodeSseData,
   JSON_CONTENT_TYPE,
   readCapped,
-  readSuccessBody,
   requestUrlOf,
   SSE_BUFFER_LIMIT,
   SSE_DONE_LINE,
   serverRootOf,
 } from "#backends/http";
+import type { ReadReplyBody } from "#backends/language-model";
 import type { ScrubbedText, ScrubbedWarning } from "#contract";
 import { ownText, ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
@@ -34,22 +34,71 @@ const NATIVE_CHAT_PATH = "/api/chat";
 /** The `/api/chat` body key the thinking switch rides under; the applied-effort reader reads the same key back. */
 export const OLLAMA_THINK_KEY = "think";
 
-// The output cap's OpenAI spellings, which `/api/chat` reads as `options.num_predict`. The samplers move into
-// `options` under the keys the sampling planner spelled for this row (`samplerBodyKeys`).
-const OUTPUT_CAP_KEYS: readonly string[] = OUTPUT_CAP_FIELDS;
-const NUM_PREDICT = "num_predict";
-// OpenAI-only keys `/api/chat` has no field for; translated above or below, or meaningless here.
-const DROPPED_KEYS: ReadonlySet<string> = new Set([
-  CHAT_BODY_KEY.messages,
-  "tool_choice",
-  PARALLEL_TOOL_CALLS_FIELD,
-  "stream_options",
-  "response_format",
-  CHAT_BODY_KEY.reasoningEffort,
-  "n",
+// The chat body keys `@ai-sdk/openai-compatible` writes (its chat model's `getArgs` and `doStream`). The vendor-literal
+// suite (`tests/inference/conformance/vendor-literals.repo.int.test.ts`) pins this tuple to the installed dist, so a key a
+// bump adds fails there instead of reaching `/api/chat` untranslated.
+const COMPATIBLE_SDK_BODY_KEYS = [
+  "model",
   "user",
-  "logit_bias",
-]);
+  "max_tokens",
+  "temperature",
+  "top_p",
+  "frequency_penalty",
+  "presence_penalty",
+  "response_format",
+  "stop",
+  "seed",
+  "reasoning_effort",
+  "verbosity",
+  "messages",
+  "tools",
+  "tool_choice",
+  "stream",
+  "stream_options",
+] as const;
+// The OpenAI-only body keys neither the SDK nor the planner writes that a body can still carry.
+const OPENAI_ONLY_BODY_KEYS = ["n"] as const;
+type OpenAiBodyKey = (typeof COMPATIBLE_SDK_BODY_KEYS)[number] | (typeof OPENAI_ONLY_BODY_KEYS)[number] | PlannedBodyKey;
+
+// What `/api/chat` gets for each OpenAI body key: the output cap becomes `options.num_predict`, a key `/api/chat` has no
+// field for is dropped (translated by `computedTopLevel` or meaningless here), and the rest pass through. The samplers
+// move into `options` first, under the keys the sampling planner spelled for this row (`samplerBodyKeys`).
+const NATIVE_KEY_FATE = {
+  model: "pass",
+  user: "drop",
+  ["max_tokens"]: "numPredict",
+  ["max_completion_tokens"]: "numPredict",
+  temperature: "pass",
+  ["top_p"]: "pass",
+  ["frequency_penalty"]: "pass",
+  ["presence_penalty"]: "pass",
+  ["response_format"]: "drop",
+  stop: "pass",
+  seed: "pass",
+  [CHAT_BODY_KEY.reasoningEffort]: "drop",
+  verbosity: "pass",
+  [CHAT_BODY_KEY.messages]: "drop",
+  tools: "pass",
+  ["tool_choice"]: "drop",
+  stream: "pass",
+  ["stream_options"]: "drop",
+  n: "drop",
+  [PARALLEL_TOOL_CALLS_FIELD]: "drop",
+  ["thinking_budget_tokens"]: "pass",
+  ["thinking_token_budget"]: "pass",
+  [CHAT_BODY_KEY.chatTemplateKwargs]: "pass",
+  logprobs: "pass",
+  ["top_logprobs"]: "pass",
+  ["logit_bias"]: "drop",
+} as const satisfies Record<OpenAiBodyKey, "pass" | "drop" | "numPredict">;
+
+function keysOfFate(fate: (typeof NATIVE_KEY_FATE)[OpenAiBodyKey]): ReadonlySet<string> {
+  return new Set(Object.entries(NATIVE_KEY_FATE).flatMap(([key, each]) => (each === fate ? [key] : [])));
+}
+
+const OUTPUT_CAP_KEYS = keysOfFate("numPredict");
+const DROPPED_KEYS = keysOfFate("drop");
+const NUM_PREDICT = "num_predict";
 
 type Json = Record<string, unknown>;
 
@@ -266,7 +315,7 @@ export function toOllamaChat(
   for (const [key, value] of Object.entries(body)) {
     if (args.samplerKeys.has(key)) {
       options[key] = value;
-    } else if (OUTPUT_CAP_KEYS.includes(key)) {
+    } else if (OUTPUT_CAP_KEYS.has(key)) {
       options[NUM_PREDICT] = value;
     } else if (!DROPPED_KEYS.has(key) && key !== OPTIONS_KEY) {
       rest[key] = value;
@@ -461,13 +510,13 @@ async function failedResponse(res: Response): Promise<Response> {
 }
 
 /** Ollama's reply (NDJSON, a JSON completion, or its error body) in the OpenAI shape the SDK reads. */
-export async function fromOllamaChat(res: Response, label: ScrubbedText): Promise<Response> {
+export async function fromOllamaChat(res: Response, readBody: ReadReplyBody, label: ScrubbedText): Promise<Response> {
   if (!res.ok) {
     return await failedResponse(res);
   }
   const contentType = (res.headers.get(CONTENT_TYPE) ?? "").toLowerCase();
   if (contentType.includes(JSON_CONTENT_TYPE)) {
-    const body = completionOf(parseLine(await readSuccessBody(res, label), label));
+    const body = completionOf(parseLine(await readBody(res), label));
     return new Response(JSON.stringify(body), { status: res.status, statusText: res.statusText, headers: headersWith(res, JSON_CONTENT_TYPE) });
   }
   if (res.body === null) {

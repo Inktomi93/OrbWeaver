@@ -12,7 +12,7 @@ area: plugin
 
 ## What
 
-`bundles/oracle-deck/main.ts` says FNV-1a. The code is a base-31 polynomial hash mod 2^31-1 (`HASH_MULTIPLIER = 31` and `hashOf`). The bundle README (`bundles/oracle-deck/README.md`) says FNV-class at `:111` and still invites a recompute at `:58-59`. Rename the algorithm in both files so a recompute implements the real one.
+`bundles/oracle-deck/main.ts` says FNV-1a. The code is a base-31 polynomial hash mod 2^31-1 (`HASH_MULTIPLIER = 31` and `hashOf`). The bundle README (`bundles/oracle-deck/README.md`) says FNV-class under "Honest gaps" and still invites a recompute under "The commit-and-reveal mechanism". Rename the algorithm in both files so a recompute implements the real one.
 
 ## Why
 

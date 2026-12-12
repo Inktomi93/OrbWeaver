@@ -176,7 +176,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai
   const observed: Observed = {};
   const model = languageModelFor({
     connection,
-    deps: { fetch: observingFetch(deps.fetch, observed), app: deps.app },
+    deps: { fetch: observingFetch(deps.fetch, observed), now: deps.now, app: deps.app },
     label: INSPECT_LABEL,
     api: INSPECT_API,
     plan: null,

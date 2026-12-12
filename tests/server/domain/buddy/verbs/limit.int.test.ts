@@ -347,7 +347,7 @@ test("a refused compaction charges every attempt that answered, even though the 
   expect((await root.services.stats.overview(principal.userId))?.costUsd).toBe(4 * STEP_USD);
 });
 
-test("a landed build's line from the familiar's own model charges the owner's cost and never the workspace's money", {
+test("a landed build's line from the familiar's own model charges the owner's cost and counts against the workspace's money", {
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
@@ -372,5 +372,5 @@ test("a landed build's line from the familiar's own model charges the owner's co
   expect(builtResult(await runBuild(root, principal, { sessionId, text: "Go." }))).toMatchObject({ end: "replied", steps: 1 });
   expect((await caller.buddy.companion()).reaction).toMatchObject({ event: "landed", source: "model", line: "Lit!" });
   expect((await root.services.stats.overview(principal.userId))?.costUsd).toBe(2 * STEP_USD);
-  await expect(caller.buddy.budget({ sessionId })).resolves.toMatchObject({ workspace: { spent: { tokens: STEP_TOKENS, usd: STEP_USD } } });
+  await expect(caller.buddy.budget({ sessionId })).resolves.toMatchObject({ workspace: { spent: { tokens: 2 * STEP_TOKENS, usd: 2 * STEP_USD } } });
 });

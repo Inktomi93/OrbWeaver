@@ -178,8 +178,8 @@ async function textQueryImageDocumentsBody({ req, docs, sides, normalize, label 
 }
 
 const RERANK_BODIES: Readonly<Record<RerankRequestShape, (args: BodyArgs) => Promise<Record<string, unknown>>>> = {
-  "score-params": scoreParamsBody,
-  "text-query-image-documents": textQueryImageDocumentsBody,
+  [RERANK_REQUEST.scoreParams]: scoreParamsBody,
+  [RERANK_REQUEST.textQueryImageDocuments]: textQueryImageDocumentsBody,
 };
 
 export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">, deps: RerankDeps): Promise<RerankResult> {
@@ -218,7 +218,11 @@ async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, lab
   if (sides.queryText.trim().length === 0 && !multimodal) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: the query has no text and the model scores text only` });
   }
-  const sideBody = await RERANK_BODIES[connection.features.rerankRequest ?? RERANK_REQUEST.scoreParams]({
+  const shape = connection.features.rerankRequest;
+  if (shape === undefined) {
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: the connection's row states no rerank request body` });
+  }
+  const sideBody = await RERANK_BODIES[shape]({
     req,
     docs,
     sides,

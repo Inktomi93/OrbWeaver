@@ -5,6 +5,7 @@
 // domain or law doc turns the test red until its doc names it.
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
+import { markdownHeadings, sectionInlineCode, sectionTables } from "../../../tooling/src/floor/prose/markdown-structure.ts";
 import type { Tracked } from "./_sources.ts";
 import { readFromRepo, trackedFiles } from "./_sources.ts";
 
@@ -12,12 +13,11 @@ const INFRA_ROOT = "packages/server/src/infra/";
 const DOMAIN_ROOT = "packages/server/src/domain/";
 const INFRA_DOC = "docs/law/Tier-3-Infra.md";
 const DOMAIN_DOC = "docs/law/Constitution.md";
-const INFRA_HEADING = /^#{2,6} `infra\/([\w-]+)`/gmu;
-const DOMAIN_SECTION = /^## \d+\. Domain map\n([\s\S]*?)(?=^## )/mu;
-const FIRST_CELL = /^\|([^|\n]*)\|/u;
-const BACKTICKED = /`([^`]+)`/gu;
+// A heading's text keeps its inline code: an adapter heading opens with `infra/<name>` in a code span.
+const INFRA_HEADING = /^`infra\/([\w-]+)`/u;
+const DOMAIN_SECTION = { depth: 2, text: /^\d+\. Domain map$/u } as const;
 const LAW_ROOT = "docs/law/";
-const LAW_INDEX_SECTION = /^## \d+\. Index of law\n([\s\S]*?)(?=^## )/mu;
+const LAW_INDEX_SECTION = { depth: 2, text: /^\d+\. Index of law$/u } as const;
 // A bare Markdown file name: an index entry for a doc in the law directory. A path names a file elsewhere.
 const LAW_DOC_NAME = /^[\w-]+\.md$/u;
 // The index itself, and the file `pnpm doc index` generates from the directory's front matter.
@@ -37,21 +37,21 @@ function directoriesUnder(tracked: Tracked, root: string): ReadonlySet<string> {
   return found;
 }
 
-/** The infra adapters a tier doc names in headings. */
+/** The infra adapters a tier doc names in headings, at any depth below the title. */
 function infraNames(doc: string): string[] {
-  return [...doc.matchAll(INFRA_HEADING)].map((match) => match[1] ?? "");
+  return markdownHeadings(doc)
+    .filter((heading) => heading.depth >= 2)
+    .flatMap((heading) => INFRA_HEADING.exec(heading.text)?.[1] ?? []);
 }
 
-/** The domains the domain map names: the backticked tokens of each table row's first cell. */
+/** The domains the domain map names: the code spans of each table row's first cell, in the section and its subsections. */
 function domainNames(doc: string): string[] {
-  const section = DOMAIN_SECTION.exec(doc)?.[1] ?? "";
-  return section.split("\n").flatMap((line) => [...(FIRST_CELL.exec(line)?.[1] ?? "").matchAll(BACKTICKED)].map((match) => match[1] ?? ""));
+  return sectionTables(doc, DOMAIN_SECTION, true).flatMap((table) => table.rowCode.flatMap(([first]) => first ?? []));
 }
 
-/** The law docs the Constitution's index names: each backticked bare `.md` name in its section. */
+/** The law docs the Constitution's index names: each bare `.md` code span in its section. */
 function indexedLawDocs(doc: string): string[] {
-  const section = LAW_INDEX_SECTION.exec(doc)?.[1] ?? "";
-  return [...section.matchAll(BACKTICKED)].map((match) => match[1] ?? "").filter((name) => LAW_DOC_NAME.test(name));
+  return sectionInlineCode(doc, LAW_INDEX_SECTION).filter((name) => LAW_DOC_NAME.test(name));
 }
 
 /** The law directory's docs, by file name, that the index must name. */

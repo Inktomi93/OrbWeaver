@@ -8216,6 +8216,7 @@
               "keyCheckPath": "/api/personalized/v1/models",
               "forbiddenIsNotCredentialVerdict": true,
               "rerankPath": "/rerank",
+              "rerankRequest": "text-query-image-documents",
               "imageEmbedApi": "embedding-items"
             },
             "routes": [
@@ -8365,6 +8366,7 @@
               "diagnostics": "openai",
               "detectServer": true,
               "rerankPath": "/rerank",
+              "rerankRequest": "score-params",
               "sleep": { "isSleepingPath": "/is_sleeping", "wakePath": "/wake_up", "sleepingKey": "is_sleeping" },
               "errorSpellings": ["chat-template-roles"],
               "imageEmbedApi": "vllm-messages"
@@ -8511,6 +8513,7 @@
               "diagnostics": "openai",
               "detectServer": true,
               "rerankPath": "/rerank",
+              "rerankRequest": "text-query-image-documents",
               "errorSpellings": ["llama-cpp-jinja", "chat-template-roles"]
             },
             "routes": [

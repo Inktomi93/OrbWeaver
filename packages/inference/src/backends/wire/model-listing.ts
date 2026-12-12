@@ -6,7 +6,7 @@
 
 import type { ModelCatalogEntry, ModelKind, RouteKey } from "@orb/contracts/inference";
 import { keyNeedOf } from "@orb/contracts/inference";
-import { errorMessage } from "@orb/kit/error-message";
+import { causeChain, errorMessage } from "@orb/kit/error-message";
 import type { ZodType } from "zod";
 import { z } from "zod";
 import { judgesTheKey, resolvedScrubSet, scrubbedText } from "#backends/http";
@@ -105,11 +105,14 @@ const PROGRAMMING_ERRORS = [TypeError, RangeError, ReferenceError, SyntaxError];
 
 // The error at the end of the `cause` chain: what the transport, or our own code, actually raised.
 function rootCauseOf(error: unknown): unknown {
-  let current = error;
-  while (current instanceof Error && current.cause !== undefined) {
-    current = current.cause;
+  let root = error;
+  for (const link of causeChain(error)) {
+    root = link;
+    if (!(link instanceof Error)) {
+      break;
+    }
   }
-  return current;
+  return root;
 }
 
 // A request our own code broke is no evidence about the server. The transport raises its refusals as system errors

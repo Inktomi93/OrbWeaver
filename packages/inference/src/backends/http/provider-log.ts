@@ -3,7 +3,8 @@
 // never prompt/RP/system-prompt content. A FACTORY over the injected `InferenceLog` (no `getLog()` global:
 // the package never imports the server's logger).
 
-import type { ProviderId } from "@orb/contracts/inference";
+import type { ProviderId, Wire } from "@orb/contracts/inference";
+import type { ModelId } from "@orb/kit/ids";
 import type { ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
 import type { RateLimitSnapshot } from "#src/contract/events.ts";
@@ -67,7 +68,7 @@ export const PROVIDER_TERMINAL_TOOLS_EVENT = ownText`provider.terminal_tools`;
 export const PROVIDER_COMPACTION_EVENT = ownText`provider.compaction`;
 
 /** Log each distinct warning a channel-less task's sends collected; a batched task repeats one per send, so it logs once. */
-export function logTaskWarnings(log: ProviderLogger, model: string, warnings: readonly ScrubbedWarning[]): void {
+export function logTaskWarnings(log: ProviderLogger, model: ModelId, warnings: readonly ScrubbedWarning[]): void {
   const seen = new Set<string>();
   for (const warning of warnings) {
     if (!seen.has(warning.message)) {
@@ -78,8 +79,8 @@ export function logTaskWarnings(log: ProviderLogger, model: string, warnings: re
 }
 
 /** Bind the sink to one wire/provider pair — every line the backend emits carries both. */
-export function providerLogger(log: InferenceLog, wire: string, providerId: ProviderId): ProviderLogger {
-  const emit: ProviderLogger["emit"] = (level, event, fields = {}) => {
+export function providerLogger(log: InferenceLog, wire: Wire, providerId: ProviderId): ProviderLogger {
+  const emit: ProviderLogger["emit"] = (level, event, fields) => {
     log[level]({ provider: true, wire, providerId, event, ...fields }, event);
   };
   return {

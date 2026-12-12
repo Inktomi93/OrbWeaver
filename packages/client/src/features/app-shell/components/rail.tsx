@@ -281,10 +281,10 @@ export function Rail({ activeSection, onSelectSection, onOpenModal, inert }: Rai
           the one entry that does not, because its two presentations are not one control resized — they
           are different chrome-row CONTRACTS. Desktop's `RailBrand` is a full-bleed header CELL (the
           wrapper `.shell-rail-brand` owns the chrome-row height, the shared bottom hairline, and
-          `align-self: stretch`; shell.css:448-490) with its own active grammar (a color-mix background
+          `align-self: stretch`; the `.shell-rail-brand` rules in `surfaces/shell/rail.css`) with its own active grammar (a color-mix background
           tint + a painted accent bar, `.shell-rail-brand-button[data-active]::before`). The mobile tab
           instead must look and behave EXACTLY like every sibling tab — flex-1 icon-over-label, color-only
-          active state, no accent bar (shell.css:1177-1196) — which is why it already reuses the same
+          active state, no accent bar (the `.shell-rail-button` rules in `surfaces/shell/mobile.css`) — which is why it already reuses the same
           `RailButton` every other entry uses, rather than a brand-flavored one. Folding both into a single
           DOM node would mean that node carries the header cell's geometry classes AND the tab's flex/sizing
           classes at once, with one arm's active-state layers (`::before`/`::after`) suppressed by the

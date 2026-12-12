@@ -44,7 +44,7 @@ const CEILINGS_MS = budgets({ fetchTimeout: 3000 });
 
 /** `/@fs/<abs>` is vite's own escape hatch for a file outside root. */
 async function fetchServed(absPath: string, vitePort: number): Promise<string | null> {
-  // a failed or non-200 fetch returns null, which classifyServedTransform words as "unreachable" (verdicts.ts); runServedProbe prints it and exits tool-error and `stack status` prints it (doDevStatus in dev-status.ts). Ends if null can satisfy the served probe.
+  // a failed or non-200 fetch returns null, which `classifyServedTransform` in `tooling/src/stack/lib/verdicts.ts` words as "unreachable"; runServedProbe prints it and exits tool-error and `stack status` prints it (doDevStatus in dev-status.ts). Ends if null can satisfy the served probe.
   try {
     const res = await fetch(`${viteUrl(vitePort)}@fs${absPath}`, { signal: AbortSignal.timeout(CEILINGS_MS.fetchTimeout) });
     return res.status === HTTP_STATUS.ok ? await res.text() : null;
@@ -54,7 +54,7 @@ async function fetchServed(absPath: string, vitePort: number): Promise<string | 
 }
 
 function readSource(path: string): string | null {
-  // an unreadable disk source returns null, which classifyServedTransform words as "unverifiable" (verdicts.ts); runServedProbe prints it and exits tool-error and `stack status` prints it (doDevStatus in dev-status.ts). Ends if null can satisfy the served probe.
+  // an unreadable disk source returns null, which `classifyServedTransform` in `tooling/src/stack/lib/verdicts.ts` words as "unverifiable"; runServedProbe prints it and exits tool-error and `stack status` prints it (doDevStatus in dev-status.ts). Ends if null can satisfy the served probe.
   try {
     return readFileSync(path, "utf8");
   } catch {

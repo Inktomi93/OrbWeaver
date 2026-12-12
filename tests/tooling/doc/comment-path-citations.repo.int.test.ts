@@ -22,16 +22,16 @@ import type { Cite, SymbolCite } from "../../../tooling/src/eslint/cites.ts";
 import {
   BARE,
   CITED_EXT,
-  CODE_FILE,
-  CODE_LINE_CITE,
-  CODE_LINE_WORDS,
   checkerCites,
   citesIn,
   enforcementClaims,
   FILE_NAME,
   foldLineComments,
   isCheckerSource,
+  LINE_CITE,
+  LINE_CITED_FILE,
   LINE_CONTINUATION,
+  LINE_WORDS,
   NON_LITERAL,
   RELATIVE,
   ROOTED,
@@ -39,6 +39,7 @@ import {
   symbolCitesIn,
   URL_RE,
 } from "../../../tooling/src/eslint/cites.ts";
+import { codeBlockLines, markdownSections } from "../../../tooling/src/floor/prose/markdown-structure.ts";
 import { exportedNames, spelledMembers, starExportSpecifiers, topLevelDeclarations } from "../../../tooling/src/unwired/declared-names.ts";
 import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
@@ -194,20 +195,22 @@ function evidenceSources(tracked: Tracked, read: (path: string) => string = read
     .map((path) => evidenceSource({ path, text: read(path) }));
 }
 
+/** Whether a tracked file's comments are read: a root config, a tsconfig, the image recipe, or a script, sheet or hash-comment
+ *  file under a scanned root. */
+const hasReadComments = (path: string): boolean =>
+  ROOT_CONFIG.test(path) ||
+  TSCONFIG.test(path) ||
+  path === DOCKERFILE ||
+  (SCANNED_ROOTS.some((root) => path.startsWith(`${root}/`)) &&
+    !path.startsWith(VENDORED) &&
+    !CODEMOD_FIXTURES.test(path) &&
+    (SCRIPT_KINDS[extname(path)] !== undefined || extname(path) === CSS_EXT || HASH_COMMENT_EXTS.has(extname(path))));
+
 /** Every tracked source under the scanned roots or among the root config files, in a language this reads, that names a
  *  path anywhere in its text. */
 function candidateSources(tracked: Tracked, read: (path: string) => string = readFromRepo): Source[] {
-  const readable = (path: string): boolean =>
-    LAW_DOC.test(path) ||
-    ROOT_CONFIG.test(path) ||
-    TSCONFIG.test(path) ||
-    path === DOCKERFILE ||
-    (SCANNED_ROOTS.some((root) => path.startsWith(`${root}/`)) &&
-      !path.startsWith(VENDORED) &&
-      !CODEMOD_FIXTURES.test(path) &&
-      (SCRIPT_KINDS[extname(path)] !== undefined || extname(path) === CSS_EXT || HASH_COMMENT_EXTS.has(extname(path))));
   return [...tracked.paths]
-    .filter(readable)
+    .filter((path) => LAW_DOC.test(path) || hasReadComments(path))
     .map((path) => ({ path, text: read(path) }))
     .filter((source) => ANY_PATH.test(source.text.replaceAll(MODULE_SPECIFIER, "")));
 }
@@ -255,14 +258,10 @@ interface Universe {
 }
 
 const LAW_DIR = "docs/law/";
-const HEADING = /^#{1,6}\s+(.*)$/u;
-const DOC_TITLE = /^#\s/u;
 // A heading's own number, `8.` or `§1` or `6a.`, opens its text.
 const HEADING_NUMBER = /^§?\s?(\d+(?:\.\d+)*[a-z]?)(?=[.)\s:]|$)/u;
 // A heading may also carry the number another doc's numbering gave it: "String-union dispatch (spine §7.5)".
 const HEADING_ALIAS = /§\s?(\d+(?:\.\d+)*[a-z]?)/gu;
-const NUMBERED_ITEM = /^(\d+)\.\s/u;
-const FENCED_BLOCK = /^```[\s\S]+?^```/gmu;
 
 /** The section numbers a Markdown doc carries: each heading's own number, each `§` number its text names, and
  *  `<heading>.<item>` for a top-level numbered item under a numbered heading. A number counts once per heading or
@@ -275,21 +274,17 @@ function markdownAnchors(text: string): Map<string, number> {
   const carry = (number: string): void => {
     anchors.set(number, (anchors.get(number) ?? 0) + 1);
   };
-  let heading: string | undefined;
-  // A fenced block's `#` lines are code comments, not headings.
-  for (const line of text.replaceAll(FENCED_BLOCK, "").split("\n")) {
+  for (const { heading, numberedItems } of markdownSections(text)) {
     // The H1 is the doc's title: a section number it names is a cross-reference to the body, never a second home.
-    const title = DOC_TITLE.test(line) ? undefined : HEADING.exec(line)?.[1];
-    if (title !== undefined) {
-      heading = HEADING_NUMBER.exec(title)?.[1];
-      for (const number of new Set(headingNumbers(title))) {
-        carry(number);
-      }
+    if (heading.depth === 1) {
       continue;
     }
-    const item = NUMBERED_ITEM.exec(line)?.[1];
-    if (item !== undefined && heading !== undefined) {
-      carry(`${heading}.${item}`);
+    for (const number of new Set(headingNumbers(heading.text))) {
+      carry(number);
+    }
+    const own = HEADING_NUMBER.exec(heading.text)?.[1];
+    for (const item of own === undefined ? [] : numberedItems) {
+      carry(`${own}.${String(item)}`);
     }
   }
   return anchors;
@@ -563,32 +558,54 @@ function citingSpans(tracked: Tracked): { readonly scripts: Source[]; readonly s
 
 // ── code line cites ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-// A work item is read whole, as a law document is: its prose sends an author to the code it names.
+// A work item, a plan folder's design and tasks, a decision record, a skill, an agent, a README: every tracked Markdown
+// file is prose that sends an author to the code it names, so each is read whole, as a law document is. A report is a
+// dated snapshot and is never read; a vendored tree is another project's.
 const WORK_ITEM = /^docs\/work\/[^/]+\.md$/u;
+const PLAN_DOC = /^docs\/plans\/[^/]+\/[^/]+\.md$/u;
+const ADR_DOC = /^docs\/adr\/[^/]+\.md$/u;
+const AGENT_DOC = /^\.claude\/(?:skills|agents)\/.+\.md$/u;
+const REPORTS_DIR = "reports/";
+const THIRD_PARTY_DIR = "vendor/";
+// The Markdown homes the reader must have found, so a read that lost one would not pass its cites.
+const PROSE_HOMES = [LAW_DOC, WORK_ITEM, PLAN_DOC, ADR_DOC, AGENT_DOC, /^tests\/.+\.md$/u, /^tooling\/.+\.md$/u, /^packages\/.+\.md$/u] as const;
 
-/** A Markdown file's text with each fenced block blanked, its lines kept, so a sample cites nothing and lines still count. */
-const withoutFences = (text: string): string => text.replaceAll(FENCED_BLOCK, (block) => block.replaceAll(/[^\n]/gu, ""));
+const isProse = (path: string): boolean =>
+  extname(path) === MARKDOWN && !(path.startsWith(VENDORED) || path.startsWith(REPORTS_DIR) || path.startsWith(THIRD_PARTY_DIR) || CODEMOD_FIXTURES.test(path));
 
-/** The law documents, rules and work items whole, and the comments of every script under the cite roots. */
-function lineCitingFiles(tracked: Tracked, read: (path: string) => string = readFromRepo): CitingFile[] {
-  return [...tracked.paths].flatMap((path): CitingFile[] => {
-    const whole = LAW_DOC.test(path) || WORK_ITEM.test(path);
-    const cited = CITE_ROOTS.some((root) => path.startsWith(root)) && SCRIPT_KINDS[extname(path)] !== undefined && !path.startsWith(VENDORED);
-    const spans = (): readonly Span[] => (whole ? [{ line: 1, text: withoutFences(read(path)) }] : commentSpans({ path, text: read(path) }));
-    return whole || cited ? [{ path, spans: spans() }] : [];
-  });
+/** A Markdown file's text with each code block blanked, its lines kept, so a sample cites nothing and lines still count. */
+function withoutFences(text: string): string {
+  const code = codeBlockLines(text);
+  return text
+    .split("\n")
+    .map((line, at) => (code.has(at) ? "" : line))
+    .join("\n");
 }
 
-// The path line cites of one line, then each bare line number whose nearest file named before it is a code file:
+/** Every prose file whole, and the comments of every script, sheet, config and hash-comment file the path reader reads. */
+async function lineCitingFiles(tracked: Tracked, read: (path: string) => string = readFromRepo): Promise<CitingFile[]> {
+  const files: CitingFile[] = [];
+  for (const path of tracked.paths) {
+    if (isProse(path)) {
+      files.push({ path, spans: [{ line: 1, text: withoutFences(read(path)) }] });
+    } else if (hasReadComments(path)) {
+      const source = { path, text: read(path) };
+      files.push({ path, spans: SCRIPT_KINDS[extname(path)] === undefined ? await commentsOf(source) : commentSpans(source) });
+    }
+  }
+  return files;
+}
+
+// The path line cites of one line, then each bare line number whose nearest file named before it is a line-cited file:
 // on the line, or for a number set apart in a parenthesis (`(:85)`, ``(`:571`)``), `before`, the last file an earlier
 // line of the same paragraph named. Any other bare number on a later line is a port or an issue.
 function lineCitesIn(line: string, before: string | undefined): string[] {
   const continued = [...line.matchAll(LINE_CONTINUATION)].flatMap(({ 0: token, index }) => {
     const carried = SET_APART.test(line.slice(0, index)) ? before : undefined;
     const owner = [...line.slice(0, index).matchAll(FILE_NAME)].at(-1)?.[0] ?? carried;
-    return owner !== undefined && CODE_FILE.test(owner) ? [`${owner} ${token}`] : [];
+    return owner !== undefined && LINE_CITED_FILE.test(owner) ? [`${owner} ${token}`] : [];
   });
-  const cited = [...line.matchAll(CODE_LINE_CITE), ...line.matchAll(CODE_LINE_WORDS)].map(([token]) => token);
+  const cited = [...line.matchAll(LINE_CITE), ...line.matchAll(LINE_WORDS)].map(([token]) => token);
   return [...cited, ...continued];
 }
 
@@ -782,19 +799,20 @@ describe("the real tree", () => {
   });
 
   // Measured 14-18 s alone and 36-94 s beside a parallel scan, past the slow tag's budget.
-  test("no law document, rule, work item or code comment cites a code file by line number", { tags: ["slow"], timeout: 300_000 }, () => {
-    const files = lineCitingFiles(trackedFiles());
+  test("no prose file or code comment cites a file by line number", { tags: ["slow"], timeout: 300_000 }, async () => {
+    const files = await lineCitingFiles(trackedFiles());
     // A read that missed a kind of citer would pass every line cite in it.
     expect(
-      [LAW_DOC, WORK_ITEM, ...CITE_ROOTS.map((root) => new RegExp(`^${root}`, "u"))].filter((kind) => !files.some(({ path }) => kind.test(path))),
+      [...PROSE_HOMES, ...CITE_ROOTS.map((root) => new RegExp(`^${root}`, "u"))].filter((kind) => !files.some(({ path }) => kind.test(path))),
     ).toStrictEqual([]);
+    expect([".ts", ".tsx", CSS_EXT, MARKDOWN, ".yaml", ".json"].filter((ext) => !files.some(({ path }) => path.endsWith(ext)))).toStrictEqual([]);
     expect(codeLineCites(files)).toStrictEqual([]);
   });
 
   // Measured 15-28 s alone; one compiler process parses every cited file.
-  test("every code symbol a law document, rule, work item or code comment pairs with a file is declared there", { tags: ["slow"], timeout: 300_000 }, () => {
+  test("every code symbol a prose file or code comment pairs with a file is declared there", { tags: ["slow"], timeout: 300_000 }, async () => {
     const tracked = trackedFiles();
-    expect(deadSymbolCites(lineCitingFiles(tracked), tracked)).toStrictEqual([]);
+    expect(deadSymbolCites(await lineCitingFiles(tracked), tracked)).toStrictEqual([]);
   });
 
   test("every path a code comment or law document names is a tracked file", async () => {
@@ -928,7 +946,7 @@ describe("the reader", () => {
 });
 
 describe("the line-cite reader", () => {
-  test("refuses a code line cite and a bare line number after a code file, in a law document, a rule, a work item and a code comment, and passes a quoted example, a fenced sample, a URL, a port and a doc line", () => {
+  test("refuses a line cite into any file the repo owns, in prose and in a comment of every language, and passes a quoted example, a fenced sample, a URL, a port and a vendor bundle", async () => {
     const planted: Readonly<Record<string, string>> = {
       "docs/law/Law.md": "# Law\n\nThe default lives at `packages/x/src/features.ts:855-862`.\n\n```text\nat run (stream.ts:55:3)\n```\n",
       ".claude/rules/rule.md": '# Rule\n\nSee same file :781 and `tool-round.ts:40`, never "quoted.ts:12".\n',
@@ -942,24 +960,42 @@ describe("the line-cite reader", () => {
       "docs/work/3584-another.md":
         "# Item\n\nThe card in `results.tsx` line 113 reads it, as `README.md` says (`:7`).\n\nThe row in `view.ts` holds it.\n\nIt reads it again (`:120`).\n",
       "reports/lanes/a.md": "The cite at stream.ts:55 is a report's.\n",
+      "docs/plans/p/design.md": "# P\n\nThe table sits in docs/law/Tier-3b-Providers.md:206-210 and [the spine](./Spine-Testing.md#L40).\n",
+      "docs/adr/0001-a.md": "# D1\n\nThe cap is `packages/x/src/b.ts:7`.\n",
+      "tests/support/README.md": "# Support\n\nSee `docker/README.md` lines 12-20.\n",
+      "packages/x/src/s.css": ".a {\n  /* mirrors ../../y/shell.css:448 */\n  opacity: 1;\n}\n",
+      "docker/run.yaml": "# the job at release.yml:107 and `docker/orbweaver.env:46`\nsteps: []\n",
+      "packages/x/src/c.ts":
+        "// The bundle reads it (`node_modules/ai/dist/index.js:13588`, `dist/index.d.ts:254`) and the permalink https://github.com/a/b/blob/0123abc/x.go#L9.\nexport {};\n",
+      "vendor/lib/README.md": "Another project's README.md:9 stays.\n",
     };
-    const files = lineCitingFiles({ paths: new Set(Object.keys(planted)), basenames: new Set() }, (path) => planted[path] ?? "");
+    const files = await lineCitingFiles({ paths: new Set(Object.keys(planted)), basenames: new Set() }, (path) => planted[path] ?? "");
     expect(codeLineCites(files)).toStrictEqual([
       "docs/law/Law.md:3 packages/x/src/features.ts:855",
       ".claude/rules/rule.md:3 tool-round.ts:40",
       "docs/work/3583-an-item.md:3 tasks.ts:15",
       "docs/work/3583-an-item.md:5 stream.ts :120",
+      "docs/work/3583-an-item.md:5 README.md :103",
       "packages/x/src/a.ts:1 ../b.tsx:12",
       "packages/x/src/a.ts:1 scripts/run.mjs:3",
       "tests/x/a.test.ts:1 real.test.ts:9",
+      "tests/x/a.test.ts:1 Spine-Testing.md:40",
       "packages/x/src/b.ts:2 ring.ts :85",
       "docs/work/3584-another.md:3 results.tsx` line 113",
+      "docs/work/3584-another.md:3 README.md :7",
+      "docs/plans/p/design.md:3 docs/law/Tier-3b-Providers.md:206",
+      "docs/plans/p/design.md:3 ./Spine-Testing.md#L40",
+      "docs/adr/0001-a.md:3 packages/x/src/b.ts:7",
+      "tests/support/README.md:3 docker/README.md` lines 12",
+      "packages/x/src/s.css:2 ../../y/shell.css:448",
+      "docker/run.yaml:1 release.yml:107",
+      "docker/run.yaml:1 docker/orbweaver.env:46",
     ]);
   });
 });
 
 describe("the symbol-cite reader", () => {
-  test("refuses a renamed symbol, a gone member and a file that names nothing, and passes a declared name, a member, an export, a door's whole re-export, a factory's verb and a prose word", () => {
+  test("refuses a renamed symbol, a gone member and a file that names nothing, and passes a declared name, a member, an export, a door's whole re-export, a factory's verb and a prose word", async () => {
     const planted: Readonly<Record<string, string>> = {
       "packages/x/src/ring.ts":
         'export class RequestRing {\n  #recordSizes(): void {}\n}\nexport const mintTurnId = (): string => "t";\nexport { mintTurnId as mintId };\nexport function verbs(): object {\n  const local = 1;\n  return { readRing: (): number => local };\n}\n',
@@ -970,7 +1006,7 @@ describe("the symbol-cite reader", () => {
         "# Law\n\nThe id comes from `mintTurnId` in `packages/x/src/ring.ts`, read through its door as `mintTurnId` in `packages/x/src/index.ts`, never from `mintTurnId` in `packages/x/src/gone.ts` or `mintTurnKey` in `packages/x/src/index.ts`.\n",
     };
     const tracked: Tracked = { paths: new Set(Object.keys(planted)), basenames: new Set() };
-    const files = lineCitingFiles(tracked, (path) => planted[path] ?? "");
+    const files = await lineCitingFiles(tracked, (path) => planted[path] ?? "");
     expect(deadSymbolCites(files, tracked, (path) => planted[path] ?? "")).toStrictEqual([
       "packages/x/src/use.ts:1 mintTurnKey in ring.ts",
       "packages/x/src/use.ts:1 RequestRing.#recordBody in src/ring.ts",

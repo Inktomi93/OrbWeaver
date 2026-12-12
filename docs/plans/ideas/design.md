@@ -132,7 +132,7 @@ A cross-domain need is an injected op typed in the consuming domain's contract a
 
 - **Concept**: A hidden lie stays in the prompt only while its message is in the verbatim window. After compaction the model has forgotten a lie the host can still see in the ledger.
 - **Mechanism**: On a game with deception on, add a standing-lies block to the game reminder: one line per standing lie with who told it, what is true, and why. Bound it by count and size, newest first. The block is built from the same transcript scan the host's ledger uses.
-- **Lands**: `buildRevealView` in `packages/server/src/domain/rpg/substrate/reveal.ts` already returns the standing lies. The reminder builder adds the block. `rpg.reminder.deceptionTeach` in `packages/contracts/src/rpg/prose.ts` already tells the model it remembers.
+- **Lands**: `buildRevealView` in `packages/server/src/domain/rpg/substrate/reveal.ts` already returns the standing lies. The reminder builder adds the block. the `rpg.reminder.deceptionTeach` slot of `packages/contracts/src/rpg/prose.ts` already tells the model it remembers.
 - **Check first**: The prompt goes only to the host's model, but the assembled prompt is stored per swipe and shown in the preview. Confirm every surface that shows it is host-only before the block carries a truth.
 - **Size**: The smallest entry here with a real effect. The ledger exists, is deduplicated and is tested.
 
@@ -377,7 +377,7 @@ The preview shows a character count for each history row. The server already pri
 
 - **Concept**: A variant stores its cost. Helper calls the reply caused are recorded for the owner with no link to the turn.
 - **Mechanism**: Stamp the turn id on each helper spend row, then sum the variant's cost and its helpers' into one figure on the reply. Show measured and estimated cost apart, as `cost_provenance` already distinguishes them.
-- **Lands**: `spend_ledger` in `packages/db/src/schema/stats.ts` has no turn key, and `chat_generation_observations` has one. `packages/server/src/domain/stats/write/ledger-spend.ts` writes the helper rows. A schema change follows `.claude/rules/db.md`.
+- **Lands**: the `spend_ledger` table of `packages/db/src/schema/stats.ts` has no turn key, and `chat_generation_observations` has one. `packages/server/src/domain/stats/write/ledger-spend.ts` writes the helper rows. A schema change follows `.claude/rules/db.md`.
 
 #### A rule shows its likely cost before it is switched on
 

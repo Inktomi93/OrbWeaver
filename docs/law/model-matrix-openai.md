@@ -148,7 +148,7 @@ The schema subset and ceilings are the Structured Outputs subset in `docs/law/op
 | G17 | no field | not named by DOCS; no probe | the row's id pattern matches the `-healthcare` ids | UNPROBED |
 
 - `max` exists only on Responses for G1-G6. Chat answers 400 `unsupported_value` and lists `xhigh` as the top. The OpenAI Responses route sets `effortMaxLiteral`, so Responses receives `max` and Chat `xhigh`. MATCH.
-- Thinking text is hidden on both routes. Responses returns a summary on request and an `encrypted_content` item for replay; Chat carries neither (`docs/law/openai-api-surface.md`). Our `replay: "signed"` row `:651-672` names no api.
+- Thinking text is hidden on both routes. Responses returns a summary on request and an `encrypted_content` item for replay; Chat carries neither (`docs/law/openai-api-surface.md`). Our `replay: "signed"` row, the GPT-5, GPT-6 and o-series reasoning-family row of `openaiRows` in `packages/inference/src/capability/sources/curated/openai.ts`, names no api.
 - A forced tool choice with thinking on is accepted on Responses: named and `required` on G5 and G1 (PROBE `resp-forced-named-low-gpt-6-luna`, `resp-forced-required-low-gpt-6-luna`, `resp-forced-named-low-gpt-6.2-sol`). On Chat the forced form follows the Tools table: allowed only where tools are allowed.
 
 ## Combinations

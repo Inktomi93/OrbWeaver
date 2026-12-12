@@ -1,6 +1,6 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { FactsReach, ProviderId, Task, TokenPricing } from "@orb/contracts/inference";
-import { builtinProvider, declaredCapabilitySchema, TASKS, taskDef } from "@orb/contracts/inference";
+import { builtinProvider, declaredCapabilitySchema, RERANK_REQUEST, TASKS, taskDef } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import type { DbClient } from "@orb/db";
 import type { InferenceDeps, InferenceRuntime, ProviderExecutor, Resolved } from "@orb/inference";
@@ -372,7 +372,7 @@ export async function fundingConnection<T extends Task>(args: {
     generation: { tools: { parallel: false }, output: { structured: ["schema"], modalities: ["text", "image"] } },
     embedding: { dims: 3, input: ["text", "image"] },
     rerank: { maxInputTokens: 1024 },
-    server: { detectServer: false, rerankPath: "/rerank" },
+    server: { detectServer: false, rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
     // The chat route as a whole (a vector or image task names no chat api) and its chat api both carry the price, on a
     // row that offers that route; a native-SDK row has none to state them on.
     routes: speaksOpenAiCompat(providerId)

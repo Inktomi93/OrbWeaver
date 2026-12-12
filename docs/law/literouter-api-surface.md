@@ -174,6 +174,7 @@ These dashboard settings change the request after it leaves the client. Docs \[/
 - `"stream": true` returns server-sent events of OpenAI chunks, `data: {"choices":[{"delta":{"content":...}}]}`, ending with `data: [DONE]`. Docs \[/streaming]
 - Probe: whether a stream carries usage depends on the upstream, not on the variant suffix. With `stream_options.include_usage: true`, `gpt-4o-mini` (`:full-context`, `:metered:full-context`) and Claude streams sent no usage chunk. `deepseek-v4-flash:free`, `gpt-6-luna:full-context` and `kimi-k3.1-pro:full-context` did: a closing chunk with `usage.{prompt_tokens, completion_tokens, total_tokens}` (`gpt-6-luna` on its own chunk with empty `choices`, `kimi` on the `finish_reason` chunk beside `reasoning_tokens`).
 - Probe: `kimi-k3.1-pro:full-context` streams its thinking as `delta.reasoning` and `delta.reasoning_content` (the same text under both keys), or as `reasoning_content` alone. Some of its upstreams repeat the choice's `index` on every delta (`{"index":0,"content":"","reasoning_content":"..."}`), and the closing chunk carries a `choices[].response_error` object. A reply the output cap ends inside its thinking closes with `finish_reason: "length"` and no `content`. A request is sometimes answered `502`.
+- Probe: a reply whose reasoning spends the whole output cap answers `502` with `[LiteRouter] All providers failed`, after the provider attempts, and the provider's words `The output token limit was exhausted by model reasoning` (probe log `lr-kimi27-reasoning-cap`).
 - LiteRouter can switch provider only before a reply starts. A provider that breaks off mid-reply leaves the text where it stopped. Docs \[/errors]
 
 ## Images
@@ -263,4 +264,5 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"id":"lr-msg-haiku-stream","request":"POST /v1/messages","model":"claude-haiku-4.5:payg","stream":true,"status":200,"events":["message_start","content_block_start","ping","content_block_delta","content_block_stop","message_delta","message_stop"]}
 {"id":"lr-resp-gpt4omini-stream","request":"POST /v1/responses","model":"gpt-4o-mini:payg","stream":true,"status":200,"events":["response.created","response.output_text.delta","response.completed"]}
 {"id":"lr-gem-flashlite-stream","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:streamGenerateContent?alt=sse","header":"x-goog-api-key","status":200,"frames":"candidates"}
+{"id":"lr-kimi27-reasoning-cap","request":"POST /chat/completions","model":"kimi-k2.7-code:full-context","max_tokens":16,"status":502,"error":"[LiteRouter] All providers failed. Attempts: 5x. Provider response: The output token limit was exhausted by model reasoning before an answer was produced. Increase max_t"}
 ```

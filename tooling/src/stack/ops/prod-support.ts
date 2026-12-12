@@ -125,7 +125,7 @@ export function safeSize(path: string): number {
 }
 
 export function readFrom(path: string, offset: number): string {
-  // an unreadable log reads as an empty tail, which classifyDrainTail answers "pending" (verdicts.ts) and doDown in prod-down.ts prints as drain=pending. Ends if an empty tail can classify as a clean drain.
+  // an unreadable log reads as an empty tail, which `classifyDrainTail` in `tooling/src/stack/lib/drain-verdict.ts` answers "pending" and doDown in prod-down.ts prints as drain=pending. Ends if an empty tail can classify as a clean drain.
   try {
     return readFileSync(path, "utf8").slice(offset);
   } catch {

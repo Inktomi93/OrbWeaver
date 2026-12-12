@@ -4,18 +4,22 @@
 // A reaction is said only when the user lets the familiar react, the event has not reacted before, and the user's
 // cooldown has passed; a failure skips the cooldown. The line is a pool line picked by the event's key. Where
 // `REACTION_EVENT_DEFS` names a prompt and the caller holds the familiar's connection, its own model writes the line
-// instead, as structured output on a plain call charged to the spend ledger and never to a workspace limit; any
-// provider or reply failure keeps the pool line, and any other fault in the model's line is logged and keeps it too.
+// instead, as structured output on a plain call charged to the spend ledger. That call is a model call in the build's
+// workspace, so it draws on the workspace's limit (D364): a workspace that has spent its limit says the pool line with
+// no call, and an answered call is recorded on the session beside its steps. Any provider or reply failure keeps the
+// pool line, and any other fault in the model's line is logged and keeps it too.
 
 import type { BuddyReactionSource } from "@orb/contracts/buddy";
 import { BUDDY_PET_DEFAULT, BUDDY_REACTION_COOLDOWN_MS } from "@orb/contracts/buddy";
-import type { UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { BuddyContext, HostEvent, ReactionModel, RecordHostEvent } from "../contract/service.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
 import { recordCompanionEvent, selectCompanion } from "../persistence/companion.ts";
+import { workspaceLimitReached } from "../persistence/limits.ts";
+import { appendLoopEntries } from "../persistence/loop.ts";
 import { insertReaction, reactionState } from "../persistence/reactions.ts";
 import { chargeSpend } from "../persistence/spend.ts";
+import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { companionVoice, moodAt, voiceText } from "../substrate/companion.ts";
 import { askReactionLine, poolLine, REACTION_EVENT_DEFS, reactionHappened, reactionPool } from "../substrate/reactions.ts";
 
@@ -23,23 +27,31 @@ import { askReactionLine, poolLine, REACTION_EVENT_DEFS, reactionHappened, react
 async function lineFor(
   ctx: BuddyContext,
   args: {
-    readonly ownerUserId: UserId;
+    readonly owner: WorkspaceOwner;
     readonly hostEvent: HostEvent;
     readonly key: string;
     readonly companion: CompanionRow;
     readonly model: ReactionModel | undefined;
   },
 ): Promise<{ readonly line: string; readonly source: BuddyReactionSource }> {
-  const { hostEvent, companion, model } = args;
-  const now = ctx.now();
+  const { owner, hostEvent, companion, model } = args;
   const pet = companion.pet ?? BUDDY_PET_DEFAULT;
-  const pool = poolLine(reactionPool({ event: hostEvent.event, mood: moodAt(companion, now), stats: companion.stats, pet }), args.key);
+  const pool = poolLine(reactionPool({ event: hostEvent.event, mood: moodAt(companion, ctx.now()), stats: companion.stats, pet }), args.key);
   const happened = reactionHappened(hostEvent.event, hostEvent.detail);
   if (happened === null || model === undefined) {
     return { line: pool, source: "pool" };
   }
-  const answer = await askReactionLine(ctx, { resolved: model.resolved, voice: voiceText(companionVoice(companion, now)), happened, signal: model.signal });
-  await chargeSpend(ctx, args.ownerUserId, answer.usage, model.resolved.provider.metered);
+  const { metered } = model.resolved.provider;
+  // The line is a model call in the workspace, so it meets the workspace's limit like any other (D364): a workspace
+  // that has spent it says the pool line and sends nothing.
+  if (await workspaceLimitReached(ctx.buddyDb, owner.ownerUserId, model.sessionId, metered)) {
+    return { line: pool, source: "pool" };
+  }
+  const voice = voiceText(companionVoice(companion, ctx.now()));
+  const answer = await askReactionLine(ctx, { resolved: model.resolved, voice, happened, signal: model.signal });
+  // Every attempt the provider answered is spent, so it is on the workspace's record before the ledger charge.
+  await appendLoopEntries(ctx.buddyDb, { owner, branchId: model.sessionId }, [{ kind: "reaction", usage: answer.usage }], ctx.now());
+  await chargeSpend(ctx, owner.ownerUserId, answer.usage, metered);
   return answer.line === undefined ? { line: pool, source: "pool" } : { line: answer.line, source: "model" };
 }
 
@@ -62,7 +74,7 @@ export function createRecordHostEvent(ctx: BuddyContext): RecordHostEvent {
       return;
     }
     const say = async (from: ReactionModel | undefined): Promise<void> => {
-      const { line, source } = await lineFor(ctx, { ownerUserId: owner.ownerUserId, hostEvent, key, companion, model: from });
+      const { line, source } = await lineFor(ctx, { owner, hostEvent, key, companion, model: from });
       await insertReaction(ctx.db, { agentUserId: owner.agentUserId, eventKey: key, event: hostEvent.event, line, source, at: ctx.now() });
     };
     if (model === undefined) {

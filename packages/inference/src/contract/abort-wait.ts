@@ -19,8 +19,8 @@ export async function abortableWait<T>(work: Promise<T>, signal: AbortSignal, me
 }
 
 /** Admit before starting work: an already-aborted caller must cause no owned effects. */
-export function requireActiveSignal(signal: AbortSignal): void {
+export function requireActiveSignal(signal: AbortSignal, message: ScrubbedText): void {
   if (signal.aborted) {
-    throw new ProviderError({ kind: "aborted", retryable: false, message: RESOLUTION_ABORTED_MESSAGE });
+    throw new ProviderError({ kind: "aborted", retryable: false, message });
   }
 }

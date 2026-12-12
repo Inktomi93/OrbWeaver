@@ -77,14 +77,19 @@ interface NormalizedImageBytes {
 
 export const EPHEMERAL = "ephemeral";
 
-/** The cache breakpoints one request placed, which the turn's cache receipt counts. */
+/** One breakpoint a placer writes at most once per request. */
+export type BreakpointSlot = 0 | 1;
+
+/** The cache breakpoints one request placed, which the turn's cache receipt counts. Each field is typed to the most
+ *  its placer may write, because Anthropic refuses a request past its per-request breakpoint ceiling: a third history
+ *  depth or a second system or tool marker fails `tsc` here. */
 export interface CacheWriteReceipt {
-  readonly requestBlocks: number;
-  readonly historyDepths: readonly number[];
-  readonly systemBlocks: number;
-  /** The tool-list breakpoint: 1 when a cache marker rode the last tool, else 0. Counted because the vendor's
-   *  per-request breakpoint budget is small. */
-  readonly toolBlocks: number;
+  readonly requestBlocks: BreakpointSlot;
+  /** The history pair: the requested depth and the deeper one two role groups above it. */
+  readonly historyDepths: readonly [] | readonly [number] | readonly [number, number];
+  readonly systemBlocks: BreakpointSlot;
+  /** The tool-list breakpoint: 1 when a cache marker rode the last tool, else 0. */
+  readonly toolBlocks: BreakpointSlot;
 }
 
 /** A JSON value that is an object: the SDK's own option and metadata values narrowed for a key read. */

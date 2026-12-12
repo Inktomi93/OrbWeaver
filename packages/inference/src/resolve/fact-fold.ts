@@ -32,7 +32,7 @@ import {
   routeBaseUrl,
   routeKeyOf,
   taskDef,
-  WIRE_DEFS,
+  wireRequirementGaps,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { CapabilityRecord, Restatement, RouteFacts } from "#capability";
@@ -163,15 +163,10 @@ function googleAdvertised(entry: EndpointModel | undefined, route: RouteKey, mod
   };
 }
 
-// The one requirement a WIRE adds beyond the capability: rerank on a wire whose rerank is a plain POST
-// (`WIRE_DEFS[wire].rerankNeedsPath`) needs the row's `features.rerankPath`, so a row without the path — an LM Studio
-// / Ollama / custom row whose connection never declared one — reads `requirement-unmet`, never a 404 at send.
-// A verdict on the folded features, which is why it lives here and not on the provider row.
+// A wire's own requirement on the folded features (`wireRequirementGaps`), so it lives here and not on the provider row.
 function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, features: EndpointFeatures): RequirementVerdict {
-  if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath || features.rerankPath !== undefined) {
-    return base;
-  }
-  return { ok: false, missing: [...(base.ok ? [] : base.missing), "features.rerankPath"] };
+  const missing = wireRequirementGaps(task, wire, features);
+  return missing.length === 0 ? base : { ok: false, missing: [...(base.ok ? [] : base.missing), ...missing] };
 }
 
 // A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the

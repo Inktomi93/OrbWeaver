@@ -1,4 +1,4 @@
-import type { ApiKeySource, SdkPluginConfig } from "@anthropic-ai/claude-agent-sdk";
+import type { ApiKeySource, SDKAssistantMessageError, SdkPluginConfig } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
@@ -14,7 +14,8 @@ import { AGENT_SDK_TERMINAL_REASONS, UNRECOGNIZED_SDK_VALUE } from "#src/contrac
 import type { Backend, WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
 import type { AgentSdkLifetime } from "#src/contract/backend-lifetimes.ts";
 import type { ChatDeltaSubscription, ChatRequestBase, ChatResult } from "#src/contract/chat.ts";
-import type { ProviderError, ProviderErrorClass, ProviderScrubSet } from "#src/contract/errors.ts";
+import type { ProviderError, ProviderErrorClass, ProviderErrorKind, ProviderScrubSet } from "#src/contract/errors.ts";
+import type { RateLimitSnapshot } from "#src/contract/events.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "#src/contract/http.ts";
 import type { AgentSdkSessionId } from "#src/contract/identity.ts";
 import type { AddSpanEvent, InferenceDeps, InferenceLog, SpawnIdentity } from "#src/contract/runtime.ts";
@@ -99,19 +100,26 @@ export interface AgentSdkLog {
     readonly sessionId: AgentSdkSessionId | null;
     readonly disposition: SeededSessionDecision["disposition"];
   }) => void;
-  readonly error: (err: ProviderError, extra?: { readonly stderrTail?: string; readonly label?: string }) => void;
-  readonly rateLimit: (banRisk: boolean, fields: Record<string, unknown>) => void;
-  readonly retry: (fields: Record<string, unknown>) => void;
-  readonly drift: (entry: { readonly requested: ModelId; readonly billed: readonly string[] }) => void;
-  readonly refusal: (entry: { readonly category: string | null; readonly retried: boolean }) => void;
-  readonly leak: (entry: { readonly model: ModelId; readonly toolNames: readonly string[] }) => void;
+  readonly error: (err: ProviderError, extra?: { readonly stderrTail?: ScrubbedText; readonly label?: ScrubbedText }) => void;
+  readonly rateLimit: (banRisk: boolean, fields: Omit<RateLimitSnapshot, "surpassedThreshold" | "overageResetsAt">) => void;
+  readonly retry: (fields: {
+    readonly attempt: number;
+    readonly maxRetries: number;
+    readonly errorStatus: number | null;
+    readonly sdkError: SDKAssistantMessageError;
+    readonly kind: ProviderErrorKind;
+    readonly authFailure: boolean;
+  }) => void;
+  readonly drift: (entry: { readonly requested: ModelId; readonly billed: readonly ScrubbedText[] }) => void;
+  readonly refusal: (entry: { readonly category: ScrubbedText | null; readonly retried: boolean }) => void;
+  readonly leak: (entry: { readonly model: ModelId; readonly toolNames: readonly ScrubbedText[] }) => void;
   readonly terminalTools: (entry: {
     readonly turnId: InferenceTurnId;
     readonly mounted: boolean;
-    readonly toolNames: readonly string[];
-    readonly unliftable?: { readonly tool: string; readonly construct: string; readonly path: string };
+    readonly toolNames: readonly ScrubbedText[];
+    readonly unliftable?: { readonly tool: ScrubbedText; readonly construct: ScrubbedText; readonly path: ScrubbedText };
   }) => void;
-  readonly compaction: (fields: Record<string, unknown>) => void;
+  readonly compaction: (fields: { readonly compactError: ScrubbedText | undefined }) => void;
   readonly info: InferenceLog["info"];
   readonly warn: InferenceLog["warn"];
   readonly debug: InferenceLog["debug"];
@@ -239,7 +247,7 @@ interface ProviderTurnLog {
   readonly sessionId?: AgentSdkSessionId;
   readonly apiKeySource?: AgentSdkApiKeySource;
   readonly requestedModel: ModelId;
-  readonly servedModel?: string;
+  readonly servedModel?: ScrubbedText;
   readonly disposition?: SeededSessionDecision["disposition"];
   readonly terminalReason?: AgentSdkTerminalReason | null;
   /** How many MODEL CALLS the agentic loop made for this ONE turn — the DENOMINATOR for `usage.tokensOut`. */

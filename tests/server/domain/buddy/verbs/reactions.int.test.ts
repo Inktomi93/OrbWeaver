@@ -4,8 +4,8 @@
 // The familiar's reaction lines through the composed root and the tRPC door, with the model scripted at its HTTP edge.
 // A host event says at most one line, kept in the history: a pool line by default, and the familiar's own model's line,
 // as structured output, only where a build ended. One line per user per cooldown, a failure skips the cooldown, one
-// event says one line, the user can turn lines off, a model line never spends a workspace limit, and no line is ever
-// sent back to the model.
+// event says one line, the user can turn lines off, a model line is a model call in its workspace and draws on the
+// workspace's limit (D364), and no line is ever sent back to the model.
 
 import { spawn } from "node:child_process";
 import type { BuddyFood, BuddyPet, BuddyReactionView } from "@orb/contracts/buddy";
@@ -223,7 +223,7 @@ test("the history keeps the newest lines up to its cap, and the bubble's line go
   expect(settled.reactions).toHaveLength(BUDDY_REACTION_HISTORY_MAX);
 });
 
-test("a landed build's line is the familiar's own model's, cleaned, never metered by the workspace and never sent back", SLOW, async () => {
+test("a landed build's line is the familiar's own model's, cleaned, counted against the workspace and never sent back", SLOW, async () => {
   const key = ["sk", "-", "or", "-", "v1", "-", "a1b2c3d4".repeat(6)].join("");
   // The model marks an action in asterisks, as a roleplay reply does; the bubble shows plain text, so the marks go.
   using replies = finiteReplies("reaction-model", [slow(done("Done.")), said({ line: `*wags* We  did\nit! ${key}` }), done("Hello.")]);
@@ -243,9 +243,9 @@ test("a landed build's line is the familiar's own model's, cleaned, never metere
   const companion = await familiar.caller.buddy.companion();
   expect(companion.reaction).toMatchObject({ event: "landed", source: "model", line });
   expect(companion.reactions.map((reaction) => reaction.event)).toStrictEqual(["landed", "build-started"]);
-  // The reaction's call spent tokens, and the workspace counts only the build's own step.
+  // The reaction's call is a model call in the workspace, so the workspace counts it beside the build's own step.
   await expect(familiar.caller.buddy.budget({ sessionId: familiar.sessionId })).resolves.toMatchObject({
-    workspace: { limit, spent: { tokens: STEP_TOKENS } },
+    workspace: { limit, spent: { tokens: 2 * STEP_TOKENS } },
   });
   // A chat turn sends what the user said and none of the lines the familiar said.
   await familiar.caller.buddy.chat({ text: "What did we build?" });
@@ -255,6 +255,43 @@ test("a landed build's line is the familiar's own model's, cleaned, never metere
     expect(edge.sent[2]).not.toContain(reaction.line);
   }
 });
+
+test(
+  "a workspace that has spent its limit says a landed build's pool line with no model call; raised, the next landing is the model's and counted",
+  SLOW,
+  async () => {
+    // The plan holds the first build's step, then the second build's step and its reaction line: a reaction call the first
+    // build made would take the second build's step, and the plan's end would refuse the second line.
+    using replies = finiteReplies("reaction-limit", [slow(done("Done.")), slow(done("Again.")), said({ line: "Lit again!" })]);
+    const edge = edgeOver(replies);
+    await using root = await createServerHarness(edge.options);
+    const familiar = await hatched(root, edge);
+    // The build's one step spends the whole limit, so the workspace has spent it when the build lands.
+    await familiar.caller.buddy.setLimit({ sessionId: familiar.sessionId, limit: { tokens: STEP_TOKENS, usd: null } });
+
+    builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Build me a lantern." }));
+
+    expect(edge.sent).toHaveLength(1);
+    await expect(reactionsOf(familiar)).resolves.toMatchObject([{ event: "landed", source: "pool" }, { event: "build-started" }]);
+    await expect(familiar.caller.buddy.budget({ sessionId: familiar.sessionId })).resolves.toMatchObject({
+      workspace: { limit: { tokens: STEP_TOKENS, usd: null }, spent: { tokens: STEP_TOKENS } },
+    });
+
+    // The control: the same workspace with its limit raised says the next landing from the familiar's model, and counts it.
+    const raised = { tokens: 10 * STEP_TOKENS, usd: null };
+    await familiar.caller.buddy.setLimit({ sessionId: familiar.sessionId, limit: raised });
+    builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Again." }));
+    expect(edge.sent).toHaveLength(3);
+    await expect(reactionsOf(familiar)).resolves.toMatchObject([
+      { event: "landed", source: "model", line: "Lit again!" },
+      { event: "landed", source: "pool" },
+      { event: "build-started" },
+    ]);
+    await expect(familiar.caller.buddy.budget({ sessionId: familiar.sessionId })).resolves.toMatchObject({
+      workspace: { limit: raised, spent: { tokens: 3 * STEP_TOKENS } },
+    });
+  },
+);
 
 test("a build that fails speaks inside the cooldown, from the pool, with no second call to the model that failed it", SLOW, async () => {
   using replies = finiteReplies("reaction-failed", []);

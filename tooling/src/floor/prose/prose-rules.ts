@@ -7,13 +7,12 @@
 // path literals quote the codebase exactly, a link target is a path, and the owner's own words are exempt
 // from the plain style. They are blanked to spaces (newlines kept) so a finding still reports its real line.
 import { blankText } from "@orb/kit/strings";
+import { literalBlockLines, markdownLinks, sectionTables } from "./markdown-structure.ts";
 
-const FENCE_PATTERN = /^\s*(```|~~~)/u;
-const FRONTMATTER_FENCE = "---";
+const GLOSSARY_HEADING = { depth: 2, text: "Glossary" } as const;
 const INLINE_CODE_PATTERN = /(?<!`)(`+)([\s\S]*?[^`])\1(?!`)/gu;
 const OWNER_VOICE_OPEN = "<!-- owner-voice -->";
 const OWNER_VOICE_CLOSE = "<!-- /owner-voice -->";
-const MARKDOWN_LINK_PATTERN = /(?<!\[)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/gu;
 /** The `(target)` half of a markdown link, matched on its own so `proseFindings` can blank it: an
  *  archived plan's folder carries a date in its path, and a path is not prose. */
 const LINK_TARGET_PATTERN = /\]\(([^)\s]+)(?:\s+"[^"]*")?\)/gu;
@@ -51,48 +50,35 @@ export const BANNED_INSTRUCTION_WORDS: readonly string[] = ["load-bearing", "bel
 
 /** The file with every non-prose region blanked in place. Line numbers survive. */
 export function proseOnly(source: string): string {
+  const literal = literalBlockLines(source);
   const out: string[] = [];
-  let inFence = false;
   let inOwnerVoice = false;
-  let inFrontmatter = source.startsWith(`${FRONTMATTER_FENCE}\n`);
   for (const [index, line] of source.split(/\r?\n/u).entries()) {
-    if (inFrontmatter) {
-      inFrontmatter = index === 0 || line !== FRONTMATTER_FENCE;
+    if (literal.has(index)) {
       out.push(blankText(line));
       continue;
     }
     // A marker quoted in code is a sample, not a section: an unclosed one would exempt the rest of the file.
     const spans = line.replace(INLINE_CODE_PATTERN, (match) => blankText(match));
-    if (inOwnerVoice || (!inFence && spans.includes(OWNER_VOICE_OPEN))) {
+    if (inOwnerVoice || spans.includes(OWNER_VOICE_OPEN)) {
       inOwnerVoice = !spans.includes(OWNER_VOICE_CLOSE);
       out.push(blankText(line));
       continue;
     }
-    if (FENCE_PATTERN.test(line)) {
-      inFence = !inFence;
-      out.push(blankText(line));
-      continue;
-    }
-    out.push(inFence ? blankText(line) : spans);
+    out.push(spans);
   }
   return out.join("\n");
 }
 
-/** The words the `AGENTS.md` "Glossary" table defines, lowercased. */
+/** The words the `AGENTS.md` "Glossary" table defines, lowercased: the first column of each table under the
+ *  `## Glossary` heading. */
 export function glossaryWords(claudeSource: string): ReadonlySet<string> {
   const words = new Set<string>();
-  const start = claudeSource.search(/^## Glossary\s*$/mu);
-  if (start < 0) {
-    return words;
-  }
-  const section = claudeSource.slice(start).split(/\r?\n/u).slice(1);
-  for (const line of section) {
-    if (line.startsWith("## ")) {
-      break;
-    }
-    const cell = /^\|\s*([^|]+?)\s*\|/u.exec(line)?.[1];
-    if (cell !== undefined && cell !== "Word" && !/^-+$/u.test(cell)) {
-      words.add(cell.toLowerCase());
+  for (const table of sectionTables(claudeSource, GLOSSARY_HEADING)) {
+    for (const [word] of table.rows) {
+      if (word !== undefined && word !== "") {
+        words.add(word.toLowerCase());
+      }
     }
   }
   return words;
@@ -134,20 +120,16 @@ export function proseFindings(relPath: string, source: string, allowed: Readonly
   return findings;
 }
 
-/** Relative markdown link targets (no scheme, no pure anchor), with any `#anchor` removed. */
+/** Relative markdown link targets (no scheme, no pure anchor), with any `#anchor` removed. A link in a code
+ *  block, a code span or an owner-voice section is not read. */
 export function markdownLinkTargets(source: string): readonly { readonly line: number; readonly target: string }[] {
-  const targets: { line: number; target: string }[] = [];
   const masked = proseOnly(source).split(/\r?\n/u);
-  masked.forEach((line, index) => {
-    for (const match of line.matchAll(MARKDOWN_LINK_PATTERN)) {
-      const raw = match[1] ?? "";
-      if (raw.startsWith("#") || /^[a-z][a-z0-9+.-]*:/iu.test(raw)) {
-        continue;
-      }
-      targets.push({ line: index + 1, target: raw.replace(/#.*/su, "") });
+  return markdownLinks(source).flatMap(({ line, url }) => {
+    if (masked[line]?.trim() === "" || url.startsWith("#") || /^[a-z][a-z0-9+.-]*:/iu.test(url)) {
+      return [];
     }
+    return [{ line: line + 1, target: url.replace(/#.*/su, "") }];
   });
-  return targets;
 }
 
 /** Top-level directories whose backticked paths must exist. Other spans (commands, globs, runtime
@@ -161,13 +143,9 @@ const NOT_A_PATH = /[\s*<>{}$?…|,;()[\]"'=]|\.\.\./u;
  *  `:line` and `#anchor` suffixes and a trailing slash removed. */
 function backtickedPaths(source: string, prefixes: readonly string[]): readonly { readonly line: number; readonly path: string }[] {
   const paths: { line: number; path: string }[] = [];
-  let inFence = false;
+  const literal = literalBlockLines(source);
   source.split(/\r?\n/u).forEach((line, index) => {
-    if (FENCE_PATTERN.test(line)) {
-      inFence = !inFence;
-      return;
-    }
-    if (inFence) {
+    if (literal.has(index)) {
       return;
     }
     for (const match of line.matchAll(INLINE_CODE_PATTERN)) {

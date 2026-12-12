@@ -28,7 +28,8 @@ import type { WitnessKind } from "#backends/wire";
 import { unmodelledWarnings, witnessBook } from "#backends/wire";
 import type { ProviderScrubSet, ScrubbedWarning } from "#contract";
 import type { RouterFramesBag } from "#src/contract/wire.ts";
-import { CHAT_PART_TYPE, PART_PROVENANCE_KEY, PNG_MEDIA_TYPE, PROVIDER_OPTIONS_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
+import type { RouterCitationKey } from "#src/contract/wire-vocabulary.ts";
+import { CHAT_PART_TYPE, PART_PROVENANCE_KEY, PNG_MEDIA_TYPE, PROVIDER_OPTIONS_KEY, parseDataUrl, ROUTER_CITATION_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const ROUTER_KEY = PROVIDER_OPTIONS_KEY.openrouter;
 const DETAILS_KEY = PART_PROVENANCE_KEY.reasoningDetails;
@@ -38,10 +39,29 @@ const REASONING_KEY = "reasoning";
 const COMPATIBLE_MESSAGE_KEY = "openaiCompatible";
 const TEXT_DETAIL = "reasoning.text";
 const SUMMARY_DETAIL = "reasoning.summary";
-const SIGNING_FORMATS: ReadonlySet<unknown> = new Set(["anthropic-claude-v1", "google-gemini-v1"]);
-// The format a text detail that names none is read as: a signing one, so an unsigned entry of unknown format never
-// replays to an upstream that would refuse it.
-const DEFAULT_DETAIL_FORMAT = "anthropic-claude-v1";
+// The `reasoning_details[].format` values the router reports (`docs/law/openrouter-api-surface.md`: `anthropic-claude-v1`,
+// `openai-responses-v1`, `unknown`), and whether a text detail of each is refused upstream unless signed. A format outside
+// the table reads as signing, so a new signing format never replays an unsigned entry, and its detail is witnessed.
+const REASONING_DETAIL_FORMATS = ["anthropic-claude-v1", "google-gemini-v1", "openai-responses-v1", "unknown"] as const;
+type ReasoningDetailFormat = (typeof REASONING_DETAIL_FORMATS)[number];
+const DETAIL_FORMAT_SIGNS = {
+  "anthropic-claude-v1": true,
+  "google-gemini-v1": true,
+  "openai-responses-v1": false,
+  unknown: false,
+} as const satisfies Record<ReasoningDetailFormat, boolean>;
+
+// A detail's stated format, `null` when it names one outside the table; one that names none is undefined.
+function detailFormatOf(detail: Readonly<Record<string, unknown>>): ReasoningDetailFormat | null | undefined {
+  const format = detail["format"];
+  return format === undefined ? undefined : (REASONING_DETAIL_FORMATS.find((known) => known === format) ?? null);
+}
+
+// Whether a text detail must carry its signature to replay: a signing format, an unlisted one, or none stated.
+function needsSignature(detail: Readonly<Record<string, unknown>>): boolean {
+  const format = detailFormatOf(detail);
+  return format === undefined || format === null || DETAIL_FORMAT_SIGNS[format];
+}
 const URL_CITATION = "url_citation";
 // The id of the reasoning block this middleware opens for details that arrived with no reasoning text.
 const DETAILS_BLOCK_ID = "router-reasoning-details";
@@ -162,11 +182,12 @@ function sourcePart(value: unknown, id: string): Extract<LanguageModelV4Content,
     return null;
   }
   const cited = citation.data[URL_CITATION];
-  const bag: JSONObject = {
-    ...(cited["start_index"] === undefined ? {} : { startIndex: cited["start_index"] }),
-    ...(cited["end_index"] === undefined ? {} : { endIndex: cited["end_index"] }),
-    ...(cited.content === undefined ? {} : { content: cited.content }),
-  };
+  // A field the frame did not carry is null, which the source reader reads as absent.
+  const bag = {
+    [ROUTER_CITATION_KEY.startIndex]: cited["start_index"] ?? null,
+    [ROUTER_CITATION_KEY.endIndex]: cited["end_index"] ?? null,
+    [ROUTER_CITATION_KEY.content]: cited.content ?? null,
+  } satisfies Record<RouterCitationKey, string | number | null>;
   return {
     type: "source",
     sourceType: "url",
@@ -196,7 +217,10 @@ const ROUTER_FRAME_MEMBER_KINDS = {
 
 // Whether the frames read a member, per key. Total over the keys, so a new key needs its reader.
 const ROUTER_FRAME_READS: Readonly<Record<RouterFrameKey, (member: unknown) => boolean>> = {
-  ["reasoning_details"]: (member) => detailSchema.safeParse(member).success,
+  ["reasoning_details"]: (member) => {
+    const parsed = detailSchema.safeParse(member);
+    return parsed.success && detailFormatOf(parsed.data) !== null;
+  },
   images: (member) => imagePart(member) !== null,
   annotations: (member) => sourcePart(member, "") !== null,
 };
@@ -373,7 +397,7 @@ function replayedDetails(content: Extract<LanguageModelV4Prompt[number], { reado
 
 // An unsigned text detail of a signing format is refused upstream, so it never replays.
 function replayable(detail: Detail): boolean {
-  return detail.type !== TEXT_DETAIL || !SIGNING_FORMATS.has(detail["format"] ?? DEFAULT_DETAIL_FORMAT) || detail["signature"] !== undefined;
+  return detail.type !== TEXT_DETAIL || !needsSignature(detail) || detail["signature"] !== undefined;
 }
 
 // The prompt with each assistant message spelled as the router reads a replayed turn: its reasoning text as

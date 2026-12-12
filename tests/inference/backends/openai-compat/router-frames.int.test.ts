@@ -156,6 +156,31 @@ test("a replay drops an unsigned text detail of a signing format and keeps the s
   expect(messages.find((message) => message["role"] === "assistant")?.["reasoning_details"]).toEqual([signed]);
 });
 
+// A format the router names that the frames do not know may be a signing one, so its unsigned text detail stays home
+// and the stream witnesses it; a format the router says never signs replays unsigned.
+const UNLISTED_FORMAT_TEXT = { type: "reasoning.text", text: "Weigh", format: "future-vendor-v9" } as const;
+const NEVER_SIGNED_TEXT = { type: "reasoning.text", text: "Weigh", format: "openai-responses-v1" } as const;
+
+test("a replay keeps an unsigned text detail of a format that never signs and drops one of a format the frames do not know", async () => {
+  const assistant: ChatHistoryMessage = {
+    role: "assistant",
+    content: [
+      textPart("Done."),
+      reasoningPart({ type: "reasoning", text: "Weigh", meta: { openrouter: { reasoningDetails: [UNLISTED_FORMAT_TEXT, NEVER_SIGNED_TEXT] } } }),
+    ],
+  };
+  const { sent } = await turnOn(ROUTER, chatSse([{ content: "Next." }], PLAIN_USAGE), [USER_LINE, assistant, CONTINUE_LINE]);
+  const messages = z.array(z.record(z.string(), z.unknown())).parse(sent.body["messages"]);
+  expect(messages.find((message) => message["role"] === "assistant")?.["reasoning_details"]).toEqual([NEVER_SIGNED_TEXT]);
+});
+
+test("a streamed text detail of a format the frames do not know is witnessed, and still rides the reasoning part", async () => {
+  const { turn } = await turnOn(ROUTER, chatSse([{ reasoning: "Weigh", ["reasoning_details"]: [UNLISTED_FORMAT_TEXT] }, { content: "Done." }], PLAIN_USAGE));
+  const witnessed = turn.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField ? [event.key] : []));
+  expect(witnessed).toEqual([UNLISTED_FORMAT_TEXT.type]);
+  expect(turn.reasoningParts?.map((part) => part.meta?.openrouter?.reasoningDetails)).toEqual([[UNLISTED_FORMAT_TEXT]]);
+});
+
 /** The file-parser plugin's annotation: no `url_citation`, so the frames read no source from it. */
 const FILE_ANNOTATION = { type: "file", file: { hash: "abc", name: "doc.pdf", content: [{ type: "text", text: "parsed" }] } };
 const CITATION = { type: "url_citation", ["url_citation"]: { url: "https://example.test/cited" } };

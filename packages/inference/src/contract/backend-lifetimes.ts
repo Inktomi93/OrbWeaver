@@ -22,17 +22,24 @@ export interface LocalLightPrefetchHandle {
   readonly start: (targets: readonly LocalLightPrefetchTarget[]) => () => void;
 }
 
+/** Whose wait a model load serves. The shared worker runs a `query` load ahead of queued background calls, so a
+ *  person's first search on a cold model waits for its load, never for the indexing queued before it. */
+export const LOCAL_LIGHT_LOAD_PRIORITY = { query: "query", background: "background" } as const;
+export type LocalLightLoadPriority = (typeof LOCAL_LIGHT_LOAD_PRIORITY)[keyof typeof LOCAL_LIGHT_LOAD_PRIORITY];
+
 // `downloading`: the weights are not on disk and their download is running. `failed`: the last download failed, so the
 // caller proceeds and meets the load's own error.
 const LOCAL_LIGHT_READINESS = ["ready", "downloading", "failed"] as const;
 export type LocalLightReadiness = (typeof LOCAL_LIGHT_READINESS)[number];
 
 export interface LocalLightReadinessHandle {
-  /** Start a model's load if none has run, and answer without waiting for a download. A load from weights already on
-   *  disk is awaited, because it takes seconds. */
-  readonly check: (target: LocalLightPrefetchTarget) => Promise<LocalLightReadiness>;
-  /** Start a model's load if none has run and wait for it, download included; a failed load rejects with its error. */
-  readonly ready: (target: LocalLightPrefetchTarget) => Promise<void>;
+  /** Start a model's load at `priority` if none has run, and answer without waiting for a download. A load from weights
+   *  already on disk is awaited, because it takes seconds. A `query` caller moves a load still queued behind background
+   *  calls ahead of them. */
+  readonly check: (target: LocalLightPrefetchTarget, priority: LocalLightLoadPriority) => Promise<LocalLightReadiness>;
+  /** Start a model's load at `priority` if none has run and wait for it, download included; a failed load rejects with
+   *  its error. A `query` caller moves a queued load ahead as `check` does. */
+  readonly ready: (target: LocalLightPrefetchTarget, priority: LocalLightLoadPriority) => Promise<void>;
   /** Load a model whose files a finished load left whole on disk into every worker that serves it, and wait for that.
    *  Starts nothing for a model that is not on disk, so a warm-up never downloads, and never rejects: a failed load is
    *  the next model call's to meet. */

@@ -16,10 +16,10 @@
 // `side-tab candidates=1`. So this was a mechanism mismatch, not a dead rule.
 //
 // THE HOUSE PAINTS EDGE DECOR ON A PSEUDO LAYER, with receipts on the tree, not by assumption:
-// `packages/client/src/styles/globals.css:84` (`.orb-indeterminate-hairline::after` — an absolutely
-// positioned bar filled with `var(--color-primary)`), `packages/ui/src/styles/globals.css:377`
-// (`[data-slot="tabs-tab"][data-active]::after`) and
-// `packages/client/src/features/app-shell/surfaces/shell.css:489` (the active rail button's ring). Two of
+// `.orb-indeterminate-hairline::after` (an absolutely positioned bar filled with `var(--color-primary)`) and
+// `[data-slot="tabs-tab"][data-active]::after` in `packages/ui/src/styles/primitives.css`, and
+// `.shell-rail .shell-rail-button[data-active]::after` (the active rail button's ring) in
+// `packages/client/src/features/app-shell/surfaces/shell/rail.css`. Two of
 // those three are FULL-BOX rings rather than bars and must stay unjudged by this arm — which is what the
 // geometry predicate below is for, and what the fixture's negative control pins.
 //
@@ -98,7 +98,7 @@ export const WALKER_CENSUS_ACCENT = `  // ── accent borders (impeccable side
   // ── accent BARS painted on a ::before / ::after layer (#1103) ────────────
   // A BAR IS THIN ON ONE AXIS, LONG ON THE OTHER, AND PINNED TO AN EDGE. All three clauses are load-
   // bearing, and the third is what keeps the house's OTHER pseudo idiom out of this census: the CTA /
-  // active-tab / active-rail gradient RING (packages/ui/src/styles/globals.css:377, shell.css:489) is a
+  // active-tab / active-rail gradient RING (packages/ui/src/styles/primitives.css, surfaces/shell/rail.css) is a
   // full-box \`inset: 0\` layer, so it is neither thin nor short on either axis and never reaches a side.
   // A ring is a border on four sides, which is the one shape §6 does not ban. The thickness ceiling is
   // the checker's own HORIZONTAL_BAND_MAX_PX (12px, lib/checks-decor.ts): past it the thing is a panel,

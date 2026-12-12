@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
+import { sectionTables } from "../../../../tooling/src/floor/prose/markdown-structure.ts";
 import { parseSnapArgs, parseSnapReportArgs, prepareScenario, snapFlagDescriptors } from "../../../../tooling/src/snap/index.ts";
 import { SESSION_ONLY_FLAGS, sessionOnlyFlagsIn } from "../../../../tooling/src/snap/lib/session-plan.ts";
 import { INTERNAL_FLAGS } from "../../../../tooling/src/snap/ops/flag-grammar.ts";
@@ -185,50 +186,47 @@ test("descriptor-owned help grammar covers every public accepted spelling exactl
   }
 });
 
+const AUDIT_DOC = "tooling/src/snap/ops/cli-argv-audit-2026-09-03.md";
+const FLAG_INVENTORY = { depth: 3, text: "Accepted flags" } as const;
+const REPORT_READER_FLAGS = { depth: 3, text: "Report-reader flags handled before normal parsing" } as const;
+
+/** One audit-table row keyed by its header names, so a moved or inserted column changes no read. */
+type AuditRow = ReadonlyMap<string, string>;
+
+function auditRows(source: string, heading: typeof FLAG_INVENTORY | typeof REPORT_READER_FLAGS): readonly AuditRow[] {
+  return sectionTables(source, heading).flatMap((table) => table.rows.map((cells) => new Map(table.header.map((name, at) => [name, cells[at] ?? ""]))));
+}
+
+const code = (cell: string | undefined): string => /^`([^`]+)`/u.exec(cell ?? "")?.[1] ?? "";
+
+test("the audit reader finds each row by header name and section heading, whatever the column order", () => {
+  const source = ["### Accepted flags", "", "| Verdict | Flag | Help |", "| - | - | - |", "| KEEP | `--out` | owned |", ""].join("\n");
+  expect(auditRows(source, FLAG_INVENTORY).map((row) => [code(row.get("Flag")), row.get("Help"), row.get("Verdict")])).toEqual([["--out", "owned", "KEEP"]]);
+  expect(auditRows(source.replace("### Accepted flags", "### Flags"), FLAG_INVENTORY)).toEqual([]);
+});
+
 test("the durable accepted-flag ledger matches every executable descriptor grammar, not membership alone", async () => {
-  const source = await readFile(join(ROOT, "tooling/src/snap/ops/cli-argv-audit-2026-09-03.md"), "utf8");
-  const inventory = source.split("## Complete post-repair accepted-flag inventory")[1]?.split("### Report-reader flags handled before normal parsing")[0];
-  expect(inventory).toBeDefined();
-  const ledger = new Map<string, string>();
-  const lines = new Map<string, string>();
-  for (const line of (inventory as string).split("\n")) {
-    const flag = /^\| `([^`]+)` \|/u.exec(line)?.[1];
-    if (flag !== undefined) {
-      lines.set(flag, line);
-    }
-  }
-  for (const match of (inventory as string).matchAll(/^\| `([^`]+)` \| `([BVO])(?:,[^`]*)?`[^|]*\|/gmu)) {
-    ledger.set(match[1] as string, match[2] as string);
-  }
+  const source = await readFile(join(ROOT, AUDIT_DOC), "utf8");
+  const rows = new Map(auditRows(source, FLAG_INVENTORY).map((row) => [code(row.get("Flag")), row]));
+  const ledger = new Map([...rows].map(([flag, row]) => [flag, /^`([BVO])(?:,[^`]*)?`/u.exec(row.get("Grammar / repetition") ?? "")?.[1] ?? ""]));
   const descriptors = snapFlagDescriptors({ includeInternal: true });
   const executable = new Map(descriptors.map((row) => [row.flag, grammarCode(row.grammar)]));
   expect(Object.fromEntries(ledger)).toEqual(Object.fromEntries(executable));
   for (const descriptor of descriptors) {
-    const cells = lines
-      .get(descriptor.flag)
-      ?.split("|")
-      .map((cell) => cell.trim());
-    expect(cells?.at(-3), descriptor.flag).toBe(INTERNAL_FLAGS.has(descriptor.flag) ? "internal" : "owned");
+    expect(rows.get(descriptor.flag)?.get("Help"), descriptor.flag).toBe(INTERNAL_FLAGS.has(descriptor.flag) ? "internal" : "owned");
   }
-  for (const line of lines.values()) {
-    expect(line).not.toMatch(/incidental|broken|currently drifts/u);
+  for (const row of rows.values()) {
+    expect([...row.values()].join(" | ")).not.toMatch(/incidental|broken|currently drifts/u);
   }
   for (const flag of ["--cpu-throttle", "--scale"]) {
-    expect(lines.get(flag)).toContain("one shared scenario/session browser lifetime; raw checkpoint drift refused");
+    expect(rows.get(flag)?.get("Scenario / matrix")).toContain("one shared scenario/session browser lifetime; raw checkpoint drift refused");
   }
-  expect(lines.get("--out")).toContain("typed through the session request; custom JSON/HAR/trace artifacts enter the immutable index");
-  expect(lines.get("--session-export")).toContain("typed `exportOut` reaches the daemon");
-  expect(
-    lines
-      .get("--session-export")
-      ?.split("|")
-      .map((cell) => cell.trim())
-      .at(-2),
-  ).toBe("KEEP");
-  const reportReader = source.split("### Report-reader flags handled before normal parsing")[1]?.split("### Rejected legacy spellings")[0];
-  expect(reportReader).toBeDefined();
+  expect(rows.get("--out")?.get("Overlap")).toContain("typed through the session request; custom JSON/HAR/trace artifacts enter the immutable index");
+  const sessionExport = rows.get("--session-export");
+  expect(sessionExport?.get("Scenario / matrix")).toContain("typed `exportOut` reaches the daemon");
+  expect(sessionExport?.get("Verdict")).toBe("KEEP");
+  const reportReader = new Map(auditRows(source, REPORT_READER_FLAGS).map((row) => [code(row.get("Flag")), row]));
   for (const flag of ["--arm", "--channel", "--source", "--category", "--text", "--window"]) {
-    const line = (reportReader as string).split("\n").find((candidate) => candidate.startsWith(`| \`${flag}\` |`));
-    expect(line, flag).toContain("missing value refuses without consuming the next flag");
+    expect(reportReader.get(flag)?.get("Overlap"), flag).toContain("missing value refuses without consuming the next flag");
   }
 });

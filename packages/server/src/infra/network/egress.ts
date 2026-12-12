@@ -1,6 +1,7 @@
 import { lookup as dnsLookup } from "node:dns";
 import type { LookupFunction } from "node:net";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
+import { causeChain } from "@orb/kit/error-message";
 import { errnoCode } from "@orb/kit/guards";
 import { effectiveHttpPort, parseTcpPort } from "@orb/kit/http-endpoint";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
@@ -978,9 +979,10 @@ export class EgressBlockedError extends Error {
  *  that wrote one anywhere in the cause chain, which includes the connector's refusal that fetch carries as its cause.
  *  A caller that logs the cause of a failed fetch skips this one, so a blocked egress leaves one record. */
 export function isRecordedEgressBlock(err: unknown): boolean {
-  const seen = new Set<unknown>();
-  for (let link = err; link instanceof Error && !seen.has(link); link = link.cause) {
-    seen.add(link);
+  for (const link of causeChain(err)) {
+    if (!(link instanceof Error)) {
+      break;
+    }
     if (link instanceof EgressBlockedError && link.recorded) {
       return true;
     }

@@ -28,7 +28,7 @@ import {
 import { isPlainObject } from "@orb/kit/guards";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { z } from "zod";
-import { cacheHitRatioOf, scrubbedText } from "#backends/http";
+import { cacheHitRatioOf, quotedFields, scrubbedText } from "#backends/http";
 import type { MeasuredCost, StreamDrain } from "#backends/wire";
 import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
 import type {
@@ -139,11 +139,12 @@ export function generationUsageOf(usage: NestedUsage | undefined, servedModel: s
   };
 }
 
-/** How the provider spells a TOOL in an `unsupported` warning's `feature` (`@ai-sdk/anthropic` dist: `tool ${name}` /
- *  `provider-defined tool ${id}`, and `strict` for a tool's strict flag). The feature string is an open vocabulary, so
- *  this is a prefix test with its source named, never a parse; `tests/inference/conformance/vendor-literals.repo.int.test.ts`
- *  fails when the installed SDK stops spelling one. */
-export const TOOL_FEATURE_PREFIXES = ["tool ", "provider-defined tool ", "strict"] as const;
+/** How the providers spell a TOOL in an `unsupported` warning's `feature` (`@ai-sdk/anthropic` dist: `tool ${name}` /
+ *  `provider-defined tool ${id}`, and `strict` for a tool's strict flag; `@ai-sdk/openai` and `@ai-sdk/google` dists:
+ *  `function tool ${name}`). The feature string is an open vocabulary, so this is a prefix test with its source named,
+ *  never a parse; `tests/inference/conformance/vendor-literals.repo.int.test.ts` fails when no installed SDK spells one,
+ *  and when an installed SDK names a tool in a spelling this list misses. */
+export const TOOL_FEATURE_PREFIXES = ["tool ", "provider-defined tool ", "function tool ", "strict"] as const;
 
 // The SDK call options an `unsupported` warning names by their own key, read off the SDK's type so a renamed option
 // fails `tsc` here.
@@ -283,7 +284,7 @@ const DROPPED_SAMPLING_CODES: ReadonlySet<ScrubbedWarning["code"]> = new Set<Scr
 function appliedSampling(sampling: ResolvedSampling, warnings: readonly ScrubbedWarning[]): Record<string, unknown> {
   const dropped = new Set<string>();
   for (const warning of warnings) {
-    if ((warning.code === WARNING_CODE.sdkUnsupportedSetting || warning.code === WARNING_CODE.samplingKnobDropped) && warning.knob !== undefined) {
+    if (DROPPED_SAMPLING_CODES.has(warning.code) && warning.knob !== undefined) {
       dropped.add(warning.knob);
     }
   }
@@ -346,13 +347,17 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
     providerId: args.providerId,
     requestedModel: args.requestedModel,
     ...(usage.servedModel === null ? {} : { servedModel: scrubbedText(usage.servedModel, args.secrets) }),
-    turns: { ...generation.turns },
+    turns: generation.turns,
     droppedWarnings: warnings.map((warning) => ({ code: warning.code, message: warning.message })),
   });
+  // The knobs are the caller's own values in bags no type names per key, so each text leaf is quoted for the log.
   log.sampling({
     turnId,
-    requested: { ...args.requestedParams },
-    applied: { ...appliedSampling(knobs.sampling, warnings), ...(args.sentVerbosity !== undefined ? { verbosity: args.sentVerbosity } : {}) },
+    requested: quotedFields(args.requestedParams, args.secrets),
+    applied: quotedFields(
+      { ...appliedSampling(knobs.sampling, warnings), ...(args.sentVerbosity !== undefined ? { verbosity: args.sentVerbosity } : {}) },
+      args.secrets,
+    ),
     dropped: warnings
       .filter((warning) => DROPPED_SAMPLING_CODES.has(warning.code))
       .map((warning) => ({ knob: warning.knob ?? warning.code, reason: warning.message })),

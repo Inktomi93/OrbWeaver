@@ -78,14 +78,15 @@ test("a data line that opens with a key is a final protocol error that keeps no 
   expect(errorChainMessages(failure).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
-test("a line past the buffer limit is refused with the limit named, and one at the limit is read", async () => {
+// The refusal is a protocol error by type, so its finality never rests on how a transport classifier reads its words.
+test("a line past the buffer limit is a final protocol error with the limit named, and one at the limit is read", async () => {
   const atLimit = `data: ${JSON.stringify("y".repeat(SSE_BUFFER_LIMIT - 'data: ""'.length))}\n\n`;
   expect(atLimit.indexOf("\n")).toBe(SSE_BUFFER_LIMIT);
   expect(await eventsOf(atLimit)).toHaveLength(1);
 
-  await expect(eventsOf(`data: ${"z".repeat(SSE_BUFFER_LIMIT)}`)).rejects.toThrow(
-    `OpenAI-compatible SSE line exceeded the ${SSE_BUFFER_LIMIT}-character limit`,
-  );
+  const refusal = eventsOf(`data: ${"z".repeat(SSE_BUFFER_LIMIT)}`);
+  await expect(refusal).rejects.toBeInstanceOf(ProviderError);
+  await expect(refusal).rejects.toMatchObject({ kind: "invalid", retryable: false, message: expect.stringContaining(`${SSE_BUFFER_LIMIT}-character limit`) });
 });
 
 /** A body that sends `head` and then holds open, recording whether a reader cancelled it. */

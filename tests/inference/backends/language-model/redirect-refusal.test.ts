@@ -5,9 +5,13 @@
 
 import { ownText, ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 import { resolvedScrubSet } from "#inference/contract/sanitize.ts";
+
+// The clock a cut rate limit's `retry-after` is read against.
+const CLOCK = createFrozenClock();
 
 const SECRET = "redirect-secret-9c41e7";
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
@@ -22,6 +26,7 @@ async function refusedSend(status: number, location: string): Promise<ProviderEr
     },
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`redirect test`,
+    now: CLOCK.now,
     upstreamEcho: null,
   });
   const failure = await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }).then(

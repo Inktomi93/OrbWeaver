@@ -15,7 +15,7 @@ import type { ChatUsage } from "@orb/contracts/inference";
 import { reasoningUsageOf, unpricedCost } from "@orb/contracts/inference";
 import { secondsToMs } from "@orb/kit/time";
 import type { z } from "zod";
-import { classifyHttpStatus, scrubbedText } from "#backends/http";
+import { classifyHttpStatus, quotedText, scrubbedText } from "#backends/http";
 import type { WitnessBook, WitnessKind } from "#backends/wire";
 import { agentSdkVariantMetadata } from "#backends/wire";
 import type {
@@ -207,7 +207,7 @@ class TurnAccumulator {
   assistantError: SDKAssistantMessageError | undefined;
   requestId: ScrubbedText | undefined;
   // The operator label of a failed result, for the `provider.error` line (the message carries runtime text).
-  failureLabel: string | undefined;
+  failureLabel: ScrubbedText | undefined;
   readonly terminalToolCalls: ToolCallInput[] = [];
   readonly events: ChatEvent[] = [];
   readonly usageAcc: UsageAcc = {
@@ -285,7 +285,7 @@ class TurnAccumulator {
       ...(this.sessionId !== null ? { sessionId: this.sessionId } : {}),
       ...(this.meta.apiKeySource !== null ? { apiKeySource: this.meta.apiKeySource } : {}),
       requestedModel: this.ctx.model,
-      ...(this.meta.servedModel !== null ? { servedModel: this.meta.servedModel } : {}),
+      ...(this.meta.servedModel !== null ? { servedModel: scrubbedText(this.meta.servedModel, this.ctx.secrets) } : {}),
       ...(this.ctx.disposition !== undefined ? { disposition: this.ctx.disposition } : {}),
       terminalReason: this.terminalReason,
       numTurns: this.numTurns,
@@ -365,7 +365,8 @@ class TurnAccumulator {
     const spawnDeath = perr.kind === "server" || perr.kind === "unknown" || perr.kind === "truncated";
     const tail = spawnDeath ? this.ctx.stderrTail?.() : undefined;
     this.log.error(perr, {
-      ...(tail !== undefined && tail.length > 0 ? { stderrTail: tail } : {}),
+      // The child's own lines, quoted whole (they span lines) and scrubbed of the credential it ran under.
+      ...(tail !== undefined && tail.length > 0 ? { stderrTail: quotedText(tail, this.ctx.secrets) } : {}),
       ...(this.failureLabel !== undefined ? { label: this.failureLabel } : {}),
     });
     return perr;
@@ -496,7 +497,8 @@ function handleRefusal(
     retried,
     fallbackModel: retried ? message.fallback_model : null,
   });
-  acc.log.refusal({ category: message.api_refusal_category ?? null, retried });
+  const category = message.api_refusal_category ?? null;
+  acc.log.refusal({ category: category === null ? null : scrubbedText(category, acc.ctx.secrets), retried });
 }
 
 function handleCompactBoundary(acc: TurnAccumulator, message: Narrow<"system"> & { subtype: "compact_boundary" }): void {
@@ -548,7 +550,7 @@ function handleApiRetry(acc: TurnAccumulator, message: Narrow<"system"> & { subt
 function handleStatus(acc: TurnAccumulator, message: Narrow<"system"> & { subtype: "status" }): void {
   acc.emit({ kind: "status", at: acc.ctx.now(), status: message.status ?? "unknown", compactResult: message.compact_result });
   if (message.compact_result === "failed") {
-    acc.log.compaction({ compactError: message.compact_error });
+    acc.log.compaction({ compactError: message.compact_error === undefined ? undefined : scrubbedText(message.compact_error, acc.ctx.secrets) });
   }
 }
 
@@ -557,23 +559,27 @@ function handleRateLimitEvent(acc: TurnAccumulator, message: Narrow<"rate_limit_
   const resetsAtMs = secondsToMs(info.resetsAt);
   const overageResetsAtMs = secondsToMs(info.overageResetsAt);
   const isUsingOverage = info.isUsingOverage;
+  const said = (text: string | undefined): ScrubbedText | undefined => (text === undefined ? undefined : scrubbedText(text, acc.ctx.secrets));
+  const rateLimitType = said(info.rateLimitType);
+  const overageDisabledReason = said(info.overageDisabledReason);
+  const errorCode = said(info.errorCode);
   acc.rateLimit = {
     status: info.status,
-    rateLimitType: info.rateLimitType,
+    rateLimitType,
     resetsAt: resetsAtMs,
     utilization: info.utilization,
     isUsingOverage,
     surpassedThreshold: info.surpassedThreshold,
     overageStatus: info.overageStatus,
     overageResetsAt: overageResetsAtMs,
-    overageDisabledReason: info.overageDisabledReason,
-    errorCode: info.errorCode,
+    overageDisabledReason,
+    errorCode,
   };
   acc.emit({
     kind: "rate_limit",
     at: acc.ctx.now(),
     status: info.status,
-    rateLimitType: info.rateLimitType,
+    rateLimitType,
     resetsAt: resetsAtMs,
     utilization: info.utilization,
     isUsingOverage,
@@ -581,13 +587,13 @@ function handleRateLimitEvent(acc: TurnAccumulator, message: Narrow<"rate_limit_
   const banRisk = !(info.status === "allowed" && isUsingOverage !== true);
   acc.log.rateLimit(banRisk, {
     status: info.status,
-    rateLimitType: info.rateLimitType,
+    rateLimitType,
     resetsAt: resetsAtMs,
     utilization: info.utilization,
     isUsingOverage: isUsingOverage ?? false,
     overageStatus: info.overageStatus,
-    overageDisabledReason: info.overageDisabledReason,
-    errorCode: info.errorCode,
+    overageDisabledReason,
+    errorCode,
   });
 }
 
@@ -658,7 +664,7 @@ function detectModelDowngrade(acc: TurnAccumulator, message: Narrow<"result">): 
   const unexpected = billed.filter((m) => canonicalize(m) !== requestedCanon);
   if (unexpected.length > 0) {
     acc.meta.servedModel = billed.length === 1 ? (billed[0] ?? null) : null;
-    acc.log.drift({ requested: acc.ctx.model, billed });
+    acc.log.drift({ requested: acc.ctx.model, billed: billed.map((model) => scrubbedText(model, acc.ctx.secrets)) });
     acc.emit({ kind: "model_downgrade", at: acc.ctx.now(), requested: acc.ctx.model, billed });
   }
 }
@@ -696,7 +702,7 @@ function checkPermissionDenials(acc: TurnAccumulator, message: Narrow<"result">)
     return;
   }
   acc.emit({ kind: "permission_leak", at: acc.ctx.now(), toolNames });
-  acc.log.leak({ model: acc.ctx.model, toolNames });
+  acc.log.leak({ model: acc.ctx.model, toolNames: toolNames.map((name) => scrubbedText(name, acc.ctx.secrets)) });
 }
 
 function handleResult(acc: TurnAccumulator, message: Narrow<"result">): void {
@@ -773,12 +779,12 @@ function buildResultError(acc: TurnAccumulator, message: Narrow<"result">): Prov
   const { classified, detail } = classifyResult(acc, message);
   const status = message.subtype === "success" ? message.api_error_status : undefined;
   // The label is operator vocabulary: it rides the `provider.error` log line, never the user's message.
-  const label = turnFailedLabel(message.subtype === "success" ? detail : message.subtype);
+  const label = scrubbedText(turnFailedLabel(message.subtype === "success" ? detail : message.subtype), acc.ctx.secrets);
   acc.failureLabel = label;
   const text = failureText(message, acc.ctx.secrets);
   return new ProviderError({
     ...classified,
-    message: text.length > 0 ? text : scrubbedText(label, acc.ctx.secrets),
+    message: text.length > 0 ? text : label,
     model: acc.ctx.model,
     detail,
     ...(acc.errorSessionId !== undefined ? { sessionId: acc.errorSessionId } : {}),

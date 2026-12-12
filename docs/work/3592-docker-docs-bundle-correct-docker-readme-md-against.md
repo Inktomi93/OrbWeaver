@@ -12,7 +12,7 @@ area: docs
 
 ## What
 
-Edit `docker/README.md`. `:103-105` says the app refuses to boot without a key and omits the `AUTH_BREAK_GLASS=true` exception (`envObjectSchema` in `packages/server/src/foundation/env/record/index.ts`). `docker/README.md:193-194` understates the Share egress allowlist; `CLOUDFLARED_PIN` in `packages/server/src/infra/relay/pin.ts` also needs `release-assets.githubusercontent.com`. `docker/README.md:321-322` says no stable release is published; tags exist through v0.6.0. `docker/README.md:360-361` blames the GitHub Actions cache; `release.yml:107,157` use the registry cache, and `:97` says it exists because of the Actions quota. `docker/README.md:60-67` teaches a Claude subscription connection without the risk disclosure the app shows (`CLAUDE_SUBSCRIPTION_NOTICE` in `add-connection-form-model.ts`).
+Edit `docker/README.md`. Its "Login modes" section says the app refuses to boot without a key and omits the `AUTH_BREAK_GLASS=true` exception (`envObjectSchema` in `packages/server/src/foundation/env/record/index.ts`). The "Share with one press" section of `docker/README.md` understates the Share egress allowlist; `CLOUDFLARED_PIN` in `packages/server/src/infra/relay/pin.ts` also needs `release-assets.githubusercontent.com`. Its "Troubleshooting" section says no stable release is published; tags exist through v0.6.0. Its "Building" section blames the GitHub Actions cache; the `cache-from` and `cache-to` settings in `.github/workflows/release.yml` use the registry cache, and the comment above them says it exists because of the Actions quota. Its "Claude subscription" section teaches a Claude subscription connection without the risk disclosure the app shows (`CLAUDE_SUBSCRIPTION_NOTICE` in `add-connection-form-model.ts`).
 
 ## Why
 

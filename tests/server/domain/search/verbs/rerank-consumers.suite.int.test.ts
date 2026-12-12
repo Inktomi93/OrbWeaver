@@ -3,7 +3,7 @@
 // @subject packages/kit/src/rerank/index.ts
 
 import { CHARACTER_LIST_MAX_LIMIT, createCharacterSchema } from "@orb/contracts/character";
-import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema, RERANK_MIN_WINDOW_TOKENS } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema, RERANK_MIN_WINDOW_TOKENS, RERANK_REQUEST } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
 import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
@@ -190,7 +190,7 @@ async function rerankWorld(shape: Shape): Promise<RerankWorld> {
       declared: declaredCapabilitySchema.parse({
         kind: "rerank",
         rerank: { maxInputTokens, input: ["text"], instructionAware: false },
-        server: { detectServer: false, rerankPath: "/rerank" },
+        server: { detectServer: false, rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
       }),
     });
     await h.caller.connection.setBinding({ task: "rerank", connectionId: connection.id });

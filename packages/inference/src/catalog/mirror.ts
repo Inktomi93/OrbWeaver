@@ -14,11 +14,12 @@
 import { parseJsonText } from "@orb/kit/json";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { z } from "zod";
-import { scrubbedCause } from "#backends/http";
+import { quotedText, scrubbedCause } from "#backends/http";
 import { scrubbedReason } from "#backends/wire";
 import type { Mirror, MirrorDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import type { MirrorFetch, MirrorWarm } from "../contract/runtime.ts";
+import type { ScrubbedText } from "../contract/scrubbed.ts";
 
 /** How long a failed live fetch is answered from memory. The several resolves of one connection write, or a burst of
  *  turns, then share one wait on a dead server instead of each dialing it again; past it the next warm asks again. */
@@ -145,9 +146,12 @@ export function createMirror<T, Missing = unknown>(args: {
     return { ok: true, value };
   };
 
+  // A key can carry an endpoint's own URL, so a log line quotes it scrubbed of the warm's credentials.
+  const shownKey = (secrets: ProviderScrubSet): ScrubbedText => quotedText(key, secrets);
+
   const warmOnce = async (
     signal: AbortSignal,
-    fetch: () => Promise<MirrorFetch<T, Missing>>,
+    fetch: (signal: AbortSignal) => Promise<MirrorFetch<T, Missing>>,
     secrets: ProviderScrubSet,
     current: (() => Promise<boolean>) | undefined,
   ): Promise<MirrorWarm<T, Missing>> => {
@@ -162,17 +166,23 @@ export function createMirror<T, Missing = unknown>(args: {
         deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.snapshot });
         return { ok: true, value: snapshot };
       }
-      const fetched = await fetch();
+      const fetched = await fetch(signal);
       if ("complete" in fetched) {
         return await publish(fetched.complete, startedAt, current);
       }
       deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.partial });
       const reason = scrubbedReason(fetched.reason, secrets);
-      deps.warn({ cache: key, reason }, "inference: catalog warm answered part of its lists — served to the read that asked, never held or stored");
+      deps.warn(
+        { cache: shownKey(secrets), reason },
+        "inference: catalog warm answered part of its lists — served to the read that asked, never held or stored",
+      );
       return holdFailure({ ok: false, reason, partial: fetched.partial, missing: fetched.missing }, startedAt, signal);
     } catch (err) {
       deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.failed });
-      deps.warn({ cache: key, err: scrubbedCause(err, secrets) }, "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback");
+      deps.warn(
+        { cache: shownKey(secrets), err: scrubbedCause(err, secrets) },
+        "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback",
+      );
       return holdFailure({ ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] }, startedAt, signal);
     }
   };

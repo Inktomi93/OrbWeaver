@@ -39,6 +39,7 @@ export { AGENT_SDK_PLUGIN_FILES } from "./backends/agent-sdk/runtime-plugin.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
 export type { WireCaptureControl } from "./contract/backend.ts";
 export type { LocalLightPrefetchTarget } from "./contract/backend-lifetimes.ts";
+export { LOCAL_LIGHT_LOAD_PRIORITY } from "./contract/backend-lifetimes.ts";
 export type {
   AgentSdkSessionId,
   AssistantContentPart,

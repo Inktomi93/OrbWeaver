@@ -16,6 +16,7 @@ import type { Backend, BackendRegistry, WireCaptureScope } from "../contract/bac
 import type { AgentSdkLifetime } from "../contract/backend-lifetimes.ts";
 import type { BackendDef } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
+import { ownText } from "../contract/scrubbed.ts";
 import type { RunSideGen } from "../contract/side-gen.ts";
 import { runSideGen } from "./side-gen.ts";
 
@@ -29,7 +30,7 @@ const BACKEND_DEFS: Record<Wire, BackendDef> = {
   "openai-compat": { needs: ALWAYS },
   "anthropic-messages": { needs: ALWAYS },
   "agent-sdk": {
-    needs: (deps) => (deps.env.claudeExecutable === undefined ? "env.claudeExecutable (the bundled `claude` runtime)" : null),
+    needs: (deps) => (deps.env.claudeExecutable === undefined ? ownText`env.claudeExecutable (the bundled \`claude\` runtime)` : null),
   },
   "local-light": { needs: ALWAYS },
 };
