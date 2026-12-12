@@ -1,7 +1,7 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-12
 priority: P3
 challenge: C
 scores: 2,1,0,0,2
@@ -13,15 +13,15 @@ plan: typed-enforcers
 
 ## What
 
-noUnsafeCastRule covers only packages/\*/src, not tooling or tests.
+Mount `orb/no-unsafe-cast` on tests, tooling and scripts. Add the globs beside the packages mount in `eslint.config.ts` (the block that lists `packages/*/src/**/*.{ts,tsx}` for `orb/no-unsafe-cast`). The rule calls `requireTypeServices` and refuses to run without a typed program, so confirm each mounted glob has one first: test files already run typed through `TEST_TYPED_SOURCE`; check `tooling/src/**` and `scripts/**` the same way, and add the project where one is missing. Turn the rule on, list the live findings, then fix every site by class. `JSON.parse(x) as T` becomes a parse through the schema that owns `T`: a `T` with no schema gets one in its type home (the type-homes table in `docs/law/Spine-TypeScript-and-Patterns.md`), and a tool that reads a file takes the schema as a parameter, so `readJson` in `tooling/src/snap/lib/run-finding-common.ts` stops returning a bare `unknown` its callers cast. `x as unknown as T` becomes a typed builder: the fixture builders in `tests/support/node/factories/rows.ts` and their siblings return the typed value, so no call site casts. An untyped value named as an object becomes a guard such as `isPlainObject` in `packages/kit/src/guards/index.ts`. A cast that is the boundary itself (an untyped global, a thread message) is an `UNSAFE_CAST_HOMES` entry in `tooling/src/eslint/unsafe-cast.ts` with its reason. Do not add a baseline or a disable for a real finding. Update law 1 in `docs/law/Spine-TypeScript-and-Patterns.md` to name the covered trees. The call-shape rewrite for `JSON.parse(x) as T` can be a plan-driven codemod that copies `tooling/src/codemods/strict-object-sites` (a JSON plan of site keys, with the schema name per site); choosing and writing each schema is per-site work.
 
 ## Why
 
-Unsafe casts in tooling and tests pass the gate.
+A cast in a test or a tool asserts a shape nothing checks. A fixture can drift from the contract it claims to build, and a tool can read a malformed file as a typed value. The gate reaches package sources only, so these trees pass it.
 
 ## Done when
 
-The rule covers tooling/src and tests with live sites fixed, or a cited law line scopes it to packages.
+`orb/no-unsafe-cast` is on for tests, tooling and scripts and `pnpm lint:eslint:parts` reports zero findings for it, with no baseline, no disable for a real finding and no new `UNSAFE_CAST_HOMES` entry without a stated boundary reason. `tests/tooling/eslint-no-unsafe-cast.test.ts` gains a case that the mount covers a tests path and a tooling path. `JSON.parse(...) as T` and `as unknown as T` are at zero in those trees. Law 1 names the covered trees.
 
 ## Evidence
 
