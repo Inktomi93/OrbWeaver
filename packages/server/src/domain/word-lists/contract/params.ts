@@ -19,6 +19,7 @@ export interface GetWordListParams extends WordListsActorParams {
 
 export interface CreateWordListParams extends WordListsActorParams {
   readonly name: string;
+  readonly description?: string | null | undefined;
   readonly effect: number;
   readonly entries: readonly string[];
   /** Set only by the seed of a shipped list; the wire's create input has no source. */
@@ -27,6 +28,8 @@ export interface CreateWordListParams extends WordListsActorParams {
 
 export interface UpdateWordListParams extends WordListsActorParams {
   readonly id: WordListId;
+  /** `null` clears the description; absent leaves it. */
+  readonly description?: string | null | undefined;
   readonly effect?: number | undefined;
   readonly add?: readonly string[] | undefined;
 }

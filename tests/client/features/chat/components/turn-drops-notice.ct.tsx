@@ -37,7 +37,7 @@ import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-na
 import { FACT_GROUP_LABELS } from "#client/lib/endpoint-feature-leaves.ts";
 import { ALERTS_REGION_NAME, TOAST_CLOSE_NAME } from "#ui/primitives/toast/toast-names.ts";
 import type { TurnDropsRoomStory } from "./_turn-drops-notice-stories.tsx";
-import { findHostedRoom } from "./hosted-room.fixtures.ts";
+import { findHostedRoom, PRESET_EDITOR_PROCEDURES } from "./hosted-room.fixtures.ts";
 
 const STORY = "tests/client/features/chat/components/_turn-drops-notice-stories/TurnDropsRoomStory";
 // Past any sequence the corpus room holds, so the scripted frames land as new live events.
@@ -76,21 +76,6 @@ const KEPT_AFTER_RETRIES: ChatWarning = { ...ALL_PHRASES, cause: "kept-after-ret
 const SENTINEL: ChatWarning = { code: "provider_refused" };
 const DOWNGRADED: ChatWarning = { code: "model_downgraded" };
 const OWN_SERVER_IGNORED: ChatWarning = { code: OWN_SERVER_FEATURES_IGNORED_CODE, features: ["antislop"] };
-// The reads the preset editor makes once the notice's door has opened it.
-const PRESET_PROCEDURES = [
-  "settings.getUserSettings",
-  "sessions.me",
-  "preset.get",
-  "preset.update",
-  "preset.list",
-  "preset.resolveEffective",
-  "preset.listUsage",
-  "wordLists.list",
-  "wordLists.status",
-  "connection.resolveChatCapability",
-  "connection.providersAvailable",
-  "connection.list",
-] as const;
 // The reads the connection editor makes once the own-server notice's door has opened it.
 const EDITOR_PROCEDURES = [
   "credentials.list",
@@ -155,7 +140,7 @@ async function serveRoom(
     ...serveCorpusProcedures(host, [
       ...SECTION_PROCEDURES,
       ...ROOM_PROCEDURES,
-      ...PRESET_PROCEDURES,
+      ...PRESET_EDITOR_PROCEDURES,
       ...extra,
       "notifications.presence",
       "rpg.getGame",

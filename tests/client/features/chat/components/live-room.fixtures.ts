@@ -1,11 +1,14 @@
-// A corpus room whose turns run on the composed root while the page watches: the root's chat bus reaches the page as
-// socket bodies, each body the events raised since the last one, so a turn the case drives through the root's services
-// lands in the room as the server raised it. The reply comes from a scripted own server; every other provider request,
-// such as recall's embeddings, goes to the corpus endpoint.
+// A corpus room whose turns run on the composed root while the page watches: the room's frames reach the page as socket
+// bodies, each body the frames the viewer's own stream socket delivered since the last one, so a turn the case drives
+// through the root's services lands in the room as the server sends it to that viewer, a member's frames through the
+// member projection included. The reply comes from a scripted own server; every other provider request, such as
+// recall's embeddings, goes to the corpus endpoint.
 
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import type { StreamFrame } from "@orb/contracts/stream";
-import type { ChatId } from "@orb/kit/ids";
+import type { StreamFrame, StreamFrameFor } from "@orb/contracts/stream";
+import { streamConnectInputSchema } from "@orb/contracts/stream";
+import { isPlainObject } from "@orb/kit/guards";
+import type { ChatId, UserId } from "@orb/kit/ids";
 import { routeOrbSocket } from "@orb/testkit/ct";
 import type { createCorpusHarness } from "@orb/testkit/node/composed";
 import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution } from "@orb/testkit/node/composed";
@@ -57,17 +60,38 @@ export async function bindOwnServer(root: Harness, declared: ConnectionCreate["d
   await root.services.connection.setBinding({ principal, task: "chat", connectionId: connection.id });
 }
 
-/** Serve the room's live bus to the page: each socket body waits for events the last body did not carry. */
-export async function relayLiveRoom(page: Page, root: Harness, chatId: ChatId): Promise<Disposable> {
+function isRoomFrame(frame: unknown, chatId: ChatId): frame is StreamFrameFor<"chat"> {
+  return isPlainObject(frame) && frame["channel"] === "chat" && frame["chatId"] === chatId;
+}
+
+/** Serve the room to the page as `viewer` reads it: the viewer's own stream socket attaches the room, and each socket body
+ *  the page asks for waits for frames the last body did not carry. */
+export async function relayLiveRoom(page: Page, root: Harness, chatId: ChatId, viewer: UserId = root.ownerId): Promise<AsyncDisposable> {
   const raised: StreamFrame[] = [];
   let served = 0;
   let arrived = Promise.withResolvers<void>();
-  const unsubscribe = root.app.liveBuses.chat.subscribeAllChatEvents(({ event, seq }) => {
-    if (event.chatId === chatId) {
-      raised.push({ channel: "chat", chatId, seq, event });
-      arrived.resolve();
+  const stop = new AbortController();
+  const { socketId } = streamConnectInputSchema.parse({ socketId: root.ids.uuid() });
+  const socket = (await (await root.internalCallerFor(viewer, stop.signal)).stream.connect({ socketId }))[Symbol.asyncIterator]();
+  // The socket's first frame is its ready frame; a room attaches only to a socket that is open.
+  await socket.next();
+  await (await root.internalCallerFor(viewer)).stream.attach({ socketId, ref: { channel: "chat", chatId } });
+  const pump = async (): Promise<void> => {
+    for (let next = await socket.next(); !next.done; next = await socket.next()) {
+      // The in-process caller yields tRPC's tracked envelope (`[id, frame, marker]`) where its types promise the bare
+      // frame; only the room's own frames reach the page.
+      const value: unknown = next.value;
+      const frame: unknown = Array.isArray(value) ? value[1] : value;
+      if (isRoomFrame(frame, chatId)) {
+        raised.push(frame);
+        arrived.resolve();
+      }
     }
-  });
+  };
+  // The socket ends when `stop` aborts; any other end is a fault the case must see at disposal.
+  const pumped = pump();
+  // Disposal awaits it again and sees the fault; this only keeps an early one from reading as unhandled meanwhile.
+  pumped.catch(() => undefined);
   await routeOrbSocket(page, {
     awaitRooms: [{ channel: "chat", chatId }],
     dropConnectionCount: RECONNECTS,
@@ -84,5 +108,10 @@ export async function relayLiveRoom(page: Page, root: Harness, chatId: ChatId): 
       return fresh;
     },
   });
-  return { [Symbol.dispose]: unsubscribe };
+  return {
+    [Symbol.asyncDispose]: async (): Promise<void> => {
+      stop.abort();
+      await pumped;
+    },
+  };
 }

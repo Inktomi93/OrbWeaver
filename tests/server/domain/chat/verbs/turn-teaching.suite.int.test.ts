@@ -542,6 +542,44 @@ test("a folded Continue that carries tools stands its row down and raises the Co
   expect(adjustments).not.toContain(WARNING_CODE.tailPrefillSuppressedByTools);
 });
 
+// A Continue in a room whose prompt also ends on an authored prefill raises the Continue's notice alone: the turn the
+// user took is the Continue, so the authored prefill's notice, which names no action, would say the same stand-down twice.
+test("a folded Continue over an authored tail prefill raises the Continue's notice and not the prefill's", async () => {
+  await using game = await turnRpgRoom([(): Response => turnRpgReply("The keeper nods."), (): Response => turnRpgReply("He rings it twice.")]);
+  await bindPrefillRefusedBesideTools(game);
+  const sent = await game.root.services.chat.send({ principal: game.owner, chatId: game.chatId, content: "hi" });
+  await game.root.settleBackground();
+  const reply = sent.messages.findLast((message) => message.role === "assistant");
+  if (reply === undefined) {
+    throw new Error("the send wrote no reply to continue");
+  }
+  await game.root.services.chat.setChatInjection({
+    principal: game.owner,
+    chatId: game.chatId,
+    position: "in_chat",
+    depth: 0,
+    role: "assistant",
+    content: "The keeper's hand stops halfway to the bell.",
+  });
+  const adjustments: string[] = [];
+  const unsubscribe = game.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+    if (event.type === "warning" && event.chatId === game.chatId && event.code === SETTINGS_ADJUSTED_CODE) {
+      adjustments.push(event.adjustment);
+    }
+  });
+  try {
+    const { bodies } = await wireOf(game, () => game.root.services.chat.continueTurn({ principal: game.owner, chatId: game.chatId, messageId: reply.id }));
+    await game.root.settleBackground();
+    // The premise: the authored prefill rode the Continue's request beside its tools.
+    expect(JSON.stringify(inputMessages(bodies[0]))).toContain("The keeper's hand stops halfway to the bell.");
+    expect(Array.isArray(toolsOf(bodies[0]))).toBe(true);
+  } finally {
+    unsubscribe();
+  }
+  expect(adjustments).toContain(WARNING_CODE.prefillSuppressedByTools);
+  expect(adjustments).not.toContain(WARNING_CODE.tailPrefillSuppressedByTools);
+});
+
 // The stand-down is the route's answer, not a rule of its own: a custom row that declares its route honors a
 // prefill beside tools keeps the stamped continue row on a tool-carrying turn and raises no notice. Data alone
 // decides, so a custom connection reaches the honored arm with no code naming it.

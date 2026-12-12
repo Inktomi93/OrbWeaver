@@ -31,11 +31,11 @@ import {
 import { useRegexStopNoticeDoor } from "../hooks/use-regex-stop-notice-door.ts";
 import { CHAT_CONTEXT_SECTION_IDS } from "../lib/chat-context-section-ids.ts";
 import { leaveGoneRoom } from "../lib/gone-room-draft.ts";
-import { openPresetParams } from "../lib/open-params.ts";
+import { openPresetParams, openPresetPrompt } from "../lib/open-params.ts";
 import { REGEX_STOP_OPEN_ROOM_NAME, REGEX_STOP_OPEN_SCRIPT_NAME } from "../lib/regex-stop-copy.ts";
 import { OPEN_CONNECTIONS_NAME } from "../lib/send-failure-copy.ts";
 import { createWarningSurface } from "../lib/turn-warning-surface.ts";
-import { OPEN_OWN_SERVER_OPTIONS_NAME, OPEN_PARAMS_NAME } from "../lib/warning-notice.ts";
+import { OPEN_INJECTIONS_NAME, OPEN_OWN_SERVER_OPTIONS_NAME, OPEN_PARAMS_NAME, OPEN_PROMPT_NAME } from "../lib/warning-notice.ts";
 import { ChatLandingSurface } from "../surfaces/chat-landing-surface.tsx";
 import { ChatRoomSurface } from "../surfaces/chat-room-surface.tsx";
 
@@ -100,12 +100,26 @@ function openScriptRow(scriptId: RegexScriptId): NotifyAction {
   };
 }
 
+// A response prefill the chat's own injections wrote is removed in the This chat tab's Injections section.
+const OPEN_INJECTIONS: NotifyAction = {
+  label: OPEN_INJECTIONS_NAME,
+  onClick: (): void => {
+    revealContextPanel(SETTINGS_TAB);
+    setChatContextSectionOpen(CHAT_CONTEXT_SECTION_IDS.injections, true);
+  },
+};
+
 // The editor group a dropped own-server option is turned off in.
 const OWN_SERVER_GROUP = "own-server" satisfies ConnectionEditorFact;
 
 // A setting the model dropped is the preset's: the door opens that preset on its Params view.
 function openParams(presetId: PresetId, knob?: PresetKnobTarget): NotifyAction {
   return { label: OPEN_PARAMS_NAME, onClick: (): void => openPresetParams(presetId, knob) };
+}
+
+// A response prefill a preset section wrote is placed in the preset's Prompt view.
+function openPrompt(presetId: PresetId): NotifyAction {
+  return { label: OPEN_PROMPT_NAME, onClick: (): void => openPresetPrompt(presetId) };
 }
 
 // The honest-degrade seam: a domain `warning` bus event surfaces through the injected callbacks — `data/` may
@@ -178,6 +192,8 @@ export function ChatContent({ surfaceContributors, toolRenderers }: ChatContentP
       openScriptRow,
       presetOf,
       openParams,
+      openPrompt,
+      openInjections: OPEN_INJECTIONS,
       scriptOf,
       viewerIsHost,
       wordListNames,

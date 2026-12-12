@@ -21,6 +21,8 @@ export const wordLists = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: nulFreeText("name").notNull(),
+    // What the list is for, in its owner's words; NULL when nobody described it.
+    description: nulFreeText("description"),
     // One value from `WORD_EFFECT_BAN` to `WORD_EFFECT_MAX` (`@orb/contracts/word-lists`).
     effect: integer("effect").notNull(),
     entries: text("entries", { mode: "json" }).$type<readonly string[]>().notNull(),

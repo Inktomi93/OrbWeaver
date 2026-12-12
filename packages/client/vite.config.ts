@@ -336,7 +336,8 @@ export function orbWorkspaceSourceWatch(dirs: readonly string[] = WORKSPACE_SOUR
 // THE KEY is content + toolchain, never path+mtime (a poisoned cache is worse than no cache):
 // source bytes · module id · moduleType · vite environment name · the preset options · and a
 // TOOLCHAIN DIGEST = the resolved paths AND the sha256 of the installed
-// babel-plugin-react-compiler / @vitejs/plugin-react / @rolldown/plugin-babel entry files. Content
+// babel-plugin-react-compiler / @vitejs/plugin-react / @rolldown/plugin-babel / @babel/core entry files. @babel/core
+// is plugin-babel's peer: it parses and prints every module, so its bump changes the output too. Content
 // hashing (not just versions) is what makes a `pnpm patch`, a link, or a same-version republish
 // invalidate. A compiler upgrade or a `reactCompilerPreset({…})` option change therefore lands in a
 // disjoint keyspace by construction; an edited source file gets a fresh transform for the same
@@ -376,7 +377,7 @@ const COMPILER_CACHE_FORMAT = "v1";
 // cache entries / 26 MB — so 8k entries is ~155 MB and holds several generations of edits before the
 // oldest half is dropped.
 const COMPILER_CACHE_MAX_ENTRIES = 8000;
-const COMPILER_TOOLCHAIN_PACKAGES = ["babel-plugin-react-compiler", "@vitejs/plugin-react", "@rolldown/plugin-babel"];
+const COMPILER_TOOLCHAIN_PACKAGES = ["babel-plugin-react-compiler", "@vitejs/plugin-react", "@rolldown/plugin-babel", "@babel/core"];
 
 /** sha256 of the installed toolchain (resolved paths + entry-file contents) + the preset options. */
 async function compilerToolchainDigest(presetOptions: object): Promise<string> {

@@ -43,6 +43,7 @@ import {
   ANTISLOP_NAME,
   BUG_REPORT_NAME,
   HOST_READER,
+  INJECTIONS_LABEL,
   OWN_SERVER_OPTIONS_LABEL,
   PHRASE_BAN_NAME,
   partialDropOf,
@@ -134,6 +135,13 @@ function sentenceCase(text: string): string {
 
 /** The label of the door a dropped-setting notice offers: the preset editor's Params view. */
 export const OPEN_PARAMS_NAME = "Open Params";
+
+/** The label of the door the host's tools-on prefill notice offers when the prefill is a preset section: the preset
+ *  editor's Prompt view, where the section's row marks it. */
+export const OPEN_PROMPT_NAME = "Open Prompt";
+
+/** The label of the door the host's tools-on prefill notice offers when the prefill is one of the chat's own injections. */
+export const OPEN_INJECTIONS_NAME = `Open ${INJECTIONS_LABEL}`;
 
 /** The label of the door a dropped own-server option's notice offers the host: the connection's own-server options. */
 export const OPEN_OWN_SERVER_OPTIONS_NAME = `Open ${OWN_SERVER_OPTIONS_LABEL}`;

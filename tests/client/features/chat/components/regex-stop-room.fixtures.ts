@@ -30,7 +30,7 @@ export const HISTORY: { readonly cause: RegexNotAppliedCause; readonly pass: Reg
 export const SENTINEL: ChatWarning = { code: "provider_refused" };
 
 // The This-chat tab's reads, past the room's own set.
-const THIS_CHAT_PROCEDURES = [
+export const THIS_CHAT_PROCEDURES = [
   "chat.getGroupConfig",
   "chat.listForks",
   "chat.listChatInjections",

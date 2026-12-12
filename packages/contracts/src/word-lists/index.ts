@@ -17,6 +17,7 @@ export const WORD_EFFECT_MAX = 100;
 export const WORD_EFFECT_DEFAULT = -50;
 
 export const WORD_LIST_NAME_MAX = 80;
+const WORD_LIST_DESCRIPTION_MAX = 2000;
 export const WORD_PHRASE_MAX = 200;
 export const WORD_LIST_ENTRIES_MAX = 10_000;
 /** The inline extras the editor adds beside a preset's attached lists; a long list belongs in the library. A preset lifted
@@ -61,6 +62,9 @@ export const WORD_IMPORT_TEXT_MAX = 2_000_000;
 export const wordEffectSchema = z.int().min(WORD_EFFECT_BAN).max(WORD_EFFECT_MAX);
 export const wordPhraseSchema = z.string().trim().min(1).max(WORD_PHRASE_MAX);
 export const wordListNameSchema = z.string().trim().min(1).max(WORD_LIST_NAME_MAX);
+/** What a list is for, in its owner's words. Untrimmed, so an autosave mid-word keeps the typed space; the write stores a
+ *  blank one as none. */
+export const wordListDescriptionSchema = z.string().max(WORD_LIST_DESCRIPTION_MAX);
 
 /** One phrase with its effect: an inline extra, or a library entry under its list's effect. */
 export const wordEntrySchema = z.strictObject({ phrase: wordPhraseSchema, effect: wordEffectSchema });
@@ -88,10 +92,12 @@ export const wordListSourceSchema = z.strictObject({
 });
 export type WordListSource = z.infer<typeof wordListSourceSchema>;
 
-/** A library list as every reader sees it. `source` is `null` on a list the user made. */
+/** A library list as every reader sees it. `source` is `null` on a list the user made; `description` is `null` on a list
+ *  nobody described. */
 export const wordListViewSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.wordList),
   name: wordListNameSchema,
+  description: wordListDescriptionSchema.nullable(),
   effect: wordEffectSchema,
   entries: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX),
   source: wordListSourceSchema.nullable(),
@@ -105,14 +111,17 @@ export type WordListSummary = z.infer<typeof wordListSummarySchema>;
 
 export const createWordListInputSchema = z.strictObject({
   name: wordListNameSchema,
+  description: wordListDescriptionSchema.nullable().optional(),
   effect: wordEffectSchema.default(WORD_EFFECT_DEFAULT),
   entries: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX).default([]),
 });
 
-/** Change a list's effect, or add phrases. A rename is its own verb, since it changes what every preset naming the list
- *  gets. */
+/** Change a list's description or effect, or add phrases. A rename is its own verb, since it changes what every preset
+ *  naming the list gets. */
 export const updateWordListInputSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.wordList),
+  /** `null` clears it; absent leaves it. */
+  description: wordListDescriptionSchema.nullable().optional(),
   effect: wordEffectSchema.optional(),
   /** Phrases to add, after the list's own; a phrase the list already holds is skipped. */
   add: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX).optional(),

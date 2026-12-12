@@ -8,10 +8,14 @@
 // compiler reads), and `vite` resolves only from `@orb/client`, so each mode runs as its own node process that
 // loads the real config and drives the real babel plugin instance it composes. The planted module lives under a
 // fresh temp path, so its cache keys are new to the shared cache directory and no other run's entry can answer.
+//
+// A @babel/core bump is simulated by a resolve hook in the child: every `@babel/core` import, the cache key's own lookup
+// included, lands on a wrapper module that re-exports the installed package and marks each compiled output.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { scaledBudget } from "./_load-budget.ts";
@@ -50,10 +54,22 @@ const MEMBER_TITLE_HOOKS = [
   { file: "packages/client/src/features/roster-preset/hooks/use-roster-collection.ts", hook: "useRosterMemberTitle" },
 ] as const;
 
-const DRIVER = `import { readFileSync } from "node:fs";
-import viteConfig from ${JSON.stringify(`${REPO_ROOT}/packages/client/vite.config.ts`)};
+const CLIENT_CONFIG = `${REPO_ROOT}/packages/client/vite.config.ts`;
+// The driver's argument for the installed @babel/core.
+const INSTALLED_BABEL = "-";
+// What the bumped @babel/core appends to every output it compiles.
+const BUMP_MARK = "// compiled by the bumped @babel/core";
 
-const [command, mode, ...files] = process.argv.slice(2);
+const DRIVER = `import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { pathToFileURL } from "node:url";
+
+const [command, mode, babelCore, ...files] = process.argv.slice(2);
+if (babelCore !== ${JSON.stringify(INSTALLED_BABEL)}) {
+  const url = pathToFileURL(babelCore).href;
+  registerHooks({ resolve: (specifier, context, next) => (specifier === "@babel/core" ? { url, shortCircuit: true } : next(specifier, context)) });
+}
+const { default: viteConfig } = await import(${JSON.stringify(CLIENT_CONFIG)});
 const config = viteConfig({ command, mode });
 const plugins = (await Promise.all(config.plugins.flat(Infinity))).flat(Infinity);
 const plugin = plugins.find((candidate) => candidate?.name === "@rolldown/plugin-babel");
@@ -68,12 +84,22 @@ for (const file of files) {
 console.log(JSON.stringify(out));
 `;
 
-/** Compile `files` through the composed config in one mode, in its own process; one compiled text per file. */
-async function compile(base: string, compileMode: CompileMode, files: readonly string[]): Promise<readonly (string | null)[]> {
+/** Compile `files` through the composed config in one mode, in its own process; one compiled text per file. `babelCore`
+ *  is the entry every `@babel/core` import resolves to, or the installed package. */
+async function compile(
+  base: string,
+  compileMode: CompileMode,
+  files: readonly string[],
+  babelCore: string = INSTALLED_BABEL,
+): Promise<readonly (string | null)[]> {
   const driver = join(base, "driver.mjs");
   writeFileSync(driver, DRIVER);
   const { command, mode, nodeEnv } = COMPILE_MODES[compileMode];
-  const result = await spawnNiced("node", [driver, command, mode, ...files], { cwd: REPO_ROOT, env: { ["NODE_ENV"]: nodeEnv }, timeoutMs: RUN_BUDGET_MS });
+  const result = await spawnNiced("node", [driver, command, mode, babelCore, ...files], {
+    cwd: REPO_ROOT,
+    env: { ["NODE_ENV"]: nodeEnv },
+    timeoutMs: RUN_BUDGET_MS,
+  });
   expect(result.code, result.stderr || result.stdout).toBe(0);
   return JSON.parse(result.stdout.trim().split("\n").at(-1) ?? "") as readonly (string | null)[];
 }
@@ -81,6 +107,23 @@ async function compile(base: string, compileMode: CompileMode, files: readonly s
 function plant(base: string, name: string): string {
   const file = join(base, name);
   writeFileSync(file, PLANTED_HOOK);
+  return file;
+}
+
+/** A `@babel/core` the client did not install: the installed one, whose every compiled output carries {@link BUMP_MARK}. */
+function bumpedBabelCore(base: string): string {
+  const installed = pathToFileURL(createRequire(CLIENT_CONFIG).resolve("@babel/core")).href;
+  const file = join(base, "bumped-babel-core.mjs");
+  writeFileSync(
+    file,
+    `export * from ${JSON.stringify(installed)};
+import { transformAsync as installedTransform } from ${JSON.stringify(installed)};
+export async function transformAsync(code, options) {
+  const result = await installedTransform(code, options);
+  return result === null ? null : { ...result, code: result.code + ${JSON.stringify(`\n${BUMP_MARK}`)} };
+}
+`,
+  );
   return file;
 }
 
@@ -117,6 +160,22 @@ test("one cache directory serves each compile mode its own output, and every bui
     expect(devAgain).toBe(cold.dev);
     // Every build compiles in one mode, whatever NODE_ENV the build runs under.
     expect(cold.ct).toBe(cold.prod);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("a @babel/core bump compiles a cached module again instead of serving what the old one wrote", async () => {
+  const base = mkdtempSync(join(tmpdir(), "orb-compiler-babel-"));
+  try {
+    const bumped = bumpedBabelCore(base);
+    const shared = plant(base, "shared.ts");
+    const installed = (await compile(base, "prod", [shared]))[0];
+    // The control: the bumped @babel/core compiles a module of its own with the mark, and the installed one did not.
+    expect((await compile(base, "prod", [plant(base, "cold-bumped.ts")], bumped))[0]).toContain(BUMP_MARK);
+    expect(installed).not.toContain(BUMP_MARK);
+
+    expect((await compile(base, "prod", [shared], bumped))[0]).toContain(BUMP_MARK);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

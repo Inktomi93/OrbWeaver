@@ -8,6 +8,7 @@ import type { WordListsService } from "./service.ts";
 /** One shipped list, as the create verb takes it. */
 export interface SeedWordListInput {
   readonly name: string;
+  readonly description: string;
   readonly effect: number;
   readonly entries: readonly string[];
   readonly source: WordListSource;

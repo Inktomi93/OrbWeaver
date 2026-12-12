@@ -18,8 +18,9 @@ export type SeedManifestItem =
       readonly characters: readonly CharacterHandle[];
       readonly startsGame: boolean;
     }
-  /** A shipped Word list: the phrases its source derives at `effect`, under `name`. It starts unattached to any preset. */
-  | { readonly kind: "wordList"; readonly key: string; readonly name: string; readonly effect: number };
+  /** A shipped Word list: the phrases its source derives at `effect`, under `name`, with the `description` the library
+   *  shows. It starts unattached to any preset. */
+  | { readonly kind: "wordList"; readonly key: string; readonly name: string; readonly description: string; readonly effect: number };
 
 /** Where a shipped Word list comes from: the work, its author, its home and its licence, as the library shows them. */
 export interface SeedWordListSource {
@@ -32,6 +33,7 @@ export interface SeedWordListSource {
 /** One shipped Word list, ready for the library's create verb. */
 export interface SeedWordList {
   readonly name: string;
+  readonly description: string;
   readonly effect: number;
   readonly entries: readonly string[];
   readonly source: SeedWordListSource;

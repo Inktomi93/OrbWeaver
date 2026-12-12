@@ -1,4 +1,4 @@
-// The Word lists LIST: one row per list, its phrase count and its effect in the scale's words. A list's lifecycle verbs live
+// The Word lists LIST: one row per list, its phrase count and description and its effect in the scale's words. A list's lifecycle verbs live
 // on its row's kebab (Export, Delete); the delete confirm names the presets that will stop using the list.
 
 import type { WordListSummary } from "@orb/contracts/word-lists";
@@ -119,7 +119,7 @@ function WordListRow({ list, selected, onSelect, onDelete, onExport, rowFocus }:
       markers={<WordEffectBadge effect={list.effect} />}
       onSelect={onSelect}
       selected={selected}
-      subtitle={phraseCount(list.entryCount)}
+      subtitle={list.description === null ? phraseCount(list.entryCount) : `${phraseCount(list.entryCount)} · ${list.description}`}
       title={list.name}
     />
   );

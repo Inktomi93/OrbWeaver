@@ -65,7 +65,7 @@ export interface WordListsService {
   readonly usage: (params: WordListUsageParams) => Promise<WordListUsage>;
   /** Mint a list. Its entries are trimmed and kept once each; a name the owner already uses is a typed conflict. */
   readonly create: (params: CreateWordListParams) => Promise<WordListView>;
-  /** Change a list's effect, or add phrases after its own. */
+  /** Change a list's description or effect, or add phrases after its own. A blank description is stored as none. */
   readonly update: (params: UpdateWordListParams) => Promise<WordListView>;
   /** Rename a list, and with `renamePresets` the presets naming it in the same write. Without it they keep the old name,
    *  and their turns say the list is not in the library. */

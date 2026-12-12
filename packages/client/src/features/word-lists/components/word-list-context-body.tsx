@@ -2,8 +2,8 @@
 // rename or a delete is never a surprise; then what the Chat connection does with its phrases, led by counts, each count with
 // a door that filters the phrase list to it. The unused count says why under each reason it holds, so a reason every phrase
 // shares is still said once here; a row's own line appears only where it differs from the rest. No reason lives in a tooltip
-// or a colour. The heading names the connection as the Connections list does. The About tab says what the list is: the
-// phrases that can wreck replies, and a shipped list's source.
+// or a colour. The heading names the connection as the Connections list does. The About tab says what the list is: its
+// description, the phrases that can wreck replies, and a shipped list's source.
 
 import type { WordListSource, WordListView, WordRoute } from "@orb/contracts/word-lists";
 import { WORD_ROUTES } from "@orb/contracts/word-lists";
@@ -77,7 +77,8 @@ function WordListContextPanel({ id }: { readonly id: WordListId }): ReactElement
   );
 }
 
-/** The About tab's list-specific part: what in this list can wreck replies, and where a shipped list came from. */
+/** The About tab's list-specific part: what the list is for, what in it can wreck replies, and where a shipped list came
+ *  from. */
 export function WordListAboutBody({ memberId }: { readonly memberId: string }): ReactElement | null {
   const trpc = useTRPC();
   const { data: lists } = useSuspenseQuery(trpc.wordLists.list.queryOptions());
@@ -90,6 +91,7 @@ function WordListAboutPanel({ id }: { readonly id: WordListId }): ReactElement {
   const { data: list } = useSuspenseQuery(trpc.wordLists.get.queryOptions({ id }));
   return (
     <Stack data-slot="word-list-about-body" gap="field">
+      {list.description === null ? null : <Text data-slot="word-list-description">{list.description}</Text>}
       <WordListRisks list={list} />
       {list.source === null ? null : <WordListSourceSection source={list.source} />}
     </Stack>
