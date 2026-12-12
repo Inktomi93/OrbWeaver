@@ -76,7 +76,7 @@ test("an SDK warning type this build does not name becomes a compatibility warni
 
 test("an unsupported SDK option names the knob it carries, through the option's own spelling where it differs from the knob", () => {
   const unsupported = (feature: string): SdkWarning => ({ type: "unsupported", feature });
-  const resolved = sdkWarnings(["stopSequences", "temperature", "logprobs", "maxOutputTokens", "tool lookup"].map(unsupported));
+  const resolved = sdkWarnings(["stopSequences", "temperature", "logprobs", "maxOutputTokens", "tool lookup"].map(unsupported), NO_PROVIDER_SECRETS);
   expect(resolved.map(({ code, knob }) => ({ code, knob }))).toStrictEqual([
     { code: WARNING_CODE.sdkUnsupportedSetting, knob: "stop" },
     { code: WARNING_CODE.sdkUnsupportedSetting, knob: "temperature" },

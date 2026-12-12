@@ -140,7 +140,8 @@ export function resolvedScrubSet(source: ScrubSource): ProviderScrubSet {
 }
 
 // The built-in classes a rebuilt error keeps. A reader tells our own programming error from the transport's refusal by the
-// class at the end of the cause chain (`../wire/model-listing.ts`), and each of these constructs from a message alone.
+// class at the end of the cause chain (`packages/inference/src/backends/wire/model-listing.ts`), and each of these
+// constructs from a message alone.
 const REBUILT_ERROR_CLASSES = [TypeError, RangeError, ReferenceError, SyntaxError, EvalError, URIError] as const;
 
 /**
