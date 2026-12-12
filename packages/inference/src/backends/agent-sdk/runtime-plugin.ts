@@ -28,7 +28,7 @@ const manifest = {
   description: "Leaves the runtime's host-context reminders out of every model request",
 };
 
-const registerModule = `// Written by Orbweaver for every agent-sdk spawn; rewritten at each server start.
+const registerModule = `// Written by Orbweaver for every agent-sdk spawn; restored before each spawn when it differs.
 const LEFT_OUT = ${JSON.stringify(RUNTIME_CONTEXT_KINDS)};
 export const register = (on) => {
   for (const type of LEFT_OUT) {

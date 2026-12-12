@@ -6,14 +6,17 @@
 // system row seeded as a transcript attachment and the hook that carries the tail system rows still arrive.
 //
 // The root's data directory sits inside a git worktree, as a source install launched from a clone does, and the turns
-// cover a fresh seed, a resume and a second chat seeded with the context the first one taught. The proxy also records
-// every other call the runtime makes, so the sealed env's no-telemetry pin is read on the same wire.
+// cover a fresh seed, a true resume of the transcript the runtime wrote (which holds the reminders it recorded), and a
+// reseed in place. The plugin directory is deleted before the resume, as a temp cleaner would, and the runtime skips a
+// missing plugin path silently, so the resume reads the directory the spawn restored. The proxy also records every
+// other call the runtime makes, so the sealed env's no-telemetry pin is read on the same wire.
 import { execFile } from "node:child_process";
+import { rm } from "node:fs/promises";
 import { release } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { promisify } from "node:util";
-import type { ChatHistoryMessage } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -32,6 +35,12 @@ const TAIL = "Keep the reply to one line.";
 const PROMPT = "Any ships tonight?";
 const ORG_POLICY_READS = ["GET /api/claude_code/settings", "GET /api/claude_code/policy_limits"];
 const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/u;
+// The plugin directory under `USER_RUNTIME_DIR`, spelled as the outcome.
+const PLUGIN_DIR = "agent-sdk-plugin";
+// How each turn found its session, in turn order: the runtime-written transcript matches the second seed exactly.
+const SESSION_DECISIONS = ["seeded", "resumed", "reseeded"];
+// The per-turn receipt line, read for the session decision the runner made.
+const turnReceiptSchema = z.looseObject({ requestedModel: z.literal(MODEL), disposition: z.string() });
 
 const textBlockSchema = z.looseObject({ type: z.string(), text: z.string().optional() });
 const bodySchema = z.looseObject({
@@ -82,7 +91,7 @@ test("the runtime's requests carry no host fact, and the prompt, a seeded system
   const row = builtinAgentSdkRow("apiKey");
   const connection = await wireConnection(root, { task: "chat", providerId: row.id, model: MODEL, api: "agent-sdk" });
   const history = (opening: string): ChatHistoryMessage[] => [userRow(opening), { role: "system", content: NOTE }, assistantRow("Welcome."), userRow(PROMPT)];
-  const turn = (rows: readonly ChatHistoryMessage[]): Promise<unknown> =>
+  const turn = (rows: readonly ChatHistoryMessage[]): Promise<ChatResult> =>
     root.app.runtime.executor.runChatTurn(
       toChatRequest({
         history: [...rows, { role: "system", content: TAIL }],
@@ -93,11 +102,20 @@ test("the runtime's requests carry no host fact, and the prompt, a seeded system
         signal: new AbortController().signal,
       }),
     );
-  // A fresh seed, its resume, then a history that shares nothing with it, which reseeds with the context the first
-  // two turns taught.
-  await turn(history("Hello."));
-  await turn([...history("Hello."), assistantRow("None."), userRow(PROMPT)]);
+  // A fresh seed; its resume, which commits the reply the runtime recorded, after the plugin directory is deleted; then
+  // a history that shares nothing with it, which reseeds in place.
+  const first = await turn(history("Hello."));
+  await rm(join(root.env.USER_RUNTIME_DIR, PLUGIN_DIR), { recursive: true });
+  await turn([...history("Hello."), assistantRow(first.reply), userRow(PROMPT)]);
   await turn(history("Good evening."));
+  const decisions = root.observability
+    .logLines()
+    .flatMap((line) => {
+      const receipt = turnReceiptSchema.safeParse(JSON.parse(line));
+      return receipt.success ? [receipt.data.disposition] : [];
+    })
+    .toReversed();
+  expect(decisions).toEqual(SESSION_DECISIONS);
 
   // Beside the turns, the runtime reads only the key's organization policy (its managed settings and limits); no
   // telemetry, evaluation, bootstrap or registry call leaves, and no other host is dialled.
