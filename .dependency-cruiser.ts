@@ -1805,9 +1805,6 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/preset/components/template-drill-in-kind.ct.tsx": {
     "packages/client/src/features/preset/lib/template-rows.ts": "TEMPLATE_KIND_LABEL: the display word a template's kind chip and its list kicker print",
   },
-  "tests/client/features/preset/components/preset-advanced-reach.ct.tsx": {
-    "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the Word bias group's accessible name",
-  },
   "tests/client/features/preset/components/sampler-order-grip-pairing.ct.tsx": {
     "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the sampler order list's accessible name",
   },

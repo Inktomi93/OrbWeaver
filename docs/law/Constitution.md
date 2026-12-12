@@ -92,6 +92,7 @@ Each domain lives at `packages/server/src/domain/<name>/` and follows the folder
 | `stats` | turn economics only: tokens, cost, cache, timing |
 | `tag` | one tag namespace and per-entity junctions; `pending` (a suggestion awaiting accept) is a status |
 | `tool-use` | the tool registry, resolve and execute; chat owns the loop |
+| `word-lists` | the owner's phrase lists (bans and slop lists) a preset attaches; inference expands them per route |
 | `workloads` | the per-user job engine; it knows no domain |
 | `world-info` | one books and entries store with scope junctions |
 
