@@ -4,6 +4,11 @@ output: [summary, failure, execution_out]
 
 pre-commit:
   commands:
+    # Regenerates and stages each generated file whose sources the commit stages, or refuses with the next step;
+    # tooling/src/generated-files/table.ts lists the files. It runs first, so Biome checks the restaged outputs.
+    generated-files:
+      priority: 1
+      run: node tooling/src/generated-files/cli.ts pre-commit
     biome:
       run: pnpm exec biome check --staged --error-on-warnings --no-errors-on-unmatched
     stylelint:
@@ -36,6 +41,9 @@ post-commit:
         for f in $(git diff --cached --name-only -- 'docs/adr/*.md' 'docs/plans/*.md' 'docs/work/*.md' 'docs/law/*.md'); do
           if git diff --quiet HEAD -- "$f"; then git reset -q HEAD -- "$f"; fi
         done
+    # The same reset for the outputs the pre-commit generated-files job restaged.
+    restage-generated:
+      run: node tooling/src/generated-files/cli.ts post-commit
 
 pre-merge-commit:
   commands:
@@ -87,7 +95,7 @@ pre-push:
       run: pnpm typecheck
     # Fast tests that hold repository facts true: law, rule and comment citations, the doc check, the container
     # security config, the workflow and Dependabot agreements, the ESLint parts' agreement with CI and coverage of the
-    # tree, the feature class-name lint's reading of the ui recipes, and the inference area table's agreement with the tree, and the dependency-cruiser config's paths naming tracked files, and each table a FROZEN marker declares holding its pinned digest, and the inference runners' and task paths' step tables agreeing with their files, and each lint rule's scope naming files the tree still holds.
+    # tree, the feature class-name lint's reading of the ui recipes, and the inference area table's agreement with the tree, and the dependency-cruiser config's paths naming tracked files, and each table a FROZEN marker declares holding its pinned digest, and the inference runners' and task paths' step tables agreeing with their files, and each lint rule's scope naming files the tree still holds, and the generated-files table covering every marked file and every module its generators import.
     # The other tooling tests stay hand-run.
     repo-integrity:
       priority: 8
@@ -119,3 +127,5 @@ pre-push:
         tests/tooling/eslint-client-channel-window.test.ts
         tests/tooling/eslint-client-dom-locks.test.ts
         tests/tooling/biome-naming-convention.int.test.ts
+        tests/tooling/generated-files/table.repo.int.test.ts
+        tests/tooling/floor/paths/generated-file.repo.int.test.ts

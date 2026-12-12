@@ -1,0 +1,180 @@
+// Keeps every checked-in generated file current with the sources a commit stages, from the rows in ./table.ts.
+// The pre-commit pass regenerates and restages a row whose sources or outputs are staged, or refuses the commit with
+// the exact next step. A generator reads the working tree, so a row whose sources hold unstaged or untracked changes is
+// refused: its output would describe files the commit does not carry. The post-commit pass applies the rule of
+// lefthook.yml's restage-docs job to the outputs (see that job's comment for the temporary-index case).
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { execGit, runGit } from "../floor/git/git.ts";
+import { runNicedSync } from "../floor/process/proc.ts";
+import { inheritedProcessEnv } from "../floor/process/process-env.ts";
+import { matching, nulList, pathspecs, STAGED_PATHS_ARGS } from "./match.ts";
+import type { GeneratedFileRow } from "./table.ts";
+
+/** The index a git hook names: a commit with pathspecs runs its hooks over a temporary index. */
+interface HookIndex {
+  readonly indexFile?: string;
+}
+
+interface GeneratedSyncResult {
+  /** Each regenerated row with the output files the run changed and the hook staged. */
+  readonly regenerated: readonly { readonly row: string; readonly files: readonly string[] }[];
+  /** Rewritten output lines that name no staged source: drift the branch already held. */
+  readonly drift: readonly string[];
+  /** Why the commit is refused, each with its next step. */
+  readonly refusals: readonly string[];
+}
+
+interface Git {
+  readonly read: (args: readonly string[]) => string;
+  readonly status: (args: readonly string[]) => number | null;
+}
+
+// One pass's state: what is staged so far, and the working-tree changes no commit carries, read once when needed.
+interface Pass {
+  readonly root: string;
+  readonly git: Git;
+  readonly staged: Set<string>;
+  /** Outputs an earlier row regenerated and staged: their working copy is now the staged copy. */
+  readonly restaged: Set<string>;
+  readonly unsaved: () => readonly string[];
+}
+
+type RowOutcome =
+  | { readonly kind: "current" }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "regenerated"; readonly files: readonly string[]; readonly drift: readonly string[] };
+
+const MARKDOWN_LINK = /\]\(([^)]+\.md)\)/gu;
+const DIFF_BODY_LINE = /^[+-](?![+-]{2} )/u;
+// The tail of a failed generator's output a refusal quotes.
+const FAILURE_TAIL_LINES = 20;
+const CURRENT: RowOutcome = { kind: "current" };
+
+const quoted = (command: readonly string[]): string => `\`${command.join(" ")}\``;
+
+function gitIn(root: string, index: HookIndex): Git {
+  const extra = index.indexFile === undefined ? {} : { ["GIT_INDEX_FILE"]: index.indexFile };
+  return {
+    read: (args) => execGit(root, args, { extra }),
+    status: (args) => runGit(root, args, { extra }).status,
+  };
+}
+
+// Output lines a regeneration rewrote whose doc links name no staged path.
+function driftLines(pass: Pass, files: readonly string[], untracked: ReadonlySet<string>): string[] {
+  const stagedNames = new Set([...pass.staged].map((path) => basename(path)));
+  return files.flatMap((file) => {
+    const rewritten = untracked.has(file)
+      ? readFileSync(join(pass.root, file), "utf8").split("\n")
+      : pass.git
+          .read(["diff", "--no-color", "--unified=0", "--", file])
+          .split("\n")
+          .filter((line) => DIFF_BODY_LINE.test(line));
+    return rewritten
+      .filter((line) => {
+        const links = [...line.matchAll(MARKDOWN_LINK)].map((match) => basename(match[1] ?? ""));
+        return links.length > 0 && !links.some((name) => stagedNames.has(name));
+      })
+      .map((line) => `${file}: ${line}`);
+  });
+}
+
+function coStaged(pass: Pass, row: GeneratedFileRow, touched: readonly string[]): RowOutcome {
+  if (matching(pass.staged, row.outputs).length > 0) {
+    return CURRENT;
+  }
+  const outputs = row.outputs.join(", ");
+  return {
+    kind: "refused",
+    reason: `${row.name}: ${touched.join(", ")} is staged without ${outputs}. Run ${quoted(row.command)} (it needs the network), then stage ${outputs}.`,
+  };
+}
+
+function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "regenerate" }): RowOutcome {
+  const unread = matching(pass.unsaved(), row.sources).filter((path) => !pass.restaged.has(path) && matching([path], row.outputs).length === 0);
+  if (unread.length > 0) {
+    return {
+      kind: "refused",
+      reason: `${row.name}: its generator would read changes this commit does not carry in ${unread.join(", ")}. Stage them with \`git add\`, or commit them apart, then commit again.`,
+    };
+  }
+  const run = runNicedSync(row.command[0], row.command.slice(1), { cwd: pass.root, env: inheritedProcessEnv() });
+  if (run.status !== 0) {
+    const said = `${run.stdout}${run.stderr}`.trimEnd().split("\n").slice(-FAILURE_TAIL_LINES).join("\n");
+    const exit = run.errorCode ?? `exit ${String(run.status)}`;
+    return { kind: "refused", reason: `${row.name}: ${quoted(row.command)} failed (${exit}). Fix the cause, run it, then commit again.\n${said}` };
+  }
+  const untracked = new Set(nulList(pass.git.read(["ls-files", "--others", "--exclude-standard", "-z", "--", ...pathspecs(row.outputs)])));
+  const files = [...nulList(pass.git.read(["diff", "--name-only", "-z", "--", ...pathspecs(row.outputs)])), ...untracked];
+  if (files.length === 0) {
+    return CURRENT;
+  }
+  const drift = row.reportsDrift === true ? driftLines(pass, files, untracked) : [];
+  pass.git.read(["add", "--all", "--", ...files]);
+  return { kind: "regenerated", files, drift };
+}
+
+function syncRow(pass: Pass, row: GeneratedFileRow): RowOutcome {
+  const touched = matching(pass.staged, [...row.sources, ...row.outputs]);
+  if (touched.length === 0) {
+    return CURRENT;
+  }
+  switch (row.mechanism) {
+    case "co-staged":
+      return coStaged(pass, row, touched);
+    case "regenerate":
+      return regenerate(pass, row);
+    default: {
+      const exhaustive: never = row;
+      return exhaustive;
+    }
+  }
+}
+
+/** Regenerate and stage every row the commit's staged paths reach, in table order; refuse what cannot be made current. */
+export function syncStagedGenerated(root: string, rows: readonly GeneratedFileRow[], index: HookIndex = {}): GeneratedSyncResult {
+  const git = gitIn(root, index);
+  let unsaved: readonly string[] | undefined;
+  const pass: Pass = {
+    root,
+    git,
+    staged: new Set(nulList(git.read(STAGED_PATHS_ARGS))),
+    restaged: new Set(),
+    unsaved: () => {
+      unsaved ??= [...nulList(git.read(["diff", "--name-only", "-z"])), ...nulList(git.read(["ls-files", "--others", "--exclude-standard", "-z"]))];
+      return unsaved;
+    },
+  };
+  const regenerated: { row: string; files: readonly string[] }[] = [];
+  const drift: string[] = [];
+  const refusals: string[] = [];
+  for (const row of rows) {
+    const outcome = syncRow(pass, row);
+    if (outcome.kind === "refused") {
+      refusals.push(outcome.reason);
+    } else if (outcome.kind === "regenerated") {
+      regenerated.push({ row: row.name, files: outcome.files });
+      drift.push(...outcome.drift);
+      for (const file of outcome.files) {
+        pass.staged.add(file);
+        pass.restaged.add(file);
+      }
+    }
+  }
+  return { regenerated, drift, refusals };
+}
+
+/**
+ * After a commit, reset each output the index still holds apart from HEAD when its working copy equals HEAD: a commit
+ * with pathspecs restaged the output only in its temporary index, and the stale index entry would revert it next commit.
+ */
+export function restageCommittedOutputs(root: string, rows: readonly GeneratedFileRow[], index: HookIndex = {}): string[] {
+  const git = gitIn(root, index);
+  const held = nulList(git.read(["diff", "--cached", "--name-only", "-z", "--", ...pathspecs(rows.flatMap((row) => row.outputs))]));
+  const reset = held.filter((file) => git.status(["diff", "--quiet", "HEAD", "--", file]) === 0);
+  for (const file of reset) {
+    git.read(["reset", "--quiet", "HEAD", "--", file]);
+  }
+  return reset;
+}
