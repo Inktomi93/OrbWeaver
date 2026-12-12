@@ -20,7 +20,7 @@ function teachGaps(tree: CatalogTree, teach: CatalogTeach, subject: string): rea
 }
 
 function refResolves(tree: CatalogTree, ref: CatalogSettingRef): boolean {
-  return tree[ref.group]?.[ref.sub]?.settings?.[ref.setting] !== undefined;
+  return tree[ref.group][ref.sub]?.settings?.[ref.setting] !== undefined;
 }
 
 function leafGaps(tree: CatalogTree, leaf: CatalogLeaf, subject: string): readonly string[] {
