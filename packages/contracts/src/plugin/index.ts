@@ -90,6 +90,7 @@ export { pluginMacroViewSchema } from "./macro-view.ts";
 export type { PluginBuiltAgainst, PluginBundleHash, PluginCapability, PluginManifest, PluginSlug } from "./manifest.ts";
 export {
   NET_HOSTS_MAX,
+  PLUGIN_BUNDLE_ENTRY_MTIME,
   PLUGIN_BUNDLE_MAX_BYTES,
   PLUGIN_BUNDLE_ROUTE,
   PLUGIN_CAPABILITIES,

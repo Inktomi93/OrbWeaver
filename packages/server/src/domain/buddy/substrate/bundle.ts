@@ -1,20 +1,22 @@
 // domain/buddy/substrate/bundle — a session's files as the plugin domain takes them: a deterministic zip, and the
 // identity a manifest names. The plugin domain's funnel judges everything else when the bytes reach it.
-import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ASSET_ENTRY_RE, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import {
+  PLUGIN_BUNDLE_ENTRY_MTIME,
+  PLUGIN_MAIN_ENTRY,
+  PLUGIN_MANIFEST_ENTRY,
+  PLUGIN_UI_ASSET_ENTRY_RE,
+  PLUGIN_UI_ENTRY,
+  pluginManifestSchema,
+} from "@orb/contracts/plugin";
 import { builtBundle, storedBuildOutput } from "@orb/workbench";
 import { zipSync } from "fflate";
 import { z } from "zod";
 
 type Files = ReadonlyMap<string, Uint8Array>;
 
-// fflate's zipSync takes its DOS date from local time and refuses 1980-01-01, so a mid-year UTC stamp keeps the packed
-// bundle identical on every host.
-// 2020-06-01T00:00:00Z.
-const BUNDLE_MTIME_MS = 1_590_969_600_000;
-
 /** `files` as bundle bytes, the same on every host for the same files. */
 export function zipBundle(files: Files): Uint8Array {
-  return zipSync(Object.fromEntries([...files].map(([path, bytes]) => [path, [bytes, { mtime: BUNDLE_MTIME_MS }] as const])));
+  return zipSync(Object.fromEntries([...files].map(([path, bytes]) => [path, [bytes, { mtime: PLUGIN_BUNDLE_ENTRY_MTIME }] as const])));
 }
 
 // The identity half of a manifest; the plugin domain's funnel judges the rest when the user installs.

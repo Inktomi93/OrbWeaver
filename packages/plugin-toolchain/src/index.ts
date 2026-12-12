@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import type { PluginManifest } from "@orb/contracts/plugin";
-import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
+import { PLUGIN_BUNDLE_ENTRY_MTIME, PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import { zipSync } from "fflate";
 import ts from "typescript";
 import { capabilityProblems } from "./capability-check.ts";
@@ -633,8 +633,6 @@ export async function stalePluginArtifacts(result: PluginAuthorResult): Promise<
   return stale;
 }
 
-const BUNDLE_MTIME_MS = 331_257_600_000;
-
 async function optionalAssetEntries(pluginDirectory: string): Promise<ReadonlyArray<readonly [string, Uint8Array]>> {
   const assetDirectory = join(pluginDirectory, "ui", "assets");
   let entries: Dirent[];
@@ -687,7 +685,7 @@ export async function packPluginDirectory(project: PluginAuthorProject): Promise
     ...(await optionalAssetEntries(project.pluginDirectory)),
   ];
   const entries = Object.fromEntries(
-    files.map(([path, bytes]): [string, [Uint8Array, { readonly mtime: number }]] => [path, [bytes, { mtime: BUNDLE_MTIME_MS }]]),
+    files.map(([path, bytes]): [string, [Uint8Array, { readonly mtime: string }]] => [path, [bytes, { mtime: PLUGIN_BUNDLE_ENTRY_MTIME }]]),
   );
   return { ...result, bundle: zipSync(entries) };
 }
