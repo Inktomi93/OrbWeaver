@@ -13,8 +13,9 @@
 //   closed union, or a constant that names one key): the key is typed, the record is not, so a rename on the producer
 //   side reads `undefined` with no error;
 // - a single-test `if`/`else` or ternary on a closed string union of three or more members whose untested arm takes two
-//   or more members and yields a value of its own: that arm absorbs the next member too. An arm that yields `undefined`,
-//   `null`, `false` or a bare `return` answers "not that member", which stays true for a new one. A chain of two or more
+//   or more members and decides for them: that arm absorbs the next member too. The arm does not decide when either arm
+//   yields `undefined`, `null`, `false` or a bare `return` (one member opts in or out), when it passes the subject on,
+//   or when an arm reads a field the un-narrowed type lacks (the test narrows a variant). A chain of two or more
 //   tests on one subject is `orb/closed-union-dispatch`'s, and a switch is `@typescript-eslint/switch-exhaustiveness-check`'s;
 // - a hand-written `x is T` predicate narrowing to two or more string literals: a member added to `T` passes `tsc` and
 //   the predicate answers false for it at run time. A predicate is built from the union when its body reads a
@@ -37,6 +38,9 @@ const AXIS_NAME = /^(?:kind|status|role)$|[a-z](?:Kind|Status|Role)$/u;
 const ABSORBING_UNION_MIN_MEMBERS = 3;
 // An arm that takes one member is that member, narrowed; two or more is an `else` that will take the next one too.
 const ABSORBED_MIN_MEMBERS = 2;
+const SAFE_PARSE = "safeParse";
+const PARSE_SUCCESS = "success";
+const PARSED_DATA = "data";
 // A table over one key, or a predicate onto one literal, is that literal: `tsc` holds its one spelling.
 const CLOSED_KEYS_MIN = 2;
 // Past this many alias hops the walk stops: a table's annotation names its key union within a hop or two.
@@ -115,13 +119,21 @@ function collectionMembers(checker: ts.TypeChecker, receiver: ts.Expression): Re
   const declaration = symbol === undefined ? undefined : targetOf(checker, symbol).valueDeclaration;
   const initializer = declaration !== undefined && ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
   const built = initializer === undefined ? undefined : peeled(initializer).inner;
-  const [source] = built !== undefined && ts.isNewExpression(built) ? (built.arguments ?? []) : [];
+  // A Set built from a collection, or a widening alias of one (`const ALL: readonly string[] = TUPLE`).
+  const [source] = built === undefined ? [] : sourcesOf(built);
   if (source !== undefined) {
     return collectionMembers(checker, source);
   }
   const member = probedMemberType(checker, checker.getTypeAtLocation(inner));
   return member === undefined ? undefined : literalValues(checker, member);
 }
+
+const sourcesOf = (built: ts.Expression): readonly ts.Expression[] => {
+  if (ts.isNewExpression(built)) {
+    return built.arguments ?? [];
+  }
+  return ts.isIdentifier(built) ? [built] : [];
+};
 
 // A membership read of the parameter: `C.includes(p)`, `C.has(p)`, `C.some((m) => m === p)`, `p in C` or
 // `Object.hasOwn(C, p)`, answering with the members of `C`.
@@ -147,6 +159,39 @@ function probedMembers(checker: ts.TypeChecker, parameter: string, expression: t
     return compared ? collectionMembers(checker, receiver) : undefined;
   }
   return undefined;
+}
+
+// The members another built answer gives for the parameter: a type predicate's call on it (`isKnob(p)`), or a schema's
+// parse of it (`SCHEMA.safeParse(p).success`), answering with the type it narrows or parses to.
+function delegatedMembers(checker: ts.TypeChecker, parameter: string, expression: ts.Expression): ReadonlySet<string> | undefined {
+  if (ts.isCallExpression(expression) && expression.arguments.some((argument) => isNamed(argument, parameter))) {
+    const signature = checker.getResolvedSignature(expression);
+    const predicate = signature === undefined ? undefined : checker.getTypePredicateOfSignature(signature);
+    return predicate?.type === undefined ? undefined : literalValues(checker, predicate.type);
+  }
+  const parsed = ts.isPropertyAccessExpression(expression) && expression.name.text === PARSE_SUCCESS ? expression.expression : undefined;
+  if (parsed === undefined || !ts.isCallExpression(parsed) || !ts.isPropertyAccessExpression(parsed.expression) || parsed.expression.name.text !== SAFE_PARSE) {
+    return undefined;
+  }
+  const data = checker.getTypeAtLocation(parsed).getProperty(PARSED_DATA);
+  return data === undefined ? undefined : literalValues(checker, checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(data, parsed)));
+}
+
+// Whether a predicate's answer already follows its type: built from a collection, a table or another answer, or a
+// predicate that narrows away only `undefined` or `null`, which asks a question about a value, not about membership.
+function answersMembership(
+  checker: ts.TypeChecker,
+  fn: ts.SignatureDeclaration & { readonly body?: ts.ConciseBody | undefined },
+  parameterName: string,
+  narrowed: ReadonlySet<string>,
+): boolean {
+  const parameter = fn.parameters.find((candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === parameterName);
+  const domain = parameter === undefined ? undefined : literalValues(checker, checker.getNonNullableType(checker.getTypeAtLocation(parameter.name)));
+  if (sameSet(domain, narrowed)) {
+    return true;
+  }
+  const expression = fn.body === undefined ? undefined : returnedExpression(fn.body);
+  return expression !== undefined && builtPredicate(checker, { parameter: parameterName, narrowed, domain }, expression);
 }
 
 // The literals a conjunction of `p !== "x"` tests rules out, or undefined when it tests anything else.
@@ -186,7 +231,11 @@ function builtPredicate(checker: ts.TypeChecker, shape: PredicateShape, body: ts
   if (ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && builtPredicate(checker, shape, inner.right)) {
     return true;
   }
-  if (sameSet(probedMembers(checker, parameter, inner), narrowed) || readsTotalTable(checker, shape, inner)) {
+  if (
+    sameSet(probedMembers(checker, parameter, inner), narrowed) ||
+    sameSet(delegatedMembers(checker, parameter, inner), narrowed) ||
+    readsTotalTable(checker, shape, inner)
+  ) {
     return true;
   }
   // A predicate that rules members out of a closed parameter answers true for a member the parameter gains.
@@ -312,8 +361,9 @@ interface Branch {
 
 const isTypeofTest = ({ subject }: UnionTest): boolean => subject.type === AST_NODE_TYPES.UnaryExpression && subject.operator === "typeof";
 
-// The arm the untested members reach yields nothing.
-const absorbsNothing = (tested: UnionTest, branch: Branch): boolean => yieldsNothing(tested.equal ? branch.no : branch.yes);
+// The arm the tested members reach, and the arm every other member reaches.
+const armsOf = (tested: UnionTest, branch: Branch): { readonly special: TSESTree.Node; readonly absorbing: TSESTree.Node } =>
+  tested.equal ? { special: branch.yes, absorbing: branch.no } : { special: branch.no, absorbing: branch.yes };
 
 // An arm that yields no value of its own: `undefined`, `null`, `false`, an empty block or a bare `return`, alone or as
 // the one statement of its block.
@@ -333,6 +383,13 @@ function yieldsNothing(arm: TSESTree.Node): boolean {
       return false;
   }
 }
+
+function someDescendant(root: ts.Node, found: (node: ts.Node) => boolean): boolean {
+  return found(root) || (ts.forEachChild(root, (child) => (someDescendant(child, found) ? true : undefined)) ?? false);
+}
+
+// Whether the node or one of its descendants is an expression spelled `text`.
+const readsText = (root: ts.Node, text: string): boolean => someDescendant(root, (node) => ts.isExpression(node) && node.getText() === text);
 
 /** Refuses the closed-vocabulary shapes in the file header. */
 export const closedVocabularyRule: OrbRule = {
@@ -435,11 +492,39 @@ export const closedVocabularyRule: OrbRule = {
       },
       textOf,
     };
+    // Whether the absorbing arm decides something for the members it takes. It does not when either arm yields nothing
+    // (one member opts in or out, and a new member keeps the general case), when it passes the subject on (the member is
+    // handled as itself further on, where tsc sees it), or when the test exists to read a field only the tested variant
+    // or only the rest carry (the narrowing is the point, and a new variant has its own fields checked).
+    const decidesForTheRest = (tested: UnionTest, branch: Branch): boolean => {
+      const { special, absorbing } = armsOf(tested, branch);
+      if (yieldsNothing(special) || yieldsNothing(absorbing)) {
+        return false;
+      }
+      const subject = textOf(tested.subject);
+      return !(readsText(toTs.get(absorbing), subject) || readsNarrowedField(tested.subject, [special, absorbing]));
+    };
+    // A property read on the subject's object that its declared, un-narrowed type does not carry.
+    const readsNarrowedField = (subject: TSESTree.Expression, arms: readonly TSESTree.Node[]): boolean => {
+      const peeledSubject = subject.type === AST_NODE_TYPES.ChainExpression ? subject.expression : subject;
+      if (peeledSubject.type !== AST_NODE_TYPES.MemberExpression || peeledSubject.computed) {
+        return false;
+      }
+      const base = peeledSubject.object;
+      const declared = checker.getNonNullableType(reader.declaredTypeOf(base));
+      const baseText = textOf(base);
+      return arms.some((arm) =>
+        someDescendant(toTs.get(arm), (node) => {
+          const read = ts.isPropertyAccessExpression(node) && node.expression.getText() === baseText;
+          return read && checker.getPropertyOfType(declared, node.name.text) === undefined;
+        }),
+      );
+    };
     const judgeTail = (head: TSESTree.Node, branch: Branch, chainTests: readonly TSESTree.Expression[]): void => {
       const tested = unionTestOf(reader, branch.test);
       // `typeof` answers a runtime type, not a member of a vocabulary. An arm that yields nothing answers "not that
       // member", which stays true for a member the union gains.
-      if (tested === undefined || isTypeofTest(tested) || absorbsNothing(tested, branch)) {
+      if (tested === undefined || isTypeofTest(tested) || !decidesForTheRest(tested, branch)) {
         return;
       }
       // Two or more tests on the subject are a dispatch chain, `orb/closed-union-dispatch`'s to judge.
@@ -475,10 +560,7 @@ export const closedVocabularyRule: OrbRule = {
       if (narrowed === undefined || !ts.isIdentifier(predicate.parameterName) || fn.body === undefined) {
         return;
       }
-      const expression = returnedExpression(fn.body);
-      const parameter = fn.parameters.find((candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === predicate.parameterName.getText());
-      const domain = parameter === undefined ? undefined : literalValues(checker, checker.getTypeAtLocation(parameter.name));
-      if (expression !== undefined && builtPredicate(checker, { parameter: predicate.parameterName.text, narrowed, domain }, expression)) {
+      if (answersMembership(checker, fn, predicate.parameterName.text, narrowed)) {
         return;
       }
       const edit = tuplePredicateEdit({ checker, fn, narrowedType: predicate.type, parameter: predicate.parameterName.text });

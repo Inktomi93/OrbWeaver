@@ -154,6 +154,32 @@ test.for([
     source: "interface Wide { readonly kind: string }\ndeclare const loose: { readonly kind: string };\nexport const out: Wide = { kind: loose.kind };",
   },
   { name: "an object with no declared slot", source: "export const out = { kind: row.kind };" },
+  {
+    name: "a predicate that delegates to another built predicate",
+    source:
+      'const OPEN = ["draft", "sent"] as const;\nfunction isOpen(m: string): m is (typeof OPEN)[number] {\n  return (OPEN as readonly string[]).includes(m);\n}\nexport function isOpenMode(m: ProbeMode): m is "draft" | "sent" {\n  return m !== "held" && isOpen(m);\n}',
+  },
+  {
+    name: "a predicate read from a schema's parse",
+    source:
+      'declare const OPEN_SCHEMA: { safeParse(value: unknown): { success: true; data: "draft" | "sent" } | { success: false; data?: undefined } };\nexport function isOpen(m: ProbeMode): m is "draft" | "sent" {\n  return OPEN_SCHEMA.safeParse(m).success;\n}',
+  },
+  {
+    name: "a predicate read from a widened alias of a tuple",
+    source:
+      'const OPEN = ["draft", "sent"] as const;\nconst OPEN_TEXT: readonly string[] = OPEN;\nexport function isOpen(m: string): m is (typeof OPEN)[number] {\n  return OPEN_TEXT.includes(m);\n}',
+  },
+  {
+    name: "a predicate that narrows away only undefined",
+    source: "export function isSet(m: ProbeMode | undefined): m is ProbeMode {\n  return m !== undefined && m.length > 0;\n}",
+  },
+  { name: "a branch whose tested member opts out", source: 'export const v = mode === "draft" ? null : 2;' },
+  { name: "a branch whose absorbing arm passes the member on", source: 'export const v = mode === "draft" ? "sent" : mode;' },
+  {
+    name: "a branch that narrows to read a field only the tested variant carries",
+    source:
+      'type Shape = { readonly kind: "a"; readonly n: number } | { readonly kind: "b" } | { readonly kind: "c" };\ndeclare const shape: Shape;\nexport const v = shape.kind === "a" ? shape.n : 0;',
+  },
 ])("passes $name", async ({ source }, { scratch }) => {
   expect(await findings(scratch, source)).toEqual([]);
 });
@@ -270,11 +296,18 @@ test.for([
     after: "const T: { readonly [K in ProbeMode]: number | null } = { draft: 1, sent: null, held: null, };\nexport const n = T[mode];",
   },
   {
-    name: "a hand predicate reads the tuple its type derives from",
+    name: "a hand predicate reads the tuple its type derives from, by `some` where `includes` takes only members",
     source:
       'const OPEN = ["draft", "sent"] as const;\ntype Open = (typeof OPEN)[number];\nexport function isOpen(m: ProbeMode): m is Open {\n  return m === "draft" || m === "sent";\n}',
     after:
-      'const OPEN = ["draft", "sent"] as const;\ntype Open = (typeof OPEN)[number];\nexport function isOpen(m: ProbeMode): m is Open {\n  return OPEN.includes(m);\n}',
+      'const OPEN = ["draft", "sent"] as const;\ntype Open = (typeof OPEN)[number];\nexport function isOpen(m: ProbeMode): m is Open {\n  return OPEN.some((member) => member === m);\n}',
+  },
+  {
+    name: "a reader's undefined test on the row and on the const it is read into becomes a null test",
+    source:
+      "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nconst cell = T[mode];\nexport const n = cell === undefined ? 0 : cell;\nexport const has = T[mode] !== undefined;",
+    after:
+      "const T: Record<ProbeMode, number | null> = { draft: 1, sent: null, held: null };\nconst cell = T[mode];\nexport const n = cell === null ? 0 : cell;\nexport const has = T[mode] !== null;",
   },
 ])("fixes $name", async ({ source, after }, { scratch }) => {
   expect(await fixedSource(scratch, source)).toBe(after);
@@ -285,6 +318,15 @@ test.for([
   {
     name: "a Partial table whose keys the file reads as a type",
     source: "const T = { draft: 1 } as const satisfies Partial<Record<ProbeMode, number>>;\nexport type Listed = keyof typeof T;",
+  },
+  {
+    name: "a Partial table the file enumerates, where a null row would be a new entry",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const rows = Object.entries(T);",
+  },
+  {
+    name: "a hand predicate that asks more than membership",
+    source:
+      'const OPEN = ["draft", "sent"] as const;\ntype Open = (typeof OPEN)[number];\nexport function isOpen(m: ProbeMode): m is Open {\n  return m.length > 4;\n}',
   },
   {
     name: "a hand predicate whose type names no tuple",

@@ -75,7 +75,7 @@ function parseSupportArgs(args: readonly string[]): ParsedSupportArgs {
 }
 
 function isProjectCommand(value: string | undefined): value is ProjectCommand {
-  return value === "build" || value === "check" || value === "pack";
+  return PROJECT_COMMANDS.some((member) => member === value);
 }
 
 function parseProjectArgs(command: ProjectCommand, args: readonly string[]): ParsedProjectArgs {

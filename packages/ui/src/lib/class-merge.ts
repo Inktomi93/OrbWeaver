@@ -201,13 +201,26 @@ const THEME_FEEDS = Object.values<ClassDefinitions>(getDefaultConfig().classGrou
   .filter(([family, utility]) => family !== "spacing" || utility !== "leading");
 
 /** The families no theme key feeds: their scales reach the merger as plain class groups here. */
-const UNTHEMED_UTILITIES: Partial<Record<CssMergeFamily, readonly string[]>> = {
+const UNTHEMED_UTILITIES: Record<CssMergeFamily, readonly string[] | null> = {
   "border-width": BORDER_UTILITIES,
   "stroke-width": ["stroke"],
   width: SIZING_UTILITIES,
   size: SIZING_UTILITIES,
   height: SIZING_UTILITIES,
   opacity: ["opacity"],
+  color: null,
+  spacing: null,
+  radius: null,
+  aspect: null,
+  shadow: null,
+  blur: null,
+  font: null,
+  "font-weight": null,
+  text: null,
+  leading: null,
+  tracking: null,
+  container: null,
+  ease: null,
 };
 
 /** A class belongs to a family only through a utility that family feeds: `flex-col` is no spacing class, though `col` is a spacing token. */

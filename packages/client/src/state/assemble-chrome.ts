@@ -31,9 +31,11 @@ import type { SectionDefinition } from "./section-registry.ts";
 const CHROME_ZONE_SET = new Set<string>(CHROME_ZONES);
 
 /** Which modal-trigger placements surface as a chrome entry, and in which zone (today's vocab). */
-const PLACEMENT_ZONE: Partial<Record<ModalTriggerPlacement, ChromeZone>> = {
+const PLACEMENT_ZONE: Record<ModalTriggerPlacement, ChromeZone | null> = {
   "rail.end": "rail.end",
   "topbar.trail": "topbar.trail",
+  "mobile-tab": null,
+  surface: null,
 };
 
 export interface AssembleChromeInput {
@@ -88,7 +90,7 @@ export function assembleChrome({ sections, modals, widgets }: AssembleChromeInpu
     ...sections.map(sectionEntry),
     ...modals.flatMap((def, index) => {
       const zone = PLACEMENT_ZONE[def.trigger.placement];
-      return zone === undefined ? [] : [modalEntry(def, zone, index)];
+      return zone === null ? [] : [modalEntry(def, zone, index)];
     }),
     ...widgets,
   ];

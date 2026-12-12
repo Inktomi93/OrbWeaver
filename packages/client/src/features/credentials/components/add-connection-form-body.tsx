@@ -80,7 +80,9 @@ const FORM_FIELD_OF_TARGET = {
   baseUrl: "baseUrl",
   model: "model",
   credential: "credentialId",
-} as const satisfies Partial<Record<ConnectionRefusalTarget, keyof AddConnectionFormValues>>;
+  route: null,
+  connection: null,
+} as const satisfies Record<ConnectionRefusalTarget, keyof AddConnectionFormValues | null>;
 
 /** The `connection.create` input for a submitted draft. No secret rides it: the key is referenced by id. */
 function connectionInput(args: {

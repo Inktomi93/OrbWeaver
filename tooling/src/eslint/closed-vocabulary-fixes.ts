@@ -15,6 +15,7 @@ export interface TextEdit {
 const PARTIAL = "Partial";
 const READONLY = "Readonly";
 const RECORD = "Record";
+const INCLUDES = "includes";
 // A key spelled bare in an object literal; anything else is quoted.
 const BARE_KEY = /^[a-z][A-Za-z0-9]*$/u;
 
@@ -73,6 +74,68 @@ const isExported = (declaration: ts.VariableDeclaration): boolean => {
   return ts.isVariableStatement(statement) && (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
 };
 
+const UNDEFINED = "undefined";
+const NULL = "null";
+const EQUALITY = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+]);
+
+// Every identifier in the file that resolves to `symbol`, the declaring name excluded.
+function referencesTo(checker: ts.TypeChecker, source: ts.SourceFile, symbol: ts.Symbol, declared: ts.Node): readonly ts.Identifier[] {
+  const found: ts.Identifier[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && node !== declared && checker.getSymbolAtLocation(node) === symbol) {
+      found.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+// The `undefined` a comparison of `value` names, as the edit that makes it `null`.
+function undefinedOperand(value: ts.Expression): TextEdit | undefined {
+  const { parent } = value;
+  if (!(ts.isBinaryExpression(parent) && EQUALITY.has(parent.operatorToken.kind))) {
+    return undefined;
+  }
+  const other = parent.left === value ? parent.right : parent.left;
+  return ts.isIdentifier(other) && other.text === UNDEFINED ? { range: [other.getStart(), other.getEnd()], text: NULL } : undefined;
+}
+
+// The edits that move each reader's "no row" test from `undefined` to `null`: a test on the row read itself, or on the
+// const the row is read into. Undefined when the table is used other than by a row read (enumerated, passed, `in`), whose
+// meaning a null row changes.
+function readerEdits(checker: ts.TypeChecker, name: ts.Identifier): readonly TextEdit[] | undefined {
+  const source = name.getSourceFile();
+  const symbol = checker.getSymbolAtLocation(name);
+  if (symbol === undefined) {
+    return undefined;
+  }
+  const edits: TextEdit[] = [];
+  for (const reference of referencesTo(checker, source, symbol, name)) {
+    const read = reference.parent;
+    const isRowRead = (ts.isElementAccessExpression(read) || ts.isPropertyAccessExpression(read)) && read.expression === reference;
+    if (!isRowRead) {
+      return undefined;
+    }
+    const direct = undefinedOperand(read);
+    if (direct !== undefined) {
+      edits.push(direct);
+    }
+    const holder = read.parent;
+    if (ts.isVariableDeclaration(holder) && holder.initializer === read && ts.isIdentifier(holder.name)) {
+      const held = checker.getSymbolAtLocation(holder.name);
+      const tests = held === undefined ? [] : referencesTo(checker, source, held, holder.name).map(undefinedOperand);
+      edits.push(...tests.flatMap((edit) => (edit === undefined ? [] : [edit])));
+    }
+  }
+  return edits;
+}
+
 /** The edits that make a Partial table total, or undefined when another reader could depend on its keys. */
 export function totalTableEdits(args: {
   readonly checker: ts.TypeChecker;
@@ -95,14 +158,17 @@ export function totalTableEdits(args: {
     return undefined;
   }
   const retyped = totalAnnotation(checker, program, annotation);
+  const readers = readerEdits(checker, declaration.name);
   const missing = [...keys].filter((key) => !spelled.has(key));
-  if (retyped === undefined) {
+  if (retyped === undefined || readers === undefined) {
     return undefined;
   }
   // Each missing member follows the last row, so an existing trailing comma stays after the new last row.
   const last = table.properties.at(-1);
   const rows = missing.map((key) => `, ${BARE_KEY.test(key) ? key : JSON.stringify(key)}: null`).join("");
-  return missing.length === 0 || last === undefined ? retyped : [...retyped, { range: [last.getEnd(), last.getEnd()], text: rows }];
+  return missing.length === 0 || last === undefined
+    ? [...retyped, ...readers]
+    : [...retyped, { range: [last.getEnd(), last.getEnd()], text: rows }, ...readers];
 }
 
 // The tuple a narrowed type is derived from: `(typeof X)[number]`, or an alias of it.
@@ -119,8 +185,8 @@ function tupleOf(checker: ts.TypeChecker, node: ts.TypeNode): ts.Identifier | un
   return alias === undefined ? undefined : tupleOf(checker, alias.type);
 }
 
-/** The edit that rewrites a predicate's body as `TUPLE.includes(parameter)`, or undefined when no tuple of its narrowed
- *  type is in scope at the predicate or the body is more than one returned expression. */
+/** The edit that rewrites a predicate's body as one membership read on its tuple, or undefined when no tuple of its
+ *  narrowed type is in scope at the predicate or the body is anything but literal equalities on the parameter. */
 export function tuplePredicateEdit(args: {
   readonly checker: ts.TypeChecker;
   readonly fn: ts.SignatureDeclaration & { readonly body?: ts.ConciseBody | undefined };
@@ -141,14 +207,52 @@ export function tuplePredicateEdit(args: {
   ) {
     return undefined;
   }
-  const read = `${tuple.text}.includes(${parameter})`;
+  const returned = returnedOf(body);
+  if (returned === undefined || !isEqualityChain(returned, parameter)) {
+    return undefined;
+  }
+  const read = acceptsParameter(checker, tuple, fn, parameter)
+    ? `${tuple.text}.includes(${parameter})`
+    : `${tuple.text}.some((member) => member === ${parameter})`;
+  return { range: [returned.getStart(), returned.getEnd()], text: read };
+}
+
+// The one expression a function body returns: an expression body, or a block of one `return`.
+function returnedOf(body: ts.ConciseBody): ts.Expression | undefined {
   if (!ts.isBlock(body)) {
-    return { range: [body.getStart(), body.getEnd()], text: read };
+    return body;
   }
   const [only] = body.statements;
-  return body.statements.length === 1 && only !== undefined && ts.isReturnStatement(only) && only.expression !== undefined
-    ? { range: [only.expression.getStart(), only.expression.getEnd()], text: read }
-    : undefined;
+  return body.statements.length === 1 && only !== undefined && ts.isReturnStatement(only) ? only.expression : undefined;
+}
+
+// Whether the body only compares the parameter with string literals (`p === "a" || p === "b"`): the one body the
+// membership read says the same thing as. Any other body asks something more, and stays a hand fix.
+function isEqualityChain(expression: ts.Expression, parameter: string): boolean {
+  const inner = ts.isParenthesizedExpression(expression) ? expression.expression : expression;
+  if (!ts.isBinaryExpression(inner)) {
+    return false;
+  }
+  if (inner.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+    return isEqualityChain(inner.left, parameter) && isEqualityChain(inner.right, parameter);
+  }
+  const named = (side: ts.Expression): boolean => ts.isIdentifier(side) && side.text === parameter;
+  const sides = [inner.left, inner.right];
+  return inner.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && sides.some(named) && sides.some((side) => ts.isStringLiteralLike(side));
+}
+
+// Whether the tuple's `includes` takes the parameter as typed: a project without the widened library signature takes
+// only the tuple's own members, so the fix spells the read as `some` there.
+function acceptsParameter(checker: ts.TypeChecker, tuple: ts.Identifier, fn: ts.SignatureDeclaration, parameter: string): boolean {
+  const declared = fn.parameters.find((candidate) => ts.isIdentifier(candidate.name) && candidate.name.text === parameter);
+  const includes = checker.getTypeAtLocation(tuple).getProperty(INCLUDES);
+  const [signature] = includes === undefined ? [] : checker.getTypeOfSymbolAtLocation(includes, tuple).getCallSignatures();
+  const [accepted] = signature?.getParameters() ?? [];
+  return (
+    declared !== undefined &&
+    accepted !== undefined &&
+    checker.isTypeAssignableTo(checker.getTypeAtLocation(declared.name), checker.getTypeOfSymbolAtLocation(accepted, tuple))
+  );
 }
 
 /** An ESLint fix that applies text edits. */

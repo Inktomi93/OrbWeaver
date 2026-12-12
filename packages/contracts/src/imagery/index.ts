@@ -248,18 +248,21 @@ export const SIZE_PRESET_DIMENSIONS = {
 } as const satisfies Record<SizePresetName, { readonly width: number; readonly height: number }>;
 
 /** The `generation.imageSizes` tier a preset needs. A preset absent here is a plain size every image model takes. */
-const SIZE_PRESET_TIER: Readonly<Partial<Record<SizePresetName, ImageSizeTier>>> = {
+const SIZE_PRESET_TIER: Readonly<Record<SizePresetName, ImageSizeTier | null>> = {
   square2k: "2K",
   portrait2k: "2K",
   landscape2k: "2K",
   square4k: "4K",
   portrait4k: "4K",
   landscape4k: "4K",
+  square: null,
+  portrait: null,
+  landscape: null,
 };
 
 /** The tier a preset needs, or `undefined` for a plain preset. */
 export function sizePresetTier(preset: SizePresetName): ImageSizeTier | undefined {
-  return SIZE_PRESET_TIER[preset];
+  return SIZE_PRESET_TIER[preset] ?? undefined;
 }
 
 /** The presets a model offers: the plain ones always, and a larger one only when the model's `imageSizes` lists its tier.
