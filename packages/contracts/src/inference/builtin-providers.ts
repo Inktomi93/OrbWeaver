@@ -291,8 +291,10 @@ export const BUILTIN_PROVIDER_ROWS = [
       diagnostics: "openai",
       effort: EFFORT_SPELLING.reasoningEffort,
       modelInfoApi: "nanogpt",
-      // The Rerank page: `POST /api/v1/rerank` answers `{ results: [{ index, relevance_score }] }`.
+      // The Rerank page: `POST /api/v1/rerank` answers `{ results: [{ index, relevance_score }] }`. It takes a string query
+      // and string documents and rejects any other field (`docs/law/nanogpt-api-surface-replies.md`), so no instruction rides.
       rerankPath: RERANK_PATH,
+      rerankRequest: RERANK_REQUEST.textQueryImageDocuments,
       // The embeddings route takes image items in `input`, in a form that differs by model; the docs give none, so
       // only a model whose curated row states its `imageItem` embeds an image (`docs/law/nanogpt-api-surface.md`).
       imageEmbedApi: "embedding-items",
@@ -490,6 +492,7 @@ export const BUILTIN_PROVIDER_ROWS = [
         sleepingKey: DEFAULT_SLEEPING_KEY,
       },
       rerankPath: RERANK_PATH,
+      rerankRequest: RERANK_REQUEST.scoreParams,
       imageEmbedApi: "vllm-messages",
       // vLLM renders the chat template server-side and hands its exception back.
       errorSpellings: ["chat-template-roles"],
@@ -688,8 +691,11 @@ export const BUILTIN_PROVIDER_ROWS = [
       modelInfoApi: "llama-cpp",
       errorSpellings: ["llama-cpp-jinja", "chat-template-roles"],
       // server.cpp registers `/rerank` and `/v1/rerank` alike, so the path joins under a root or a `/v1` base URL;
-      // the server refuses it unless launched with `--reranking`, and the resolver only routes a rerank-kind model.
+      // the server refuses it unless launched with `--reranking`, and the resolver only routes a rerank-kind model. Its
+      // Jina form takes a string or `{ text, image }` per side and names no instruction field (llama.cpp server README,
+      // POST `/reranking`); OpenRouter's body is that form with a text query.
       rerankPath: RERANK_PATH,
+      rerankRequest: RERANK_REQUEST.textQueryImageDocuments,
     },
     // `tools/server/server.cpp` registers `POST /v1/chat/completions`, `/v1/responses` and `/v1/messages`
     // (llama.cpp 2ed8d0971bdc7b488dd58d21fd6ce1a0dc2b5737). Both other protocols convert to the chat body

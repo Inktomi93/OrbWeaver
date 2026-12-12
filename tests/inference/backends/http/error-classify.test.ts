@@ -203,6 +203,21 @@ test.for(UNREACHABLE_TABLE)("an endpoint that fails with $code is a server fault
   expect({ kind: failure.kind, retryable: failure.retryable, status: failure.apiErrorStatus }).toEqual({ kind: "server", retryable, status: undefined });
 });
 
+// A thrown value's `cause` is any value, so a chain can loop back on itself; every read down it must still end.
+test("a failure whose cause chain loops back on itself is read once around the loop and returns", () => {
+  // No link names a code or a transport word, so every reader walks the whole loop before it gives up.
+  const gaveUp = new Error("upstream gave up");
+  const fetchFailed = new TypeError("fetch failed", { cause: gaveUp });
+  Object.assign(gaveUp, { cause: fetchFailed });
+  expect(providerErrorFromHttp(fetchFailed, ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "unknown", retryable: false });
+
+  // The control: the same loop with a refused connection on it reads as that outage.
+  const connectionRefused = Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
+  const refusedFetch = new TypeError("fetch failed", { cause: connectionRefused });
+  Object.assign(connectionRefused, { cause: refusedFetch });
+  expect(providerErrorFromHttp(refusedFetch, ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
+});
+
 test("a system error code the table does not name stays unknown, transport words read as transient, and an abort is never retried whatever its message says", () => {
   // An unnamed code on a plain error is not an outage, so a bug in our own code is never re-billed as one.
   const other = new TypeError("fetch failed", { cause: Object.assign(new Error("denied"), { code: "EACCES" }) });

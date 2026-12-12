@@ -815,6 +815,15 @@ const OPTIONAL_SIGNAL_SYNTAX = {
     "Require the AbortSignal: thread the caller's real signal, and where none exists above, create one with a comment that says why (docs/law/Spine-TypeScript-and-Patterns.md).",
 };
 
+// A hand-rolled `cause` walk loops forever on a cyclic chain. `causeChain` in `packages/kit/src/error-message/index.ts`
+// is the one walk, and it ends a cycle at the link it revisits. Seen: a step that assigns a link's `cause`, dotted or
+// computed, as a `while` body or a `for` update writes it; a constructor's `this.cause = ...` is not a walk.
+const CAUSE_WALK_SYNTAX = {
+  selector:
+    "AssignmentExpression:not([left.type='MemberExpression']):matches([right.type='MemberExpression'][right.property.name='cause'], [right.type='MemberExpression'][right.property.value='cause'])",
+  message: "Walk an error's causes with `causeChain` from `@orb/kit/error-message`; a hand-rolled walk never ends on a cyclic chain.",
+};
+
 const SERVER_BASE_SYNTAX = [
   {
     selector: String.raw`:matches(Literal[value=type(string)][raw=/corsproxy\.io/], TemplateElement[value.raw=/corsproxy\.io/])`,
@@ -823,6 +832,7 @@ const SERVER_BASE_SYNTAX = [
   },
   ...MODULE_LOADER_SYNTAX,
   OPTIONAL_SIGNAL_SYNTAX,
+  CAUSE_WALK_SYNTAX,
 ];
 // A child process or Worker launched without `env` inherits the whole process environment, so a reserved agent-SDK
 // key or secret the boot scrub missed reaches it (D8's credential firewall). Every launch in server, inference and workbench
@@ -971,7 +981,7 @@ const TRACK_STAMP_SYNTAX = {
 // Flat config replaces rule options, so each authored override carries the invariant.
 const restrictedSyntax = (...restrictions: object[]): Linter.RuleEntry => ["error", INVISIBLE_CONTROL_SYNTAX, ...restrictions];
 
-const CLIENT_SYNTAX = [CLIENT_QUERY_KEY_SYNTAX, CLIENT_FORM_NAME_SYNTAX, EMPTY_ARIA_NAME_SYNTAX, RAW_FONT_SIZE_SYNTAX, CLOCK_SYNTAX];
+const CLIENT_SYNTAX = [CLIENT_QUERY_KEY_SYNTAX, CLIENT_FORM_NAME_SYNTAX, EMPTY_ARIA_NAME_SYNTAX, RAW_FONT_SIZE_SYNTAX, CLOCK_SYNTAX, CAUSE_WALK_SYNTAX];
 
 function rootSources(...refs: string[]): string[] {
   return refs.map((ref) => {
@@ -2708,21 +2718,23 @@ export default [
   { files: IMPERSONATE_STREAM_HOME, rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SOURCE_SYNTAX, CLOCK_SYNTAX, IMPERSONATE_STREAM_SYNTAX) } },
   { files: SERVER_CLOCK_HOME, rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SOURCE_SYNTAX, SERVER_STREAM_SYNTAX) } },
   { files: STREAM_ROUTER_HOME, rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SOURCE_SYNTAX, CLOCK_SYNTAX) } },
-  { files: rootSources("@db"), rules: { "no-restricted-syntax": restrictedSyntax(...MODULE_LOADER_SYNTAX, CLOCK_SYNTAX) } },
+  { files: rootSources("@db"), rules: { "no-restricted-syntax": restrictedSyntax(...MODULE_LOADER_SYNTAX, CLOCK_SYNTAX, CAUSE_WALK_SYNTAX) } },
   {
     files: DB_SCHEMA_SOURCES,
-    rules: { "no-restricted-syntax": restrictedSyntax(...MODULE_LOADER_SYNTAX, CLOCK_SYNTAX, ...PLAIN_TEXT_COLUMN_SYNTAX, ...STAMP_DEFAULT_SYNTAX) },
+    rules: {
+      "no-restricted-syntax": restrictedSyntax(...MODULE_LOADER_SYNTAX, CLOCK_SYNTAX, CAUSE_WALK_SYNTAX, ...PLAIN_TEXT_COLUMN_SYNTAX, ...STAMP_DEFAULT_SYNTAX),
+    },
   },
   {
     files: rootSources("@kit", "@default-content", "@showcase", "@plugin-toolchain"),
     ignores: KIT_CLOCK_HOME,
-    rules: { "no-restricted-syntax": restrictedSyntax(CLOCK_SYNTAX, OPTIONAL_SIGNAL_SYNTAX) },
+    rules: { "no-restricted-syntax": restrictedSyntax(CLOCK_SYNTAX, OPTIONAL_SIGNAL_SYNTAX, CAUSE_WALK_SYNTAX) },
   },
-  { files: KIT_CLOCK_HOME, rules: { "no-restricted-syntax": restrictedSyntax(OPTIONAL_SIGNAL_SYNTAX) } },
+  { files: KIT_CLOCK_HOME, rules: { "no-restricted-syntax": restrictedSyntax(OPTIONAL_SIGNAL_SYNTAX, CAUSE_WALK_SYNTAX) } },
   {
     files: rootSources("@contracts"),
     rules: {
-      "no-restricted-syntax": restrictedSyntax(CLOCK_SYNTAX, OPTIONAL_SIGNAL_SYNTAX, {
+      "no-restricted-syntax": restrictedSyntax(CLOCK_SYNTAX, OPTIONAL_SIGNAL_SYNTAX, CAUSE_WALK_SYNTAX, {
         selector:
           "Property:matches([key.name=/^(url|uri|email|baseUrl|sourceUrl|provenanceUrl)$/], [key.value=/^(url|uri|email|baseUrl|sourceUrl|provenanceUrl)$/]) CallExpression[callee.object.name='z'][callee.property.name='string']",
         message: "Use a Zod format for an address. Use its owning text schema for preserved metadata or diagnostic text.",
@@ -2740,7 +2752,7 @@ export default [
   },
   {
     files: ["packages/ui/src/**/*.{ts,tsx}"],
-    rules: { "no-restricted-syntax": restrictedSyntax(EMPTY_ARIA_NAME_SYNTAX, RAW_FONT_SIZE_SYNTAX, CLOCK_SYNTAX) },
+    rules: { "no-restricted-syntax": restrictedSyntax(EMPTY_ARIA_NAME_SYNTAX, RAW_FONT_SIZE_SYNTAX, CLOCK_SYNTAX, CAUSE_WALK_SYNTAX) },
   },
   {
     files: ["packages/server/src/domain/settings/seed-themes.ts", "packages/server/src/domain/preset/seed.ts"],

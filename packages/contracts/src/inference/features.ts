@@ -447,8 +447,9 @@ const ERROR_SPELLINGS = ["llama-cpp-jinja", "chat-template-roles", "literouter-m
 export type ErrorSpelling = (typeof ERROR_SPELLINGS)[number];
 
 /** The rerank body a server takes: `score-params` = vLLM's (a side with an image is a `{ content: [...] }` score param,
- *  and an instruction rides for an instruction-aware model); `text-query-image-documents` = OpenRouter's (a string query,
- *  each document a string or `{ text, image }`, no instruction field). */
+ *  and an instruction rides for an instruction-aware model); `text-query-image-documents` = a string query, each document
+ *  a string or `{ text, image }`, no instruction field: OpenRouter's, NanoGPT's text-only one and llama.cpp's Jina form.
+ *  A server with no stated body is not sent one: rerank on it reads `requirement-unmet`. */
 export const RERANK_REQUESTS = ["score-params", "text-query-image-documents"] as const;
 export type RerankRequestShape = (typeof RERANK_REQUESTS)[number];
 /** Each rerank body by name, the one spelling a site outside this file imports (`orb/vocabulary-literal`). */
@@ -461,6 +462,7 @@ export const RERANK_REQUEST = {
  *  input; `embedding-items` = the OpenAI embeddings `input` array, one item per request, in the item form the model's
  *  embedding capability states (`imageItem`). */
 export const IMAGE_EMBED_APIS = ["vllm-messages", "embedding-items"] as const;
+export type ImageEmbedApi = (typeof IMAGE_EMBED_APIS)[number];
 
 /** How a router takes its routing fields on this route: `openrouter-provider` = OpenRouter's sticky session key
  *  (`session_id`) beside its `provider` block. */

@@ -6,7 +6,7 @@
 
 import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { Wire, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import { errorMessage } from "@orb/kit/error-message";
+import { causeChain, errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
@@ -95,6 +95,13 @@ export function classifyHttpAnswer(status: number | undefined, body: unknown, wi
   return vendorRefusesRetry(headers) ? retryRefused(classified) : classified;
 }
 
+/** A failed answer whose body never arrived whole: its status's reading, and the vendor's retry refusal, which rides the
+ *  headers the cut left intact. The body is never read, so no wire's body codes apply. */
+export function classifyCutAnswer(status: number, headers: Readonly<Record<string, string>>): ProviderErrorClass {
+  const classified = classifyHttpStatus(status);
+  return vendorRefusesRetry(headers) ? retryRefused(classified) : classified;
+}
+
 function classifyAnswerBody(status: number | undefined, body: unknown, wire: Wire): ProviderErrorClass {
   const namesTheKey = credentialCodeOf(body, wire) !== undefined;
   if (status === HTTP_STATUS.badRequest && namesTheKey) {
@@ -130,7 +137,6 @@ export const OPENAI_SPEND_CODES = [
   "project_spend_limit_exceeded",
   "api_key_spend_limit_exceeded",
   "organization_usage_limit_exceeded",
-  "usage_limit_exceeded",
 ] as const;
 /** Anthropic's 429 `error.details.error_code`s for a spend cap (`docs/law/anthropic-api-surface-replies.md`). Its ramp
  *  limit shares the status and honors `retry-after`, so it stays retryable. */
@@ -209,9 +215,10 @@ function overflowsContext(bodyText: string | undefined): boolean {
 // before the message: an abort whose message contains "connection" or "timeout" is still a cancellation, never retried.
 // This backs up `./abort-flatten.ts`.
 function classifyTransport(error: unknown): ProviderErrorClass | null {
-  const seen = new Set<unknown>();
-  for (let at: unknown = error; Error.isError(at) && !seen.has(at); at = at.cause) {
-    seen.add(at);
+  for (const at of causeChain(error)) {
+    if (!Error.isError(at)) {
+      break;
+    }
     // The platform rejects a fetch with its signal's `DOMException`: a cancel, or the deadline of `AbortSignal.timeout`.
     if (at instanceof DOMException && at.code === DOMException.ABORT_ERR) {
       return { kind: "aborted", retryable: false };
@@ -226,7 +233,10 @@ function classifyTransport(error: unknown): ProviderErrorClass | null {
 
 // The endpoint was out of reach, from the first system code down the cause chain that names it so.
 function classifyUnreachable(error: unknown): ProviderErrorClass | null {
-  for (let at: unknown = error; isPlainObject(at); at = at["cause"]) {
+  for (const at of causeChain(error)) {
+    if (!isPlainObject(at)) {
+      break;
+    }
     const code = at["code"];
     const retryable = typeof code === "string" ? UNREACHABLE_CODES.get(code) : undefined;
     if (retryable !== undefined) {
@@ -544,16 +554,12 @@ function withSchemaRejection(failure: ProviderError, error: unknown, ctx: Schema
   return failure;
 }
 
-// How far down an error's `cause` chain a typed failure may sit. The SDK wrappers nest one or two levels
-// (`wrapResponseBodyStream` → `APICallError` → our error); the bound keeps a cyclic cause graph finite.
-const CAUSE_CHAIN_LIMIT = 8;
-
 // The typed failure an SDK wrapper buried, if any. `@ai-sdk/provider-utils`'s `wrapResponseBodyStream` re-wraps
 // a mid-stream error as `APICallError("Failed to process successful response", { cause })`, so a refusal a wire's
 // own frame seam already typed would otherwise reach the runner as an anonymous status-less error and floor to
 // `unknown`, losing the frame name and the route it carried. Read OUR verdict off the chain first.
 function causedProviderError(error: unknown): ProviderError | undefined {
-  for (let at: unknown = error, depth = 0; isPlainObject(at) && depth < CAUSE_CHAIN_LIMIT; at = at["cause"], depth += 1) {
+  for (const at of causeChain(error)) {
     if (at instanceof ProviderError) {
       return at;
     }

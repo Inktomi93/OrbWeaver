@@ -34,6 +34,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
     generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
       fetch: deps.fetch,
+      now: deps.now,
       secrets: resolvedScrubSet(connection),
       label: call.label,
       upstreamEcho: upstreamEchoOf(connection),

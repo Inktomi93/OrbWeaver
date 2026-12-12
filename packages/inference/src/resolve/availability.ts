@@ -118,6 +118,6 @@ async function availabilityFold(ctx: ResolverContext, registry: BackendRegistry,
 }
 
 export async function checkAvailability(ctx: ResolverContext, registry: BackendRegistry, serving: ServingChecks, args: ResolveArgs): Promise<SendAvailability> {
-  requireActiveSignal(args.signal);
+  requireActiveSignal(args.signal, RESOLUTION_ABORTED_MESSAGE);
   return await abortableWait(availabilityFold(ctx, registry, serving, args), args.signal, RESOLUTION_ABORTED_MESSAGE);
 }

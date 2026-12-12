@@ -9,11 +9,14 @@
 
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import { readBounded } from "@orb/kit/stream-read";
+import type { Clock } from "@orb/kit/time";
 import type { ProviderScrubSet, ScrubbedText } from "#contract";
 import { ownText, ProviderError } from "#contract";
 import { decodedJsonText, scrubbedError } from "#src/contract/sanitize.ts";
 import { redactSecretsFromText } from "#src/contract/secret-scrub.ts";
-import { classifyHttpStatus } from "./error-classify.ts";
+import { classifyCutAnswer } from "./error-classify.ts";
+import { retryAfterResetsAt } from "./rate-limit-headers.ts";
+import { requestIdOf } from "./request-ids.ts";
 import { ERROR_BODY_LIMIT, SUCCESS_BODY_LIMIT } from "./wire-literals.ts";
 
 /** What a capped read produced. `tearDown` is the abort or socket reset that ended it early, carried rather than thrown
@@ -80,6 +83,8 @@ export async function readSuccessBody(res: Response, label: ScrubbedText, limit:
 export interface BodyReadContext {
   readonly label: ScrubbedText;
   readonly secrets: ProviderScrubSet;
+  /** The clock a cut rate limit's `retry-after` is read against; absent leaves the reset unstated. */
+  readonly now?: Clock | undefined;
 }
 
 /**
@@ -95,10 +100,18 @@ export function cutOffReading(cut: unknown, res: Response, read: BodyReadContext
   if (cut instanceof ProviderError || sendAborted) {
     return cut;
   }
+  // The cut takes the body only: the headers arrived whole, so the vendor's reset time, retry refusal and request id
+  // still say what they would on a whole answer.
+  const headers = Object.fromEntries(res.headers);
+  const classified = classifyCutAnswer(res.status, headers);
+  const resetsAt = classified.kind === "rate_limit" && read.now !== undefined ? retryAfterResetsAt(headers, read.now()) : undefined;
+  const requestId = requestIdOf(headers, read.secrets);
   return new ProviderError({
-    ...classifyHttpStatus(res.status),
+    ...classified,
     message: ownText`${read.label}: the reply was cut off after HTTP ${res.status}`,
     apiErrorStatus: res.status,
+    ...(resetsAt === undefined ? {} : { resetsAt }),
+    ...(requestId === undefined ? {} : { requestId }),
     cause: scrubbedError(cut, read.secrets),
   });
 }

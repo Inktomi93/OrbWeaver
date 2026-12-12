@@ -160,6 +160,31 @@ test("a typed failure is scrubbed down its cause chain with its fields kept, and
   expect(scrubbedProviderError(clean, secrets)).toBe(clean);
 });
 
+// A thrown value's `cause` is any value, so a chain can loop back on itself; the scrub must still end and still scrub.
+test("a typed failure whose cause chain loops back on itself is scrubbed once around the loop and ends", () => {
+  const secrets = resolvedScrubSet({ credential: { secret: "sk-live-secret" }, transport: null });
+  // The untyped loop spells no secret, so the scrub walks all of it to decide it may stay as it is.
+  const socket = new Error("socket hang up");
+  const reset = new Error("reset", { cause: socket });
+  Object.assign(socket, { cause: reset });
+  const untyped = new ProviderError({ kind: "server", retryable: true, message: ownText`the stream failed`, cause: untypedCause(reset) });
+
+  const inner = new ProviderError({ kind: "invalid", retryable: false, message: ownText`the frame echoed sk-live-secret` });
+  const outer = new ProviderError({ kind: "invalid", retryable: false, message: ownText`item 2 failed`, cause: inner });
+  Object.assign(inner, { cause: outer });
+
+  for (const failure of [untyped, outer]) {
+    const scrubbed = scrubbedProviderError(failure, secrets);
+    const messages: string[] = [];
+    for (let at: unknown = scrubbed; at !== undefined && messages.length <= 4; at = Error.isError(at) ? at.cause : undefined) {
+      messages.push(errorMessage(at));
+    }
+    // The rebuilt chain is finite: each link of the loop once, then no cause.
+    expect(messages.length).toBeLessThanOrEqual(3);
+    expect(messages.join(" ")).not.toContain("sk-live-secret");
+  }
+});
+
 test("a keyless connection and one with an empty key and no body yield an empty set, and the no-credential constant is empty too", () => {
   expect([...resolvedScrubSet({ credential: { secret: null }, transport: null })]).toStrictEqual([]);
   expect([...resolvedScrubSet({ credential: { secret: "" }, transport: { includeBody: { key: "" } } })]).toStrictEqual([]);

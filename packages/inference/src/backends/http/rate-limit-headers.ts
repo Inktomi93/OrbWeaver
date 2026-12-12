@@ -16,11 +16,19 @@ import type { ChatEvent, RateLimitSnapshot } from "#contract";
 const ANTHROPIC_RE = /^anthropic-ratelimit-(?<axis>[a-z-]+)-(?<field>limit|remaining|reset)$/u;
 const OPENAI_RE = /^x-ratelimit-(?<field>limit|remaining|reset)-(?<axis>[a-z-]+)$/u;
 const RETRY_AFTER = "retry-after";
+// The Go duration units a reset spells. The regexes take any run of letters as a unit and this table alone says which
+// runs are units, so a unit added here is read without touching a pattern.
+const MS_PER = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 } as const;
+type DurationUnit = keyof typeof MS_PER;
 // Sticky: the parts are read back-to-back from a string `DURATION_WHOLE_RE` already accepted, so no scan is needed.
 // Read through `matchAll`, which iterates a copy, so the shared regex's `lastIndex` is never written.
-const DURATION_PART_RE = /(?<value>\d+(?:\.\d+)?)(?<unit>ms|[smh])/guy;
-const DURATION_WHOLE_RE = /^(?:\d+(?:\.\d+)?(?:ms|[smh]))+$/u;
-const MS_PER: Readonly<Record<"ms" | "s" | "m" | "h", number>> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+const DURATION_PART_RE = /(?<value>\d+(?:\.\d+)?)(?<unit>[a-z]+)/guy;
+const DURATION_WHOLE_RE = /^(?:\d+(?:\.\d+)?[a-z]+)+$/u;
+
+function isDurationUnit(unit: string | undefined): unit is DurationUnit {
+  return unit !== undefined && Object.hasOwn(MS_PER, unit);
+}
+
 const STATUS_ALLOWED = "allowed";
 const STATUS_WARNING = "allowed_warning";
 
@@ -57,7 +65,7 @@ function parseGoDuration(text: string): number | undefined {
   for (const part of trimmed.matchAll(DURATION_PART_RE)) {
     const value = Number(part.groups?.["value"]);
     const unit = part.groups?.["unit"];
-    if (unit !== "ms" && unit !== "s" && unit !== "m" && unit !== "h") {
+    if (!isDurationUnit(unit)) {
       return;
     }
     total += value * MS_PER[unit];

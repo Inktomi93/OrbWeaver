@@ -296,9 +296,15 @@ const XGRAMMAR_UNSUPPORTED_FORMAT: NodeRefusal = {
   },
 };
 
-// xgrammar's regex engine errors on word boundaries, Unicode property escapes, backreferences, lookbehind and empty
-// classes, and drops a lookahead with a server-side warning only (xgrammar commit b0137572, "Support Lark regex flags").
-const XGRAMMAR_UNSUPPORTED_REGEX = /\\[1-9bBpPk]|\(\?<?[=!]|(?<!\\)\[\]/u;
+// xgrammar compiles a `pattern` through its FSM regex builder and falls back to its CFG converter when the FSM refuses
+// the pattern or holds a non-ASCII character (`JSONSchemaConverter::RegexExpression` in xgrammar's
+// `cpp/json_schema_converter.cc`). Both error on word boundaries, Unicode property escapes, backreferences, lookbehind
+// and empty classes. A lookahead is dropped with a server-side warning on the FSM path, so the constraint is silently
+// lost, and errors on the fallback. A flag group (`(?i)`, `(?s)`, `(?i:…)`, `(?-i)`) errors on the fallback
+// (`RegexConverter::HandleGroupModifier` in `cpp/regex_converter.cc`) and on the FSM path in every form but a leading
+// `(?i)`; ECMA-262, the dialect JSON Schema names for `pattern`, has no leading flag group, so none is sent. Named and
+// non-capturing groups compile on both paths.
+const XGRAMMAR_UNSUPPORTED_REGEX = /\\[1-9bBpPk]|(?<!\\)\(\?(?:<?[=!]|[a-zA-Z-])|(?<!\\)\[\]/u;
 
 const XGRAMMAR_UNSUPPORTED_PATTERN: NodeRefusal = {
   label: "regex feature xgrammar cannot compile",

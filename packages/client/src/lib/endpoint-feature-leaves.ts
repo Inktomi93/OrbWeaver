@@ -81,6 +81,8 @@ export const SAMPLER_ENVELOPE_NAME = "extra samplers from vLLM's own processors"
 export const ANTISLOP_NAME = "antislop proxy in front of the server";
 export const PHRASE_BAN_NAME = "Orbweaver's own phrase ban on this server";
 export const BANNED_PHRASES_FORM_NAME = "banned phrases form";
+/** The rerank body quirk's name: its row in Endpoint quirks, and the Purpose note that sends a user there. */
+export const RERANK_REQUEST_NAME = "rerank request body";
 
 // The features a paid row never sends, which is what the own-server heading promises of the rows under it.
 const OWN_SERVER_FIELDS: ReadonlySet<string> = new Set(OWN_SERVER_FEATURES);
@@ -385,9 +387,7 @@ export const ENDPOINT_FEATURE_LEAVES_BY_FIELD: Record<keyof Required<EndpointFea
   // A fact of the provider row: which refusals the server spells is the server software's, never a connection's.
   errorSpellings: [{ keys: ["errorSpellings"], name: "error spellings read", edit: { kind: "list" }, rowOnly: true }],
   upstreamEcho: [{ keys: ["upstreamEcho"], name: "upstream body echo", edit: { kind: "enum", options: UPSTREAM_ECHOES }, unset: "not set: no echo" }],
-  rerankRequest: [
-    { keys: ["rerankRequest"], name: "rerank request body", edit: { kind: "enum", options: RERANK_REQUESTS }, unset: "not set: the score-params body" },
-  ],
+  rerankRequest: [{ keys: ["rerankRequest"], name: RERANK_REQUEST_NAME, edit: { kind: "enum", options: RERANK_REQUESTS }, unset: "not set: no reranking" }],
   imageEmbedApi: [
     { keys: ["imageEmbedApi"], name: "image embedding route", edit: { kind: "enum", options: IMAGE_EMBED_APIS }, unset: "not set: no image embedding" },
   ],

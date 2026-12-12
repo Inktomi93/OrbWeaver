@@ -25,12 +25,13 @@ const DEFAULT_BASE_MS = 500; // first sleep
 const DEFAULT_MAX_MS = 8000; // cap on any single sleep
 const RESETS_AT_NEAR_MS = 30_000; // honor a rate-limit `resetsAt` only when it's this near
 const BACKOFF_FACTOR = 2;
-const JITTER_SPREAD = 0.4; // ±20% jitter band
-const JITTER_CENTER = 0.5; // RNG midpoint (random() in [0,1) → jitter in [0.8, 1.2))
+// The jitter band's width around 1, centred on the RNG's midpoint.
+const JITTER_SPREAD = 0.4;
+const JITTER_CENTER = 0.5;
 
 // Choose the sleep (ms) before the upcoming retry. When a rate-limit `resetsAt` within `RESETS_AT_NEAR_MS` is known and a
-// clock is injected, wait until it; otherwise exponential backoff (`base * 2^(attempt-1)`) with ±20% jitter, capped at
-// `maxMs`.
+// clock is injected, wait until it; otherwise exponential backoff (`base * 2^(attempt-1)`) jittered by `JITTER_SPREAD`,
+// capped at `maxMs`.
 function computeBackoffMs(attempt: number, err: ProviderError, opts: RetryOptions): number {
   const baseMs = opts.baseMs ?? DEFAULT_BASE_MS;
   const maxMs = opts.maxMs ?? DEFAULT_MAX_MS;

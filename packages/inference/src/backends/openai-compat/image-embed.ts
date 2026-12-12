@@ -11,7 +11,7 @@
 // connection's stated `dims`. The user's own body and the row's include/exclude pair ride every POST (D311).
 
 import type { EmbeddingBatchSlot } from "@orb/contracts/embeddings";
-import type { EmbeddingCapability, EmbeddingImageItem, Task } from "@orb/contracts/inference";
+import type { EmbeddingCapability, EmbeddingImageItem, ImageEmbedApi, Task } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { ImageEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, ImageEmbedPair } from "@orb/contracts/role-clients";
@@ -193,11 +193,26 @@ function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: Embedd
   });
 }
 
+// Builds one input's body on its route.
+type BodyOf = (input: ImageEmbedInput, content: string | ChatContentPart[]) => Body;
+
+// Each route's body builder, refusing before any dial what the route cannot be sent: the `embedding-items` route needs
+// the model's image item form, and a model that states none is never sent a guessed one.
+const IMAGE_EMBED_BODIES = {
+  "embedding-items": (embedding, label) => {
+    const { imageItem } = embedding;
+    if (imageItem === undefined) {
+      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: this model states no image item form for the embeddings route` });
+    }
+    return (_input, content): Body => itemBody(embedding, imageItem, content);
+  },
+  "vllm-messages": () => messagesBody,
+} as const satisfies Readonly<Record<ImageEmbedApi, (embedding: EmbeddingCapability, label: ScrubbedText) => BodyOf>>;
+
 interface ImageEmbedSetup {
   readonly label: ScrubbedText;
-  readonly route: NonNullable<ImageEmbedRequest<"openai-compat">["connection"]["features"]["imageEmbedApi"]>;
   readonly embedding: EmbeddingCapability;
-  readonly imageItem: EmbeddingImageItem | undefined;
+  readonly bodyOf: BodyOf;
   readonly call: ModelCall;
   readonly post: typeof fetch;
   readonly headers: Record<string, string>;
@@ -217,10 +232,7 @@ function setupImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmb
     throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: this server states no image embedding route` });
   }
   const { embedding } = connection.capability;
-  const { imageItem } = embedding;
-  if (route === "embedding-items" && imageItem === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: this model states no image item form for the embeddings route` });
-  }
+  const bodyOf = IMAGE_EMBED_BODIES[route](embedding, label);
   const call: ModelCall = {
     connection,
     deps: deps.transport,
@@ -232,11 +244,7 @@ function setupImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmb
     replyImages: false,
     warnings: [],
   };
-  return { label, route, embedding, imageItem, call, post: taskPostFetch(call), headers: taskHeadersOf(call), scheduleTimeout: deps.scheduleTimeout };
-}
-
-function bodyOf(setup: ImageEmbedSetup, input: ImageEmbedInput, content: string | ChatContentPart[]): Body {
-  return setup.route === "vllm-messages" || setup.imageItem === undefined ? messagesBody(input, content) : itemBody(setup.embedding, setup.imageItem, content);
+  return { label, embedding, bodyOf, call, post: taskPostFetch(call), headers: taskHeadersOf(call), scheduleTimeout: deps.scheduleTimeout };
 }
 
 // One POST for one input, read down to its one vector: the ledger slot is held across the send, and a reply that holds
@@ -290,7 +298,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
   try {
     const setup = setupImageEmbed(req, deps);
     const contents = await toContents(req.input, deps.normalize, clampOf(setup, req, deps));
-    const bodies = contents.map((content): Body | null => (content === null ? null : bodyOf(setup, req.input, content)));
+    const bodies = contents.map((content): Body | null => (content === null ? null : setup.bodyOf(req.input, content)));
     const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(bodies.length).fill(null);
     await forEachConcurrent(bodies.length, connection.features.concurrency.imageEmbed, async (i) => {
       const body = bodies[i];
@@ -311,7 +319,7 @@ export async function runOpenAiCompatImageEmbedSole(req: SoleImageEmbedRequest<"
   const label = ownText`${connection.providerId} imageEmbed (${connection.model})`;
   try {
     const setup = setupImageEmbed(req, deps);
-    const vector = await sendBody({ req, setup, body: bodyOf(setup, req.input, clampOf(setup, req, deps)(req.input.input, 0)), now: deps.now });
+    const vector = await sendBody({ req, setup, body: setup.bodyOf(req.input, clampOf(setup, req, deps)(req.input.input, 0)), now: deps.now });
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, setup.call.warnings);
     return { vectors: [vector], model: connection.model };
   } catch (err) {

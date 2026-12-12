@@ -102,6 +102,10 @@ const XGRAMMAR_REFUSED = [
   { construct: "a word boundary", field: { type: "string", pattern: "^\\bgrit\\b$" }, label: "regex feature xgrammar cannot compile" },
   { construct: "a Unicode property escape", field: { type: "string", pattern: "^\\p{L}+$" }, label: "regex feature xgrammar cannot compile" },
   { construct: "a format outside the compiled list", field: { type: "string", format: "ulid" }, label: "string format xgrammar cannot compile" },
+  { construct: "a leading flag group", field: { type: "string", pattern: "(?i)^grit$" }, label: "regex feature xgrammar cannot compile" },
+  { construct: "an inline flag group", field: { type: "string", pattern: "^grit(?s).+$" }, label: "regex feature xgrammar cannot compile" },
+  { construct: "a scoped flag group", field: { type: "string", pattern: "^(?i:grit)$" }, label: "regex feature xgrammar cannot compile" },
+  { construct: "a flag-clearing group", field: { type: "string", pattern: "^(?-i)grit$" }, label: "regex feature xgrammar cannot compile" },
 ] as const;
 
 test.for(XGRAMMAR_REFUSED)(
@@ -126,9 +130,10 @@ test.for(XGRAMMAR_REFUSED)(
         },
       ],
     });
-    // Positive control: an anchored plain pattern and a compiled format ride strict on the same route.
+    // Positive control: an anchored pattern with the groups xgrammar compiles, non-capturing and named, and a compiled
+    // format ride strict on the same route.
     const plain = planStructuredFor(route.connection, {
-      tools: [toolWith({ type: "string", pattern: "^[a-z0-9-]+$", format: "uuid" })],
+      tools: [toolWith({ type: "string", pattern: "^(?:[a-z0-9]+)(?<tail>-[a-z0-9]+)*$", format: "uuid" })],
       toolChoice: { type: "required" },
     });
     expect(plain).toMatchObject({ ok: true, mode: "guided-decoding", downgrades: [] });

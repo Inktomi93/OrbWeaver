@@ -6,8 +6,10 @@
 // turn completes and carries a warning naming the key and the route. It is REFUSED only when the turn ended with no
 // content after something unread arrived. Each case streams the real frame through the production executor, with only
 // the provider's bytes scripted.
-import type { ConnectionTransportDoc, ProviderId } from "@orb/contracts/inference";
+import type { ChatDeltaKey, ConnectionTransportDoc, ProviderId } from "@orb/contracts/inference";
 import {
+  CHAT_DELTA_KEY,
+  CHAT_DELTA_KEYS,
   CUSTOM_OPENAI_PROVIDER_ID,
   LITEROUTER_PROVIDER_ID,
   OPENAI_PROVIDER_ID,
@@ -22,6 +24,8 @@ import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { PROVIDER_UNMODELLED_EVENT } from "#inference/backends/http/provider-log.ts";
+import type { ChatDeltaHandling } from "#inference/backends/openai-compat/raw-tap.ts";
+import { COMPATIBLE_DELTA_HANDLING, OPENAI_DELTA_HANDLING, ROUTER_DELTA_HANDLING } from "#inference/backends/openai-compat/raw-tap.ts";
 import { MAX_WITNESSES_PER_TURN } from "#inference/backends/wire/unmodelled-witness.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -433,4 +437,70 @@ test("a refusal carried by both the done frame and the finished item is one refu
   ]);
   const turn = resolved(await scriptedTurn({ api: "responses" }, sse), "doubled refusal");
   expect(refusalsOf(turn.events)).toMatchObject([{ explanation: REFUSAL_WORDS }]);
+});
+
+// A key a table calls forwarded is one its SDK package reads; if a newer SDK stops reading it, the key's content is lost
+// with no witness. Each forwarded key streams through the real SDK model of each dialect, and what it carries reaches the
+// turn. The probe table is total over the delta keys, so a key added to the tuple needs a probe or an explicit none.
+interface ForwardProbe {
+  /** The deltas that carry the key, before the closing chunk. */
+  readonly deltas: readonly Record<string, unknown>[];
+  /** Whether the turn shows what the key carried. */
+  readonly surfaced: (turn: ChatResult) => boolean;
+}
+
+const FORWARDED_WORDS = "Forwarded words.";
+const PROBE_TOOL = "look_up";
+const FORWARD_PROBES: Readonly<Record<ChatDeltaKey, ForwardProbe | null>> = {
+  role: { deltas: [{ [CHAT_DELTA_KEY.role]: "assistant", content: FORWARDED_WORDS }], surfaced: (turn) => turn.reply === FORWARDED_WORDS },
+  content: { deltas: [{ [CHAT_DELTA_KEY.content]: FORWARDED_WORDS }], surfaced: (turn) => turn.reply === FORWARDED_WORDS },
+  [CHAT_DELTA_KEY.reasoningContent]: {
+    deltas: [{ [CHAT_DELTA_KEY.reasoningContent]: "Thinking it over." }, { content: FORWARDED_WORDS }],
+    surfaced: (turn) => turn.reasoning === "Thinking it over.",
+  },
+  reasoning: {
+    deltas: [{ [CHAT_DELTA_KEY.reasoning]: "Thinking it over." }, { content: FORWARDED_WORDS }],
+    surfaced: (turn) => turn.reasoning === "Thinking it over.",
+  },
+  [CHAT_DELTA_KEY.toolCalls]: {
+    deltas: [
+      {
+        [CHAT_DELTA_KEY.toolCalls]: [{ index: 0, id: "call-1", type: "function", function: { name: PROBE_TOOL, arguments: '{"q":"lake"}' } }],
+      },
+    ],
+    surfaced: (turn) => turn.toolCalls?.some((call) => call.name === PROBE_TOOL) === true,
+  },
+  refusal: null,
+  [CHAT_DELTA_KEY.reasoningDetails]: null,
+  images: null,
+  annotations: {
+    deltas: [
+      {
+        content: FORWARDED_WORDS,
+        annotations: [{ type: "url_citation", ["url_citation"]: { ["start_index"]: 0, ["end_index"]: 5, url: "https://example.com/a", title: "A" } }],
+      },
+    ],
+    surfaced: (turn) => turn.sources?.some((source) => source.url === "https://example.com/a") === true,
+  },
+  [CHAT_DELTA_KEY.extraContent]: null,
+  index: null,
+};
+
+const DIALECT_TABLES: readonly (readonly [ProviderId, ChatDeltaHandling])[] = [
+  [OPENAI, OPENAI_DELTA_HANDLING],
+  [COMPATIBLE, COMPATIBLE_DELTA_HANDLING],
+  [OPENROUTER, ROUTER_DELTA_HANDLING],
+];
+const FORWARDED_CASES = DIALECT_TABLES.flatMap(([providerId, table]) =>
+  CHAT_DELTA_KEYS.filter((key) => table[key].startsWith("forwarded")).map((key) => ({ providerId, key })),
+);
+
+test.for(FORWARDED_CASES)("$providerId: the forwarded delta key $key reaches the turn through its SDK", async ({ providerId, key }) => {
+  const probe = FORWARD_PROBES[key];
+  if (probe === null) {
+    throw new Error(`the ${providerId} table forwards ${key}, and no probe states what it carries`);
+  }
+  const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId }, chatCompletionsSse(probe.deltas)), `${key} on ${providerId}`);
+  expect(probe.surfaced(turn)).toBe(true);
+  expect(witnessesOf(turn.events).map((witness) => witness.key)).not.toContain(key);
 });

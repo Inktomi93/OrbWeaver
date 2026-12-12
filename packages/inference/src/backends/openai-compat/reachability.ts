@@ -2,8 +2,10 @@
 // `GET <baseUrl>/v1/models` says `up | down`; when the row's folded `features.sleep` names the pair, an
 // `isSleepingPath` read that answers `true` says `asleep`, and one that does not answer says nothing. Before each
 // task the backend asks `asleep` afresh and, when it is, `wake` POSTs `wakePath` once per server and polls until it
-// answers awake. The `up | down` cache is per base URL with a short TTL so a burst of availability reads (every
-// composer render) shares one probe.
+// answers awake. The `up | down` cache is per base URL and credential, with a short TTL so a burst of availability reads
+// (every composer render) shares one probe: the model list is read with the connection's key, and a server that refuses
+// one key and takes another is down for the first alone. The credential part of the key is the key and the extra headers
+// as the read sends them, held in memory only beside the connection that already holds them.
 
 import type { DeclaredPath } from "@orb/contracts/inference";
 import { DEFAULT_SLEEPING_KEY, WIRE } from "@orb/contracts/inference";
@@ -32,6 +34,11 @@ const WAKE_TIMEOUT_MS = 120_000;
 interface CacheEntry {
   readonly at: number;
   readonly state: Reachability;
+}
+
+// The credential a model-list read sends: the key and every extra header, in a stable order.
+function credentialOf(target: ProbeTarget): string {
+  return JSON.stringify([target.secret, Object.entries(target.headers ?? {}).toSorted(([a], [b]) => a.localeCompare(b))]);
 }
 
 // vLLM serves its sleep pair at the server root, never under `/v1`. SECURITY: the request carries the key; a
@@ -156,27 +163,35 @@ function joinWake(flight: WakeFlight, signal: AbortSignal): Promise<boolean> {
 }
 
 export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityProber {
-  const cache = new Map<string, CacheEntry>();
+  // Base URL, then credential: a wake invalidates every credential's verdict for its server at once.
+  const cache = new Map<string, Map<string, CacheEntry>>();
   const inFlight = new Map<string, Promise<Reachability>>();
+  const remember = (target: ProbeTarget, state: Reachability): void => {
+    const byCredential = cache.get(target.baseUrl) ?? new Map<string, CacheEntry>();
+    byCredential.set(credentialOf(target), { at: deps.now(), state });
+    cache.set(target.baseUrl, byCredential);
+  };
 
   const probe = async (target: ProbeTarget): Promise<Reachability> => {
-    const hit = cache.get(target.baseUrl);
+    const credential = credentialOf(target);
+    const hit = cache.get(target.baseUrl)?.get(credential);
     if (hit !== undefined && deps.now() - hit.at < PROBE_TTL_MS) {
       return hit.state;
     }
-    const pending = inFlight.get(target.baseUrl);
+    const flight = JSON.stringify([target.baseUrl, credential]);
+    const pending = inFlight.get(flight);
     if (pending !== undefined) {
       return await pending;
     }
-    // Every caller of this server joins one cached probe, so no one caller's cancel may end it; each read keeps its
-    // own deadline (`SERVER_READ_TIMEOUT_MS`).
+    // Every caller of this server under this credential joins one cached probe, so no one caller's cancel may end it;
+    // each read keeps its own deadline (`SERVER_READ_TIMEOUT_MS`).
     const run = probeOnce(deps, target, new AbortController().signal)
       .then((state) => {
-        cache.set(target.baseUrl, { at: deps.now(), state });
+        remember(target, state);
         return state;
       })
-      .finally(() => inFlight.delete(target.baseUrl));
-    inFlight.set(target.baseUrl, run);
+      .finally(() => inFlight.delete(flight));
+    inFlight.set(flight, run);
     return await run;
   };
 
@@ -219,7 +234,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
       if (signal.aborted) {
         throw wakeAborted();
       }
-      cache.set(target.baseUrl, { at: deps.now(), state });
+      remember(target, state);
       if (state === "up") {
         return true;
       }

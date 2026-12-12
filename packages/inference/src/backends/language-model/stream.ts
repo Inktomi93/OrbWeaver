@@ -36,7 +36,7 @@ import type { CutToolCall, DrainCallbacks, StreamDrain, WitnessBook, WitnessKind
 import type { GeneratedImage, ProviderErrorClass, ProviderScrubSet, ScrubbedText, ToolCallInput } from "#contract";
 import { mediaKindOfType, ownText, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
-import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
+import { BASE64, CONTENT_FILTER_FINISH, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, ROUTER_CITATION_KEY } from "#src/contract/wire-vocabulary.ts";
 
 // An OpenAI-compatible error frame's payload (NanoGPT's Error Handling page: `{status, message, code}`).
 const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_STATUS_CLASS.clientError).max(HTTP_STATUS_MAX) });
@@ -57,13 +57,6 @@ const LENGTH_FINISH = "length" satisfies LanguageModelV4FinishReason["unified"];
 function isStreamEndedError(error: Error): boolean {
   return InvalidResponseDataError.isInstance(error) && error.message === STREAM_ENDED_WITHOUT_FINISH;
 }
-
-// The router's span keys under `providerMetadata.openrouter`, filed from the response's `url_citation` annotation by
-// `packages/inference/src/backends/openai-compat/router-frames.ts`. A zero-width span and an empty string both read as
-// "the wire supplied none".
-const START_INDEX_KEY = "startIndex";
-const END_INDEX_KEY = "endIndex";
-const SOURCE_CONTENT_KEY = "content";
 
 // One reasoning block under construction: its text so far and whichever wire provenance has arrived. The provenance and
 // the text arrive on different parts and in wire-specific order: Anthropic puts the `signature` on a trailing zero-length
@@ -346,16 +339,17 @@ function applySourcePart(acc: Accumulator, part: LanguageModelV4StreamPart): voi
   if (part.type !== "source" || part.sourceType !== "url" || part.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic] !== undefined) {
     return;
   }
+  // A zero-width span and an empty string both read as the wire supplying none.
   const bag = part.providerMetadata?.[PROVIDER_OPTIONS_KEY.openrouter];
   acc.sources.push(
     citedSource({
       url: part.url,
       title: part.title,
-      citedText: stringAt(bag, SOURCE_CONTENT_KEY),
+      citedText: stringAt(bag, ROUTER_CITATION_KEY.content),
       origin: textBlockStart(acc),
       arrival: acc.reply.length,
-      start: numberAt(bag, START_INDEX_KEY),
-      end: numberAt(bag, END_INDEX_KEY),
+      start: numberAt(bag, ROUTER_CITATION_KEY.startIndex),
+      end: numberAt(bag, ROUTER_CITATION_KEY.endIndex),
     }),
   );
 }

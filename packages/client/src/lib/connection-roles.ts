@@ -342,6 +342,7 @@ const UNMET_CLAUSE_WORDS: Readonly<Record<RequirementClause, string>> = {
   structured: "can't return structured output",
   "kind:generation": "doesn't write replies",
   "features.rerankPath": "has no rerank path set on its connection",
+  "features.rerankRequest": "has no rerank request body set on its connection (set the body its server takes under the connection's Endpoint quirks)",
   "features.listGated": "is not served on this route by its server's model list",
 };
 

@@ -7,6 +7,7 @@
 //
 // The caller-signal fold is `./abort-flatten.ts`; this file composes it with the idle timer.
 
+import { causeChain } from "@orb/kit/error-message";
 import type { ScheduleOp } from "@orb/kit/time";
 import type { FlattenedAbort, IdleAbort } from "#src/contract/http.ts";
 import { foldAbortInto } from "./abort-flatten.ts";
@@ -26,14 +27,10 @@ class IdleTripError extends Error {
 
 /** Whether a failure is an idle trip, directly or anywhere down its `cause` chain (an SDK may wrap the reason). */
 export function isIdleTrip(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-  while (current instanceof Error && !seen.has(current)) {
-    if (current instanceof IdleTripError) {
+  for (const link of causeChain(error)) {
+    if (link instanceof IdleTripError) {
       return true;
     }
-    seen.add(current);
-    current = current.cause;
   }
   return false;
 }

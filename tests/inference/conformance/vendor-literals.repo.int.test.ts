@@ -259,9 +259,18 @@ test("every SDK option the warning fold maps to a knob is a feature an installed
   expect(Object.keys(SDK_SETTING_KNOB).filter((option) => !literals.has(option))).toStrictEqual([]);
 });
 
-test("every tool feature prefix the warning fold reads is one the installed Anthropic SDK spells", () => {
-  const { literals, heads } = featureSpellings(distOf(ANTHROPIC));
+// A warning whose feature is a template ending in "tool " names one tool the turn offered by its name or id.
+const TOOL_HEAD_END = "tool ";
+
+test("every tool feature prefix the warning fold reads is one an installed SDK spells, and every SDK spelling that names a tool is read", () => {
+  const spellings = AI_SDK_DISTS.map((name) => featureSpellings(distOf(name)));
+  const literals = new Set(spellings.flatMap((spelling) => [...spelling.literals]));
+  const heads = new Set(spellings.flatMap((spelling) => [...spelling.heads]));
   expect(TOOL_FEATURE_PREFIXES.filter((prefix) => !(literals.has(prefix) || heads.has(prefix)))).toStrictEqual([]);
+  const toolHeads = [...heads].filter((head) => head.endsWith(TOOL_HEAD_END));
+  // The control: the dists were read and name tools this way.
+  expect(toolHeads.length).toBeGreaterThan(0);
+  expect(toolHeads.filter((head) => !TOOL_FEATURE_PREFIXES.some((prefix) => head.startsWith(prefix)))).toStrictEqual([]);
 });
 
 test("the examples prefix is the installed AI SDK middleware's default", () => {
@@ -309,4 +318,75 @@ test("every SDK version inference source states is the installed one, and a plan
     `planted.ts: ${OPENAI}@0.0.1 (installed ${installedVersion(OPENAI) ?? "none"})`,
     `planted.ts: ${AGENT_SDK}@0.0.1 (installed ${installedVersion(AGENT_SDK) ?? "none"})`,
   ]);
+});
+
+const COMPATIBLE = "@ai-sdk/openai-compatible";
+const OLLAMA_NATIVE = `${INFERENCE}/src/backends/openai-compat/ollama-native.ts`;
+const OLLAMA_KEY_TUPLE = "COMPATIBLE_SDK_BODY_KEYS";
+
+/** The named property keys of every object literal under a node that spreads `args`, is the value of an `args` property,
+ *  or is a fragment spread into one of those. */
+function requestBodyKeys(node: ts.Node): string[] {
+  const keys: string[] = [];
+  const visit = (each: ts.Node): void => {
+    if (ts.isObjectLiteralExpression(each) && isRequestBody(each)) {
+      for (const member of each.properties) {
+        if ((ts.isPropertyAssignment(member) || ts.isShorthandPropertyAssignment(member)) && ts.isIdentifier(member.name)) {
+          keys.push(member.name.text);
+        }
+      }
+    }
+    ts.forEachChild(each, visit);
+  };
+  visit(node);
+  return keys;
+}
+
+// A request body, or a conditional fragment spread into one (`...(cond ? { key } : {})`).
+function isRequestBody(literal: ts.ObjectLiteralExpression): boolean {
+  let host: ts.Node = literal.parent;
+  while (ts.isParenthesizedExpression(host) || ts.isConditionalExpression(host) || ts.isBinaryExpression(host)) {
+    host = host.parent;
+  }
+  if (ts.isSpreadAssignment(host) && ts.isObjectLiteralExpression(host.parent)) {
+    return isRequestBody(host.parent);
+  }
+  const parent = literal.parent;
+  const isArgsValue = ts.isPropertyAssignment(parent) && ts.isIdentifier(parent.name) && parent.name.text === "args";
+  const spreadsArgs = literal.properties.some(
+    (member) => ts.isSpreadAssignment(member) && ts.isIdentifier(member.expression) && member.expression.text === "args",
+  );
+  return isArgsValue || spreadsArgs;
+}
+
+/** The body keys the compatible SDK's chat model writes in `getArgs` and `doStream`. */
+function compatibleChatBodyKeys(): ReadonlySet<string> {
+  const model = required(declarations(distOf(COMPATIBLE)), "OpenAICompatibleChatLanguageModel");
+  const methods: ts.Node[] = [];
+  const visit = (each: ts.Node): void => {
+    if (ts.isMethodDeclaration(each) && ts.isIdentifier(each.name) && (each.name.text === "getArgs" || each.name.text === "doStream")) {
+      methods.push(each);
+    }
+    ts.forEachChild(each, visit);
+  };
+  visit(model);
+  return new Set(methods.flatMap(requestBodyKeys));
+}
+
+/** The string members of a top-level `as const` tuple a source file declares. */
+function sourceTuple(path: string, name: string): ReadonlySet<string> {
+  const file = ts.createSourceFile(path, readFileSync(join(REPO_ROOT, path), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const initializer = required(declarations(file), name);
+  const tuple = ts.isAsExpression(initializer) ? initializer.expression : initializer;
+  return new Set(ts.isArrayLiteralExpression(tuple) ? tuple.elements.flatMap((element) => (ts.isStringLiteral(element) ? [element.text] : [])) : []);
+}
+
+test("every chat body key the installed compatible SDK writes has a fate on Ollama's native route", () => {
+  const written = compatibleChatBodyKeys();
+  // A reader that found no body, or a tuple it could not read, would pass every bump.
+  expect(written).toContain("messages");
+  expect(written).toContain("stream_options");
+  const known = sourceTuple(OLLAMA_NATIVE, OLLAMA_KEY_TUPLE);
+  expect([...written].filter((key) => !known.has(key))).toStrictEqual([]);
+  expect([...known].filter((key) => !written.has(key))).toStrictEqual([]);
 });

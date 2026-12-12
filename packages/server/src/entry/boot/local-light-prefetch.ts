@@ -9,7 +9,7 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { FactsReach, RoutableTask } from "@orb/contracts/inference";
 import type { InferenceRuntime, LocalLightModelSlot, LocalLightPrefetchTarget } from "@orb/inference";
-import { LOCAL_LIGHT_MODEL_SLOTS, localLightTargetOf, NoConnectionError } from "@orb/inference";
+import { LOCAL_LIGHT_LOAD_PRIORITY, LOCAL_LIGHT_MODEL_SLOTS, localLightTargetOf, NoConnectionError } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { SearchModelReadiness, SearchReadiness } from "#domain/search";
 import type { Logger } from "#foundation/observability";
@@ -95,7 +95,7 @@ const readyUnlessDownloading = (state: LoadReadiness): SearchReadiness => PREFET
 
 /** A slot's load state, or `ready` for a route that loads nothing in process. */
 async function targetReadiness(deps: SearchModelReadinessDeps, target: LocalLightPrefetchTarget | null): Promise<SearchReadiness> {
-  return target === null ? "ready" : readyUnlessDownloading(await deps.readiness.check(target));
+  return target === null ? "ready" : readyUnlessDownloading(await deps.readiness.check(target, LOCAL_LIGHT_LOAD_PRIORITY.query));
 }
 
 /** The search's readiness reads over the in-process loads. The encoder is the one the search resolved; the reranker
@@ -170,7 +170,9 @@ function createOwnerWarmup(
 /** Start the downloads of the built-in models a user's memory runs on, the moment they turn memory on. */
 export function createMemoryModelWarmup(deps: OwnerModelWarmupDeps): (ownerId: UserId) => void {
   // A download answers at once, so the next model starts queueing behind it; the door logs a failed load.
-  return createOwnerWarmup(deps, "local-light.memory-warmup", "full", (targets) => inWarmOrder(targets, (target) => deps.readiness.check(target)));
+  return createOwnerWarmup(deps, "local-light.memory-warmup", "full", (targets) =>
+    inWarmOrder(targets, (target) => deps.readiness.check(target, LOCAL_LIGHT_LOAD_PRIORITY.background)),
+  );
 }
 
 /** Load the built-in search models into memory for an owner whose embed space was just bound, such as a new account

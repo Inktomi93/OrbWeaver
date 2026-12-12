@@ -118,6 +118,26 @@ test.for(CLOCK_HOMES)("%s constructs the clock it injects", async (path) => {
   expect(await findings(path, "const now = (): number => Date.now();")).toEqual([]);
 });
 
+const CAUSE_WALKS = ["at = at.cause;", 'current = current["cause"];', "for (let at = error; at !== undefined; at = at.cause) {}"] as const;
+const CAUSE_READS = [
+  "const cause = error.cause;",
+  "this.cause = options.cause;",
+  "out.cause = scrubbed(error.cause);",
+  "for (const at of causeChain(error)) {}",
+] as const;
+
+// Every package block composes the cause-walk entry, the clock homes included.
+test.for([...CLOCK_BLOCKS, ...CLOCK_HOMES])("%s refuses a hand-rolled cause walk and passes a single cause read", async (path) => {
+  for (const source of CAUSE_WALKS) {
+    const found = await findings(path, source);
+    expect(found, source).toHaveLength(1);
+    expect(found[0]?.message, source).toContain("causeChain");
+  }
+  for (const source of CAUSE_READS) {
+    expect(await findings(path, source), source).toEqual([]);
+  }
+});
+
 // Unexported, so the seed block's own export restriction stays out of the count.
 const SECOND_STREAM = [
   "const r = t.router({ feed: authedProcedure.input(s).subscription(fn) });",

@@ -56,6 +56,7 @@ export interface DiagnosticsDeps {
 export interface InspectDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly fetch: typeof fetch;
+  readonly now: Clock;
   readonly app: TransportDeps["app"];
 }
 
@@ -112,6 +113,7 @@ export interface OpenAiCompatBackend {
  *  identity OpenRouter attributes traffic to. */
 export interface TransportDeps {
   readonly fetch: typeof fetch;
+  readonly now: Clock;
   readonly captureWire?: WireCaptureSink | undefined;
   readonly captureWireScope?: WireCaptureScope | undefined;
   /** Tap the reply bytes onto the capture entry too — the process-tier opt-in, off by default. */

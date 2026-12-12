@@ -581,8 +581,15 @@ const REQUIREMENT_CLAUSES = [
   "structured",
   "kind:generation",
   "features.rerankPath",
+  "features.rerankRequest",
   "features.listGated",
-] as const satisfies readonly (`${"input" | "output"}:${Modality}` | "tools" | "structured" | "kind:generation" | `features.${"rerankPath" | "listGated"}`)[];
+] as const satisfies readonly (
+  | `${"input" | "output"}:${Modality}`
+  | "tools"
+  | "structured"
+  | "kind:generation"
+  | `features.${"rerankPath" | "rerankRequest" | "listGated"}`
+)[];
 export type RequirementClause = (typeof REQUIREMENT_CLAUSES)[number];
 export const requirementClauseSchema = z.enum(REQUIREMENT_CLAUSES) satisfies z.ZodType<RequirementClause>;
 

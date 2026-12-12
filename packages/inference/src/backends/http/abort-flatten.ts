@@ -4,7 +4,7 @@
 // THE TRAP: `AbortSignal.any([external, mine])` propagates the source signal's `reason`, and a signal handed to `fetch`
 // makes that reason the value the fetch promise rejects with. A caller's abort reason then becomes the error the transport
 // classifier reads: `classifyTransport` (`./error-classify.ts`) takes only the platform's `DOMException` as an abort and
-// matches /timeout|connection|network|overload/ over any other error's message, so a domain abort whose reason merely
+// matches `TRANSIENT_TRANSPORT_RE`'s transport words over any other error's message, so a domain abort whose reason merely
 // contains one of those words ("timeout waiting for the user") classifies a deliberate cancellation as a retryable
 // `server` fault. The pre-commit retry loop
 // (`./retry.ts`) then re-runs the cancelled call and bills for it again.

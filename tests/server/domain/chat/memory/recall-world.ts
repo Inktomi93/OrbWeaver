@@ -4,7 +4,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { MemoryItemKey, MemoryItemView, MemoryRecallCandidate, MemoryRecallSlice, MemoryRecallVerdict, MemoryView } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema, RERANK_REQUEST } from "@orb/contracts/inference";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import type { ChatMemoryStrikeId } from "@orb/kit/ids";
@@ -184,7 +184,7 @@ export const world: World = {
       declared: declaredCapabilitySchema.parse({
         kind: "rerank",
         rerank: { maxInputTokens: RERANK_WINDOW_TOKENS, input: ["text"], instructionAware: false },
-        server: { detectServer: false, rerankPath: "/rerank" },
+        server: { detectServer: false, rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
       }),
     });
     await h.caller.connection.setBinding({ task: "rerank", connectionId: connection.id });

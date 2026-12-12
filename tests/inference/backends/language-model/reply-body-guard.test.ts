@@ -8,17 +8,23 @@
 // the SDK cut at the error-body limit, after the connection's credential is scrubbed from the whole of it, so a key that
 // straddles the cut leaves neither half behind. The reply capture keeps a body that ended on its own whole, and drops the
 // half-present key a reply torn down mid-body leaves at its end.
+
+import { REQUEST_ID_HEADERS } from "@orb/contracts/chat";
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
 import { ownText, ProviderError } from "@orb/inference";
 import { secretSafeRedactionMarker, secretScrubReach } from "@orb/kit/secret-redaction";
-import { errorChainMessages, testModelId, testProviderId } from "@orb/testkit/iso";
+import { createFrozenClock, errorChainMessages, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit } from "#inference/backends/http/capped-body.ts";
 import { ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
+import { fromOllamaChat } from "#inference/backends/openai-compat/ollama-native.ts";
 import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/contract/sanitize.ts";
+
+// The clock a cut rate limit's `retry-after` is read against.
+const CLOCK = createFrozenClock();
 
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -30,6 +36,7 @@ function send(body: string, headers: Record<string, string>): Promise<Response> 
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers })),
     secrets: NO_PROVIDER_SECRETS,
     label: ownText`body guard`,
+    now: CLOCK.now,
     upstreamEcho: null,
     translateResponse: responseMapTranslation({ responseMap: MAP, reasoningKeys: undefined, label: ownText`body guard` }),
   });
@@ -68,6 +75,7 @@ async function failedWith(status: number, body: ConstructorParameters<typeof Res
     fetch: () => Promise.resolve(new Response(body, { status, headers: { "content-type": "text/plain" } })),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`body guard`,
+    now: CLOCK.now,
     upstreamEcho: null,
   });
   return await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
@@ -137,6 +145,7 @@ function capturing(response: () => Response, entries: CaptureRow[]): ReturnType<
     fetch: () => Promise.resolve(response()),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`wire literal`,
+    now: CLOCK.now,
     upstreamEcho: null,
     capture: {
       sink: (row) => entries.push(row),
@@ -244,11 +253,49 @@ test("a failed reply torn down mid-body fails the send as its status rather than
   expect((await failedWith(500, chunked(['{"error":{"message":"', "busy"]))).status).toBe(500);
 });
 
+/** `wrapFetch` over a server that answers `status` with `headers` and a body the connection cuts off after one read. */
+async function cutAnswer(status: number, headers: Record<string, string>): Promise<unknown> {
+  const provider = wrapFetch({
+    fetch: () => Promise.resolve(new Response(chunked(['{"error":{"message":"slow'], new TypeError("terminated")), { status, headers })),
+    secrets: NO_PROVIDER_SECRETS,
+    label: ownText`cut answer`,
+    now: CLOCK.now,
+    upstreamEcho: null,
+  });
+  return await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }).then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+}
+
+const RETRY_AFTER_SECONDS = 7;
+const MS_PER_SECOND = 1000;
+
+// A cut takes the body, never the headers, so a rate limit's stated reset and the vendor's request id survive it, and a
+// retry waits the time the server named rather than the default backoff.
+test("a rate limit whose body is cut off keeps the reset its retry-after names and the request id it was sent with", async () => {
+  const [requestIdHeader] = REQUEST_ID_HEADERS;
+  const failure = await cutAnswer(429, { "retry-after": String(RETRY_AFTER_SECONDS), [requestIdHeader]: "req-cut-1", "content-type": "application/json" });
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({
+    kind: "rate_limit",
+    retryable: true,
+    apiErrorStatus: 429,
+    resetsAt: CLOCK.now() + RETRY_AFTER_SECONDS * MS_PER_SECOND,
+    requestId: "req-cut-1",
+    message: expect.stringContaining("cut off"),
+  });
+  // A server error the vendor says not to retry keeps that refusal through the cut; the same cut without it retries.
+  expect(await cutAnswer(503, { "x-should-retry": "false" })).toMatchObject({ kind: "server", retryable: false, apiErrorStatus: 503 });
+  expect(await cutAnswer(503, {})).toMatchObject({ kind: "server", retryable: true, apiErrorStatus: 503 });
+});
+
 const sendJson = (body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promise<Response> =>
   wrapFetch({
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers: JSON_HEADERS })),
     secrets: NO_PROVIDER_SECRETS,
     label: ownText`torn success`,
+    now: CLOCK.now,
     upstreamEcho: null,
   })(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }), ...(signal === undefined ? {} : { signal }) });
 
@@ -268,6 +315,37 @@ test.each([
   // The control: the same reads, ended on their own, reach the SDK whole.
   expect(await (await sendJson(chunked(['{"data":[', "0.5]}"]))).json()).toStrictEqual({ data: [0.5] });
 });
+
+// Each reply translator reads a body only through the reading door `wrapFetch` hands it, so a translated route keeps the
+// same reading: the row's response map and Ollama's native reply alike.
+const TRANSLATORS = {
+  "a response map": responseMapTranslation({ responseMap: MAP, reasoningKeys: undefined, label: ownText`torn map` }),
+  "the Ollama native reply": (res, readBody): Promise<Response> => fromOllamaChat(res, readBody, ownText`torn ollama`),
+} as const satisfies Readonly<Record<string, Parameters<typeof wrapFetch>[0]["translateResponse"]>>;
+
+test.for(Object.entries(TRANSLATORS))(
+  "a declared-JSON success that %s translates and that is cut off is a final failure that keeps its status",
+  async ([, translateResponse]) => {
+    const sendTranslated = (body: ReadableStream<Uint8Array>): Promise<Response> =>
+      wrapFetch({
+        fetch: () => Promise.resolve(new Response(body, { status: 200, headers: JSON_HEADERS })),
+        secrets: NO_PROVIDER_SECRETS,
+        label: ownText`torn translated`,
+        now: CLOCK.now,
+        upstreamEcho: null,
+        translateResponse,
+      })(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
+    const reset = new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+    const failure = await sendTranslated(chunked(['{"message":{"role":"assistant",'], reset)).then(
+      () => null,
+      (thrown: unknown) => thrown,
+    );
+    expect(failure).toBeInstanceOf(ProviderError);
+    expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("cut off") });
+    // The control: the same reads, ended on their own, reach the SDK translated.
+    expect((await sendTranslated(chunked(['{"message":{"role":"assistant",', '"content":"hi"},"done":true}']))).status).toBe(200);
+  },
+);
 
 test("a declared-JSON success cut off because the send's own signal aborted stays that abort", async () => {
   const controller = new AbortController();
@@ -305,6 +383,7 @@ function oversizedSend(contentType: string): { readonly sent: Promise<Response>;
     fetch: () => Promise.resolve(new Response(source.body, { status: 200, headers: { "content-type": contentType } })),
     secrets: NO_PROVIDER_SECRETS,
     label: ownText`success bound`,
+    now: CLOCK.now,
     upstreamEcho: null,
   });
   return { sent: provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }), pulled: source.pulled };

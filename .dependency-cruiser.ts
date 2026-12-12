@@ -1012,6 +1012,8 @@ const TEST_CONSTANT_HOMES = {
     "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
   "packages/inference/src/backends/openai-compat/response-map.ts":
     "responseMapTranslation: the reply reshaper the body-guard and carry suites hand the capture tap, whose unparsable-JSON and carried-field cases only a scripted reply can drive and which no inference door forwards",
+  "packages/inference/src/backends/openai-compat/ollama-native.ts":
+    "fromOllamaChat: the Ollama native reply translator the body-guard suite hands the capture tap beside the response map, whose cut-off body case only a scripted reply can drive and which no inference door forwards",
   "packages/inference/src/backends/language-model/result.ts":
     "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards; TOOL_FEATURE_PREFIXES and SDK_SETTING_KNOB: the SDK warning feature spellings the warning fold reads, which the vendor-literal conformance suite compares with the installed SDK's own warning features",
   "packages/inference/src/backends/language-model/stream.ts":

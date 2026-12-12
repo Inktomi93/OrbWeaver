@@ -4,10 +4,14 @@
 // carries none of them reshapes as before.
 
 import { ownText } from "@orb/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
+
+// The clock a cut rate limit's `retry-after` is read against.
+const CLOCK = createFrozenClock();
 
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
 const CARRIED = { model: "served-model", ["system_fingerprint"]: "fp_reshape_9c1" };
@@ -18,6 +22,7 @@ function send(body: string, contentType: string, responseMap: Record<string, str
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers: { "content-type": contentType } })),
     secrets: NO_PROVIDER_SECRETS,
     label: ownText`carry`,
+    now: CLOCK.now,
     upstreamEcho: null,
     translateResponse: responseMapTranslation({ responseMap, reasoningKeys: undefined, label: ownText`carry` }),
   });

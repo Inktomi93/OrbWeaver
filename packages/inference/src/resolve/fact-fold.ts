@@ -13,6 +13,7 @@ import type {
   FactSource,
   ModelKind,
   ProviderDef,
+  RequirementClause,
   RequirementVerdict,
   ResolvedRouteFeatures,
   RouteKey,
@@ -164,14 +165,21 @@ function googleAdvertised(entry: EndpointModel | undefined, route: RouteKey, mod
 }
 
 // The one requirement a WIRE adds beyond the capability: rerank on a wire whose rerank is a plain POST
-// (`WIRE_DEFS[wire].rerankNeedsPath`) needs the row's `features.rerankPath`, so a row without the path — an LM Studio
-// / Ollama / custom row whose connection never declared one — reads `requirement-unmet`, never a 404 at send.
-// A verdict on the folded features, which is why it lives here and not on the provider row.
+// (`WIRE_DEFS[wire].rerankNeedsPath`) needs the row's `features.rerankPath` and the body its server takes
+// (`features.rerankRequest`), so a row without either — an LM Studio / Ollama / custom row whose connection never
+// declared it — reads `requirement-unmet`, never a 404 at send or one server's body sent to another. An unknown server's
+// body is not guessed (inference-model-facts-detail.md standards 3 and 9): every built-in row that states a path states
+// its body, so only a row the user describes can go unmet here. A verdict on the folded features, which is why it lives
+// here and not on the provider row.
 function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, features: EndpointFeatures): RequirementVerdict {
-  if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath || features.rerankPath !== undefined) {
+  if (task !== "rerank" || !WIRE_DEFS[wire].rerankNeedsPath) {
     return base;
   }
-  return { ok: false, missing: [...(base.ok ? [] : base.missing), "features.rerankPath"] };
+  const missing: RequirementClause[] = [
+    ...(features.rerankPath === undefined ? ["features.rerankPath" as const] : []),
+    ...(features.rerankRequest === undefined ? ["features.rerankRequest" as const] : []),
+  ];
+  return missing.length === 0 ? base : { ok: false, missing: [...(base.ok ? [] : base.missing), ...missing] };
 }
 
 // A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
