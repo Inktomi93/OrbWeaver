@@ -5,7 +5,7 @@
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
 import type { ChatReplySlot, PlannedBodyKey } from "@orb/contracts/inference";
-import { joinRoleText, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
+import { ANTISLOP_FIELDS, joinRoleText, PARALLEL_TOOL_CALLS_FIELD, ROUTE_BODY_KEY } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { readingSource } from "@orb/kit/stream-read";
@@ -63,6 +63,10 @@ type OpenAiBodyKey = (typeof COMPATIBLE_SDK_BODY_KEYS)[number] | (typeof OPENAI_
 // What `/api/chat` gets for each OpenAI body key: the output cap becomes `options.num_predict`, a key `/api/chat` has no
 // field for is dropped (translated by `computedTopLevel` or meaningless here), and the rest pass through. The samplers
 // move into `options` first, under the keys the sampling planner spelled for this row (`samplerBodyKeys`).
+// The route fields (`ROUTE_BODY_KEY`) and the antislop allow list pass: `/api/chat` has no field for them and its
+// decoder skips an unknown key, so they change nothing on Ollama itself, but the planner writes each only where the
+// row or the user's own body declared it, and a dropped key would lose that ask without a word. They stay in the
+// native body as the siblings `banned_strings`, `slop_list` and `slop_strength` do, for a server behind this route that reads them.
 const NATIVE_KEY_FATE = {
   model: "pass",
   user: "drop",
@@ -90,6 +94,12 @@ const NATIVE_KEY_FATE = {
   logprobs: "pass",
   ["top_logprobs"]: "pass",
   ["logit_bias"]: "drop",
+  [ANTISLOP_FIELDS.slopAllow]: "pass",
+  [ROUTE_BODY_KEY.cacheControl]: "pass",
+  [ROUTE_BODY_KEY.promptCacheRetention]: "pass",
+  [ROUTE_BODY_KEY.promptCacheKey]: "pass",
+  [ROUTE_BODY_KEY.promptCacheOptions]: "pass",
+  [ROUTE_BODY_KEY.sessionId]: "pass",
 } as const satisfies Record<OpenAiBodyKey, "pass" | "drop" | "numPredict">;
 
 function keysOfFate(fate: (typeof NATIVE_KEY_FATE)[OpenAiBodyKey]): ReadonlySet<string> {
