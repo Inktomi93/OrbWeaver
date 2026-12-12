@@ -338,7 +338,8 @@ const NOT_MARKER = `(?!${RegExp.escape(SECRET_SHAPE_MARKER)})`;
 const labelledValue = (labels: string, minLength: number): RegExp =>
   new RegExp(String.raw`(?<![A-Za-z0-9])((?:${labels})["']?\s*[:=]\s*["']?)${NOT_MARKER}[^\s"']{${String(minLength)},}`, "gi");
 const PASSWORD_VALUE_MIN = 4;
-const KEY_VALUE_MIN = 8;
+/** The shortest value a key or token takes: a shorter one is a count or a word (`token: 4096`). */
+export const KEY_VALUE_MIN = 8;
 const LABELLED_PASSWORD = labelledValue("password|passwd", PASSWORD_VALUE_MIN);
 const LABELLED_KEY = labelledValue("secret|token|api[_-]?key", KEY_VALUE_MIN);
 
