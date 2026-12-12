@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-12
 priority: P2
 challenge: A
 scores: 2,1,2,2,2
 area: security
+lane: wt/agent-a6164f7b4aaab9418
 plan: typed-enforcers
 ---
 
