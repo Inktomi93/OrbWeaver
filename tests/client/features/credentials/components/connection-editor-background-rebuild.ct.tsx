@@ -302,6 +302,9 @@ test("cancelling one pick's confirm writes nothing for it and hands the confirm 
 
   const confirm = rebuildConfirm(page);
   await expect(confirm).toContainText(modelChange(CORPUS_ALTERNATE_EMBED_MODEL));
+  // The field shows the last pick while its edits wait.
+  const picked = page.locator('[data-slot="model-picker-picked"]');
+  await expect(picked).toContainText(THIRD_EMBED_MODEL);
   await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
   // The second pick is judged against the row the cancel left, which still holds the corpus's own model.
   await expect(confirm).toContainText(modelChange(THIRD_EMBED_MODEL));
@@ -310,6 +313,10 @@ test("cancelling one pick's confirm writes nothing for it and hands the confirm 
   await expect(editsWaiting(page)).toHaveCount(0);
   await expect(confirm).toHaveCount(0);
   expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).model).toBe(CORPUS_EMBED_MODEL);
+  // Neither pick was written, so the field shows the saved model again, not a pick the user cancelled.
+  await expect(picked).not.toContainText(THIRD_EMBED_MODEL);
+  await expect(picked).not.toContainText(CORPUS_ALTERNATE_EMBED_MODEL);
+  await expect(picked).toContainText(CORPUS_EMBED_MODEL);
 });
 
 test.describe("in the production shell", () => {

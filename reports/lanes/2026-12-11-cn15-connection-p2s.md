@@ -305,3 +305,32 @@ All planted files were restored byte-identical (`cmp`).
 - `pnpm exec biome check <changed paths> --diagnostic-level=error`: exit 0.
 - `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 299 passed, exit 0.
 - Not run: `pnpm depcruise`. The tests use only doors other credentials CTs already import (`@orb/testkit/browser`, `#client/lib/dialog-verbs.ts`, `#client/features/credentials/lib/credentials-names.ts`). The orchestrator owes it on main.
+
+# Leg 7: G1, a cancelled pick stayed shown in the model field
+
+## Cause
+
+The field's draft resets only when the saved model changes or a refusal bumps `resetKey`. A guarded edit that is never written changes neither. That covers a cancelled confirm, a refused preview and an edit dropped on leave. So after a cancel the field kept "Picked: <pick>" and its Selected badge, while the saved row and the header held the old model. Before leg 6 the blur save hid this by resending the pick, which re-asked the confirm.
+
+## Fix
+
+- `reindex-confirm.tsx`: `guard(change, write, discarded?)`.
+  - `discarded` runs when the hook decides an edit is not written: a cancelled confirm, a refused preview, or an edit dropped when the surface is left. The drop calls it for the head edit and for every waiting edit.
+  - The head is now one discriminated ref (`none | asking | held | settling`), so the cleanup can reach the asking or held edit. The separate `held` ref is folded into it.
+- `connection-editor.tsx`: the guarded `patch` passes a `discarded` that bumps `discardedEdits`.
+  - The three saved fields (server URL, model, name) take `resetKey={failure.refusedWrites + discardedEdits}`. Both counts only grow, so the key changes whenever either does.
+  - A cancelled server URL change goes back too, because `SavedTextField` remounts on its key.
+
+## Red proof (leg 7)
+
+| Clause | Test | Red against |
+| - | - | - |
+| After a cancel the field shows the saved model | `connection-editor-background-rebuild.ct.tsx` "cancelling one pick's confirm…": the picked line shows the last pick while its edits wait (positive control), then shows `CORPUS_EMBED_MODEL` and neither pick after both cancels | leg-6 `reindex-confirm.tsx` and `connection-editor.tsx` (4099ef418e): red at line 317, `Received string: "Picked: corpus-embed-v2-third"` |
+
+## Commands (leg 7)
+
+- Red run as above: 1 failed.
+- `pnpm typecheck packages/client/tsconfig.json tsconfig.tests-dom.json`: exit 0.
+- `pnpm lint:eslint` on the 3 changed source and test files: exit 0. Biome `--write` on them: no fixes.
+- `pnpm depcruise`: no violations (11469 modules), exit 0.
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 299 passed, exit 0.

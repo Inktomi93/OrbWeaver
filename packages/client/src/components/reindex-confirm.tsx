@@ -41,29 +41,35 @@ type EmbedSpaceChange = inferInput<Trpc["connection"]["embedSpaceChangePreview"]
  *  write's landing holds the next guarded edit until it settles; its failure stays the caller's to report. */
 type GuardedWrite = (checksEmbedder: boolean) => PromiseLike<unknown> | undefined;
 
-/** A guarded edit waiting for its turn to ask the preview. */
+/** A guarded edit waiting for its turn to ask the preview. `discarded` runs when the edit is decided not to be written: its
+ *  confirm cancelled, its preview refused, or the surface left before it was written. */
 interface QueuedEdit {
   readonly change: EmbedSpaceChange;
   readonly write: GuardedWrite;
+  readonly discarded: (() => void) | undefined;
 }
 
-interface PendingWrite {
-  /** `null` when the preview could not be read: the confirm still asks, without counts. */
-  readonly preview: EmbedSpaceChangePreview | null;
-  readonly write: GuardedWrite;
-}
+/** Where the edit at the head of the queue stands: none, asking its preview, held at the confirm (`preview` is `null`
+ *  when the preview could not be read, so the confirm asks without counts), or written and settling. */
+type Head =
+  | { readonly phase: "none" }
+  | { readonly phase: "asking"; readonly edit: QueuedEdit }
+  | { readonly phase: "held"; readonly edit: QueuedEdit; readonly preview: EmbedSpaceChangePreview | null }
+  | { readonly phase: "settling" };
 
-/** Where the edit at the head of the queue stands: none, asking its preview, held at the confirm, or written and landing. */
-const HEAD_PHASES = ["none", "asking", "held", "landing"] as const;
-type HeadPhase = (typeof HEAD_PHASES)[number];
+type HeldEdit = Extract<Head, { readonly phase: "held" }>;
+
+const NO_HEAD: Head = { phase: "none" };
+const SETTLING: Head = { phase: "settling" };
 
 /** How one judged edit left the head: settled, so the next takes its turn, or held at the confirm until the user answers. */
 type Judged = "settled" | "held";
 
 export interface ReindexConfirm {
   /** Write `change` through `write`, after the user confirms when it would rebuild a non-empty index. An edit made while
-   *  another is still being judged or confirmed waits its turn. */
-  readonly guard: (change: EmbedSpaceChange, write: GuardedWrite) => void;
+   *  another is still being judged or confirmed waits its turn. `discarded` runs when the edit is not written (a cancelled
+   *  confirm, a refused preview, the surface left), so a field holding the edit's draft can go back to the saved value. */
+  readonly guard: (change: EmbedSpaceChange, write: GuardedWrite, discarded?: () => void) => void;
   /** How many guarded edits are not yet decided: the one asking its preview and every one waiting behind the head. */
   readonly waiting: number;
   /** Some guarded edit is still being checked or waits its turn; the caller says it is checking meanwhile. */
@@ -75,28 +81,29 @@ export interface ReindexConfirm {
 export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"]): ReindexConfirm {
   const client = useTRPCClient();
   const queue = useRef<QueuedEdit[]>([]);
-  const head = useRef<HeadPhase>("none");
-  // The edit the confirm is asking about, taken once by whichever of confirm and cancel answers first.
-  const held = useRef<PendingWrite | null>(null);
+  // The confirm's edit is taken out of the head once, by whichever of confirm and cancel answers first.
+  const head = useRef<Head>(NO_HEAD);
   // Bumped when the surface is left: an answer asked before it belongs to a queue that no longer exists.
   const generation = useRef(0);
   const [refusal, setRefusal] = useState<EmbedTargetRefusal | null>(null);
-  const [pending, setPending] = useState<PendingWrite | null>(null);
+  const [pending, setPending] = useState<HeldEdit | null>(null);
   const [waiting, setWaiting] = useState(0);
 
-  const countWaiting = (): void => setWaiting(queue.current.length + (head.current === "asking" ? 1 : 0));
+  const countWaiting = (): void => setWaiting(queue.current.length + (head.current.phase === "asking" ? 1 : 0));
 
   useEffect(
     () => (): void => {
-      const dropped = queue.current.length + (head.current === "asking" || head.current === "held" ? 1 : 0);
+      const unwritten = head.current.phase === "asking" || head.current.phase === "held" ? [head.current.edit, ...queue.current] : queue.current;
       generation.current += 1;
       queue.current = [];
-      head.current = "none";
-      held.current = null;
+      head.current = NO_HEAD;
       setPending(null);
       setWaiting(0);
-      if (dropped > 0) {
-        notify.warn(reindexDroppedNotice(dropped));
+      for (const edit of unwritten) {
+        edit.discarded?.();
+      }
+      if (unwritten.length > 0) {
+        notify.warn(reindexDroppedNotice(unwritten.length));
       }
     },
     [],
@@ -104,14 +111,14 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
 
   // A rejected landing is the caller's to report; the queue only needs it settled.
   const landing = async (write: PromiseLike<unknown> | undefined): Promise<void> => {
-    head.current = "landing";
+    head.current = SETTLING;
     await Promise.allSettled([write]);
   };
 
-  const hold = (write: PendingWrite): Judged => {
-    head.current = "held";
-    held.current = write;
-    setPending(write);
+  const hold = (edit: QueuedEdit, preview: EmbedSpaceChangePreview | null): Judged => {
+    const held: HeldEdit = { phase: "held", edit, preview };
+    head.current = held;
+    setPending(held);
     countWaiting();
     return "held";
   };
@@ -131,7 +138,7 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
       // `validatedPatch` first) is the answer the user reads. Any other tRPC failure cannot establish that writing is safe;
       // retain the unknown-cost confirmation. Any non-tRPC fault rejects.
       if (trpcErrorCode(error) !== BAD_REQUEST_CODE) {
-        return hold({ preview: null, write: edit.write });
+        return hold(edit, null);
       }
       await landing(edit.write(false));
       return "settled";
@@ -141,10 +148,11 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
     }
     if (preview.refusal !== null) {
       setRefusal(preview.refusal);
+      edit.discarded?.();
       return "settled";
     }
     if (reindexNeedsConfirm(preview)) {
-      return hold({ preview, write: edit.write });
+      return hold(edit, preview);
     }
     await landing(edit.write(preview.reindex));
     return "settled";
@@ -163,7 +171,7 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
       })
       .finally((): void => {
         if (current() && judged === "settled") {
-          head.current = "none";
+          head.current = NO_HEAD;
           advance();
         }
       })
@@ -176,22 +184,24 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
       countWaiting();
       return;
     }
-    head.current = "asking";
+    head.current = { phase: "asking", edit };
     countWaiting();
     run((current) => judge(edit, current));
   }
 
-  const take = (): PendingWrite | null => {
-    const write = held.current;
-    held.current = null;
+  const take = (): HeldEdit | null => {
+    const held = head.current.phase === "held" ? head.current : null;
+    if (held !== null) {
+      head.current = SETTLING;
+    }
     setPending(null);
-    return write;
+    return held;
   };
 
-  const guard = (change: EmbedSpaceChange, write: GuardedWrite): void => {
+  const guard = (change: EmbedSpaceChange, write: GuardedWrite, discarded?: () => void): void => {
     setRefusal(null);
-    queue.current.push({ change, write });
-    if (head.current === "none") {
+    queue.current.push({ change, write, discarded });
+    if (head.current.phase === "none") {
       advance();
     } else {
       countWaiting();
@@ -214,7 +224,9 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
         open={pending !== null}
         onOpenChange={(open): void => {
           // A close the confirm did not answer is a cancel: that edit is not written, and the next one takes its turn.
-          if (!open && take() !== null) {
+          const cancelled = open ? null : take();
+          if (cancelled !== null) {
+            cancelled.edit.discarded?.();
             run(() => Promise.resolve<Judged>("settled"));
           }
         }}
@@ -222,7 +234,7 @@ export function useReindexConfirm(finalFocus?: ConfirmDialogProps["finalFocus"])
           const confirmed = take();
           if (confirmed !== null) {
             run(async () => {
-              await landing(confirmed.write(confirmed.preview?.reindex ?? true));
+              await landing(confirmed.edit.write(confirmed.preview?.reindex ?? true));
               return "settled";
             });
           }

@@ -281,6 +281,10 @@ function ReadConnectionEditorBody({
   const failure = useEditorWriteFailure();
   const embedRefusal = failure.embedRefusal;
   const [checking, setChecking] = useState<EditorEmbedderCheck | null>(null);
+  // Guarded edits not written (a cancelled confirm, a refused preview, the editor left): a field still holding one's draft
+  // goes back to the saved value. Both counts only grow, so their sum changes whenever either does.
+  const [discardedEdits, setDiscardedEdits] = useState(0);
+  const fieldReset = failure.refusedWrites + discardedEdits;
   const toastRefusalIfClosed = useEmbedRefusalToastAfterUnmount();
   const providerLabel = providerDisplayLabel(provider);
   // A connection reads the quirks of the server the user picked, else the one its detecting row (`features.detectServer`)
@@ -343,7 +347,7 @@ function ReadConnectionEditorBody({
     // Whether the connection sits in the owner's vector space is the server's call (the preview reads the real bindings), so
     // every write that can move a space asks it, and a write that moves nothing gets no confirm.
     if (SPACE_PATCH_FIELDS.some((field) => part[field] !== undefined)) {
-      reindex.guard({ kind: "update", connectionId, patch: part }, write);
+      reindex.guard({ kind: "update", connectionId, patch: part }, write, (): void => setDiscardedEdits((count) => count + 1));
     } else {
       // The chain already reports its own failure inline; a throw from that reporting must still surface.
       write(false).catch(surfaceDeferredFailure);
@@ -475,7 +479,7 @@ function ReadConnectionEditorBody({
                 clearedLine={clearedFieldLine("baseUrl")}
                 label={CONNECTION_SERVER_URL_FIELD_NAME}
                 onCommit={(next): void => patch({ baseUrl: next })}
-                resetKey={failure.refusedWrites}
+                resetKey={fieldReset}
                 value={connection.baseUrl}
               />
             )}
@@ -492,7 +496,7 @@ function ReadConnectionEditorBody({
               // judges only the fields that changed.
               onCommit={(next, check): void => patch(next === connection.model ? { modelCheck: check } : { model: next, modelCheck: check })}
               provider={provider}
-              resetKey={failure.refusedWrites}
+              resetKey={fieldReset}
             />
             <SavedTextField
               busy={busy}
@@ -501,7 +505,7 @@ function ReadConnectionEditorBody({
               clearedLine={clearedFieldLine("label")}
               label={CONNECTION_NAME_FIELD_NAME}
               onCommit={(next): void => patch({ label: next })}
-              resetKey={failure.refusedWrites}
+              resetKey={fieldReset}
               value={connection.label}
             />
           </Stack>
