@@ -214,10 +214,15 @@ export type ResponsesReply =
       readonly cacheWriteTokens?: number;
       /** The tier the completed frame reports as the one that served the turn. */
       readonly serviceTier?: string;
+      /** The terminal usage counts, 10 input and 5 output unless scripted; `vendor` keys (a router's `cost`) ride at the
+       *  usage object's top level exactly as written. */
+      readonly usage?: { readonly input: number; readonly output: number; readonly vendor?: Readonly<Record<string, JsonValue>> };
     }
   | { readonly kind: "tool-call"; readonly name: string; readonly arguments: string }
   /** `code` is the vendor's `error.code`, as OpenAI names a refusal it can act on. */
   | { readonly kind: "error"; readonly status?: number; readonly message: string; readonly code?: string };
+
+const DEFAULT_RESPONSES_USAGE: NonNullable<Extract<ResponsesReply, { readonly kind: "text" }>["usage"]> = { input: 10, output: 5 };
 
 /** The Responses `include` member that asks for each reasoning item's encrypted content
  *  (https://developers.openai.com/api/reference/resources/responses). */
@@ -240,15 +245,18 @@ function reasoningFrames(frame: (type: string, payload: Record<string, JsonValue
   ];
 }
 
-// The terminal frame's response: usage, with the cache receipt and the serving tier only when the reply scripts them.
+// The terminal frame's response: usage, with the cache receipt, the serving tier and vendor keys only when the reply
+// scripts them.
 function completedResponse(response: Record<string, JsonValue>, answer: Exclude<ResponsesReply, { readonly kind: "error" }>): Record<string, JsonValue> {
   const text = answer.kind === "text" ? answer : undefined;
+  const usage = text?.usage ?? DEFAULT_RESPONSES_USAGE;
   return {
     ...response,
     ...(text?.serviceTier === undefined ? {} : { ["service_tier"]: text.serviceTier }),
     usage: {
-      ["input_tokens"]: 10,
-      ["output_tokens"]: 5,
+      ["input_tokens"]: usage.input,
+      ["output_tokens"]: usage.output,
+      ...usage.vendor,
       ...(text?.cachedTokens === undefined && text?.cacheWriteTokens === undefined
         ? {}
         : {
