@@ -11,6 +11,7 @@ import {
   createOrbPlugin,
   customPropertyUses,
   DESTRUCTIVE_EXEMPT,
+  DIRECTIVE_REASON_PROCESSOR,
   exportedLabels,
   exportedProductionValues,
   exportedRosters,
@@ -780,39 +781,35 @@ const KIT_STREAM_SHAPES = { path: SHARED_STREAM_READER_HOME.path, source: "ItemS
 
 // What a role means is encoded once, in the identity contracts (Spine-Identity-and-Auth.md invariant 6); every other
 // package source asks them through `orb/no-role-comparison`. The kit's message-author door is `ParticipantRole`'s own
-// home (`ROLE_HOMES` in `tooling/src/eslint/role-comparison.ts`) and holds its one standing predicate, as kit cannot
-// import the contracts.
+// home (`PARTICIPANT_ROLES`, which `tooling/src/eslint/role-comparison.ts` reads) and holds its one standing predicate,
+// as kit cannot import the contracts.
 const ROLE_MEANING_HOME = homes("packages/contracts/src/identity/index.ts", "packages/kit/src/message-author/index.ts");
 // The account role chip: its label, its tone and whether it shows beside the handle. That is a view field, the data
 // projection class of D121 clause (A)(2), and a client display read is never an authorization (D121 clause A).
 const ROLE_DISPLAY_HOME = homes("packages/client/src/components/user-role-status.ts");
 
-// An optional cancel is one a caller can drop without a word, and a dropped cancel never reaches the provider call or
-// the workload. A signal is required on every member and parameter; a caller with nothing above it creates one and
-// says why. The signal is `AbortSignal`, bare or as `globalThis.AbortSignal`, or the `Signal` type parameter the
-// isomorphic packages bind it through. Refused: an optional member or parameter, a union with `undefined` or `null`, a
-// defaulted parameter, a local alias (a field typed by it escapes every other arm), `Partial<>` over a bag that holds
-// a signal, and an optional inline bag that holds one. A bag behind a named type is out of a selector's reach.
-// The union arm reads direct members through the sibling combinator, so a nullable function type whose parameter is a
-// signal is not a finding.
-const ABORT_SIGNAL_NAME = ":matches([typeName.name='AbortSignal'], [typeName.right.name='AbortSignal'])";
-const SIGNAL_TYPE = "TSTypeReference:matches([typeName.name='AbortSignal'], [typeName.right.name='AbortSignal'], [typeName.name='Signal'])";
+// An optional cancel is one a caller can drop without a word (Spine-TypeScript-and-Patterns §4). `orb/required-signal`
+// judges every `AbortSignal` slot by its resolved type. This selector holds the one spelling no checker can judge: the
+// `Signal` type parameter the isomorphic packages bind a signal through is unconstrained at its declaration, so only its
+// name says it is a signal. Refused: an optional member or parameter typed by it, a union with `undefined` or `null`, a
+// defaulted parameter, and an optional or `Partial<>` inline bag that holds one. The union arm reads direct members
+// through the sibling combinator, so a nullable function type whose parameter is a signal is not a finding.
+const SIGNAL_PARAMETER = "TSTypeReference[typeName.name='Signal']";
 const OPTIONAL_SLOT = ":matches(TSPropertySignature[optional=true], PropertyDefinition[optional=true], Identifier[optional=true]) > TSTypeAnnotation";
-const SIGNAL_MEMBER = "TSPropertySignature[key.name='signal']";
+const SIGNAL_PARAMETER_MEMBER = `TSPropertySignature > TSTypeAnnotation > ${SIGNAL_PARAMETER}`;
 const EMPTY_MEMBER = ":matches(TSUndefinedKeyword, TSNullKeyword)";
 const OPTIONAL_SIGNAL_SYNTAX = {
   selector: [
-    `${OPTIONAL_SLOT} > ${SIGNAL_TYPE}`,
-    `TSUnionType > ${SIGNAL_TYPE} ~ ${EMPTY_MEMBER}`,
-    `TSUnionType > ${EMPTY_MEMBER} ~ ${SIGNAL_TYPE}`,
-    `AssignmentPattern > Identifier > TSTypeAnnotation > ${SIGNAL_TYPE}`,
-    `TSTypeAliasDeclaration > TSTypeReference.typeAnnotation${ABORT_SIGNAL_NAME}`,
-    `TSTypeReference[typeName.name='Partial'] ${SIGNAL_MEMBER}`,
-    `${OPTIONAL_SLOT} > TSTypeLiteral > ${SIGNAL_MEMBER}`,
-    `${OPTIONAL_SLOT} > TSIntersectionType > TSTypeLiteral > ${SIGNAL_MEMBER}`,
+    `${OPTIONAL_SLOT} > ${SIGNAL_PARAMETER}`,
+    `TSUnionType > ${SIGNAL_PARAMETER} ~ ${EMPTY_MEMBER}`,
+    `TSUnionType > ${EMPTY_MEMBER} ~ ${SIGNAL_PARAMETER}`,
+    `AssignmentPattern > Identifier > TSTypeAnnotation > ${SIGNAL_PARAMETER}`,
+    `TSTypeReference[typeName.name='Partial'] ${SIGNAL_PARAMETER_MEMBER}`,
+    `${OPTIONAL_SLOT} > TSTypeLiteral > ${SIGNAL_PARAMETER_MEMBER}`,
+    `${OPTIONAL_SLOT} > TSIntersectionType > TSTypeLiteral > ${SIGNAL_PARAMETER_MEMBER}`,
   ].join(", "),
   message:
-    "Require the AbortSignal: thread the caller's real signal, and where none exists above, create one with a comment that says why (docs/law/Spine-TypeScript-and-Patterns.md).",
+    "Require the Signal: thread the caller's real signal, and where none exists above, create one with a comment that says why (docs/law/Spine-TypeScript-and-Patterns.md).",
 };
 
 const SERVER_BASE_SYNTAX = [
@@ -2806,6 +2803,8 @@ export default [
   {
     files: ["packages/**/*.{ts,tsx}", "tooling/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"],
     plugins: { orb: localPlugin },
+    // A blanket or self-naming disable would suppress the rule's report about itself; the processor keeps it.
+    processor: `orb/${DIRECTIVE_REASON_PROCESSOR}`,
     rules: { "orb/disable-directive-reason": "error" },
   },
   {
@@ -2844,6 +2843,12 @@ export default [
     ],
     plugins: { orb: localPlugin },
     rules: { "orb/no-blind-catch": "error" },
+  },
+  // A cancel a caller can drop never reaches the provider call (tooling/src/eslint/required-signal.ts).
+  {
+    files: rootSources("@server", "@inference", "@workbench", "@contracts", "@kit", "@default-content", "@showcase", "@plugin-toolchain"),
+    plugins: { orb: localPlugin },
+    rules: { "orb/required-signal": "error" },
   },
   { files: PACKAGE_SOURCES, ignores: [...MODULE_DOORS, ...PACKAGE_ROOT_DOORS], plugins: { orb: localPlugin }, rules: { "orb/no-type-forward": "error" } },
   { files: FOUNDATION_ENV_POLICY_MODULES, rules: { "orb/no-type-forward": ["error", { contractHome: FOUNDATION_ENV_CONTRACT }] } },

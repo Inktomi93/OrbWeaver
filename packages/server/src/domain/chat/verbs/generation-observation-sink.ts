@@ -10,12 +10,12 @@ import { createGenerationObservationSession } from "../persistence/generation-ob
 export function createGenerationObservationSink(
   input: GenerationObservationAssemblyContext,
   parent: GenerationObservationParent,
-  target?: ChatAssemblyContext,
+  target: ChatAssemblyContext,
 ): GenerationObservationCallback {
   const ctx: GenerationObservationContext = {
     ...input,
     db: databaseForOwner(input.db),
     applyStatsDelta: (batch, _db, delta) => input.applyStatsDelta(batchHandle(batch), input.db, delta),
   };
-  return createGenerationObservationSession(ctx, parent, target === undefined ? undefined : createChatContext(target)).onObservedResult;
+  return createGenerationObservationSession(ctx, parent, createChatContext(target)).onObservedResult;
 }

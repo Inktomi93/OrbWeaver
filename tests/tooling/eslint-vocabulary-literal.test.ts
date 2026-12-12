@@ -26,7 +26,7 @@ beforeAll(async () => {
 }, 120_000);
 
 const DECLARATIONS = [
-  'import type { CatalogReader, ChatApi, ConnectionApi, Dialect, ImageSpelling, RerankRequestShape, ResolvedWarning, Wire, WarningCode } from "@orb/contracts/inference";',
+  'import type { CatalogReader, ChatApi, ConnectionApi, Dialect, ImageSpelling, PlannedBodyKey, RerankRequestShape, ResolvedWarning, Wire, WarningCode } from "@orb/contracts/inference";',
   'import { WARNING_CODE, WIRE } from "@orb/contracts/inference";',
   'import { CHAT_WIRE_KEY } from "../contract/wire-vocabulary.ts";',
   "type ChatWireKey = (typeof CHAT_WIRE_KEY)[keyof typeof CHAT_WIRE_KEY];",
@@ -36,7 +36,7 @@ const DECLARATIONS = [
   "declare function log(label: string): void;",
   "declare function assertNever(value: never): never;",
   "export const keep = [WIRE, WARNING_CODE, takeWire, log, assertNever, wire, maybeWire] as const;",
-  "export type Keep = CatalogReader | ChatApi | ConnectionApi | Dialect | ImageSpelling | RerankRequestShape | ResolvedWarning | WarningCode | ChatWireKey;",
+  "export type Keep = CatalogReader | ChatApi | ConnectionApi | Dialect | ImageSpelling | PlannedBodyKey | RerankRequestShape | ResolvedWarning | WarningCode | ChatWireKey;",
 ].join("\n");
 
 async function findings(path: string, body: string, prefix = DECLARATIONS): Promise<readonly string[]> {
@@ -122,6 +122,7 @@ test.for([
     WARNING_CODE.effortDropped,
   ],
   ["a wire body key in its key slot", 'export const k: ChatWireKey = "reasoning_content";', "CHAT_WIRE_KEY.reasoningContent", "reasoning_content"],
+  ["a planned body key in a planned key slot", 'export const k: PlannedBodyKey = "tool_choice";', "PLANNED_BODY_KEY.toolChoice", "tool_choice"],
   [
     "a wire probed in a map keyed by wire",
     'declare const seen: ReadonlyMap<Wire, string>;\nexport const b = seen.has("agent-sdk");',

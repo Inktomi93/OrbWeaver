@@ -49,6 +49,7 @@ export const VOCABULARY_HOMES = [
   { members: "EFFORT_SPELLING", file: "/packages/contracts/src/inference/features.ts" },
   { members: "THINKING_OFF_SPELLING", file: "/packages/contracts/src/inference/features.ts" },
   { members: "CHAT_DELTA_KEY", file: "/packages/contracts/src/inference/features.ts" },
+  { members: "PLANNED_BODY_KEY", file: "/packages/contracts/src/inference/modelled-knobs.ts" },
 ] as const;
 
 interface Vocabulary {

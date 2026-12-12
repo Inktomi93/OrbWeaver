@@ -260,8 +260,10 @@ and enabled, so a disabled host stands as a departed one. Its `consents` variant
 - A request principal that acts on its own account proves itself through its `Principal`, not through this brand.
 
 `tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
-shows, and `orb/no-unsafe-cast` refuses a second mint, by a cast or by a type predicate that adds the brand. A generic
-`<T>(value: unknown): value is T` helper still mints a brand, because its predicate names a type parameter and no brand.
+shows, and `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
+overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a
+predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside
+the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
 
 ## 2d. Who owns what — the map is derived, not written here
 

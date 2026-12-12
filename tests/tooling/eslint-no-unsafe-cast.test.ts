@@ -499,6 +499,48 @@ test.for([
     found: null,
   },
   { name: "an unknown value erased to never", source: "export const a = loose as never;", found: null },
+  // A brand mints by any construct that asserts it with no check tsc reads.
+  {
+    name: "an overload that returns a brand its implementation does not declare",
+    source: "export function a(value: string): ProbeId;\nexport function a(value: string): string {\n  return value;\n}",
+    found: "overload that returns a brand",
+  },
+  {
+    name: "a method overload that returns a brand its implementation does not declare",
+    source: "export class A {\n  of(value: string): ProbeId;\n  of(value: string): string {\n    return value;\n  }\n}",
+    found: "overload that returns a brand",
+  },
+  {
+    name: "an overload that narrows a brand to a sub-brand",
+    source:
+      "declare const owned: unique symbol;\ntype OwnedProbeId = ProbeId & { readonly [owned]: true };\nexport function a(value: ProbeId): OwnedProbeId;\nexport function a(value: ProbeId): ProbeId {\n  return value;\n}",
+    found: "overload that returns a brand",
+  },
+  {
+    name: "an overload whose implementation returns the brand",
+    source: "export function a(value: string): ProbeId;\nexport function a(value: string): ProbeId {\n  return probeIdOf(value);\n}",
+    found: null,
+  },
+  {
+    name: "an overload set that returns no brand",
+    source: "export function a(value: string): string;\nexport function a(value: string): string {\n  return value;\n}",
+    found: null,
+  },
+  {
+    name: "a predicate that names a type parameter over an untyped value",
+    source: "export const a = <T>(value: unknown): value is T => value !== undefined;",
+    found: "names a type parameter",
+  },
+  {
+    name: "an assertion predicate that names a type parameter over an untyped value",
+    source: "export function a<T>(value: unknown): asserts value is T {\n  void value;\n}",
+    found: "names a type parameter",
+  },
+  {
+    name: "a typed value narrowed to its own type parameter",
+    source: "export const a = <T extends string>(value: T | number): value is T => typeof value === 'string';",
+    found: null,
+  },
   { name: "a typed row cast to the contract", source: "declare const row: ProbeRow;\nexport const a = row as ProbeView;", found: null },
 ])("the cast rule reports $name", ({ source, found }, { scratch }) => {
   const messages = lint(scratch, FILE, source);
@@ -574,4 +616,35 @@ test("a brand a workspace package exports is refused as a cast and a predicate i
     expect.stringContaining("type predicate that adds a brand"),
   ]);
   expect(lint(scratch, FILE, "export const a = raw as ProbeId;")).toEqual([expect.stringContaining("plain string named as a brand")]);
+});
+
+const ZOD_LIBRARY = {
+  name: "zod",
+  declarations: [
+    "export interface ZodCustom<T> { readonly _output: T }",
+    "export declare function custom<T>(check?: (value: unknown) => boolean): ZodCustom<T>;",
+    "export declare const z: { readonly custom: typeof custom };",
+  ].join("\n"),
+};
+
+// zod's `custom` is judged by its declaration in the zod package, however it is reached.
+test("a zod custom schema named by a brand is refused, through z, a named import or a rename", ({ scratch }) => {
+  const source = [
+    'import { custom, custom as vouched, z } from "zod";',
+    "export const a = z.custom<ProbeId>();",
+    "export const b = custom<ProbeId>((value) => typeof value === 'string');",
+    "export const c = vouched<ProbeId>();",
+  ].join("\n");
+  expect(lint(scratch, FILE, source, ZOD_LIBRARY)).toEqual(Array.from({ length: 3 }, () => expect.stringContaining("zod `custom` schema named by a brand")));
+});
+
+test("a zod custom schema of a plain type and a custom of our own pass", ({ scratch }) => {
+  const source = [
+    'import { z } from "zod";',
+    "export const a = z.custom<string>();",
+    "declare function custom<T>(): T;",
+    "export const b = custom<ProbeId>();",
+  ].join("\n");
+  expect(lint(scratch, FILE, source, ZOD_LIBRARY)).toEqual([]);
+  expect(lint(scratch, MINT_FILE, 'import { z } from "zod";\nexport const a = z.custom<ProbeId>();', ZOD_LIBRARY)).toEqual([]);
 });

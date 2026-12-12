@@ -1,6 +1,9 @@
 // A cast that tells the checker a lie it cannot catch: a double cast through `unknown`, a parsed JSON blob named as a
-// type, an untyped value named as a contract, row, brand or object type, a brand stripped to its string, and a plain
-// string made a brand by `castId`, `as` or a type predicate outside the seam that owns the brand.
+// type, an untyped value named as a contract, row, brand or object type, a predicate that names a type parameter over an
+// untyped value, a brand stripped to its string, and a plain value made a brand outside the seam that owns the brand. A
+// brand mints by any construct that asserts it with no check `tsc` reads: `castId`, `as`, a type or assertion predicate,
+// an overload whose brand return its implementation does not declare, and zod's `custom` schema named by a brand. zod's
+// `custom` is recognised by its declaration in the zod package, through any import alias.
 
 import { relative } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
@@ -11,7 +14,8 @@ import type { CastSyntax, OpaquePort } from "../floor/shared-facts/cast-stand-in
 import { isStandIn, opaqueArm } from "../floor/shared-facts/cast-stand-ins.ts";
 import { requireTypeServices } from "./checker.ts";
 import type { LibrarySources } from "./library-source.ts";
-import { librarySources } from "./library-source.ts";
+import { librarySources, ZOD_PACKAGE } from "./library-source.ts";
+import { targetOf } from "./literal-types.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { homeReasons, posixPath } from "./syntax.ts";
 import { CONTRACT_FILE, declaredInContract } from "./trpc-output.ts";
@@ -92,6 +96,9 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     "JSON.parse(text)":
       "the one place decoded JSON text is named `JsonValue`: `JSON.parse` builds only JSON values, so a deep re-check adds only a stack fault on deep input",
   },
+  "packages/contracts/src/chat/messages.ts": {
+    "z.custom<ToolCallId>()": `${MINT_RULING}: \`toolCallIdSchema\` is the one mint of a \`ToolCallId\`, a provider's call handle kept verbatim, the empty string included, which \`brandedId\` refuses; the string schema before it is the whole validation`,
+  },
   "packages/contracts/src/chat/roster.ts": {
     seq: `${MINT_RULING}: \`historyFloor\` is the one mint of a \`HistoryFloorSeq\`, reserved for the floor resolver and \`NO_HISTORY_FLOOR\``,
   },
@@ -129,6 +136,8 @@ export const BRAND_MINT_HOMES = homeReasons({
 });
 
 const KIT_IDS = "/packages/kit/src/ids/index.ts";
+// zod's schema of a value its own callback vouches for; its output type is whatever type argument names it.
+const ZOD_CUSTOM = "custom";
 // The shape of a drizzle row alias; the inferred select type of a table has no name to test.
 const ROW_NAME = "Row";
 const DB_FILE = "/packages/db/";
@@ -186,6 +195,12 @@ const MINTED_VALUE_BRAND =
 const REDUNDANT_CAST_ID = "`castId` of a value that already carries the brand asserts nothing: drop the call";
 const MINTED_BY_PREDICATE =
   "a type predicate that adds a brand mints it with no cast for this rule to see: parse the value with the brand's schema, or mint it at a home seam";
+const MINTED_BY_OVERLOAD =
+  "an overload that returns a brand its implementation does not declare mints it with no cast for this rule to see: return the brand from the implementation through its one mint";
+const MINTED_BY_CUSTOM_SCHEMA =
+  "a zod `custom` schema named by a brand mints it from whatever its callback lets through: parse with the brand's schema (`typeIdSchema`, `brandedId`), or mint it at a home seam";
+const GENERIC_PREDICATE =
+  "a predicate that names a type parameter over an untyped value narrows it to whatever the caller asks for, a brand or a contract included: take the schema that checks it";
 
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
 const isUntyped = (type: ts.Type): boolean => (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
@@ -540,6 +555,54 @@ function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Typ
   return (judge.checker.getNonNullableType(carried).flags & ts.TypeFlags.StringLike) === 0 ? MINTED_VALUE_BRAND : MINTED_BRAND;
 }
 
+// What a predicate asserts about its parameter: a brand it adds, or whatever a type parameter names over an untyped value.
+function predicateReason({ checker, isBrand }: Judge, node: TSESTree.TSTypePredicate, predicateNode: ts.Node): string | null {
+  if (node.typeAnnotation === null || node.parameterName.type !== AST_NODE_TYPES.Identifier) {
+    return null;
+  }
+  const { name } = node.parameterName;
+  const signature = predicateNode.parent;
+  const parameter = ts.isFunctionLike(signature) ? signature.parameters.find((p) => ts.isIdentifier(p.name) && p.name.text === name) : undefined;
+  if (parameter === undefined || !ts.isTypePredicateNode(predicateNode) || predicateNode.type === undefined) {
+    return null;
+  }
+  const target = checker.getTypeFromTypeNode(predicateNode.type);
+  const narrowed = checker.getTypeAtLocation(parameter.name);
+  if (target.isTypeParameter() && isOpaque(checker, narrowed)) {
+    return GENERIC_PREDICATE;
+  }
+  return isBrand(target) && !checker.isTypeAssignableTo(checker.getNonNullableType(narrowed), target) ? MINTED_BY_PREDICATE : null;
+}
+
+// `function f(u: UserId): ConsentingHostId; function f(u: UserId): UserId { … }` mints the brand at every call: the
+// overload's return is a promise the implementation never makes. An ambient overload set has no implementation to judge.
+function overloadMints({ checker, isBrand }: Judge, declaration: ts.Node): boolean {
+  if (!ts.isFunctionLike(declaration) || declaration.name === undefined) {
+    return false;
+  }
+  const implementation = (checker.getSymbolAtLocation(declaration.name)?.declarations ?? []).find(
+    (candidate): candidate is ts.FunctionLikeDeclaration => isFunctionLikeDeclaration(candidate) && candidate.body !== undefined,
+  );
+  const promised = checker.getSignatureFromDeclaration(declaration)?.getReturnType();
+  const kept = implementation === undefined ? undefined : checker.getSignatureFromDeclaration(implementation)?.getReturnType();
+  return (
+    promised !== undefined &&
+    kept !== undefined &&
+    isBrand(promised) &&
+    !checker.isTypeAssignableTo(checker.getNonNullableType(kept), checker.getNonNullableType(promised))
+  );
+}
+
+// zod's `custom`, however it is reached: `z.custom`, a renamed `z`, or a named import, judged by its declaration.
+function isZodCustom(checker: ts.TypeChecker, sources: LibrarySources, callee: ts.Node): boolean {
+  const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+  const symbol = checker.getSymbolAtLocation(name);
+  const target = symbol === undefined ? undefined : targetOf(checker, symbol);
+  return (
+    target?.getName() === ZOD_CUSTOM && (target.declarations ?? []).some((declaration) => sources.packageOf(declaration.getSourceFile())?.name === ZOD_PACKAGE)
+  );
+}
+
 /** Refuses `x as unknown as T`, `JSON.parse(x) as T`, an `unknown` or `any` value cast to a contract, row, branded or object
  *  type, a branded value cast to `string`, and a plain string made a brand by `castId`, `as` or a type predicate outside a
  *  mint home. A cast or predicate named in `homes` is exempt; a file in `mintHomes` may mint brands. */
@@ -612,27 +675,36 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       };
       // `(x: AssetId): x is HostOwnedAssetId` is the same mint as `x as HostOwnedAssetId`, spelled where no cast exists.
       const predicate = (node: TSESTree.TSTypePredicate): void => {
-        if (
-          scope.mints ||
-          node.typeAnnotation === null ||
-          node.parameterName.type !== AST_NODE_TYPES.Identifier ||
-          Object.hasOwn(sites, context.sourceCode.getText(node))
-        ) {
-          return;
-        }
-        const { name } = node.parameterName;
-        const signature = toTs.get(node).parent;
-        const parameter = ts.isFunctionLike(signature) ? signature.parameters.find((p) => ts.isIdentifier(p.name) && p.name.text === name) : undefined;
-        if (parameter === undefined) {
-          return;
-        }
-        const target = checker.getTypeFromTypeNode(toTs.get(node.typeAnnotation.typeAnnotation) as ts.TypeNode);
-        const narrowed = checker.getTypeAtLocation(parameter.name);
-        if (scope.isBrand(target) && !checker.isTypeAssignableTo(checker.getNonNullableType(narrowed), target)) {
-          context.report({ node, message: MINTED_BY_PREDICATE });
+        const message = scope.mints || Object.hasOwn(sites, context.sourceCode.getText(node)) ? null : predicateReason(scope, node, toTs.get(node));
+        if (message !== null) {
+          context.report({ node, message });
         }
       };
-      return { TSAsExpression: judge, CallExpression: castIdCall, TSTypePredicate: predicate };
+      const overload = (node: TSESTree.TSDeclareFunction | TSESTree.TSEmptyBodyFunctionExpression): void => {
+        if (!scope.mints && overloadMints(scope, toTs.get(node))) {
+          context.report({ node, message: MINTED_BY_OVERLOAD });
+        }
+      };
+      const customSchema = (node: TSESTree.CallExpression): void => {
+        if (scope.mints || Object.hasOwn(sites, context.sourceCode.getText(node)) || !isZodCustom(checker, sources, toTs.get(node.callee))) {
+          return;
+        }
+        const [argument] = node.typeArguments?.params ?? [];
+        if (argument !== undefined && scope.isBrand(checker.getTypeFromTypeNode(toTs.get(argument) as ts.TypeNode))) {
+          context.report({ node, message: MINTED_BY_CUSTOM_SCHEMA });
+        }
+      };
+      const call = (node: TSESTree.CallExpression): void => {
+        castIdCall(node);
+        customSchema(node);
+      };
+      return {
+        TSAsExpression: judge,
+        CallExpression: call,
+        TSTypePredicate: predicate,
+        TSDeclareFunction: overload,
+        TSEmptyBodyFunctionExpression: overload,
+      };
     },
   };
 }

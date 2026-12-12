@@ -65,6 +65,7 @@ import type {
   ListBuddySessionsParams,
 } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
+import { POOL_VOICE } from "../contract/service.ts";
 import type { BuddyProposalAnswer, BuddySession } from "../contract/workspace.ts";
 import { BUDDY_PROPOSAL_ANSWER_MESSAGES } from "../contract/workspace.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
@@ -390,7 +391,7 @@ export function createApprovalVerbs(
       const view = await ctx.installPluginBundle(principal, zipBundle(entries));
       const agentUserId = await ctx.findAgentPrincipal(principal.userId);
       if (agentUserId !== null) {
-        await react({ ownerUserId: principal.userId, agentUserId }, { event: "plugin-approved", record: pin.snapshotId });
+        await react({ ownerUserId: principal.userId, agentUserId }, { event: "plugin-approved", record: pin.snapshotId }, POOL_VOICE);
       }
       await markInstalled(ctx.buddyDb, principal.userId, { branchId: session.id, snapshotId: pin.snapshotId, at: ctx.now() });
       return enable ? await enabledAsApproved(ctx, principal, view) : view;

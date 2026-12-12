@@ -93,6 +93,7 @@ import type {
   SetBuddyLimitParams,
 } from "../contract/params.ts";
 import type { BuddyBuildMemory, BuddyContext, BuddyService, BuddyToolOffer, ReactionModel, RecordHostEvent } from "../contract/service.ts";
+import { POOL_VOICE } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectLatestSessionRun } from "../persistence/build-logs.ts";
 import type { BuddyBuild } from "../persistence/builds.ts";
@@ -854,7 +855,7 @@ async function openBuild(
     return { ...found, outcome: null, endedAt: null };
   }
   const { text } = run.params;
-  await opening.react(owned.owner, { event: "build-started", record: run.workloadId });
+  await opening.react(owned.owner, { event: "build-started", record: run.workloadId }, POOL_VOICE);
   return await beginBuild(ctx.buddyDb, {
     owner: owned.owner,
     workloadId: run.workloadId,
@@ -904,7 +905,11 @@ async function recordEnd(
   if (ended === null) {
     return;
   }
-  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned.session.name, buildEndWhy(end)) }, model);
+  await react(
+    owned.owner,
+    { event: ended.event, record: model.workloadId, detail: buildDetail(owned.session.name, buildEndWhy(end)) },
+    { source: "model", ...model },
+  );
 }
 
 // The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
@@ -958,9 +963,9 @@ async function spared(ctx: BuddyContext, fields: Readonly<Record<string, string>
 }
 
 function sparedReactions(ctx: BuddyContext, react: RecordHostEvent): RecordHostEvent {
-  return async (owner, hostEvent, model) => {
+  return async (owner, hostEvent, voice) => {
     await spared(ctx, { event: hostEvent.event, record: hostEvent.record }, async () => {
-      await react(owner, hostEvent, model);
+      await react(owner, hostEvent, voice);
     });
   };
 }
@@ -1049,7 +1054,7 @@ export function createRunBuild(
       if (reportsFailure(err, run.signal)) {
         // A thrown build often threw from its model (a bad request, a refused step), so the line comes from the pool
         // rather than one more call to that model.
-        await react(owned.owner, { event: "failed", record: built.workloadId });
+        await react(owned.owner, { event: "failed", record: built.workloadId }, POOL_VOICE);
         // The notice is the build's last side effect, never its ending: a refused notice must not replace the error
         // that ended it, which the workload row and the caller report.
         await spared(ctx, { end: "failed", record: built.workloadId }, async () => {
@@ -1280,7 +1285,7 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
 async function endedOn(loop: LoopRun, stop: StepStop, workloadId: string, result: BuddyBuildResult): Promise<BuddyBuildResult> {
   if (stop.limit !== undefined) {
     const record = `${workloadId}:${String(result.steps)}`;
-    await loop.react(loop.owned.owner, { event: stop.limit === "warning" ? "limit-warning" : "capped", record });
+    await loop.react(loop.owned.owner, { event: stop.limit === "warning" ? "limit-warning" : "capped", record }, POOL_VOICE);
   }
   return result;
 }

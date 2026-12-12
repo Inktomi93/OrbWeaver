@@ -1,6 +1,7 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, AST_TOKEN_TYPES, TSESLint } from "@typescript-eslint/utils";
+import type { Linter } from "eslint";
 import { staticKeyName, staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
@@ -31,7 +32,6 @@ export const commentedCodeRule: OrbRule = {
 
 // ESLint's own directive grammar: the label is the first word, and the reason follows a run of two or more dashes
 // with whitespace on both sides. A line comment is a directive only for the two line-scoped labels.
-// Blind spot: a directive that disables every rule, or names this one, also suppresses this rule's report on itself.
 const DISABLE_LABELS = new Set(["eslint-disable", "eslint-disable-line", "eslint-disable-next-line"]);
 const LINE_DISABLE_LABELS = new Set(["eslint-disable-line", "eslint-disable-next-line"]);
 const DIRECTIVE_LABEL = /^\s*(?<label>eslint-[a-z-]+)(?:\s|$)/u;
@@ -39,7 +39,15 @@ const DIRECTIVE_REASON = /\s-{2,}\s(?<reason>[\s\S]*)$/u;
 /** The shortest reason that can name what the suppression hides, matching the `ts-expect-error` floor in `eslint.config.ts`. */
 const MIN_DIRECTIVE_REASON = 10;
 const LETTER = /\p{L}/u;
+/** The rule's id in the plugin `eslint.config.ts` registers as `orb`; the processor re-reports under it. */
+const DIRECTIVE_REASON_RULE_ID = "orb/disable-directive-reason";
 
+// ESLint applies every disable directive to every rule's report, this rule's included, so a blanket
+// `/* eslint-disable */` or a directive that names this rule would suppress the report about itself; a report placed
+// before the directive cannot help, since a directive at the file's first position covers the whole file. ESLint hands a
+// processor's postprocess every message with its `suppressions` still attached and drops the suppressed ones after it,
+// so `directiveReasonProcessor` clears the suppressions on this rule's messages: no directive can hide a directive that
+// gives no reason. The processor holds no state, so a cached or a concurrent run reads the same messages.
 export const disableDirectiveReasonRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
@@ -61,6 +69,21 @@ export const disableDirectiveReasonRule: OrbRule = {
       },
     };
   },
+};
+
+/** Hands each file through whole, and keeps every `orb/disable-directive-reason` finding a directive would suppress. */
+export const directiveReasonProcessor: Linter.Processor = {
+  meta: { name: "directive-reason" },
+  supportsAutofix: true,
+  preprocess: (text: string): string[] => [text],
+  postprocess: (messages: Linter.LintMessage[][]): Linter.LintMessage[] =>
+    messages.flat().map((message) => {
+      if (message.ruleId !== DIRECTIVE_REASON_RULE_ID || !("suppressions" in message)) {
+        return message;
+      }
+      const { suppressions: _suppressed, ...kept } = message;
+      return kept;
+    }),
 };
 
 const SINGLE_REPLICA_ANNOTATION = "ASSUMES(single-replica)";

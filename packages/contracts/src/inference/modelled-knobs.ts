@@ -35,20 +35,26 @@ export const ROUTE_BODY_KEY = {
   sessionId: "session_id",
 } as const;
 
+/** The chat body keys the planner owns outright, which no other constant spells: tools and their choice, the structured
+ *  format, logprobs and word bias. */
+const PLANNED_BODY_KEY = {
+  tools: "tools",
+  toolChoice: "tool_choice",
+  responseFormat: "response_format",
+  logprobs: "logprobs",
+  topLogprobs: "top_logprobs",
+  logitBias: "logit_bias",
+} as const;
+
 /** The chat body keys the planner writes from the preset, the turn or the route: the output cap, tools and their
  *  choice, the structured format, reasoning, logprobs, word bias and the sampler order. */
 const PLANNED_BODY_KEYS = [
   ...OUTPUT_CAP_FIELDS,
   ...REASONING_BUDGET_FIELDS,
-  "tools",
-  "tool_choice",
+  ...Object.values(PLANNED_BODY_KEY),
   PARALLEL_TOOL_CALLS_FIELD,
-  "response_format",
   EFFORT_SPELLING.reasoningEffort,
   THINKING_OFF_SPELLING.chatTemplateKwargs,
-  "logprobs",
-  "top_logprobs",
-  "logit_bias",
   ANTISLOP_FIELDS.slopAllow,
   ...Object.values(ROUTE_BODY_KEY),
 ] as const;

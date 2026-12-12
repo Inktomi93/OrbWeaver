@@ -16,6 +16,12 @@ const PROBES = [
   { path: "packages/server/src/domain/chat/substrate/role-probe.ts", tsconfig: "packages/server/tsconfig.json" },
   { path: "packages/client/src/features/chat/lib/role-probe.ts", tsconfig: "packages/client/tsconfig.json" },
 ] as const;
+interface Probe {
+  readonly path: string;
+  readonly tsconfig: string;
+}
+// A program that loads neither role home: the ui package imports no identity contracts.
+const UNLOADED_PROBE: Probe = { path: "packages/ui/src/lib/role-probe.ts", tsconfig: "packages/ui/tsconfig.json" };
 // The meaning home and the account role chip, each named in eslint.config.ts with its ruling.
 const HOMES = ["packages/contracts/src/identity/index.ts", "packages/client/src/components/user-role-status.ts"] as const;
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
@@ -27,7 +33,7 @@ beforeAll(async () => {
 
 const DECLARATIONS = [
   'import type { GlobalAction, UserRole } from "@orb/contracts/identity";',
-  'import { USER_ROLES, isHostRole, userRoleSatisfies, userRoleSchema } from "@orb/contracts/identity";',
+  'import { USER_ROLES, isHostRole, roleGrantAction, userRoleChanged as changed, userRoleSatisfies, userRoleSchema } from "@orb/contracts/identity";',
   'import type { ParticipantRole, RoomStanding } from "@orb/kit/message-author";',
   'import { standingOf } from "@orb/kit/message-author";',
   'import type { z } from "zod";',
@@ -51,12 +57,16 @@ const DECLARATIONS = [
   "declare const byRole: ReadonlyMap<UserRole, number>;",
   "declare const labels: Readonly<Record<UserRole, string>>;",
   'const OWNER = "owner" as const;',
-  "export const keep = [USER_ROLES, isHostRole, userRoleSatisfies, OWNER, admins, roleSet, byRole, labels, text] as const;",
+  'declare const guest: Exclude<UserRole, "owner">;',
+  'type Elevated = Extract<UserRole, "owner" | "admin">;',
+  "declare const elevated: { readonly role: Elevated };",
+  'declare const hosted: Exclude<ParticipantRole, "member">;',
+  "export const keep = [USER_ROLES, isHostRole, roleGrantAction, changed, userRoleSatisfies, OWNER, admins, roleSet, byRole, labels, text] as const;",
 ].join("\n");
 
-async function findings(probe: (typeof PROBES)[number], body: string): Promise<number> {
+async function findings(probe: Probe, body: string, prefix = DECLARATIONS): Promise<number> {
   const fileName = join(ROOT, probe.path);
-  const source = `${DECLARATIONS}\n${body}\n`;
+  const source = `${prefix}\n${body}\n`;
   const config = await resolvedConfig(eslint, fileName);
   const found = new Linter({ cwd: ROOT }).verify(
     source,
@@ -118,6 +128,20 @@ test.for([
   ["a map read keyed by role", "export const f = (): number | undefined => byRole.get(principal.role);", 1],
   ["a record lookup keyed by role", "export const f = (): string => labels[principal.role];", 1],
   ["an in test", "export const f = (): boolean => principal.role in labels;", 1],
+  ["a role narrowed by Exclude", 'export const f = (): boolean => guest === "admin";', 1],
+  ["a role narrowed through an alias", 'export const f = (): boolean => elevated.role === "owner";', 1],
+  ["a room role narrowed by Exclude", 'export const f = (): boolean => hosted === "host";', 1],
+  ["a narrowed-role type parameter", 'export const f = <R extends Exclude<UserRole, "user">>(role: R): boolean => role === "owner";', 1],
+  ["a narrowed role in a membership test", 'export const f = (): boolean => ["admin"].includes(guest);', 1],
+  ["a literal handed to userRoleChanged", 'export const f = (): boolean => !changed(principal.role, "owner");', 1],
+  ["a role constant handed to userRoleChanged", "export const f = (): boolean => changed(OWNER, principal.role);", 1],
+  ["a comparison on a grant action", 'export const f = (): boolean => roleGrantAction(principal.role) === "admin";', 1],
+  ["a comparison on a held grant action", 'export function f(): boolean {\n  const gate = roleGrantAction(principal.role);\n  return gate !== "owner";\n}', 1],
+  [
+    "a switch on a grant action",
+    'export function f(): number {\n  switch (roleGrantAction(principal.role)) {\n    case "owner":\n      return 1;\n    default:\n      return 0;\n  }\n}',
+    1,
+  ],
   ["a restated copy of the role tuple", 'type MyRole = "owner" | "admin" | "user";\nexport const f = (role: MyRole): boolean => role === "owner";', 1],
 ] as const)("refuses %s", async ([, body, count]) => {
   for (const probe of PROBES) {
@@ -134,10 +158,25 @@ test.for([
   ["the user role predicate", 'export const f = (): boolean => userRoleSatisfies(principal.role, "admin");'],
   ["the room role predicate", "export const f = (): boolean => isHostRole(seat.role);"],
   ["a role passed through unread", "export const f = (): UserRole => principal.role;"],
+  ["a role change between two read roles", "export const f = (): boolean => changed(principal.role, other.role);"],
+  ["a grant action handed to the gate", "export const f = (): GlobalAction => roleGrantAction(principal.role);"],
+  [
+    "a subset of role words declared on its own",
+    'type Pair = "owner" | "admin";\ndeclare const pair: Pair;\nexport const f = (): boolean => pair === "owner";',
+  ],
 ] as const)("passes %s", async ([, body]) => {
   for (const probe of PROBES) {
     expect(await findings(probe, body), probe.path).toBe(0);
   }
+});
+
+// The role sets come from the tuples the rule imports, so a program that never loads a role's home still judges a
+// restated copy; a rule that read the sets off the program would go quiet here.
+test("a program that loads no role home still refuses a restated role", async () => {
+  const restated = 'type MyRole = "owner" | "admin" | "user";\nexport const f = (role: MyRole): boolean => role === "owner";';
+  const room = 'type Seat = "host" | "member";\nexport const g = (seat: Seat): boolean => seat === "host";';
+  expect(await findings(UNLOADED_PROBE, `${restated}\n${room}`, "")).toBe(2);
+  expect(await findings(UNLOADED_PROBE, 'type Mood = "calm" | "busy";\nexport const f = (mood: Mood): boolean => mood === "calm";', "")).toBe(0);
 });
 
 test("only the named homes may compare a role", async () => {

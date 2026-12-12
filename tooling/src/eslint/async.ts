@@ -1,7 +1,12 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
+import ts from "typescript";
+import type { TypeServices } from "./checker.ts";
+import { requireTypeServices } from "./checker.ts";
 import { lexicalVariable, singleInitializer } from "./general.ts";
+import { librarySources, ZOD_PACKAGE } from "./library-source.ts";
+import { targetOf } from "./literal-types.ts";
 import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { ROOT_SPAN_OPENERS } from "./syntax.ts";
@@ -391,52 +396,86 @@ function variableUsed(context: OrbRuleContext, variable: ReturnType<typeof lexic
   return variable?.references.some((reference) => reference.isRead() && usedRead(context, reference.identifier, depth, variable.scope.block)) === true;
 }
 
-type RejectionHandler = TSESTree.ArrowFunctionExpression | TSESTree.FunctionExpression;
+type RejectionHandler = TSESTree.ArrowFunctionExpression | TSESTree.FunctionExpression | TSESTree.FunctionDeclaration;
 
 type ErrorHandler = TSESTree.CatchClause | RejectionHandler;
 
-const ZOD_NAMESPACE = "z";
-
-const SCHEMA_SUFFIX = /(?:^s|S)chema$/u;
-
-const ASYNC_SUFFIX = "Async";
-
-// A zod schema's `.catch(fn)` is a parse fallback: zod calls it only for the schema's own validation issues, never for
-// a thrown fault, so the narrowing is the library's. A schema is a method chain on the `z` namespace or on a `*Schema`
-// binding; a plain call such as `loadSchema()`, or an async method such as `parseAsync` or `then`, answers a promise.
-function isSchemaReceiver(receiver: TSESTree.Node): boolean {
-  let current = unwrapTransparent(receiver);
-  for (;;) {
-    if (current.type === AST_NODE_TYPES.MemberExpression) {
-      current = unwrapTransparent(current.object);
-    } else if (current.type === AST_NODE_TYPES.CallExpression && unwrapTransparent(current.callee).type === AST_NODE_TYPES.MemberExpression) {
-      const method = staticMemberName(unwrapTransparent(current.callee)) ?? "";
-      if (PROMISE_LINKS.has(method) || method.endsWith(ASYNC_SUFFIX)) {
-        return false;
-      }
-      current = unwrapTransparent(current.callee);
-    } else {
-      break;
-    }
-  }
-  return current.type === AST_NODE_TYPES.Identifier && (current.name === ZOD_NAMESPACE || SCHEMA_SUFFIX.test(current.name));
+/** The checker's answers the blind-catch judgement asks, beside the syntax. */
+interface HandlerJudge {
+  readonly context: OrbRuleContext;
+  readonly types: TypeServices;
+  /** The type's declaration is zod's own. */
+  readonly declaredByZod: (type: ts.Type) => boolean;
 }
 
-// An inline function a promise link hands its rejection to: `.catch(fn)` or the second argument of `.then`. A named
-// handler is a function declared elsewhere, judged by whatever reads it there.
-function isRejectionHandler(context: OrbRuleContext, node: TSESTree.Node): node is RejectionHandler {
-  if (node.type !== AST_NODE_TYPES.ArrowFunctionExpression && node.type !== AST_NODE_TYPES.FunctionExpression) {
+// A zod schema's `.catch(fn)` is a parse fallback: zod calls it only for the schema's own validation issues, never for
+// a thrown fault, so the narrowing is the library's. The receiver is a schema when zod declares its type, however the
+// schema is named or reached; a promise a schema's async parse answers is the platform's, so its `.catch` is judged.
+function isSchemaReceiver(judge: HandlerJudge, receiver: TSESTree.Node): boolean {
+  const type = judge.types.checker.getTypeAtLocation(judge.types.esTreeNodeToTSNodeMap.get(receiver));
+  return (type.isUnion() ? type.types : [type]).some(judge.declaredByZod);
+}
+
+// The promise link a reference hands its rejection to: `.catch(fn)` or the second argument of `.then`, on a receiver
+// that is not a zod schema.
+function rejectionLink(judge: HandlerJudge, argument: TSESTree.Node): TSESTree.CallExpression | undefined {
+  const call = argument.parent;
+  if (call?.type !== AST_NODE_TYPES.CallExpression) {
+    return undefined;
+  }
+  const link = literalMember(judge.context, call.callee);
+  const index = link === undefined ? undefined : REJECTION_HANDLER_ARGUMENT.get(link.name);
+  return index !== undefined && call.arguments[index] === argument && !(link?.name === "catch" && isSchemaReceiver(judge, link.receiver)) ? call : undefined;
+}
+
+// The binding a function is named by in this file: a function declaration's own name, or the `const` it initializes.
+function handlerBinding(node: RejectionHandler): TSESTree.Identifier | undefined {
+  if (node.type === AST_NODE_TYPES.FunctionDeclaration) {
+    return node.id ?? undefined;
+  }
+  const declarator = node.parent;
+  return declarator.type === AST_NODE_TYPES.VariableDeclarator && declarator.init === node && declarator.id.type === AST_NODE_TYPES.Identifier
+    ? declarator.id
+    : undefined;
+}
+
+// The promise links a function is handed to as their rejection handler: inline at the link, or by a same-file name.
+function handlerLinks(judge: HandlerJudge, node: RejectionHandler): readonly TSESTree.CallExpression[] {
+  const inline = node.type === AST_NODE_TYPES.FunctionDeclaration ? undefined : rejectionLink(judge, node);
+  if (inline !== undefined) {
+    return [inline];
+  }
+  const binding = handlerBinding(node);
+  const variable = binding === undefined ? undefined : lexicalVariable(judge.context, binding);
+  return (variable?.references ?? []).flatMap((reference) => {
+    const link = reference.isRead() ? rejectionLink(judge, carriedValue(reference.identifier)) : undefined;
+    return link === undefined ? [] : [link];
+  });
+}
+
+function isRejectionHandler(judge: HandlerJudge, node: TSESTree.Node): node is RejectionHandler {
+  return FUNCTION_NODES.has(node.type) && handlerLinks(judge, node as RejectionHandler).length > 0;
+}
+
+// A handler the platform declares, `Boolean`, `Number` or `String`, turns the rejection into a resolved value without
+// reading what failed; one that answers nothing (`reportError`, `console.error`) reports the error it is handed. A
+// binding of ours under the same name is judged as the function it names.
+function platformValueHandler(judge: HandlerJudge, argument: TSESTree.Node): boolean {
+  const { checker, program, esTreeNodeToTSNodeMap: toTs } = judge.types;
+  const value = unwrapTransparent(argument);
+  if (value.type !== AST_NODE_TYPES.Identifier && value.type !== AST_NODE_TYPES.MemberExpression) {
     return false;
   }
-  const call = node.parent;
-  const link = call.type === AST_NODE_TYPES.CallExpression ? literalMember(context, call.callee) : undefined;
-  const index = link === undefined ? undefined : REJECTION_HANDLER_ARGUMENT.get(link.name);
-  return (
-    index !== undefined &&
-    call.type === AST_NODE_TYPES.CallExpression &&
-    call.arguments[index] === node &&
-    !(link?.name === "catch" && isSchemaReceiver(link.receiver))
-  );
+  const node = toTs.get(value);
+  const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
+  const declarations = symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? []);
+  if (declarations.length === 0 || !declarations.every((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()))) {
+    return false;
+  }
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+  const answersNothing = (type: ts.Type): boolean => (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0;
+  const signatures = checker.getTypeAtLocation(node).getCallSignatures();
+  return signatures.length > 0 && !signatures.every((signature) => answersNothing(checker.getReturnTypeOfSignature(signature)));
 }
 
 // Every name the parameter binds, a destructured field included, counts only when it is itself read; `catch ({})` binds
@@ -514,14 +553,14 @@ function jumpTarget(context: OrbRuleContext, jump: TSESTree.BreakStatement | TSE
 // The catch clause or rejection handler whose body holds `node` with no other function boundary between them. A
 // `return`, `break` or `throw` in a `finally` is Biome's `lint/correctness/noUnsafeFinally`, so this rule judges catch
 // clauses and rejection handlers only.
-function owningHandler(context: OrbRuleContext, node: TSESTree.Node): ErrorHandler | undefined {
-  const boundary = context.sourceCode
+function owningHandler(judge: HandlerJudge, node: TSESTree.Node): ErrorHandler | undefined {
+  const boundary = judge.context.sourceCode
     .getAncestors(node)
     .findLast((ancestor) => FUNCTION_NODES.has(ancestor.type) || ancestor.type === AST_NODE_TYPES.CatchClause);
   if (boundary === undefined) {
     return undefined;
   }
-  return boundary.type === AST_NODE_TYPES.CatchClause || isRejectionHandler(context, boundary) ? boundary : undefined;
+  return boundary.type === AST_NODE_TYPES.CatchClause || isRejectionHandler(judge, boundary) ? boundary : undefined;
 }
 
 // Whether a handler can finish with no answer: a block that falls out of its end, or an expression body that is constant.
@@ -549,21 +588,25 @@ function isNoValue(argument: TSESTree.Node | null | undefined): boolean {
   );
 }
 
-// A side branch on a promise binding that another statement also reads: the rejection reaches that reader, so a handler
+// A side branch on a promise binding, or on a member of one, that another statement also reads: the rejection reaches that reader, so a handler
 // that answers nothing here only does bookkeeping or keeps a queue tail from rejecting.
-function forksObservedPromise(context: OrbRuleContext, handler: RejectionHandler): boolean {
-  let receiver = handler.parent.type === AST_NODE_TYPES.CallExpression ? literalMember(context, handler.parent.callee)?.receiver : undefined;
+function forksObservedPromise(context: OrbRuleContext, call: TSESTree.CallExpression): boolean {
+  let receiver = literalMember(context, call.callee)?.receiver;
   while (receiver?.type === AST_NODE_TYPES.CallExpression) {
     const link = literalMember(context, receiver.callee);
     receiver = link !== undefined && PROMISE_LINKS.has(link.name) ? link.receiver : undefined;
+  }
+  // A promise a binding holds as a member (`flight.work`) is observed wherever that binding is handed on or read.
+  while (receiver?.type === AST_NODE_TYPES.MemberExpression && !receiver.computed) {
+    receiver = unwrapTransparent(receiver.object);
   }
   if (receiver?.type !== AST_NODE_TYPES.Identifier) {
     return false;
   }
   const statement = context.sourceCode
-    .getAncestors(handler)
+    .getAncestors(call)
     .findLast((ancestor) => ancestor.type.endsWith("Statement") || ancestor.type === AST_NODE_TYPES.VariableDeclaration);
-  const [start, end] = statement?.range ?? handler.range;
+  const [start, end] = statement?.range ?? call.range;
   return (
     lexicalVariable(context, receiver)?.references.some(
       (reference) => reference.isRead() && (reference.identifier.range[0] < start || reference.identifier.range[1] > end),
@@ -574,6 +617,16 @@ function forksObservedPromise(context: OrbRuleContext, handler: RejectionHandler
 export const blindCatchRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
+    const types = requireTypeServices(context);
+    const sources = librarySources(types.program, context.cwd);
+    const handlers: HandlerJudge = {
+      context,
+      types,
+      declaredByZod: (type) =>
+        ((type.aliasSymbol ?? type.getSymbol())?.declarations ?? []).some(
+          (declaration) => sources.packageOf(declaration.getSourceFile())?.name === ZOD_PACKAGE,
+        ),
+    };
     const unanswered = new Set<ErrorHandler>();
     // Handlers with a `return` that hands back a value rather than nothing.
     const valued = new Set<ErrorHandler>();
@@ -603,30 +656,41 @@ export const blindCatchRule: OrbRule = {
       }
     };
     const judgeFunction = (node: RejectionHandler): void => {
-      if (!isRejectionHandler(context, node)) {
+      const links = handlerLinks(handlers, node);
+      if (links.length === 0) {
         return;
       }
       const answersNothing = node.body.type === AST_NODE_TYPES.BlockStatement ? !valued.has(node) : isNoValue(node.body);
-      if (!(answersNothing && forksObservedPromise(context, node))) {
+      if (!(answersNothing && links.every((link) => forksObservedPromise(context, link)))) {
         judge(node);
+      }
+    };
+    const platformHandler = (call: TSESTree.CallExpression): void => {
+      const link = literalMember(context, call.callee);
+      const index = link === undefined ? undefined : REJECTION_HANDLER_ARGUMENT.get(link.name);
+      const argument = index === undefined ? undefined : call.arguments[index];
+      if (argument !== undefined && rejectionLink(handlers, argument) === call && platformValueHandler(handlers, argument)) {
+        context.report({ node: argument, message: BLIND_CATCH_MESSAGE });
       }
     };
     return {
       ReturnStatement: (statement: TSESTree.ReturnStatement) => {
-        const handler = isConstantAnswer(context, statement.argument) ? owningHandler(context, statement) : undefined;
+        const handler = isConstantAnswer(context, statement.argument) ? owningHandler(handlers, statement) : undefined;
         if (handler !== undefined) {
           unanswered.add(handler);
         }
-        const owner = isNoValue(statement.argument) ? undefined : owningHandler(context, statement);
+        const owner = isNoValue(statement.argument) ? undefined : owningHandler(handlers, statement);
         if (owner !== undefined) {
           valued.add(owner);
         }
       },
       BreakStatement: jump,
       ContinueStatement: jump,
+      CallExpression: platformHandler,
       "CatchClause:exit": judge,
       "ArrowFunctionExpression:exit": judgeFunction,
       "FunctionExpression:exit": judgeFunction,
+      "FunctionDeclaration:exit": judgeFunction,
     };
   },
 };
