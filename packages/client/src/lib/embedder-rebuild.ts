@@ -7,6 +7,7 @@ import type { WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
 import { ACTIVE_WORKLOAD_STATUSES, EMBEDDER_REBUILD_KINDS } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import { groupThousands } from "@orb/kit/strings";
+import type { NotifyNotice } from "./notify.ts";
 import { trpcErrorDetailFlag, trpcErrorDetailNumber, trpcErrorReason } from "./trpc-error-reason.ts";
 
 /** The roles whose binding defines the owner's vector space; re-pointing the user's own one can rebuild the index. */
@@ -142,6 +143,19 @@ export function embedRefusalText(refusal: EmbedTargetRefusal, embedder?: string)
   }
 }
 
+/** A refused edit's line, naming the edit: `edit` is the change in the user's words ("Model corpus-embed-v2"), so the
+ *  line stays true after another edit lands. */
+export function refusedEditText(edit: string, refusal: EmbedTargetRefusal): string {
+  switch (refusal.kind) {
+    case "unreachable":
+      return `${edit} wasn't saved: the embedder couldn't be reached to check its vector width. ${UNREACHABLE_NEXT_STEP}`;
+    case "auth":
+      return `${edit} wasn't saved: the embedder refused its key, so its vector width couldn't be checked. ${AUTH_NEXT_STEP}`;
+    case "width":
+      return `${edit} wasn't saved: this model ${makesWidth(refusal)}. Set its vector width under Advanced to ${groupThousands(refusal.measured)}.`;
+  }
+}
+
 /** The same refusal said on the editor row whose change it refused. The rollback already put the row back, so it says
  *  what was kept rather than what to set. */
 export function embedRefusalRowText(refusal: EmbedTargetRefusal): string {
@@ -161,6 +175,19 @@ export const EMBED_REFUSAL_TOAST_TITLE = "Embedder change not applied";
 /** The status line while the server checks the embedder a write would move the index onto. */
 export function embedderCheckingText(embedder?: string): string {
   return `Checking ${embedder ?? "this embedder"}…`;
+}
+
+/** The status while guarded edits are being checked one at a time: the one asking and every one waiting its turn. */
+export function reindexWaitingText(count: number): string {
+  return count === 1 ? "Checking your change before it's saved…" : `Checking ${String(count)} changes before they're saved, one at a time…`;
+}
+
+/** Leaving the surface while guarded edits were still being checked drops every one not yet written; this says so. */
+export function reindexDroppedNotice(count: number): NotifyNotice {
+  return {
+    title: count === 1 ? "A change wasn't saved" : `${String(count)} changes weren't saved`,
+    description: `You left while ${count === 1 ? "it was" : "they were"} still being checked. Make ${count === 1 ? "it" : "them"} again to save ${count === 1 ? "it" : "them"}.`,
+  };
 }
 
 /** The vector role row's rebuild line while an embedder change re-indexes, and after one failed. */

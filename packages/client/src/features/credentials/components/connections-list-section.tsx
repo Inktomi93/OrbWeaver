@@ -321,7 +321,9 @@ function ConnectionRow({
                 stacked={true}
                 disabled={applyEverywhere.isPending}
                 onClick={(): void => {
-                  const write = (): void => applyEverywhere.mutate({ connectionId: connection.id });
+                  const write = (): undefined => {
+                    applyEverywhere.mutate({ connectionId: connection.id });
+                  };
                   if (sweepRebindsEmbedder(connection)) {
                     reindex.guard({ kind: "everywhere", connectionId: connection.id }, write);
                   } else {

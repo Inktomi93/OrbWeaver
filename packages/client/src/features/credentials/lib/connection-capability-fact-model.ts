@@ -101,7 +101,7 @@ export const CONNECTION_EDITOR_FACT_KEYS: Readonly<Record<Exclude<ConnectionEdit
 };
 
 /** The vector-width fact's keys; the editor returns focus to its row after an embedder-change confirm. */
-export const VECTOR_WIDTH_FACT_KEYS = ["embedding", "dims"] as const satisfies DeclaredKeys;
+const VECTOR_WIDTH_FACT_KEYS = ["embedding", "dims"] as const satisfies DeclaredKeys;
 
 const TOOLS_KEYS = ["generation", "tools"] as const satisfies DeclaredKeys;
 
