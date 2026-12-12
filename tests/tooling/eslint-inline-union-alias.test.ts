@@ -54,6 +54,16 @@ test.for([
     other: "packages/embed/src/side.ts",
   },
   {
+    name: "a pair handed to Exclude as the type its members are taken from",
+    source: 'export type Side = Exclude<"document" | "query", never>;',
+    other: "packages/embed/src/side.ts",
+  },
+  {
+    name: "a pair handed to Extract as the type its members are taken from",
+    source: 'export interface Sided {\n  readonly side: Extract<"query" | "document", string>;\n}',
+    other: "packages/embed/src/side.ts",
+  },
+  {
     name: "a pair another module spells once, in a property",
     source: 'export interface Sorted {\n  readonly order: "desc" | "asc";\n}',
     other: "packages/sort/src/order.ts",

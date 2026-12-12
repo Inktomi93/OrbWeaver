@@ -156,7 +156,7 @@ function returnedUses(walk: UseWalk, fn: ts.SignatureDeclaration): UseEdits {
   const name = functionName(fn);
   const declaration = name?.parent;
   const exported = declaration !== undefined && ts.isVariableDeclaration(declaration) ? isExported(declaration) : isExportedFunction(fn);
-  if (name === undefined || fn.type !== undefined || exported) {
+  if (name === undefined || fn.type !== undefined || exported || !returnsOnlyThat(fn)) {
     return REFUSED;
   }
   if (walk.followed.has(fn)) {
@@ -173,6 +173,14 @@ function returnedUses(walk: UseWalk, fn: ts.SignatureDeclaration): UseEdits {
       return ts.isCallExpression(call) && call.expression === reference ? valueUses(walk, call) : REFUSED;
     }),
   );
+}
+
+// Whether the function's one result is the value it returns: an expression body, or a block of that one `return`. A
+// second return, or a fall-through, gives a caller values that are not the row.
+function returnsOnlyThat(fn: ts.SignatureDeclaration): boolean {
+  const body = ts.isFunctionDeclaration(fn) || ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) ? fn.body : undefined;
+  const [only] = body !== undefined && ts.isBlock(body) ? body.statements : [];
+  return body !== undefined && (!ts.isBlock(body) || (body.statements.length === 1 && only !== undefined && ts.isReturnStatement(only)));
 }
 
 const isExportedFunction = (fn: ts.SignatureDeclaration): boolean =>
@@ -197,8 +205,13 @@ function valueUses(walk: UseWalk, value: ts.Expression): UseEdits {
   if (isTested(parent, value)) {
     return [];
   }
-  if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent) || ts.isConditionalExpression(parent)) {
+  if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) {
     return valueUses(walk, parent);
+  }
+  // A ternary arm merges the row value with the other arm's: a test on the result would also meet that arm's own
+  // `undefined`, which a `null` rewrite would flip.
+  if (ts.isConditionalExpression(parent)) {
+    return REFUSED;
   }
   if (isChainedOn(parent, value)) {
     return parent.questionDotToken === undefined ? REFUSED : [];
@@ -215,7 +228,7 @@ function valueUses(walk: UseWalk, value: ts.Expression): UseEdits {
 }
 
 const LOOSE_EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
-// `??` and `||` replace a missing value with their right side; `&&` passes it on.
+// The operators that replace a missing value with their right side.
 const REPLACING = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken]);
 
 // A comparison of the value with `other`: a loose one answers the same for both nullish values, a strict one with
@@ -236,14 +249,13 @@ function binaryUses(walk: UseWalk, parent: ts.BinaryExpression, value: ts.Expres
   if (EQUALITY.has(operator)) {
     return comparedUses(walk, LOOSE_EQUALITY.has(operator), parent.left === value ? parent.right : parent.left);
   }
-  if (REPLACING.has(operator) && parent.left === value) {
-    return [];
-  }
-  return REPLACING.has(operator) || operator === ts.SyntaxKind.AmpersandAmpersandToken ? valueUses(walk, parent) : REFUSED;
+  // `??` and `||` replace a missing row with their right side, whatever it is; any other combination merges the row value
+  // with another value.
+  return REPLACING.has(operator) && parent.left === value ? [] : REFUSED;
 }
 
-// The edits that move each reader's "no row" test from `undefined` to `null`, following the row value through consts,
-// ternaries and the helpers that return it. Undefined when any reference is not a row read (enumerated, passed, `in`), or
+// The edits that move each reader's "no row" test from `undefined` to `null`, following the row value through consts
+// and the one-return helpers that return it. Undefined when any reference is not a row read (enumerated, passed, `in`), or
 // a row value reaches a use the walk cannot prove unchanged (`typeof`, a call argument, an exported helper).
 function readerEdits(checker: ts.TypeChecker, name: ts.Identifier): readonly TextEdit[] | undefined {
   const source = name.getSourceFile();

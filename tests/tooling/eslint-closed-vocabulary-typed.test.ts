@@ -251,6 +251,31 @@ test.for([
     prefix: PARTIAL,
   },
   {
+    name: "a Partial table with one literal-key write",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nT.draft = 2;\nexport const n = T[mode];",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Partial table with a delete in code nothing calls",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport function unused(): void {\n  delete T.draft;\n}\nexport const n = T[mode];",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Readonly Partial table handed to Object.assign",
+    source: "const T: Readonly<Partial<Record<ProbeMode, number>>> = { draft: 1 };\nObject.assign(T, {});\nexport const n = T[mode];",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Readonly string-keyed table handed to Object.assign",
+    source: "const T: Readonly<Record<string, number>> = { draft: 1, sent: 2 };\nObject.assign(T, {});\nexport const t = T;",
+    prefix: STRING_TABLE,
+  },
+  {
+    name: "a string-keyed table with one more literal-key row written",
+    source: 'const T: Record<string, number> = { draft: 1, sent: 2 };\nT["held"] = 3;\nexport const t = T;',
+    prefix: STRING_TABLE,
+  },
+  {
     name: "an if that returns, followed by a return that absorbs two members",
     source: 'export function f(): ProbeStatus {\n  if (mode === "draft") {\n    return "open";\n  }\n  return "closed";\n}',
     prefix: BRANCH,
@@ -439,6 +464,21 @@ test.for([
       "declare function shown(n: number | null | undefined): string;\nconst T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const s = shown(T[mode]);",
   },
   {
+    name: "a Partial table whose row a ternary merges with its own undefined",
+    source:
+      "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const has = (k: ProbeMode, on: boolean): boolean => {\n  const v = on ? T[k] : undefined;\n  return v === undefined;\n};",
+  },
+  {
+    name: "a Partial table whose row an `&&` merges with its left side",
+    source:
+      "declare const on: boolean;\nconst T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nconst v = on && T[mode];\nexport const has = v === undefined;",
+  },
+  {
+    name: "a Partial table whose row a helper returns beside another value",
+    source:
+      'const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nfunction rowOf(k: ProbeMode) {\n  if (k === "held") {\n    return undefined;\n  }\n  return T[k];\n}\nexport const has = (k: ProbeMode): boolean => rowOf(k) !== undefined;',
+  },
+  {
     name: "a Partial table whose row an exported const hands on",
     source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const n = T[mode];",
   },
@@ -507,4 +547,22 @@ test.for(LINKS)("a string-keyed table typed by a type that a %s declares", async
   expect(found.map(({ ruleId, fatal }) => ({ ruleId, fatal }))).toEqual(
     Array.from({ length: LIBRARY_TABLE_FINDINGS[link] }, () => ({ ruleId: RULE, fatal: undefined })),
   );
+});
+
+// A dependency type among a table's values leaves its keys ours: the table is judged wherever the value type lives.
+test.for(LINKS)("a string-keyed table whose values a %s types", async (link, { plantedTree }) => {
+  const root = await plantLinked(
+    plantedTree,
+    link,
+    { name: "@w/icons", files: { "index.d.ts": "export interface Icon {\n  readonly glyph: string;\n}" } },
+    {
+      [LINKED_PROBE]: [
+        'import type { Icon } from "@w/icons";',
+        "declare const icon: Icon;",
+        "export const glyphs: Readonly<Record<string, Icon>> = { sword: icon, shield: icon };",
+      ].join("\n"),
+    },
+  );
+  const found = lintLinked(root, LINKED_PROBE, { "closed-vocabulary": closedVocabularyRule });
+  expect(found.map(({ ruleId, fatal }) => ({ ruleId, fatal }))).toEqual([{ ruleId: RULE, fatal: undefined }]);
 });

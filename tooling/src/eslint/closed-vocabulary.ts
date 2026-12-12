@@ -28,7 +28,10 @@
 // A table or record a library declares is the library's contract and passes; so does a slot of one member. A Partial
 // table under `satisfies` or `as const` whose file reads `keyof typeof T` is the home of the subset it declares: its
 // keys are the vocabulary, so a total table would declare a different one. A file-local Partial table the file only
-// enumerates (`Object.entries(T)`) is a relation, never read by a member key, so no member can read `undefined`.
+// enumerates (`Object.entries(T)`) is a relation, never read by a member key, so no member can read `undefined`. A
+// table whose keys a library type fixes (`NonNullable<Props["components"]>`) is that library's contract; a library type
+// among the values does not make it one. A seeded table typed as a mutable record and written under a computed key is
+// an accumulator the file builds, not a lookup table.
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
@@ -154,36 +157,60 @@ function inDeclaredLiteral(property: ts.PropertyAssignment): boolean {
   return ts.isPropertyAssignment(parent) && parent.initializer === literal && inDeclaredLiteral(parent);
 }
 
-// Whether the file writes rows into the table after declaring it: `T[k] = v`, `T.k = v`, `delete T[k]` or
-// `Object.assign(T, ...)`.
-function filledAfter(checker: ts.TypeChecker, declaration: ts.VariableDeclaration): boolean {
+// Whether an annotation lets its rows be written: no `Readonly`, `readonly` operator or `readonly` mapped modifier.
+function isMutableAnnotation(checker: ts.TypeChecker, program: ts.Program, node: ts.TypeNode): boolean {
+  const readonlyNode = (child: ts.Node): boolean => {
+    if (ts.isTypeOperatorNode(child) && child.operator === ts.SyntaxKind.ReadonlyKeyword) {
+      return true;
+    }
+    if (ts.isMappedTypeNode(child) && child.readonlyToken !== undefined && child.readonlyToken.kind !== ts.SyntaxKind.MinusToken) {
+      return true;
+    }
+    const symbol = ts.isTypeReferenceNode(child) ? checker.getSymbolAtLocation(child.typeName) : undefined;
+    const standard = (symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? [])).some((declaration) =>
+      program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+    );
+    return (standard && symbol?.getName() === READONLY_WRAPPER) || ts.forEachChild(child, readonlyNode) === true;
+  };
+  return !readonlyNode(node);
+}
+
+// Whether a seeded table is an accumulator the file builds: typed as a mutable record, not frozen with `as const`, and
+// written under a key that is not a literal (`acc[key] = v`). A literal-key write onto a literal table is one more
+// row of a lookup table, and leaves it judged.
+function isAccumulator(checker: ts.TypeChecker, program: ts.Program, declaration: ts.VariableDeclaration): boolean {
   const symbol = checker.getSymbolAtLocation(declaration.name);
-  if (symbol === undefined) {
+  const frozen = declaration.initializer !== undefined && isConstAsserted(declaration.initializer);
+  if (symbol === undefined || declaration.type === undefined || frozen || !isMutableAnnotation(checker, program, declaration.type)) {
     return false;
   }
   return referencesTo(checker, declaration.getSourceFile(), symbol, declaration.name).some((reference) => {
-    const { parent } = reference;
-    if (ts.isCallExpression(parent)) {
-      const callee = parent.expression;
-      return (
-        parent.arguments[0] === reference && ts.isPropertyAccessExpression(callee) && isNamed(callee.expression, OBJECT_GLOBAL) && callee.name.text === ASSIGN
-      );
-    }
-    const row = (ts.isElementAccessExpression(parent) || ts.isPropertyAccessExpression(parent)) && parent.expression === reference ? parent : undefined;
-    const use = row?.parent;
+    const row = reference.parent;
+    const use = row.parent;
     return (
-      row !== undefined &&
-      use !== undefined &&
-      ((ts.isBinaryExpression(use) &&
-        use.left === row &&
-        use.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        use.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-        ts.isDeleteExpression(use))
+      ts.isElementAccessExpression(row) &&
+      row.expression === reference &&
+      ts.isBinaryExpression(use) &&
+      use.left === row &&
+      use.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      !checker.getTypeAtLocation(row.argumentExpression).isLiteral()
     );
   });
 }
 
-const ASSIGN = "assign";
+// Whether an initializer ends in `as const`.
+function isConstAsserted(initializer: ts.Expression): boolean {
+  let node = initializer;
+  while (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
+    if (ts.isAsExpression(node) && ts.isTypeReferenceNode(node.type) && ts.isIdentifier(node.type.typeName) && node.type.typeName.text === CONST_ASSERTION) {
+      return true;
+    }
+    node = node.expression;
+  }
+  return false;
+}
+
+const CONST_ASSERTION = "const";
 
 const ENUMERATORS: ReadonlySet<string> = new Set(["entries", "keys", "values"]);
 
@@ -594,8 +621,8 @@ export const closedVocabularyRule: OrbRule = {
       if (literal === undefined) {
         return;
       }
-      // An accumulator the file fills after declaring it is built, not looked up: its seed rows are not its keys.
-      if (filledAfter(checker, declaration)) {
+      // An accumulator the file builds under computed keys is not looked up: its seed rows are not its keys.
+      if (isAccumulator(checker, program, declaration)) {
         return;
       }
       const { inner, asserted } = literal;
@@ -658,20 +685,37 @@ export const closedVocabularyRule: OrbRule = {
       }
     };
 
-    // Whether a table annotation names a type a library declares (`StreamdownProps["components"]`): the keys are the
-    // library's contract. The standard library's generics (`Record`, `Readonly`, `NonNullable`) declare no table.
+    const fromLibrary = (declaration: ts.Node): boolean => {
+      const file = declaration.getSourceFile();
+      return isLibrary(file) && !program.isSourceFileDefaultLibrary(file);
+    };
+    // The declarations of the type an annotation names as the whole table, through the standard library's wrappers
+    // (`Readonly`, `NonNullable`) and an indexed access (`Props["components"]`). A `Record` fixes its keys in the
+    // annotation itself, so it names none.
+    const namedTable = (node: ts.TypeNode): readonly ts.Declaration[] => {
+      if (ts.isParenthesizedTypeNode(node)) {
+        return namedTable(node.type);
+      }
+      if (ts.isIndexedAccessTypeNode(node)) {
+        return namedTable(node.objectType);
+      }
+      return ts.isTypeReferenceNode(node) ? referencedTable(node) : [];
+    };
+    const referencedTable = (node: ts.TypeReferenceNode): readonly ts.Declaration[] => {
+      const symbol = checker.getSymbolAtLocation(node.typeName);
+      const declarations = symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? []);
+      const standard = declarations.some((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()));
+      const [first] = node.typeArguments ?? [];
+      if (!standard) {
+        return declarations;
+      }
+      return symbol?.getName() === RECORD_TYPE || first === undefined ? [] : namedTable(first);
+    };
+    // Whether a library fixes the table's keys (`StreamdownProps["components"]`): they are the library's contract. Only
+    // the key-fixing type counts, never a library type among the values (`Record<string, LucideIcon>` keys are ours).
     const libraryTyped = (annotation: ts.TypeNode): boolean => {
-      const visit = (node: ts.Node): boolean => {
-        const name = ts.isTypeReferenceNode(node) ? node.typeName : undefined;
-        const symbol = name === undefined ? undefined : checker.getSymbolAtLocation(name);
-        const declarations = symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? []);
-        const fromLibrary = declarations.some((declaration) => {
-          const file = declaration.getSourceFile();
-          return isLibrary(file) && !program.isSourceFileDefaultLibrary(file);
-        });
-        return fromLibrary || ts.forEachChild(node, visit) === true;
-      };
-      return visit(annotation);
+      const index = checker.getIndexInfoOfType(checker.getNonNullableType(checker.getTypeFromTypeNode(annotation)), ts.IndexKind.String);
+      return index?.declaration === undefined ? namedTable(annotation).some(fromLibrary) : fromLibrary(index.declaration);
     };
 
     // An element read on a record our own source declares with a string index, by a key typed as string literals.
