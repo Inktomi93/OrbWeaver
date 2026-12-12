@@ -14,6 +14,8 @@ const START = 1_000_000;
 const FAILED_HOLD_MS = 10_000;
 /** The words the scripted server fails with: the mirror holds them as the failure's reason, whatever else it says. */
 const SERVER_DOWN = "the server is down";
+/** The warm's own signal in every case but the cancel case: nobody cancels it. */
+const UNCANCELLED = new AbortController().signal;
 const OLD_ROWS = [{ id: "old" }];
 const LIVE_ROWS = [{ id: "live" }];
 
@@ -137,8 +139,8 @@ const complete = (rows: Rows) => (): Fetched => Promise.resolve({ complete: rows
 test("a burst of warms shares one live fetch, and the next warm is a hit that dials nothing", async () => {
   const { mirror, events } = harness();
   const live = gatedFetch(LIVE_ROWS);
-  const first = mirror.warm(live.fetch, NO_PROVIDER_SECRETS);
-  const second = mirror.warm(live.fetch, NO_PROVIDER_SECRETS);
+  const first = mirror.warm(UNCANCELLED, live.fetch, NO_PROVIDER_SECRETS);
+  const second = mirror.warm(UNCANCELLED, live.fetch, NO_PROVIDER_SECRETS);
   live.release();
   expect(await Promise.all([first, second])).toEqual([
     { ok: true, value: LIVE_ROWS },
@@ -146,7 +148,7 @@ test("a burst of warms shares one live fetch, and the next warm is a hit that di
   ]);
   expect(live.dials()).toBe(1);
   expect(events.filter((event) => event === CACHE_EVENT.warmCoalesced)).toHaveLength(1);
-  const third = await mirror.warm(live.fetch, NO_PROVIDER_SECRETS);
+  const third = await mirror.warm(UNCANCELLED, live.fetch, NO_PROVIDER_SECRETS);
   expect(third).toEqual({ ok: true, value: LIVE_ROWS });
   expect([live.dials(), events.at(-1)]).toEqual([1, CACHE_EVENT.hit]);
 });
@@ -154,20 +156,20 @@ test("a burst of warms shares one live fetch, and the next warm is a hit that di
 test("an invalidate during a live fetch hands the fetched rows to the read that asked and holds and stores nothing", async () => {
   const { mirror, store } = harness();
   const live = gatedFetch(LIVE_ROWS);
-  const pending = mirror.warm(live.fetch, NO_PROVIDER_SECRETS);
+  const pending = mirror.warm(UNCANCELLED, live.fetch, NO_PROVIDER_SECRETS);
   mirror.invalidate();
   live.release();
   expect(await pending).toEqual({ ok: true, value: LIVE_ROWS });
   expect([mirror.get(), store.size]).toEqual([null, 0]);
   // The control: the next warm fetches under the new epoch and holds and stores its answer.
-  await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
+  await mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
   expect([mirror.get(), store.size]).toEqual([LIVE_ROWS, 1]);
 });
 
 test("an invalidate while the snapshot write is in flight takes that write back, so a later failed fetch cannot serve it", async () => {
   const { mirror, store, deletes, gateWrites } = harness();
   const write = gateWrites();
-  const pending = mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
+  const pending = mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
   await write.started;
   mirror.invalidate();
   write.release();
@@ -177,17 +179,17 @@ test("an invalidate while the snapshot write is in flight takes that write back,
 
 test("a complete fetch with no invalidate leaves its snapshot stored and takes nothing back", async () => {
   const { mirror, store, deletes } = harness();
-  await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
+  await mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
   expect([JSON.parse(store.get(KEY) ?? "null"), deletes]).toEqual([{ fetchedAt: START, value: LIVE_ROWS }, []]);
 });
 
 test("a fetch whose credential was replaced is handed back, never held or stored, and says so", async () => {
   const { mirror, store, events } = harness();
-  const denied = await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS, () => Promise.resolve(false));
+  const denied = await mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS, () => Promise.resolve(false));
   expect(denied).toEqual({ ok: true, value: LIVE_ROWS });
   expect([mirror.get(), store.size, events.at(-1)]).toEqual([null, 0, `${CACHE_EVENT.warm}:${CACHE_WARM_OUTCOME.superseded}`]);
   // The control: the same fetch under a credential that is still current is held and stored.
-  await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS, () => Promise.resolve(true));
+  await mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS, () => Promise.resolve(true));
   expect([mirror.get(), store.size]).toEqual([LIVE_ROWS, 1]);
 });
 
@@ -198,18 +200,18 @@ test("a failed fetch is answered from memory for ten seconds and asked again aft
     dials += 1;
     return Promise.reject(new Error(SERVER_DOWN));
   };
-  const first = await mirror.warm(failing, NO_PROVIDER_SECRETS);
+  const first = await mirror.warm(UNCANCELLED, failing, NO_PROVIDER_SECRETS);
   expect(first).toMatchObject({ ok: false, reason: expect.stringContaining(SERVER_DOWN) });
-  expect(await mirror.warm(failing, NO_PROVIDER_SECRETS)).toEqual(first);
+  expect(await mirror.warm(UNCANCELLED, failing, NO_PROVIDER_SECRETS)).toEqual(first);
   expect([dials, events.at(-1)]).toEqual([1, CACHE_EVENT.warmHeldFailure]);
   advance(FAILED_HOLD_MS + 1);
-  await mirror.warm(failing, NO_PROVIDER_SECRETS);
+  await mirror.warm(UNCANCELLED, failing, NO_PROVIDER_SECRETS);
   expect(dials).toBe(2);
 });
 
 test("an amend rewrites the held copy and its snapshot in place, keeps the fetch time, and tells the readers", async () => {
   const { mirror, store, revised, advance } = harness();
-  await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
+  await mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
   advance(1000);
   await mirror.amend((rows) => [...rows, { id: "added" }]);
   expect(mirror.get()).toEqual([...LIVE_ROWS, { id: "added" }]);
@@ -226,7 +228,7 @@ test("an amend before anything is held changes nothing and writes nothing", asyn
 
 test("an amend that an invalidate outruns takes its own snapshot write back", async () => {
   const { mirror, store, deletes, gateWrites } = harness();
-  await mirror.warm(complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
+  await mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
   const write = gateWrites();
   const amended = mirror.amend((rows) => [...rows, { id: "added" }]);
   await write.started;
@@ -243,10 +245,10 @@ test("a snapshot is served without a dial until an invalidate, and the next warm
     dials += 1;
     return Promise.resolve({ complete: LIVE_ROWS });
   };
-  expect(await mirror.warm(live, NO_PROVIDER_SECRETS)).toEqual({ ok: true, value: OLD_ROWS });
+  expect(await mirror.warm(UNCANCELLED, live, NO_PROVIDER_SECRETS)).toEqual({ ok: true, value: OLD_ROWS });
   expect(dials).toBe(0);
   mirror.invalidate();
-  expect(await mirror.warm(live, NO_PROVIDER_SECRETS)).toEqual({ ok: true, value: LIVE_ROWS });
+  expect(await mirror.warm(UNCANCELLED, live, NO_PROVIDER_SECRETS)).toEqual({ ok: true, value: LIVE_ROWS });
   expect(dials).toBe(1);
   // A copy past the ceiling is no snapshot: held rows lapse with it.
   advance(MS_PER_WEEK);
@@ -256,10 +258,14 @@ test("a snapshot is served without a dial until an invalidate, and the next warm
 test("an invalidate while a fetched answer reads the stored snapshot stops the publish: nothing is held or written", async () => {
   const { mirror, store, gateReads } = harness();
   const armed = Promise.withResolvers<ReturnType<typeof gateReads>>();
-  const pending = mirror.warm((): Fetched => {
-    armed.resolve(gateReads());
-    return Promise.resolve({ complete: LIVE_ROWS });
-  }, NO_PROVIDER_SECRETS);
+  const pending = mirror.warm(
+    UNCANCELLED,
+    (): Fetched => {
+      armed.resolve(gateReads());
+      return Promise.resolve({ complete: LIVE_ROWS });
+    },
+    NO_PROVIDER_SECRETS,
+  );
   // The warm's own snapshot read is past; the next read is the publish's, and the invalidate lands inside it.
   const gate = await armed.promise;
   await gate.started;

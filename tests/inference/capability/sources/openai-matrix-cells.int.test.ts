@@ -152,6 +152,23 @@ test("o3-pro and the codex ids state the efforts they accept, so none reaches th
   expect(routed.reasoning.effortLevels).toEqual(["low", "medium", "high"]);
 });
 
+// With no catalog read, the curated family row alone states an o-series id's tools and structured output, so a cold
+// OpenRouter list must not leave one generation of the family without them.
+test("every o-series id on an OpenRouter route with a cold catalog is a generation model with tools and structured output", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const models = ["openai/o3", "openai/o3-mini", "openai/o4-mini"] as const;
+  const cells: Record<string, unknown> = {};
+  for (const model of models) {
+    const capability = (await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model })).capability;
+    cells[model] = {
+      kind: capability.kind,
+      ...(capability.kind === "generation" ? { tools: capability.generation.tools, structured: capability.generation.output.structured } : {}),
+    };
+  }
+  const cell = { kind: "generation", tools: { parallel: true }, structured: ["schema"] };
+  expect(cells).toMatchObject({ ["openai/o3"]: cell, ["openai/o3-mini"]: cell, ["openai/o4-mini"]: cell });
+});
+
 test("gpt-oss on a Custom endpoint offers low, medium and high effort", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
   const oss = generation((await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "openai/gpt-oss-120b" })).capability);

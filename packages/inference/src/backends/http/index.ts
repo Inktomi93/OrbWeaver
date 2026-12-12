@@ -3,7 +3,7 @@
 
 export { EMBED_CLAMPED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 export { deadlineSignal, flattenAbortSignal } from "./abort-flatten.ts";
-export { overreadLimit, readCapped, readCappedStream, readSuccessBody, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
+export { cutOffReading, overreadLimit, readCapped, readCappedStream, readSuccessBody, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
 export { createWireCaptureScope } from "./capture-scope.ts";
 export {
   badRequestCodeOf,

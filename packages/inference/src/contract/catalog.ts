@@ -76,8 +76,10 @@ export interface Mirror<T, Missing = unknown> {
    *  `fetch` dials with). Never a throw: the resolve path degrades on `ok: false`, and the model-list read reports
    *  the reason. A warm that coalesces onto one in flight shares that warm's answer, reason included. `current` says
    *  whether the credential `fetch` dialed with is still the one its key holds; a complete fetch it denies is handed to
-   *  the read that asked and never held or stored. */
+   *  the read that asked and never held or stored. `signal` is the warm's own cancel, the one `fetch` dials under: a
+   *  failure it caused is handed back and never held, so the next warm dials again on a cold mirror. */
   readonly warm: (
+    signal: AbortSignal,
     fetch: () => Promise<MirrorFetch<T, Missing>>,
     secrets: ProviderScrubSet,
     current?: () => Promise<boolean>,

@@ -66,7 +66,7 @@ async function settleTextBatch(cache: LocalLightModelCache, group: TextGroup, ba
     const texts = batch.map((item) => item.text);
     const vectors = await (group.method === "embedTexts"
       ? cache.embedTexts(group.modelId, texts, undefined, group.encoding)
-      : cache.embedClipTexts(group.modelId, texts, group.encoding));
+      : cache.embedClipTexts(group.modelId, texts, undefined, group.encoding));
     if (vectors.length !== batch.length) {
       throw new ProviderError({ kind: "server", retryable: false, message: "local-light: the text batch returned the wrong vector count" });
     }
@@ -220,7 +220,7 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
 
   return {
     embedTexts: (modelId, texts, inputType, encoding) => text("embedTexts", modelId, texts, { isQuery: inputType === "query", encoding }),
-    embedClipTexts: (modelId, texts, encoding) => text("embedClipTexts", modelId, texts, { isQuery: false, encoding }),
+    embedClipTexts: (modelId, texts, inputType, encoding) => text("embedClipTexts", modelId, texts, { isQuery: inputType === "query", encoding }),
     embedImages: (modelId, images) => admit(() => enqueue(shared, (target) => target.embedImages(modelId, images))),
     scorePairs: (modelId, queryText, documents, serving) => admit(() => enqueue(shared, (target) => target.scorePairs(modelId, queryText, documents, serving))),
     // The query worker runs only text embeds, so only the encoder loads there too, and only after the shared worker's load

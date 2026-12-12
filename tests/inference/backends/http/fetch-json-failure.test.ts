@@ -138,3 +138,63 @@ test("a 2xx body that never ends is refused as a final server error and its stre
   expect(failure).toMatchObject({ kind: "server", retryable: false });
   expect(state.pulled).toBeLessThan(MaxChunks);
 });
+
+/** A body that yields `head`, then tears with `tear`, pulling only when read as a socket delivers. */
+function tornBody(head: string, tear: unknown): ReadableStream<Uint8Array> {
+  let sent = false;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller): void {
+        if (sent) {
+          controller.error(tear);
+          return;
+        }
+        sent = true;
+        controller.enqueue(new TextEncoder().encode(head));
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+const RESET = new TypeError("terminated", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+const CLOSED = new TypeError("terminated", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+
+// A torn body keeps the status the server answered and reads as that status does: a 2xx is final, because the server
+// accepted the request and may have billed it, and the reset kind of the tear never makes it retryable.
+test.each([
+  { status: 200, tear: RESET, expected: { kind: "unknown", retryable: false } },
+  { status: 200, tear: CLOSED, expected: { kind: "unknown", retryable: false } },
+  { status: 429, tear: RESET, expected: { kind: "rate_limit", retryable: true } },
+  { status: 500, tear: RESET, expected: { kind: "server", retryable: true } },
+])("a $status answer whose body tears is the typed failure of that status, keeping it", async ({ status, tear, expected }) => {
+  const failure = await failureOf(() => new Response(tornBody('{"data":[', tear), { status, headers: { "content-type": "application/json" } }));
+  expect(failure).toMatchObject({ ...expected, apiErrorStatus: status, message: expect.stringContaining("cut off") });
+  // The control: the same answer, whole, is no cut-off failure.
+  const whole = await fetchJson({
+    fetch: () => Promise.resolve(Response.json({ data: [] }, { status })),
+    url: "http://models.example.test/v1/rerank",
+    signal: new AbortController().signal,
+    secrets: SECRETS,
+    label: "rerank",
+    wire: "openai-compat",
+  }).then(
+    (result) => result.status,
+    (error: unknown) => (error instanceof ProviderErrorClass ? error.message : error),
+  );
+  expect(String(whole)).not.toContain("cut off");
+});
+
+test("a probe whose body tears keeps its status rather than throwing the raw tear", async () => {
+  const failure = await fetchJson({
+    fetch: () => Promise.resolve(new Response(tornBody('{"id":', RESET), { status: 200 })),
+    url: "http://models.example.test/v1/models",
+    signal: new AbortController().signal,
+    secrets: SECRETS,
+    label: "probe",
+    wire: "openai-compat",
+    answerAnyStatus: true,
+  }).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(ProviderErrorClass);
+  expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200 });
+});
