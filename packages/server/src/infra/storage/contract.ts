@@ -12,7 +12,7 @@ export interface UserRuntimeDirs {
   readonly remove: (ownerId: UserId, scope: ClaudeRuntimeScope) => void;
   /** The empty working directory every agent-sdk spawn starts in (created on first read, 0700). */
   readonly spawnCwd: InferenceDeps["agentSdkCwd"];
-  /** The plugin directory every agent-sdk spawn loads (written on first read, once per process). */
+  /** The plugin directory every agent-sdk spawn loads; each read rewrites a file that is missing or differs. */
   readonly spawnPlugin: InferenceDeps["agentSdkPlugin"];
 }
 

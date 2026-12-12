@@ -141,10 +141,10 @@ function claim(path: string): boolean {
   return true;
 }
 
-/** Run `fn` holding the mutex at `path`. Break the lock of a gone holder or an aged ownerless directory, but throw
- *  after `waitMs` rather than allow two running processes into the critical section. `what` names the lock in the
- *  timeout. */
-export function withDirLock<T>(path: string, what: string, fn: () => T, waitMs: number = DIR_LOCK_WAIT_MS): T {
+/** Take the mutex at `path` until the returned handle is disposed, for a hold that spans awaits. Break the lock of a
+ *  gone holder or an aged ownerless directory, but throw after `waitMs` rather than allow two running processes into
+ *  the critical section. `what` names the lock in the timeout. */
+export function holdDirLock(path: string, what: string, waitMs: number = DIR_LOCK_WAIT_MS): Disposable {
   const deadline = Date.now() + waitMs;
   while (!claim(path)) {
     breakStaleLock(path);
@@ -153,11 +153,17 @@ export function withDirLock<T>(path: string, what: string, fn: () => T, waitMs: 
     }
     waitSync(LOCK_POLL_MS);
   }
-  try {
-    return fn();
-  } finally {
-    if (lockHolder(path)?.pid === process.pid) {
-      releaseLockDir(path);
-    }
-  }
+  return {
+    [Symbol.dispose]: (): void => {
+      if (lockHolder(path)?.pid === process.pid) {
+        releaseLockDir(path);
+      }
+    },
+  };
+}
+
+/** Run `fn` holding the mutex at `path` ({@link holdDirLock}). */
+export function withDirLock<T>(path: string, what: string, fn: () => T, waitMs: number = DIR_LOCK_WAIT_MS): T {
+  using _held = holdDirLock(path, what, waitMs);
+  return fn();
 }
