@@ -1,0 +1,2 @@
+var a=Object.defineProperty;var n=(r,e)=>{for(var i in e)a(r,i,{get:e[i],enumerable:!0})};var o={};n(o,{LighthouseReportGenerator:()=>t});var t=class{generateReportHtml(e){return""}};var s={};n(s,{CATEGORY_SUPPORTED_MODES:()=>l});var l={performance:["navigation","timespan","snapshot"],accessibility:["navigation","snapshot"],"best-practices":["navigation","timespan","snapshot"],seo:["navigation","snapshot"],"agentic-browsing":["navigation","snapshot"]};export{o as ReporterTypes,s as RunTypes};
+//# sourceMappingURL=lighthouse.js.map
