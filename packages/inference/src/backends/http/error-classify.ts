@@ -475,6 +475,11 @@ const SCHEMA_REJECTIONS: readonly SchemaRejectionRow[] = [
   { rule: "openai-invalid-json-schema", pattern: /invalid_json_schema/u },
   { rule: "xgrammar-unsupported", pattern: /JSON schema contains features not supported by xgrammar/u },
   { rule: "xgrammar-compile", pattern: /Failed to transform json schema into a grammar/u },
+  // A strict tool's structural tag: xgrammar's refusal, then the guidance and outlines fallbacks a server on the `auto`
+  // backend tries (vllm `sampling_params.py`), each answering its own words.
+  { rule: "xgrammar-structural-tag", pattern: /Invalid structural tag specification/u },
+  { rule: "guidance-grammar", pattern: /Invalid grammar specification/u },
+  { rule: "no-grammar-backend", pattern: /No compatible structured output backend was found/u },
   { rule: "gbnf-conversion", pattern: /JSON schema conversion failed/u },
 ];
 

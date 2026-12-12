@@ -3,8 +3,10 @@
 // on the folded fallback, and the batch call lands each entry. The scripted edge answers the vendor's documented 400
 // for a tool root that is not one object; a game whose trackers apply to everyone is the control. A batch with one bad
 // entry is still a usable round: the good entry applies once, the bad one is dropped by name, and no structured retry
-// goes out to restate or lose it.
+// goes out to restate or lose it. A model delta on an unread meter starts from its ceiling and is not clamped (the
+// `applyTrackerWrites` header): 100 plus 7 reads 107 with no per-carrier max raised.
 // @subject packages/server/src/domain/rpg/substrate/readonly-axis.ts
+// @subject packages/server/src/domain/rpg/tools/apply.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/tool-round.ts
 // @subject packages/contracts/src/rpg/extraction-prompt.ts
 
@@ -262,3 +264,15 @@ test.each(RETRY_KINDS)(
     expect(partial).toEqual({ grit: control.grit, retries: 0, verdicts: ["applied", "dropped"] });
   },
 );
+
+test("a delta on an unread meter starts at its ceiling and is not clamped: 100 plus 7 reads 107 with no per-carrier max", async () => {
+  const restore = { targetRef: "player", trackerDeltas: [{ key: GRIT, delta: 7 }] };
+  await using room = await anthropicRpgRoom([prose("You catch your breath."), partyCall(restore)], { mode: "cheap", split: false, tracker: "grit" });
+  const turn = await playTurn(room);
+  expect(turn.failed).toBe(false);
+  const view = await room.root.services.rpg.getTrackerView({ principal: room.owner, chatId: room.chatId });
+  expect(view.trackerDefs).toEqual([expect.objectContaining({ key: GRIT, max: 100 })]);
+  const user = view.actors.find((actor) => actor.actorRef.kind === "user");
+  // The reading passed the def's ceiling, and the carrier's own ceiling override stayed unset: no raised max.
+  expect(user?.volatile?.trackerValues[GRIT]).toEqual({ value: 107, max: null, items: null });
+});

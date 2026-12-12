@@ -405,10 +405,15 @@ export function constrainExtractionSchema<S extends Record<string, unknown>>(sch
  * WHAT IS DROPPED, and its backstop: the `actorRefs` enums (`targetRef`/`presentRemove`) — the ghost guard
  * drops a write naming nobody reachable, and the state block already enumerates the cast by name; the per-actor
  * branch split — a key on an actor who doesn't carry it lands as inert data the panel never projects; the
- * `conditionNames` enum — a `removeCondition` naming nothing active is a filter no-op. NOTE the swap is honest
- * only where the schema is ADVISORY: wire tools are sent without `strict`, so no folded wire grammar-enforces
- * these enums today. The DEDICATED tool round (the enforcing vLLM/xgrammar vehicle, whose own prefix is per-turn
- * volatile anyway) keeps the full live bundle — de-volatilizing it would buy nothing and cost real enforcement.
+ * `conditionNames` enum — a `removeCondition` naming nothing active is a filter no-op.
+ * WHICH WIRES ENFORCE IT: the state tools state no `strict`, so each takes its route's `features.strictJson`. Where
+ * that is `default-on` (the `vllm` rows and DeepSeek's `/beta` and Responses routes in
+ * `packages/contracts/src/inference/builtin-providers.ts`) every tool goes out strict, so a folded turn there
+ * grammar-enforces this looser schema; elsewhere it is advisory. `tests/inference/plan/plan-limits.int.test.ts` pins
+ * the default, and `tests/inference/plan/tool-object-root.int.test.ts` pins every two-group state tool strict on the
+ * `vllm` route. Either way the swap only loosens: each dropped enum has the backstop above. The DEDICATED tool round
+ * (whose own prefix is per-turn volatile anyway) keeps the full live bundle — de-volatilizing it would buy nothing and
+ * cost real enforcement.
  */
 export function cacheStableExtractionRefs(refs: ExtractionRefs, defs: readonly RpgTrackerDef[]): ExtractionRefs {
   return {
