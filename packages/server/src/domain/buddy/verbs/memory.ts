@@ -9,7 +9,8 @@
 // EXTRACTION: a build's end arms a timer for its session. When it fires, the session is drawn only when it is
 // finished (no build open or stopped at its limit, none running), idle (its last build ended `BUDDY_MEMORY_IDLE_MS`
 // ago), long enough (`BUDDY_MEMORY_MIN_USER_TURNS` user messages since its last extraction) and inside its workspace
-// limit. A timer lost to a restart is armed again by the session's next build end.
+// limit. A timer lost to a restart is armed again by the session's next build end. The extraction's source is cut to
+// the window of the route the extraction is sent on (`sendFitOf`), which offers no tools and so may not be the build's.
 //
 // SPEND: every extraction attempt that answered is recorded against the session, so the workspace limit counts it,
 // and its money is charged to the ledger. A reply no attempt could validate still counts, and its entries are not
@@ -41,7 +42,7 @@ import {
   upsertFacts,
 } from "../persistence/memories.ts";
 import { markSessionsRead, recordMemoryCall, selectExtractedThrough } from "../persistence/memory-calls.ts";
-import { contextViewOf } from "../persistence/settings.ts";
+import { sendFitOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
@@ -50,6 +51,8 @@ import {
   BUDDY_MEMORY_IDLE_MS,
   BUDDY_MEMORY_MIN_USER_TURNS,
   BUDDY_MEMORY_UNUSED_WINDOW_MS,
+  EXTRACTION_FORMAT,
+  EXTRACTION_PARAMS,
   extractFacts,
   extractionSourceOf,
   RECALL_SHARE,
@@ -100,7 +103,10 @@ async function extractSession(ctx: BuddyContext, owner: WorkspaceOwner, sessionI
   const signal = new AbortController().signal;
   const resolved = await loopConnection(ctx, principal, signal);
   const { metered } = resolved.provider;
-  const source = extractionSourceOf(fresh, (await contextViewOf(ctx.db, owner.agentUserId, resolved)).size);
+  // The source is cut to the window of the route the extraction goes out on: it offers no tools and asks for structured
+  // output, which can be another route than the one the build's tool steps take.
+  const { view } = await sendFitOf(ctx.db, owner.agentUserId, resolved, { params: EXTRACTION_PARAMS, tools: false, structured: { format: EXTRACTION_FORMAT } });
+  const source = extractionSourceOf(fresh, view.size);
   if (source === "" || (await workspaceLimitReached(ctx.buddyDb, owner.ownerUserId, sessionId, metered))) {
     return;
   }
