@@ -212,8 +212,11 @@ export {
   REBUILD_JOBS_LABEL,
   REBUILD_STATUS_COPY,
   REINDEX_CONFIRM_COPY,
+  refusedEditText,
   reindexConfirmDescription,
+  reindexDroppedNotice,
   reindexNeedsConfirm,
+  reindexWaitingText,
   SEARCH_PAUSED_COPY,
   VECTOR_ROLES,
 } from "./embedder-rebuild.ts";

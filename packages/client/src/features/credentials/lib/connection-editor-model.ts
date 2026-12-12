@@ -18,9 +18,19 @@ import type {
   ProviderAuth,
   RoutableTask,
   RouteBodyTransport,
+  SpacePatchField,
   Task,
 } from "@orb/contracts/inference";
-import { isBeltOwnedBodyKey, isGuessed, leafAt, requirementMet, routeBodyTransportSchema, settableWindowMax, taskDef } from "@orb/contracts/inference";
+import {
+  isBeltOwnedBodyKey,
+  isGuessed,
+  leafAt,
+  requirementMet,
+  routeBodyTransportSchema,
+  SPACE_PATCH_FIELDS,
+  settableWindowMax,
+  taskDef,
+} from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import type { UserCredentialId } from "@orb/kit/ids";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
@@ -30,6 +40,7 @@ import { ROLE_ROWS_ORDERED } from "#src/lib/connection-roles.ts";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { grouped } from "#src/lib/fact-format.ts";
 import type { RouteDeclared } from "#src/lib/fact-types.ts";
+import { GUARDED_FIELD_NAMES } from "./credentials-names.ts";
 import { fieldText, parsePastedObject } from "./pasted-fields.ts";
 
 /** A missing credential is keyless only when the provider itself declares no authentication. */
@@ -319,4 +330,16 @@ export function endpointAuthorityOf(baseUrl: string | null): string | null {
 export function endpointNamedInAllowlist(authority: string, entries: readonly string[]): boolean {
   const target = authority.toLowerCase();
   return entries.some((entry) => entry.trim().toLowerCase() === target);
+}
+
+/** A connection field whose edit can move the owner's vector space, so the editor guards it. */
+export type GuardedField = SpacePatchField;
+
+function isGuardedField(field: string): field is GuardedField {
+  return Object.hasOwn(GUARDED_FIELD_NAMES, field);
+}
+
+/** The guarded fields a patch writes, in {@link SPACE_PATCH_FIELDS} order; empty for a patch the editor writes straight. */
+export function guardedFieldsOf(patch: Readonly<Partial<Record<GuardedField, unknown>>>): readonly GuardedField[] {
+  return SPACE_PATCH_FIELDS.filter(isGuardedField).filter((field) => patch[field] !== undefined);
 }
