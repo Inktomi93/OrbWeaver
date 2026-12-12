@@ -114,6 +114,27 @@ test("re-binding to a second connection with the same model and endpoint moves t
   expect(preview.spaceMove).toEqual({ recorded: true, moved: [] });
 });
 
+// The text and picture indexes are compared one by one and told as one move. A picture generation from before facts were
+// kept names nothing, so it cannot unsay a fact the text generation names: the move is recorded and names that fact,
+// never "not recorded" beside a named comparison.
+test("one change over a recorded text generation and an unrecorded picture generation names the text fact as recorded", async () => {
+  await using root = await createServerHarness({ providerFetch: corpusResponder().execute, startJobs: false, logLevel: "error" });
+  const principal = await root.principalFor(root.ownerId);
+  const seeded = await seedCorpusConnections(root, principal);
+  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  const pictures = await root.app.embeddings.resolveGeneration(root.ownerId, "imageEmbed", "embed");
+  await root.db.update(embedGenerations).set({ spaceFacts: null }).where(eq(embedGenerations.id, pictures.id));
+  const preview = await root.services.connection.previewEmbedSpaceChange({
+    principal,
+    change: { kind: "update", connectionId: seeded.embed.id, patch: { model: CORPUS_ALTERNATE_EMBED_MODEL } },
+    signal: new AbortController().signal,
+  });
+  expect(preview.spaceMove).toEqual({
+    recorded: true,
+    moved: [expect.objectContaining({ name: "model", before: CORPUS_EMBED_MODEL, after: CORPUS_ALTERNATE_EMBED_MODEL })],
+  });
+});
+
 test("a generation minted before facts were kept gains them on the next resolve, so a later move names the change", async () => {
   await using root = await createServerHarness({ providerFetch: corpusResponder().execute, startJobs: false, logLevel: "error" });
   const principal = await root.principalFor(root.ownerId);

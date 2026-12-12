@@ -6,7 +6,7 @@ import { CONNECTION_OP_CODES, SMALL_EMBED_WINDOW_TOKENS } from "@orb/contracts/i
 import type { WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
 import { ACTIVE_WORKLOAD_STATUSES, EMBEDDER_REBUILD_KINDS } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
-import { groupThousands } from "@orb/kit/strings";
+import { groupThousands, sentenceCase } from "@orb/kit/strings";
 import type { NotifyNotice } from "./notify.ts";
 import { trpcErrorDetailFlag, trpcErrorDetailNumber, trpcErrorReason } from "./trpc-error-reason.ts";
 
@@ -17,18 +17,20 @@ export const VECTOR_ROLES: readonly RoutableTask[] = ["embed", "imageEmbed"];
 export const REINDEX_CONFIRM_COPY = {
   title: "Rebuild your search index?",
   confirmLabel: "Rebuild index",
-  unknown: "This change deletes your search index and rebuilds it.",
+  thisChange: "This change",
   pause: {
-    search: "Search pauses until the rebuild finishes.",
-    pictures: "Picture search pauses until the rebuild finishes.",
-    memory: "Memory recall pauses until the rebuild finishes.",
+    search: "search",
+    pictures: "picture search",
+    memory: "memory recall",
   },
   resummarize: "Rebuilding chat memory re-summarizes your chats with the Utility model.",
   noUtility: "Chat memory can't rebuild until a Utility model is set.",
-  notRecorded: "The earlier embedding model's settings weren't recorded, so what changed can't be named.",
+  notRecorded: "The index's earlier embedding settings weren't recorded, so they can't be compared.",
   unnamedCause: "The embedding connection is another one, or its headers, extras or address path changed, so its vectors can't be known to match the old ones.",
   unset: "not set",
 } as const;
+
+const SPOKEN_LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** What one stored vector of each scope is, in the user's words. */
 const REINDEX_SCOPE_NOUNS = {
@@ -45,47 +47,69 @@ export function reindexNeedsConfirm(preview: EmbedSpaceChangePreview): boolean {
 }
 
 /** What pauses, named from the scopes the rebuild actually covers: text search, picture search alone, memory. */
-function pauseSentences(stored: EmbedSpaceChangePreview["stored"]): readonly string[] {
-  const sentences: string[] = [];
-  if (stored.cards > 0 || stored.documents > 0) {
-    sentences.push(REINDEX_CONFIRM_COPY.pause.search);
-  } else if (stored.images > 0) {
-    sentences.push(REINDEX_CONFIRM_COPY.pause.pictures);
-  }
-  if (stored.memory > 0) {
-    sentences.push(REINDEX_CONFIRM_COPY.pause.memory);
-  }
-  return sentences;
+function pausedScopes(stored: EmbedSpaceChangePreview["stored"]): readonly string[] {
+  const search = stored.cards > 0 || stored.documents > 0 ? [REINDEX_CONFIRM_COPY.pause.search] : [];
+  const pictures = search.length === 0 && stored.images > 0 ? [REINDEX_CONFIRM_COPY.pause.pictures] : [];
+  return [...search, ...pictures, ...(stored.memory > 0 ? [REINDEX_CONFIRM_COPY.pause.memory] : [])];
 }
 
-/** The sentences that say which encoder facts move the library, or that the earlier ones were never recorded. */
-function moveSentences(move: EmbedSpaceChangePreview["spaceMove"]): readonly string[] {
+// A whole number is grouped as every count the confirm says is ("1,024"); any other value is said as stored.
+function spelledFact(value: string | null): string {
+  if (value === null) {
+    return REINDEX_CONFIRM_COPY.unset;
+  }
+  return /^\d+$/u.test(value) ? groupThousands(Number(value)) : value;
+}
+
+/** What the change deletes, led by the change: the encoder facts it moves when the server could name them, else the
+ *  caller's names for the edit, so every confirm says what the user changed. */
+function changeLead(move: EmbedSpaceChangePreview["spaceMove"] | null, names: readonly string[], index: string): string {
+  if (move !== null && move.moved.length > 0) {
+    const changes = SPOKEN_LIST.format(move.moved.map((fact) => `the ${fact.name} from ${spelledFact(fact.before)} to ${spelledFact(fact.after)}`));
+    return `Changing ${changes} deletes ${index} and rebuilds it.`;
+  }
+  if (names.length === 0) {
+    return `${REINDEX_CONFIRM_COPY.thisChange} deletes ${index} and rebuilds it.`;
+  }
+  return `${sentenceCase(SPOKEN_LIST.format(names))}: saving ${names.length === 1 ? "it" : "them"} deletes ${index} and rebuilds it.`;
+}
+
+/** What pauses while the rebuild runs: "Search pauses", or "Both search and memory recall pause". */
+function pauseSubject(paused: readonly string[]): string {
+  const [only, ...more] = paused;
+  return only !== undefined && more.length === 0 ? `${sentenceCase(only)} pauses` : `Both ${SPOKEN_LIST.format(paused)} pause`;
+}
+
+/** Why the old vectors cannot be kept: the one moved fact's reason, or why no fact could be named. Several moved facts
+ *  are named in the lead and give no single reason. */
+function whySentence(move: EmbedSpaceChangePreview["spaceMove"]): readonly string[] {
   if (!move.recorded) {
     return [REINDEX_CONFIRM_COPY.notRecorded];
   }
-  if (move.moved.length === 0) {
+  const [only, ...more] = move.moved;
+  if (only === undefined) {
     return [REINDEX_CONFIRM_COPY.unnamedCause];
   }
-  const spelled = (value: string | null): string => value ?? REINDEX_CONFIRM_COPY.unset;
-  return move.moved.map((fact) => `${fact.name} changed from ${spelled(fact.before)} to ${spelled(fact.after)}: ${fact.reason}.`);
+  return more.length === 0 ? [`${sentenceCase(only.reason)}.`] : [];
 }
 
-/** The confirm's consequence. `null` = the preview could not be read, so the counts are unknown and the
- *  description says only what the change does. */
-export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | null): string {
+/** The confirm's consequence: the change and what it deletes first, then why, what pauses while it rebuilds, and what
+ *  chat memory needs. `null` = the preview could not be read, so the counts are unknown and it says only what the change
+ *  does. `names` are the caller's words for the edit, one per field it sets. */
+export function reindexConfirmDescription(preview: EmbedSpaceChangePreview | null, names: readonly string[] = []): string {
   if (preview === null) {
-    return `${REINDEX_CONFIRM_COPY.unknown} ${REINDEX_CONFIRM_COPY.pause.search}`;
+    return `${changeLead(null, names, "your search index")} ${pauseSubject([REINDEX_CONFIRM_COPY.pause.search])} until it finishes.`;
   }
   const parts = (Object.keys(REINDEX_SCOPE_NOUNS) as (keyof EmbedSpaceChangePreview["stored"])[])
     .filter((scope) => preview.stored[scope] > 0)
     .map((scope) => `${groupThousands(preview.stored[scope])} ${REINDEX_SCOPE_NOUNS[scope]}`);
+  const paused = pausedScopes(preview.stored);
   const memory = preview.stored.memory > 0 ? [preview.utilityModelSet ? REINDEX_CONFIRM_COPY.resummarize : REINDEX_CONFIRM_COPY.noUtility] : [];
   return [
-    `This change deletes your search index (${parts.join(", ")}) and rebuilds it.`,
-    ...moveSentences(preview.spaceMove),
-    ...pauseSentences(preview.stored),
+    changeLead(preview.spaceMove, names, `your search index (${SPOKEN_LIST.format(parts)})`),
+    ...whySentence(preview.spaceMove),
+    `${pauseSubject(paused)} while ${groupThousands(preview.embedCalls)} items rebuild in the background under Settings → Jobs.`,
     ...memory,
-    `Rebuilding ${groupThousands(preview.embedCalls)} items runs in the background: follow it under Settings → Jobs.`,
   ].join(" ");
 }
 
@@ -130,6 +154,11 @@ function makesWidth(refusal: WidthRefusal): string {
   return `makes ${refusal.truncatable ? "at most " : ""}${groupThousands(refusal.measured)}-wide vectors, not ${refusal.assumed ? `the ${stated} assumed for it` : stated}`;
 }
 
+/** A role re-pointed at a connection, as the rebuild confirm names the change: "Text embedding on Corpus embed". */
+export function roleMoveName(role: string, to: string): string {
+  return `${role} on ${to}`;
+}
+
 /** Why an embedder write was refused, and what to do next. `embedder` names the connection where the control beside
  *  the line no longer shows it (a picker rolled back to what is bound). */
 export function embedRefusalText(refusal: EmbedTargetRefusal, embedder?: string): string {
@@ -143,9 +172,10 @@ export function embedRefusalText(refusal: EmbedTargetRefusal, embedder?: string)
   }
 }
 
-/** A refused edit's line, naming the edit: `edit` is the change in the user's words ("Model corpus-embed-v2"), so the
- *  line stays true after another edit lands. */
-export function refusedEditText(edit: string, refusal: EmbedTargetRefusal): string {
+/** A refused edit's line, naming the edit: `change` is the edit in the user's words ("Model corpus-embed-v2", or a fact
+ *  row's lowercase name), so the line stays true after another edit lands. It opens the sentence, so it is capitalized. */
+export function refusedEditText(change: string, refusal: EmbedTargetRefusal): string {
+  const edit = sentenceCase(change);
   switch (refusal.kind) {
     case "unreachable":
       return `${edit} wasn't saved: the embedder couldn't be reached to check its vector width. ${UNREACHABLE_NEXT_STEP}`;
@@ -180,6 +210,17 @@ export function embedderCheckingText(embedder?: string): string {
 /** The status while guarded edits are being checked one at a time: the one asking and every one waiting its turn. */
 export function reindexWaitingText(count: number): string {
   return count === 1 ? "Checking your change before it's saved…" : `Checking ${String(count)} changes before they're saved, one at a time…`;
+}
+
+/** The notice for an editor change dropped because the user left the editor before its rebuild confirm was answered: what
+ *  was dropped, on which connection, and that the notice's action reopens it. `edits` name each field the change set, in the
+ *  user's words; a name that opens a sentence is capitalized. */
+export function droppedEditsNotice(edits: readonly string[], connection: string): { readonly title: string; readonly description: string } {
+  const one = edits.length === 1;
+  return {
+    title: one ? `${sentenceCase(edits.join(""))} wasn't saved on ${connection}` : `${String(edits.length)} changes weren't saved on ${connection}`,
+    description: `${one ? "" : `${sentenceCase(edits.join("; "))}. `}You left the connection before the rebuild ${one ? "it needs" : "they need"} was confirmed. Open it to make ${one ? "it" : "them"} again.`,
+  };
 }
 
 /** Leaving the surface before a change's confirm was answered drops that change; this says so. */

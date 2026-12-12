@@ -24,7 +24,6 @@ import {
   connectionBindingRefusalOf,
   connectionHost,
   connectionSummary,
-  EMBED_REFUSAL_SLOTS,
   embedderCheckingText,
   embedRefusalOf,
   embedRefusalText,
@@ -34,6 +33,7 @@ import {
   REBUILD_STATUS_COPY,
   ROLE_STATUS_LABELS,
   refusesGuessedWindow,
+  roleMoveName,
   roleReadout,
   roleRequirementVerdicts,
   roleStatus,
@@ -44,6 +44,7 @@ import { openConfigTo, requestConnectionEditor } from "#state";
 import { connectionItems } from "./connection-role-items.ts";
 import { useSetBinding } from "./connection-role-mutations.ts";
 import { ConnectionWindowDoor } from "./connection-window-door.tsx";
+import { EmbedRefusalAlert } from "./embed-refusal-alert.tsx";
 import { useEmbedRefusalToastAfterUnmount } from "./embedder-refusal-toast.ts";
 import { useReindexConfirm } from "./reindex-confirm.tsx";
 import { connectionRolePickerName } from "./shared-control-names.ts";
@@ -266,7 +267,18 @@ export function ConnectionRoleSlot({
                 if (isVectorRole) {
                   setAsked({ embedder });
                   reindex
-                    .judge({ kind: "bind", task: row.task, connectionId: picked })
+                    .judge(
+                      { kind: "bind", task: row.task, connectionId: picked },
+                      {
+                        names: [roleMoveName(row.label, embedder ?? unsetText)],
+                        // The picked option takes no focus once its list closes, so focus goes back to the picker.
+                        returnFocus: (): boolean => {
+                          const picker = pickerRef.current;
+                          picker?.focus();
+                          return picker === null;
+                        },
+                      },
+                    )
                     .then((verdict): void => {
                       if (verdict.kind === "write") {
                         write(verdict.checksEmbedder);
@@ -291,6 +303,7 @@ export function ConnectionRoleSlot({
             </Text>
           )}
           <EmbedWindowNote own={isVectorRole} task={row.task} view={view} />
+          {reindex.refused?.line}
           <EmbedderNote check={shownCheck} refused={embedRefusal} />
           <BindingFailureLine failure={bindingFailure} />
           {isVectorRole ? <RebuildLine rebuild={rebuild} /> : null}
@@ -413,11 +426,7 @@ function BindingFailureLine({ failure }: { readonly failure: BindingFailure | nu
 }
 
 function EmbedRefusalLine({ refused }: { readonly refused: SlotEmbedRefusal | null }): ReactElement | null {
-  return refused === null ? null : (
-    <Text voice="gloss" role="alert" data-refusal={EMBED_REFUSAL_SLOTS[refused.refusal.kind]} cap="prose" tone="warning">
-      {embedRefusalText(refused.refusal, refused.embedder)}
-    </Text>
-  );
+  return refused === null ? null : <EmbedRefusalAlert refusal={refused.refusal}>{embedRefusalText(refused.refusal, refused.embedder)}</EmbedRefusalAlert>;
 }
 
 /** The vector row's rebuild line and its door to Jobs. The live region is mounted before it has anything to say, so

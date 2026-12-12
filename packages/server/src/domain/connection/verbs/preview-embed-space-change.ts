@@ -136,7 +136,9 @@ async function proposedTargets(ctx: ConnectionContext, principal: Principal, cha
   return targets;
 }
 
-/** The text and image targets can move on one change, each naming the same fact: it is told once. */
+/** The text and image targets can move on one change, each naming the same fact: it is told once. A target whose earlier
+ *  generation recorded no facts names nothing, so it cannot unsay a fact another target names; the move reads as not
+ *  recorded only when no target names a fact and some target recorded none. */
 function mergedMove(moves: readonly SpaceMove[]): SpaceMove {
   const seen = new Set<string>();
   const moved: MovedSpaceFact[] = [];
@@ -147,7 +149,7 @@ function mergedMove(moves: readonly SpaceMove[]): SpaceMove {
       moved.push(fact);
     }
   }
-  return { recorded: moves.every((move) => move.recorded), moved };
+  return moved.length > 0 || moves.every((move) => move.recorded) ? { recorded: true, moved } : { recorded: false, moved: [] };
 }
 
 async function checkTargets(

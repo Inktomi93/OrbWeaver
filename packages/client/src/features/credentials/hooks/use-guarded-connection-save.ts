@@ -101,6 +101,8 @@ function plainRow(row: ConnectionView): Required<GuardedPlain> {
  *  what to undo when it is not stored. */
 interface GuardedEditNote {
   readonly factPath: string | null;
+  /** The fact row's name, which names a `declared` edit more exactly than the field does. */
+  readonly name?: string | undefined;
   readonly notStored?: (() => void) | undefined;
 }
 
@@ -217,9 +219,9 @@ export function useGuardedConnectionSave({
     const verdict: GateVerdict = await reindex.judge(
       { kind: "update", connectionId, patch },
       {
-        names: fields.map((field) => guardedEditName(field, patch)),
+        names: fields.map((field) => notes.current.get(field)?.name ?? guardedEditName(field, patch)),
         site,
-        ...(factPath === null ? {} : { returnFocus: (): boolean => returnFocus(factPath) }),
+        ...(factPath === null ? {} : { row: factPath, returnFocus: (): boolean => returnFocus(factPath) }),
       },
     );
     if (verdict.kind !== "write") {
