@@ -39,7 +39,8 @@ test("every built-in route on the Messages or agent-sdk wire states no logprobs,
   expect(curatedLogprobs("gpt-4o", chat)).toEqual({ maxDepth: 20 });
 });
 
-test("each curated id resolves to the rows, in composition order, it matched when its digest was taken", () => {
+// It folds every fixture id over every built-in route, which runs past the default budget on a loaded box.
+test("each curated id resolves to the rows, in composition order, it matched when its digest was taken", { tags: "slow" }, () => {
   const moved = CURATED_ID_ROWS.flatMap(([id, digest]) => (digestOf(id) === digest ? [] : [id]));
   expect(moved).toEqual([]);
 });

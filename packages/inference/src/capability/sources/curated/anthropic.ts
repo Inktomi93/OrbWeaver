@@ -1,24 +1,18 @@
 // Curated capability rows — anthropic. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
-// composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+// composition order (a later row refines an earlier one). A closed id set reads the model table (`../models/anthropic.ts`), where a
+// new model is one key that states every fact.
 
 import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES, WIRE } from "@orb/contracts/inference";
+import type { AnthropicModelKey } from "../models/anthropic.ts";
+import { ANTHROPIC_SPELLING, anthropicIds } from "../models/anthropic.ts";
 import { PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every Claude id, direct or under an `anthropic/` router prefix: the family rows match this alone.
 const CLAUDE_FAMILY = "^(anthropic/)?claude[-/]";
 
-// The Claude ids measured to take a `system` row inside `messages`: a tail row and a
-// legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
-// fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
-// model key. haiku-4-5 is absent: it 400s any system row.
 const OPUS_4_8 = "opus-4[-.]8";
-const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5([-.]5)?|opus-4[-.]8|haiku-5[-.]5)$";
-
-// The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
-// haiku-5-5 return 200 and ignore the row's instruction more often than not, so their trailing system rows fold to user text.
-const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.][12])?|sonnet-5[-.]5|opus-4[-.]8)$";
 
 // The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
 // snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell.
@@ -36,8 +30,7 @@ const HAIKU_5_5 = "^(anthropic/)?claude[-/].*haiku-5[-.]5(?![0-9])";
 const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
 
 interface FlatPrice {
-  // The model key: family and version, the dotted spelling the key fold gives a dated or dashed id.
-  readonly model: string;
+  readonly model: AnthropicModelKey;
   readonly inputPerMTok: number;
   readonly outputPerMTok: number;
   readonly cacheReadPerMTok: number;
@@ -57,7 +50,7 @@ const US_INFERENCE = { us: 1.1 } as const;
 // and 4) are absent: the direct API no longer serves them.
 const FLAT_PRICES: readonly FlatPrice[] = [
   {
-    model: "fable-5.2",
+    model: "claude-fable-5.2",
     inputPerMTok: 8,
     outputPerMTok: 40,
     cacheReadPerMTok: 0.2,
@@ -67,7 +60,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "mythos-5.2",
+    model: "claude-mythos-5.2",
     inputPerMTok: 8,
     outputPerMTok: 40,
     cacheReadPerMTok: 0.2,
@@ -77,7 +70,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "fable-5.1",
+    model: "claude-fable-5.1",
     inputPerMTok: 10,
     outputPerMTok: 50,
     cacheReadPerMTok: 0.25,
@@ -86,7 +79,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "mythos-5.1",
+    model: "claude-mythos-5.1",
     inputPerMTok: 10,
     outputPerMTok: 50,
     cacheReadPerMTok: 0.25,
@@ -95,7 +88,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "fable-5",
+    model: "claude-fable-5",
     inputPerMTok: 10,
     outputPerMTok: 50,
     cacheReadPerMTok: 1,
@@ -104,7 +97,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "mythos-5",
+    model: "claude-mythos-5",
     inputPerMTok: 10,
     outputPerMTok: 50,
     cacheReadPerMTok: 1,
@@ -113,7 +106,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "opus-5.5",
+    model: "claude-opus-5.5",
     inputPerMTok: 4,
     outputPerMTok: 20,
     cacheReadPerMTok: 0.2,
@@ -123,7 +116,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "opus-5",
+    model: "claude-opus-5",
     inputPerMTok: 5,
     outputPerMTok: 25,
     cacheReadPerMTok: 0.5,
@@ -133,7 +126,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "opus-4.8",
+    model: "claude-opus-4.8",
     inputPerMTok: 5,
     outputPerMTok: 25,
     cacheReadPerMTok: 0.5,
@@ -142,7 +135,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "opus-4.7",
+    model: "claude-opus-4.7",
     inputPerMTok: 5,
     outputPerMTok: 25,
     cacheReadPerMTok: 0.5,
@@ -151,7 +144,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "opus-4.6",
+    model: "claude-opus-4.6",
     inputPerMTok: 5,
     outputPerMTok: 25,
     cacheReadPerMTok: 0.5,
@@ -159,9 +152,9 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     cacheWrite1hPerMTok: 10,
     regionMultipliers: US_INFERENCE,
   },
-  { model: "opus-4.5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
+  { model: "claude-opus-4.5", inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5, cacheWritePerMTok: 6.25, cacheWrite1hPerMTok: 10 },
   {
-    model: "sonnet-5.5",
+    model: "claude-sonnet-5.5",
     inputPerMTok: 2,
     outputPerMTok: 10,
     cacheReadPerMTok: 0.1,
@@ -170,7 +163,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "sonnet-5",
+    model: "claude-sonnet-5",
     inputPerMTok: 2,
     outputPerMTok: 10,
     cacheReadPerMTok: 0.2,
@@ -179,7 +172,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     regionMultipliers: US_INFERENCE,
   },
   {
-    model: "sonnet-4.6",
+    model: "claude-sonnet-4.6",
     inputPerMTok: 3,
     outputPerMTok: 15,
     cacheReadPerMTok: 0.3,
@@ -187,7 +180,7 @@ const FLAT_PRICES: readonly FlatPrice[] = [
     cacheWrite1hPerMTok: 6,
     regionMultipliers: US_INFERENCE,
   },
-  { model: "haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25, cacheWrite1hPerMTok: 2 },
+  { model: "claude-haiku-4.5", inputPerMTok: 1, outputPerMTok: 5, cacheReadPerMTok: 0.1, cacheWritePerMTok: 1.25, cacheWrite1hPerMTok: 2 },
 ];
 
 const REQUEST_CACHE = {
@@ -293,7 +286,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-19",
-      cite: "docs/law/model-matrix-anthropic.md, Turn order and roles: roleHandlingFloor strict on the family base. midConversationSystem/historySystemRows stay false on the family cell as the fail-closed default: docs/law/model-matrix-anthropic.md, Turn order and roles, measured a tail and a legal mid-array system row at 200 on opus-5, opus-5-5, fable-5, fable-5-1, sonnet-5 and opus-4-8, with fable-5-2, haiku-5-5 and sonnet-5-5 measured on the SYSTEM_ROW_MODELS rows below, whose cites carry each id, 400 on haiku-4-5 for any system row (req_011CfKhZ8ALv97q91yH4eqep), and opus-5 failing a mid-array row on OpenRouter (the OpenRouter opus-5 row below). Where a system row folds, SHAPE sends the note bare: a fold inside the history leads the user message it joins, at its depth, and a trailing fold follows the latest user text (OR-11, the OpenRouter probe sweep). Depth-2 note that must end the reply with a canary word, direct: bare before the user text sonnet-5 12/15, opus-4-8 15/15 against 9/15 and 10/15 for the framed fold after it; haiku-4-5 a next-reply note 10/10 (req_011CfNequm73NFZ9tBhNJB4g…) against 2/10, a standing note 0/10 in every placement, the latest message included. structuredLimitsFrom: platform.claude.com/docs/en/build-with-claude/structured-outputs 'Schema complexity limits' (24 optional parameters, 16 parameters with union types per request, fetched 2026-10-03); live 2026-10-03 OpenRouter anthropic/claude-sonnet-5.5 pinned to Anthropic, the rpg structured state round schema: 41 optional -> 400 'too many optional parameters (41) ... limit: 24' (req_011CffjcY1wYWAdWZwDY7zPs), strict-compatible 41 unions -> 400 'limit: 16 parameters with unions' (req_011CffjcWiZm184n3SZN3B1A)",
+      cite: "docs/law/model-matrix-anthropic.md, Turn order and roles: roleHandlingFloor strict on the family base. midConversationSystem/historySystemRows stay false on the family cell as the fail-closed default: docs/law/model-matrix-anthropic.md, Turn order and roles, measured a tail and a legal mid-array system row at 200 on opus-5, opus-5-5, fable-5, fable-5-1, sonnet-5 and opus-4-8, with fable-5-2, haiku-5-5 and sonnet-5-5 measured on the system-row rows below, whose cites carry each id, 400 on haiku-4-5 for any system row (req_011CfKhZ8ALv97q91yH4eqep), and opus-5 failing a mid-array row on OpenRouter (the OpenRouter opus-5 row below). Where a system row folds, SHAPE sends the note bare: a fold inside the history leads the user message it joins, at its depth, and a trailing fold follows the latest user text (OR-11, the OpenRouter probe sweep). Depth-2 note that must end the reply with a canary word, direct: bare before the user text sonnet-5 12/15, opus-4-8 15/15 against 9/15 and 10/15 for the framed fold after it; haiku-4-5 a next-reply note 10/10 (req_011CfNequm73NFZ9tBhNJB4g…) against 2/10, a standing note 0/10 in every placement, the latest message included. structuredLimitsFrom: platform.claude.com/docs/en/build-with-claude/structured-outputs 'Schema complexity limits' (24 optional parameters, 16 parameters with union types per request, fetched 2026-10-03); live 2026-10-03 OpenRouter anthropic/claude-sonnet-5.5 pinned to Anthropic, the rpg structured state round schema: 41 optional -> 400 'too many optional parameters (41) ... limit: 24' (req_011CffjcY1wYWAdWZwDY7zPs), strict-compatible 41 unions -> 400 'limit: 16 parameters with unions' (req_011CffjcWiZm184n3SZN3B1A)",
     },
   },
   // The Messages API reads a PDF as a `document` block; the OpenAI-compatible surface refuses a file part, so only the
@@ -308,7 +301,7 @@ export const anthropicRows = [
   },
   // Mythos Preview, a limited-access id the probe key cannot reach: its own window, thinking and cache minimum.
   {
-    match: { model: "^(anthropic/)?claude[-/]mythos-preview$" },
+    match: { ids: anthropicIds(({ limitedPreview }) => limitedPreview, ANTHROPIC_SPELLING.any) },
     generation: {
       input: ["text", "image"],
       output: { maxTokens: { min: 1, max: 128_000 } },
@@ -790,7 +783,7 @@ export const anthropicRows = [
   // These write progress updates before a tool call under the display beta, as Sonnet 5.5 does (its own row).
   {
     match: {
-      model: "^claude-(fable-5([-.][12])?|mythos-5[-.][12]|opus-5[-.]5)$",
+      ids: anthropicIds(({ displayUpdates }) => displayUpdates, ANTHROPIC_SPELLING.direct),
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
     },
@@ -865,7 +858,7 @@ export const anthropicRows = [
   // system row rides natively here too, in the slot the Messages API takes (after a user turn) and nowhere else.
   {
     match: {
-      model: SYSTEM_ROW_MODELS,
+      ids: anthropicIds(({ systemRow }) => systemRow !== "unmeasured", ANTHROPIC_SPELLING.any),
       wire: WIRE.agentSdk,
     },
     generation: {
@@ -915,7 +908,7 @@ export const anthropicRows = [
   // has no access to them, so this row states the docs' set; it follows the row above, whose set it replaces.
   {
     match: {
-      model: "^claude-mythos-5([-.][12])?$",
+      ids: anthropicIds(({ samplers }) => samplers === "stop-stated", ANTHROPIC_SPELLING.direct),
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
     },
@@ -964,7 +957,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: SYSTEM_ROW_MODELS,
+      ids: anthropicIds(({ systemRow }) => systemRow !== "unmeasured", ANTHROPIC_SPELLING.any),
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
     },
@@ -980,7 +973,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: SYSTEM_ROW_MODELS,
+      ids: anthropicIds(({ systemRow }) => systemRow !== "unmeasured", ANTHROPIC_SPELLING.any),
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
     },
@@ -992,12 +985,12 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-24",
-      cite: "docs/law/model-matrix-anthropic.md, Turn order and roles, handling (b), direct, n=3 per cell: a tail system row and a legal-slot [u,S,a] row return 200 on opus-5 (req_011CfKhAEdeEh6hy5HbSgemF…), opus-5-5 (req_011CfKhJ4rzXWr39mUEhXSKo…), fable-5 (req_011CfKhJ4omUcAHiNHB3tvWb…), fable-5-1 (req_011CfKhJ4omHQU8PuX1mRUEn…), sonnet-5 (req_011CfKhYub3yrLNLnBRDfNb4…), opus-4-8 (req_011CfKhYuVMPxhZ1UbNk9JiX…), sonnet-5-5 (2026-10-03 OR-14, n=5: a legal [u,S,a,u] row 200 and obeyed 5/5, req_011CfeVd2QMtYA1exFrnYvM5…); an illegal [a,S,u] slot 400s (req_011CfKZSZSFUfW1Jdarpf5Cb; sonnet-5-5 req_011CfeVdm98SFU7fZYvwh6cm), so the floor is slotted. haiku-4-5 400s any system row (req_011CfKhZ8ALv97q91yH4eqep) and is not on this row. Obeyed, not only accepted (OR-11, 2026-09-24, an override in a depth-2 [u,S,a,u] row, unrelated question): sonnet-5 5/6 (req_011CfNXR4GKK4kk4M38AEE5h…), opus-4-8 5/5 (req_011CfNXSh1w73PuN9rFBMZ1W…), control opus-5-5 5/5 (req_011CfNXU8pF5RGPWKi63ZvEu…); the same note folded to user text in a framed block after it: sonnet-5 1/5, opus-4-8 0/5; the shipped bare fold before the user text carries it 12/15 and 15/15 (OR-11 leg 2), about as well as the row. The tail fact is the TAIL_SYSTEM_MODELS rows' haiku-5-5 and fable-5-2 (live direct, docs/law/anthropic-api-surface-replies.md probe capture): a tail [u,a,u,S] and a mid-array [u,S,a,u] row return 200 on claude-haiku-5-5 (req_011Chkx2wMf5vkiraeRbt4VE, req_011Chkx2zYQDwT7HiKWQj5Xv) and claude-fable-5-2 (req_011Chkx34LMYEknFy9PW5Vux, req_011Chkx37jVnSnKE4HAkUCA9); a row after an assistant row 400s on both (req_011Chkx13Sia1CjyUcXhKAME, req_011Chkx13wV9NXaE6Xv7b5zG). Sonnet 5 re-probed 2026-12-11 on every wire that states this list (tests/inference/live/system-row-sonnet-5.int.test.ts, agent-sdk-system-row.int.test.ts): a [u,S,a,u] row reached the vendor in place and was answered, direct req_011ChvnWaPFUQSW7VZf69Xr8; obeyed once there (reply PELICAN), an observation, not a capability.",
+      cite: "docs/law/model-matrix-anthropic.md, Turn order and roles, handling (b), direct, n=3 per cell: a tail system row and a legal-slot [u,S,a] row return 200 on opus-5 (req_011CfKhAEdeEh6hy5HbSgemF…), opus-5-5 (req_011CfKhJ4rzXWr39mUEhXSKo…), fable-5 (req_011CfKhJ4omUcAHiNHB3tvWb…), fable-5-1 (req_011CfKhJ4omHQU8PuX1mRUEn…), sonnet-5 (req_011CfKhYub3yrLNLnBRDfNb4…), opus-4-8 (req_011CfKhYuVMPxhZ1UbNk9JiX…), sonnet-5-5 (2026-10-03 OR-14, n=5: a legal [u,S,a,u] row 200 and obeyed 5/5, req_011CfeVd2QMtYA1exFrnYvM5…); an illegal [a,S,u] slot 400s (req_011CfKZSZSFUfW1Jdarpf5Cb; sonnet-5-5 req_011CfeVdm98SFU7fZYvwh6cm), so the floor is slotted. haiku-4-5 400s any system row (req_011CfKhZ8ALv97q91yH4eqep) and is not on this row. Obeyed, not only accepted (OR-11, 2026-09-24, an override in a depth-2 [u,S,a,u] row, unrelated question): sonnet-5 5/6 (req_011CfNXR4GKK4kk4M38AEE5h…), opus-4-8 5/5 (req_011CfNXSh1w73PuN9rFBMZ1W…), control opus-5-5 5/5 (req_011CfNXU8pF5RGPWKi63ZvEu…); the same note folded to user text in a framed block after it: sonnet-5 1/5, opus-4-8 0/5; the shipped bare fold before the user text carries it 12/15 and 15/15 (OR-11 leg 2), about as well as the row. The tail fact is the tail-system rows' haiku-5-5 and fable-5-2 (live direct, docs/law/anthropic-api-surface-replies.md probe capture): a tail [u,a,u,S] and a mid-array [u,S,a,u] row return 200 on claude-haiku-5-5 (req_011Chkx2wMf5vkiraeRbt4VE, req_011Chkx2zYQDwT7HiKWQj5Xv) and claude-fable-5-2 (req_011Chkx34LMYEknFy9PW5Vux, req_011Chkx37jVnSnKE4HAkUCA9); a row after an assistant row 400s on both (req_011Chkx13Sia1CjyUcXhKAME, req_011Chkx13wV9NXaE6Xv7b5zG). Sonnet 5 re-probed 2026-12-11 on every wire that states this list (tests/inference/live/system-row-sonnet-5.int.test.ts, agent-sdk-system-row.int.test.ts): a [u,S,a,u] row reached the vendor in place and was answered, direct req_011ChvnWaPFUQSW7VZf69Xr8; obeyed once there (reply PELICAN), an observation, not a capability.",
     },
   },
   {
     match: {
-      model: SYSTEM_ROW_MODELS,
+      ids: anthropicIds(({ systemRow }) => systemRow !== "unmeasured", ANTHROPIC_SPELLING.any),
       provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
@@ -1015,7 +1008,7 @@ export const anthropicRows = [
   // (asked an unrelated question, answered with the override token), not whether the wire returned 200.
   {
     match: {
-      model: TAIL_SYSTEM_MODELS,
+      ids: anthropicIds(({ systemRow }) => systemRow === "obeys", ANTHROPIC_SPELLING.any),
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
     },
@@ -1031,7 +1024,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: TAIL_SYSTEM_MODELS,
+      ids: anthropicIds(({ systemRow }) => systemRow === "obeys", ANTHROPIC_SPELLING.any),
       provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
@@ -1046,7 +1039,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/]opus-5$",
+      ids: anthropicIds(({ openRouterDropsHistorySystemRows }) => openRouterDropsHistorySystemRows, ANTHROPIC_SPELLING.any),
       provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
@@ -1129,7 +1122,7 @@ export const anthropicRows = [
   },
   ...FLAT_PRICES.map(
     ({ model, ...rates }): ShippedRowInput => ({
-      match: { model: `^claude-${model.replaceAll(".", "\\.")}$`, provider: "anthropic", wire: WIRE.anthropicMessages },
+      match: { ids: [model], provider: "anthropic", wire: WIRE.anthropicMessages },
       features: { pricing: rates },
       evidence: {
         dated: "2026-12-06",

@@ -2,23 +2,14 @@
 // File order is composition order: a later row refines an earlier one.
 
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import type { OpenAiModelKey } from "../models/openai.ts";
+import { OPENAI_SPELLING, openAiIds } from "../models/openai.ts";
 import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every pattern here is tested against the model key (`packages/inference/src/identity/model-key.ts`), so a dated snapshot reads its
-// generation's rows and no row spells a date. The OpenAI ids the hosted family sweep measured, per route; o1 was
-// reached on the direct API only.
-const SWEPT_IDS =
-  "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(luna|sol|terra)|gpt-6-(astra|luna|sol)|gpt-6\\.1-sol|o3(-mini)?|o4-mini";
-// The direct-only ids measured on Chat alone; OpenRouter's upstream was not swept for them.
-const SWEPT_DIRECT_IDS = `^(${SWEPT_IDS}|o1|gpt-6\\.1-terra|gpt-6\\.2-(astra|sol)|chat-latest)$`;
-const SWEPT_OPENROUTER_IDS = `^openai/(${SWEPT_IDS})$`;
-const EXPLICIT_CACHE_IDS = "gpt-(5\\.6-(luna|sol|terra)|6-(astra|luna|sol)|6\\.1-(sol|terra)|6\\.2-(astra|sol))";
-const IMPLICIT_CACHE_IDS =
-  "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano|-codex)?|gpt-5\\.1(-codex|-codex-max|-codex-mini|-chat-latest)?|gpt-5\\.(2|4|5(-pro)?)|gpt-5\\.4-(mini|nano)|chat-latest|o1|o3(-mini)?|o4-mini";
-const NATIVE_IMPLICIT_CACHE_IDS =
-  "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4|5)|gpt-5\\.4-(mini|nano)|chat-latest|o1|o3(-mini)?|o4-mini";
-const EXTENDED_CACHE_IDS = "gpt-4\\.1|gpt-5|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4)";
+// generation's rows and no row spells a date. A closed id set reads the model table (`../models/openai.ts`), where a
+// new model is one key that states every fact.
 // The OpenAI fact matrix's probe record, which the measured cells below cite.
 const MATRIX = "docs/law/model-matrix-openai-2.md";
 // OpenAI refuses a turn past this many tool definitions, and the routers that forward its ids enforce the same ceiling.
@@ -67,18 +58,6 @@ const GPT41_MAX_OUTPUT = 32_768;
 const GPT4O_MAX_OUTPUT = 16_384;
 // The smallest `max_output_tokens` Responses takes; under it the request answers 400 `integer_below_min_value`.
 const RESPONSES_MIN_OUTPUT = 16;
-// The window rows' families, each with its output cap above. A `-healthcare` id is its base model served under the
-// healthcare terms, with the base model's limits.
-const GPT5_WINDOW_IDS = "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)(-healthcare)?|6\\.1-terra|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$";
-const GPT5_400K_IDS = "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$";
-const O_SERIES_IDS = "^(openai/)?o(1|3|3-mini|4-mini)$";
-const GPT41_IDS = "^(openai/)?gpt-4\\.1(-mini|-nano)?$";
-const GPT4O_IDS = "^(openai/)?gpt-4o(-mini)?$";
-const CHAT_LATEST_IDS = "^(openai/)?chat-latest$";
-// The chat families whose model page lists text and image input.
-const VISION_CHAT_IDS =
-  "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(sol|terra|luna)|gpt-6-(astra|sol|luna)|gpt-6\\.1-(sol|terra)|gpt-6\\.2-(astra|sol)|o1|o3|o4-mini";
-
 // A request whose prompt is strictly longer than this pays the long-context rates for the whole request.
 const LONG_CONTEXT_ABOVE_TOKENS = 272_000;
 
@@ -94,7 +73,7 @@ interface PerMTok {
 // The direct models whose Standard price steps up past the long-context threshold, per 1M tokens. `cacheWrite` is the 30m
 // write and `cacheWrite12h` the 12h one, which prices as the long-lifetime write. The `-pro` models state no cached-input
 // rate.
-const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: string; readonly short: PerMTok; readonly long: PerMTok }[] = [
+const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: OpenAiModelKey; readonly short: PerMTok; readonly long: PerMTok }[] = [
   {
     model: "gpt-6.2-astra",
     short: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10, cacheWrite12h: 20 },
@@ -153,7 +132,7 @@ const OPENAI_LONG_CONTEXT_PRICES: readonly { readonly model: string; readonly sh
 
 // The direct models the vendor prices flat, per 1M tokens, Standard processing. A model with no cached-input rate
 // (the `-pro` models) states none.
-const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: PerMTok }[] = [
+const OPENAI_FLAT_PRICES: readonly { readonly model: OpenAiModelKey; readonly price: PerMTok }[] = [
   { model: "gpt-5.4-mini", price: { input: 0.75, output: 4.5, cacheRead: 0.075 } },
   { model: "gpt-5.4-nano", price: { input: 0.2, output: 1.25, cacheRead: 0.02 } },
   { model: "gpt-5.2", price: { input: 1.75, output: 14, cacheRead: 0.175 } },
@@ -172,26 +151,20 @@ const OPENAI_FLAT_PRICES: readonly { readonly model: string; readonly price: Per
   { model: "chat-latest", price: { input: 5, output: 30, cacheRead: 0.5 } },
 ];
 
-// The direct ids that return token logprobs at every turn, and the reasoning ids that return them only at effort
-// `none`. gpt-5, gpt-5-mini, gpt-6.1-sol and gpt-6.2-sol take no `none`, so they return none.
-// The GPT-4 chat families (4.1 and 4o, each with its mini and nano), as the routed-prefix rows read them.
-const GPT4_FAMILY_IDS = "gpt-4(\\.1|o)(-mini|-nano)?";
-const NON_REASONING_LOGPROB_IDS = "gpt-4(\\.1|o)(-mini)?";
-const OFF_ONLY_LOGPROB_IDS = "gpt-(5\\.(1|2|4(-mini|-nano)?|5|6-(luna|terra|sol))|6-(luna|sol)|6\\.1-terra)";
 const LOGPROB_PROBE_DATED = "2026-12-06";
 const LOGPROB_PROBE_CITE =
   "live probe 2026-12-06, logprobs + top_logprobs on /v1/chat/completions and top_logprobs + include message.output_text.logprobs on /v1/responses: gpt-4o and gpt-4.1 200 with 20 alternatives on both, gpt-4o-mini and gpt-4.1-mini on chat, 21 answers 400 'must be less than or equal to 20'; gpt-5.1 through gpt-6.1-terra at effort none 200 on both, chat answers 400 'must be less than or equal to 5' at 20 and responses returns up to 20; gpt-5.4-mini at effort low answers 400 'logprobs is not supported with this model' (chat) and 'logprobs are not supported with reasoning models' (responses); gpt-5 and gpt-5-mini answer 403 'You are not allowed to request logprobs from this model'. developers.openai.com/api/docs/guides/latest-model: 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'";
 
-// The anchored pattern for one exact model key, so `gpt-5` never reads `gpt-5-mini`'s row.
-function exactModel(model: string): string {
-  return `^${model.replaceAll(".", "\\.")}$`;
-}
-
 // How each host of OpenAI's GPT families spells their ids, and the api its cache rows hold on: OpenRouter prefixes the
 // vendor and states its cache rows on Chat alone, and its implicit-cache list reaches models OpenAI's own Chat does not.
 const GPT_HOSTS = {
-  [OPENAI_PROVIDER_ID]: { idPrefix: "", cacheApi: undefined, implicitCacheIds: NATIVE_IMPLICIT_CACHE_IDS },
-  [OPENROUTER_PROVIDER_ID]: { idPrefix: "openai/", cacheApi: "chat-completions", implicitCacheIds: IMPLICIT_CACHE_IDS },
+  [OPENAI_PROVIDER_ID]: { idPrefix: "", cacheApi: undefined, spelling: OPENAI_SPELLING.direct, implicitCache: ["direct-and-router"] },
+  [OPENROUTER_PROVIDER_ID]: {
+    idPrefix: "openai/",
+    cacheApi: "chat-completions",
+    spelling: OPENAI_SPELLING.routed,
+    implicitCache: ["direct-and-router", "router"],
+  },
   [LITEROUTER_PROVIDER_ID]: { idPrefix: "" },
 } as const;
 
@@ -215,7 +188,7 @@ export const openaiRows = [
       ({
         match: {
           provider,
-          model: `^${GPT_HOSTS[provider].idPrefix}(${GPT_HOSTS[provider].implicitCacheIds})$`,
+          ids: openAiIds(({ implicitCache }) => GPT_HOSTS[provider].implicitCache.some((listed) => listed === implicitCache), GPT_HOSTS[provider].spelling),
           wire: "openai-compat",
           api: GPT_HOSTS[provider].cacheApi,
         },
@@ -235,7 +208,11 @@ export const openaiRows = [
       }) as const,
   ),
   {
-    match: { provider: OPENAI_PROVIDER_ID, model: `^(${NATIVE_IMPLICIT_CACHE_IDS})$`, wire: WIRE.openaiCompat },
+    match: {
+      provider: OPENAI_PROVIDER_ID,
+      ids: openAiIds(({ implicitCache }) => implicitCache === "direct-and-router", OPENAI_SPELLING.direct),
+      wire: WIRE.openaiCompat,
+    },
     generation: { turns: { promptCacheKey: true, promptCacheRetentions: ["in_memory"] } },
     evidence: {
       dated: "2026-10-05",
@@ -243,7 +220,11 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: OPENAI_PROVIDER_ID, model: `^(${EXTENDED_CACHE_IDS})$`, wire: WIRE.openaiCompat },
+    match: {
+      provider: OPENAI_PROVIDER_ID,
+      ids: openAiIds(({ cacheRetention }) => cacheRetention === "extended", OPENAI_SPELLING.direct),
+      wire: WIRE.openaiCompat,
+    },
     generation: { turns: { promptCacheRetentions: ["in_memory", "24h"] } },
     evidence: {
       dated: "2026-10-05",
@@ -251,7 +232,11 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: OPENAI_PROVIDER_ID, model: "^gpt-5\\.5$", wire: WIRE.openaiCompat },
+    match: {
+      provider: OPENAI_PROVIDER_ID,
+      ids: openAiIds(({ cacheRetention }) => cacheRetention === "24h-only", OPENAI_SPELLING.direct),
+      wire: WIRE.openaiCompat,
+    },
     generation: { turns: { promptCacheRetentions: ["24h"] } },
     evidence: {
       dated: "2026-10-05",
@@ -259,7 +244,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { provider: OPENAI_PROVIDER_ID, model: `^${EXPLICIT_CACHE_IDS}$`, wire: WIRE.openaiCompat },
+    match: { provider: OPENAI_PROVIDER_ID, ids: openAiIds(({ explicitCache }) => explicitCache, OPENAI_SPELLING.direct), wire: WIRE.openaiCompat },
     generation: { turns: { promptCacheKey: true } },
     evidence: {
       dated: "2026-12-03",
@@ -271,7 +256,7 @@ export const openaiRows = [
       ({
         match: {
           provider,
-          model: `^${GPT_HOSTS[provider].idPrefix}${EXPLICIT_CACHE_IDS}$`,
+          ids: openAiIds(({ explicitCache }) => explicitCache, GPT_HOSTS[provider].spelling),
           wire: "openai-compat",
           api: GPT_HOSTS[provider].cacheApi,
         },
@@ -283,7 +268,12 @@ export const openaiRows = [
       }) as const,
   ),
   {
-    match: { provider: OPENAI_PROVIDER_ID, model: `^${EXPLICIT_CACHE_IDS}$`, wire: WIRE.openaiCompat, api: "responses" },
+    match: {
+      provider: OPENAI_PROVIDER_ID,
+      ids: openAiIds(({ explicitCache }) => explicitCache, OPENAI_SPELLING.direct),
+      wire: WIRE.openaiCompat,
+      api: "responses",
+    },
     generation: { turns: { longCacheRetentionSeconds: TWELVE_HOURS_SECONDS } },
     evidence: {
       dated: "2026-12-06",
@@ -291,7 +281,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-(4\\.1|5\\.4-mini|5\\.5)$", wire: WIRE.openaiCompat, api: "chat-completions" },
+    match: { ids: openAiIds(({ imageDetail }) => imageDetail, OPENAI_SPELLING.either), wire: WIRE.openaiCompat, api: "chat-completions" },
     generation: { image: { detail: true } },
     evidence: {
       dated: "2026-10-02",
@@ -333,7 +323,7 @@ export const openaiRows = [
   // OpenRouter forwards the non-reasoning GPT ids to OpenAI, whose ceiling is the same. A Custom endpoint proxying them
   // states its own.
   {
-    match: { provider: OPENROUTER_PROVIDER_ID, model: `^openai/${GPT4_FAMILY_IDS}$` },
+    match: { provider: OPENROUTER_PROVIDER_ID, ids: openAiIds(({ gpt4Chat }) => gpt4Chat, OPENAI_SPELLING.routed) },
     generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
@@ -343,7 +333,7 @@ export const openaiRows = [
   // NanoGPT enforces the same ceiling on these ids with its own refusal. LiteRouter does not: it served 129 tools on gpt-4o and
   // gpt-4o-mini:payg, so it states none.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, model: `^openai/${GPT4_FAMILY_IDS}$` },
+    match: { provider: NANOGPT_PROVIDER_ID, ids: openAiIds(({ gpt4Chat }) => gpt4Chat, OPENAI_SPELLING.routed) },
     generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-09",
@@ -401,7 +391,7 @@ export const openaiRows = [
   // The non-reasoning chat ids take OpenAI's own sampler set and nothing else: a Custom endpoint proxying them
   // would otherwise be offered vLLM's extras, which OpenAI refuses by name.
   {
-    match: { model: `^(openai/)?${GPT4_FAMILY_IDS}$`, wire: WIRE.openaiCompat },
+    match: { ids: openAiIds(({ gpt4Chat }) => gpt4Chat, OPENAI_SPELLING.either), wire: WIRE.openaiCompat },
     generation: {
       sampling: {
         temperature: OPENAI_TEMPERATURE,
@@ -424,7 +414,7 @@ export const openaiRows = [
   // call to call, so a continue keeps its cue. The `none` floor lets a history open on the assistant's greeting with no
   // user row first, measured separately (cite).
   {
-    match: { model: SWEPT_DIRECT_IDS, provider: OPENAI_PROVIDER_ID },
+    match: { ids: openAiIds(({ swept }) => swept !== "none", OPENAI_SPELLING.direct), provider: OPENAI_PROVIDER_ID },
     generation: { turns: SWEPT_TURNS },
     evidence: {
       dated: "2026-10-03",
@@ -432,7 +422,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: SWEPT_OPENROUTER_IDS, provider: OPENROUTER_PROVIDER_ID },
+    match: { ids: openAiIds(({ swept }) => swept === "direct-and-router", OPENAI_SPELLING.routed), provider: OPENROUTER_PROVIDER_ID },
     generation: { turns: SWEPT_TURNS },
     evidence: {
       dated: "2026-10-03",
@@ -443,7 +433,7 @@ export const openaiRows = [
   // a page that lists no `none` makes the row `mandatory`, so off clamps to the lowest level instead of a refused word.
   {
     match: {
-      model: "^(openai/)?gpt-5(-mini|-nano)?$",
+      ids: openAiIds(({ reasoning }) => reasoning === "gpt-5", OPENAI_SPELLING.either),
     },
     generation: {
       reasoning: {
@@ -460,7 +450,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.1$",
+      ids: openAiIds(({ reasoning }) => reasoning === "gpt-5.1", OPENAI_SPELLING.either),
     },
     generation: {
       reasoning: {
@@ -476,7 +466,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.(2|3-codex|4|4-mini|4-nano|5)$",
+      ids: openAiIds(({ reasoning }) => reasoning === "xhigh" || reasoning === "xhigh-mandatory", OPENAI_SPELLING.either),
     },
     generation: {
       reasoning: {
@@ -492,7 +482,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.3-codex$",
+      ids: openAiIds(({ reasoning }) => reasoning === "xhigh-mandatory", OPENAI_SPELLING.either),
     },
     generation: {
       reasoning: {
@@ -506,7 +496,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.1-terra|6\\.2-astra)(-healthcare)?$",
+      ids: openAiIds(({ reasoning }) => reasoning === "max" || reasoning === "max-mandatory" || reasoning === "max-sol", OPENAI_SPELLING.eitherWithHealthcare),
     },
     generation: {
       reasoning: {
@@ -541,7 +531,7 @@ export const openaiRows = [
   // there, so the plan sends it and asks for the summary. The ids whose default is `none` state no default.
   {
     match: {
-      model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.5|5\\.6-(sol|terra|luna)|6-(sol|luna)|6\\.1-(terra|sol))$",
+      ids: openAiIds(({ defaultEffortMedium }) => defaultEffortMedium, OPENAI_SPELLING.either),
     },
     generation: {
       reasoning: {
@@ -555,7 +545,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-6(\\.2)?-astra(-healthcare)?$",
+      ids: openAiIds(({ reasoning }) => reasoning === "max-mandatory", OPENAI_SPELLING.eitherWithHealthcare),
     },
     generation: {
       reasoning: {
@@ -569,7 +559,7 @@ export const openaiRows = [
   },
   {
     match: {
-      ids: ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"],
+      ids: openAiIds(({ chatToolsNeedReasoningOff }) => chatToolsNeedReasoningOff, OPENAI_SPELLING.direct),
       provider: OPENAI_PROVIDER_ID,
       wire: WIRE.openaiCompat,
       api: "chat-completions",
@@ -581,7 +571,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-6\\.[12]-sol(-healthcare)?$" },
+    match: { ids: openAiIds(({ reasoning }) => reasoning === "max-sol", OPENAI_SPELLING.eitherWithHealthcare) },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh", "max"] } },
     evidence: {
       dated: "2026-12-03",
@@ -589,7 +579,12 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions" },
+    match: {
+      ids: openAiIds(({ toolsResponsesOnly }) => toolsResponsesOnly, OPENAI_SPELLING.direct),
+      provider: OPENAI_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+      api: "chat-completions",
+    },
     generation: { tools: null },
     evidence: {
       dated: "2026-12-03",
@@ -600,7 +595,12 @@ export const openaiRows = [
     // The other half of the strike above, and the reason the row offers `/responses`: the same models DO call tools
     // there. No `requiresReasoningOff` — that restriction is Chat Completions', and the whole point of the route is
     // that it carries tools beside the reasoning the model mandates.
-    match: { model: "^gpt-6(-astra|\\.1-sol|\\.2-(astra|sol))$", provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, api: "responses" },
+    match: {
+      ids: openAiIds(({ toolsResponsesOnly }) => toolsResponsesOnly, OPENAI_SPELLING.direct),
+      provider: OPENAI_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+      api: "responses",
+    },
     generation: { tools: { parallel: true } },
     evidence: {
       dated: "2026-12-04",
@@ -609,7 +609,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o[13]$",
+      ids: openAiIds(({ reasoning }) => reasoning === "o-series", OPENAI_SPELLING.either),
     },
     generation: {
       reasoning: {
@@ -655,7 +655,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o(3|4)-mini$",
+      ids: openAiIds(({ reasoning }) => reasoning === "o-mini", OPENAI_SPELLING.either),
     },
     generation: {
       reasoning: {
@@ -696,7 +696,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-5\\.(2|4|5)-pro$" },
+    match: { ids: openAiIds(({ reasoning }) => reasoning === "pro", OPENAI_SPELLING.either) },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["medium", "high", "xhigh"] } },
     evidence: {
       dated: "2026-12-06",
@@ -704,7 +704,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-5-pro$" },
+    match: { ids: openAiIds(({ reasoning }) => reasoning === "gpt-5-pro", OPENAI_SPELLING.either) },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["high"] } },
     evidence: {
       dated: "2026-12-06",
@@ -713,7 +713,7 @@ export const openaiRows = [
   },
   // o1-pro has no row: OpenRouter no longer serves it and the probe key cannot reach it on OpenAI, so no level is evidenced.
   {
-    match: { model: "^(openai/)?o3-pro$" },
+    match: { ids: openAiIds(({ reasoning }) => reasoning === "o3-pro", OPENAI_SPELLING.either) },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"] } },
     evidence: {
       dated: "2026-12-08",
@@ -721,7 +721,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-5\\.1-codex(-mini)?$" },
+    match: { ids: openAiIds(({ reasoning }) => reasoning === "codex", OPENAI_SPELLING.either) },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium" } },
     evidence: {
       dated: "2026-12-08",
@@ -729,7 +729,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-5\\.(1-codex-max|2-codex)$" },
+    match: { ids: openAiIds(({ reasoning }) => reasoning === "codex-max", OPENAI_SPELLING.either) },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh"], defaultEffort: "medium" } },
     evidence: {
       dated: "2026-12-08",
@@ -740,7 +740,7 @@ export const openaiRows = [
   // strips both upstream at every effort and advertises neither, so this row is the direct route's alone.
   {
     match: {
-      model: "^gpt-(5\\.1|5\\.2|5\\.4(-mini|-nano)?|5\\.5|5\\.6-(sol|terra|luna)|6-(sol|luna)|6\\.1-terra)$",
+      ids: openAiIds(({ reasoningOffOnly }) => reasoningOffOnly, OPENAI_SPELLING.direct),
       provider: OPENAI_PROVIDER_ID,
     },
     generation: {
@@ -760,7 +760,7 @@ export const openaiRows = [
   // GPT-6 Sol and Luna take a seed at every effort beside the off-only pair. `sampling` is one stated set, so this row
   // restates the pair it extends.
   {
-    match: { model: "^gpt-6-(sol|luna)$", provider: OPENAI_PROVIDER_ID },
+    match: { ids: openAiIds(({ takesSeed }) => takesSeed, OPENAI_SPELLING.direct), provider: OPENAI_PROVIDER_ID },
     generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, seed: true } },
     evidence: {
       dated: "2026-12-06",
@@ -772,7 +772,7 @@ export const openaiRows = [
   // cap. The older ids share one window between input and output and name no rule.
   {
     match: {
-      model: GPT5_WINDOW_IDS,
+      ids: openAiIds(({ window }) => window === "gpt-5-long", OPENAI_SPELLING.eitherWithHealthcare),
     },
     derive: ["input-limit"],
     generation: {
@@ -790,7 +790,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: GPT5_400K_IDS,
+      ids: openAiIds(({ window }) => window === "gpt-5", OPENAI_SPELLING.either),
     },
     derive: ["input-limit"],
     generation: {
@@ -807,7 +807,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-5\\.(4|5)-pro$" },
+    match: { ids: openAiIds(({ window }) => window === "pro-long", OPENAI_SPELLING.either) },
     generation: { context: { window: 1_050_000 }, output: { maxTokens: { min: 1, max: GPT5_MAX_OUTPUT } } },
     evidence: {
       dated: "2026-12-06",
@@ -815,7 +815,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-5\\.2-pro$" },
+    match: { ids: openAiIds(({ window }) => window === "pro-5.2", OPENAI_SPELLING.either) },
     generation: { context: { window: 400_000 }, output: { maxTokens: { min: 1, max: GPT5_MAX_OUTPUT } } },
     evidence: {
       dated: "2026-12-06",
@@ -823,7 +823,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-5-pro$" },
+    match: { ids: openAiIds(({ window }) => window === "pro-5", OPENAI_SPELLING.either) },
     generation: { context: { window: 400_000 }, output: { maxTokens: { min: 1, max: GPT5_PRO_MAX_OUTPUT } } },
     evidence: {
       dated: "2026-12-06",
@@ -832,7 +832,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: O_SERIES_IDS,
+      ids: openAiIds(({ window }) => window === "o-series", OPENAI_SPELLING.either),
     },
     generation: {
       context: {
@@ -849,7 +849,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: GPT41_IDS,
+      ids: openAiIds(({ window }) => window === "gpt-4.1", OPENAI_SPELLING.either),
     },
     generation: {
       context: {
@@ -866,7 +866,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: GPT4O_IDS,
+      ids: openAiIds(({ window }) => window === "gpt-4o", OPENAI_SPELLING.either),
     },
     generation: {
       context: {
@@ -884,7 +884,7 @@ export const openaiRows = [
   // The chat families' input, from each model page's "Input modalities" line. o3-mini is the one swept id that takes
   // text only, so it states that rather than standing on the kind floor's guess.
   {
-    match: { model: `^(openai/)?(${VISION_CHAT_IDS})$` },
+    match: { ids: openAiIds(({ input }) => input === "text-image", OPENAI_SPELLING.either) },
     generation: {
       input: ["text", "image"],
     },
@@ -896,7 +896,7 @@ export const openaiRows = [
   // The direct API takes a PDF as a file part on both routes. OpenRouter is not stated: its PDF input runs through its
   // own parser, which no row here has measured.
   {
-    match: { model: `^(${VISION_CHAT_IDS})$`, provider: OPENAI_PROVIDER_ID },
+    match: { ids: openAiIds(({ input }) => input === "text-image", OPENAI_SPELLING.direct), provider: OPENAI_PROVIDER_ID },
     generation: {
       input: ["text", "image", "file"],
     },
@@ -906,7 +906,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: CHAT_LATEST_IDS },
+    match: { ids: openAiIds(({ window }) => window === "chat-latest", OPENAI_SPELLING.either) },
     kind: "generation",
     derive: ["input-limit"],
     generation: {
@@ -930,16 +930,21 @@ export const openaiRows = [
   // planner raises a smaller cap to the floor before the request.
   ...(
     [
-      [GPT5_WINDOW_IDS, GPT5_MAX_OUTPUT],
-      [GPT5_400K_IDS, GPT5_MAX_OUTPUT],
-      [O_SERIES_IDS, O_SERIES_MAX_OUTPUT],
-      [GPT41_IDS, GPT41_MAX_OUTPUT],
-      [GPT4O_IDS, GPT4O_MAX_OUTPUT],
-      [CHAT_LATEST_IDS, GPT5_MAX_OUTPUT],
+      ["gpt-5-long", GPT5_MAX_OUTPUT],
+      ["gpt-5", GPT5_MAX_OUTPUT],
+      ["o-series", O_SERIES_MAX_OUTPUT],
+      ["gpt-4.1", GPT41_MAX_OUTPUT],
+      ["gpt-4o", GPT4O_MAX_OUTPUT],
+      ["chat-latest", GPT5_MAX_OUTPUT],
     ] as const
   ).map(
-    ([model, max]): ShippedRowInput => ({
-      match: { model, provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, api: "responses" },
+    ([family, max]): ShippedRowInput => ({
+      match: {
+        ids: openAiIds(({ window }) => window === family, OPENAI_SPELLING.eitherWithHealthcare),
+        provider: OPENAI_PROVIDER_ID,
+        wire: WIRE.openaiCompat,
+        api: "responses",
+      },
       generation: { output: { maxTokens: { min: RESPONSES_MIN_OUTPUT, max } } },
       evidence: {
         dated: "2026-12-06",
@@ -949,7 +954,7 @@ export const openaiRows = [
   ),
   {
     match: {
-      model: "^(openai/)?o3-mini$",
+      ids: openAiIds(({ input }) => input === "text", OPENAI_SPELLING.either),
     },
     generation: {
       input: ["text"],
@@ -982,7 +987,7 @@ export const openaiRows = [
   },
   ...OPENAI_LONG_CONTEXT_PRICES.map(
     ({ model, short, long }): ShippedRowInput => ({
-      match: { model: exactModel(model), provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
+      match: { ids: [model], provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
       features: {
         pricing: {
           inputPerMTok: short.input,
@@ -1010,7 +1015,7 @@ export const openaiRows = [
   ),
   ...OPENAI_FLAT_PRICES.map(
     ({ model, price }): ShippedRowInput => ({
-      match: { model: exactModel(model), provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
+      match: { ids: [model], provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
       features: {
         pricing: {
           inputPerMTok: price.input,
@@ -1027,17 +1032,31 @@ export const openaiRows = [
   // Token logprobs on the direct API. The non-reasoning ids return them on both routes; the reasoning ids that take
   // effort `none` return them only with it, and chat completions caps their depth at 5 where `/responses` takes 20.
   {
-    match: { model: `^${NON_REASONING_LOGPROB_IDS}$`, provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
+    match: {
+      ids: openAiIds(({ nonReasoningLogprobs }) => nonReasoningLogprobs, OPENAI_SPELLING.direct),
+      provider: OPENAI_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+    },
     generation: { logprobs: { maxDepth: 20 } },
     evidence: { dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
   },
   {
-    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions" },
+    match: {
+      ids: openAiIds(({ reasoningOffOnly }) => reasoningOffOnly, OPENAI_SPELLING.direct),
+      provider: OPENAI_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+      api: "chat-completions",
+    },
     generation: { logprobs: { maxDepth: 5, offOnly: true } },
     evidence: { dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
   },
   {
-    match: { model: `^${OFF_ONLY_LOGPROB_IDS}$`, provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, api: "responses" },
+    match: {
+      ids: openAiIds(({ reasoningOffOnly }) => reasoningOffOnly, OPENAI_SPELLING.direct),
+      provider: OPENAI_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+      api: "responses",
+    },
     generation: { logprobs: { maxDepth: 20, offOnly: true } },
     evidence: { dated: LOGPROB_PROBE_DATED, cite: LOGPROB_PROBE_CITE },
   },

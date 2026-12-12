@@ -10,6 +10,7 @@
 // Script: `debug.echo_upstream_body` on a streamed chat request, which returns the body OR sent upstream.
 
 import { OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import { GOOGLE_SPELLING, googleIds } from "../models/google.ts";
 import type { ShippedRowInput } from "../rows.ts";
 import { TEXT_REPLAY_MODELS } from "./nanogpt.ts";
 
@@ -173,7 +174,7 @@ export const measuredOpenRouterRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: WIRE.openaiCompat,
       api: "chat-completions",
-      model: "^google/gemini-(3\\.8-flash|3\\.1-pro-preview)$",
+      ids: googleIds(({ openRouterParallelTools }) => openRouterParallelTools, GOOGLE_SPELLING.routed),
     },
     generation: {
       tools: {
