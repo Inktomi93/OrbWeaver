@@ -115,12 +115,9 @@ export function createExtractQuiet(input: DbAssemblyInput<ExtractQuietDeps>): Ex
       ...posture,
       signal: p.signal,
     });
-    // An empty reply is a blank text that cost nothing the provider stated.
+    // An empty reply is a blank text that still costs what its usage reports.
     const reply = soleReplyOf(res);
-    if (reply.kind === "empty") {
-      return { text: "", costUsd: null, estimated: false };
-    }
-    const { text, usage } = reply.item;
-    return { text: text.trim(), costUsd: usage.costUsd ?? null, estimated: usage.costProvenance === "estimated" };
+    const { text, usage } = reply.kind === "answered" ? reply.item : { text: "", usage: reply.usage };
+    return { text: text.trim(), costUsd: usage?.costUsd ?? null, estimated: usage?.costProvenance === "estimated" };
   };
 }

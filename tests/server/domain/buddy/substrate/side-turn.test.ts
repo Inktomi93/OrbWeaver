@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/buddy/substrate/side-turn.ts
 // One structured side turn: a reply that never validated retries ONCE with the issues appended, a wire that dropped the
 // response format still parses its fenced object, every attempt that answered is counted whether or not it validated,
-// and a provider that answers no item for the one-item call reads as a blank reply the turn retries, spending nothing.
+// and an empty reply, the blank item the side-gen funnel answers, is retried and charged what it spent.
 
 import { StructuredOutputError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -50,14 +50,14 @@ test("an attempt that answered but failed validation still has its spend counted
   expect(answer).toEqual({ ok: true, payload: { line: "again" }, usage: spent(9, 14) });
 });
 
-test("a provider that answers no item for a one-item call reads as a blank reply, which the turn retries and charges nothing for", async () => {
-  // An empty or filtered reply is a real provider outcome, not a broken contract, so it is one more reply that holds no JSON.
-  expect(sideTurnReplyOf({ items: [] })).toStrictEqual({ text: "", usage: { tokensIn: null, tokensOut: null, costUsd: null, costProvenance: "unrecorded" } });
+test("an empty reply is a blank one the turn retries, and the tokens it spent are charged with the retry's", async () => {
+  // The side-gen funnel answers an empty reply as an item whose trimmed text is "", carrying the usage it spent.
   let attempt = 0;
   const answer = await runSideTurn({ traceName: "buddy-reaction", payloadSchema: LINE_SCHEMA, prompt: PROMPT }, () => {
     attempt += 1;
-    return Promise.resolve(sideTurnReplyOf({ items: attempt === 1 ? [] : [{ text: '{"line":"kept"}', usage: spent(4, 6) }] }));
+    const text = attempt === 1 ? "" : '{"line":"kept"}';
+    return Promise.resolve(sideTurnReplyOf({ items: [{ text, usage: attempt === 1 ? spent(4, 1) : spent(5, 6) }] }));
   });
-  expect(answer).toEqual({ ok: true, payload: { line: "kept" }, usage: spent(4, 6) });
+  expect(answer).toEqual({ ok: true, payload: { line: "kept" }, usage: spent(9, 7) });
   expect(attempt).toBe(2);
 });

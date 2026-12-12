@@ -188,6 +188,9 @@ export interface RoleClientsWithSignal extends Omit<RoleClients<AbortSignal>, "r
   readonly resolved: <T extends RoleClientTask>(task: T, signal: AbortSignal) => Promise<Resolved<T> | null>;
 }
 
-/** A one-input summarize or structured batch's reply: the item it answered, or `empty` when the provider answered none
- *  (an empty or filtered reply). */
-export type SoleReply = { readonly kind: "answered"; readonly item: SummarizeResultItem } | { readonly kind: "empty" };
+/** A one-input summarize or structured batch's reply: the item it answered with text, or `empty` for a blank reply.
+ *  An empty reply carries the usage it spent; `usage` is null only for a batch that answered no item, which a role
+ *  client never does for a one-input call (each input answers one item). */
+export type SoleReply =
+  | { readonly kind: "answered"; readonly item: SummarizeResultItem }
+  | { readonly kind: "empty"; readonly usage: SummarizeResultItem["usage"] | null };

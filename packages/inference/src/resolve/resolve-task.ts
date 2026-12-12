@@ -71,7 +71,9 @@ export class NoConnectionError extends ProviderError {
 }
 
 // A built-in encoder row that declares a dtype this deployment does not serve: a vector it wrote would carry a space
-// the encoder never produces, so the row is refused as its own state.
+// the encoder never produces. It is a fault for every binding reader (`isUnresolvableBinding` in
+// `packages/server/src/primitives/embedding-generation/binding.ts`), so it is no resolve refusal; only the availability
+// readout names it, as that row's own state.
 class UnservedDtypeError extends ProviderError {
   constructor(declaredDtype: string, servedDtype: DataType) {
     super({
@@ -83,17 +85,16 @@ class UnservedDtypeError extends ProviderError {
   }
 }
 
+/** Whether a resolve failed on a built-in encoder row that declares a dtype this deployment does not serve. */
+export function isUnservedDtype(error: unknown): boolean {
+  return error instanceof UnservedDtypeError;
+}
+
 /** The one definition of a resolve that ended in no usable row: no binding or no such row ({@link NoConnectionError}),
- *  a row whose HTTP route names no server ({@link NoServerUrlError}), a built-in encoder row declaring a dtype the
- *  deployment does not serve ({@link UnservedDtypeError}), or a row whose kind cannot serve the task (`forbidden`).
- *  Any other failure of a resolve is a fault, not an answer. */
+ *  a row whose HTTP route names no server ({@link NoServerUrlError}), or a row whose kind cannot serve the task
+ *  (`forbidden`). Any other failure of a resolve is a fault, not an answer. */
 export function isResolveRefusal(error: unknown): error is ProviderError {
-  return (
-    error instanceof NoConnectionError ||
-    error instanceof NoServerUrlError ||
-    error instanceof UnservedDtypeError ||
-    (error instanceof ProviderError && error.kind === "forbidden")
-  );
+  return error instanceof NoConnectionError || error instanceof NoServerUrlError || (error instanceof ProviderError && error.kind === "forbidden");
 }
 
 // Which kind this row's model is — never guessed from the task alone when any evidence states one.

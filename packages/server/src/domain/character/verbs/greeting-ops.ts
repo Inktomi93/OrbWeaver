@@ -26,8 +26,9 @@ export function createGreetingCompletion(deps: GreetingCompletionDeps): Characte
     const posture = resolveSideGenSampling(SIDE_GEN_POSTURES.greeting_studio, presetParams);
     const rc = await deps.roleClientsFor(caller.userId);
     const res = await rc.summarize([{ systemPrompt: prompt, userPrompt: "" }], { ...posture, signal });
-    // An empty reply is a blank greeting that cost nothing the provider stated.
+    // An empty reply is a blank greeting that still costs what its usage reports.
     const reply = soleReplyOf(res);
-    return reply.kind === "empty" ? { text: "", costUsd: null } : { text: reply.item.text.trim(), costUsd: reply.item.usage.costUsd ?? null };
+    const { text, usage } = reply.kind === "answered" ? reply.item : { text: "", usage: reply.usage };
+    return { text: text.trim(), costUsd: usage?.costUsd ?? null };
   };
 }

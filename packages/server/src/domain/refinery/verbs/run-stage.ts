@@ -545,11 +545,12 @@ async function runOne<T>(
   const run = async (correction?: string): Promise<string> => {
     const userPrompt = correction === undefined ? args.prompts.user : `${args.prompts.user}\n\n${correction}`;
     const res = await args.rc.structured([{ systemPrompt: args.prompts.system, userPrompt }], args.sampleOpts);
-    // An empty reply counts no tokens and reads as a blank reply, which the structured turn retries.
+    // An empty reply still counts its tokens and reads as a blank reply, which the structured turn retries.
     const reply = soleReplyOf(res);
-    promptTokens = reply.kind === "answered" ? reply.item.usage.tokensIn : null;
-    outputTokens = reply.kind === "answered" ? reply.item.usage.tokensOut : null;
-    return reply.kind === "answered" ? reply.item.text : "";
+    const { text, usage } = reply.kind === "answered" ? reply.item : { text: "", usage: reply.usage };
+    promptTokens = usage?.tokensIn ?? null;
+    outputTokens = usage?.tokensOut ?? null;
+    return text;
   };
   try {
     const payload = await runStructuredTurn({ payloadSchema: parse.schema, run, onRetry: traceStructuredRetry(args.lane) });

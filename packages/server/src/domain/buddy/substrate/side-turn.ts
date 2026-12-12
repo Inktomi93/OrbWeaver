@@ -23,11 +23,11 @@ export interface SideTurnReply {
   readonly usage: BuddyStepUsage;
 }
 
-/** The reply a one-input structured call answered. A provider that answered no item (an empty or filtered reply)
- *  spent nothing it stated and reads as a blank reply, which the side turn retries like any reply holding no JSON. */
+/** The reply a one-input structured call answered. An empty reply is a blank one, charged what its usage reports, and
+ *  the side turn retries it like any reply holding no JSON. */
 export function sideTurnReplyOf(result: SummarizeResult): SideTurnReply {
   const reply = soleReplyOf(result);
-  return reply.kind === "answered" ? { text: reply.item.text, usage: reply.item.usage } : { text: "", usage: NO_USAGE };
+  return reply.kind === "answered" ? { text: reply.item.text, usage: reply.item.usage } : { text: "", usage: reply.usage ?? NO_USAGE };
 }
 
 /** A side turn as it ended. `usage` is what every attempt spent, `ok` or not, so the caller charges an attempt that

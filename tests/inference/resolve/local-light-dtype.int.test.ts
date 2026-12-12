@@ -1,7 +1,7 @@
 // The built-in encoder's deployment dtype is execution truth: a connection that declares nothing inherits it, one that
 // declares the same dtype resolves, and one that declares another is refused before a vector tagged with a space the
 // encoder does not produce can be written. The availability read names that refusal as the row's own unmet requirement,
-// so one such row never fails a readout that lists every task.
+// so one such row never fails a readout that lists every task, while a binding reader keeps it a fault.
 // @subject packages/inference/src/resolve/resolve-task.ts
 import type { Capability } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -56,5 +56,13 @@ test("a built-in encoder row declaring a dtype the deployment does not serve rea
   });
   const [mismatched, ...others] = (await root.services.connection.list({ principal })).filter((row) => !before.has(row.id));
   expect(others).toEqual([]);
-  expect(await verdict(present(mismatched).id)).toEqual({ available: false, cause: "requirement-unmet" });
+  const mismatchedId = present(mismatched).id;
+  expect(await verdict(mismatchedId)).toEqual({ available: false, cause: "requirement-unmet" });
+
+  // A binding reader keeps the dtype a fault: binding the embed role onto that row is refused, never read as an unbound
+  // role that only needs a rebuild. The control: the same bind onto the served row is no refusal.
+  const bindPreview = async (connectionId: UserConnectionId): Promise<unknown> =>
+    (await root.services.connection.previewEmbedSpaceChange({ principal, change: { kind: "bind", task: "embed", connectionId }, signal })).refusal;
+  expect(await bindPreview(mismatchedId)).toMatchObject({ kind: "unreachable" });
+  expect(await bindPreview(served.connectionId)).toBeNull();
 });

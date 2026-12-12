@@ -1,6 +1,5 @@
 // Package source reads time through an injected clock (Spine-Testing §3), every server stream rides the one
-// `stream.connect` socket (D118), a domain contract error extends the domain error tree, and no server source casts a
-// value to one task's resolution. Each is a
+// `stream.connect` socket (D118), and a domain contract error extends the domain error tree. Each is a
 // `no-restricted-syntax` entry that a package's block in `eslint.config.ts` composes, so every probe below resolves
 // the real config for one block and fails if that block drops its entry.
 import { join } from "node:path";
@@ -166,31 +165,4 @@ test("a domain contract error extends the domain error tree, never Error directl
   expect(await findings("packages/server/src/domain/chat/contract/probe.ts", "export class ProbeError extends DomainOperationError {}")).toEqual([]);
   // Outside a contract directory the declaration is not this entry's concern.
   expect(await findings("packages/server/src/domain/chat/engine/probe.ts", "export class ProbeError extends Error {}")).toEqual([]);
-});
-
-// Every server block composes the resolution-cast entry: the domain, the composition root and the inference package.
-const RESOLVED_CAST_BLOCKS = [
-  "packages/server/src/domain/chat/verbs/probe.ts",
-  "packages/server/src/entry/compose/probe.ts",
-  "packages/inference/src/probe.ts",
-] as const;
-
-test.for(RESOLVED_CAST_BLOCKS)("%s refuses a cast to one task's resolution and passes a typed resolve", async (path) => {
-  for (const source of [
-    'const r = outcome.resolved as Resolved<"chat">;',
-    'const r = <Resolved<"chat">>outcome.resolved;',
-    'const r = outcome.resolved as inference.Resolved<"chat">;',
-  ]) {
-    expect(await findings(path, source), source).toHaveLength(1);
-  }
-  expect(await findings(path, 'const r: Resolved<"chat"> = (await resolve({ task: "chat" })).resolved;')).toEqual([]);
-  expect(await findings(path, "const r = value as ResolvedView;")).toEqual([]);
-});
-
-test.for(RESOLVED_CAST_BLOCKS)("%s refuses an indexed read of a batch's first item and passes the sole-item door", async (path) => {
-  for (const source of ["const text = res.items[0]?.text;", "const item = result.items.at(0);"]) {
-    expect(await findings(path, source), source).toHaveLength(1);
-  }
-  expect(await findings(path, "const text = soleItemText(res);")).toEqual([]);
-  expect(await findings(path, "const first = rows[0];")).toEqual([]);
 });

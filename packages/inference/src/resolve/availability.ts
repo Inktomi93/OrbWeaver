@@ -17,7 +17,7 @@ import type { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { LocalLightModelCache, ReachabilityProbe } from "../contract/runtime.ts";
 import type { ResolveArgs, ResolverContext } from "../contract/task-resolution.ts";
-import { isResolveRefusal, NoConnectionError, resolveTask } from "./resolve-task.ts";
+import { isResolveRefusal, isUnservedDtype, NoConnectionError, resolveTask } from "./resolve-task.ts";
 import { NoServerUrlError } from "./route-address.ts";
 
 const AVAILABLE: SendAvailability = { available: true };
@@ -54,6 +54,11 @@ async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<
     // the list it sits in.
     if (err instanceof DomainNoCredentialError) {
       return { available: false, cause: revokedKeyCause(err.revokedReason) };
+    }
+    // An unserved encoder dtype is a fault to every binding reader, but here it is this row's own unmet requirement,
+    // so one such row never fails a readout that lists every task.
+    if (isUnservedDtype(err)) {
+      return { available: false, cause: "requirement-unmet" };
     }
     if (!isResolveRefusal(err)) {
       throw err;
