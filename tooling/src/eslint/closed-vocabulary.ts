@@ -7,8 +7,8 @@
 //   (`Partial<Record<U, V>>`, `{ [K in U]?: V }`): a missing member reads `undefined` and compiles clean; the total table
 //   states it with an explicit empty value instead;
 // - a lookup table whose keys are all spelled in its initializer but whose declared type takes any string key
-//   (`Record<string, V>`): its keys are a closed vocabulary the type throws away, so they belong in a tuple and the table
-//   in a `Record` over it;
+//   (`const T: Record<string, V>`): its keys are a closed vocabulary the type throws away, so they belong in a tuple and
+//   the table in a `Record` over it, or the table keeps them under `satisfies`;
 // - an element read on an object our own source declares with a string index, by a key typed as string literals (a
 //   closed union, or a constant that names one key): the key is typed, the record is not, so a rename on the producer
 //   side reads `undefined` with no error;
@@ -22,7 +22,9 @@
 //   collection whose members are exactly `T` (`includes`, `has`, `some(m => m === x)`, `in`, `Object.hasOwn`), reads a
 //   table total over its closed parameter, or rules members out of its closed parameter (`x !== "a"`).
 //
-// A table or record a library declares is the library's contract and passes; so does a slot of one member.
+// A table or record a library declares is the library's contract and passes; so does a slot of one member. A Partial
+// table whose `typeof` a type reads (`keyof typeof T`) is the home of the subset it declares: its keys are the
+// vocabulary, so a total table would declare a different one.
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
@@ -43,6 +45,8 @@ const VOCABULARY_MIN_MEMBERS = 2;
 const SAFE_PARSE = "safeParse";
 // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
 const OPEN_VALUE = ts.TypeFlags.Unknown | ts.TypeFlags.Any;
+// A namespace map nests its JSON object one level down; past two levels the walk stops.
+const OPEN_DEPTH_MAX = 2;
 const PARSE_SUCCESS = "success";
 const PARSED_DATA = "data";
 // A table over one key, or a predicate onto one literal, is that literal: `tsc` holds its one spelling.
@@ -113,6 +117,14 @@ const sameSet = (members: ReadonlySet<string> | undefined, wanted: ReadonlySet<s
 function isNamed(node: ts.Node, name: string): boolean {
   const value = ts.isExpression(node) ? peeled(node).inner : node;
   return ts.isIdentifier(value) && value.text === name;
+}
+
+// Whether the table's own `typeof` is read in a type position of its file (`keyof typeof T`, `(typeof T)[K]`).
+function definesType(checker: ts.TypeChecker, declaration: ts.VariableDeclaration): boolean {
+  const symbol = checker.getSymbolAtLocation(declaration.name);
+  const visit = (node: ts.Node): boolean =>
+    (ts.isTypeQueryNode(node) && checker.getSymbolAtLocation(node.exprName) === symbol) || ts.forEachChild(node, visit) === true;
+  return symbol !== undefined && visit(declaration.getSourceFile());
 }
 
 // The members a collection holds: its type's members, or for a set or map typed wider than its source
@@ -368,12 +380,29 @@ interface Branch {
   readonly no: TSESTree.Expression | undefined;
 }
 
-// A string-indexed record whose values have a type of their own. A record of `unknown` is an open JSON object (a wire
-// body, a schema node, a parse accumulator): its keys are the wire's, and each read validates what it finds.
+// A string-indexed record whose values have a type of their own. A record of open values is an open JSON object (a wire
+// body, a schema node, a parse accumulator, a vendor's metadata namespaces): its keys are the wire's, and each read
+// validates what it finds.
 function isTypedTable(checker: ts.TypeChecker, object: ts.Type): boolean {
   const values = checker.getIndexInfoOfType(checker.getNonNullableType(object), ts.IndexKind.String)?.type;
+  return isStringIndexed(checker, object) && values !== undefined && !isOpenValue(checker, values, 0);
+}
+
+// An open JSON value: `unknown`, a JSON value union (a primitive beside a string-keyed object, as the SDK's `JSONValue`),
+// or a string-keyed object of open values (a namespace map such as `providerOptions`).
+function isOpenValue(checker: ts.TypeChecker, value: ts.Type, depth: number): boolean {
   // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
-  return isStringIndexed(checker, object) && values !== undefined && (values.flags & OPEN_VALUE) === 0;
+  if ((value.flags & OPEN_VALUE) !== 0) {
+    return true;
+  }
+  const members = checker.getNonNullableType(value);
+  const parts = members.isUnion() ? members.types : [members];
+  const nested = parts.find((part) => checker.getIndexInfoOfType(part, ts.IndexKind.String) !== undefined);
+  if (nested === undefined || depth >= OPEN_DEPTH_MAX) {
+    return false;
+  }
+  const inner = checker.getIndexInfoOfType(nested, ts.IndexKind.String)?.type;
+  return parts.length > 1 || (inner !== undefined && isOpenValue(checker, inner, depth + 1));
 }
 
 const isTypeofTest = ({ subject }: UnionTest): boolean => subject.type === AST_NODE_TYPES.UnaryExpression && subject.operator === "typeof";
@@ -422,7 +451,8 @@ export const closedVocabularyRule: OrbRule = {
       }
       const annotations = [...(declaration.type === undefined ? [] : [declaration.type]), ...satisfied];
       if (!reportPartial(node, declaration, annotations, inner)) {
-        reportOpenTable(node, annotations, inner);
+        // Only a declared type throws the keys away: under `satisfies` the binding keeps its literal keys.
+        reportOpenTable(node, declaration.type === undefined ? [] : [declaration.type], inner);
       }
     };
     // A Partial table over a closed union, with the total form as its fix where no other reader could depend on its keys.
@@ -436,6 +466,9 @@ export const closedVocabularyRule: OrbRule = {
       const partial = annotation === undefined ? undefined : partialKeys(annotation, 0);
       if (annotation === undefined || partial === undefined) {
         return false;
+      }
+      if (definesType(checker, declaration)) {
+        return true;
       }
       const edits = totalTableEdits({ checker, program, declaration, annotation, table, keys: partial });
       context.report({

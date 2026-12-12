@@ -8,7 +8,8 @@
 //   two-state type such as `"ok" | "error"` is not an axis worth homing.
 //
 // A key list handed to `Pick`, `Omit`, `Extract` or `Exclude` names properties or members of the type beside it, not an
-// axis, and passes.
+// axis, and passes. So does the expected type of a type assertion (`expectTypeOf<X>().toEqualTypeOf<"a" | "b">()`): it
+// pins the axis by spelling it, and a derived spelling would assert the type equals itself.
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import ts from "typescript";
@@ -23,6 +24,8 @@ const ALIAS_MESSAGE =
 const PAIR_SIZE = 2;
 // The generics whose union argument lists keys or members of the type beside it.
 const KEY_LIST_GENERICS: ReadonlySet<string> = new Set(["Pick", "Omit", "Extract", "Exclude"]);
+// The type matchers whose type argument is the expected type.
+const TYPE_ASSERTIONS: ReadonlySet<string> = new Set(["toEqualTypeOf", "toMatchTypeOf", "toExtend", "toMatchObjectType"]);
 
 /** One inline two-member union: the pair's key and where it starts in its file. */
 interface PairSpelling {
@@ -43,6 +46,9 @@ function pairKey(union: ts.UnionTypeNode): string | undefined {
 const isKeyListGeneric = (node: ts.Node): boolean =>
   ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && KEY_LIST_GENERICS.has(node.typeName.text);
 
+const isTypeAssertion = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && TYPE_ASSERTIONS.has(node.expression.name.text);
+
 const unparenthesized = (node: ts.TypeNode): ts.TypeNode => (ts.isParenthesizedTypeNode(node) ? unparenthesized(node.type) : node);
 
 /** Every inline two-member string union in a module, in source order. */
@@ -51,7 +57,7 @@ function pairSpellings(source: ts.SourceFile): readonly PairSpelling[] {
   // The production index parses without parent links, so a key list is marked from its generic on the way down.
   const keyLists = new Set<ts.Node>();
   const visit = (node: ts.Node): void => {
-    if (isKeyListGeneric(node) && ts.isTypeReferenceNode(node)) {
+    if ((isKeyListGeneric(node) && ts.isTypeReferenceNode(node)) || isTypeAssertion(node)) {
       for (const argument of node.typeArguments ?? []) {
         keyLists.add(unparenthesized(argument));
       }

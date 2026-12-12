@@ -248,11 +248,21 @@ test.for([
 test.for([
   { name: "a total table over the union", source: "export const T: Readonly<Record<ProbeMode, number>> = { draft: 1, sent: 2, held: 3 };" },
   { name: "an empty Partial accumulator", source: "export const acc: Partial<Record<ProbeMode, number>> = {};" },
+  { name: "a table that keeps its keys under satisfies", source: "export const T = { draft: 1, sent: 2 } satisfies Readonly<Record<string, number>>;" },
+  {
+    name: "a Partial table whose keys a type declares",
+    source: "const T = { draft: 1 } as const satisfies Partial<Record<ProbeMode, number>>;\nexport type Drafted = keyof typeof T;\nexport const n = T.draft;",
+  },
   { name: "a total table read by a union key", source: "declare const t: Readonly<Record<ProbeMode, number>>;\nexport const n = t[mode];" },
   { name: "a string-keyed record read by literal text", source: 'export const n = bag["draft"];' },
   { name: "a string-keyed record read by an open string", source: "declare const key: string;\nexport const n = bag[key];" },
   { name: "a write into a string-keyed record", source: "declare const out: Record<string, number>;\nout[mode] = 1;" },
   { name: "an open JSON object read by a typed key", source: "declare const body: Readonly<Record<string, unknown>>;\nexport const n = body[mode];" },
+  {
+    name: "a vendor namespace map of JSON objects read by a typed key",
+    source:
+      "type JsonValue = null | string | number | boolean | { readonly [key: string]: JsonValue | undefined } | JsonValue[];\ndeclare const metadata: Readonly<Record<string, Readonly<Record<string, JsonValue | undefined>>>>;\nexport const n = metadata[mode];",
+  },
   { name: "an open JSON object built with spelled keys", source: "export const out: Record<string, unknown> = { draft: 1, sent: 2 };" },
   { name: "a branch on a two-member union", source: 'declare const side: "a" | "b";\nexport const v: ProbeStatus = side === "a" ? "open" : "closed";' },
   { name: "a branch whose untested arm is one member", source: 'export const v: ProbeStatus = mode === "draft" || mode === "sent" ? "open" : "closed";' },
@@ -330,10 +340,6 @@ test.for([
 
 test.for([
   { name: "an exported Partial table another file may read", source: "export const T: Partial<Record<ProbeMode, number>> = { draft: 1 };" },
-  {
-    name: "a Partial table whose keys the file reads as a type",
-    source: "const T = { draft: 1 } as const satisfies Partial<Record<ProbeMode, number>>;\nexport type Listed = keyof typeof T;",
-  },
   {
     name: "a Partial table the file enumerates, where a null row would be a new entry",
     source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const rows = Object.entries(T);",

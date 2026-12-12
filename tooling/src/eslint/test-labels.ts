@@ -480,8 +480,9 @@ function reporter(context: OrbRuleContext): (node: TSESTree.Node, value: string,
 }
 
 // Whether the checker ties a literal to the module that owns its value: the annotation of the slot it fills names a
-// type or a `typeof` constant that module declares (`ProxyReadiness`, `typeof LOADED_MARKER_PREFIX`), or the slot's type
-// is an alias that module declares. A file linted without a program ties nothing.
+// type or a `typeof` constant that module declares (`typeof LOADED_MARKER_PREFIX`), or the slot's type is an alias that
+// module declares. A member of a closed string union is the checker's to hold and ties nothing. A file linted without a
+// program ties nothing.
 function homeTie(context: OrbRuleContext): (node: TSESTree.Node, owner: ExportedLabel) => boolean {
   const services = context.sourceCode.parserServices;
   const program = services?.program ?? undefined;
@@ -510,9 +511,18 @@ function homeTie(context: OrbRuleContext): (node: TSESTree.Node, owner: Exported
       return false;
     }
     const slot = checker.getContextualType(literal);
+    if (slot !== undefined && isClosedVocabulary(slot)) {
+      return false;
+    }
     const parts = slot === undefined ? [] : [slot, ...(slot.isUnion() ? slot.types : [])];
     return namesHome(slotAnnotation(checker, literal), owner.module) || parts.some((part) => declaredIn(part.aliasSymbol, owner.module));
   };
+}
+
+// A slot typed by a union of string literals: `tsc` checks a member spelled there against the union, so a renamed member
+// fails the build, and a tuple's member has no export of its own to import.
+function isClosedVocabulary(slot: ts.Type): boolean {
+  return slot.isUnion() && slot.types.every((part) => part.isStringLiteral());
 }
 
 // The name a type reference or a `typeof` query reads.

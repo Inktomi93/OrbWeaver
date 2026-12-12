@@ -1,6 +1,6 @@
 // `orb/no-inline-union-alias` over a planted production tree: a three-member string-literal alias is refused, and so is
 // a two-member string union that another production module also spells inline; a pair one module spells alone, a key
-// list handed to `Pick` and a union derived from a tuple pass.
+// list handed to `Pick`, a type assertion's expected type and a union derived from a tuple pass.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { Linter } from "eslint";
@@ -73,6 +73,10 @@ test.for([
   },
   { name: "a union derived from a tuple", source: 'const SIDES = ["query", "document"] as const;\nexport type Side = (typeof SIDES)[number];' },
   { name: "a pair of non-string members", source: "export type Bit = 0 | 1;" },
+  {
+    name: "a pair pinned as the expected type of a type assertion",
+    source: 'declare function expectTypeOf<T>(): { toEqualTypeOf<U>(): void };\nexpectTypeOf<string>().toEqualTypeOf<"query" | "document">();',
+  },
 ])("passes $name", async ({ source }, { plantedTree }) => {
   expect(await findings(plantedTree, source)).toEqual([]);
 });

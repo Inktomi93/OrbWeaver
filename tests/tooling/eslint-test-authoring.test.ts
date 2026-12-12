@@ -215,8 +215,14 @@ const [, , SILENT] = PROXY_READINESS;
 
 test.for([
   [
-    "a home's word in a slot its type declares",
+    "a home's word in a slot its closed union types, which tsc checks",
     `import type { ProxyReadiness } from "${COPY_HOME}";\nexport const state: ProxyReadiness = "${SILENT}";`,
+    SERVER_TEST,
+    0,
+  ],
+  [
+    "a home's word in a slot its type widens to any string",
+    `import type { ProxyReadiness } from "${COPY_HOME}";\nexport const state: ProxyReadiness | string = "${SILENT}";`,
     SERVER_TEST,
     1,
   ],
