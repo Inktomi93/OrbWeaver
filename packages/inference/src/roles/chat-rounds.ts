@@ -7,6 +7,7 @@ import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { StructuredVehicle } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
+import { ownText } from "#contract";
 import type { ProviderExecutor } from "../contract/backend.ts";
 import type { ChatRequest, ChatTool, ForcedToolRoundInput, StructuredChatInput, TranscriptChatRequest } from "../contract/chat.ts";
 import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
@@ -105,7 +106,11 @@ function forcedRoundRequest(
 export function toForcedToolRoundRequest(input: ForcedToolRoundInput): ChatRequest {
   const forced = forcedRoundConnection(input.connection);
   if (forced === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `connection ${input.connection.connectionId} cannot carry a forced tool round` });
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`connection ${input.connection.connectionId} cannot carry a forced tool round`,
+    });
   }
   return forcedRoundRequest(forced, input);
 }

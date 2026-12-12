@@ -14,7 +14,7 @@
 
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
+import type { GenerationCapability } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem, reasoningUsageOf, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { InferenceTurnId } from "@orb/kit/ids";
@@ -62,8 +62,8 @@ import {
   witnessBook,
   witnessUnnamedFields,
 } from "#backends/wire";
-import type { AnthropicChatRequest, ChatHistoryMessage, ChatResult, ProviderError } from "#contract";
-import { chatLabelOf, generationOf, generationReadOf } from "#contract";
+import type { AnthropicChatRequest, ChatHistoryMessage, ChatResult, ProviderError, ProviderScrubSet, ScrubbedWarning } from "#contract";
+import { chatLabelOf, generationOf, generationReadOf, ownText } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
@@ -88,7 +88,7 @@ const NO_ASSISTANT_MEDIA = "the Anthropic Messages wire does not permit media in
 
 // `wireMeta` → the per-row anthropic provider options: on a mid-history system row the `clearAt` (only when
 // the curated row says the model honours it).
-function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarning[]): (row: ChatHistoryMessage) => SharedV4ProviderOptions | undefined {
+function rowOptionsFor(generation: GenerationCapability, warnings: ScrubbedWarning[]): (row: ChatHistoryMessage) => SharedV4ProviderOptions | undefined {
   return (row) => {
     const meta = row.wireMeta;
     if (meta === undefined) {
@@ -100,7 +100,7 @@ function rowOptionsFor(generation: GenerationCapability, warnings: ResolvedWarni
     if (!acceptsTurnScopedSystem(generation)) {
       warnings.push({
         code: WARNING_CODE.dynamicContextDemoted,
-        message: "clearAt ignored: the curated row does not advertise the clear-at beta for this model",
+        message: ownText`clearAt ignored: the curated row does not advertise the clear-at beta for this model`,
       });
       return;
     }
@@ -158,7 +158,7 @@ function nativeSchemaOf(plan: StructuredPlan | undefined): Record<string, unknow
 function anthropicOptions(
   req: AnthropicChatRequest,
   turn: ComposedTurn<typeof WIRE.anthropicMessages>,
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
   model: {
     readonly toolCache: SharedV4ProviderOptions | undefined;
     readonly automaticCache: ExplicitCachePlan | null;
@@ -212,6 +212,7 @@ interface StreamOnceArgs {
   readonly call: AnthropicCall;
   readonly options: Omit<LanguageModelV4CallOptions, "abortSignal">;
   readonly route: AnthropicChatRequest["connection"]["route"];
+  readonly secrets: ProviderScrubSet;
   readonly markCommitted: () => void;
 }
 
@@ -249,13 +250,13 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
     );
     return { drain, report: book.report(), fields: fields.report() };
   } catch (error) {
-    throw refuseWitnessedCut(error, lost, { label: call.label, route: args.route });
+    throw refuseWitnessedCut(error, lost, { label: call.label, route: args.route, secrets: args.secrets });
   }
 }
 // One Messages turn as compose plans it, beside the prompt layout its ask read and the warnings that layout raised.
 interface AnthropicTurnPlan {
   readonly plan: WirePlan;
-  readonly rowWarnings: readonly ResolvedWarning[];
+  readonly rowWarnings: readonly ScrubbedWarning[];
   readonly composed: ComposedTurn<typeof WIRE.anthropicMessages> | ComposeRefusal;
 }
 
@@ -264,7 +265,7 @@ interface AnthropicTurnPlan {
 export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan {
   const { connection } = req;
   const generation = generationOf(connection, chatLabelOf(connection));
-  const rowWarnings: ResolvedWarning[] = [];
+  const rowWarnings: ScrubbedWarning[] = [];
   const plan = buildWirePlan({
     systemPrompt: req.systemPrompt,
     // The Messages converter makes each same-role run one message of blocks; the step grouping it sends the same body.
@@ -297,7 +298,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const composed = planned.composed;
   const { knobs, structured } = composed;
   const turnId = deps.transport.ids.typeId(ID_PREFIX.inferenceTurn);
-  const warnings: ResolvedWarning[] = [
+  const warnings: ScrubbedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.anthropicMessages][WIRE.anthropicMessages]),
@@ -340,18 +341,18 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     warnings,
   };
   const { drain, report, fields } = await turn.typed(
-    turn.retry((markCommitted) => streamOnce({ turn, call, options: { ...options, prompt }, route: connection.route, markCommitted })),
+    turn.retry((markCommitted) => streamOnce({ turn, call, options: { ...options, prompt }, route: connection.route, secrets, markCommitted })),
   );
   // The SDK's OWN drops land in the SAME array as the funnel's, BEFORE the result is folded, so one push reaches the
   // turn's `warning` events and the emitted turn records alike.
-  warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
+  warnings.push(...sdkWarnings(drain.warnings, secrets), ...cutCallWarnings(drain, composed.chosen, label, secrets));
   const finishedAt = deps.now();
   const refusal = refusalEventOf(drain, connection.model, finishedAt);
   const { route } = connection;
   const billedAs = billedAsOf(drain.usage?.raw);
   // The request's `service_tier` (`auto`, `standard_only`) is a capacity policy that names no serving tier, so only the
   // reply's tier is read here.
-  warnings.push(...servedTierWarnings(anthropicServedTierOf(drain.usage?.raw), undefined, connection));
+  warnings.push(...servedTierWarnings(anthropicServedTierOf(drain.usage?.raw), undefined, connection, secrets));
   const iterated = iterationUsageOf(drain, connection, (model) => deps.routePricing({ model, route }), {
     at: finishedAt,
     cacheWriteTtl: composed.cache.prefix.ttl,
@@ -363,11 +364,12 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     answered: refusal !== null || hasOutcome(drain),
     label,
     route,
+    secrets,
     warnings,
     log,
     logged: deps.loggedWitnesses,
   });
-  foldUnnamedFields(fields, { label, route, warnings, log, logged: deps.loggedWitnesses });
+  foldUnnamedFields(fields, { label, route, secrets, warnings, log, logged: deps.loggedWitnesses });
   const response = turn.response();
   const folded = toChatResult(drain, {
     model: connection.model,

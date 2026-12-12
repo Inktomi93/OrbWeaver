@@ -218,7 +218,7 @@ async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly unknown[]
       }),
     );
   }
-  reportUnknownModalities(args.warn, "llama.cpp models", unknown);
+  reportUnknownModalities(args, "llama.cpp models", unknown);
   return out;
 }
 

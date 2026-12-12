@@ -13,7 +13,6 @@
 // `top_k`/`min_p`/`logit_bias` arm, so each such knob rides a loud `sampling_knob_dropped`.
 import type { OpenAILanguageModelResponsesOptions } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { PROMPT_CACHE_LONG_TTL, WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { ImplicitPromptCacheFields } from "#backends/http";
@@ -47,7 +46,7 @@ import {
   upstreamRoutingBody,
   VENDOR_METADATA_WITNESS,
 } from "#backends/wire";
-import type { ChatRequestOnApi, ChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
+import type { ChatRequestOnApi, ChatResult, ResolvedChatKnobs, ResolvedSampling, ScrubbedWarning } from "#contract";
 import { chatLabelOf, generationOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal, ResponsesReasoningSpelling } from "#src/contract/compose.ts";
 import { REPLAY_DROP_FIELD } from "#src/contract/compose.ts";
@@ -185,7 +184,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   const promptCache = implicitPromptCacheFields(policy.plan, generation, req.chatId, "responses");
   const { knobs, structured } = composed;
   const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
-  const warnings: ResolvedWarning[] = [
+  const warnings: ScrubbedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.openaiCompat].responses),
@@ -304,6 +303,7 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
     at: finishedAt,
     label,
     route: connection.route,
+    secrets,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.openai,
     metadataFields: VENDOR_METADATA_WITNESS.openaiResponses,
     warnings,
@@ -315,8 +315,8 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   if (notice !== null) {
     throw notice;
   }
-  warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
-  warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
+  warnings.push(...sdkWarnings(drain.warnings, secrets), ...cutCallWarnings(drain, composed.chosen, label, secrets));
+  warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection, secrets));
   const response = turn.response();
   const folded = toChatResult(drain, {
     model: connection.model,

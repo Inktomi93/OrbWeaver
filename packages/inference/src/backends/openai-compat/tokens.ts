@@ -3,16 +3,16 @@
 // bias entry or banned phrase with a warning and are never cached; cancellation aborts the turn.
 
 import type { KnobDropCause } from "@orb/contracts/chat";
-import type { EndpointFeatures, ResolvedWarning, TokenizeApi, WordTokens } from "@orb/contracts/inference";
+import type { EndpointFeatures, TokenizeApi, WordTokens } from "@orb/contracts/inference";
 import { TOKEN_ID_KEY, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { WordStatusReason } from "@orb/contracts/word-lists";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
 import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
-import { authHeaders, fetchJson, requestDeadline, resolvedScrubSet, serverRootOf } from "#backends/http";
-import type { Resolved, ResolvedSampling } from "#contract";
-import { embedRequestTimeoutMs, ProviderError } from "#contract";
+import { authHeaders, fetchJson, quotedText, requestDeadline, resolvedScrubSet, scrubbedCause, serverRootOf } from "#backends/http";
+import type { FailureCause, Resolved, ResolvedSampling, ScrubbedWarning } from "#contract";
+import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
 import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
@@ -95,8 +95,8 @@ export function tokenTargetOf(connection: Resolved): TokenTarget | null {
   return plan.mechanism === "endpoint" ? tokenTargetAt(plan.endpoint, connection) : null;
 }
 
-function tokenizeAbort(cause: unknown): ProviderError {
-  return new ProviderError({ kind: "aborted", retryable: false, message: "tokenize: request aborted", cause });
+function tokenizeAbort(cause: FailureCause): ProviderError {
+  return new ProviderError({ kind: "aborted", retryable: false, message: ownText`tokenize: request aborted`, cause });
 }
 
 interface TokenizeSend {
@@ -116,7 +116,7 @@ async function requestTokens(send: TokenizeSend, target: TokenTarget, text: stri
       headers: authHeaders(target.secret, target.headers),
       body: spec.body(text, target.model),
       secrets: target.secrets,
-      label: "tokenize",
+      label: ownText`tokenize`,
       wire: WIRE.openaiCompat,
       signal: deadline.signal,
     });
@@ -158,7 +158,7 @@ export function createTokenLexicon(deps: TokenizeSend & { readonly snapshotStore
       return { ok: true, word, ids: read.ids, ...(read.pieces !== undefined ? { pieces: read.pieces } : {}) };
     } catch (err) {
       if (signal.aborted) {
-        throw tokenizeAbort(err);
+        throw tokenizeAbort(scrubbedCause(err, target.secrets));
       }
       return { ok: false, word, reason: errorMessage(err) };
     }
@@ -221,7 +221,7 @@ export async function resolveWordBias(args: {
   readonly sampling: ResolvedSampling;
   readonly connection: Resolved;
   readonly lexicon: TokenLexicon;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
   readonly signal: AbortSignal;
 }): Promise<ResolvedSampling> {
   const { sampling, connection, lexicon, warnings, signal } = args;
@@ -244,7 +244,8 @@ export async function resolveWordBias(args: {
       warnings.push({
         code: WARNING_CODE.samplingKnobDropped,
         knob: "logitBias",
-        message: `logitBias entry "${word}" ignored: ${tokens.reason}`,
+        // The word is the caller's and the reason the tokenizer's answer, so the sentence is scrubbed by the key's value.
+        message: quotedText(`logitBias entry "${word}" ignored: ${tokens.reason}`, resolvedScrubSet(connection)),
       });
       continue;
     }
@@ -335,7 +336,7 @@ export async function resolveBannedPhrases(args: {
   readonly sampling: ResolvedSampling;
   readonly connection: Resolved;
   readonly lexicon: TokenLexicon;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
   readonly signal: AbortSignal;
 }): Promise<ResolvedSampling> {
   const { sampling, connection, lexicon, warnings, signal } = args;
@@ -355,7 +356,7 @@ export async function resolveBannedPhrases(args: {
     warnings.push({
       code: WARNING_CODE.samplingKnobDropped,
       knob: "bannedStrings",
-      message: `bannedStrings phrases ignored, ${reasons.join("; ")}`,
+      message: quotedText(`bannedStrings phrases ignored, ${reasons.join("; ")}`, resolvedScrubSet(connection)),
       cause: dropCause(verdicts),
       ...(kept.length > 0 ? { partial: { dropped: verdicts.size, sent: kept.length } } : {}),
     });

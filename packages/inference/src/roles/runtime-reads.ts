@@ -15,9 +15,10 @@ import type {
 import { catalogReaderOf, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
 import type { WordStatus } from "@orb/contracts/word-lists";
 import type { UserId } from "@orb/kit/ids";
-import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
+import { cachePolicyContextOf, NO_PROVIDER_SECRETS, quotedText, responseReplaySupportedFor } from "#backends/http";
 import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf, wordStatusOf } from "#backends/openai-compat";
 import { builtinCatalog, refreshOutcomeOf, whileLoaded } from "#catalog";
+import { ownText } from "#contract";
 import { NoServerUrlError } from "#resolve";
 import type { CapabilityAnswer, InferenceRuntime } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -49,7 +50,7 @@ export type OwnedConnectionRead = (connectionId: UserConnection["id"], ownerId: 
 
 function requireProvider(provider: ProviderDef | undefined, providerId: ProviderId): ProviderDef {
   if (provider === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${providerId}" is not registered` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`provider "${providerId}" is not registered` });
   }
   return provider;
 }
@@ -92,7 +93,7 @@ export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConn
         throw new ProviderError({
           kind: "forbidden",
           retryable: false,
-          message: `connection "${connection.label}" (${provider.id}, ${kind}) serves no task`,
+          message: ownText`connection "${quotedText(connection.label, NO_PROVIDER_SECRETS)}" (${provider.id}, ${kind}) serves no task`,
         });
       }
       const outcome = await resolveTaskWithBaseline(ctx, { task, principal, connectionId, signal, reach }).catch((error: unknown) => {

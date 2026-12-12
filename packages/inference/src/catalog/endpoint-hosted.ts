@@ -6,6 +6,7 @@ import { generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { z } from "zod";
 import { authHeaders, openAiPath } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import type { ScrubbedText } from "#contract";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { boundedRead, listSchema, modalitiesOf } from "./endpoint-read.ts";
@@ -93,16 +94,16 @@ export function hostedInput(
  *  line, as every list reader names one. */
 export async function hostedRows<T>(
   args: EndpointFetchArgs,
-  read: { readonly path: string; readonly label: string; readonly limits?: { readonly window: LimitField; readonly output: LimitField } },
+  read: { readonly path: string; readonly label: ScrubbedText; readonly limits?: { readonly window: LimitField; readonly output: LimitField } },
   schema: z.ZodType<T>,
 ): Promise<T[]> {
   const listed = await boundedRead(args, { url: openAiPath(args.baseUrl, read.path), headers: authHeaders(args.secret, args.headers), label: read.label });
-  const raw = listEnvelopeOf(listSchema, listed, read.label).data;
+  const raw = listEnvelopeOf(listSchema, listed, read.label, args.secrets).data;
   const { rows, skipped } = decodeRows(raw, schema);
-  reportSkipped(args.warn, read.label, raw.length, skipped);
+  reportSkipped(args, read.label, raw.length, skipped);
   if (read.limits !== undefined) {
     const { window, output } = read.limits;
-    reportRefusedLimits(args.warn, read.label, [...refusedLimits(raw, [window, output]), ...overWindowCaps(raw, window, output)]);
+    reportRefusedLimits(args, read.label, [...refusedLimits(raw, [window, output]), ...overWindowCaps(raw, window, output)]);
   }
   return rows;
 }

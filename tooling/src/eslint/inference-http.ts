@@ -250,7 +250,7 @@ const SCRUB_CALLS = alternation(SCRUB_NAMES);
 const SCRUBBED_TEXT = `:matches([callee.name=${SCRUB_CALLS}], [callee.property.name='${SAFE_MESSAGE}'])`;
 const BUILT_IN_ERRORS = alternation(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "EvalError", "URIError"]);
 const SCRUB_MESSAGE =
-  "Scrub provider text with scrubbedText and keep a cause with scrubbedCause or scrubbedError (packages/inference/src/backends/http/sanitize.ts): a hand-built scrub can run in the leaking order, and a cause rebuilt from text drops the error class and the system code the probe health reader needs.";
+  "Scrub provider text with scrubbedText and keep a cause with scrubbedCause or scrubbedError (packages/inference/src/contract/sanitize.ts): a hand-built scrub can run in the leaking order, and a cause rebuilt from text drops the error class and the system code the probe health reader needs.";
 
 // The hand-built scrubs the selectors see in place, the shapes the shared helpers replace.
 const HAND_BUILT_SCRUB_SELECTORS = [

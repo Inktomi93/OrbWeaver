@@ -7,6 +7,7 @@ import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { AnthropicChatRequest, Backend, ChatResult, ListModelsRequest, ModelsDial, StructuredRequest, SummarizeRequest } from "#contract";
+import { ownText } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
@@ -20,7 +21,7 @@ function dialOf(req: ListModelsRequest): ModelsDial {
     baseUrl: connection.baseUrl,
     secret: connection.credential.secret,
     transport: connection.transport,
-    label: `${connection.providerId} models`,
+    label: ownText`${connection.providerId} models`,
     signal: req.signal,
   });
 }

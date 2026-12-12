@@ -10,15 +10,15 @@
 // half-present key a reply torn down mid-body leaves at its end.
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { secretSafeRedactionMarker, secretScrubReach } from "@orb/kit/secret-redaction";
 import { errorChainMessages, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit } from "#inference/backends/http/capped-body.ts";
-import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 import { responseMapTranslation } from "#inference/backends/openai-compat/response-map.ts";
+import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#inference/contract/sanitize.ts";
 
 const REQUEST_URL = "http://models.example.test/v1/chat/completions";
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -29,9 +29,9 @@ function send(body: string, headers: Record<string, string>): Promise<Response> 
   const provider = wrapFetch({
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers })),
     secrets: NO_PROVIDER_SECRETS,
-    label: "body guard",
+    label: ownText`body guard`,
     upstreamEcho: null,
-    translateResponse: responseMapTranslation({ responseMap: MAP, reasoningKeys: undefined, label: "body guard" }),
+    translateResponse: responseMapTranslation({ responseMap: MAP, reasoningKeys: undefined, label: ownText`body guard` }),
   });
   return provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
 }
@@ -67,7 +67,7 @@ async function failedWith(status: number, body: ConstructorParameters<typeof Res
   const provider = wrapFetch({
     fetch: () => Promise.resolve(new Response(body, { status, headers: { "content-type": "text/plain" } })),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "body guard",
+    label: ownText`body guard`,
     upstreamEcho: null,
   });
   return await provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) });
@@ -136,7 +136,7 @@ function capturing(response: () => Response, entries: CaptureRow[]): ReturnType<
   return wrapFetch({
     fetch: () => Promise.resolve(response()),
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "wire literal",
+    label: ownText`wire literal`,
     upstreamEcho: null,
     capture: {
       sink: (row) => entries.push(row),
@@ -248,7 +248,7 @@ const sendJson = (body: ReadableStream<Uint8Array>, signal?: AbortSignal): Promi
   wrapFetch({
     fetch: () => Promise.resolve(new Response(body, { status: 200, headers: JSON_HEADERS })),
     secrets: NO_PROVIDER_SECRETS,
-    label: "torn success",
+    label: ownText`torn success`,
     upstreamEcho: null,
   })(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }), ...(signal === undefined ? {} : { signal }) });
 
@@ -304,7 +304,7 @@ function oversizedSend(contentType: string): { readonly sent: Promise<Response>;
   const provider = wrapFetch({
     fetch: () => Promise.resolve(new Response(source.body, { status: 200, headers: { "content-type": contentType } })),
     secrets: NO_PROVIDER_SECRETS,
-    label: "success bound",
+    label: ownText`success bound`,
     upstreamEcho: null,
   });
   return { sent: provider(REQUEST_URL, { method: "POST", body: JSON.stringify({ model: "m" }) }), pulled: source.pulled };

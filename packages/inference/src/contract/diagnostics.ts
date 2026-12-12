@@ -3,11 +3,11 @@
 // task does. The two OpenRouter-only surfaces (credits, the enriched catalog) are the transport's plain fetches, reached
 // through the same door.
 
-import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { Dialect, ModelListing, Task, Wire } from "@orb/contracts/inference";
-import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
+import type { Dialect, Task, Wire } from "@orb/contracts/inference";
+import type { AccountCredits } from "@orb/contracts/providers";
 import type { ProviderScrubSet } from "./errors.ts";
 import type { ResolvedBase, ResolvedOn } from "./resolved.ts";
+import type { ScrubbedHealth, ScrubbedInspection, ScrubbedListing, ScrubbedText, ScrubbedVerifyAuth } from "./scrubbed.ts";
 
 /** What every diagnostic round-trip takes: the probe, the credit read, the endpoint inspector (the ACTUAL shaped
  *  request, headers redacted, plus the raw response) and the agent-sdk sign-in verify (a tiny SDK turn under THIS
@@ -40,22 +40,27 @@ export interface ListModelsRequest<W extends Wire = Wire> {
 
 /** One model-list dial. The key is a plain string: a saved connection's decrypted key, or a key typed into a
  *  draft that has nothing saved yet. `secrets` is what the dial's error text is scrubbed of. */
-export interface ModelsDial {
+/** Where a list's report lines go, and the literals they are scrubbed of: a line names the server's own rows and
+ *  reasons, which an echoing server can fill with the request's key. */
+export interface ListReportSink {
+  readonly secrets: ProviderScrubSet;
+  /** Where a row or a native read this reader cannot use is reported; it never fails the list. */
+  readonly warn?: ((message: ScrubbedText) => void) | undefined;
+}
+
+export interface ModelsDial extends ListReportSink {
   readonly baseUrl: string | null;
   readonly secret: string | null;
-  readonly secrets: ProviderScrubSet;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly signal: AbortSignal;
   /** The row's own headers, sent on the list as on every chat request (an org key's `anthropic-workspace-id`). */
   readonly headers?: Readonly<Record<string, string>> | undefined;
-  /** Where a listed row this reader cannot decode is reported; it never fails the list. */
-  readonly warn?: ((message: string) => void) | undefined;
 }
 
 export interface ProviderDiagnostics {
-  readonly probe: (req: DiagnosticRequestCommon) => Promise<CredentialHealth>;
+  readonly probe: (req: DiagnosticRequestCommon) => Promise<ScrubbedHealth>;
   readonly accountCredits: (req: DiagnosticRequestCommon) => Promise<AccountCredits>;
-  readonly inspect: (req: DiagnosticRequestCommon) => Promise<EndpointInspection>;
-  readonly verifyAuth: (req: DiagnosticRequestCommon) => Promise<VerifyAuthResult>;
-  readonly listModels: (req: ListModelsRequest) => Promise<ModelListing>;
+  readonly inspect: (req: DiagnosticRequestCommon) => Promise<ScrubbedInspection>;
+  readonly verifyAuth: (req: DiagnosticRequestCommon) => Promise<ScrubbedVerifyAuth>;
+  readonly listModels: (req: ListModelsRequest) => Promise<ScrubbedListing>;
 }

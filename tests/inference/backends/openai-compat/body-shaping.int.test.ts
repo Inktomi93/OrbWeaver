@@ -34,6 +34,7 @@ import { buildWirePlan } from "#inference/backends/language-model/prompt.ts";
 import { shapeOutboundBody } from "#inference/backends/openai-compat/body.ts";
 import { carriesHistory } from "#inference/contract/chat.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
+import type { ScrubbedWarning } from "#inference/contract/scrubbed.ts";
 import { floorHistoryOf } from "#inference/plan/compose.ts";
 import { NO_CHAT_BODY } from "#inference/plan/turns.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
@@ -542,7 +543,7 @@ test("a converted body whose rows no longer match the plan gets no names or medi
     { role: "system", content: SYSTEM_TEXT },
     { role: "user", content: "Look." },
   ];
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const shaped = shapeOutboundBody(
     { messages: converted },
     { plan, features: connection.features, extras: null, transport: null, chatBody: NO_CHAT_BODY, foldSameRole: false, replyImages: false, warnings },

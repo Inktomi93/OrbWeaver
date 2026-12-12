@@ -7,7 +7,7 @@
 
 import type { LanguageModelV4StreamResult } from "@ai-sdk/provider";
 import type { RequestIds } from "@orb/contracts/chat";
-import type { CachePolicy, GenerationCapability, ResolvedWarning, ResponseCache, Verbosity } from "@orb/contracts/inference";
+import type { CachePolicy, GenerationCapability, ResponseCache, Verbosity } from "@orb/contracts/inference";
 import type { InferenceTurnId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -23,7 +23,17 @@ import {
 } from "#backends/http";
 import type { DrainCallbacks, StreamDrain, WitnessBook } from "#backends/wire";
 import { breakpointsOf } from "#backends/wire";
-import type { ChatEvent, ChatResult, FinishedChatResult, ProviderError, RateLimitSnapshot, ResolvedChatKnobs, TranscriptChatRequest } from "#contract";
+import type {
+  ChatEvent,
+  ChatResult,
+  FinishedChatResult,
+  ProviderError,
+  RateLimitSnapshot,
+  ResolvedChatKnobs,
+  ScrubbedText,
+  ScrubbedWarning,
+  TranscriptChatRequest,
+} from "#contract";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { AddSpanEvent } from "#src/contract/runtime.ts";
@@ -44,7 +54,7 @@ export interface HostedTurnArgs {
   readonly req: TranscriptChatRequest;
   readonly deps: HostedTurnDeps;
   /** The turn's label, which names it in a drain failure. */
-  readonly label: string;
+  readonly label: ScrubbedText;
   /** The wire's failure reader: the retry policy's input and the typed boundary's output. */
   readonly classify: (err: unknown) => ProviderError;
   /** The composed cache policy. Its replay plan says whether the route answers the response-replay headers. */
@@ -78,7 +88,7 @@ interface TurnFinish {
   readonly turnId: InferenceTurnId;
   readonly knobs: ResolvedChatKnobs;
   readonly generation: GenerationCapability;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
   /** The breakpoints the placer wrote; `null` on a wire that places none. */
   readonly cache: CacheWriteReceipt | null;
   /** The verbosity the body carried; absent on a wire that has no verbosity field. */
@@ -151,6 +161,7 @@ export function openHostedTurn(args: HostedTurnArgs): HostedTurn {
         {
           ...wire,
           label: args.label,
+          secrets: args.secrets,
           onPart: idle.reset,
           onText: (text): void => {
             commit();
@@ -189,6 +200,7 @@ export function openHostedTurn(args: HostedTurnArgs): HostedTurn {
     const breakpointsPlaced = end.cache === null ? 0 : breakpointsOf(end.cache);
     emitTurnReceipts({
       log,
+      secrets: args.secrets,
       turnId,
       knobs: end.knobs,
       generation: end.generation,

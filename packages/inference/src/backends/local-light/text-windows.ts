@@ -3,6 +3,7 @@ import type { LocalTextEncoding } from "@orb/contracts/inference";
 import { estimateTokens, safeTokenWindow, splitToTokenBudget } from "@orb/kit/tokens";
 import { l2Normalize, mean } from "@orb/kit/vector-math";
 import { ProviderError } from "#src/contract/errors.ts";
+import { ownText } from "#src/contract/scrubbed.ts";
 
 const SPECIAL_TOKEN_RESERVE = 2;
 
@@ -24,12 +25,12 @@ export async function encodeTextWindows<T>(
     }
     const tokenized = await tokenize(piece);
     if (tokenized.batch !== 1 || !Number.isSafeInteger(tokenized.length) || tokenized.length <= 0) {
-      throw new ProviderError({ kind: "server", retryable: false, message: "local-light: invalid singleton text token shape" });
+      throw new ProviderError({ kind: "server", retryable: false, message: ownText`local-light: invalid singleton text token shape` });
     }
     if (tokenized.length > encoding.maxTokens) {
       const refined = splitToTokenBudget(piece, Math.min(budget, Math.floor(estimateTokens(piece) / 2)));
       if (refined.length < 2) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light: text cannot be split into the native token window" });
+        throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`local-light: text cannot be split into the native token window` });
       }
       pending.unshift(...refined);
       continue;
@@ -38,7 +39,7 @@ export async function encodeTextWindows<T>(
   }
   const first = vectors[0];
   if (first === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light: an empty text has no embedding" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`local-light: an empty text has no embedding` });
   }
   return { vector: vectors.length === 1 ? first : l2Normalize(mean(vectors.map(l2Normalize))), windows: vectors.length };
 }

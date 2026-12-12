@@ -20,7 +20,7 @@
 // text the user owns, and the step has none to write; no vendor row in `docs/law/model-matrix-anthropic.md` refuses an
 // assistant opening ("First turn from `assistant`"). A caller-built history that opens on the model goes out as built.
 
-import type { ResolvedWarning, RoleHandling, SystemRowFacts } from "@orb/contracts/inference";
+import type { RoleHandling, SystemRowFacts } from "@orb/contracts/inference";
 import {
   inlineSpeaker,
   joinRoleText,
@@ -32,7 +32,9 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { ScrubbedWarning } from "#contract";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ChatHistoryMessage } from "../contract/chat.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationReadOf } from "../contract/resolved.ts";
@@ -40,7 +42,7 @@ import { generationReadOf } from "../contract/resolved.ts";
 /** The history a turn sends on its route, and the warning that names what the step changed. */
 export interface RoleFloorTurn {
   readonly history: FlooredHistory;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 const SAME_ROLE_SPELLINGS = ["wire", "parts", "text"] as const;
@@ -60,7 +62,7 @@ export interface SameRoleCarriage {
 export interface FlooredRows {
   readonly level: RoleHandling;
   readonly rows: readonly ChatHistoryMessage[];
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 type HistoryPartType = Exclude<ChatHistoryMessage, { readonly role: "system" }>["content"][number]["type"];
@@ -191,14 +193,14 @@ function groupSameRole(rows: readonly ChatHistoryMessage[], carriage: SameRoleCa
   });
 }
 
-function reshapedWarning(folded: number, inlined: number): ResolvedWarning {
+function reshapedWarning(folded: number, inlined: number): ScrubbedWarning {
   const changes = [
     ...(folded === 0 ? [] : [`${String(folded)} system row${folded === 1 ? "" : "s"} folded into user text`]),
     ...(inlined === 0 ? [] : [`${String(inlined)} speaker name${inlined === 1 ? "" : "s"} written into the row text`]),
   ];
   return {
     code: WARNING_CODE.historyReshapedForRoleFloor,
-    message: `the history broke this model's role floor: ${changes.join("; ")}`,
+    message: quotedText(`the history broke this model's role floor: ${changes.join("; ")}`, NO_PROVIDER_SECRETS),
   };
 }
 

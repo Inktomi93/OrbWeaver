@@ -15,7 +15,6 @@ import type {
   ProviderDef,
   RequirementVerdict,
   ResolvedRouteFeatures,
-  ResolvedWarning,
   RouteKey,
   Task,
   UserConnection,
@@ -63,6 +62,7 @@ import {
   valuesOf,
   winnerAt,
 } from "#capability";
+import type { ScrubbedWarning } from "#contract";
 import { modelKeyOf } from "#identity";
 import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
 import type { ConnectionTransport, OwnServerRefusal, Resolved } from "../contract/resolved.ts";
@@ -243,7 +243,7 @@ export function connectionCapability(
   readonly route: RouteKey;
   readonly record: CapabilityRecord;
   readonly baseline: Capability | undefined;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
   /** The connection's entry for this route, which the fold read. */
   readonly declaredRoute: DeclaredRoute | undefined;
   /** The own-server features the fold dropped on this route, and why. */

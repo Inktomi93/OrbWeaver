@@ -2,8 +2,9 @@
 // provider message) must never reach a log line, a debug span or the UI verbatim. `sanitizeApiError` strips control
 // characters and markup and caps the length.
 //
-// SECURITY: the error core never holds plaintext key material (`../../contract/errors.ts`), so this file is where an
-// upstream-derived string is scrubbed before it crosses into observability or a `ProviderError.message`.
+// SECURITY: the error core never holds plaintext key material (`./errors.ts`), so this file is where an upstream-derived
+// string is scrubbed before it crosses into observability or a `ProviderError.message`. It sits in the contract tier so
+// that every tier which words a failure or a warning, the planner and the local-light worker included, reaches it.
 //
 // ORDER LAW: scrub before you mangle. `sanitizeApiError` mutates its input: it replaces every `<…>` span with a space,
 // drops C0 controls, collapses whitespace and hard-caps at `DEFAULT_SANITIZE_MAX_LEN`. Each edit can cut a known
@@ -16,34 +17,44 @@
 // Decode before both: a JSON body's `\u` escapes are decoded first (`decodedJsonText`), and words pulled out of a parsed
 // body are scrubbed and sanitized after the parse.
 //
-// `ProviderError.message` is a plain `string`, so a brand on the result would carry no compile-time obligation and
-// `sanitizeApiError` returns `string`. The brand this file carries is on the input side: `ProviderScrubSet`, which means a
-// credential-bearing boundary cannot omit or fake its scrub set.
+// BRANDS: this file is the scrubber, and the one mint of `ScrubbedText` and `ScrubbedError` (`./scrubbed.ts`) from a raw
+// string or a thrown value. `scrubbedText` words what a server said into a sentence. `quotedText` keeps text as it was:
+// the caller's own words quoted back (a knob value, a banned phrase, a schema path, a connection's label) and the
+// endpoint inspector's verbatim preview, whose markup is content (a `<|im_end|>` stop string the sanitizer would blank is
+// the very thing the warning names). Both scrub credentials by value and by shape. A failure's message, free-text fields
+// and cause, a warning's text and a diagnostic's display fields take only those brands, so provider text that skips this file fails `tsc`. The input side
+// carries `ProviderScrubSet`, so a credential-bearing boundary cannot omit or fake its scrub set. `sanitizeApiError`
+// returns a plain `string`: it bounds and cleans, and scrubs nothing.
 //
 // THE `includeBody` ARM decides which user-authored body values count as credential material. A BYO endpoint may
 // authenticate by a body field rather than a header (`includeBody: {"api_key": "…"}`), and that literal reaches the same
 // sinks the API key does: `providerErrorFromHttp`'s message, the runner's captured wire body, and the "Test endpoint"
-// inspector's displayed request and echoed response. The rule is a named allowlist of credential key names
-// (`SECRET_BODY_KEYS`), matched on the normalized key at any depth, collecting string leaves only. Three alternatives lose:
+// inspector's displayed request and echoed response. The rule is the kit's body-key rule (`namesCredentialKey`): a key
+// whose normalized spelling ends with a word of the kit's one credential vocabulary, at any depth, collecting string
+// leaves of at least `PASSWORD_VALUE_MIN` characters. Three alternatives lose:
 //   • Every string value: `includeBody` also holds routing and sampling strings (`provider`, `stop`, a served model name),
 //     and scrubbing those by value deletes them from every wire capture and provider error that mentions them.
-//   • `SECRET_HEADER_RE`, the header-name signal in `./secret-scrub.ts`: it matches `max_tokens`, `min_tokens` and
-//     `stop_token_ids`, all ordinary body fields. Header names are unpredictable, so a regex fits there; body key names
-//     collide with the sampling vocabulary.
+//   • The header-name rule, a credential word anywhere in the name: it matches `max_tokens`, `min_tokens` and
+//     `stop_token_ids`, all ordinary body fields. Header names are unpredictable, so a word anywhere fits there; body key
+//     names hold the words inside the sampling vocabulary, so only the end of a key counts.
 //   • A per-credential "this field is secret" mark at authoring time: it needs a contract field and a form control the
 //     authoring surface does not have, and a user who forgets to tick it leaks silently. Fail-safe beats precise here.
-// Limits: a wholly novel key spelling is outside the allowlist (the `Bearer …` and `sk-…` shape sweep in
-// `redactSecretsFromText` is the backstop, and a new spelling is a one-line edit here), and a non-string value is skipped,
-// because scrubbing a number by value would blank every unrelated occurrence of those digits. Over-redaction inside a
-// credential-named subtree is deliberate: the key name declares the semantics, as it does for a custom auth header.
+// Limits: a key spelling that ends with no credential word is outside the rule (the `Bearer …` and `sk-…` shape sweep in
+// `redactSecretsFromText` is the backstop, and a new word is a one-line edit in the kit), a shorter leaf is a flag or a
+// word, never a credential, and scrubbed by value it would mask that word inside every other one, and a non-string value
+// is skipped, because scrubbing a number by value would blank every unrelated occurrence of those digits. Over-redaction
+// inside a credential-named subtree, and of a routing key that ends with a credential word (`prompt_cache_key`), is
+// deliberate: the key name declares the semantics, as it does for a custom auth header.
 
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
+import { namesCredentialKey, PASSWORD_VALUE_MIN } from "@orb/kit/secret-redaction";
 import { replaceAngleSpans } from "@orb/kit/strings";
-import type { ProviderScrubSet } from "#contract";
-import { ProviderError } from "#contract";
-import type { ScrubSource } from "#src/contract/http.ts";
+import type { FailureCause, ProviderScrubSet } from "./errors.ts";
+import { ProviderError } from "./errors.ts";
+import type { ConnectionTransport } from "./resolved.ts";
+import type { ScrubbedError, ScrubbedText } from "./scrubbed.ts";
 import { redactSecretsFromText, secretHeaderValues } from "./secret-scrub.ts";
 
 export const DEFAULT_SANITIZE_MAX_LEN = 500;
@@ -55,9 +66,7 @@ export const DEFAULT_SANITIZE_MAX_LEN = 500;
  * including known-safe literals — without measurable cost.
  */
 export function sanitizeApiError(raw: string, maxLen: number = DEFAULT_SANITIZE_MAX_LEN): string {
-  // Controls (C1 holds the 8-bit terminal introducers) and bidi overrides, which reorder what a reader sees of the
-  // message around them; tab, newline and carriage return stay for the whitespace collapse below.
-  let cleaned = raw.replace(/[[\p{Cc}\p{Bidi_Control}]--[\t\n\r]]/gv, "");
+  let cleaned = withoutControls(raw);
   // Replace each HTML/XML tag with a single space so adjacent tag-wrapped tokens don't fuse
   // ("<h1>Foo</h1><p>Bar</p>" → "Foo Bar", not "FooBar"); an upstream HTML error page would otherwise
   // leak a wall of markup into our logs.
@@ -72,8 +81,16 @@ export function sanitizeApiError(raw: string, maxLen: number = DEFAULT_SANITIZE_
 
 /** Upstream text as it may reach a log line, a span or a `ProviderError.message`: scrubbed of `secrets` on intact
  *  text first, then sanitized (the order law in the file header). */
-export function scrubbedText(raw: string, secrets: ProviderScrubSet, maxLen: number = DEFAULT_SANITIZE_MAX_LEN): string {
-  return sanitizeApiError(redactSecretsFromText(raw, secrets), maxLen);
+export function scrubbedText(raw: string, secrets: ProviderScrubSet, maxLen: number = DEFAULT_SANITIZE_MAX_LEN): ScrubbedText {
+  return minted(sanitizeApiError(redactSecretsFromText(raw, secrets), maxLen));
+}
+
+/** Text kept as it was, as {@link ScrubbedText}: credentials scrubbed by value and by shape and the controls stripped,
+ *  its markup kept, and cut at `maxLen` only after the scrub. For the caller's own words quoted back, a verbatim
+ *  preview, and a log line that must name every row a list left out; a sentence that words a server's failure is
+ *  {@link scrubbedText}, which also strips markup and bounds it. */
+export function quotedText(raw: string, secrets: ProviderScrubSet, maxLen: number = Number.POSITIVE_INFINITY): ScrubbedText {
+  return minted(withoutControls(redactSecretsFromText(raw, secrets)).slice(0, maxLen));
 }
 
 /**
@@ -91,13 +108,21 @@ const NO_SECRET_LITERALS: readonly string[] = Object.freeze([]);
 
 /**
  * The ONE spelling for an HTTP boundary that carries NO credential — the public OpenRouter `/models`
- * catalog and the diagnostic peel whose result is regex-tested and discarded.
+ * catalog, the diagnostic peel whose result is regex-tested and discarded, and text no connection stands behind (a
+ * plugin's provider row, a local model's worker).
  *
- * It is not "an empty scrub set": it is the claim that there is nothing to scrub, and
- * `providerErrorFromHttp` reads it as the licence to retain the RAW error as `cause` for diagnosability.
- * Never reach for it to satisfy `tsc` on a keyed path — that is the exact hole the brand closes.
+ * It is not "an empty scrub set": it is the claim that there is nothing to scrub by value, so only the credential-shape
+ * sweep runs. A cause is still rebuilt under it, because a raw cause a log serializer prints is the hole the cause brand
+ * closes. Never reach for it to satisfy `tsc` on a keyed path — that is the exact hole the brand closes.
  */
 export const NO_PROVIDER_SECRETS: ProviderScrubSet = scrubSetOf(NO_SECRET_LITERALS);
+
+/** The credential-bearing half of a resolved connection the scrub reads — the shape `Resolved` carries and
+ *  the "Test endpoint" inspector holds before a row is even saved. */
+export interface ScrubSource {
+  readonly credential: { readonly secret: string | null };
+  readonly transport: ConnectionTransport | null;
+}
 
 /**
  * Every plaintext literal a resolved connection can leak: the secret itself, every credential value of the
@@ -126,10 +151,10 @@ const REBUILT_ERROR_CLASSES = [TypeError, RangeError, ReferenceError, SyntaxErro
  * @param message - the outermost link's message when the caller already holds a safe one (an exited child's status and
  * stderr tail); every inner link is scrubbed from its own.
  */
-export function scrubbedError(error: unknown, secrets: ProviderScrubSet, message?: string): Error {
+export function scrubbedError(error: unknown, secrets: ProviderScrubSet, message?: ScrubbedText): ScrubbedError {
   const text = message ?? scrubbedText(errorMessage(error), secrets);
   if (!(error instanceof Error)) {
-    return new Error(text);
+    return mintedError(new Error(text));
   }
   const ErrorClass = REBUILT_ERROR_CLASSES.find((kind) => error instanceof kind) ?? Error;
   const rebuilt = new ErrorClass(text, error.cause === undefined ? undefined : { cause: scrubbedError(error.cause, secrets) });
@@ -137,13 +162,13 @@ export function scrubbedError(error: unknown, secrets: ProviderScrubSet, message
     // An own data property, as Node sets a system error's `code`, so the rebuilt link keeps its class.
     Object.defineProperty(rebuilt, "code", { value: error.code, enumerable: true, writable: true, configurable: true });
   }
-  return rebuilt;
+  return mintedError(rebuilt);
 }
 
-/** The `cause` an HTTP boundary keeps: the raw thrown value only under {@link NO_PROVIDER_SECRETS}, else
- *  {@link scrubbedError}'s rebuild of it. */
-export function scrubbedCause(error: unknown, secrets: ProviderScrubSet): unknown {
-  return secrets === NO_PROVIDER_SECRETS ? error : scrubbedError(error, secrets);
+/** The `cause` a boundary keeps of a thrown value: a typed failure scrubbed as one, any other value rebuilt by
+ *  {@link scrubbedError}. */
+export function scrubbedCause(error: unknown, secrets: ProviderScrubSet): FailureCause {
+  return error instanceof ProviderError ? scrubbedProviderError(error, secrets) : scrubbedError(error, secrets);
 }
 
 /**
@@ -160,7 +185,7 @@ export function scrubbedCause(error: unknown, secrets: ProviderScrubSet): unknow
  * producer already cut in half; a producer that bounds server text scrubs it with {@link scrubbedText} first.
  */
 export function scrubbedProviderError(error: ProviderError, secrets: ProviderScrubSet): ProviderError {
-  const message = redactSecretsFromText(error.message, secrets);
+  const message = minted(redactSecretsFromText(error.message, secrets));
   const cause = scrubbedFailureCause(error.cause, secrets);
   if (message === error.message && cause === error.cause) {
     return error;
@@ -168,7 +193,7 @@ export function scrubbedProviderError(error: ProviderError, secrets: ProviderScr
   return new ProviderError({ ...error.carried(), message, ...(cause === undefined ? {} : { cause }) });
 }
 
-function scrubbedFailureCause(cause: unknown, secrets: ProviderScrubSet): unknown {
+function scrubbedFailureCause(cause: FailureCause | undefined, secrets: ProviderScrubSet): FailureCause | undefined {
   if (cause instanceof ProviderError) {
     return scrubbedProviderError(cause, secrets);
   }
@@ -189,45 +214,30 @@ function scrubSetOf(literals: readonly string[]): ProviderScrubSet {
   return literals as ProviderScrubSet;
 }
 
+// Controls (C1 holds the 8-bit terminal introducers) and bidi overrides, which reorder what a reader sees of the text
+// around them; tab, newline and carriage return stay.
+function withoutControls(text: string): string {
+  return text.replace(/[[\p{Cc}\p{Bidi_Control}]--[\t\n\r]]/gv, "");
+}
+
+// The scrubbed-text brand's mint from a raw string: only text this file scrubbed reaches it.
+function minted(scrubbed: string): ScrubbedText {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the ScrubbedText brand mints from a raw string only at this seam (UNSAFE_CAST_HOMES)
+  return scrubbed as ScrubbedText;
+}
+
+// The scrubbed-error brand's mint: only an error `scrubbedError` rebuilt reaches it.
+function mintedError(rebuilt: Error): ScrubbedError {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the ScrubbedError brand mints only at this seam (UNSAFE_CAST_HOMES)
+  return rebuilt as ScrubbedError;
+}
+
 // The unbranded half of `resolvedScrubSet`.
 function resolvedSecretLiterals(source: ScrubSource): readonly string[] {
   const secret = source.credential.secret;
   const headers = source.transport?.headers ?? null;
   const includeBody = source.transport?.includeBody ?? null;
   return [...(secret !== null && secret.length > 0 ? [secret] : []), ...secretHeaderValues(headers), ...includeBodySecretLiterals(includeBody)];
-}
-
-// Body keys whose VALUE is credential material, normalized (lowercased, separators dropped) so `api_key`,
-// `apiKey` and `X-Api-Key` are one entry. A CLOSED set — see the file header for why this is a named
-// allowlist and not the header-name regex.
-const SECRET_BODY_KEYS: ReadonlySet<string> = new Set([
-  "accesskey",
-  "accesstoken",
-  "apikey",
-  "apisecret",
-  "auth",
-  "authorization",
-  "authtoken",
-  "bearer",
-  "clientsecret",
-  "idtoken",
-  "key",
-  "passphrase",
-  "passwd",
-  "password",
-  "pwd",
-  "refreshtoken",
-  "secret",
-  "secretkey",
-  "sessionkey",
-  "token",
-  "xapikey",
-]);
-
-const KEY_SEPARATOR_RE = /[-_. ]/g;
-
-function isSecretBodyKey(key: string): boolean {
-  return SECRET_BODY_KEYS.has(key.toLowerCase().replace(KEY_SEPARATOR_RE, ""));
 }
 
 // One node of the `includeBody` walk. `secret` = "this node sits inside a credential-named subtree".
@@ -243,7 +253,7 @@ function bodyWalkChildren(frame: BodyWalkFrame): BodyWalkFrame[] {
     return frame.value.map((item: unknown): BodyWalkFrame => ({ value: item, secret: frame.secret }));
   }
   if (isPlainObject(frame.value)) {
-    return Object.entries(frame.value).map(([key, value]): BodyWalkFrame => ({ value, secret: frame.secret || isSecretBodyKey(key) }));
+    return Object.entries(frame.value).map(([key, value]): BodyWalkFrame => ({ value, secret: frame.secret || namesCredentialKey(key) }));
   }
   return [];
 }
@@ -259,7 +269,7 @@ function includeBodySecretLiterals(includeBody: Readonly<Record<string, unknown>
   const pending: BodyWalkFrame[] = [{ value: includeBody, secret: false }];
   for (let frame = pending.pop(); frame !== undefined; frame = pending.pop()) {
     if (typeof frame.value === "string") {
-      if (frame.secret && frame.value.length > 0) {
+      if (frame.secret && frame.value.length >= PASSWORD_VALUE_MIN) {
         out.push(frame.value);
       }
       continue;

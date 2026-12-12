@@ -48,8 +48,8 @@
 //
 // REASON-FLATTENING, NOT `AbortSignal.any` (the `backends/http/idle-timeout.ts` archetype, whose header states
 // the bug): `.any` PROPAGATES the source signal's `reason`, and this signal is threaded onto provider requests.
-// `classifyTransportName` (`backends/http/error-classify.ts`) decides `aborted` vs retryable-`server` by regex
-// over an error's name+message, so an abort reason whose text contains "timeout"/"connection"/"network" would
+// `classifyTransport` (`backends/http/error-classify.ts`) takes only the platform's `DOMException` as an abort and
+// reads any other error's message by regex, so an abort reason whose text contains "timeout"/"connection"/"network" would
 // classify a CANCELLED round as a retryable fault and `retry.ts` would RE-RUN it — the opposite of cancelling.
 // Re-aborting our own controller with no argument makes every cause a plain AbortError.
 // Every role dispatch flattens at the ONE provider seam (`infra/providers/roles/dispatch.ts::runRole`, law in

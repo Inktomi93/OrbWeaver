@@ -14,6 +14,7 @@
 import { parseJsonText } from "@orb/kit/json";
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { z } from "zod";
+import { scrubbedCause } from "#backends/http";
 import { scrubbedReason } from "#backends/wire";
 import type { Mirror, MirrorDeps } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
@@ -171,7 +172,7 @@ export function createMirror<T, Missing = unknown>(args: {
       return holdFailure({ ok: false, reason, partial: fetched.partial, missing: fetched.missing }, startedAt, signal);
     } catch (err) {
       deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.failed });
-      deps.warn({ cache: key, err }, "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback");
+      deps.warn({ cache: key, err: scrubbedCause(err, secrets) }, "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback");
       return holdFailure({ ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] }, startedAt, signal);
     }
   };
