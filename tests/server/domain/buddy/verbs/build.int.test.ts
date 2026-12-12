@@ -2072,8 +2072,8 @@ test("a metered open state names its priced spend and a money-only limit, and a 
     step([{ name: "write", args: { path: "main.ts", content: "const ok: number = 1;\n" } }], "", priced),
     bash("check", priced),
     done("Done.", priced),
-    // The build lands, and its line is the connection's own call: priced like the steps, so the budget the open state
-    // reads carries the money it spent.
+    // The build lands, and its line is the connection's own call: priced like the steps and counted against the
+    // workspace, so the budget the open state reads carries the money it spent.
     step([{ name: BUDDY_REACTION_FORMAT_NAME, args: { line: "Nice." } }], JSON.stringify({ line: "Nice." }), priced),
     // The compaction's own call is priced so the hosted schema sees a total beside its cost.
     step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("finish.") }], "", priced),
@@ -2120,8 +2120,8 @@ test("a metered open state names its priced spend and a money-only limit, and a 
   expect(lines[3]).toBe("Latest check: passed");
   expect(lines[4]).toBe("Pending approvals: none");
   // The priced spend carries the connection's own money beside the tokens, at the same four-place precision the
-  // service's costs use; the money-only limit says it has no token half.
-  expect(lines[5]).toBe(`Spent so far: ${String(3 * STEP_TOKENS)} tokens, $0.7500`);
+  // service's costs use, the three steps and the landing line; the money-only limit says it has no token half.
+  expect(lines[5]).toBe(`Spent so far: ${String(4 * STEP_TOKENS)} tokens, $1.0000`);
   expect(lines[6]).toBe("Workspace limit: no token limit, $5.0000");
   expect(lines).toHaveLength(7);
 });

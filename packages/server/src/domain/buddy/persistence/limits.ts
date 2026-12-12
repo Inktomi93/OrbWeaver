@@ -8,7 +8,7 @@ import { buddySessionLimits } from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { and, eq } from "drizzle-orm";
 import { recordUsages } from "../substrate/context.ts";
-import { budgetOf } from "../substrate/limits.ts";
+import { budgetOf, limitStopOf } from "../substrate/limits.ts";
 import type { BuddyBuild } from "./builds.ts";
 import { selectLatestSessionBuild } from "./builds.ts";
 import { selectLoopEntries } from "./loop.ts";
@@ -51,6 +51,12 @@ export async function workspaceBudget(db: BuddyDb, ownerUserId: UserId, sessionI
     selectMemoryCallUsages(db, ownerUserId, sessionId),
   ]);
   return budgetOf(sessionId, limit, [...recordUsages(entries), ...memoryCalls], metered);
+}
+
+/** Whether the session has spent its limit: the one gate every model call that starts in the workspace asks before it
+ *  sends. A session with no limit never has. */
+export async function workspaceLimitReached(db: BuddyDb, ownerUserId: UserId, sessionId: BuddyBranchId, metered: boolean): Promise<boolean> {
+  return limitStopOf(await workspaceBudget(db, ownerUserId, sessionId, metered), 0) === "reached";
 }
 
 /** The session's last build when it stopped at the limit and waits for the user to raise it, else `undefined`. */

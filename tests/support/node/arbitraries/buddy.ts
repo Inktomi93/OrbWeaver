@@ -178,11 +178,11 @@ const beat: fc.Arbitrary<Beat> = fc.oneof(
   },
 );
 
-/** One segment of a session's record: the beats it holds, then the compaction (or refused compaction) written after
- *  them. */
+/** One segment of a session's record: the beats it holds, then the compaction (or a spend-only entry: a refused
+ *  compaction, a reaction line) written after them. */
 const segment = fc.record({
   beats: fc.array(beat, { minLength: 1, maxLength: 3 }),
-  end: fc.constantFrom<"compaction" | "refused" | null>(null, "compaction", "refused"),
+  end: fc.constantFrom<"compaction" | "refused" | "reaction" | null>(null, "compaction", "refused", "reaction"),
   summary: anyText(20),
   openState: anyText(20),
   manual: fc.boolean(),
@@ -214,6 +214,7 @@ function tagged(entry: BuddyLoopEntry): BuddyLoopEntry {
     case "compaction":
       return { ...entry, summary: mark(entry.summary), openState: mark(entry.openState) };
     case "compaction-refused":
+    case "reaction":
       return entry;
   }
 }
@@ -250,9 +251,20 @@ function recordOf(segments: readonly Segment[]): BuddyLoopEntry[] {
         });
       }
     }
-    if (piece.end === "compaction") {
+    const closing = closingEntry(piece, seq + 1);
+    if (closing !== undefined) {
       seq += 1;
-      entries.push({
+      entries.push(closing);
+    }
+  }
+  return entries.map(tagged);
+}
+
+// The entry a segment ends on at `seq`, or none.
+function closingEntry(piece: Segment, seq: number): BuddyLoopEntry | undefined {
+  switch (piece.end) {
+    case "compaction":
+      return {
         kind: "compaction",
         seq,
         summary: piece.summary,
@@ -261,14 +273,14 @@ function recordOf(segments: readonly Segment[]): BuddyLoopEntry[] {
         throughSeq: seq - 1,
         manual: piece.manual,
         usage: piece.compactionUsage,
-      });
-    }
-    if (piece.end === "refused") {
-      seq += 1;
-      entries.push({ kind: "compaction-refused", seq, manual: piece.manual, usage: piece.compactionUsage });
-    }
+      };
+    case "refused":
+      return { kind: "compaction-refused", seq, manual: piece.manual, usage: piece.compactionUsage };
+    case "reaction":
+      return { kind: "reaction", seq, usage: piece.compactionUsage };
+    case null:
+      return undefined;
   }
-  return entries.map(tagged);
 }
 
 /** A record, the context size a step runs on, and the reasoning rung it sends: the three inputs of `sendCopy`. */

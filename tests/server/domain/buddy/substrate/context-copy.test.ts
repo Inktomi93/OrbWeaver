@@ -124,18 +124,21 @@ test("visibleEntries keeps exactly the record after the newest successful compac
     fc.property(buddyStepCopies, ({ entries }) => {
       const { compaction, rest } = visibleEntries(entries);
 
-      // A refused compaction is spend only: it never becomes the cut.
+      // A refused compaction and a reaction line are spend only: neither becomes the cut.
       const newest = entries.findLast((entry) => entry.kind === "compaction");
       expect(compaction?.seq).toBe(newest?.seq);
 
-      // Nothing the copy reads is a compaction, and nothing at or before the cut is left in it.
+      // Nothing the copy reads is a compaction or a spend-only entry, and nothing at or before the cut is left in it.
       const cut = compaction?.throughSeq ?? -1;
-      expect(rest.filter((entry) => entry.kind === "compaction" || entry.kind === "compaction-refused")).toEqual([]);
+      expect(rest.filter((entry) => entry.kind === "compaction" || entry.kind === "compaction-refused" || entry.kind === "reaction")).toEqual([]);
       expect(rest.filter((entry) => entry.seq <= cut)).toEqual([]);
 
       // Every entry after the cut is there, in record order: nothing is dropped and nothing is duplicated.
       const expected = entries.flatMap((entry) =>
-        entry.kind !== "compaction" && entry.kind !== "compaction-refused" && (compaction === undefined || entry.seq > compaction.throughSeq)
+        entry.kind !== "compaction" &&
+        entry.kind !== "compaction-refused" &&
+        entry.kind !== "reaction" &&
+        (compaction === undefined || entry.seq > compaction.throughSeq)
           ? [entry.seq]
           : [],
       );
