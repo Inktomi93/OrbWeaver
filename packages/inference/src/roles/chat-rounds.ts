@@ -17,9 +17,9 @@ import { structuredTargetOf } from "../plan/target.ts";
 import { composedTurnOf, selectChatRequest } from "../route/index.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
-// A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
-// the model rejects forced tool use, and says so.
-const FORCED_TOOL_CHOICE: LanguageModelV4ToolChoice = { type: "required" };
+/** A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where
+ *  the model rejects forced tool use, and says so. The turn route asks with it for a forced round. */
+export const FORCED_TOOL_CHOICE: LanguageModelV4ToolChoice = { type: "required" };
 
 // The connection a forced round rides, or `null` where none: a route whose tools ride a `tools[]` array takes a
 // forced choice; one that mounts them as a server the runtime drives (`toolCarriage: "mcp-server"`) cannot be forced

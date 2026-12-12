@@ -5,7 +5,7 @@
 import type { UserIntent } from "@orb/contracts/preset";
 import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
-import { carriesForcedToolRound, generationOf } from "@orb/inference";
+import { carriesForcedToolRound } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
@@ -20,7 +20,7 @@ import {
 } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { buildExtractionUserPrompt, cheapRoundTools, extractionSystem, resolveExtractionRefs, toolRoundSystem, toolRoundUserPrompt } from "./prompts.ts";
-import { resolveFunderChat, roomWindowed, stateRoundIntent } from "./round-connection.ts";
+import { resolveFunderChat, roomWindowed, stateParamsOf, stateRoundIntent, stateRoundWindowOf } from "./round-connection.ts";
 import { structuredRound, structuredShapes } from "./structured.ts";
 
 /** Build the honest-arms `resolveStateDelivery` op (§4.6 — the READ-side CP pill + the D112 fold guard): resolve
@@ -48,13 +48,20 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
     if (conn === null) {
       return closed;
     }
+    const params = await stateParamsOf(deps, chatId);
     return {
-      trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn),
-      foldGuarded: silencesProseOnFold(conn),
+      trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn, params),
+      foldGuarded: silencesProseOnFold(conn, params.turn),
       canPopulate: hasStructuredWriter(conn),
       structuredUnavailable: structuredVehicleUnavailable(game.config.stateCaptureVehicle, conn),
     };
   };
+}
+
+/** Build the `resolveStateParams` op: the params the flush asks a state write's route with. */
+export function buildResolveStateParams(input: RpgRoundsAssemblyDeps): RpgContext["resolveStateParams"] {
+  const deps = createRpgRoundsContext(input);
+  return async (chatId) => await stateParamsOf(deps, chatId);
 }
 
 /** Which request a state round prices: the structured extraction, the in-turn cheap tool round, or the host resync's tool round. */
@@ -108,11 +115,14 @@ export function buildResolveStateRoundFit(input: RpgRoundsAssemblyDeps): RpgCont
     const inputs: PromptInputs = { config, refs, playerDisplayName, reconcile: false, prose };
     const userPrompt = buildExtractionUserPrompt([], baseState, config, prose);
     const sent = await roomWindowed(deps, chatId, conn);
-    const windowTokens = generationOf(sent).context.window;
     const params = await stateRoundIntent(deps, chatId);
-    return stateRoundNeededTokens(
-      stateRoundRequestText(sent, inputs, userPrompt, { vehicle: carriesForcedToolRound(sent) ? "cheap-tools" : "extraction", params }),
-    ) > windowTokens
+    const toolRound = carriesForcedToolRound(sent);
+    const windowTokens = stateRoundWindowOf(sent, {
+      toolRound,
+      params,
+      extractionSchema: constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs),
+    });
+    return stateRoundNeededTokens(stateRoundRequestText(sent, inputs, userPrompt, { vehicle: toolRound ? "cheap-tools" : "extraction", params })) > windowTokens
       ? { connectionId: conn.connectionId, windowTokens }
       : null;
   };

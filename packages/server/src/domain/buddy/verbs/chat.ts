@@ -21,7 +21,7 @@
 import { reasoningReplayOf } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
-import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
+import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, turnRouteOf, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -106,10 +106,13 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     estimateTokens(BUDDY_CHAT_PROMPT) +
     estimateTokens(round.voice) +
     (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))));
-  const generation = generationOf(round.resolved);
+  // The facts the round's copy is built for are the route this round is sent on: the turn's last round offers no tools,
+  // and a tool-less turn may go out on another route than a tool round.
+  const sentOn = turnRouteOf(round.resolved, { params: round.params, tools: definitions !== undefined, terminal: false, continues: false }).connection;
+  const generation = generationOf(sentOn);
   const entries = windowOf(
     await selectChatEntries(ctx.buddyDb, owner.ownerUserId),
-    promptRoomOf(round.size, generationReadOf(round.resolved), round.params.maxOutputTokens),
+    promptRoomOf(round.size, generationReadOf(sentOn), round.params.maxOutputTokens),
     prefix,
   );
   const copy = sendCopy(entries, round.size, resolveCarryReasoning(round.params, generation, []), reasoningReplayOf(generation));

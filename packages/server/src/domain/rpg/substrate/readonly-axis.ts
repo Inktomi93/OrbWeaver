@@ -20,6 +20,7 @@
 // on this verdict; the derivation itself is silent truth.
 
 import type { StructuredVehicle } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type {
   RpgEffectiveDelivery,
   RpgExtractionMode,
@@ -29,46 +30,42 @@ import type {
   RpgToolCall,
 } from "@orb/contracts/rpg";
 import { malformedToolCalls, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
-import type { Resolved, TurnNeeds } from "@orb/inference";
+import type { Resolved } from "@orb/inference";
 import { carriesStructured, turnRouteOf } from "@orb/inference";
-import type { StateRoundPlans } from "../contract/params.ts";
+import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
 
 /** The per-mode WRITER-capability predicate. A mapped Record, not a switch — a new `RpgExtractionMode` member
  *  without a row is a tsc error (§5.5 string-union dispatch discipline), so the honest-arms verdict can never
  *  silently inherit another mode's answer. */
-const HAS_WRITE_PATH: Readonly<Record<RpgExtractionMode, (conn: Resolved<"chat">) => boolean>> = {
-  cheap: (conn) => hasToolWriter(conn),
-  folded: (conn) => hasToolWriter(conn),
+const HAS_WRITE_PATH: Readonly<Record<RpgExtractionMode, (conn: Resolved<"chat">, params: RpgStateParams) => boolean>> = {
+  cheap: (conn, params) => hasToolWriter(conn, params.round),
+  folded: (conn, params) => hasToolWriter(conn, params.round),
 };
 
 /** The vehicle a state round never rides: an offered tool the model may decline promises no patch list. The round's
  *  gate and its plan both withhold it, so a row the gate admits is a row the plan can serve. */
 export const STATE_ROUND_WITHHELD: readonly StructuredVehicle[] = ["offered-tool"];
 
-// The turns a state write rides, as inference's route question asks them. rpg holds no turn's preset, so a turn states
-// no params; a round's own params are judged where the round is built (`forcesToolRound`).
-const TOOL_TURN: TurnNeeds = { params: {}, tools: true, terminal: false, continues: false };
-const FOLDED_TURN: TurnNeeds = { params: {}, tools: false, terminal: true, continues: false };
-
-/** Does this connection have the TOOL-CALL write path: do a turn's tools ride on the route it is sent on? The vehicle
- *  both delivery modes ride, and the host `resyncFromStory` catch-up round's first choice as well: a multi-call tool
- *  round asks for one SMALL schema per plane instead of one 46-optional monolith, which is what the hosted grammar
- *  walls are made of. Same fail-closed contract as the rest of this module. */
-export function hasToolWriter(conn: Resolved<"chat"> | null): boolean {
-  return conn !== null && turnRouteOf(conn, TOOL_TURN).toolsRide;
+/** Does this connection have the TOOL-CALL write path: do a forced tool round's tools ride on the route the round is
+ *  sent on? The vehicle both delivery modes ride (a fold that cannot ride falls back to the round), and the host
+ *  `resyncFromStory` catch-up round's first choice as well: a multi-call tool round asks for one SMALL schema per
+ *  plane instead of one 46-optional monolith, which is what the hosted grammar walls are made of. Same fail-closed
+ *  contract as the rest of this module. */
+export function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: UserIntent): boolean {
+  return conn !== null && turnRouteOf(conn, { params: roundParams, tools: true, forced: true, terminal: false, continues: false }).toolsRide;
 }
 
-/** Does the route a folded turn is sent on silence the model's prose once tools ride (D112)? There the fold would trade
- *  the narrative for the state calls, so the fold stands down. */
-export function silencesProseOnFold(conn: Resolved<"chat">): boolean {
-  return !turnRouteOf(conn, FOLDED_TURN).coEmitsProse;
+/** Does the route a folded character turn is sent on silence the model's prose once tools ride (D112)? There the fold
+ *  would trade the narrative for the state calls, so the fold stands down. */
+export function silencesProseOnFold(conn: Resolved<"chat">, turnParams: UserIntent): boolean {
+  return !turnRouteOf(conn, { params: turnParams, tools: false, terminal: true, continues: false }).coEmitsProse;
 }
 
 /** Derive `trackersReadOnly` (= manual-steering: no model write path) from the resolved mode + connection. A `null`
  *  connection (the host connection couldn't be resolved) is readonly by construction — never assume a write path
  *  exists. */
-export function deriveTrackersReadOnly(mode: RpgExtractionMode, conn: Resolved<"chat"> | null): boolean {
-  return conn === null || !HAS_WRITE_PATH[mode](conn);
+export function deriveTrackersReadOnly(mode: RpgExtractionMode, conn: Resolved<"chat"> | null, params: RpgStateParams): boolean {
+  return conn === null || !HAS_WRITE_PATH[mode](conn, params);
 }
 
 /** EFF-3 — derive the room's EFFECTIVE state delivery from the knob + the SAME two verdicts the flush and the

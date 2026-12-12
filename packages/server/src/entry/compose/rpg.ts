@@ -25,6 +25,7 @@ import {
   buildFoldTurnToolCalls,
   buildPromoteToCharacter,
   buildResolveStateDelivery,
+  buildResolveStateParams,
   buildResolveStateRoundFit,
   buildRunPopulateExtraction,
   buildRunResyncExtraction,
@@ -131,6 +132,7 @@ export function buildRpg(deps: RpgComposeDeps): RpgComposeResult {
     // The present host's role row, the same read the turn's funder is frozen from (`resolveTurnIdentity`).
     resolveRoomFunder: deps.rpgChatOps.resolveConsentingHostUserId,
     resolveStateDelivery: buildResolveStateDelivery(rounds),
+    resolveStateParams: buildResolveStateParams(rounds),
     resolveStateRoundFit: buildResolveStateRoundFit(rounds),
     runToolRound: buildRunToolRound(rounds),
     // R1 (`folded` mode) — the two halves of the ONE-CALL exchange: the gather's tool mount + the flush's fold.

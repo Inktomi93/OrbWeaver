@@ -10,11 +10,19 @@ import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
+import { presetFold } from "./preset-intent.ts";
 
 export type BuddyConnection = Resolved<typeof BUDDY_TASK>;
 
-/** The buddy role's connection, refused by name when the role has no model or its model makes no tool calls. */
-export async function loopConnection(ctx: Pick<BuddyContext, "resolveBuddyConnection">, principal: Principal, signal: AbortSignal): Promise<BuddyConnection> {
+/** The buddy role's connection, refused by name when the role has no model or its model makes no tool calls. Every step
+ *  and round of the familiar offers tools, so the connection is addressed by the route a tool turn is sent on: the
+ *  window, the turn cells and the replay facts every caller reads are that route's. Its offered routes stay on it, so
+ *  a round without tools is still sent where the selector chooses. */
+export async function loopConnection(
+  ctx: Pick<BuddyContext, "resolveBuddyConnection" | "resolveBuddyPresetParams">,
+  principal: Principal,
+  signal: AbortSignal,
+): Promise<BuddyConnection> {
   let resolved: BuddyConnection;
   try {
     resolved = await ctx.resolveBuddyConnection(principal, signal);
@@ -26,11 +34,12 @@ export async function loopConnection(ctx: Pick<BuddyContext, "resolveBuddyConnec
     }
     throw err;
   }
-  // The loop's every step is a tool turn: its tools must ride on the route the selector sends that turn on.
-  if (!turnRouteOf(resolved, { params: {}, tools: true, terminal: false, continues: false }).toolsRide) {
+  const params = presetFold(await ctx.resolveBuddyPresetParams(principal.userId));
+  const route = turnRouteOf(resolved, { params, tools: true, terminal: false, continues: false });
+  if (!route.toolsRide) {
     throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your familiar's model makes no tool calls; assign a model that does");
   }
-  return resolved;
+  return route.connection;
 }
 
 export function usageOf(result: ChatResult): BuddyStepUsage {

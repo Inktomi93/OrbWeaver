@@ -12,11 +12,17 @@ import type { Resolved } from "@orb/inference";
 import { statedOnConnection } from "@orb/inference";
 import { BUDDY_CARRY, buddyOutputCap } from "../contract/loop.ts";
 
+/** The preset folded the way a familiar turn folds it, before the session sizes its output cap: what the turn's route
+ *  is asked with. */
+export function presetFold(preset: RolePresetParams | undefined): UserIntent {
+  const { maxContextTokens: _sessionHome, ...folded } = foldGenerationParams(preset ?? {}, []);
+  return folded;
+}
+
 /** A familiar turn's generation intent, for the session it runs on. No preset (`undefined`) is the loop's own defaults
  *  under the same fold, so the no-preset turn is byte-identical to the hand-built intent this replaced apart from the
  *  cap above. */
 export function presetIntent(preset: RolePresetParams | undefined, connection: Resolved, size: number): UserIntent {
-  const { maxContextTokens: _sessionHome, ...folded } = foldGenerationParams(preset ?? {}, []);
-  const stated = statedOnConnection(folded, connection);
+  const stated = statedOnConnection(presetFold(preset), connection);
   return { ...stated, maxOutputTokens: buddyOutputCap(stated.maxOutputTokens, size), carryReasoning: BUDDY_CARRY };
 }

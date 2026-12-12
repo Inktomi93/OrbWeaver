@@ -20,7 +20,12 @@ type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
 const CORPUS_CHAT_TEXT = "Hello from the den.";
 
-// A generation row whose own server answers chat completions first, carrying no tools there, and Responses second.
+/** The first route's window, smaller than the row's own. */
+const FIRST_ROUTE_WINDOW = 4000;
+const ROW_WINDOW = 32_000;
+
+// A generation row whose own server answers chat completions first, carrying no tools there and with a smaller window,
+// and Responses second.
 async function splitRow(caller: Caller): Promise<UserConnectionId> {
   const row = await caller.connection.create({
     providerId: CUSTOM_OPENAI_PROVIDER_ID,
@@ -30,13 +35,19 @@ async function splitRow(caller: Caller): Promise<UserConnectionId> {
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      generation: { input: ["text"], context: { window: ROW_WINDOW }, tools: { parallel: false } },
       server: { detectServer: false },
       ownRoutes: [
         { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
         { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
       ],
-      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
+      routes: [
+        {
+          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          features: { toolCarriage: "none" },
+          capability: { generation: { context: { window: FIRST_ROUTE_WINDOW } } },
+        },
+      ],
     },
   });
   return row.id;
@@ -61,4 +72,7 @@ test("a familiar on a row whose first route carries no tools hatches and answers
   // The chat offers the familiar no tools outside a workspace, so its plain turn rides the first route; what matters is
   // that the role is judged on the route its tool turns take, and is not refused.
   expect(await caller.buddy.chat({ text: "Hello." })).toEqual({ reply: CORPUS_CHAT_TEXT });
+  // The session's context is sized against the window of the route its tool steps are sent on (the `context` verb, which
+  // every step's copy is cut by). Red on a first-route read: the familiar works in the first route's smaller window.
+  expect(await caller.buddy.context({})).toMatchObject({ window: ROW_WINDOW, size: ROW_WINDOW });
 });

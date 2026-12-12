@@ -5,7 +5,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgGameConfig, RpgSnapshotState, RpgToolCall } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
-import { carriesForcedToolRound, GenerationObservationPersistenceError, generationOf, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
+import { carriesForcedToolRound, GenerationObservationPersistenceError, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -19,7 +19,7 @@ import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundRequestText } from "./delivery.ts";
 import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs, toolRoundSystem } from "./prompts.ts";
-import { extractStructured, roomWindowed, stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
+import { extractStructured, roomWindowed, stateRoundIntent, stateRoundWindowOf, withGenerationObservation } from "./round-connection.ts";
 import {
   logExtractionOutcome,
   logStrippedKeys,
@@ -230,8 +230,12 @@ async function fitResyncPrompt(
   },
 ): Promise<{ readonly ok: true; readonly userPrompt: string } | { readonly ok: false; readonly reason: string }> {
   const { conn, inputs, toolRound } = args;
-  const windowTokens = generationOf(conn).context.window;
   const params = await stateRoundIntent(deps, args.chatId);
+  const windowTokens = stateRoundWindowOf(conn, {
+    toolRound,
+    params,
+    extractionSchema: constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), inputs.refs),
+  });
   const price = (candidate: string): number => resyncNeededTokens(conn, inputs, candidate, { toolRound, params });
   const fixedTokens = price(buildExtractionUserPrompt([], args.baseState, inputs.config, inputs.prose));
   if (fixedTokens >= windowTokens) {
@@ -285,7 +289,7 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     // so it keys on the capability directly, mirroring the flush's F2 posture: a resync on a manual-steering
     // connection would predictably fail and, on hosted creds, cost real spend). TWO vehicles satisfy it now:
     // wire tools (the catch-up round) or the structured writer (the degrade where no forced round is carried).
-    const toolRound = carriesForcedToolRound(conn) && hasToolWriter(conn);
+    const toolRound = carriesForcedToolRound(conn) && hasToolWriter(conn, await stateRoundIntent(deps, chatId));
     if (!(toolRound || hasStructuredWriter(conn))) {
       deps.logger.warn({ event: "rpg.resync.readonly", chatId, model: conn.model, api: conn.api }, "rpg resync: connection has no state writer — no rebuild");
       return { ok: false, reason: RESYNC_READONLY_REASON };

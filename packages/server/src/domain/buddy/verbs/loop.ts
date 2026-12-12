@@ -601,6 +601,8 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // command's trace row and the request that asked for it are one step's.
   live.stepTrace = step;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+  // `turn.resolved` is addressed by the route a tool turn is sent on (`loopConnection`), so the step's window and replay
+  // facts are its route's. The copy is cut before it can know it restates without tools, so a restatement reads them too.
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
   const read = generationReadOf(turn.resolved);
   const generation = read.generation;

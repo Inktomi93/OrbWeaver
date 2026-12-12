@@ -24,7 +24,7 @@ import { prefillFitFor } from "../plan/compose.ts";
 import { selectChatRequest } from "../route/index.ts";
 import type { AttachmentVerdict } from "./attachment-fit.ts";
 import { attachableTypesOf, attachmentVerdictOf } from "./attachment-fit.ts";
-import { carriesOfferedTools } from "./chat-rounds.ts";
+import { carriesOfferedTools, FORCED_TOOL_CHOICE } from "./chat-rounds.ts";
 
 /** What a turn asks of its route before its request exists. */
 export interface TurnNeeds {
@@ -32,6 +32,8 @@ export interface TurnNeeds {
   readonly params: UserIntent;
   /** The turn offers tools it executes. */
   readonly tools: boolean;
+  /** The turn forces a call to one of its tools: a forced tool round. Asked only while the tools ride. */
+  readonly forced?: boolean | undefined;
   /** The turn offers terminal declarations (D112), which ride only where the route writes prose beside tool calls. */
   readonly terminal: boolean;
   /** The turn ends on an assistant row it asks the model to continue: a Continue, or an authored tail prefill. */
@@ -90,6 +92,7 @@ function probeTurn(connection: TranscriptChatRequest["connection"], needs: TurnN
     systemPrompt: { static: "", dynamic: "" },
     history: asked.continues ? [PROBE_USER_ROW, PROBE_ASSISTANT_ROW] : [PROBE_USER_ROW],
     tools: asked.tools || asked.terminal ? [PROBE_TOOL] : undefined,
+    toolChoice: asked.tools && needs.forced === true ? FORCED_TOOL_CHOICE : undefined,
     terminalToolsAttached: asked.terminal,
     prefillReasoning: asked.continues ? needs.prefillReasoning : undefined,
     responseFormat: needs.responseFormat,

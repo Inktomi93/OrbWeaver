@@ -5,8 +5,10 @@
 
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
-import { isResolveRefusal, runStructuredChat, withPresetWindow } from "@orb/inference";
+import { generationOf, isResolveRefusal, runStructuredChat, turnRouteOf, withPresetWindow } from "@orb/inference";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
+import type { WireReady } from "@orb/kit/json-schema";
+import type { RpgStateParams } from "#src/domain/rpg/contract/params.ts";
 import type { ExtractCtx, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
 
 /** The structured-output schema NAME the structured extraction passes as `responseFormat.name` (OpenAI
@@ -17,12 +19,43 @@ const EXTRACTION_SCHEMA_NAME = "rpg_state_extraction";
  *  an admin turns a round's thinking down, or off, where every other turn of the room is dialed. The rest of the
  *  preset is the narrator's voice, which a tool round must not inherit. */
 export async function stateRoundIntent(deps: RpgRoundsDeps, chatId: ChatId): Promise<UserIntent> {
-  const { effort, thinkingBudgetTokens, maxOutputTokens } = await deps.rpgChatOps.resolveChatPresetParams(chatId);
+  return roundIntentOf(await deps.rpgChatOps.resolveChatPresetParams(chatId));
+}
+
+function roundIntentOf({ effort, thinkingBudgetTokens, maxOutputTokens }: UserIntent): UserIntent {
   return {
     ...(effort === undefined ? {} : { effort }),
     ...(thinkingBudgetTokens === undefined ? {} : { thinkingBudgetTokens }),
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
   };
+}
+
+/** The params a state round and the room's character turn send, from one read of the room preset: the route each is
+ *  sent on is asked with them. */
+export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId): Promise<RpgStateParams> {
+  const turn = await deps.rpgChatOps.resolveChatPresetParams(chatId);
+  return { round: roundIntentOf(turn), turn };
+}
+
+/** The window of the route a state round is sent on, which can differ from the connection's first offered route: a
+ *  forced tool round's, or the structured extraction's under its schema. The round is priced against it. */
+export function stateRoundWindowOf(
+  conn: Resolved<"chat">,
+  round: { readonly toolRound: boolean; readonly params: UserIntent; readonly extractionSchema: WireReady },
+): number {
+  const sentOn = turnRouteOf(
+    conn,
+    round.toolRound
+      ? { params: round.params, tools: true, forced: true, terminal: false, continues: false }
+      : {
+          params: round.params,
+          tools: false,
+          terminal: false,
+          continues: false,
+          responseFormat: { name: EXTRACTION_SCHEMA_NAME, schema: round.extractionSchema },
+        },
+  );
+  return generationOf(sentOn.connection).context.window;
 }
 
 /** Emit the extraction JSON TEXT: a READ-ONLY structured emission (no tools mounted — extraction never mutates

@@ -742,6 +742,29 @@ async function previewGatherFields(
   };
 }
 
+/** The preview's gather (see {@link previewGatherFields}), with the identity binding a turn resolves: the host
+ *  `steeringNote`'s `{{user}}` is the active persona and `{{char}}` the Ruling-B joined present characters (a preview
+ *  has no triggering speaker). */
+async function previewGather(ctx: ChatContext, inputs: PreviewInputs, chatId: ChatId, deps: ReadDeps): ReturnType<typeof previewGatherFields> {
+  const participants = await deps.loadParticipantViews(chatId);
+  return await previewGatherFields(ctx, {
+    chatId,
+    hostUserId: inputs.hostUserId,
+    funderUserId: inputs.funderUserId,
+    identity: {
+      user: inputs.foreign.personas.active?.name,
+      char: participants
+        .filter((p) => classifyParticipant(p)?.kind === "character")
+        .map((p) => p.displayName)
+        .join(", "),
+    },
+    prose: composeProse({ preset: inputs.foreign.promptConfig.prose }),
+    // The SAME precedence a turn resolves (room value over the frozen host's per-user default) — a preview
+    // that resolved a different posture would be an honesty instrument telling a different story.
+    knobs: resolveTeachingKnobs(inputs.metadata, inputs.foreign.chatBehavior ?? DEFAULT_CHAT_BEHAVIOR),
+  });
+}
+
 /** Build the assemble ctx for a preview from the resolved {@link PreviewInputs}. No persist, no turn. An
  *  Threads the preview user-macro registry
  *  (WAVE MU) so a previewed prompt resolves user macros exactly as a real turn would (stable-prng posture) AND
@@ -769,25 +792,7 @@ async function buildPreviewContext(
     readonly signal: AbortSignal;
   },
 ): Promise<{ assembleContext: Awaited<ReturnType<ChatContext["gatherAssembleContext"]>>; cardKeepLastX: number | undefined; turnTools: PreviewTurnTools }> {
-  const participants = await opts.deps.loadParticipantViews(chatId);
-  // The host `steeringNote`'s identity binding, resolved CHAT-SIDE exactly as the turn path does: `{{user}}` =
-  // the active persona; `{{char}}` = the Ruling-B joined present characters (a preview has no triggering speaker).
-  const gather = await previewGatherFields(ctx, {
-    chatId,
-    hostUserId: inputs.hostUserId,
-    funderUserId: inputs.funderUserId,
-    identity: {
-      user: inputs.foreign.personas.active?.name,
-      char: participants
-        .filter((p) => classifyParticipant(p)?.kind === "character")
-        .map((p) => p.displayName)
-        .join(", "),
-    },
-    prose: composeProse({ preset: inputs.foreign.promptConfig.prose }),
-    // The SAME precedence a turn resolves (room value over the frozen host's per-user default) — a preview
-    // that resolved a different posture would be an honesty instrument telling a different story.
-    knobs: resolveTeachingKnobs(inputs.metadata, inputs.foreign.chatBehavior ?? DEFAULT_CHAT_BEHAVIOR),
-  });
+  const gather = await previewGather(ctx, inputs, chatId, opts.deps);
   const gathered = await ctx.gatherAssembleContext(
     {
       chatId,
@@ -962,10 +967,10 @@ const NOTHING_ATTACHABLE: RoomInput = { attachable: [] };
 /** The attachment types the room's next turn sends beside pictures and video, gated as {@link createCheckSendAvailability}
  *  is: a stranger and an unknown room read the same NOT_FOUND, a hostless room is NOT_FOUND, and a host outside the
  *  consent set or a connection that cannot serve reads none, its connection never resolved. Otherwise the host's chat
- *  route is resolved as a turn resolves it. */
+ *  connection is resolved as a turn resolves it, and the list is the route's that the next send goes out on. */
 function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getRoomInput"] {
   return async ({ principal, chatId, signal }: GetRoomInputParams): Promise<RoomInput> => {
-    await requireParticipant(ctx, principal, chatId);
+    const membership = await requireParticipant(ctx, principal, chatId);
     const consent = await hostConsentOf(ctx, await loadParticipants(ctx.db, chatId));
     if (consent.kind === "hostless") {
       throw new ChatNotFoundError(chatId);
@@ -973,10 +978,17 @@ function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getR
     if (consent.kind === "withheld" || !(await deps.checkSendAvailability({ funderUserId: consent.hostUserId, signal })).available) {
       return NOTHING_ATTACHABLE;
     }
-    // The composer's next send, asked as a plain turn: the room's tools and preset are the turn's to gather, and a
-    // composer poll runs no gather.
-    const connection = await deps.resolveConnection({ funderUserId: consent.hostUserId, signal });
-    return { attachable: turnRouteOf(connection, { params: {}, tools: false, terminal: false, continues: false }).attachable };
+    // The composer's next send goes out on the route its needs choose: the room preset's params and the tools the turn's
+    // own gather offers, as the preview reads them.
+    const inputs = await resolvePreviewInputs(ctx, deps, chatId, { anchorPersonaId: membership.chat.anchorPersonaId, signal });
+    const { turnTools } = await previewGather(ctx, inputs, chatId, deps);
+    const route = turnRouteOf(inputs.connection, {
+      params: inputs.foreign.promptConfig.params,
+      tools: turnTools.tools,
+      terminal: turnTools.terminal,
+      continues: false,
+    });
+    return { attachable: route.attachable };
   };
 }
 

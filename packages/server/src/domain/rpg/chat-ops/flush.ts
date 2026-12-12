@@ -41,7 +41,7 @@ import type { RpgExtractionMode, RpgFlushOutcome, RpgFoldFallbackReason, RpgMerg
 import { markMergeLosses, markRefusedQuestCalls, recordToolCalls, rpgJournalTypeSchema } from "@orb/contracts/rpg";
 import type { ChatTurnId, MessageId, MessageVariantId } from "@orb/kit/ids";
 import type { RpgTurnContext } from "../contract/chat-turn.ts";
-import type { StagedTurnFlush } from "../contract/params.ts";
+import type { RpgStateParams, StagedTurnFlush } from "../contract/params.ts";
 import type { RpgContext, RpgGameRow, RpgJournalRow, RpgRunToolRound, TurnWriteFoldOutcome } from "../contract/service.ts";
 import { findLatestAssistantSlotSeq } from "../persistence/snapshots.ts";
 import { recordTurnToolCalls } from "../persistence/turn-tool-calls.ts";
@@ -177,7 +177,11 @@ const POST_COMMIT_PATH: Readonly<Record<RpgExtractionMode, "tool-round">> = {
  *  and a contributor re-spelled a registry tool's name, so the channel was withheld on purpose (read
  *  FIRST, because a collision also arrives as a `null` channel and would otherwise be reported as the
  *  wire's fault). Same round, same delta — different diagnosis, and they point at different people. */
-function foldFallbackReason(turn: CompletedTurn, mode: RpgExtractionMode, calls: readonly unknown[] | null): RpgFoldFallbackReason | null {
+function foldFallbackReason(
+  turn: CompletedTurn,
+  { mode, params }: { readonly mode: RpgExtractionMode; readonly params: RpgStateParams },
+  calls: readonly unknown[] | null,
+): RpgFoldFallbackReason | null {
   if (mode !== "folded") {
     return null;
   }
@@ -187,10 +191,15 @@ function foldFallbackReason(turn: CompletedTurn, mode: RpgExtractionMode, calls:
   if (turn.turnConnection.terminalToolsCollided.length > 0) {
     return "terminal-declaration-collided";
   }
-  return silencesProseOnFold(turn.turnConnection.connection) ? "local-engine-fold-guard" : "no-terminal-channel";
+  return silencesProseOnFold(turn.turnConnection.connection, params.turn) ? "local-engine-fold-guard" : "no-terminal-channel";
 }
 
-function resolveStateRound(ctx: RpgContext, game: RpgGameRow, turn: CompletedTurn, mode: RpgExtractionMode): RpgRunToolRound {
+function resolveStateRound(
+  ctx: RpgContext,
+  game: RpgGameRow,
+  turn: CompletedTurn,
+  { mode, params }: { readonly mode: RpgExtractionMode; readonly params: RpgStateParams },
+): RpgRunToolRound {
   const calls = mode === "folded" ? turn.turnConnection.terminalToolCalls : null;
   const shouldRound = calls === null || calls.length === 0;
   ctx.onStateRoundPath({
@@ -198,7 +207,9 @@ function resolveStateRound(ctx: RpgContext, game: RpgGameRow, turn: CompletedTur
     gameId: game.id,
     turnId: turn.turnId,
     mode,
-    ...(shouldRound ? { path: POST_COMMIT_PATH[mode], fallbackReason: foldFallbackReason(turn, mode, calls) } : { path: "folded", fallbackReason: null }),
+    ...(shouldRound
+      ? { path: POST_COMMIT_PATH[mode], fallbackReason: foldFallbackReason(turn, { mode, params }, calls) }
+      : { path: "folded", fallbackReason: null }),
   });
   if (shouldRound) {
     return POST_COMMIT_ROUND[mode](ctx);
@@ -327,9 +338,13 @@ async function flushWritableTurn(
    *  value could not work, because the caller must still publish an honest settle when this function THROWS,
    *  and the truth at that moment ("the write landed, the disclosure write blew up") exists only here. It is
    *  born `failed`, so an arm that never updates it reports the throw it took. */
-  round: { readonly mode: RpgGameRow["config"]["extractionMode"]; readonly settle: { outcome: RpgFlushOutcome; droppedReason: string | null } },
+  round: {
+    readonly mode: RpgGameRow["config"]["extractionMode"];
+    readonly params: RpgStateParams;
+    readonly settle: { outcome: RpgFlushOutcome; droppedReason: string | null };
+  },
 ): Promise<void> {
-  const { mode, settle } = round;
+  const { mode, params, settle } = round;
   // CANCELLED BEFORE WE EVEN START (the caller pressed Stop while an earlier speaker's round was still queued):
   // no reads, no round, no spend. Byte-identical to a non-writing turn.
   if (isCancelled(turn.signal)) {
@@ -337,7 +352,7 @@ async function flushWritableTurn(
     ctx.onStateRoundCancelled({ chatId: game.chatId, gameId: game.id, turnId: turn.turnId, discardedStagedWrites: false });
     return;
   }
-  const produced = await stageStateRound(ctx, game, turn, resolveStateRound(ctx, game, turn, mode));
+  const produced = await stageStateRound(ctx, game, turn, resolveStateRound(ctx, game, turn, { mode, params }));
   // THE WRITE BOUNDARY, RE-READ: REFUSE TO WRITE, NEVER ROLL
   // BACK. A round that was cancelled while in flight discards whatever it staged and writes nothing — so a
   // cancelled round is byte-identical to a non-writing turn, the same errors-as-data invariant a failed
@@ -407,7 +422,8 @@ async function flushWritableTurn(
  *  already total — and the ledger the inner function writes is what makes the event honest about WHICH arm
  *  ended the round. */
 export async function flushTurn(ctx: RpgContext, game: RpgGameRow, mode: RpgGameRow["config"]["extractionMode"], turn: CompletedTurn): Promise<void> {
-  if (deriveTrackersReadOnly(mode, turn.turnConnection.connection)) {
+  const params = await ctx.resolveStateParams(game.chatId);
+  if (deriveTrackersReadOnly(mode, turn.turnConnection.connection, params)) {
     // Manual-steering: the resolved connection has no write path for this mode — no round, no failing call.
     // It STILL settles, with the arm named: this game will never extract, and a reader (or a barrier) that
     // learns that immediately is told the truth, where silence reads exactly like a round still in flight.
@@ -419,7 +435,7 @@ export async function flushTurn(ctx: RpgContext, game: RpgGameRow, mode: RpgGame
   // Born `failed`: if the round throws before any arm records its verdict, that is precisely what happened.
   const settle: { outcome: RpgFlushOutcome; droppedReason: string | null } = { outcome: "failed", droppedReason: null };
   try {
-    await flushWritableTurn(ctx, game, turn, { mode, settle });
+    await flushWritableTurn(ctx, game, turn, { mode, params, settle });
   } finally {
     // SETTLE FIRST, then close the live lifecycle: both are fire-and-forget, and the observability event is
     // the one a barrier is waiting on.

@@ -3,6 +3,7 @@
 // A turn's tool and prefill verdicts are the route's the turn is sent on, not the connection's first offered route. Each
 // case binds a connection whose routes disagree, attaches the react tool, and reads the provider request the turn sent
 // and the room's warnings. Only the provider's HTTP replies are scripted; the shipped rows and curated facts decide.
+import { PDF_MIME } from "@orb/contracts/assets";
 import type { ChatWarningCode } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
@@ -181,8 +182,9 @@ test("OpenRouter auto, Claude Sonnet 4: a Continue with tools keeps its trailing
 const FIRST_ROUTE_WINDOW = 2000;
 const SECOND_ROUTE_WINDOW = 64_000;
 
-// A connection's own server answers two protocols that disagree on tool carriage and on the window, with no curated row and
-// no native api to rank them: the first route carries no tools and the second does. A tool turn goes to the second.
+// A connection's own server answers two protocols that disagree on tool carriage, the window and file input, with no
+// curated row and no native api to rank them: the first route carries no tools and reads no files, and the second does
+// both. A tool turn goes to the second.
 async function bindSplitRow(h: ChatRoot): Promise<void> {
   const route = (api: "chat-completions" | "responses") => ({ wire: "openai-compat", api, path: null }) as const;
   const row = await h.root.services.connection.create({
@@ -205,7 +207,7 @@ async function bindSplitRow(h: ChatRoot): Promise<void> {
           features: { toolCarriage: "none" },
           capability: { generation: { context: { window: FIRST_ROUTE_WINDOW } } },
         },
-        { route: route("responses"), capability: { generation: { context: { window: SECOND_ROUTE_WINDOW } } } },
+        { route: route("responses"), capability: { generation: { input: ["text", "file"], context: { window: SECOND_ROUTE_WINDOW } } } },
       ],
     },
   });
@@ -269,4 +271,18 @@ test("OpenAI auto, gpt-6.2-sol: a stored tool exchange replays on the next turn 
   expect(offersReact(h.sent[2]?.body)).toBe(false);
   const input = field(h.sent[2]?.body, "input");
   expect(Array.isArray(input) ? input.map((item) => field(item, "type")) : null).toContain("function_call");
+});
+
+// The composer offers the attachments the room's next send carries on the route it goes out on (`getRoomInput`): a room
+// that offers tools sends on Responses, which reads a PDF. Red on a plain-turn or first-route read: the composer offers
+// no PDF in a room whose every send would carry one.
+test("the composer offers the attachments of the route the room's next send goes out on", async () => {
+  await using h = await routeRoom(null, []);
+  await bindSplitRow(h);
+  const signal = new AbortController().signal;
+  expect((await h.root.services.chat.getRoomInput({ principal: h.owner, chatId: h.chatId, signal })).attachable).toContain(PDF_MIME);
+
+  // Control: with the react tool off the next send offers no tools, goes out on chat completions and carries no PDF.
+  await h.root.services.chat.setCharactersCanReact({ principal: h.owner, chatId: h.chatId, enabled: false });
+  expect((await h.root.services.chat.getRoomInput({ principal: h.owner, chatId: h.chatId, signal })).attachable).not.toContain(PDF_MIME);
 });

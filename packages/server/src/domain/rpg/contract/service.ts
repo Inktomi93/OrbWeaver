@@ -105,6 +105,7 @@ import type {
   RestoreCheckpointParams,
   ResyncFromStoryParams,
   RollDiceParams,
+  RpgStateParams,
   StagedJournalEntry,
   StagedTurnFlush,
   TurnSnapshotTarget,
@@ -703,6 +704,9 @@ export interface RpgContext {
    *  one the next turn rides; a disabled host stands as a departed one, so no read resolves its connection. */
   readonly resolveRoomFunder: (chatId: ChatId) => Promise<ConsentingHostId | null>;
   readonly resolveStateDelivery: RpgResolveStateDelivery;
+  /** The params a state round and the room's character turn send, which the flush's write-path and fold verdicts ask
+   *  the route with. Wired at compose, which owns the room preset read. */
+  readonly resolveStateParams: (chatId: ChatId) => Promise<RpgStateParams>;
   /** Does the post-commit state round fit the funder's chat connection window, over `baseState`? Wired at compose,
    *  which owns the round's prompt builders; `null` when it fits or the connection does not resolve. Kept off
    *  `resolveStateDelivery` because the gather calls that one every turn and this prices a whole request. */
