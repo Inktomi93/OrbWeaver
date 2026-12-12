@@ -3,6 +3,7 @@
 // under one pinned toolbar. Export and Delete live on the list's row kebab, the one home of a list's lifecycle verbs.
 
 import type { WordListView } from "@orb/contracts/word-lists";
+import { WORD_LIST_DESCRIPTION_MAX } from "@orb/contracts/word-lists";
 import type { WordListId } from "@orb/kit/ids";
 import { EmptyState } from "@orb/ui/empty-state";
 import { Icon, Pencil, Type } from "@orb/ui/icons";
@@ -16,7 +17,7 @@ import { useInvalidation, useSuspenseQuery, useTRPC, useUpdateWordList } from "#
 import type { AutosaveSession } from "#forms/editor";
 import { AutosaveStatus } from "#forms/editor";
 import type { CollectionMemberView, DrillBack } from "#lib";
-import { useFocusOnMount, WORD_LIST_DESCRIPTION_FIELD_NAME, WORD_LIST_RENAME_NAME } from "#lib";
+import { useFocusOnMount, WORD_LIST_DESCRIPTION_FIELD_NAME, WORD_LIST_DESCRIPTION_PLACEHOLDER, WORD_LIST_RENAME_NAME } from "#lib";
 import { WordListRenameDialog } from "../components/word-list-rename-dialog.tsx";
 import { WordPhraseList } from "../components/word-phrase-list.tsx";
 import type { WordListFormValues } from "../hooks/use-word-list-form.ts";
@@ -49,7 +50,10 @@ function WordListMemberEditor({ id, back }: { readonly id: WordListId; readonly 
   const invalidation = useInvalidation();
   const { data: list } = useSuspenseQuery(trpc.wordLists.get.queryOptions({ id }));
   const update = useUpdateWordList({ trpc, invalidation });
-  const save = (values: WordListFormValues): Promise<unknown> => update.mutateAsync({ id, description: values.description, effect: values.effect });
+  // A description past the cap is the field's own refusal, and the server would refuse the whole save for it, so it stays
+  // out and the effect beside it still saves.
+  const save = (values: WordListFormValues): Promise<unknown> =>
+    update.mutateAsync({ id, effect: values.effect, ...(values.description.length > WORD_LIST_DESCRIPTION_MAX ? {} : { description: values.description }) });
   return (
     <WordListForm entityId={id} save={save} serverValues={{ description: list.description ?? "", effect: list.effect }}>
       {(session): ReactElement => <WordListMemberBody back={back} list={list} session={session} />}
@@ -87,7 +91,14 @@ function WordListMemberBody({
         title={list.name}
       />
       <session.form.AppField name="description">
-        {(field): ReactElement => <field.TextareaField label={WORD_LIST_DESCRIPTION_FIELD_NAME} placeholder="Optional" rows={2} />}
+        {(field): ReactElement => (
+          <field.TextareaField
+            label={WORD_LIST_DESCRIPTION_FIELD_NAME}
+            maxLength={WORD_LIST_DESCRIPTION_MAX}
+            placeholder={WORD_LIST_DESCRIPTION_PLACEHOLDER}
+            rows={2}
+          />
+        )}
       </session.form.AppField>
       <session.form.AppField name="effect">
         {(field): ReactElement => <WordEffectControl onCommit={field.handleChange} value={field.state.value} />}

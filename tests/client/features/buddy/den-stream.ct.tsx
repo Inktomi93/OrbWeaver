@@ -199,12 +199,15 @@ test("a running build's console shows a step while the next step's model call is
 
     // ONE hook owns the console's room: every progress snapshot the room served re-read the transcript exactly once.
     // A second tail hook on the same build (a surface-level join beside the console's own) reads every step twice.
-    const servedProgress = root.app.workloadEvents
-      .getRecentWorkloadEvents(id)
-      .slice(0, delivered)
-      .filter((event) => event.type === "progress").length;
-    await expect.poll(() => transcriptInvalidations(page), { timeout: SETTLE_TIMEOUT_MS }).toBe(servedProgress);
-    expect(servedProgress).toBeGreaterThan(0);
+    const servedProgress = (): number =>
+      root.app.workloadEvents
+        .getRecentWorkloadEvents(id)
+        .slice(0, delivered)
+        .filter((event) => event.type === "progress").length;
+    // The premise: the room served a progress snapshot, which a reconnect carries one connection at a time.
+    await expect.poll(servedProgress, { timeout: SETTLE_TIMEOUT_MS }).toBeGreaterThan(0);
+    const served = servedProgress();
+    await expect.poll(() => transcriptInvalidations(page), { timeout: SETTLE_TIMEOUT_MS }).toBe(served);
   } finally {
     releaseStepTwo.resolve();
   }

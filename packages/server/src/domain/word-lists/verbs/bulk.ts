@@ -1,7 +1,7 @@
 // verbs: removeWords, moveWords, importWords and previewImport — bulk edit and the one import path. A move writes both
 // lists in one batch, so a phrase is never in both or in neither. An import into a new list refuses a taken name before
-// it reads. A list file this app wrote brings its description to a new list; an import into an existing list keeps
-// that list's own.
+// it reads. A list file this app wrote, read as a list file (`json`), brings its description to a new list; read in any
+// other format it is that format's phrases and describes nothing. An import into an existing list keeps that list's own.
 
 import type { ImportWordsInput } from "@orb/contracts/word-lists";
 import { wordPhraseKey } from "@orb/contracts/word-lists";
@@ -89,7 +89,7 @@ async function planImport(ctx: WordListsContext, ownerId: UserId, input: ImportW
     }
     const fresh = importedEntries({ name: into.name, format, text, mode: "replace", existing: [] });
     return {
-      target: { kind: "new", name: into.name, description: describedBy(text), effect: into.effect },
+      target: { kind: "new", name: into.name, description: format === "json" ? describedBy(text) : null, effect: into.effect },
       read: fresh,
       added: fresh.added,
       removed: 0,

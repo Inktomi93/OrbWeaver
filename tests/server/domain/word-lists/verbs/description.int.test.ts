@@ -1,9 +1,10 @@
 // @subject packages/server/src/domain/word-lists/verbs/write.ts
 // @subject packages/server/src/domain/word-lists/verbs/bulk.ts
 // @subject packages/server/src/domain/word-lists/verbs/portability.ts
-// A Word list's description: the owner writes, changes and clears it, and a blank one is none; each shipped list arrives
-// with its own; a shared list file brings its description to a new list but never onto a list the owner holds; and a
-// backup restore lands it on another box.
+// A Word list's description: the owner writes, changes and clears it, and a blank one is none, NUL counted as nothing;
+// each shipped list arrives with its own; a shared list file read as a list file brings its description to a new list but
+// never onto a list the owner holds, and the same file read as plain lines brings none; and a backup restore lands it on
+// another box.
 import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import { SEED_MANIFEST } from "@orb/default-content";
 import { expect, test } from "@orb/testkit/node";
@@ -30,6 +31,10 @@ test("the owner writes, changes and clears a list's description, and a blank one
   // An update that names no description leaves it as it is.
   expect((await caller.wordLists.update({ id: bare.id, effect: -10 })).description).toBe("Mine now.");
   expect((await caller.wordLists.update({ id: bare.id, description: "   " })).description).toBeNull();
+  // The column drops NUL, so a description of NUL and whitespace is as blank as one of whitespace alone.
+  expect((await caller.wordLists.update({ id: bare.id, description: "Mine again." })).description).toBe("Mine again.");
+  expect((await caller.wordLists.update({ id: bare.id, description: " \u0000 " })).description).toBeNull();
+  expect((await caller.wordLists.create({ name: "Nul", description: "\u0000", entries: [] })).description).toBeNull();
   expect((await caller.wordLists.update({ id: described.id, description: null })).description).toBeNull();
   expect((await caller.wordLists.get({ id: described.id })).description).toBeNull();
 });
@@ -60,6 +65,17 @@ test("a shared list file brings its description to a new list and never onto a l
   // The control: the import did land on the held list.
   expect(after.entries).toEqual(["delve", "tapestry"]);
   expect(after.description).toBe("My own words.");
+
+  // The same file read as plain lines is phrases and nothing more: its header describes nothing.
+  const asLines = await caller.wordLists.importWords({
+    format: "text",
+    text: file.fileText,
+    into: { kind: "new", name: "Lines", effect: WORD_EFFECT_DEFAULT },
+  });
+  const lines = await caller.wordLists.get({ id: asLines.list.id });
+  // The control: the import read the file's lines as its phrases.
+  expect(lines.entries.length).toBeGreaterThan(0);
+  expect(lines.description).toBeNull();
 
   // Text with no list file in it describes nothing.
   const plain = await caller.wordLists.importWords({ format: "text", text: "delve\n", into: { kind: "new", name: "Plain", effect: WORD_EFFECT_DEFAULT } });

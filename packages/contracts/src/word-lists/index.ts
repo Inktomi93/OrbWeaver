@@ -17,7 +17,7 @@ export const WORD_EFFECT_MAX = 100;
 export const WORD_EFFECT_DEFAULT = -50;
 
 export const WORD_LIST_NAME_MAX = 80;
-const WORD_LIST_DESCRIPTION_MAX = 2000;
+export const WORD_LIST_DESCRIPTION_MAX = 2000;
 export const WORD_PHRASE_MAX = 200;
 export const WORD_LIST_ENTRIES_MAX = 10_000;
 /** The inline extras the editor adds beside a preset's attached lists; a long list belongs in the library. A preset lifted

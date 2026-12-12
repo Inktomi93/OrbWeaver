@@ -12,6 +12,7 @@ export const WORD_LIST_NAME_FIELD_NAME = "List name";
 export const WORD_LIST_IMPORT_NAME = "Import word list";
 export const WORD_LIST_RENAME_NAME = "Rename";
 export const WORD_LIST_DESCRIPTION_FIELD_NAME = "Description";
+export const WORD_LIST_DESCRIPTION_PLACEHOLDER = "Optional";
 export const WORD_LIST_DELETE_DESCRIPTION = "Deleting a list removes its phrases. This can't be undone.";
 
 /** The effect slider and its exact-entry twin. */

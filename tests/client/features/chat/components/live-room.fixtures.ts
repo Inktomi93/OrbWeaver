@@ -103,6 +103,10 @@ export async function relayLiveRoom(page: Page, root: Harness, chatId: ChatId, v
         await Promise.race([arrived.promise, aborted]);
         arrived = Promise.withResolvers<void>();
       }
+      // A connection that ended while it waited serves nothing, so the frames stay for the connection that is live.
+      if (signal.aborted) {
+        return [];
+      }
       const fresh = raised.slice(served);
       served = raised.length;
       return fresh;
