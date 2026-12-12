@@ -3,10 +3,12 @@
 
 import type { UserConnection } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
-import { userConnections } from "@orb/db";
+import { userConnections, userCredentials } from "@orb/db";
 import type { StoredConnectionRead } from "@orb/inference";
 import type { UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
-import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, ne, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { StoredConnectionRow } from "../contract/stored.ts";
 import { parseStoredConnection } from "../contract/stored.ts";
 
@@ -87,11 +89,18 @@ export async function updateOwnedConnection(
 
 type ConnectionPatch = Partial<Omit<ConnectionInsert, "id" | "ownerId" | "createdAt">>;
 
+const labelHolder = alias(userConnections, "restore_label_holder");
+
 /** Put each column `written` set back to its `prior` value, only while that column still holds what was written. The
  *  owner's embedder edits are queued, but a label or cache edit is written at once and the boot seed writes outside the
  *  queue, so a newer write can land before the undo: a column it changed keeps its value, and the columns it left alone
  *  go back. One UPDATE with a guard per column, so the checks and the writes cannot interleave; each value binds
- *  through its column's own encoding, so a JSON column compares as stored text. */
+ *  through its column's own encoding, so a JSON column compares as stored text.
+ *
+ *  @remarks
+ *  The undo never fails on a newer write. The owner's label is unique, so a prior label another row took meanwhile
+ *  leaves the column as it is. A prior credential deleted meanwhile restores as null, which is what its foreign key's
+ *  SET NULL would have left. */
 export async function restoreOwnedConnectionIf(
   db: Db,
   ownerId: UserId,
@@ -99,13 +108,34 @@ export async function restoreOwnedConnectionIf(
   args: { readonly written: ConnectionPatch; readonly prior: ConnectionPatch },
 ): Promise<void> {
   const columns = getTableColumns(userConnections);
+  const { label, credentialId } = args.prior;
+  const holds = (name: keyof ConnectionPatch): SQL => {
+    const written = args.written[name];
+    const column = columns[name];
+    return written === null || written === undefined ? isNull(column) : eq(column, written);
+  };
+  // The model check answers for the model the row holds, so it goes back with the model whatever a newer write set it
+  // to, and stays with a model a newer write moved.
+  const guardOf = (name: keyof ConnectionPatch): SQL => holds(name === "modelCheck" && "model" in args.written ? "model" : name);
+  const restoredOf = (name: keyof ConnectionPatch): SQL => {
+    if (name === "label" && label !== undefined) {
+      const taken = db
+        .select({ id: labelHolder.id })
+        .from(labelHolder)
+        .where(and(eq(labelHolder.ownerId, ownerId), eq(labelHolder.label, label), ne(labelHolder.id, connectionId)));
+      return sql`case when ${notExists(taken)} then ${sql.param(label, columns.label)} else ${columns.label} end`;
+    }
+    if (name === "credentialId" && credentialId !== undefined && credentialId !== null) {
+      return sql`(select ${userCredentials.id} from ${userCredentials} where ${userCredentials.id} = ${sql.param(credentialId, columns.credentialId)})`;
+    }
+    return sql`${sql.param(args.prior[name] ?? null, columns[name])}`;
+  };
   const guarded = Object.fromEntries(
-    Object.entries(args.written).map(([name, written]) => {
-      const column = columns[name as keyof typeof columns];
-      const holdsWritten = written === null || written === undefined ? isNull(column) : eq(column, written);
-      const prior = args.prior[name as keyof ConnectionPatch];
-      return [name, sql`case when ${holdsWritten} then ${sql.param(prior ?? null, column)} else ${column} end`];
-    }),
+    // `written` is the patch the verb built, so its keys are patch columns.
+    (Object.keys(args.written) as (keyof ConnectionPatch)[]).map((name) => [
+      name,
+      sql`case when ${guardOf(name)} then ${restoredOf(name)} else ${columns[name]} end`,
+    ]),
   );
   await db
     .update(userConnections)
