@@ -93,18 +93,8 @@ export type {
   WireEmbedding,
 } from "./roles.ts";
 export { embedRequestTimeoutMs, imageRequestTimeoutMs } from "./roles.ts";
-export type {
-  AddSpanEvent,
-  ClaudeRuntimeScope,
-  DocumentUploadKey,
-  DocumentUploadStore,
-  EndpointModel,
-  LocalLightModelSlot,
-  Reachability,
-  SpawnIdentity,
-  StoredConnectionRead,
-} from "./runtime.ts";
-export { LOCAL_LIGHT_MODEL_SLOTS } from "./runtime.ts";
+// The http seam's span hook still reads this deps callback through the barrel.
+export type { AddSpanEvent } from "./runtime.ts";
 export type {
   Scrubbed,
   ScrubbedError,

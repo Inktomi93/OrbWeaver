@@ -11,6 +11,7 @@
 
 import type { CatalogReader, ProviderDef, ServerFeatures } from "@orb/contracts/inference";
 import { catalogReaderOf, foldFeatures, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { everyRow } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
@@ -31,6 +32,9 @@ import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/
 import { listedIdSchema } from "../contract/runtime.ts";
 import { POSITIVE_INT } from "./endpoint-read.ts";
 import { llamaCppPropsSchema, namesLlamaCpp } from "./llama-cpp-props.ts";
+import { KOBOLDCPP_VERSION_PATH } from "./readers/koboldcpp.ts";
+import { LLAMA_CPP_PROPS_PATH } from "./readers/llama-cpp.ts";
+import { LM_STUDIO_MODELS_PATH } from "./readers/lm-studio.ts";
 
 const KOBOLDCPP_RESULT = "KoboldCpp";
 // Ollama's root route answers this text (`server/routes.go`); its `/api/version` is a bare `{version}` any server
@@ -79,13 +83,14 @@ const lmStudioModelsSchema = z.looseObject({
   data: z.array(z.looseObject({ object: z.literal("model"), compatibility_type: z.string(), state: z.string() })).min(1),
 });
 
-const PROBES = [
-  { server: "koboldcpp", path: "/api/extra/version", schema: koboldVersionSchema },
-  { server: "llama-cpp", path: "/props", schema: llamaCppPropsSchema.refine(namesLlamaCpp) },
+// One probe per detectable server, so a server added to the detected tuple fails `tsc` here until it names its probe.
+const PROBES = everyRow<DetectionProbe, "server">()([
+  { server: "koboldcpp", path: KOBOLDCPP_VERSION_PATH, schema: koboldVersionSchema },
+  { server: "llama-cpp", path: LLAMA_CPP_PROPS_PATH, schema: llamaCppPropsSchema.refine(namesLlamaCpp) },
   { server: "ollama", path: "/", body: "text", schema: ollamaRootSchema },
-  { server: "lm-studio", path: "/api/v0/models", schema: lmStudioModelsSchema },
+  { server: "lm-studio", path: LM_STUDIO_MODELS_PATH, schema: lmStudioModelsSchema },
   { server: VLLM_PROVIDER_ID, path: MODEL_LIST_PATH, schema: vllmModelsSchema },
-] as const satisfies readonly DetectionProbe[];
+]);
 
 type AnswerArgs = DetectArgs & { readonly signal: AbortSignal };
 

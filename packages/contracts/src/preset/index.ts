@@ -96,7 +96,7 @@ const MAX_QUESTION_LENGTH = 2000;
 const MAX_SEPARATOR_LENGTH = 64;
 
 // The deploy's OWN `CLAUDE_CODE_*` pins — the isolation set the subprocess builder writes
-// (`infra/providers/backends/agent-sdk/env.ts` `ISOLATION_PINS`, which is typed BY this tuple, so the two
+// (`ISOLATION_PINS` in `packages/inference/src/backends/agent-sdk/env.ts`, which is typed BY this tuple, so the two
 // cannot drift) plus the project-memory suppression each builder sets. THE NAMES LIVE HERE, IN CONTRACTS,
 // BECAUSE THE WRITE SCHEMA MUST REFUSE THEM: they sit inside the `CLAUDE_*` namespace the hatch
 // admits, so an allowlist that stopped at the namespace let a preset re-enable auto-memory, background

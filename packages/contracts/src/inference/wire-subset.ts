@@ -371,6 +371,8 @@ interface WireSubsetFields {
   /** Keep `minItems`, clamped to {@link CLAMPED_MIN_ITEMS}, instead of stripping it. A mode that sets this must
    *  leave `minItems` out of its `strip` set, or the keyword is gone before the clamp sees it. */
   readonly clampMinItems: boolean;
+  /** The endpoint enforces the response format as a strict grammar, so the format rides with `strict: true`. */
+  readonly strictFormat: boolean;
   /** Refuse a `$ref` inside a `$defs` member (llama.cpp's converter breaks on a nested reference). */
   readonly refuseNestedRef?: true;
   /** The vendor's per-request ceilings as documented; a capability row names the mode whose ceilings bind
@@ -420,6 +422,7 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     pinClosed: false,
     requireAllAsNullable: false,
     clampMinItems: false,
+    strictFormat: false,
   },
   // platform.claude.com structured-outputs: bounds unsupported except `minItems` 0|1; `oneOf`, `not`, `anyOf` beside
   // the node's own keys, `allOf` with `$ref` and external `$ref` unsupported; one complexity table for every request with `output_config.format`
@@ -432,6 +435,7 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     pinClosed: true,
     requireAllAsNullable: false,
     clampMinItems: true,
+    strictFormat: false,
     refuseRecursion: true,
     limits: { maxOptionalProps: 24, maxUnionProps: 16, maxStrictTools: 20 },
   },
@@ -446,6 +450,7 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     pinClosed: true,
     requireAllAsNullable: true,
     clampMinItems: false,
+    strictFormat: true,
     limits: { maxObjectProps: 5000, maxDepth: 10, maxEnumValues: 1000, maxNameChars: 120_000, maxLongEnumChars: 15_000 },
   },
   // vLLM xgrammar compiles the bounds, so they survive; it refuses the array and number features below. vLLM checks them
@@ -459,6 +464,7 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     pinClosed: true,
     requireAllAsNullable: false,
     clampMinItems: false,
+    strictFormat: true,
   },
   // llama.cpp's JSON-schema-to-grammar converter, which Ollama and KoboldCpp run too. It skips what it cannot
   // express silently (KoboldCpp then generates unconstrained), so everything it cannot carry is refused here.
@@ -483,6 +489,7 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     pinClosed: true,
     requireAllAsNullable: false,
     clampMinItems: false,
+    strictFormat: false,
     refuseNestedRef: true,
   },
   // Google ignores unsupported constraints and reads oneOf as anyOf; neither preserves validation semantics.
@@ -511,6 +518,7 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     pinClosed: false,
     requireAllAsNullable: false,
     clampMinItems: false,
+    strictFormat: false,
     refuseRequiredRecursion: true,
   },
 };

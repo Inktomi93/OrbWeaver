@@ -6,7 +6,7 @@ updated: 2026-12-06
 
 # DeepSeek model matrix — per-model facts on each route
 
-One row per current DeepSeek model, one table per axis group, with the vendor's value and what we resolve on each route. The vendor-level surface (fields, errors, prices, prefill and reasoning seeds) lives in `docs/law/deepseek-api-surface.md`; this doc does not restate it.
+One row per current DeepSeek model, one table per axis group, with the vendor's value and what we resolve on each route. The vendor-level surface (fields, errors, prices, prefill and reasoning seeds) lives in `docs/law/deepseek-api-surface.md`; this doc does not restate it. Our cells report the rows under `packages/inference/src/capability/sources/`. Those rows are the truth, and no checker compares this doc with them.
 
 ## Routes, tags and the Ours column
 

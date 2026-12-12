@@ -26,8 +26,9 @@ import {
 import { envNameKey } from "@orb/kit/env-file";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
-import type { ClaudeRuntimeScope, ScrubbedText, SpawnIdentity } from "#contract";
+import type { ScrubbedText } from "#contract";
 import { ownText, ProviderError } from "#contract";
+import type { ClaudeRuntimeScope, SpawnIdentity } from "#src/contract/runtime.ts";
 import type { ClaudeChildCredential, ClaudeRuntimeOverrides, ClaudeSdkEnvArgs } from "./contract.ts";
 
 // The host conveniences the bundled runtime actually needs. This allowlist is the whole host baseline: an app secret,

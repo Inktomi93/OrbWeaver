@@ -4,7 +4,6 @@ import type { ImageryWarning } from "@orb/contracts/imagery";
 import { IMAGERY_PLAIN_WARNING_CODES } from "@orb/contracts/imagery";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
 import type { ImageProviderDeps, ImageProviderOps } from "../contract/generation-ops.ts";
 
@@ -44,7 +43,7 @@ export function createImageProviderOps(deps: ImageProviderDeps): ImageProviderOp
   return {
     resolveGenerateImage: async (runAs, signal, actor): ReturnType<ImageProviderOps["resolveGenerateImage"]> => {
       const { resolved } = await deps.resolve({ task: "generateImage", principal: runAs, signal, reach: "full", ...(actor !== undefined ? { actor } : {}) });
-      return { connection: resolved as Resolved<"generateImage">, capability: generationOf(resolved) };
+      return { connection: resolved, capability: generationOf(resolved) };
     },
     generateImage: async (req): ReturnType<ImageProviderOps["generateImage"]> => {
       const result = await deps.generateImage(req);

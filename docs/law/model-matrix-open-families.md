@@ -6,7 +6,7 @@ updated: 2026-12-07
 
 # Model matrix — open and third-party families on the hosted routers
 
-This matrix states, per model and per route, what OpenRouter, LiteRouter and NanoGPT list, what the model's author documents, and what our capability record resolves from those lists.
+This matrix states, per model and per route, what OpenRouter, LiteRouter and NanoGPT list, what the model's author documents, and what our capability record resolves from those lists. Our cells report the rows under `packages/inference/src/capability/sources/`. Those rows are the truth, and no checker compares this doc with them.
 It covers the newest Qwen, Kimi, GLM, MiniMax, DeepSeek, Llama, Meta Muse, Mistral, Grok, Hermes, Gemma and MiMo models, and the other chat models in OpenRouter's weekly usage ranking.
 The second half (thinking, combinations, turns, samplers, caching and the probe log) is `docs/law/model-matrix-open-families-2.md`.
 Router-level facts live in `docs/law/openrouter-api-surface.md`, `docs/law/literouter-api-surface.md` and `docs/law/nanogpt-api-surface.md`; this doc does not restate them.

@@ -5,6 +5,7 @@
 // is an honoured field. The capture, with every request id, is banked in `docs/law/anthropic-api-surface.md`.
 
 import { WIRE } from "@orb/contracts/inference";
+import { PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 const PROBE = "docs/law/anthropic-api-surface.md, sampler probe";
@@ -15,7 +16,7 @@ export const measuredAnthropicRows = [
     generation: {
       sampling: {
         temperature: { min: 0, max: 1 },
-        topP: { min: 0, max: 1 },
+        topP: PROBABILITY,
         // The API refused no top_k value: 0 and 100000 both answered 200, so the span is the measured one.
         topK: { min: 0, max: 100_000 },
         stop: true,

@@ -1,8 +1,8 @@
 // @subject packages/inference/src/backends/google/usage.ts
 // How a Gemini turn's `usageMetadata` becomes its token counts. A tool-use prompt Google bills beside the prompt is
-// input, so it adds to the input count. Output is the candidates plus the thoughts when both are stated. When they are
-// not, output is the total less the prompt, but only when no tool-use prompt hides inside that difference, so a turn
-// with one states no output rather than a wrong one. Entry: the executor's chat turn, Google's stream scripted.
+// input, so it adds to the input count. Output is the stated candidates plus any stated thoughts: Google omits the
+// thoughts count on a turn that did not think. With no stated candidates, output is the total less the prompt, but
+// only when no tool-use prompt hides inside that difference, so a turn with one states no output rather than a wrong one. Entry: the executor's chat turn, Google's stream scripted.
 import { expect, test } from "@orb/testkit/node";
 import { googleChatTurn } from "./chat-stream.fixtures.ts";
 
@@ -22,6 +22,11 @@ test.for([
     label: "a tool-use prompt with no stated candidates leaves the output unstated, never the total less the prompt",
     usage: { promptTokenCount: 9, toolUsePromptTokenCount: 5, totalTokenCount: 17 },
     counts: { tokensIn: 14, tokensOut: null, reasoningTokens: null, reasoningTokenProvenance: "unrecorded" },
+  },
+  {
+    label: "a tool-use prompt beside stated candidates on a turn that did not think makes the candidates the output",
+    usage: { promptTokenCount: 100, toolUsePromptTokenCount: 40, candidatesTokenCount: 25, totalTokenCount: 165 },
+    counts: { tokensIn: 140, tokensOut: 25, reasoningTokens: null, reasoningTokenProvenance: "unrecorded" },
   },
   {
     label: "with no tool-use prompt and no stated candidates, the output is the total less the prompt",

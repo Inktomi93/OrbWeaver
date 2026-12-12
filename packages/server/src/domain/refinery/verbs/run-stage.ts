@@ -48,7 +48,7 @@ import type { RefineryRun, RefinerySessionView, RefineryStage } from "@orb/contr
 import { REFINERY_STAGE_PAYLOADS, refineryRewriteParseSchema } from "@orb/contracts/refinery";
 import type { ResponseFormat, RoleClients, StructuredOptions } from "@orb/contracts/role-clients";
 import { refineryRuns, refinerySessions } from "@orb/db";
-import { runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { runStructuredTurn, StructuredOutputError, soleReplyOf } from "@orb/inference";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { ModelId, RefineryRunId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -545,10 +545,12 @@ async function runOne<T>(
   const run = async (correction?: string): Promise<string> => {
     const userPrompt = correction === undefined ? args.prompts.user : `${args.prompts.user}\n\n${correction}`;
     const res = await args.rc.structured([{ systemPrompt: args.prompts.system, userPrompt }], args.sampleOpts);
-    const item = res.items[0];
-    promptTokens = item?.usage.tokensIn ?? null;
-    outputTokens = item?.usage.tokensOut ?? null;
-    return item?.text ?? "";
+    // An empty reply still counts its tokens and reads as a blank reply, which the structured turn retries.
+    const reply = soleReplyOf(res);
+    const { text, usage } = reply.kind === "answered" ? reply.item : { text: "", usage: reply.usage };
+    promptTokens = usage?.tokensIn ?? null;
+    outputTokens = usage?.tokensOut ?? null;
+    return text;
   };
   try {
     const payload = await runStructuredTurn({ payloadSchema: parse.schema, run, onRetry: traceStructuredRetry(args.lane) });

@@ -33,7 +33,7 @@ export function compileRows(file: string, raw: unknown): readonly CompiledRow[] 
   return parsed.data.map((row) => ({
     row,
     model: row.match?.model !== undefined ? new RegExp(row.match.model, "i") : null,
-    ids: row.match?.ids !== undefined ? new Set(row.match.ids.map((id) => modelKeyOf(id))) : null,
+    ids: row.match?.ids !== undefined ? new Set(row.match.ids.map((id) => modelKeyOf(id).toLowerCase())) : null,
   }));
 }
 
@@ -45,7 +45,7 @@ function rowMatches(compiled: CompiledRow, key: ModelId, query: RowQuery): boole
   if (compiled.model !== null && !compiled.model.test(key)) {
     return false;
   }
-  if (compiled.ids !== null && !compiled.ids.has(key)) {
+  if (compiled.ids !== null && !compiled.ids.has(key.toLowerCase())) {
     return false;
   }
   return routeMatches(match, query.route);

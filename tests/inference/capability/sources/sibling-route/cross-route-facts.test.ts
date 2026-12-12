@@ -97,7 +97,7 @@ test("neither the window nor modalities cross onto an own-server row, whose serv
   ]);
   expect(siblingFromOpenRouter([routerRow()], MODEL, ENDPOINT)).toBeUndefined();
   // The control: the same row onto a hosted route carries the window and the input.
-  expect(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)).toEqual({ patch: { context: { window: WINDOW }, input: ["text", "image"] }, guesses: [] });
+  expect(siblingFromOpenRouter([routerRow()], MODEL, HOSTED)).toEqual({ patch: { context: { window: WINDOW }, input: ["text", "image"] }, exact: true });
 });
 
 test("the output cap is never taken from the router's upstream, and no maximum input is invented", () => {
@@ -153,7 +153,7 @@ test.each(TIERS)("no stated $tier value ever loses to the router's statement", (
   let differed = 0;
   fc.assert(
     fc.property(generationCapabilities, generationCapabilities, (stated, router) => {
-      const sibling = { patch: { context: { window: router.context.window }, input: router.input }, guesses: [] };
+      const sibling = { patch: { context: { window: router.context.window }, input: router.input }, exact: true };
       const record = foldOf({ ...evidence(stated), siblingRoute: sibling, catalogRead: false });
       const generation = generationOf(valuesOf(record));
       differed += stated.context.window === router.context.window ? 0 : 1;

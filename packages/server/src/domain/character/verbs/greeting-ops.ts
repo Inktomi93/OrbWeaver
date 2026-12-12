@@ -1,7 +1,7 @@
 // Resolve the caller's prompt material and live funding on every greeting, after the verb's ownership gate.
 
 import { DEFAULT_GUIDED_ACTIONS, SIDE_GEN_POSTURES } from "@orb/contracts/preset";
-import { resolveSideGenSampling } from "@orb/inference";
+import { resolveSideGenSampling, soleReplyOf } from "@orb/inference";
 import type { GreetingCompletionDeps, GreetingTemplateDeps } from "../contract/greeting-ops.ts";
 import type { CharacterContext } from "../contract/service.ts";
 
@@ -26,7 +26,9 @@ export function createGreetingCompletion(deps: GreetingCompletionDeps): Characte
     const posture = resolveSideGenSampling(SIDE_GEN_POSTURES.greeting_studio, presetParams);
     const rc = await deps.roleClientsFor(caller.userId);
     const res = await rc.summarize([{ systemPrompt: prompt, userPrompt: "" }], { ...posture, signal });
-    const item = res.items[0];
-    return { text: (item?.text ?? "").trim(), costUsd: item?.usage.costUsd ?? null };
+    // An empty reply is a blank greeting that still costs what its usage reports.
+    const reply = soleReplyOf(res);
+    const { text, usage } = reply.kind === "answered" ? reply.item : { text: "", usage: reply.usage };
+    return { text: text.trim(), costUsd: usage?.costUsd ?? null };
   };
 }

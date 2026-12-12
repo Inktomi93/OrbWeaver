@@ -41,7 +41,7 @@ import type { RolePresetParams } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { Resolved, RoleClientsWithSignal, WordedIntent, WordedIntentOp } from "@orb/inference";
-import { ProviderError, resolveSideGenSampling, runStructuredTurn, turnRouteOf } from "@orb/inference";
+import { ProviderError, resolveSideGenSampling, runStructuredTurn, soleItemText, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
@@ -156,7 +156,7 @@ export async function analyzeAvatarImage(
       words: verdict.words,
       signal,
     });
-    return result.items[0]?.text ?? "";
+    return soleItemText(result);
   };
   try {
     const { caption, ...facets } = await runStructuredTurn({ payloadSchema: imageBreakdownSchema, run });

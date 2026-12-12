@@ -3,6 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES, WIRE } from "@orb/contracts/inference";
+import { PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every Claude id, direct or under an `anthropic/` router prefix: the family rows match this alone.
@@ -330,7 +331,7 @@ export const anthropicRows = [
     generation: {
       sampling: {
         temperature: { min: 0, max: 1 },
-        topP: { min: 0, max: 1 },
+        topP: PROBABILITY,
         stop: true,
         exclusive: [["temperature", "topP"]],
       },
@@ -1136,10 +1137,10 @@ export const anthropicRows = [
       },
     }),
   ),
-  // Neither the Messages API nor the Agent SDK returns token logprobs, on any Claude model.
-  ...(["anthropic", "claude-sub", "claude-api"] as const).map(
-    (provider): ShippedRowInput => ({
-      match: { model: ".*", provider },
+  // Neither the Messages wire nor the Agent SDK carries token logprobs, whichever provider serves it and whichever model.
+  ...([WIRE.anthropicMessages, WIRE.agentSdk] as const).map(
+    (wire): ShippedRowInput => ({
+      match: { model: ".*", wire },
       generation: { logprobs: null },
       evidence: {
         dated: "2026-12-06",

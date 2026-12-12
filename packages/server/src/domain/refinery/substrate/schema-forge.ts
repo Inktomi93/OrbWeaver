@@ -16,7 +16,7 @@ import {
   transpileForgeDesign,
 } from "@orb/contracts/refinery";
 import type { RoleClients, StructuredOptions } from "@orb/contracts/role-clients";
-import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError, soleItemText } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
@@ -83,7 +83,7 @@ async function runCall<T>(
   const run = async (correction?: string): Promise<string> => {
     const userPrompt = correction === undefined ? spec.user : `${spec.user}\n\n${correction}`;
     const res = await args.rc.structured([{ systemPrompt: system, userPrompt }], opts);
-    return res.items[0]?.text ?? "";
+    return soleItemText(res);
   };
   return await runStructuredTurn({ payloadSchema: spec.payload, run, onRetry: traceStructuredRetry("refine-schema-forge") });
 }

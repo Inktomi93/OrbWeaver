@@ -4,6 +4,7 @@ import type { EmbeddingCapability } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { ImageInput } from "@orb/contracts/role-clients";
+import { imageMimeOfExtension, SNIFFED_IMAGE_MIMES } from "@orb/kit/image-sniff";
 import { estimateTokens } from "@orb/kit/tokens";
 import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorOf, providerLogger, requestDeadline } from "#backends/http";
 import { clampEmbedInput, embeddingCostOf, embeddingCountRefusal, embeddingPrompt, fitToDim, soleOf } from "#backends/wire";
@@ -16,13 +17,11 @@ import type { GoogleBackendDeps } from "./contract.ts";
 import { googleProviderFor } from "./model.ts";
 import { googleEmbedUsageOf } from "./usage.ts";
 
-const IMAGE_URL_MIMES: ReadonlyMap<string, string> = new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["webp", "image/webp"],
-  ["gif", "image/gif"],
-]);
+// The image types a URL part may claim by its extension: the types the asset store sniffs.
+function imageUrlMimeOf(extension: string): (typeof SNIFFED_IMAGE_MIMES)[number] | undefined {
+  const mime = imageMimeOfExtension(extension);
+  return SNIFFED_IMAGE_MIMES.find((sniffed) => sniffed === mime);
+}
 type EmbeddingParts = NonNullable<NonNullable<GoogleEmbeddingModelOptions["content"]>[number]>;
 interface EmbeddingInput {
   readonly text: string;
@@ -33,8 +32,7 @@ async function imageParts(image: ImageInput, deps: GoogleBackendDeps): Promise<E
   const normalize = imageNormalizerFor(deps.imageToPng);
   const file = mediaPart({ kind: "image", url: await toImageUrl(image, normalize) });
   if (file.data.type === "url") {
-    const extension = file.data.url.pathname.split(".").at(-1)?.toLowerCase() ?? "";
-    const mimeType = IMAGE_URL_MIMES.get(extension);
+    const mimeType = imageUrlMimeOf(file.data.url.pathname.split(".").at(-1) ?? "");
     if (mimeType === undefined) {
       throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google image embedding requires a typed image URL, bytes or a data URL` });
     }

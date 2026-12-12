@@ -38,6 +38,7 @@ export interface LeafPick {
 /** The leaves more than one source states a guess about, named once. */
 export const LEAF_PICKS = {
   window: { keys: ["context", "window"] },
+  maxInputTokens: { keys: ["context", "maxInputTokens"] },
   embeddingWindow: { keys: ["maxInputTokens"] },
   inputText: { keys: ["input"], member: "text" },
   // A router's catalog names every reasoning model an effort model without knowing the upstream's own mode.
@@ -81,7 +82,15 @@ export interface Evidence {
   readonly catalogRead: boolean;
   readonly curated?: readonly CapabilityOverride[] | undefined;
   /** What another route's catalog states about a generation model (`packages/inference/src/capability/sources/sibling-route/`). */
-  readonly siblingRoute?: Stated<GenerationPatch> | undefined;
+  readonly siblingRoute?: SiblingStatement | undefined;
+}
+
+/** Another route's statement about a model: what it copied, and whether it found the model under its exact name. A
+ *  statement found only under the model's key states every leaf it copied as a guess, so the guesses are the patch's own
+ *  leaves and never a second list. */
+export interface SiblingStatement {
+  readonly patch: GenerationPatch;
+  readonly exact: boolean;
 }
 
 export interface SynthesizedCapability {
@@ -92,8 +101,9 @@ export interface SynthesizedCapability {
 export interface CompiledRow {
   readonly row: CapabilityOverride;
   readonly model: RegExp | null;
-  /** The row's id list, each id folded to its model key, so an id list matches every spelling a regex row does. */
-  readonly ids: ReadonlySet<ModelId> | null;
+  /** The row's id list, each id folded to its model key and lower case, so an id list matches every spelling a
+   *  case-blind regex row does. A folded key is a lookup, not a served name. */
+  readonly ids: ReadonlySet<string> | null;
 }
 
 /** What a resolver asks the row tiers with: the model (folded by the matcher) and the route it resolved on, or only

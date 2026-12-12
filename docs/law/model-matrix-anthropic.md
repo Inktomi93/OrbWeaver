@@ -6,7 +6,7 @@ updated: 2026-12-07
 
 # Anthropic model matrix — per-model facts on every route, against what we resolve
 
-One table per axis group, current Claude models as rows. Each vendor cell carries a source tag. Each of our cells carries a mark and the row that states it. The vendor surface itself (fields, errors, prices, the sampler capture) lives in `docs/law/anthropic-api-surface.md` and `docs/law/anthropic-api-surface-replies.md`; this doc does not restate it.
+One table per axis group, current Claude models as rows. Each vendor cell carries a source tag. Each of our cells carries a mark and the row that states it. The vendor surface itself (fields, errors, prices, the sampler capture) lives in `docs/law/anthropic-api-surface.md` and `docs/law/anthropic-api-surface-replies.md`; this doc does not restate it. Our cells report the rows under `packages/inference/src/capability/sources/`. Those rows are the truth, and no checker compares this doc with them.
 
 ## Sources, routes and marks
 

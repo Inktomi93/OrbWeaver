@@ -282,6 +282,14 @@ export type ParallelToolControl = (typeof PARALLEL_TOOL_CONTROLS)[number];
 export const TOOL_CHOICE_FORMS = ["required", "named", "none"] as const;
 export type ToolChoiceForm = (typeof TOOL_CHOICE_FORMS)[number];
 
+/** Whether a server honours each tool-choice form, one flag per form, so a form added to {@link TOOL_CHOICE_FORMS} fails
+ *  `tsc` here until each list reader that states it reads it. */
+export const TOOL_CHOICE_FORM_FLAGS = {
+  required: z.boolean(),
+  named: z.boolean(),
+  none: z.boolean(),
+} as const satisfies { readonly [Form in ToolChoiceForm]: z.ZodBoolean };
+
 /** The `capability.tools` cell that states each form refused (`false`). Total over {@link TOOL_CHOICE_FORMS}, so a form
  *  added to the tuple fails `tsc` here until it names its cell. */
 export const TOOL_CHOICE_CELLS = { required: "requiredChoice", named: "namedChoice", none: "noneChoice" } as const satisfies {
