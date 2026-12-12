@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import type { RequestTrace } from "../../../tooling/src/render-trace/index.ts";
 
-function trace(status: "ok" | "error", dbMs: number): RequestTrace {
+function trace(status: RequestTrace["status"], dbMs: number): RequestTrace {
   return {
     requestId: "req-proof",
     rootName: "http GET /api/proof",

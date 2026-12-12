@@ -1,6 +1,7 @@
 import { useChatBusDeps } from "@orb/client/data";
 import { MessageListSurface } from "@orb/client/features/chat";
 import { selectChat } from "@orb/client/state";
+import type { ModelDelta } from "@orb/contracts/inference";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { CtClientProviders, chatSurfaceContributors, toolRenderers } from "@orb/testkit/browser";
@@ -37,7 +38,7 @@ function Transcript({
   readonly nextText?: string;
   readonly nextLabel?: string;
   /** Which stream the chunks ride: the answer text or the reasoning trace. */
-  readonly kind?: "text" | "reasoning";
+  readonly kind?: ModelDelta["kind"];
 }): ReactElement {
   useState(() => selectChat(chatId));
   const busDeps = useChatBusDeps();
@@ -94,7 +95,7 @@ export function StreamingReplyStory({
   readonly nextText?: string;
   readonly nextLabel?: string;
   /** Which stream the chunks ride: the answer text or the reasoning trace. */
-  readonly kind?: "text" | "reasoning";
+  readonly kind?: ModelDelta["kind"];
   /** The transcript host's inline size, so a case can mount at a phone's width. */
   readonly hostWidth?: number;
 }): ReactElement {

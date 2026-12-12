@@ -27,6 +27,10 @@ import type { BgPatternInput, IconTileInput, MotionStaticInput } from "./samples
 import type { CensusCapAccountingInput, RelationalSamples } from "./samples-populations.ts";
 import type { FontCensusInput, TextStyleInput } from "./samples-typography.ts";
 
+/** The scroller side a flush card row is measured against. */
+const SCROLLER_SIDES = ["left", "right"] as const;
+export type ScrollerSide = (typeof SCROLLER_SIDES)[number];
+
 export type { Backdrop, GlowShadowInput, RadialGlowInput } from "./backdrop.ts";
 
 export interface ContrastInput {
@@ -261,7 +265,7 @@ export interface ClippedOverflowInput {
 export interface EdgeFlushInput {
   readonly scrollerSelector: string;
   readonly cardSelector: string;
-  readonly edge: "left" | "right";
+  readonly edge: ScrollerSide;
   readonly gapPx: number;
   readonly count: number;
 }

@@ -6,6 +6,7 @@
 
 import type { ProbeAttachOptions } from "../../floor/browser/browser-contract.ts";
 import type { OrbConsoleCompletenessSummary } from "../../floor/browser/browser-diagnostics.ts";
+import type { PreferredColorScheme } from "../../floor/browser/browser-media.ts";
 import type { Viewport } from "../../floor/instrument/argv.ts";
 import type { DiskSafeArgv, DiskSafeOp, DiskSafeUrl } from "./disk-safe-argv.ts";
 import type { SnapRunFactBatch } from "./run-facts.ts";
@@ -48,7 +49,7 @@ interface SessionEnvironment {
    *  written before this field simply have no override. */
   readonly viewportExplicit?: boolean;
   readonly device: string | null;
-  readonly colorScheme: "light" | "dark" | null;
+  readonly colorScheme: PreferredColorScheme | null;
   readonly reducedMotion: boolean;
   readonly contrast: "more" | "no-preference" | null;
   readonly reducedTransparency: boolean;

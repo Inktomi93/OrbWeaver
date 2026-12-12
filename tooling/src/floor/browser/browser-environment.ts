@@ -1,8 +1,10 @@
 // Browser-environment provenance for every Playwright verdict tool. The launcher owns what was requested
 // and applied; the live page owns what actually emerged. Never substitute one for the other — a device
 // name echoed from argv is not proof that touch/pointer/mobile emulation reached the page.
+
 import type { Page } from "@playwright/test";
 import type { Viewport } from "../instrument/argv.ts";
+import type { PreferredColorScheme } from "./browser-media.ts";
 import { pageBooleanFields, pageNumberFields, pageObject, pageString } from "./page-validate.ts";
 
 export const DEFAULT_VIEWPORT: Viewport = { width: 1280, height: 800 };
@@ -23,7 +25,7 @@ export interface BrowserDeviceDescriptor {
 export interface BrowserEnvironmentRequest {
   readonly device: string | null;
   readonly viewport: Viewport;
-  readonly colorScheme: "light" | "dark" | null;
+  readonly colorScheme: PreferredColorScheme | null;
   readonly reducedMotion: boolean;
   readonly contrast: "more" | "no-preference" | null;
   readonly reducedTransparency: boolean;
@@ -73,7 +75,7 @@ export interface BrowserEnvironmentActual {
   readonly hasTouch: boolean;
   readonly pointer: PointerCapability;
   readonly hover: HoverCapability;
-  readonly colorScheme: "light" | "dark" | "mixed" | "no-preference";
+  readonly colorScheme: PreferredColorScheme | "mixed" | "no-preference";
   readonly reducedMotion: boolean;
   readonly contrast: "more" | "less" | "mixed" | "no-preference";
   readonly reducedTransparency: boolean;
@@ -203,7 +205,7 @@ export function resolveBrowserEnvironmentContract(
      *  blinding that check instead would be the banned direction. A `device` descriptor supersedes it
      *  (snap refuses the combination at parse time rather than picking a winner here). */
     readonly deviceScaleFactor?: number;
-    readonly colorScheme?: "light" | "dark" | null;
+    readonly colorScheme?: PreferredColorScheme | null;
     readonly reducedMotion?: boolean;
     readonly contrast?: "more" | "no-preference" | null;
     readonly reducedTransparency?: boolean;

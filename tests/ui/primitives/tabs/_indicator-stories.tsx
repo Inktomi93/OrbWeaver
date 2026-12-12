@@ -1,14 +1,14 @@
 import { CtIsolation } from "@orb/testkit/browser";
 import { Button } from "@orb/ui/button";
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@orb/ui/tabs";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { useRef, useState } from "react";
 
 export function TabsIndicatorStory({
   orientation = "horizontal",
   dir = "ltr",
 }: {
-  readonly orientation?: "horizontal" | "vertical";
+  readonly orientation?: ComponentProps<typeof Tabs>["orientation"];
   readonly dir?: "ltr" | "rtl";
 }): ReactElement {
   return (

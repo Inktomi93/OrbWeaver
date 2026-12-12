@@ -1,3 +1,4 @@
+import type { MessageRole } from "@orb/kit/message-role";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { SeedScopeProps } from "@orb/testkit/browser";
 import { CtIsolation, SeedScope } from "@orb/testkit/browser";
@@ -459,7 +460,7 @@ function StoryTurn({
   readingInk,
 }: {
   readonly boxed: boolean;
-  readonly speaker: "user" | "assistant";
+  readonly speaker: Exclude<MessageRole, "system">;
   readonly readingInk: boolean;
 }): ReactElement {
   return boxed ? (

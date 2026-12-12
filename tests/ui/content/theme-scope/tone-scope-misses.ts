@@ -1,7 +1,7 @@
 // The D336 judge the tone suites share: it runs the production clamp, reads the emitted variables back, knobs and
 // literals, and lists every floor and tint separation the pixels they spell miss on every host.
 import { hueDistance } from "@orb/kit/safe-color";
-import type { Oklch, ToneHost } from "@orb/kit/theme-derivation";
+import type { Oklch, SurfacePolarity, ToneHost } from "@orb/kit/theme-derivation";
 import {
   carriedLiteralRoles,
   paintedDistance,
@@ -36,7 +36,7 @@ export function parsed(color: string): ParsedOklch {
 export interface SeedPage {
   readonly name: string;
   readonly background: string;
-  readonly polarity: "light" | "dark";
+  readonly polarity: SurfacePolarity;
   readonly value: (token: keyof typeof TOKENS) => string;
 }
 

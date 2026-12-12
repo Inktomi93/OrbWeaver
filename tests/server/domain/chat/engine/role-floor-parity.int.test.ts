@@ -5,6 +5,7 @@
 // the turn-scoped cue with `clear_at` included, rides as SHAPE sent it. Each case sends a real chat turn on a curated
 // model's row, with a system note inside the history and one that ends it, and reads the room's own warning log for the
 // step's reshape warning; the provider's replies are the only scripted edge.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import type { DeclaredCapability } from "@orb/contracts/inference";
@@ -22,6 +23,7 @@ import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/pre
 import { resolveProseText } from "@orb/contracts/prose";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
+import type { MessageRole } from "@orb/kit/message-role";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -63,7 +65,7 @@ interface Row {
 }
 
 /** The built-in rows whose curated cells decide where SHAPE delivers the note that ends the history. */
-const STATED_ROWS: readonly { readonly name: string; readonly row: Row; readonly tail: "system" | "user" }[] = [
+const STATED_ROWS: readonly { readonly name: string; readonly row: Row; readonly tail: Exclude<MessageRole, "assistant"> }[] = [
   // Slotted, a trailing system row obeyed (TAIL_SYSTEM_MODELS in the curated Anthropic rows).
   { name: "Claude Opus 5.5 on its own API", row: { provider: "anthropic", model: modelIdSchema.parse("claude-opus-5-5") }, tail: "system" },
   // Slotted, but off TAIL_SYSTEM_MODELS: it ignores a trailing system row more often than not, so the row folds.
@@ -98,7 +100,7 @@ function hostOf(provider: Exclude<Row["provider"], "custom-openai">): string {
 /** What a case sets beside the row: the room's preset, its stored history, and the connection's declared facts. */
 interface RoomOptions {
   readonly promptConfig?: PromptConfig;
-  readonly transcript?: readonly { readonly role: "user" | "assistant"; readonly content: string }[];
+  readonly transcript?: readonly { readonly role: Exclude<MessageRole, "system">; readonly content: string }[];
   readonly declared?: DeclaredCapability;
   readonly promptCache?: typeof SHIPPED_PROMPT_CACHE;
 }

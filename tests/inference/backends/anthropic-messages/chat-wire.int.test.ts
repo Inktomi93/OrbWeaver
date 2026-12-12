@@ -19,6 +19,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
+import type { MessageRole } from "@orb/kit/message-role";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -183,7 +184,7 @@ function thinkingOf(sent: RecordedRequest): unknown {
   return sent.body["thinking"];
 }
 
-function contentOf(sent: RecordedRequest, role: "user" | "assistant"): unknown {
+function contentOf(sent: RecordedRequest, role: Exclude<MessageRole, "system">): unknown {
   const messages = sent.body["messages"];
   const row = Array.isArray(messages) ? messages.find((message) => isPlainObject(message) && message["role"] === role) : undefined;
   return isPlainObject(row) ? row["content"] : undefined;

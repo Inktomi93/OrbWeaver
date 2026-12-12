@@ -11,6 +11,8 @@ import {
 } from "../../floor/appearance/appearance-matrix.ts";
 import type { ThemeEntry } from "../../floor/appearance/theme.ts";
 import { MOBILE_DEVICE } from "../../floor/browser/browser-environment.ts";
+import type { PreferredColorScheme } from "../../floor/browser/browser-media.ts";
+import { PREFERRED_COLOR_SCHEMES } from "../../floor/browser/browser-media.ts";
 import { instrumentRefusal } from "../../floor/browser/page-validate.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { readMember } from "../../floor/instrument/member.ts";
@@ -248,8 +250,8 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-function isColorScheme(value: unknown): value is "light" | "dark" {
-  return value === "light" || value === "dark";
+function isColorScheme(value: unknown): value is PreferredColorScheme {
+  return PREFERRED_COLOR_SCHEMES.some((scheme) => scheme === value);
 }
 
 function isBrowserContrast(value: unknown): value is "more" | "no-preference" {

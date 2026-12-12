@@ -1,7 +1,7 @@
 // @subject packages/inference/src/resolve/resolve-task.ts
 // A server fact and a route fact are each read at one level: a connection's declared model-info reader is the one its
 // resolve dials, and a vLLM connection pinned to `/responses` reads that route's sampler set, never the chat body's.
-import type { Capability, GenerationCapability } from "@orb/contracts/inference";
+import type { Capability, GenerationCapability, OpenAiCompatApi } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
@@ -51,7 +51,7 @@ test("a connection's declared model-info reader is the list its resolve dials", 
 test("a vLLM connection pinned to /responses reads that route's sampler set, and its chat route keeps the phrase ban", async () => {
   await using root = await createRuntimeRoot({ providerFetch: listingServer([]) });
   const principal = await root.principalFor(root.ownerId);
-  const samplingOn = async (api: "responses" | "chat-completions"): Promise<GenerationCapability["sampling"]> => {
+  const samplingOn = async (api: OpenAiCompatApi): Promise<GenerationCapability["sampling"]> => {
     const created = await root.services.connection.create({
       principal,
       providerId: VLLM_PROVIDER_ID,

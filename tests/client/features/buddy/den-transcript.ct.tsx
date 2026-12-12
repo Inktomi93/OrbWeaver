@@ -12,6 +12,7 @@
 // @subject packages/client/src/features/buddy/hooks/use-buddy-build-stream.ts
 
 import { spawn } from "node:child_process";
+import type { ModelDelta } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
 import { routeOrbSocket, trpcError } from "@orb/testkit/ct";
@@ -152,7 +153,7 @@ test("a step's reasoning and reply print while its model call is still open, the
   let queued: readonly WorkloadEvent[] = [];
   let wakeSupplier: (() => void) | null = null;
   const lastAt = (): number => root.app.workloadEvents.getRecentWorkloadEvents(id).at(-1)?.at ?? 0;
-  const pushDelta = (kind: "text" | "reasoning", text: string): void => {
+  const pushDelta = (kind: ModelDelta["kind"], text: string): void => {
     queued = [...queued, { type: "stream", workloadId: id, at: lastAt() + 1, delta: { kind, text } }];
     wakeSupplier?.();
   };

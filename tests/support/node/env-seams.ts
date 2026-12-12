@@ -25,7 +25,7 @@ import { ALLOWED_HOSTS_KEY } from "@orb/kit/allowed-hosts";
 import type { SessionsRolePolicyConfig } from "@orb/server/domain/sessions";
 import type { createConfiguredOidc, ServicesDeps } from "@orb/server/entry/compose";
 import { DATA_LAYOUT_SKIP_KEY } from "@orb/server/foundation/data-layout";
-import type { Env, EnvKey, HostFacts } from "@orb/server/foundation/env/record";
+import type { Env, EnvKey, EnvSwitch, HostFacts } from "@orb/server/foundation/env/record";
 import { DEBUG_TOKEN_ENV, ENV_KEYS, LOCAL_INITIAL_PASSWORD_ENV, OPENROUTER_API_KEY_ENV } from "@orb/server/foundation/env/record";
 import {
   ASSETS_DIR_KEY,
@@ -105,7 +105,7 @@ interface DeployOnlySeam {
 
 type EnvSeam = OptionSeam<NamedSeamOption> | RawSeam | ComposedSeam | DeployOnlySeam;
 
-function onOff(flag: boolean): "on" | "off" {
+function onOff(flag: boolean): EnvSwitch {
   return flag ? "on" : "off";
 }
 

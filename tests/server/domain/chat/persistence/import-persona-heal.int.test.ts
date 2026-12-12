@@ -1,8 +1,10 @@
 // @subject packages/server/src/domain/chat/persistence/import-write.ts
 // A re-import heals each user slot's persona on the slot the first import wrote, whichever seq origin it used.
+
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { chats, messages } from "@orb/db";
 import type { ChatId, MessageId, PersonaId } from "@orb/kit/ids";
+import type { MessageRole } from "@orb/kit/message-role";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
 import { expect, test } from "@orb/testkit/node";
@@ -79,7 +81,7 @@ async function createPersonas(h: ChatRoot): Promise<readonly PersonaId[]> {
   return ids;
 }
 
-async function slotAt(room: ImportedRoom, role: "user" | "assistant", nth: number): Promise<MessageId> {
+async function slotAt(room: ImportedRoom, role: Exclude<MessageRole, "system">, nth: number): Promise<MessageId> {
   const rows = await room.h.root.db
     .select({ id: messages.id })
     .from(messages)

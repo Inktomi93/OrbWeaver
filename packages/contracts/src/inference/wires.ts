@@ -198,6 +198,8 @@ export const WIRE_DEFS: Readonly<Record<Wire, WireDef>> = wireDefinitions;
 export type WireTask<W extends Wire> = (typeof wireDefinitions)[W]["serves"][number];
 /** The chat protocols a wire speaks, as a type; `never` on a wire with none. */
 export type WireApi<W extends Wire> = (typeof wireDefinitions)[W]["apis"][number];
+/** The chat protocols the openai-compatible wire speaks. */
+export type OpenAiCompatApi = WireApi<typeof WIRE.openaiCompat>;
 /** The wires whose backend implements at least one of `T`. */
 export type WiresServing<T extends Task> = { [W in Wire]: [Extract<WireTask<W>, T>] extends [never] ? never : W }[Wire];
 /** A route's server URL on wire `W`: a wire that runs over HTTP always dials one; the others dial none. */

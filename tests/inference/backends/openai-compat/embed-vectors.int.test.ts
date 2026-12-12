@@ -8,7 +8,7 @@
 // The call's ledger row is priced from the connection's declared rate over the reported tokens, plus the per-request
 // fee, and is recorded unpriced when no price or no count stands behind it. Entry: the executor's `embed`, one scripted
 // vLLM-style server.
-import type { EmbeddingCapability, TokenPricing } from "@orb/contracts/inference";
+import type { EmbeddingCapability, EmbedInputType, TokenPricing } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { EmbeddingCallRow } from "@orb/contracts/stats";
 import { present } from "@orb/testkit/iso";
@@ -39,7 +39,7 @@ interface Driven {
 
 interface Embed {
   readonly embedding?: Partial<EmbeddingCapability>;
-  readonly inputType?: "query" | "document";
+  readonly inputType?: EmbedInputType;
   readonly instruction?: string;
   readonly dimensions?: number;
   readonly pricing?: TokenPricing;

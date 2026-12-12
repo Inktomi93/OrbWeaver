@@ -13,6 +13,7 @@
 // time and measures frames DURING the interaction, not after a settle. Coverage of gesture-driven
 // surfaces (drawer swipe, drag-reorder release) therefore requires live manual measurement or a
 // purpose-built gesture-audit instrument — it cannot be bolted onto this tool's reach queue.
+
 import type {
   AnimationRecord as BridgeAnimationRecord,
   LoafRecord as BridgeLoafRecord,
@@ -25,6 +26,7 @@ import type { ThemeRequest } from "@orb/tooling/floor/appearance/theme";
 import type { BrowserEnvironmentEvidence } from "@orb/tooling/floor/browser/browser-environment";
 import type { Viewport } from "@orb/tooling/floor/instrument/argv";
 import type { NavMethod } from "@orb/tooling/floor/instrument/nav";
+import type { PreferredColorScheme } from "../../floor/browser/browser-media.ts";
 
 /** One pre-trace REACH action, in argv order: a DOM click or a dev-bridge navigation. Never measured —
  *  see the header's reach-vs-measure note. */
@@ -54,7 +56,7 @@ export interface Args {
   viewport: Viewport;
   /** null = raw desktop viewport; a name selects the shared full Playwright device descriptor. */
   device: string | null;
-  colorScheme: "light" | "dark" | null;
+  colorScheme: PreferredColorScheme | null;
   /** The OS media-query arm, independent of the app's persisted Appearance reducedMotion setting. */
   osReducedMotion: boolean;
   out: string | null;

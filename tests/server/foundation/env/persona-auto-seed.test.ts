@@ -1,11 +1,13 @@
 // @subject packages/server/src/foundation/env/index.ts
+
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { personaAutoSeedAdmits } from "@orb/server/foundation/env";
+import type { EnvSwitch } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
 import { describe } from "vitest";
 
-type Stamp = "on" | "off";
+type Stamp = EnvSwitch;
 const HARNESS = "E2E_HARNESS";
 const DEV_SEED = "DEV_SEED";
 const ASK_LIST = "E2E_FIRST_RUN_ASK_HANDLES";

@@ -21,6 +21,10 @@ import { BAND_NEW_LABEL } from "#client/lib/list-band-names.ts";
 import type { AppShellModalStory, AppShellNestedScopeStory, AppShellStory } from "./_app-shell-stories.tsx";
 import { dialogTitleWords, expectLandscapeRegime, routeShell, SHELL_STORIES } from "./app-shell-ct.ts";
 
+// The root's colorization stamp, as the attribute text it writes.
+const COLORIZATION_STAMPS = ["true", "false"] as const;
+type ColorizationStamp = (typeof COLORIZATION_STAMPS)[number];
+
 const STORY = `${SHELL_STORIES}/AppShellStory`;
 const MODAL_STORY = `${SHELL_STORIES}/AppShellModalStory`;
 const NESTED_SCOPE_STORY = `${SHELL_STORIES}/AppShellNestedScopeStory`;
@@ -182,7 +186,7 @@ function takesPressAtCentre(control: Element): boolean {
 const COLORIZATION_ATTRIBUTE = channelName("enableThemeColorization");
 
 /** Drive the root effect's own stamp directly, so one popup node is observed in both arms. */
-function stampColorization(page: Page, value: "false" | "true"): Promise<void> {
+function stampColorization(page: Page, value: ColorizationStamp): Promise<void> {
   return page.evaluate(([name, stamped]) => document.documentElement.setAttribute(name, stamped), [COLORIZATION_ATTRIBUTE, value] as const);
 }
 

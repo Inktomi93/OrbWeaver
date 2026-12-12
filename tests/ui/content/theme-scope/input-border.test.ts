@@ -1,6 +1,6 @@
 // D159 under a carried background: the ThemeScope clamp emits the form-control edge, solved over the scope's own panels.
 // Each case reads the emitted variables back and judges the pixels they spell, never the solver's own return.
-import type { Oklch } from "@orb/kit/theme-derivation";
+import type { Oklch, SurfacePolarity } from "@orb/kit/theme-derivation";
 import { AA_NON_TEXT_RATIO, compositeSrgb, oklchToSrgb, RING_OVER_EDGE_MARGIN, rampDeltas, rampSurface, wcagContrastRatio } from "@orb/kit/theme-derivation";
 import { ACCEPTED_BASES, HEARTH_ACCENT, MID_GREY } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -24,7 +24,7 @@ interface Pixel {
 function emittedFieldFill(
   spelling: string | undefined,
   hue: number,
-  colorScheme: "light" | "dark" | undefined,
+  colorScheme: SurfacePolarity | undefined,
 ): { readonly color: Oklch; readonly alpha: number } {
   if (spelling !== TOKENS["color.field-fill"].value) {
     return emittedGrey(spelling, hue);

@@ -1,10 +1,12 @@
 // snap's typed surface — the queue/args/outcome shapes every op speaks.
+
 import type { AppearancePatch } from "../../floor/appearance/appearance.ts";
 import type { ThemeRequest } from "../../floor/appearance/theme.ts";
 import type { BrowserAccelerationEvidence } from "../../floor/browser/browser-acceleration.ts";
 import type { CapturedConsole, CapturedRequest } from "../../floor/browser/browser-capture.ts";
 import type { BrowserEvidenceChannels, BrowserPageError } from "../../floor/browser/browser-contract.ts";
 import type { BrowserDiagnostic, OrbConsoleCompleteness } from "../../floor/browser/browser-diagnostics.ts";
+import type { PreferredColorScheme } from "../../floor/browser/browser-media.ts";
 import type { FileActionReceipt } from "../../floor/browser/upload.ts";
 import type { Viewport } from "../../floor/instrument/argv.ts";
 import type { EvidenceGap } from "../../floor/verdict/evidence.ts";
@@ -166,7 +168,7 @@ export interface Args extends StageArgs {
    *  what every pre-#915 invocation produced; the WHY (image-token cost) lives in ../lib/shot-scale.ts. */
   scale: ShotScale;
   /** emulateMedia colorScheme — exercise the app's dark/light surfaces. */
-  colorScheme: "light" | "dark" | null;
+  colorScheme: PreferredColorScheme | null;
   /** emulateMedia reducedMotion:"reduce" (also implied by --probe). THE OS MEDIA QUERY — a DIFFERENT gate
    *  from `appearance` below (the app's own setting); they diverge and they compose. */
   reducedMotion: boolean;

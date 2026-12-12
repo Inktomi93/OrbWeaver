@@ -4,7 +4,7 @@
 // Responses and only 30m on Chat (`docs/law/openai-api-surface.md`, `prompt_cache_options`), so the long lifetime
 // choice sends 12h on Responses, 30m on Chat, and a 12h write prices at the long-write rate. A connection that states
 // no lifetime runs the shipped one, the short lifetime, on both routes.
-import type { PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
+import type { OpenAiCompatApi, PromptCacheSettings, ProviderId } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
@@ -17,7 +17,7 @@ const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 /** A GPT-5.6-or-later model. */
 const MODEL = "gpt-6-luna";
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
-type OpenAiApi = "chat-completions" | "responses";
+type OpenAiApi = OpenAiCompatApi;
 /** The lifetime the connection stores, or `undefined` for a connection that stores none. */
 type Lifetime = PromptCacheSettings["ttl"] | undefined;
 /** Of the responder's 10 input tokens, the ones the turn wrote to the cache. */

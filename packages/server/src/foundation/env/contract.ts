@@ -1,7 +1,12 @@
 // Boot policy inputs and verdicts stay internal to the server; only policy functions reduce secret-bearing inputs.
 
 import type { AuthMode } from "@orb/contracts/identity";
+
 import type { NodeEnvironment } from "#primitives/node-environment";
+
+/** The two values an on/off env switch takes. */
+export const ENV_SWITCH = ["on", "off"] as const;
+export type EnvSwitch = (typeof ENV_SWITCH)[number];
 
 /** The raw env values the resolver reads — passed in so this file never touches `process.env`. */
 export interface BindPostureInput {
@@ -69,7 +74,7 @@ export interface DiagnosticsPostureInput {
   readonly debugToken: string | undefined;
   readonly ipAllowlist: string | undefined;
   readonly wireCapture: "on" | "scoped" | "off";
-  readonly rpgTrace: "on" | "off";
+  readonly rpgTrace: EnvSwitch;
 }
 
 /** The composed posture. Every field is a FACT about the running box, safe to print in a boot log and on

@@ -10,6 +10,7 @@ import { appearanceSettingsSchema, BLUR_SURFACES, ELEVATIONS } from "@orb/contra
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import type { CharacterId, ChatId, ThemeId } from "@orb/kit/ids";
+import type { SurfacePolarity } from "@orb/kit/theme-derivation";
 import { AA_NON_TEXT_RATIO, AA_NORMAL_RATIO, readingPlateAlpha, wcagContrastRatio } from "@orb/kit/theme-derivation";
 import {
   emulateMedia,
@@ -324,7 +325,7 @@ async function seedThemeId(name: string | null): Promise<ThemeId | null> {
 }
 
 /** The selected theme for a case: the corpus default for dark, the seeded Light theme for light. */
-function themeIdFor(theme: "dark" | "light"): ThemeId | undefined {
+function themeIdFor(theme: SurfacePolarity): ThemeId | undefined {
   return theme === "light" ? lightThemeId : undefined;
 }
 

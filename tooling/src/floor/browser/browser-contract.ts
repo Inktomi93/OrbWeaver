@@ -4,6 +4,7 @@ import type { ThemeRequest } from "../appearance/theme.ts";
 import type { Viewport } from "../instrument/argv.ts";
 import type { BrowserEnvironmentContract } from "./browser-environment.ts";
 import type { BoundedEvidenceRing, BoundedLatestMap, BrowserEvidenceRetentionBatch } from "./browser-evidence-ring.ts";
+import type { PreferredColorScheme } from "./browser-media.ts";
 import type { RedactedRequestUrl } from "./browser-request-url.ts";
 
 export interface CapturedRequest {
@@ -123,7 +124,7 @@ export interface ProbeLaunchOptions {
    *  demoting it, and without this marker that ask is indistinguishable from the desktop default every
    *  caller carries. Absent ⇒ a device's own viewport wins, exactly as before. */
   readonly viewportExplicit?: boolean;
-  readonly colorScheme: "light" | "dark" | null;
+  readonly colorScheme: PreferredColorScheme | null;
   readonly reducedMotion: boolean;
   readonly contrast?: "more" | "no-preference" | null;
   readonly reducedTransparency?: boolean;

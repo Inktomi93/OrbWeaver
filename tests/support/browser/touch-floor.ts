@@ -22,6 +22,7 @@
 
 import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page } from "@playwright/test";
+import type { HitAxis } from "../iso/hit-extent-walk.ts";
 import { pseudoHitEnvelope, readPseudoGeometry, walkFrom } from "../iso/hit-extent-walk.ts";
 import { LAYOUT_SUBPIXEL_PX } from "./enlarged-text-geometry.ts";
 import { diagnosticTarget } from "./performance-entry.ts";
@@ -81,7 +82,7 @@ export function touchFloorPx(page: Page): Promise<number> {
  *  worth far more as a NODE-testable pure function than as another thing only a browser can check. The
  *  window between the two reads is a layout the caller must already have settled — every consumer polls
  *  (`expect.poll`) precisely because a mid-transition read is not trustworthy in one call either. */
-export async function hitExtent(cell: Pick<Locator, "evaluate">, axis: "x" | "y"): Promise<number> {
+export async function hitExtent(cell: Pick<Locator, "evaluate">, axis: HitAxis): Promise<number> {
   const geometry = await cell.evaluate(readPseudoGeometry);
   const envelope = pseudoHitEnvelope(geometry);
   const low = axis === "x" ? "left" : "top";

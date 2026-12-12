@@ -4,6 +4,7 @@
 import type { AppearanceHistoricalRow } from "@orb/kit/appearance-manifest";
 import type { BackgroundCapability, RuntimeAppearanceContract, RuntimeAppearanceContractRow } from "../../floor/appearance/appearance-matrix.ts";
 import type { ThemeEntry } from "../../floor/appearance/theme.ts";
+import type { PreferredColorScheme } from "../../floor/browser/browser-media.ts";
 import type { VariantAxis, VariantMatrixPlan } from "../../floor/variant-matrix/variant-matrix.ts";
 
 export type SnapAppearanceContract = RuntimeAppearanceContract;
@@ -23,7 +24,7 @@ export interface SnapMatrixVariant {
   readonly appearance: Readonly<Record<string, unknown>>;
   readonly theme: string;
   readonly device: string | null;
-  readonly colorScheme: "light" | "dark";
+  readonly colorScheme: PreferredColorScheme;
   readonly reducedMotion: boolean;
   readonly browserContrast: "more" | "no-preference";
   readonly reducedTransparency: boolean;

@@ -36,6 +36,7 @@ import { allowedHostsEntryRefusal, machineHostnameFor } from "../allowed-hosts.t
 import { resolveBindPosture } from "../bind.ts";
 import { settingInstruction } from "../container.ts";
 import type { AllowedHostsInput, BindPostureInput, DiagnosticsPostureInput, OwnerFallbackCredentialInput, OwnerFallbackPeerInput } from "../contract.ts";
+import { ENV_SWITCH } from "../contract.ts";
 import { parseOwnerFallbackTrustedPeers, resolveOwnerFallbackPeers } from "../fallback-peers.ts";
 import { operatorJwksSchema } from "../operator-jwks.ts";
 import { trustedPrivateRangeRefusal, unreadableTrustedPrivateRanges } from "../private-ranges.ts";
@@ -49,6 +50,7 @@ export type {
   BindPosture,
   BindPostureInput,
   DiagnosticsPostureInput,
+  EnvSwitch,
   OwnerFallbackCredentialInput,
   OwnerFallbackPeerInput,
   OwnerFallbackPeerPosture,
@@ -257,7 +259,7 @@ const envObjectSchema = z
     // Opt-in for the rpg flight recorder. Default off ⇒ `RpgContext.trace` is unwired ⇒ zero-cost +
     // byte-identical turns. `on` wires the per-process ring recorder read host-only at /api/_debug/rpg/traces
     // (a test root sets it in its own record).
-    RPG_TRACE: z.enum(["on", "off"]).default("off"),
+    RPG_TRACE: z.enum(ENV_SWITCH).default("off"),
     // TASK-24 wire-capture: opt-in for the provider-request-body recorder (the four-layer fidelity harness).
     // Default off ⇒ compose wires NO capture sink into the backends ⇒ zero-cost + byte-identical turns +
     // zero retained bytes. `on` wires the sink; the per-process ring is read host-only at
@@ -271,7 +273,7 @@ const envObjectSchema = z
     // PROSE, which the outcome recorder deliberately never keeps ("METADATA ONLY … never the reply text",
     // `observability/debug/wire-capture.ts`) — so it must be independently off, never implied by the request
     // capture. Inert with `WIRE_CAPTURE=off` (no sink ⇒ no send boundary calls the recorder at all).
-    WIRE_CAPTURE_REPLY: z.enum(["on", "off"]).default("off"),
+    WIRE_CAPTURE_REPLY: z.enum(ENV_SWITCH).default("off"),
     // The E2E-HARNESS SELF-STAMP. `on` is set ONLY by the Playwright webServer env (tests/e2e/support/modes.ts)
     // when the harness boots a stack it owns; it makes `/healthz` report `harness:true` so the e2e globalSetup
     // can PROVE the origin it is about to seed is a throwaway harness stack and not the operator's dev stack
@@ -280,7 +282,7 @@ const envObjectSchema = z
     // ONE behavior rides it (the forced-first-run redesign): together with `DEV_SEED` it enables
     // the default-persona seeder's AUTO-CREATE arm, so a harness stack never lands a spec on the blocking
     // first-run persona ask. It stays a self-stamp otherwise (`/healthz`), and nothing else branches on it.
-    E2E_HARNESS: z.enum(["on", "off"]).default("off"),
+    E2E_HARNESS: z.enum(ENV_SWITCH).default("off"),
     // The harness's opt-out of the persona AUTO-CREATE arm, per account: a comma list of handles that must meet the
     // real first-run ask. It can only SUBTRACT from the harness's arm (see `personaAutoSeedAdmits`), so on a
     // stack without `E2E_HARNESS=on` or `DEV_SEED=on` it changes nothing and no value of it can turn the auto-seed on.
@@ -292,10 +294,10 @@ const envObjectSchema = z
     // the forced ask from shipping. Default off ⇒ a real deployment ASKS (D107's zero-personas trigger holds).
     // Deliberately NOT a `NODE_ENV` inference: this repo's env law is explicit natures, and "is this a dev
     // stack" is not the same question as "is this a development build".
-    DEV_SEED: z.enum(["on", "off"]).default("off"),
+    DEV_SEED: z.enum(ENV_SWITCH).default("off"),
     // The operator switch for the user seed (D263): `off` gives no account the shipped characters, persona or
     // roster presets and records nothing in the seed ledger, so turning it back on seeds what was withheld.
-    SEED_CONTENT: z.enum(["on", "off"]).default("on"),
+    SEED_CONTENT: z.enum(ENV_SWITCH).default("on"),
     // The container image's self-declaration (`ENV ORB_CONTAINER=true` in the Dockerfile), joined with the runtime's
     // marker files (`HostFacts.containerMarker`) into `INSTALL_KIND`. It picks the fix text operator-facing refusals
     // name, and keeps the random container host name out of the Host allowlist. Never set it on bare metal.
@@ -347,7 +349,7 @@ const envObjectSchema = z
     // default, so a first start downloads nothing it does not need; the built-in search and rerank models download on
     // the first search, which shows a downloading status meanwhile (`createSearchModelReadiness`,
     // packages/server/src/entry/boot/local-light-prefetch.ts).
-    LOCAL_LIGHT_PREFETCH: z.enum(["on", "off"]).default("off"),
+    LOCAL_LIGHT_PREFETCH: z.enum(ENV_SWITCH).default("off"),
     // `on` keeps a dedicated query worker beside the shared local-light worker, so a search's query embed never waits for an
     // indexing call to finish. It holds a second copy of the encoder in memory (packages/inference/src/backends/local-light/worker-cache.ts
     // states the measured cost). `off` runs every call on the shared worker, for a host that cannot spare the memory.

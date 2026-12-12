@@ -53,6 +53,10 @@ import { conformanceRoot, hostedScript } from "../conformance/runtime.fixtures.t
 import { eventResponse } from "../conformance/transport.fixtures.ts";
 import { keyFromNames, keyNamesOf, resolveHost } from "./live-key.fixtures.ts";
 
+// Whether a case asks the route to reason.
+const REASONING_SWITCHES = ["on", "off"] as const;
+type ReasoningSwitch = (typeof REASONING_SWITCHES)[number];
+
 /** Every turn a route runs, in the order the item lists them. */
 const CROSS_ROUTE_TURNS = [
   "plain",
@@ -138,7 +142,7 @@ type StatedTurn =
   | { readonly refused: true }
   | {
       readonly choice?: "auto" | "required";
-      readonly reasoning?: "on" | "off";
+      readonly reasoning?: ReasoningSwitch;
       readonly effort?: typeof SET_EFFORT;
       readonly offSpelling?: "disabled" | "between_tools";
     };

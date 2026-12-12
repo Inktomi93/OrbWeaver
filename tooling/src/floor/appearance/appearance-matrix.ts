@@ -1,6 +1,7 @@
 // Live Appearance/theme inputs shared by the representative-matrix consumers. The browser bridge owns
 // carrier keys/arms; the authenticated catalog owns theme ids. Tool policies own only projections.
 // The bridge is parsed with the shapes in `@orb/kit/appearance-manifest` and checked against its rows.
+
 import type { AppearanceMatrixBridgeContract } from "@orb/client/agent-bridge-contract";
 import type { AppearanceMessageRegistryReceipt } from "@orb/kit/appearance-manifest";
 import {
@@ -11,6 +12,7 @@ import {
   appearanceMessageRegistryReceiptSchema,
 } from "@orb/kit/appearance-manifest";
 import type { AssetId } from "@orb/kit/ids";
+import type { SurfacePolarity } from "@orb/kit/theme-derivation";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 import { instrumentRefusal } from "../browser/page-validate.ts";
@@ -179,7 +181,7 @@ function firstTheme(entries: readonly ThemeEntry[], capability: string): ThemeEn
   return first ?? instrumentRefusal(`theme catalog is missing ${capability}`);
 }
 
-function preferredCustomTheme(entries: readonly ThemeEntry[], preferred: readonly [ThemeEntry, ThemeEntry], polarity: "dark" | "light"): ThemeEntry {
+function preferredCustomTheme(entries: readonly ThemeEntry[], preferred: readonly [ThemeEntry, ThemeEntry], polarity: SurfacePolarity): ThemeEntry {
   const claimed = preferred.find((entry) => entry.polarity === polarity);
   if (claimed === undefined) {
     return instrumentRefusal(`preferred custom-${polarity} fixture omitted that polarity`);

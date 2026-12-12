@@ -4,7 +4,7 @@
 // non-reasoning chat model with its own window, input and price, and `text-embedding-ada-002` is a 1536-wide embedder
 // that takes no `dimensions`. Responses refuses a `max_output_tokens` under 16, so a smaller cap reaches that route
 // raised to the floor, while Chat keeps it.
-import type { Capability, GenerationCapability } from "@orb/contracts/inference";
+import type { Capability, GenerationCapability, OpenAiCompatApi } from "@orb/contracts/inference";
 import { maxInputTokensOf, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -61,7 +61,7 @@ const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", 
 /** A cap under Responses' floor. */
 const SMALL_CAP = 8;
 
-async function sentCap(api: "chat-completions" | "responses"): Promise<unknown> {
+async function sentCap(api: OpenAiCompatApi): Promise<unknown> {
   const recorded: RecordedRequest[] = [];
   if (api === "responses") {
     using server = openAiResponsesServer(recorded, () => ({ kind: "text", text: "Hi." }));
@@ -74,7 +74,7 @@ async function sentCap(api: "chat-completions" | "responses"): Promise<unknown> 
   return api === "responses" ? sent?.body["max_output_tokens"] : sent?.body["max_completion_tokens"];
 }
 
-async function turnOn(api: "chat-completions" | "responses", providerFetch: typeof fetch): Promise<void> {
+async function turnOn(api: OpenAiCompatApi, providerFetch: typeof fetch): Promise<void> {
   await using root = await createRuntimeRoot({ providerFetch });
   const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6-luna", api });
   await root.app.runtime.executor.runChatTurn({
