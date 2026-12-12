@@ -5,7 +5,7 @@
 import type { BindingActorKey, ConnectionBinding, RoutableTask } from "@orb/contracts/inference";
 import { connectionBindingSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
-import { connectionBindings } from "@orb/db";
+import { connectionBindings, userConnections } from "@orb/db";
 import type { ConnectionBindingId, UserConnectionId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -56,7 +56,8 @@ export async function listBindingsForActor(db: Db, actor: BindingActorKey): Prom
 }
 
 /** Put one actor's binding back to `to`, only while it still points at `from`: undoing a write never overwrites a
- *  newer write that landed after it. One conditional UPDATE, so the check and the write cannot interleave. */
+ *  newer write that landed after it. One conditional UPDATE, so the check and the write cannot interleave. A `to` row
+ *  removed meanwhile restores as null, which is what the binding's foreign key would have left. */
 export async function restoreBindingIf(
   db: Db,
   args: { readonly actor: BindingActorKey; readonly task: RoutableTask; readonly from: UserConnectionId | null; readonly to: UserConnectionId | null },
@@ -64,7 +65,7 @@ export async function restoreBindingIf(
   const holdsFrom = args.from === null ? isNull(connectionBindings.connectionId) : eq(connectionBindings.connectionId, args.from);
   await db
     .update(connectionBindings)
-    .set({ connectionId: args.to })
+    .set({ connectionId: args.to === null ? null : sql`(select ${userConnections.id} from ${userConnections} where ${userConnections.id} = ${args.to})` })
     .where(and(actorWhere(args.actor), eq(connectionBindings.task, args.task), holdsFrom));
 }
 

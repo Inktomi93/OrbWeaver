@@ -256,7 +256,10 @@ async function updateVectorRow(
       before,
       after: await vectorSpacesOf(ctx, principal),
       undo: async () => {
-        await restoreOwnedConnectionIf(ctx.db, ownerId, row.id, { written: patch, prior: { ...priorColumns(row, patch), updatedAt: row.updatedAt } });
+        await restoreOwnedConnectionIf(ctx.db, ownerId, row.id, {
+          written: { ...patch, updatedAt: now },
+          prior: { ...priorColumns(row, patch), updatedAt: row.updatedAt },
+        });
       },
     });
   } catch (error) {

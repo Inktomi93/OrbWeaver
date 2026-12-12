@@ -25,4 +25,4 @@ An absent field read as no channel hides a reply that ended on tools.
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Design from lane rb30: make `ChatResult.toolCalls` required as `readonly ToolCallInput[] | null`, null meaning the offered tools did not ride, so the type states the channel and no second field disagrees. Producers: `language-model/result.ts` sets `[]` or the calls when tools went on the wire, null otherwise; `agent-sdk/turn-stream.ts` sets null when `terminal-tools.ts` returns a null mount (the P3-2 defect). `openai-compat/phrase-ban.ts` copies part of a result. `terminalCallsOf` in `chat/engine/pipeline.ts` reads null as a missing channel. Fixtures that build a `ChatResult` gain the field so dropping it fails tsc; one behavior case per backend asserts null against `[]`. Waits for iu28's edit of `language-model/result.ts` to merge.
