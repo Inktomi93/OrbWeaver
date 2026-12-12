@@ -93,9 +93,9 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       signal,
     };
     let calls: readonly RpgToolCall[];
-    // `failedToolRoundDelta` (tool-round.ts:20) logs every non-cancel failure with
-    // `logger.warn` at tool-round.ts:29, rethrows a generation-observation failure, and returns the user-visible
-    // `failure` text at tool-round.ts:30. Ends if that warn or the `failure` field is removed.
+    // `failedToolRoundDelta` (failedToolRoundDelta in tool-round.ts) logs every non-cancel failure with
+    // `logger.warn` at failedToolRoundDelta in tool-round.ts, rethrows a generation-observation failure, and returns the user-visible
+    // `failure` text at failedToolRoundDelta in tool-round.ts. Ends if that warn or the `failure` field is removed.
     try {
       const result = await deps.executor.runChatTurn(toForcedToolRoundRequest(round));
       // The round's economics record — §10.1a's claim, made true on the vehicle that had no emitter.

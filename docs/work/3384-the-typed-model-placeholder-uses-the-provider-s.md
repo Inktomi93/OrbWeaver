@@ -12,7 +12,7 @@ area: client
 
 ## What
 
-NanoGPT and LiteRouter show e.g. gpt-5 (packages/client/src/features/credentials/lib/add-connection-form-model.ts:147), but both spell ids with a vendor prefix.
+NanoGPT and LiteRouter show e.g. gpt-5 (WIRE_MODEL_EXAMPLES in packages/client/src/features/credentials/lib/add-connection-form-model.ts), but both spell ids with a vendor prefix.
 
 ## Why
 

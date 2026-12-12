@@ -8,7 +8,7 @@
 // NO "WAKE IT" BUTTON, and that is a CORRECTION to the mock rather than an omission. The mock draws one
 // beside "Check again". There is no wake verb on the connection router, and there is not supposed to be:
 // `EndpointFeatures.sleep` already means "a sleeping server reads AVAILABLE and is woken before the request"
-// (`@orb/contracts/inference/features.ts:49-51`) — the runtime warms the endpoint itself. A button implying
+// (`endpointFeaturesSchema` in `@orb/contracts/inference/features.ts`) — the runtime warms the endpoint itself. A button implying
 // the user must wake the box by hand would teach a false model of a mechanism that is already automatic, so
 // the block states the FACT instead and the sentence is what a reader needs.
 //

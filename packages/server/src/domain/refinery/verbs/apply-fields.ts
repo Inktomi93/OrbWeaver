@@ -13,7 +13,7 @@
 // THE RE-PARSE IS THE INTERNAL-BOUNDARY BELT (belt 12, §3.A): the injected `character.update` op carries
 // NO runtime validation (the wire zod parse lives at tRPC, which this server-internal call never
 // crosses), so the constructed patch runs `updateCharacterSchema.parse` HERE — the
-// `domain/import/substrate/card.ts:192` precedent. Do not "simplify" it away.
+// `cardToCreateInput` in `domain/import/substrate/card.ts` precedent. Do not "simplify" it away.
 //
 // SNAPSHOT FIRST (belt 13): `character.snapshot("auto: before refinery apply · <sessionId>")` — the
 // label carries the SESSION id (schema-renderer §6.2's classification convention: the version walk

@@ -179,7 +179,7 @@ test("an UNMARKED reparented-leak chromium is invisible to the abandoned sweep â
 
 test("a MARKED reparented-leak chromium is reaped once its owner is gone, and left alone while its owner is alive (#1926)", async () => {
   // THE FROZEN CLOCK, NOT A WAIVER. `mintRunMarker`'s second argument is an OPAQUE segment of the
-  // marker string: `MARKER_RE` (tooling/src/floor/process/run-marker.ts:48) matches it as `[1-9]\d*` and nothing
+  // marker string: `MARKER_RE` (tooling/src/floor/process/run-marker.ts) matches it as `[1-9]\d*` and nothing
   // ever reads the value â€” `runMarkerOwnerPid` reads only the pid, and the sweep decides on pid plus
   // liveness. What separates these two markers is the PID and the crypto nonce, so the subject here is
   // identity, never elapsed time.

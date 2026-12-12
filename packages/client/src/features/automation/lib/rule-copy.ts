@@ -2,7 +2,7 @@
 // read. One home, because the same three translations were being skipped in three places at once
 // (side-eye 2026-08-24, #621): the rule row subtitled the raw camelCase trigger discriminator plus an arm
 // COUNT, the fire log rendered the same raw discriminator in its middle column, and `FireView.detail` — the
-// per-arm result / error / preview the contract documents at `contract/results.ts:31` — was never rendered
+// per-arm result / error / preview the contract documents at `contract/results.ts` — was never rendered
 // at all, while the Run-now error toast pointed the host AT the fire log to find it.
 //
 // VOCABULARY (owner ruling): bare "preset" means a GENERATION preset in this app, so nothing here

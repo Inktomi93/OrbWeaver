@@ -44,7 +44,7 @@ function adminRequest(kind: SessionRequest["kind"], root: string, force: boolean
 /** The daemon's own status answer for a live row, or null when it did not answer (then the row speaks). */
 async function askStatus(home: string, root: string, row: SessionRow): Promise<Extract<SessionEvent, { kind: "status" }> | null> {
   let status: Extract<SessionEvent, { kind: "status" }> | null = null;
-  // a silent daemon yields null, which describeActivity renders as "not answering on its socket" (session-admin.ts:81) on the session's status line (:93). Ends if null stops being rendered.
+  // a silent daemon yields null, which describeActivity renders as "not answering on its socket" (describeActivity in session-admin.ts) on the session's status line (describeSession). Ends if null stops being rendered.
   try {
     await sessionRequest(
       sessionSocketPath(home, row.name),
@@ -135,7 +135,7 @@ async function closeSession(name: string, force: boolean): Promise<number> {
     return EXIT.toolError;
   }
   let answered = false;
-  // a daemon that does not answer close is reaped and the receipt is printed as "did not close cleanly — reaped" (session-admin.ts:160). Ends if the reap stops being unconditional after a refused close.
+  // a daemon that does not answer close is reaped and the receipt is printed as "did not close cleanly — reaped" (closeSession in session-admin.ts). Ends if the reap stops being unconditional after a refused close.
   try {
     // The close grace, not the ping silence: a closing daemon is releasing a browser, and this is already
     // the number this file waits for that (the door itself used to wait forever instead).

@@ -17,7 +17,7 @@ export function perfMeasure(name: string, startMark: string): void {
   try {
     performance.measure(`${NS}${name}`, `${NS}${startMark}`);
   } catch (error) {
-    if (!(Error.isError(error) && error.name === MISSING_MARK)) {
+    if (!(error instanceof DOMException && error.name === MISSING_MARK)) {
       throw error;
     }
   }

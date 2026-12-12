@@ -12,7 +12,7 @@ override: SS
 
 ## What
 
-Close the package-rule gaps the workbench audit found in other packages. Turn `orb/no-blind-catch` on for default-content, showcase-plugins and plugin-toolchain, and fix the three swallowed errors it finds (`packages/default-content/src/index.ts:66` and `:101`, `packages/plugin-toolchain/src/index.ts:579`). Decide whether `trpc-output-declared-keys` belongs on contracts, db, default-content, showcase-plugins and plugin-toolchain, as it does on kit. Choose the directory shape that would add default-content, showcase-plugins and plugin-toolchain to the depcruise `package-subpath-crossing` set. Rule whether `tests/support` and `tooling` should stay outside every package-source rule.
+Close the package-rule gaps the workbench audit found in other packages. Turn `orb/no-blind-catch` on for default-content, showcase-plugins and plugin-toolchain, and fix the three swallowed errors it finds (`readSeedAvatar` in `packages/default-content/src/index.ts` and `readSeedBackground`, `packPluginDirectory` in `packages/plugin-toolchain/src/index.ts`). Decide whether `trpc-output-declared-keys` belongs on contracts, db, default-content, showcase-plugins and plugin-toolchain, as it does on kit. Choose the directory shape that would add default-content, showcase-plugins and plugin-toolchain to the depcruise `package-subpath-crossing` set. Rule whether `tests/support` and `tooling` should stay outside every package-source rule.
 
 ## Why
 

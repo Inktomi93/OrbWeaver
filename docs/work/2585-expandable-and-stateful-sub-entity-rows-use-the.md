@@ -27,17 +27,17 @@ The row owner has an expandable body and a state rail with component tests, each
 
 | Site | What it is |
 | - | - |
-| `packages/client/src/features/automation/components/rule-row.tsx:248` | Collapsible sub-entity rows |
-| `packages/client/src/features/chat/components/injections-manager.tsx:177` | Collapsible sub-entity rows |
-| `packages/client/src/features/chat/components/room-overrides-form.tsx:81` | Collapsible sub-entity rows |
-| `packages/client/src/features/plugin/components/plugin-row.tsx:133` | Collapsible sub-entity rows |
-| `packages/client/src/features/rpg/components/rpg-journal-tab.tsx:264` | Collapsible sub-entity rows |
-| `packages/client/src/features/refinery/components/context-tabs.tsx:109` | Collapsible sub-entity rows |
-| `packages/client/src/features/refinery/components/context-tabs.tsx:215` | Collapsible sub-entity rows |
-| `packages/client/src/features/refinery/components/context-tabs.tsx:363` | Collapsible sub-entity rows |
-| `packages/client/src/features/rpg/components/rpg-pack-rows.tsx:160` | Interactive pack-row cards |
-| `packages/client/src/features/rpg/components/rpg-pack-rows.tsx:175` | Interactive pack-row cards |
-| `packages/client/src/features/rpg/components/rpg-pack-rows.tsx:237` | Interactive pack-row cards |
+| `RuleRow` in `packages/client/src/features/automation/components/rule-row.tsx` | Collapsible sub-entity rows |
+| `InjectionRow` in `packages/client/src/features/chat/components/injections-manager.tsx` | Collapsible sub-entity rows |
+| `packages/client/src/features/chat/components/room-overrides-form.tsx` | Collapsible sub-entity rows |
+| `PluginRow` in `packages/client/src/features/plugin/components/plugin-row.tsx` | Collapsible sub-entity rows |
+| `JournalMarks` in `packages/client/src/features/rpg/components/rpg-journal-tab.tsx` | Collapsible sub-entity rows |
+| `RunRow` in `packages/client/src/features/refinery/components/context-tabs.tsx` | Collapsible sub-entity rows |
+| `SetupRow` in `packages/client/src/features/refinery/components/context-tabs.tsx` | Collapsible sub-entity rows |
+| `LoadedVersions` in `packages/client/src/features/refinery/components/context-tabs.tsx` | Collapsible sub-entity rows |
+| `PackCell` in `packages/client/src/features/rpg/components/rpg-pack-rows.tsx` | Interactive pack-row cards |
+| `PackCell` in `packages/client/src/features/rpg/components/rpg-pack-rows.tsx` | Interactive pack-row cards |
+| `PackListRow` in `packages/client/src/features/rpg/components/rpg-pack-rows.tsx` | Interactive pack-row cards |
 
 ## Evidence
 

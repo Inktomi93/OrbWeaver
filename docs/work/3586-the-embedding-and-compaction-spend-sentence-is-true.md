@@ -12,7 +12,7 @@ area: stats
 
 ## What
 
-`analytics-copy.ts:22-23` says a backup does not preserve embedding or compaction spend history. `spend` is a whole-library portable kind (`packages/contracts/src/portability/index.ts:55-57,111`), and compaction passes land in it (`packages/db/src/schema/stats.ts`). Correct the sentence. The same sentence sits in two wiki pages, covered by the wiki bundle.
+`analytics-copy.ts` says a backup does not preserve embedding or compaction spend history. `spend` is a whole-library portable kind (`packages/contracts/src/portability/index.ts`), and compaction passes land in it (`packages/db/src/schema/stats.ts`). Correct the sentence. The same sentence sits in two wiki pages, covered by the wiki bundle.
 
 ## Why
 

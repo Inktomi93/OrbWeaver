@@ -136,7 +136,7 @@ export function ChatDocumentsSection({ chatId, isHost }: ChatDocumentsSectionPro
   //
   // THE FILED MECHANISM IS PARTLY REFUTED, AND THE SYMPTOM SURVIVES IT. The issue read this as two toggles
   // deriving from one stale query snapshot; they do not, because `useSetChatDocumentVisibility` is OPTIMISTIC
-  // (`use-chat-document-mutations.ts:65-68` re-derives every row's `hidden` from the written set), so a
+  // (`useSetChatDocumentVisibility` in `use-chat-document-mutations.ts` re-derives every row's `hidden` from the written set), so a
   // second toggle a beat later composes from an already-patched cache. What is NOT covered is the two
   // narrower windows that produce the same reported outcome, both of which this closes:
   //   · SAME-TICK — `onMutate` runs inside the mutation's own async execution, not synchronously in the

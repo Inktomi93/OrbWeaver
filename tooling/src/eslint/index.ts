@@ -10,6 +10,7 @@ import { derivedPortMemberRule } from "./derived-port.ts";
 import { destructiveNeedsConfirmRule } from "./destructive-confirm.ts";
 import { dialogFailureViaOwnerRule } from "./dialog-failure.ts";
 import { enforcementClaimRule } from "./enforcement-claim.ts";
+import { errorNameComparisonRule } from "./error-name.ts";
 import { assumesSingleReplicaRule, commentedCodeRule, disableDirectiveReasonRule, sideGenSamplingRule, wireJsonRule } from "./general.ts";
 import { DB_SCHEMA_RESTRICTIONS, SERVER_HARD_RESTRICTIONS, TYPE_SHAPE_RESTRICTIONS } from "./general-policy.ts";
 import { handBuiltScrubRule, rawInjectedFetchRule, unboundedReplyReadRule } from "./inference-http.ts";
@@ -341,6 +342,7 @@ export function createOrbPlugin(options: {
       "closed-vocabulary": closedVocabularyRule,
       "no-role-comparison": roleComparisonRule,
       "no-route-identity-branch": routeIdentityRule,
+      "no-error-name-comparison": errorNameComparisonRule,
       "no-unbounded-reply-read": unboundedReplyReadRule,
       "no-raw-injected-fetch": rawInjectedFetchRule,
       "no-hand-built-scrub": handBuiltScrubRule,

@@ -138,7 +138,7 @@ function cookies(input: readonly NetworkCookieInput[] | undefined, path: string,
 
 function formPairs(raw: string): readonly DiskSafeNameValue[] | null {
   const decode = (value: string): string | null => {
-    // a bad percent-escape makes decode return null; formPairs passes null up and the body path returns omittedBody("malformed-form") at har-redaction.ts:353 while a URL query records unreadable events (:183). The decoder error is dropped on purpose because it can quote input. Ends if null stops producing the omission or event.
+    // a bad percent-escape makes decode return null; formPairs passes null up and the body path returns omittedBody("malformed-form") at sanitizeBodyText in har-redaction.ts while a URL query records unreadable events (unreadableUrlEvidence). The decoder error is dropped on purpose because it can quote input. Ends if null stops producing the omission or event.
     try {
       return decodeURIComponent(value.replaceAll("+", " "));
     } catch {
@@ -255,7 +255,7 @@ function jsonValue(value: unknown, cursor: HarJsonCursor): RedactedJsonValue {
     : Object.keys(value)
         .toSorted()
         .map((key) => {
-          // a throwing property getter records an `unreadable` limit event at har-redaction.ts:250 and the value becomes [OMITTED]; the receipt rides _orbMeasuredLimit into network-har.ts:296. The thrown error is dropped on purpose because it can hold the secret. Ends if the event push or the receipt is removed.
+          // a throwing property getter records an `unreadable` limit event at jsonValue in har-redaction.ts and the value becomes [OMITTED]; the receipt rides _orbMeasuredLimit into entry in network-har.ts. The thrown error is dropped on purpose because it can hold the secret. Ends if the event push or the receipt is removed.
           try {
             return [key, readMember(value, key)] as const;
           } catch {
@@ -350,7 +350,7 @@ function sanitizeBodyText(
     if (raw === null) {
       return omittedBody(context, "unavailable", null, null);
     }
-    // invalid JSON returns omittedBody("malformed-json") at har-redaction.ts:344, an omission `reason` in the body record. The parser message is dropped on purpose because a runtime may quote secret-bearing input. Ends if the omission stops being returned.
+    // invalid JSON returns omittedBody("malformed-json") at sanitizeBodyText in har-redaction.ts, an omission `reason` in the body record. The parser message is dropped on purpose because a runtime may quote secret-bearing input. Ends if the omission stops being returned.
     try {
       return { kind: "sanitized", text: sanitizeJson(JSON.parse(raw), `${context.path}.json`, context), params: null };
     } catch {
@@ -437,7 +437,7 @@ function fallback(limits: NetworkEvidenceLimits): DiskSafeNetworkEvidence {
 
 export function redactNetworkEvidence(input: RawNetworkEvidence, overrides: Partial<NetworkEvidenceLimits> = {}): DiskSafeNetworkEvidence {
   const limits = resolveNetworkEvidenceLimits(overrides);
-  // a hostile proxy or getter fails closed to fallback() (har-redaction.ts:421, an `unreadable` event in _orbMeasuredLimit). The caught value is dropped on purpose because it can hold a secret. Ends if fallback stops carrying the event.
+  // a hostile proxy or getter fails closed to fallback() (fallback in har-redaction.ts, an `unreadable` event in _orbMeasuredLimit). The caught value is dropped on purpose because it can hold a secret. Ends if fallback stops carrying the event.
   try {
     const events: NetworkLimitEvent[] = [];
     const context = { limits, events } satisfies HarRedactionContext;

@@ -2,7 +2,7 @@
 // `buildSystemPrompt` (join the static/dynamic halves leak-free), `toSdkGeneration` (emit the planned reasoning and
 // turn — every gating, clamp and spelling lives in `plan/reasoning.ts` and `plan/turns.ts`; this file only places it).
 
-import type { EffortLevel, HookJSONOutput, Options, ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
+import type { BUILTIN_TOOL_NAMES, EffortLevel, HookJSONOutput, Options, ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
 import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
@@ -18,8 +18,18 @@ import type { AgentSdkDeps, ClaudeRuntimeOverrides, DisciplineOptions } from "./
 
 // The SDK's one plugin source: a directory on this host.
 const PLUGIN_SOURCE = "local";
-// tools:[] alone does NOT remove the cowork bundle (leaks in regardless of env/settingSources); disallowedTools does.
-const COWORK_DENYLIST = ["DesignSync", "Monitor", "PushNotification", "RemoteTrigger"] as const;
+// The SDK's published built-in tool names, which every denied name the SDK lists is typed against.
+type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[number];
+// `DesignSync` ships in the bundled runtime but the SDK's list does not name it, so it is spelled here and checked against
+// the runtime binary by `tests/inference/conformance/vendor-literals.repo.int.test.ts`.
+const UNLISTED_RUNTIME_TOOL = "DesignSync";
+
+/** The cowork tools denied on every spawn. `tools: []` alone does not remove the cowork bundle (it leaks in regardless of
+ *  env and settingSources); `disallowedTools` does. */
+export const COWORK_DENYLIST = [
+  UNLISTED_RUNTIME_TOOL,
+  ...(["Monitor", "PushNotification", "RemoteTrigger"] as const satisfies readonly BuiltinToolName[]),
+] as const;
 
 /** The in-process MCP server namespace of the caller's tools: the tool server mounts under it and the runner
  *  allows every tool under its {@link mcpToolPrefix}. */

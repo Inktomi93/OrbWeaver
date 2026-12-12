@@ -18,3 +18,8 @@ export const HEAD_FILE_LIMIT_BYTES = 67_108_864;
 
 /** The aborted words of a request the caller cancelled while the model ran: the work cannot be stopped, only the wait. */
 export const LOCAL_LIGHT_ABORTED_MESSAGE = "local-light request aborted";
+
+/** The `@huggingface/transformers` loader functions whose stack frames mark a detached model-file load. The lib's
+ *  `getSession()` can leave a loader promise that rejects unhandled when a model file is missing; a scoped listener
+ *  converts that escape into a rejection of the load it belongs to. */
+export const TRANSFORMERS_LOADER_FRAMES = ["getModelFile", "getCoreModelFile", "loadResourceFile"] as const;

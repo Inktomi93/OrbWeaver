@@ -71,3 +71,15 @@ test("an SDK warning type this build does not name becomes a compatibility warni
   expect(warning).toMatchObject({ code: WARNING_CODE.sdkCompatibility });
   expect(warning?.message).toContain(FUTURE);
 });
+
+test("an unsupported SDK option names the knob it carries, through the option's own spelling where it differs from the knob", () => {
+  const unsupported = (feature: string): SdkWarning => ({ type: "unsupported", feature });
+  const resolved = sdkWarnings(["stopSequences", "temperature", "logprobs", "maxOutputTokens", "tool lookup"].map(unsupported));
+  expect(resolved.map(({ code, knob }) => ({ code, knob }))).toStrictEqual([
+    { code: WARNING_CODE.sdkUnsupportedSetting, knob: "stop" },
+    { code: WARNING_CODE.sdkUnsupportedSetting, knob: "temperature" },
+    { code: WARNING_CODE.sdkUnsupportedSetting, knob: "logprobs" },
+    { code: WARNING_CODE.sdkUnsupportedSetting, knob: undefined },
+    { code: WARNING_CODE.sdkUnsupportedTool, knob: undefined },
+  ]);
+});

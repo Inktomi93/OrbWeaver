@@ -149,7 +149,7 @@ async function previousRunWithSameName(root: string, current: SnapRunIndex): Pro
 }
 
 export async function printSnapReport(root: string, query: SnapReportQuery): Promise<number> {
-  // the catch prints RUN INDEX REFUSED and returns EXIT.toolError (run-report.ts:164), the report command's exit code. Ends if either goes.
+  // the catch prints RUN INDEX REFUSED and returns EXIT.toolError (printSnapReport in run-report.ts), the report command's exit code. Ends if either goes.
   try {
     const path = await resolveSnapRunIndex(root, query.target);
     const index = await readSnapRunIndex(path);
@@ -172,7 +172,7 @@ async function scanSnapRunIndices(root: string): Promise<SnapRunIndexScan> {
   for (const worktree of snapWorktreeRoots(root)) {
     for (const path of await localSnapRunIndexPaths(worktree)) {
       scanned += 1;
-      // the catch keeps path and reason in `invalid` (run-report.ts:179), returned in the scan and printed as RUN INDEX SKIPPED by renderSnapRunList (run-report-render.ts:285). Ends if either goes.
+      // the catch keeps path and reason in `invalid` (scanSnapRunIndices in run-report.ts), returned in the scan and printed as RUN INDEX SKIPPED by renderSnapRunList (renderSnapRunList in run-report-render.ts). Ends if either goes.
       try {
         rows.push(await readSnapRunIndex(path));
       } catch (error) {

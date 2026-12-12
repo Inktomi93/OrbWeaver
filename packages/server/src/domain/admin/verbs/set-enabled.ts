@@ -14,7 +14,7 @@
 // producer, so read the receipt before "fixing" the omission. Two independent reasons,
 // either of which is sufficient:
 //   • The target has no channel to reach. `validate` gates a disabled row to null on EVERY request
-//     (`sessions/verbs/validate.ts:18` — "gating `enabled` to null here IS how disable takes effect next
+//     (`createValidate` in `sessions/verbs/validate.ts` — "gating `enabled` to null here IS how disable takes effect next
 //     request"), the SSO-header arm refuses on `!provisioned.enabled` and the owner-fallback arm applies the
 //     same gate (`entry/auth/seam.ts`), so a disabled user cannot hold a live socket. On the DISABLE arm the
 //     kick tail below revokes every session and the injected admin session port evicts the live sockets.

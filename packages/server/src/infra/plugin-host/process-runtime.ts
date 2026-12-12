@@ -109,8 +109,8 @@ import {
   isBridgeOperation,
   PLUGIN_CHANNEL_FULL,
   PLUGIN_HOST_UNAVAILABLE,
-  PLUGIN_INVOCATION_ENDED,
   PLUGIN_STALE_RUNTIME,
+  PluginInvocationEndedError,
   PluginLlmFailureError,
   parseBrokerParentMessage,
   parseMessageLine,
@@ -310,7 +310,12 @@ function isHostRefusal(error: unknown): error is PluginInstallerDisabledError | 
 
 // An invocation the host ended: at its settlement wall, at its CPU window, by its Worker's end, or at the parent's backstop.
 function isInvocationEnded(error: unknown): boolean {
-  return error instanceof Error && error.name === PLUGIN_INVOCATION_ENDED;
+  return error instanceof PluginInvocationEndedError;
+}
+
+// A refusal the host made because it could not serve the call: its broker went away or a channel was full.
+function isHostUnavailable(error: unknown): boolean {
+  return error instanceof PluginHostUnavailableError || error instanceof CodedHostUnavailableError;
 }
 
 // The first refusal stands; a call that settles after its command ended finds no record and records nothing.
@@ -777,9 +782,9 @@ class BrokerClient {
     if (pending === undefined) {
       return;
     }
-    const ended = new Error(`plugin broker: a ${pending.operation} command ran past its ${PLUGIN_COMMAND_TIMEOUT_MS[pending.operation]}ms backstop`);
-    ended.name = PLUGIN_INVOCATION_ENDED;
-    pending.reject(ended);
+    pending.reject(
+      new PluginInvocationEndedError(`plugin broker: a ${pending.operation} command ran past its ${PLUGIN_COMMAND_TIMEOUT_MS[pending.operation]}ms backstop`),
+    );
     const sender = this.sender;
     const generation = this.generation;
     if (sender === undefined || generation === undefined) {
@@ -1944,7 +1949,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       } catch (error) {
         // The broker terminated this snippet's stuck Worker. The run started, so it answers as a snippet the wall
         // ended does; its log lines died with the Worker.
-        if (error instanceof Error && error.name === PLUGIN_INVOCATION_ENDED) {
+        if (error instanceof PluginInvocationEndedError) {
           return { logLines: [], error: error.message, errorKind: "runtime" };
         }
         throw error;
@@ -2039,6 +2044,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       writeServerLog(binding, failureLineChars(line), write);
     },
     isInvocationEnded,
+    isHostUnavailable,
     ownerBudgets: (owner): PluginOwnerBudgets => ({ ...pool.ownerShare(owner), run: PLUGIN_RUN_LIMITS }),
     dispose: (instance): void => {
       const binding = instances.get(instance);

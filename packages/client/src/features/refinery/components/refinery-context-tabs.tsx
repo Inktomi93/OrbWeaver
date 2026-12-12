@@ -128,7 +128,7 @@ function scopeLineOf(view: SessionView): string {
 /** The guidance row's readout — whether guidance is IN FORCE, never the sentence itself.
  *
  *  THE ANTI-ECHO LAW, APPLIED TO THE ONE ROW THAT BROKE IT (side-eye 2026-08-19; the law is stated at
- *  `lib/refinery-section.tsx:5-7` — "no tab restates CONTENT's payload; every row carries its action").
+ *  `lib/refinery-section.tsx` — "no tab restates CONTENT's payload; every row carries its action").
  *  This row used to print the user's guidance text verbatim in quotes, which is the exact string the
  *  workbench's own textarea holds live and editable on the same screen — a second home for an authored
  *  value, one of them read-only. The split kept here is the smallest honest one: the TEXT lives where it

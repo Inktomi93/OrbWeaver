@@ -109,6 +109,9 @@ export interface RpcError {
   readonly code?: PluginHostRefusalCode;
   /** Why a model call failed, carried beside the fixed sentence: its kind and whether a retry may succeed. */
   readonly llmFailure?: { readonly kind: PluginLlmFailureKind; readonly retryable: boolean };
+  /** A host call that outlived the host's bound: which call and the bound. Only `rpcError` sets it, from a deadline
+   *  error the host itself raised; a guest's error crosses as its message alone. */
+  readonly hostDeadline?: { readonly hostFunction: string; readonly deadlineMs: number };
 }
 
 interface BrokerCommand {

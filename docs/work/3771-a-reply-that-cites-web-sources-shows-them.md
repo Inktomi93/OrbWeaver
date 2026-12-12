@@ -13,7 +13,7 @@ plan: chat-html-and-presets
 
 ## What
 
-OpenRouter and v4 wires return citations, the turn engine stores them as TurnEconomics.sources (packages/server/src/domain/chat/engine/engine.ts:214, which says they have no reader) and ChatSource on the message (packages/contracts/src/chat/messages.ts) keeps url, title and cited text. No screen shows them.
+OpenRouter and v4 wires return citations, the turn engine stores them as TurnEconomics.sources (packages/server/src/domain/chat/engine/engine.ts, which says they have no reader) and ChatSource on the message (packages/contracts/src/chat/messages.ts) keeps url, title and cited text. No screen shows them.
 
 ## Why
 

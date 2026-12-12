@@ -5,7 +5,7 @@
 // a host.
 //
 // THE ROW RENDERS `detail`. `FireView.detail` is documented at
-// `domain/automation/contract/results.ts:31` as carrying the per-arm results / the error / the rendered
+// `domain/automation/contract/results.ts` as carrying the per-arm results / the error / the rendered
 // previews, and it was never read: the log showed a badge, the RAW `turnCompleted` wire discriminator, and
 // a relative stamp — while the Run-now toast for an action error literally said "see the fire log". That
 // closed loop is the whole point of this surface, so the projection lives in `lib/rule-copy.ts`

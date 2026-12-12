@@ -293,7 +293,7 @@ function ConnectionRow({
           native `<button>` with the actions cluster kept a SIBLING — which is also what keeps this from being
           the stretched link the mock review caught as a P1 `obscured-target` (an `inset: 0` overlay covers
           the row's own name and meta, so the thing you point at stops being the thing under the pointer).
-          Its accessible name is the CONNECTION, not "Edit <the connection>": `list-row.tsx:1-10` records the
+          Its accessible name is the CONNECTION, not "Edit <the connection>": `list-row.tsx` records the
           #512 owner ruling that a clickable row's name IS its title, so voice control can say what is on
           screen, and the primitive offers no aria-label door. the mock design §2.2 says otherwise and is wrong.
           The badge rail is already OUT of the body (the file header's own decision, `ConnectionBadges`

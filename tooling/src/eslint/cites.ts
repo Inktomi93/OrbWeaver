@@ -22,6 +22,14 @@ export const RELATIVE = new RegExp(String.raw`(?<![\w./*@-])\.{1,2}\/[\w./+@-]*\
 // so a `-model.ts` suffix pattern stays prose, and a `.d.ts` name is a package's published types, not a repo file.
 export const BARE = /(?<![\w./*@-])[A-Za-z0-9_][\w-]*(?:\.[\w-]+)*(?:\.md|(?<!\.d)\.tsx?)(?![\w*{/-])/gu;
 export const URL_RE = /\bhttps?:\/\/\S+/gu;
+// A code file cited by its line ("features.ts:855", "stream.ts:55-58"): any edit above the line moves it, so the cite
+// silently points at other code. A cite names the symbol or a stable anchor instead.
+export const CODE_LINE_CITE = /(?<![\w./*@+-])(?:\.{1,2}\/)*[\w+@-]+(?:[./][\w+@-]+)*\.(?:tsx?|mjs):\d+/gu;
+// A bare line number (" :781", "(`:571`)") continues the nearest file named before it on the line; after a code file
+// it is the same line cite. A file name that ends the search for that nearest file is any `name.ext`.
+export const LINE_CONTINUATION = /(?<=[\s(`]):\d+(?:[-–]\d+)?(?=[\s`),;.]|$)/gu;
+export const FILE_NAME = /(?<![\w.+-])[\w+-]+(?:\.[\w+-]+)*\.[a-z]{1,5}\b/gu;
+export const CODE_FILE = /\.(?:tsx?|mjs)$/u;
 // A glob, brace, placeholder or elision is a prose pattern, never a literal cite.
 export const NON_LITERAL = /[*{}<>…]|\.\.\.|NNNN/u;
 

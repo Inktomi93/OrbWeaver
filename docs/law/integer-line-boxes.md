@@ -23,10 +23,10 @@ font size in the approved type hierarchy (24/20/16/15/13/10.5px) moves for this 
 Every multiplier that touches a line box, re-derived from the tree:
 
 1. **`--appearance-font-scale`** — `packages/ui/src/styles/primitives.css` `:root { font-size: calc(100% *
-   var(--appearance-font-scale)) }`, a registered number from the client appearance channel; a continuous slider, min 0.8 / max 1.5 (`FONT_SCALE`, `packages/kit/src/font-scale/index.ts:7`) / step 0.05
-   (`packages/client/src/features/app-shell/lib/appearance-bounds.ts:19`, contract clamp
-   `packages/contracts/src/settings/appearance.ts:154`), tested: the projection at scale 1.25
-   (`tests/tooling/floor/appearance/appearance.test.ts:67-71`); the default scale rides the schema
+   var(--appearance-font-scale)) }`, a registered number from the client appearance channel; a continuous slider, min 0.8 / max 1.5 (`FONT_SCALE`, `packages/kit/src/font-scale/index.ts`) / step 0.05
+   (`packages/client/src/features/app-shell/lib/appearance-bounds.ts`, contract clamp
+   `appearanceSettingsSchema` in `packages/contracts/src/settings/appearance.ts`), tested: the projection at scale 1.25
+   (test "the pre-navigation hint projects only the manifest's first-frame Appearance axes" in `tests/tooling/floor/appearance/appearance.test.ts`); the default scale rides the schema
    (`:226-236`). 12 of its 15 stops produce a non-integer root
    (16×0.85 = 13.6px), so it stays continuous and needs the `round()` guard (§3b).
 2. **Density** — spacing only (`tiers.css` density blocks map the four `--spacing-*` vars); density
@@ -193,7 +193,7 @@ D333 ends custom static line-box certification, whole-corpus checks and exemptio
 
 ## 6. Instrument coherence — ramp.ts stays derived
 
-`tooling/src/ui-audit/lib/ramp.ts:33` derives `LEADING_FLOOR` from the numeric companion surface, and
+`tooling/src/ui-audit/lib/ramp.ts` derives `LEADING_FLOOR` from the numeric companion surface, and
 the re-derivation §6 demanded has LANDED. The previous spelling `Number(TOKENS["leading.label"].value)`
 reads a CSS string (`round(1rem, 1px)`) once `leading.*` values are `snapped` dimensions and returns
 NaN; measured, NaN does not silence the rule, it FLOODS it — `checkTightLeading` bails when

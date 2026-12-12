@@ -12,7 +12,7 @@ import { PRESET_LITERAL_TEXT_LABEL } from "#src/features/preset/lib/preset-names
 import { deriveZones } from "./derive-zones.ts";
 import { MARKER_COPY } from "./marker-copy.ts";
 
-/** The assembler's default within-depth order (injections.ts:150) — a spliced section with no `order`. */
+/** The assembler's default within-depth order (spliceInChatInjections in injections.ts) — a spliced section with no `order`. */
 const DEFAULT_INJECT_ORDER = 100;
 
 /** A templated marker is exactly a key of `DEFAULT_MARKER_TEMPLATES` (the one source-of-truth split). */

@@ -6,5 +6,5 @@ const STORAGE_REFUSAL_NAMES: ReadonlySet<string> = new Set(["SecurityError", "Qu
 
 /** Whether a Web Storage access threw because the browser refused it. */
 export function isStorageRefusal(error: unknown): boolean {
-  return Error.isError(error) && STORAGE_REFUSAL_NAMES.has(error.name);
+  return error instanceof DOMException && STORAGE_REFUSAL_NAMES.has(error.name);
 }

@@ -15,7 +15,8 @@ import { parseJsonText } from "@orb/kit/json";
 import { CONTENT_TYPE, EVENT_STREAM, sseDataPayload, sseFrameTransform } from "#backends/http";
 import type { WitnessBook, WitnessKind } from "#backends/wire";
 
-const EVENT_TYPES = [
+/** The stream event types the installed SDK's chunk union models. */
+export const EVENT_TYPES = [
   "message_start",
   "content_block_start",
   "content_block_delta",
@@ -26,7 +27,8 @@ const EVENT_TYPES = [
   "ping",
 ] as const;
 
-const CONTENT_BLOCK_TYPES = [
+/** The `content_block_start` block types the installed SDK's chunk union models. */
+export const CONTENT_BLOCK_TYPES = [
   "text",
   "thinking",
   "tool_use",
@@ -45,7 +47,8 @@ const CONTENT_BLOCK_TYPES = [
   "fallback",
 ] as const;
 
-const DELTA_TYPES = ["input_json_delta", "text_delta", "thinking_delta", "signature_delta", "compaction_delta", "citations_delta"] as const;
+/** The `content_block_delta` delta types the installed SDK's chunk union models. */
+export const DELTA_TYPES = ["input_json_delta", "text_delta", "thinking_delta", "signature_delta", "compaction_delta", "citations_delta"] as const;
 
 const BLOCK_START = "content_block_start" satisfies (typeof EVENT_TYPES)[number];
 const BLOCK_DELTA = "content_block_delta" satisfies (typeof EVENT_TYPES)[number];

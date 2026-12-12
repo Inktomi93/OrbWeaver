@@ -466,7 +466,7 @@ const TEST_CONSTANT_HOMES = {
     "CARD_FRAME_CEILINGS and FRAME_HANDLE_TTL_MS: the card store's ceilings and lifetime, which the ceiling suite sizes its fills and expiries by",
   "packages/server/src/domain/character/contract/errors.ts": "CharacterNotFoundError: the refusal class greeting suites assert",
   "packages/inference/src/backends/agent-sdk/translate.ts":
-    "MCP_NAMESPACE, MCP_SERVER_VERSION, TERMINAL_MCP_NAMESPACE and PROMPT_BOUNDARY_SENTINEL: the in-process tool servers' names and version the SDK handshake and turn suites assert, the prefix a mounted tool's name carries, and the sentinel a system prompt half is stripped of",
+    "MCP_NAMESPACE, MCP_SERVER_VERSION, TERMINAL_MCP_NAMESPACE and PROMPT_BOUNDARY_SENTINEL: the in-process tool servers' names and version the SDK handshake and turn suites assert, the prefix a mounted tool's name carries, and the sentinel a system prompt half is stripped of; COWORK_DENYLIST: the runtime tools every spawn denies, which the vendor-literal conformance suite finds in the bundled runtime",
   "packages/inference/src/backends/agent-sdk/session/store.ts":
     "MAX_SEED_SALT and SESSION_PERSIST_FAILED_MESSAGE: the salted ids a seed walks before its turn runs fresh, which the salt ceiling suite sizes its returns to the seed by, and the warn line a refused session entry insert leaves, which the persist-failure suite reads back",
   "packages/inference/src/backends/agent-sdk/catalog-copy.ts":
@@ -633,7 +633,10 @@ const TEST_CONSTANT_HOMES = {
     "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
   "packages/server/src/primitives/serde/buddy/index.ts":
     "BUDDY_BACKUP_MEMORIES_MAX, BUDDY_BACKUP_ENTRIES_MAX, BUDDY_BACKUP_SNAPSHOTS_MAX, BUDDY_BACKUP_BLOBS_MAX, buildBuddyPart and parseBuddyPart: the buddy part's caps and stamp bound, which the serde suite drives at a chosen restore time; the restore door reads the clock and writes every row of a part at a cap",
-  "packages/server/src/infra/plugin-host/budgets.ts": "PLUGIN_ASSET_MAX_BYTES: the fetched-asset byte cap the image-cap suite sends one byte past",
+  "packages/server/src/infra/plugin-host/budgets.ts":
+    "PLUGIN_ASSET_MAX_BYTES: the fetched-asset byte cap the image-cap suite sends one byte past; HOST_FN_DEADLINE_MS: the host-call bound the host-error wire suite raises a deadline under",
+  "packages/server/src/domain/plugin/substrate/failure-log.ts":
+    "invokeFailureKind: the classification the failure-kind suite reads a host deadline and a renamed guest error through",
   "packages/server/src/infra/plugin-host/cpu-guard.ts":
     "installCpuGuard and withinCpuWindow: the CPU guard its unit suite drives on a raw context, to plant the missed site no door can reach",
   "packages/server/src/infra/plugin-host/marshal.ts":
@@ -645,7 +648,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/infra/plugin-host/process-permission.ts":
     "pluginBrokerExecArgv: the production flags the permission-drop suite starts a real broker under",
   "packages/server/src/infra/plugin-host/process-protocol.ts":
-    "parseBrokerParentMessage, parseMessageLine and serializeMessage: the frame codec the permission-drop suite speaks as the watchdog; PLUGIN_BROKER_SYNC_TIMEOUT_MS: the synchronous seam bound the command bounds suite counts; channelFullBridgeResult and channelFullResponse: the refusal frames the channel suite routes; PLUGIN_INVOCATION_ENDED_PARKED: the answer the buddy build suite reads for a guest its run cancelled",
+    "parseBrokerParentMessage, parseMessageLine and serializeMessage: the frame codec the permission-drop suite speaks as the watchdog; PLUGIN_BROKER_SYNC_TIMEOUT_MS: the synchronous seam bound the command bounds suite counts; channelFullBridgeResult and channelFullResponse: the refusal frames the channel suite routes; PLUGIN_INVOCATION_ENDED_PARKED: the answer the buddy build suite reads for a guest its run cancelled; rpcError, parseRpcError, fromRpcError and PluginInvocationEndedError: the broker wire's error codec the host-error wire suite sends a host error through",
   "packages/server/src/infra/plugin-host/rejection-tracker.ts":
     "installRejectionTracker, reportUnhandledRejections and releaseRejections: the tracker its unit suite drives on a raw context at the WASM wall, where no command can enter the guest to pump it",
   "packages/server/src/infra/plugin-host/sandbox.ts": "Sandbox: the sandbox class its unit suite constructs",
@@ -990,7 +993,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/http/sanitize.ts":
     "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
   "packages/inference/src/backends/local-light/local-light-copy.ts":
-    "NOT_HUB_MODEL_ID_MESSAGE, IMAGE_NOT_BYTES_MESSAGE, CACHE_DIR_NOT_CREATABLE_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE and HEAD_FILE_LIMIT_BYTES: the words the local-light worker host throws for a path-shaped model id or a string image, the model cache throws for a directory it cannot create and the scheduler throws for a full queue, which the input-guard, cache-directory and kernel suites assert, and the head-file download bound the download-cap suite serves one byte past",
+    "NOT_HUB_MODEL_ID_MESSAGE, IMAGE_NOT_BYTES_MESSAGE, CACHE_DIR_NOT_CREATABLE_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE and HEAD_FILE_LIMIT_BYTES: the words the local-light worker host throws for a path-shaped model id or a string image, the model cache throws for a directory it cannot create and the scheduler throws for a full queue, which the input-guard, cache-directory and kernel suites assert, and the head-file download bound the download-cap suite serves one byte past, and TRANSFORMERS_LOADER_FRAMES, the loader functions the vendor-literal conformance suite finds in the installed transformers dist",
   "packages/inference/src/backends/openai-compat/tokenize-copy.ts":
     "TOKENIZER_GATE_REASONS, PROXY_READINESS, ProxyReadiness and proxySilentLine: the words an editor read shows for a word a proxy kept from its model's server, and the log line for a proxy that did not answer, which the proxy tokenize suite asserts per answer",
   "packages/inference/src/backends/openai-compat/think-tags.ts":
@@ -1006,7 +1009,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/openai-compat/response-map.ts":
     "responseMapTranslation: the reply reshaper the body-guard and carry suites hand the capture tap, whose unparsable-JSON and carried-field cases only a scripted reply can drive and which no inference door forwards",
   "packages/inference/src/backends/language-model/result.ts":
-    "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
+    "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards; TOOL_FEATURE_PREFIXES and SDK_SETTING_KNOB: the SDK warning feature spellings the warning fold reads, which the vendor-literal conformance suite compares with the installed SDK's own warning features",
   "packages/inference/src/backends/language-model/stream.ts":
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
@@ -1018,7 +1021,13 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/wire/vendor-metadata-witness.ts":
     "foldUnnamedFields, VENDOR_METADATA_WITNESS and witnessUnnamedFields: the vendor-metadata witness its suite drives over recorded vendor bodies, which no inference door forwards",
   "packages/inference/src/backends/openai-compat/raw-tap.ts":
-    "foldTap: the raw-response tap fold the witness suite drives over a scripted stream, which no inference door forwards",
+    "foldTap: the raw-response tap fold the witness suite drives over a scripted stream, which no inference door forwards; RESPONSES_ITEM_KINDS: the Responses output item types, which the vendor-literal conformance suite compares with the installed SDK's own modelled set",
+  "packages/inference/src/backends/openai-compat/responses-dialect.ts":
+    "RESPONSES_FRAME_HANDLING: the verdict per Responses frame type, whose forwarded and read members the vendor-literal conformance suite compares with the installed SDK's own modelled chunk set",
+  "packages/inference/src/backends/anthropic-messages/events.ts":
+    "EVENT_TYPES, CONTENT_BLOCK_TYPES and DELTA_TYPES: the Messages stream types the fetch seam lets through, which the vendor-literal conformance suite compares with the installed SDK's own chunk schema",
+  "packages/inference/src/plan/structured.ts":
+    "TOOL_EXAMPLES_PREFIX: the line that opens a tool's examples in its description, which the vendor-literal conformance suite compares with the installed SDK's own middleware default",
   "packages/inference/src/backends/openai-compat/model.ts":
     "sdkKeyOf and transportFactsOf: the key and transport facts the witness suite reads off a built model, which no inference door forwards",
   "packages/inference/src/backends/anthropic-messages/chat.ts":

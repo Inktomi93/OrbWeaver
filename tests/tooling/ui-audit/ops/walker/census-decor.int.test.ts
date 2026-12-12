@@ -116,7 +116,7 @@ auditRuleTest(
 // ── (orb-ui audit F3): the house media-zoom idiom — group-hover on the WRAPPER, not the <img> ──
 //
 // media-tile-grid's cover span carries `group-hover:scale-105` (packages/ui/src/primitives/
-// media-tile-grid/variants.ts:43); the <img> inside it carries no transform class of its own. The
+// mediaTileGridVariants.variants.interactive in media-tile-grid/variants.ts); the <img> inside it carries no transform class of its own. The
 // class arm read only the img's OWN class list with a bare `hover:` prefix, so this idiom — the one
 // this codebase actually authors — was invisible in all three ways the audit named: the wrapper class
 // was never read, `group-hover:` was never an accepted prefix, and the stylesheet arm's `/img/i`

@@ -89,7 +89,7 @@ function legacyAnalyzerDraft(artifact: AnalyzerArtifact): FindingDraft {
 export async function analyzerFindingDrafts(artifacts: readonly SnapRunArtifact[]): Promise<FindingDraft[]> {
   const drafts: FindingDraft[] = [];
   for (const artifact of artifacts.filter(isAnalyzerArtifact)) {
-    // composite display files parser drift as a finding: run-finding-common.ts:81 malformedFinding keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (ops/run-bundle.ts:154). Ends if malformedFinding stops retaining the caught error.
+    // composite display files parser drift as a finding: malformedFinding in run-finding-common.ts malformedFinding keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (completeSnapRun in ops/run-bundle.ts). Ends if malformedFinding stops retaining the caught error.
     try {
       const read = await readSnapAnalyzerProblems(artifact);
       if (read === null) {
@@ -111,7 +111,7 @@ export async function analyzerFindingDrafts(artifacts: readonly SnapRunArtifact[
 export async function lighthouseFindingDrafts(artifacts: readonly SnapRunArtifact[]): Promise<FindingDraft[]> {
   const drafts: FindingDraft[] = [];
   for (const artifact of artifacts.filter((candidate) => candidate.producer === "lighthouse" && candidate.relativePath.endsWith(".json"))) {
-    // composite display files parser drift as a finding: run-finding-common.ts:81 malformedFinding keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (ops/run-bundle.ts:154). Ends if malformedFinding stops retaining the caught error.
+    // composite display files parser drift as a finding: malformedFinding in run-finding-common.ts malformedFinding keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (completeSnapRun in ops/run-bundle.ts). Ends if malformedFinding stops retaining the caught error.
     try {
       for (const audit of failedAudits(await readJson(artifact.path))) {
         // axe already wrote the diagnosis and captured the element. Printing the selectors alone
@@ -150,7 +150,7 @@ export async function reactFindingDrafts(artifacts: readonly SnapRunArtifact[]):
   const summaries = profileArtifacts.filter((candidate) => candidate.schema === "snap-react-profile-summary-v1");
   const selected = summaries.length > 0 ? summaries : profileArtifacts.filter((candidate) => candidate.schema === "snap-react-profile-v1");
   for (const artifact of selected) {
-    // composite display files parser drift as a finding: run-finding-common.ts:81 malformedFinding keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (ops/run-bundle.ts:154). Ends if malformedFinding stops retaining the caught error.
+    // composite display files parser drift as a finding: malformedFinding in run-finding-common.ts malformedFinding keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (completeSnapRun in ops/run-bundle.ts). Ends if malformedFinding stops retaining the caught error.
     try {
       const parsed = record(await readJson(artifact.path));
       const gaps = parsed?.["gaps"];

@@ -22,11 +22,15 @@ import type { Cite } from "../../../tooling/src/eslint/cites.ts";
 import {
   BARE,
   CITED_EXT,
+  CODE_FILE,
+  CODE_LINE_CITE,
   checkerCites,
   citesIn,
   enforcementClaims,
+  FILE_NAME,
   foldLineComments,
   isCheckerSource,
+  LINE_CONTINUATION,
   NON_LITERAL,
   RELATIVE,
   ROOTED,
@@ -553,6 +557,47 @@ function citingSpans(tracked: Tracked): { readonly scripts: Source[]; readonly s
   };
 }
 
+// ── code line cites ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+// A work item is read whole, as a law document is: its prose sends an author to the code it names.
+const WORK_ITEM = /^docs\/work\/[^/]+\.md$/u;
+
+/** A Markdown file's text with each fenced block blanked, its lines kept, so a sample cites nothing and lines still count. */
+const withoutFences = (text: string): string => text.replaceAll(FENCED_BLOCK, (block) => block.replaceAll(/[^\n]/gu, ""));
+
+/** The law documents, rules and work items whole, and the comments of every script under the cite roots. */
+function lineCitingFiles(tracked: Tracked, read: (path: string) => string = readFromRepo): CitingFile[] {
+  return [...tracked.paths].flatMap((path): CitingFile[] => {
+    const whole = LAW_DOC.test(path) || WORK_ITEM.test(path);
+    const cited = CITE_ROOTS.some((root) => path.startsWith(root)) && SCRIPT_KINDS[extname(path)] !== undefined && !path.startsWith(VENDORED);
+    const spans = (): readonly Span[] => (whole ? [{ line: 1, text: withoutFences(read(path)) }] : commentSpans({ path, text: read(path) }));
+    return whole || cited ? [{ path, spans: spans() }] : [];
+  });
+}
+
+// The path line cites of one line, then each bare line number whose nearest file named before it is a code file.
+function lineCitesIn(line: string): string[] {
+  const continued = [...line.matchAll(LINE_CONTINUATION)].flatMap(({ 0: token, index }) => {
+    const owner = [...line.slice(0, index).matchAll(FILE_NAME)].at(-1)?.[0];
+    return owner !== undefined && CODE_FILE.test(owner) ? [`${owner} ${token}`] : [];
+  });
+  return [...[...line.matchAll(CODE_LINE_CITE)].map(([token]) => token), ...continued];
+}
+
+/** Each code file a comment, law document or work item cites by line number, as `file:line token`. A URL and quoted
+ *  text are examples, never cites. */
+function codeLineCites(files: readonly CitingFile[]): string[] {
+  return files.flatMap(({ path, spans }) =>
+    spans.flatMap(({ line, text }) =>
+      text
+        .split("\n")
+        .flatMap((part, offset) =>
+          lineCitesIn(part.replaceAll(URL_RE, " ").replaceAll(QUOTED, " ")).map((token) => `${path}:${String(line + offset)} ${token}`),
+        ),
+    ),
+  );
+}
+
 const scriptsOf = (manifest: string): string[] =>
   Object.keys((JSON.parse(readFromRepo(manifest)) as { readonly scripts?: Readonly<Record<string, string>> }).scripts ?? {});
 
@@ -612,6 +657,15 @@ describe("the real tree", () => {
       dead: [],
       claims: [],
     });
+  });
+
+  test("no law document, rule, work item or code comment cites a code file by line number", () => {
+    const files = lineCitingFiles(trackedFiles());
+    // A read that missed a kind of citer would pass every line cite in it.
+    expect(
+      [LAW_DOC, WORK_ITEM, ...CITE_ROOTS.map((root) => new RegExp(`^${root}`, "u"))].filter((kind) => !files.some(({ path }) => kind.test(path))),
+    ).toStrictEqual([]);
+    expect(codeLineCites(files)).toStrictEqual([]);
   });
 
   test("every path a code comment or law document names is a tracked file", async () => {
@@ -741,6 +795,31 @@ describe("the reader", () => {
       },
     ];
     expect(await staleCitations(sources, tracked)).toStrictEqual([]);
+  });
+});
+
+describe("the line-cite reader", () => {
+  test("refuses a code line cite and a bare line number after a code file, in a law document, a rule, a work item and a code comment, and passes a quoted example, a fenced sample, a URL, a port and a doc line", () => {
+    const planted: Readonly<Record<string, string>> = {
+      "docs/law/Law.md": "# Law\n\nThe default lives at `packages/x/src/features.ts:855-862`.\n\n```text\nat run (stream.ts:55:3)\n```\n",
+      ".claude/rules/rule.md": '# Rule\n\nSee same file :781 and `tool-round.ts:40`, never "quoted.ts:12".\n',
+      "docs/work/3583-an-item.md":
+        "# Item\n\nThe pin is in tasks.ts:15 (https://example.com/a.ts:9).\n\n`stream.ts` reads it again (`:120`), the server listens on localhost:5173, and `docker/README.md` says so at `:103`.\n",
+      "packages/x/src/a.ts":
+        '// The cap is read at ../b.tsx:12 and scripts/run.mjs:3.\n// A frame reads "at load (hub.ts:1:1)" in the log.\nexport const a = "c.ts:4";\n',
+      "tests/x/a.test.ts": "/** Pinned by real.test.ts:9; Spine-Testing.md:40 is a doc. */\nexport {};\n",
+      "reports/lanes/a.md": "The cite at stream.ts:55 is a report's.\n",
+    };
+    const files = lineCitingFiles({ paths: new Set(Object.keys(planted)), basenames: new Set() }, (path) => planted[path] ?? "");
+    expect(codeLineCites(files)).toStrictEqual([
+      "docs/law/Law.md:3 packages/x/src/features.ts:855",
+      ".claude/rules/rule.md:3 tool-round.ts:40",
+      "docs/work/3583-an-item.md:3 tasks.ts:15",
+      "docs/work/3583-an-item.md:5 stream.ts :120",
+      "packages/x/src/a.ts:1 ../b.tsx:12",
+      "packages/x/src/a.ts:1 scripts/run.mjs:3",
+      "tests/x/a.test.ts:1 real.test.ts:9",
+    ]);
   });
 });
 

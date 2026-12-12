@@ -223,7 +223,7 @@ async function runAnalysisAct(ctx: AutomationContext, pending: PendingSuggestion
  *  are mutually exclusive at the `claimed.kind` fork — so the lane is entered exactly once, never nested.
  *
  *  A PLUGIN act (`runPluginAct`) stays OFF this lane on purpose. Its three act kinds — `requestTurn`,
- *  `worldInfoUpsert`, `generatePicture` (`@orb/contracts/plugin/suggestion.ts:44-60`) — touch no automation
+ *  `worldInfoUpsert`, `generatePicture` (`PluginSuggestedAct` in `@orb/contracts/plugin/suggestion.ts`) — touch no automation
  *  rule state and no chat variable plane, and they run through the PLUGIN's bridge with the plugin's own
  *  belts. Putting an unrelated executor behind the chat's dispatch lane would buy nothing and would make a
  *  slow generation delay every rule in the room. */

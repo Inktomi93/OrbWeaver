@@ -71,7 +71,7 @@ export function BackgroundVideo({ src, paused = false, fit, rounded, size }: Bac
     // A play() the media element refuses (an autoplay-policy edge, a pause or load that interrupts it, a source it
     // cannot play) is a no-op on a muted, decorative background. Any other fault rejects.
     void video.play().catch((error: unknown) => {
-      if (!(Error.isError(error) && PLAY_REFUSAL_NAMES.has(error.name))) {
+      if (!(error instanceof DOMException && PLAY_REFUSAL_NAMES.has(error.name))) {
         throw error;
       }
     });

@@ -43,7 +43,7 @@ import { createAdmission } from "./admission.ts";
 import { EVENT_QUEUE_DEPTH, PLUGIN_LOCAL_RESIDENT_RUNTIME_MAX, PLUGIN_SNIPPET_LIMITS, PLUGIN_SNIPPET_RUNTIME_MAX } from "./budgets.ts";
 import type { CreateInstanceInputIn, CreateInstanceOutcomeOut, LocalPluginHostSeams, LocalSnippetInput, PluginHostSeamDeps } from "./contract/port.ts";
 import { getPluginQuickJS } from "./module.ts";
-import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
+import { PLUGIN_INVOCATION_ENDED, PluginInvocationEndedError } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
 import type { EvalOutcome } from "./sandbox.ts";
 import { Sandbox } from "./sandbox.ts";
@@ -51,9 +51,7 @@ import { Sandbox } from "./sandbox.ts";
 // The failure an invocation the host ended, at its settlement wall or its CPU window, throws. Its name is the host's,
 // never the guest's, so the parent can strike it whatever refusal the command also met (D347).
 function invocationEnded(message: string): Error {
-  const ended = new Error(message);
-  ended.name = PLUGIN_INVOCATION_ENDED;
-  return ended;
+  return new PluginInvocationEndedError(message);
 }
 
 // The failure an invocation its caller gave up on throws, whether the sandbox ended it or it never reached the guest.

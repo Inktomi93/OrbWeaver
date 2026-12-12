@@ -25,7 +25,7 @@ The README promises the contributor commands run natively on macOS and Windows, 
 
 ## Evidence
 
-Read the weekly's failures from the runner logs: the newest red is `orb/no-role-comparison` at `packages/kit/src/regex/index.ts:98` on both macOS and Windows, and that file lints clean on main (fixed by `e7bfddf370`), so it is the release being behind main, not a platform defect.
+Read the weekly's failures from the runner logs: the newest red is `orb/no-role-comparison` at `selectorMatches` in `packages/kit/src/regex/index.ts` on both macOS and Windows, and that file lints clean on main (fixed by `e7bfddf370`), so it is the release being behind main, not a platform defect.
 
 The two earlier cancellations hit the job's three-hour cap while the Home capture's Vite loads were taking about two minutes per module (the runner was under memory pressure); the job cap is now six hours, and the capture's cost is its own item.
 

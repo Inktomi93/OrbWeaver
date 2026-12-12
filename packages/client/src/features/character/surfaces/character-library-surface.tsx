@@ -212,7 +212,7 @@ export function CharacterLibrarySurface(): ReactElement {
       // itself; the section switch is this surface's own half.
       setActiveSection("chats");
       // startChat awaits `mutation.mutateAsync`
-      // (use-start-chat.ts:62), whose mutation sets `errorToast` (use-start-chat.ts:41); MutationCache.onError toasts it (query-client.ts:81-83). Ends if that errorToast is dropped.
+      // (useStartChat in use-start-chat.ts), whose mutation sets `errorToast` (useStartChatMutation in use-start-chat.ts); MutationCache.onError toasts it (createAppQueryClient in query-client.ts). Ends if that errorToast is dropped.
       startChat({ characterIds: [characterId] }).catch(rethrowUnlessTrpcFailure); // useStartChat's errorToast owns failure.
       return;
     }

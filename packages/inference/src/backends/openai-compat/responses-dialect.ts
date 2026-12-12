@@ -103,8 +103,8 @@ type FrameHandling = "mapped" | "forwarded" | ReadVerdict | DroppedVerdict | Ref
  *  spelling; `guard` is every other row, where the same raw frames have no fold to land on. */
 export type ResponsesFrameMode = "rewrite" | "guard";
 
-// The verdict per frame type. Total over `RESPONSES_FRAME_KINDS`, so a member without a verdict fails `tsc`.
-const RESPONSES_FRAME_HANDLING = {
+/** The verdict per frame type. Total over `RESPONSES_FRAME_KINDS`, so a member without a verdict fails `tsc`. */
+export const RESPONSES_FRAME_HANDLING = {
   [DELTA]: "mapped",
   [DONE]: "mapped",
   error: "forwarded",

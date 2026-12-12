@@ -158,7 +158,7 @@ function rankLabel(runsAt: number | null, isHost: boolean): string {
  *  `aria-hidden` by contract (`primitives/list-row/parts.tsx` — the slot backs no name), so without this line
  *  the rank reaches a screen reader as nothing at all. `markers` is the nearest lane that is NOT hidden, and
  *  an `sr-only` line there is the shipped shape for "the compressed glyph is for the eye, the sentence is
- *  the datum" (`preset/components/prompt-assembly/section-row.tsx:162`). Spoken on EVERY arm — including the
+ *  the datum" (`SectionRow` in `preset/components/prompt-assembly/section-row.tsx`). Spoken on EVERY arm — including the
  *  room's own tier, whose `<li>` comes from the sortable seal and counts the REORDERABLE tier rather than
  *  the run order — which is why the readable line is not merely a duplicate of `aria-posinset`. */
 function RowMarkers({

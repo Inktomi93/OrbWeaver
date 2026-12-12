@@ -1,0 +1,312 @@
+// @subject packages/inference/src/backends/openai-compat/responses-dialect.ts
+// @subject packages/inference/src/backends/openai-compat/raw-tap.ts
+// @subject packages/inference/src/backends/language-model/result.ts
+// @subject packages/inference/src/backends/anthropic-messages/events.ts
+// @subject packages/inference/src/backends/agent-sdk/translate.ts
+// @subject packages/inference/src/plan/structured.ts
+// @subject packages/inference/src/backends/local-light/local-light-copy.ts
+// Every vendor or SDK literal inference copies agrees with the package inference resolves, so a dependency bump that
+// renames, adds or drops one fails here instead of drifting. Each SDK is found from `packages/inference`, the importer
+// production runs, and its published dist is read with the TypeScript parser: a `Set` literal, a zod union's `type`
+// literals (through the same-file helpers that build them), a default parameter, a declared function, a warning's
+// `feature`. Prose that names an SDK version is read from the tracked source and held to the installed version.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { findPackageJSON } from "node:module";
+import { dirname, join } from "node:path";
+import { arch, platform } from "node:process";
+import { pathToFileURL } from "node:url";
+import { expect, test } from "@orb/testkit/node";
+import ts from "typescript";
+import { COWORK_DENYLIST } from "#inference/backends/agent-sdk/translate.ts";
+import { CONTENT_BLOCK_TYPES, DELTA_TYPES, EVENT_TYPES } from "#inference/backends/anthropic-messages/events.ts";
+import { SDK_SETTING_KNOB, TOOL_FEATURE_PREFIXES } from "#inference/backends/language-model/result.ts";
+import { TRANSFORMERS_LOADER_FRAMES } from "#inference/backends/local-light/local-light-copy.ts";
+import { RESPONSES_ITEM_KINDS } from "#inference/backends/openai-compat/raw-tap.ts";
+import { RESPONSES_FRAME_HANDLING } from "#inference/backends/openai-compat/responses-dialect.ts";
+import { READ_PREFIX } from "#inference/contract/wire-vocabulary.ts";
+import { TOOL_EXAMPLES_PREFIX } from "#inference/plan/structured.ts";
+
+const REPO_ROOT = join(import.meta.dirname, "../../..");
+const INFERENCE = "packages/inference";
+// Production resolves each SDK from its own package, which may hold a different copy than the repository root.
+const IMPORTER = pathToFileURL(join(REPO_ROOT, INFERENCE, "package.json"));
+const ROOT_IMPORTER = pathToFileURL(join(REPO_ROOT, "package.json"));
+
+const OPENAI = "@ai-sdk/openai";
+const ANTHROPIC = "@ai-sdk/anthropic";
+const AI_SDK_DISTS = [OPENAI, ANTHROPIC, "@ai-sdk/google", "@ai-sdk/openai-compatible"] as const;
+const AI = "ai";
+const AGENT_SDK = "@anthropic-ai/claude-agent-sdk";
+const TRANSFORMERS = "@huggingface/transformers";
+// The published entry each package's dist holds its code in.
+const DIST_FILE: Readonly<Record<(typeof AI_SDK_DISTS)[number] | typeof AI | typeof TRANSFORMERS, string>> = {
+  [OPENAI]: "dist/index.js",
+  [ANTHROPIC]: "dist/index.js",
+  "@ai-sdk/google": "dist/index.js",
+  "@ai-sdk/openai-compatible": "dist/index.js",
+  [AI]: "dist/index.js",
+  [TRANSFORMERS]: "dist/transformers.node.mjs",
+};
+// A version a comment or a reason string states: `@scope/name@x.y.z`.
+const VERSION_CITE = /(@[a-z0-9-]+\/[a-z0-9.-]+)@(\d+\.\d+\.\d+)/gu;
+const SOURCE_FILE = /\.tsx?$/u;
+
+const FORWARDED = "forwarded" satisfies (typeof RESPONSES_FRAME_HANDLING)[keyof typeof RESPONSES_FRAME_HANDLING];
+
+/** The directory of the package `name` resolves to from `importer`, or undefined when it does not resolve there. */
+function packageDir(name: string, importer: URL = IMPORTER): string | undefined {
+  try {
+    const manifest = findPackageJSON(name, importer);
+    return manifest === undefined ? undefined : dirname(manifest);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ERR_MODULE_NOT_FOUND") {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function installedVersion(name: string): string | undefined {
+  const dir = packageDir(name) ?? packageDir(name, ROOT_IMPORTER);
+  if (dir === undefined) {
+    return undefined;
+  }
+  const manifest: unknown = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  return typeof manifest === "object" && manifest !== null && "version" in manifest && typeof manifest.version === "string" ? manifest.version : undefined;
+}
+
+function distOf(name: keyof typeof DIST_FILE): ts.SourceFile {
+  const dir = packageDir(name);
+  if (dir === undefined) {
+    throw new Error(`${name} does not resolve from ${INFERENCE}`);
+  }
+  const path = join(dir, DIST_FILE[name]);
+  return ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+}
+
+/** Each top-level declaration of a dist by name: a variable's initializer or a function. */
+function declarations(file: ts.SourceFile): ReadonlyMap<string, ts.Node> {
+  const found = new Map<string, ts.Node>();
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
+      found.set(statement.name.text, statement);
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined) {
+          found.set(declaration.name.text, declaration.initializer);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+function required(map: ReadonlyMap<string, ts.Node>, name: string): ts.Node {
+  const node = map.get(name);
+  if (node === undefined) {
+    throw new Error(`the dist declares no ${name}`);
+  }
+  return node;
+}
+
+/** The strings of the first `new Set([...])` literal under a node. */
+function setMembers(node: ts.Node): string[] {
+  const found = ts.isNewExpression(node) && node.arguments?.[0] !== undefined && ts.isArrayLiteralExpression(node.arguments[0]) ? node.arguments[0] : undefined;
+  if (found !== undefined) {
+    return found.elements.flatMap((element) => (ts.isStringLiteral(element) ? [element.text] : []));
+  }
+  return (
+    ts.forEachChild(node, (child) => {
+      const members = setMembers(child);
+      return members.length > 0 ? members : undefined;
+    }) ?? []
+  );
+}
+
+function isMemberCall(node: ts.Node, method: string): node is ts.CallExpression {
+  return ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === method;
+}
+
+/** The first `z.discriminatedUnion(...)` call under a node. */
+function firstUnion(node: ts.Node): ts.CallExpression | undefined {
+  return isMemberCall(node, "discriminatedUnion") ? node : ts.forEachChild(node, firstUnion);
+}
+
+/** The value a same-file helper returns: an arrow's expression body or a function's `return`. */
+function returned(helper: ts.Node): ts.Expression | undefined {
+  if (ts.isArrowFunction(helper)) {
+    return ts.isBlock(helper.body) ? undefined : helper.body;
+  }
+  const body = ts.isFunctionDeclaration(helper) ? helper.body : undefined;
+  const statement = body?.statements.find(ts.isReturnStatement);
+  return statement?.expression;
+}
+
+/** The object schemas a union lists, each helper call and spread followed into the helper it names. */
+function unionObjects(elements: readonly ts.Expression[], scope: ReadonlyMap<string, ts.Node>): ts.ObjectLiteralExpression[] {
+  return elements.flatMap((element) => {
+    const call = ts.isSpreadElement(element) ? element.expression : element;
+    if (isMemberCall(call, "object") && call.arguments[0] !== undefined && ts.isObjectLiteralExpression(call.arguments[0])) {
+      return [call.arguments[0]];
+    }
+    const helper = ts.isCallExpression(call) && ts.isIdentifier(call.expression) ? scope.get(call.expression.text) : undefined;
+    const value = helper === undefined ? undefined : returned(helper);
+    if (value === undefined) {
+      throw new Error(`a union member this reader cannot follow: ${element.getText()}`);
+    }
+    return unionObjects(ts.isArrayLiteralExpression(value) ? value.elements : [value], scope);
+  });
+}
+
+function property(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
+  const found = object.properties.find((member) => ts.isPropertyAssignment(member) && ts.isIdentifier(member.name) && member.name.text === name);
+  return found !== undefined && ts.isPropertyAssignment(found) ? found.initializer : undefined;
+}
+
+/** The `type` literal of each object a discriminated union lists, with the object. */
+function discriminants(union: ts.CallExpression, scope: ReadonlyMap<string, ts.Node>): Map<string, ts.ObjectLiteralExpression> {
+  const [, members] = union.arguments;
+  if (members === undefined || !ts.isArrayLiteralExpression(members)) {
+    throw new Error("a discriminated union without its member list");
+  }
+  return new Map(
+    unionObjects(members.elements, scope).flatMap((object) => {
+      const tag = property(object, "type");
+      const [literal] = tag !== undefined && isMemberCall(tag, "literal") ? tag.arguments : [];
+      return literal !== undefined && ts.isStringLiteral(literal) ? [[literal.text, object] as const] : [];
+    }),
+  );
+}
+
+/** The union one member's field holds (`content_block` of `content_block_start`). */
+function nestedUnion(members: ReadonlyMap<string, ts.ObjectLiteralExpression>, type: string, field: string): ts.CallExpression {
+  const value = members.get(type);
+  const nested = value === undefined ? undefined : property(value, field);
+  const union = nested === undefined ? undefined : firstUnion(nested);
+  if (union === undefined) {
+    throw new Error(`no union under ${type}.${field}`);
+  }
+  return union;
+}
+
+/** Every warning `feature` a dist spells: a literal whole, a template by the text before its first value. */
+function featureSpellings(file: ts.SourceFile): { readonly literals: Set<string>; readonly heads: Set<string> } {
+  const literals = new Set<string>();
+  const heads = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "feature") {
+      if (ts.isStringLiteral(node.initializer) || ts.isNoSubstitutionTemplateLiteral(node.initializer)) {
+        literals.add(node.initializer.text);
+      } else if (ts.isTemplateExpression(node.initializer)) {
+        heads.add(node.initializer.head.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return { literals, heads };
+}
+
+/** Each `@scope/name@x.y.z` a text states whose version is not the installed one, as `path: cite (installed v)`. */
+function staleVersionCites(sources: readonly { readonly path: string; readonly text: string }[]): string[] {
+  return sources.flatMap(({ path, text }) =>
+    [...text.matchAll(VERSION_CITE)].flatMap(([cite, name = "", version]) => {
+      const installed = installedVersion(name);
+      return installed === version ? [] : [`${path}: ${cite} (installed ${installed ?? "none"})`];
+    }),
+  );
+}
+
+test("the Responses frames the dialect forwards or reads are the frames the installed SDK models", () => {
+  const modelled = setMembers(required(declarations(distOf(OPENAI)), "openaiResponsesModeledChunkTypes"));
+  const passed = Object.entries(RESPONSES_FRAME_HANDLING).flatMap(([type, verdict]) =>
+    verdict === FORWARDED || verdict.startsWith(READ_PREFIX) ? [type] : [],
+  );
+  expect(modelled.length).toBeGreaterThan(0);
+  expect(passed.toSorted()).toStrictEqual(modelled.toSorted());
+});
+
+test("the Responses output item types the tap knows are the item types the installed SDK models", () => {
+  const modelled = setMembers(required(declarations(distOf(OPENAI)), "openaiResponsesModeledOutputItemTypes"));
+  expect(modelled.length).toBeGreaterThan(0);
+  expect([...RESPONSES_ITEM_KINDS].toSorted()).toStrictEqual(modelled.toSorted());
+});
+
+test("the Messages event, block and delta types the seam lets through are the installed SDK chunk union's", () => {
+  const scope = declarations(distOf(ANTHROPIC));
+  const chunk = firstUnion(required(scope, "anthropicChunkSchema"));
+  if (chunk === undefined) {
+    throw new Error("the chunk schema holds no discriminated union");
+  }
+  const events = discriminants(chunk, scope);
+  const blocks = discriminants(nestedUnion(events, "content_block_start", "content_block"), scope);
+  const deltas = discriminants(nestedUnion(events, "content_block_delta", "delta"), scope);
+  expect({
+    events: [...EVENT_TYPES].toSorted(),
+    blocks: [...CONTENT_BLOCK_TYPES].toSorted(),
+    deltas: [...DELTA_TYPES].toSorted(),
+  }).toStrictEqual({
+    events: [...events.keys()].toSorted(),
+    blocks: [...blocks.keys()].toSorted(),
+    deltas: [...deltas.keys()].toSorted(),
+  });
+});
+
+test("every SDK option the warning fold maps to a knob is a feature an installed SDK warns by that spelling", () => {
+  const literals = new Set(AI_SDK_DISTS.flatMap((name) => [...featureSpellings(distOf(name)).literals]));
+  expect(Object.keys(SDK_SETTING_KNOB).filter((option) => !literals.has(option))).toStrictEqual([]);
+});
+
+test("every tool feature prefix the warning fold reads is one the installed Anthropic SDK spells", () => {
+  const { literals, heads } = featureSpellings(distOf(ANTHROPIC));
+  expect(TOOL_FEATURE_PREFIXES.filter((prefix) => !(literals.has(prefix) || heads.has(prefix)))).toStrictEqual([]);
+});
+
+test("the examples prefix is the installed AI SDK middleware's default", () => {
+  const middleware = required(declarations(distOf(AI)), "addToolInputExamplesMiddleware");
+  const [options] = ts.isFunctionDeclaration(middleware) ? middleware.parameters : [];
+  const prefix =
+    options !== undefined && ts.isObjectBindingPattern(options.name)
+      ? options.name.elements.find((element) => ts.isIdentifier(element.name) && element.name.text === "prefix")?.initializer
+      : undefined;
+  expect(prefix !== undefined && ts.isStringLiteral(prefix) ? prefix.text : undefined).toBe(TOOL_EXAMPLES_PREFIX);
+});
+
+test("every loader frame the escape guard reads is a function the installed transformers dist declares", () => {
+  const declared = declarations(distOf(TRANSFORMERS));
+  expect(TRANSFORMERS_LOADER_FRAMES.filter((frame) => !ts.isFunctionDeclaration(declared.get(frame) ?? ts.factory.createEmptyStatement()))).toStrictEqual([]);
+});
+
+test("every denied cowork tool is a tool the bundled agent runtime ships", () => {
+  const linked = packageDir(AGENT_SDK);
+  // The platform packages sit beside the real package directory, not beside the link the importer sees.
+  const sdk = linked === undefined ? undefined : realpathSync(linked);
+  if (sdk === undefined) {
+    throw new Error(`${AGENT_SDK} does not resolve from ${INFERENCE}`);
+  }
+  // The runtime binary sits in a platform package beside the SDK; glibc and musl builds carry the same tools.
+  const binary = [`${platform}-${arch}`, `${platform}-${arch}-musl`]
+    .flatMap((target) => [join(dirname(sdk), `claude-agent-sdk-${target}`, "claude"), join(dirname(sdk), `claude-agent-sdk-${target}`, "claude.exe")])
+    .find((path) => existsSync(path));
+  if (binary === undefined) {
+    throw new Error(`no bundled runtime for ${platform}-${arch} beside ${sdk}`);
+  }
+  const runtime = readFileSync(binary);
+  expect(COWORK_DENYLIST.filter((tool) => !runtime.includes(JSON.stringify(tool)))).toStrictEqual([]);
+});
+
+test("every SDK version inference source states is the installed one, and a planted stale cite is caught", () => {
+  const paths = execFileSync("git", ["ls-files", "-z", `${INFERENCE}/src`], { cwd: REPO_ROOT, encoding: "utf8" })
+    .split("\0")
+    .filter((path) => SOURCE_FILE.test(path));
+  const sources = paths.map((path) => ({ path, text: readFileSync(join(REPO_ROOT, path), "utf8") }));
+  // A scan that read nothing, or found no cite, would pass every version.
+  expect(sources.filter(({ text }) => text.match(VERSION_CITE) !== null).length).toBeGreaterThan(0);
+  expect(staleVersionCites(sources)).toStrictEqual([]);
+  expect(staleVersionCites([{ path: "planted.ts", text: `// ${OPENAI}@0.0.1 and ${AGENT_SDK}@0.0.1` }])).toStrictEqual([
+    `planted.ts: ${OPENAI}@0.0.1 (installed ${installedVersion(OPENAI) ?? "none"})`,
+    `planted.ts: ${AGENT_SDK}@0.0.1 (installed ${installedVersion(AGENT_SDK) ?? "none"})`,
+  ]);
+});

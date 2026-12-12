@@ -639,7 +639,7 @@ function refineEnv(val: EnvObject, ctx: z.RefinementCtx, envFileKeys: ReadonlySe
   //   • a "behind a proxy" heuristic (FORWARD_AUTH_TRUSTED_PROXIES set, or an explicit flag) — forward-header-
   //     specific / usually unset under oidc / forgettable: a FALSE-NEGATIVE that leaves the hole open.
   //   • `bind.publicBind` (bind.ts) — DISQUALIFYING false-negative: a production app with `BIND_HOST=127.0.0.1`
-  //     resolves `publicBind===false` (bind.ts:115), yet that is the EXACT hazard — a host-Caddy proxying to
+  //     resolves `publicBind===false` (bind.ts), yet that is the EXACT hazard — a host-Caddy proxying to
   //     127.0.0.1 makes every external user a loopback peer while the app is loopback-bound. A publicBind gate
   //     would MISS the recommended "bind prod restrictively behind the proxy" topology. (It also false-HARMS:
   //     it would fatal a deliberate `ALLOW_DEV_PUBLIC_BIND` LAN-dev session, whose LAN-direct hits the peer

@@ -12,7 +12,7 @@ area: import
 
 ## What
 
-`packages/server/src/domain/import/substrate/preset.ts:45-49` says a bulk import has no door to render a per-file reason. The single-file door prints it. Carry the reason on the bulk result and render it.
+`packages/server/src/domain/import/substrate/preset.ts` says a bulk import has no door to render a per-file reason. The single-file door prints it. Carry the reason on the bulk result and render it.
 
 ## Why
 
