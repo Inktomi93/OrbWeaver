@@ -21,6 +21,11 @@ import type { TokenAnswer, TokenLexicon, TokenQuery, TokenTarget } from "./contr
 
 // One server's tokenize endpoint: where it lives under the server root, the body for one word, and the ids and
 // pieces out of its answer. `wordKeysNative` = the server's own `logit_bias` takes word keys as they are.
+// The keys of llama.cpp's `/tokenize` body (tools/server/server-context.cpp post_tokenize).
+const LLAMA_TOKENIZE_KEYS = ["content", "add_special", "parse_special", "with_pieces", "model"] as const;
+/** llama.cpp's `/tokenize` body, so a misspelled key fails `tsc`. */
+type LlamaTokenizeBody = Readonly<Record<(typeof LLAMA_TOKENIZE_KEYS)[number], string | boolean>>;
+
 interface TokenizeSpec {
   readonly path: string;
   readonly body: (word: string, model: string) => Record<string, unknown>;
@@ -45,7 +50,7 @@ const TOKENIZE_SPECS: Readonly<Record<TokenizeApi, TokenizeSpec>> = {
   // tools/server/server-context.cpp post_tokenize; `model` routes the call in router mode.
   "llama-cpp": {
     path: "/tokenize",
-    body: (word, model) => ({ content: word, add_special: false, parse_special: false, with_pieces: true, model }),
+    body: (word, model): LlamaTokenizeBody => ({ content: word, add_special: false, parse_special: false, with_pieces: true, model }),
     read: (json) => {
       const tokens = llamaTokensSchema.parse(json).tokens;
       return { ids: tokens.map((token) => token.id), pieces: tokens.map((token) => pieceText(token.piece)) };

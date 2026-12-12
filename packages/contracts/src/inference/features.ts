@@ -377,6 +377,10 @@ export const CHAT_DELTA_KEY = {
   index: "index",
 } as const satisfies MemberMap<ChatDeltaKey>;
 
+/** A choice's `message` or `delta` of an openai-compatible chat reply, by the delta keys alone, so a misspelled key in a
+ *  slot a re-spelling builds fails `tsc`. */
+export type ChatReplySlot = Readonly<Partial<Record<ChatDeltaKey, unknown>>>;
+
 /** Which image-generation arm the server exposes: the images API (`imageModel(id)` against
  *  `/v1/images/generations` + `/edits`) or chat-with-image-output (`modalities: ["text","image"]`). */
 export const IMAGE_ARMS = ["images-api", "chat-modalities"] as const;

@@ -154,18 +154,6 @@ test.for([
     "WIRE.localLight",
     "local-light",
   ],
-  [
-    "a wire body key spelled as a key of a string-keyed bag",
-    'export const body: Record<string, unknown> = { reasoning_content: "" };',
-    "CHAT_WIRE_KEY.reasoningContent",
-    "reasoning_content",
-  ],
-  [
-    "a wire spelled as a quoted key of a string-keyed table",
-    'export const byWire: Readonly<Record<string, number>> = { "agent-sdk": 1 };',
-    "WIRE.agentSdk",
-    "agent-sdk",
-  ],
 ] as const)("refuses %s", async ([, body, member, literal]) => {
   expect(await findings(PROBE, body)).toEqual([refusal(member, literal)]);
 });
@@ -197,6 +185,9 @@ test.for([
   ["a body key in an object no type reads", 'export const local = { reasoning_content: "" };'],
   ["a body key computed from the member map in a bag", 'export const body: Record<string, unknown> = { [CHAT_WIRE_KEY.reasoningContent]: "" };'],
   ["a body key in an untyped body", 'export const body: Record<string, unknown> = { ["reasoning_content"]: "" };'],
+  ["a body key in a bag no vocabulary home declares", 'export const body: Record<string, unknown> = { reasoning_content: "" };'],
+  ["a wire as a quoted key of a table no vocabulary home declares", 'export const byWire: Readonly<Record<string, number>> = { "agent-sdk": 1 };'],
+  ["a log field that spells a delta key", 'declare function logFields(fields: Readonly<Record<string, unknown>>): void;\nlogFields({ index: 2, model: "m" });'],
   ["the same text probed in a set of strings", 'declare const names: ReadonlySet<string>;\nexport const b = names.has("agent-sdk");'],
   ["the same text as the key of a string-keyed table", 'declare const byName: Readonly<Record<string, number>>;\nexport const n = byName["agent-sdk"];'],
   [
@@ -210,6 +201,19 @@ test.for([
 test("the contracts inference tree is held to the same rule", async () => {
   const prefix = 'import type { Wire } from "./wires.ts";';
   expect(await findings(CONTRACT_PROBE, 'export const w: Wire = "agent-sdk";', prefix)).toEqual([refusal("WIRE.agentSdk", "agent-sdk")]);
+});
+
+// A bag whose type a vocabulary home declares carries vocabulary words, so a key spelled there is refused; the same body
+// in a bag of a local type is another concept's and passes. The probe is the chat body keys' home with the bag appended,
+// so the declaring file is a home while the delta keys, homed in contracts and imported there, stay active.
+test("a key in a bag a vocabulary home declares is refused", async () => {
+  const [bodyHome] = VOCABULARY_HOMES.filter(({ members }) => members === "CHAT_BODY_KEY").map(({ file }) => file.slice(1));
+  const home = bodyHome ?? "";
+  const source = readFileSync(join(ROOT, home), "utf8");
+  const bag = "export type HomeBag = Record<string, unknown>;\nexport const homeBody: HomeBag = { tool_calls: [] };";
+  expect(await findings(home, bag, source)).toEqual([refusal("CHAT_DELTA_KEY.toolCalls", "tool_calls")]);
+  const localBag = "type LocalBag = Record<string, unknown>;\nexport const localBody: LocalBag = { tool_calls: [] };";
+  expect(await findings(PROBE, localBag)).toEqual([]);
 });
 
 // The home spells each member once; the same literal appended there passes, and the control beside it proves the

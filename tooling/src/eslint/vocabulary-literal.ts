@@ -10,9 +10,11 @@
 //
 // A property key in an object literal is judged by the object's contextual type. Under a type that names its keys (a
 // total table keyed by the axis, an interface) the key passes: `tsc` checks it against the key union. Under a type that
-// takes any string key (a JSON bag, a provider-options record) nothing checks the spelling, so a key that spells a
-// member is written computed from the member map (`[WIRE.x]: …`): the writer of a bag and its reader then share one
-// spelling. An object with no contextual type is a local value whose keys its own readers check, and passes.
+// takes any string key nothing checks the spelling. Such a bag is the vocabulary's only when the vocabulary's home declares
+// its type; there a key that spells a member is written computed from the member map (`[WIRE.x]: …`), so the writer of a
+// bag and its reader share one spelling. A bag of any other type (a log record, another vendor's body) shares the text,
+// not the concept, and passes; a vendor body we build is typed at its vendor's home, where `tsc` checks its keys. An
+// object with no contextual type is a local value whose keys its own readers check, and passes.
 //
 // TypeScript interns a union by its members, so a subset slot's type cannot tell a narrowed vocabulary from another
 // vocabulary spelled alike (`ImageSpelling` holds two of the dialect's members). The slot's declared annotation
@@ -183,6 +185,25 @@ function typedBy(checker: ts.TypeChecker, slot: Slot, vocabulary: Vocabulary, li
   return subset && slot.annotations.some((annotation) => derivesFrom(checker, annotation, vocabulary, 0));
 }
 
+const HOME_FILES: readonly string[] = [...new Set(VOCABULARY_HOMES.map(({ file }) => file))];
+
+const declaredAtHome = (symbol: ts.Symbol | undefined): boolean =>
+  (symbol?.declarations ?? []).some((declaration) => {
+    const file = posixPath(declaration.getSourceFile().fileName);
+    return HOME_FILES.some((home) => file.endsWith(home));
+  });
+
+// Whether a bag is typed by a type a vocabulary home declares (`type ChatBody = Record<string, unknown>`): only then is a
+// key spelled in it a vocabulary word. A bag of any other type (a log record, another vendor's body) shares the text,
+// not the concept. The slot's annotation is read, not the bag's type: an alias of `Record` carries `Record`'s alias.
+function isVocabularyBag(checker: ts.TypeChecker, bag: ts.Type, annotations: readonly ts.TypeNode[]): boolean {
+  const named = annotations.some((annotation) => {
+    const symbol = ts.isTypeReferenceNode(annotation) ? checker.getSymbolAtLocation(annotation.typeName) : undefined;
+    return symbol !== undefined && declaredAtHome(targetOf(checker, symbol));
+  });
+  return named || declaredAtHome(bag.getSymbol());
+}
+
 const staticLiteral = (key: TSESTree.Expression | TSESTree.PrivateIdentifier): unknown => (key.type === AST_NODE_TYPES.Literal ? key.value : undefined);
 
 /** Refuses a literal spelling of a registered vocabulary member outside the vocabulary's home. */
@@ -286,8 +307,9 @@ export const vocabularyLiteralRule: OrbRule = {
         if (typeof name !== "string" || vocabulary === undefined || node.parent.type !== AST_NODE_TYPES.ObjectExpression) {
           return;
         }
-        const contextual = checker.getContextualType(toTs.get(node.parent));
-        if (contextual !== undefined && isStringIndexed(checker, contextual)) {
+        const bag = toTs.get(node.parent);
+        const contextual = checker.getContextualType(bag);
+        if (contextual !== undefined && isStringIndexed(checker, contextual) && isVocabularyBag(checker, contextual, contextualAnnotations(bag))) {
           report(key, vocabulary, name);
         }
       },
