@@ -34,8 +34,8 @@ export const PLUGIN_LOG_LEVELS = ["info", "warn", "error"] as const;
 export type PluginLogLevel = (typeof PLUGIN_LOG_LEVELS)[number];
 
 const PLUGIN_FETCH_METHODS = ["GET", "POST"] as const;
-/** The methods a plugin's `net.fetch` may send. */
-export type PluginFetchMethod = (typeof PLUGIN_FETCH_METHODS)[number];
+// The methods a plugin's `net.fetch` may send.
+type PluginFetchMethod = (typeof PLUGIN_FETCH_METHODS)[number];
 
 /** A REDUCED `MessageView` projection: the read floor is "what a member sees in the transcript" — no economics,
  *  no params, no `promptSnapshot`/`rawRequest` (those carry other participants' prompt internals + credential-

@@ -104,8 +104,8 @@ export type AnthropicThinking =
 export const ENABLE_THINKING_KWARG = "enable_thinking";
 /** The `chat_template_kwargs` key a template reads to keep or drop the prior turns' reasoning. */
 export const PRESERVE_REASONING_KWARG = "preserve_reasoning";
-/** The `chat_template_kwargs` keys a turn writes, by their wire names. */
-export type TemplateKwargs = Readonly<Partial<Record<typeof ENABLE_THINKING_KWARG | typeof PRESERVE_REASONING_KWARG, boolean>>>;
+// The `chat_template_kwargs` keys a turn writes, by their wire names.
+type TemplateKwargs = Readonly<Partial<Record<typeof ENABLE_THINKING_KWARG | typeof PRESERVE_REASONING_KWARG, boolean>>>;
 
 /** The effort words the Anthropic SDK spells. */
 export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;

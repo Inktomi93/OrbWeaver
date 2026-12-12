@@ -41,8 +41,8 @@ export interface SchemaRejectionContext {
 }
 
 const FETCH_JSON_METHODS = ["GET", "POST"] as const;
-/** The methods a provider JSON call is sent with: a read, or a body-carrying request. */
-export type FetchJsonMethod = (typeof FETCH_JSON_METHODS)[number];
+// The methods a provider JSON call is sent with: a read, or a body-carrying request.
+type FetchJsonMethod = (typeof FETCH_JSON_METHODS)[number];
 
 export interface FetchJsonArgs {
   readonly fetch: typeof fetch;

@@ -2,7 +2,7 @@
 // key names.
 import ts from "typescript";
 
-export function isNullish(type: ts.Type): boolean {
+function isNullish(type: ts.Type): boolean {
   // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
   return (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0;
 }
