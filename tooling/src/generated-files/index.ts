@@ -1,5 +1,5 @@
 // Keeps every checked-in generated file current with the sources a commit stages, from the rows in ./table.ts.
-// The pre-commit pass regenerates and restages a row whose sources or outputs are staged, or refuses the commit with
+// The pre-commit pass, which also runs before a merge commit, regenerates and restages a row whose sources or outputs are staged, or refuses the commit with
 // the exact next step. A generator reads the working tree, so a row whose sources hold unstaged or untracked changes is
 // refused: its output would describe files the commit does not carry. The post-commit pass applies the rule of
 // lefthook.yml's restage-docs job to the outputs (see that job's comment for the temporary-index case).
@@ -13,25 +13,33 @@ import type { GeneratedFileRow } from "./table.ts";
 import { GENERATED_FILES } from "./table.ts";
 
 /** The git hooks the generated-files job runs in. */
-export const GENERATED_FILE_HOOKS = ["pre-commit", "post-commit"] as const;
+export const GENERATED_FILE_HOOKS = ["pre-commit", "pre-merge-commit", "post-commit"] as const;
 export type GeneratedFileHook = (typeof GENERATED_FILE_HOOKS)[number];
 
 // The paths a commit stages, both sides of a rename included.
 const STAGED_PATHS_ARGS: readonly string[] = ["diff", "--cached", "--name-only", "--no-renames", "-z"];
 
+// The files whose change can change a row's outputs.
+const sources = (row: GeneratedFileRow): readonly string[] => [...row.imports, ...row.reads];
+
 // The staged paths that make a row run: its sources, and its outputs, since a hand-edited output is stale too.
-const triggers = (row: GeneratedFileRow): readonly string[] => [...row.sources, ...row.outputs];
+const triggers = (row: GeneratedFileRow): readonly string[] => [...sources(row), ...row.outputs];
+
+// Whether a staged path reaches any row.
+const stagedWork = (git: Git, rows: readonly GeneratedFileRow[]): boolean => {
+  const staged = nulList(git.read(STAGED_PATHS_ARGS));
+  return rows.some((row) => matching(staged, triggers(row)).length > 0);
+};
 
 // The outputs the index holds apart from HEAD.
 const heldOutputs = (git: Git, rows: readonly GeneratedFileRow[]): string[] =>
   nulList(git.read(["diff", "--cached", "--name-only", "-z", "--", ...pathspecs(rows.flatMap((row) => row.outputs))]));
 
-// Whether a hook has work: a staged source or output before a commit, an output the index still holds after one.
+// Whether a hook has work: a staged source or output before a commit or a merge commit, an output the index still holds
+// after a commit.
 const HOOK_WORK: Readonly<Record<GeneratedFileHook, (git: Git, rows: readonly GeneratedFileRow[]) => boolean>> = {
-  "pre-commit": (git, rows) => {
-    const staged = nulList(git.read(STAGED_PATHS_ARGS));
-    return rows.some((row) => matching(staged, triggers(row)).length > 0);
-  },
+  "pre-commit": stagedWork,
+  "pre-merge-commit": stagedWork,
   "post-commit": (git, rows) => heldOutputs(git, rows).length > 0,
 };
 
@@ -120,19 +128,22 @@ function coStaged(pass: Pass, row: GeneratedFileRow, touched: readonly string[])
   };
 }
 
-function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "regenerate" }): RowOutcome {
-  const unread = matching(pass.unsaved(), row.sources).filter((path) => !pass.restaged.has(path) && matching([path], row.outputs).length === 0);
+async function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "regenerate" }, touched: readonly string[]): Promise<RowOutcome> {
+  const unread = matching(pass.unsaved(), sources(row)).filter((path) => !pass.restaged.has(path) && matching([path], row.outputs).length === 0);
   if (unread.length > 0) {
     return {
       kind: "refused",
       reason: `${row.name}: its generator would read changes this commit does not carry in ${unread.join(", ")}. Stage them with \`git add\`, or commit them apart, then commit again.`,
     };
   }
-  const run = runNicedSync(row.command[0], row.command.slice(1), { cwd: pass.root, env: inheritedProcessEnv() });
-  if (run.status !== 0) {
-    const said = `${run.stdout}${run.stderr}`.trimEnd().split("\n").slice(-FAILURE_TAIL_LINES).join("\n");
-    const exit = run.errorCode ?? `exit ${String(run.status)}`;
-    return { kind: "refused", reason: `${row.name}: ${quoted(row.command)} failed (${exit}). Fix the cause, run it, then commit again.\n${said}` };
+  const proven = row.provenCurrent !== undefined && (await row.provenCurrent({ root: pass.root, touched, git: pass.git.read }));
+  if (!proven) {
+    const run = runNicedSync(row.command[0], row.command.slice(1), { cwd: pass.root, env: inheritedProcessEnv() });
+    if (run.status !== 0) {
+      const said = `${run.stdout}${run.stderr}`.trimEnd().split("\n").slice(-FAILURE_TAIL_LINES).join("\n");
+      const exit = run.errorCode ?? `exit ${String(run.status)}`;
+      return { kind: "refused", reason: `${row.name}: ${quoted(row.command)} failed (${exit}). Fix the cause, run it, then commit again.\n${said}` };
+    }
   }
   const untracked = new Set(nulList(pass.git.read(["ls-files", "--others", "--exclude-standard", "-z", "--", ...pathspecs(row.outputs)])));
   const files = [...nulList(pass.git.read(["diff", "--name-only", "-z", "--", ...pathspecs(row.outputs)])), ...untracked];
@@ -144,7 +155,7 @@ function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "r
   return { kind: "regenerated", files, drift };
 }
 
-function syncRow(pass: Pass, row: GeneratedFileRow): RowOutcome {
+async function syncRow(pass: Pass, row: GeneratedFileRow): Promise<RowOutcome> {
   const touched = matching(pass.staged, triggers(row));
   if (touched.length === 0) {
     return CURRENT;
@@ -153,7 +164,7 @@ function syncRow(pass: Pass, row: GeneratedFileRow): RowOutcome {
     case "co-staged":
       return coStaged(pass, row, touched);
     case "regenerate":
-      return regenerate(pass, row);
+      return await regenerate(pass, row, touched);
     default: {
       const exhaustive: never = row;
       return exhaustive;
@@ -162,7 +173,11 @@ function syncRow(pass: Pass, row: GeneratedFileRow): RowOutcome {
 }
 
 /** Regenerate and stage every row the commit's staged paths reach, in table order; refuse what cannot be made current. */
-export function syncStagedGenerated(root: string, index: HookIndex = {}, rows: readonly GeneratedFileRow[] = GENERATED_FILES): GeneratedSyncResult {
+export async function syncStagedGenerated(
+  root: string,
+  index: HookIndex = {},
+  rows: readonly GeneratedFileRow[] = GENERATED_FILES,
+): Promise<GeneratedSyncResult> {
   const git = gitIn(root, index);
   let unsaved: readonly string[] | undefined;
   const pass: Pass = {
@@ -179,7 +194,8 @@ export function syncStagedGenerated(root: string, index: HookIndex = {}, rows: r
   const drift: string[] = [];
   const refusals: string[] = [];
   for (const row of rows) {
-    const outcome = syncRow(pass, row);
+    // Rows run one after another: a row reads the outputs the rows before it restaged.
+    const outcome = await syncRow(pass, row);
     if (outcome.kind === "refused") {
       refusals.push(outcome.reason);
     } else if (outcome.kind === "regenerated") {

@@ -1,5 +1,5 @@
-// generated-files — the commit hook door for ./table.ts: `pre-commit` regenerates and stages what the staged sources
-// reach or refuses with the next step; `post-commit` resets outputs a pathspec commit left stale in the real index.
+// generated-files — the commit hook door for ./table.ts: `pre-commit` and `pre-merge-commit` regenerate and stage what the
+// staged sources reach or refuse with the next step; `post-commit` resets outputs a pathspec commit left stale in the real index.
 // A commit no row applies to costs one node start and one git read: the tool runner and its heap floor load only when a
 // row applies.
 //
@@ -11,21 +11,21 @@ import { processEnvValue } from "../floor/process/process-env.ts";
 import type { GeneratedFileHook } from "./index.ts";
 import { GENERATED_FILE_HOOKS, restageCommittedOutputs, rowsApply, syncStagedGenerated } from "./index.ts";
 
-const USAGE = "usage: node tooling/src/generated-files/cli.ts <pre-commit|post-commit>";
+const USAGE = "usage: node tooling/src/generated-files/cli.ts <pre-commit|pre-merge-commit|post-commit>";
 const LABEL = "generated-files";
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
 const indexFile = processEnvValue("GIT_INDEX_FILE");
 const index = indexFile === undefined ? {} : { indexFile };
 
-function main(hook: GeneratedFileHook): number {
+async function main(hook: GeneratedFileHook): Promise<number> {
   if (hook === "post-commit") {
     for (const file of restageCommittedOutputs(REPO_ROOT, index)) {
       process.stdout.write(`${LABEL}: reset ${file} in the index to the committed copy\n`);
     }
     return EXIT.clean;
   }
-  const { regenerated, drift, refusals } = syncStagedGenerated(REPO_ROOT, index);
+  const { regenerated, drift, refusals } = await syncStagedGenerated(REPO_ROOT, index);
   for (const { row, files } of regenerated) {
     process.stdout.write(`${LABEL}: regenerated and staged ${row}: ${files.join(", ")}\n`);
   }
