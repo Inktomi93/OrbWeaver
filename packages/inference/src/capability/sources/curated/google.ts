@@ -357,8 +357,7 @@ export const googleRows = [
   // Google's compatibility catalog omits limits and prefixes ids with `models/`; native discovery advertises limits.
   {
     match: {
-      model:
-        "^(google/|models/)?gemini-(3[-.][5-8]-flash|3[-.]5-flash-lite|3[-.]1-flash-lite(-preview)?|3[-.]1-pro-preview(-customtools)?|3-flash-preview|2[-.]5-(flash|flash-lite|pro)|(flash|flash-lite|pro)-latest)$",
+      ids: googleIds(({ window }) => window === "1m-input", GOOGLE_SPELLING.any),
     },
     // The vendor states the input limit, not a total, so the reply's room is not taken out of it.
     generation: { context: { window: 1_048_576, maxInputTokens: 1_048_576 }, output: { maxTokens: { min: 1, max: 65_536 } } },

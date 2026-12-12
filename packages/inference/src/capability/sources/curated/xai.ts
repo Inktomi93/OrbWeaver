@@ -1,6 +1,7 @@
 // Curated capability rows — xai. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
 // File order is composition order: a later row refines an earlier one.
 
+import { XAI_SPELLING, xaiIds } from "../models/xai.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const xaiRows = [
@@ -24,7 +25,7 @@ export const xaiRows = [
   // efforts (grok-4.20-*, grok-build-0.1) exposes no control and keeps the family's none.
   {
     match: {
-      model: "^(x-ai/)?grok-(4\\.7|4\\.6|4\\.5|4\\.5-latest|build-latest)$",
+      ids: xaiIds(({ reasoning }) => reasoning === "mandatory-low-to-xhigh", XAI_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -41,7 +42,7 @@ export const xaiRows = [
   },
   {
     match: {
-      model: "^(x-ai/)?grok-4\\.3(-latest)?$",
+      ids: xaiIds(({ reasoning }) => reasoning === "low-to-xhigh", XAI_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -60,7 +61,7 @@ export const xaiRows = [
   // a router list that states its own cap outranks it.
   {
     match: {
-      model: "^(x-ai/)?grok-(4\\.7|4\\.6|4\\.5|4\\.5-latest|build-latest)$",
+      ids: xaiIds(({ window }) => window === "500k", XAI_SPELLING.any),
     },
     generation: {
       context: {
@@ -94,7 +95,7 @@ export const xaiRows = [
   },
   {
     match: {
-      model: "^(x-ai/)?grok-(build-0\\.1|code-fast|code-fast-1|code-fast-1-0825)$",
+      ids: xaiIds(({ window }) => window === "256k", XAI_SPELLING.any),
     },
     generation: {
       context: {

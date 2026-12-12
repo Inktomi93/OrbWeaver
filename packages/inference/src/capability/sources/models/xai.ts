@@ -1,0 +1,56 @@
+// xAI's Grok ids, keyed by model key, with each fact a curated row's id set reads. An alias such as `grok-4.5-latest` is
+// its own key with the facts of the model it names. The Grok family and the `grok-4.20-*` line stay pattern rows.
+
+import type { IdPrefixes } from "./ids.ts";
+import { idsWhere } from "./ids.ts";
+
+const XAI_MODEL_KEYS = [
+  "grok-4.7",
+  "grok-4.6",
+  "grok-4.5",
+  "grok-4.5-latest",
+  "grok-build-latest",
+  "grok-4.3",
+  "grok-4.3-latest",
+  "grok-build-0.1",
+  "grok-code-fast",
+  "grok-code-fast-1",
+  "grok-code-fast-1-0825",
+] as const;
+type XaiModelKey = (typeof XAI_MODEL_KEYS)[number];
+
+// The reasoning control the model data lists: the efforts low to xhigh, with or without `none` as the off
+// switch, or no control.
+const REASONING = ["mandatory-low-to-xhigh", "low-to-xhigh", "none"] as const;
+// The model data's `maxPromptLength` row the id takes.
+const WINDOW = ["500k", "256k", "unstated"] as const;
+
+/** What one xAI model states, each fact one row reads. */
+export interface XaiModelFacts {
+  readonly reasoning: (typeof REASONING)[number];
+  readonly window: (typeof WINDOW)[number];
+}
+
+const XAI_MODELS = {
+  "grok-4.7": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
+  "grok-4.6": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
+  "grok-4.5": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
+  "grok-4.5-latest": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
+  "grok-build-latest": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
+  "grok-4.3": { reasoning: "low-to-xhigh", window: "unstated" },
+  "grok-4.3-latest": { reasoning: "low-to-xhigh", window: "unstated" },
+  "grok-build-0.1": { reasoning: "none", window: "256k" },
+  "grok-code-fast": { reasoning: "none", window: "256k" },
+  "grok-code-fast-1": { reasoning: "none", window: "256k" },
+  "grok-code-fast-1-0825": { reasoning: "none", window: "256k" },
+} as const satisfies Record<XaiModelKey, XaiModelFacts>;
+
+/** xAI's own ids, with or without OpenRouter's `x-ai/` namespace. */
+export const XAI_SPELLING = {
+  any: ["", "x-ai/"],
+} as const satisfies Record<string, IdPrefixes>;
+
+/** The xAI ids whose facts `keep` accepts, under each of `prefixes`. */
+export function xaiIds(keep: (facts: XaiModelFacts) => boolean, prefixes: IdPrefixes): string[] {
+  return idsWhere({ keys: XAI_MODEL_KEYS, facts: XAI_MODELS }, keep, prefixes);
+}

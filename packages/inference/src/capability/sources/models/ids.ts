@@ -1,7 +1,8 @@
 // A vendor's closed model sets, read as the ids a row matches. Each vendor table in this folder keys every model it
 // enumerates and states each fact a row's id set reads, so a new model is added once and decides every set there. A
 // closed set lives in a table; a family that must catch an unlisted generation stays a pattern row, because a per-model
-// row goes stale and cannot be discovered (`docs/plans/model-facts/design.md`, "Rejected").
+// row goes stale and cannot be discovered (`docs/plans/model-facts/design.md`, "Rejected"). `orb/closed-model-ids` refuses a
+// closed set spelled in a curated or measured row file.
 
 /** A vendor's model table: its keys in order, and each key's facts. */
 export interface ModelTable<Key extends string, Facts> {

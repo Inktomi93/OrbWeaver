@@ -5,6 +5,8 @@
 // route drops leaves the count where it was without the thinking.
 
 import { NANOGPT_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import { META_SPELLING, metaIds } from "../models/meta.ts";
+import { QWEN_SPELLING, qwenIds } from "../models/qwen.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 /** The ids both routers measured to take a reasoning replay as `reasoning_content` text: each router states the replay
@@ -45,7 +47,12 @@ export const measuredNanoGptRows = [
   },
   // The list states `structured_output: false`, but a strict json_schema turn came back as conforming JSON.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^qwen/qwen3\\.7-plus$" },
+    match: {
+      provider: NANOGPT_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+      api: "chat-completions",
+      ids: qwenIds(({ nanoGptSchema }) => nanoGptSchema, QWEN_SPELLING.routed),
+    },
     generation: { output: { structured: ["schema"] } },
     evidence: {
       dated: "2026-12-06",
@@ -63,7 +70,12 @@ export const measuredNanoGptRows = [
   },
   // The list omits `max` for Muse Spark 1.3, which takes it.
   {
-    match: { provider: NANOGPT_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: "^meta/muse-spark-1\\.3$" },
+    match: {
+      provider: NANOGPT_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+      api: "chat-completions",
+      ids: metaIds(({ nanoGptMaxEffort }) => nanoGptMaxEffort, META_SPELLING.routed),
+    },
     generation: { reasoning: { effortLevels: ["minimal", "low", "medium", "high", "xhigh", "max"] } },
     evidence: {
       dated: "2026-12-07",

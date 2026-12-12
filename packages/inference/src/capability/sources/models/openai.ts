@@ -46,6 +46,9 @@ const OPENAI_MODEL_KEYS = [
   "o3-mini",
   "o3-pro",
   "o4-mini",
+  "text-embedding-3-large",
+  "text-embedding-3-small",
+  "text-embedding-ada-002",
 ] as const;
 /** A model key the OpenAI table states. */
 export type OpenAiModelKey = (typeof OPENAI_MODEL_KEYS)[number];
@@ -76,6 +79,8 @@ const REASONING = [
 ] as const;
 // The window and output-cap row the model's family takes.
 const WINDOW = ["gpt-5-long", "gpt-5", "pro-long", "pro-5.2", "pro-5", "o-series", "gpt-4.1", "gpt-4o", "chat-latest", "unstated"] as const;
+// The embedding model's row, for an embedding model.
+const EMBEDDING = ["3-large", "3-small", "ada-002", "none"] as const;
 // The input the model's page lists for a chat turn.
 const INPUT = ["text-image", "text", "unstated"] as const;
 
@@ -83,6 +88,7 @@ const INPUT = ["text-image", "text", "unstated"] as const;
 export interface OpenAiModelFacts {
   /** Also served as `<key>-healthcare`: the same model under the healthcare terms, with the same facts. */
   readonly healthcare: boolean;
+  readonly embedding: (typeof EMBEDDING)[number];
   readonly implicitCache: (typeof IMPLICIT_CACHE)[number];
   readonly cacheRetention: (typeof CACHE_RETENTION)[number];
   /** Takes explicit cache breakpoints (GPT-5.6 and later). */
@@ -111,6 +117,7 @@ export interface OpenAiModelFacts {
 const OPENAI_MODELS = {
   "gpt-4o": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -129,6 +136,7 @@ const OPENAI_MODELS = {
   },
   "gpt-4o-mini": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -147,6 +155,7 @@ const OPENAI_MODELS = {
   },
   "gpt-4.1": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "extended",
     explicitCache: false,
@@ -165,6 +174,7 @@ const OPENAI_MODELS = {
   },
   "gpt-4.1-mini": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -183,6 +193,7 @@ const OPENAI_MODELS = {
   },
   "gpt-4.1-nano": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -201,6 +212,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "extended",
     explicitCache: false,
@@ -219,6 +231,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-mini": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -237,6 +250,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-nano": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -255,6 +269,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-pro": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -273,6 +288,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-codex": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -291,6 +307,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "extended",
     explicitCache: false,
@@ -309,6 +326,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-chat-latest": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "extended",
     explicitCache: false,
@@ -327,6 +345,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -345,6 +364,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex-mini": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -363,6 +383,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex-max": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -381,6 +402,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.2": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "extended",
     explicitCache: false,
@@ -399,6 +421,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.2-pro": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -417,6 +440,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.2-codex": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -435,6 +459,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.3-codex": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -453,6 +478,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.4": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "extended",
     explicitCache: false,
@@ -471,6 +497,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.4-mini": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -489,6 +516,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.4-nano": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -507,6 +535,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.4-pro": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -525,6 +554,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.5": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "24h-only",
     explicitCache: false,
@@ -543,6 +573,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.5-pro": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -561,6 +592,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.6-luna": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -579,6 +611,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.6-sol": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -597,6 +630,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.6-terra": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -615,6 +649,7 @@ const OPENAI_MODELS = {
   },
   "gpt-6-astra": {
     healthcare: true,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -633,6 +668,7 @@ const OPENAI_MODELS = {
   },
   "gpt-6-luna": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -651,6 +687,7 @@ const OPENAI_MODELS = {
   },
   "gpt-6-sol": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -669,6 +706,7 @@ const OPENAI_MODELS = {
   },
   "gpt-6.1-sol": {
     healthcare: true,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -687,6 +725,7 @@ const OPENAI_MODELS = {
   },
   "gpt-6.1-terra": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -705,6 +744,7 @@ const OPENAI_MODELS = {
   },
   "gpt-6.2-astra": {
     healthcare: true,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -723,6 +763,7 @@ const OPENAI_MODELS = {
   },
   "gpt-6.2-sol": {
     healthcare: true,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: true,
@@ -741,6 +782,7 @@ const OPENAI_MODELS = {
   },
   "chat-latest": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -759,6 +801,7 @@ const OPENAI_MODELS = {
   },
   o1: {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -777,6 +820,7 @@ const OPENAI_MODELS = {
   },
   o3: {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -795,6 +839,7 @@ const OPENAI_MODELS = {
   },
   "o3-mini": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -813,6 +858,7 @@ const OPENAI_MODELS = {
   },
   "o3-pro": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -831,6 +877,7 @@ const OPENAI_MODELS = {
   },
   "o4-mini": {
     healthcare: false,
+    embedding: "none",
     implicitCache: "direct-and-router",
     cacheRetention: "in-memory",
     explicitCache: false,
@@ -845,6 +892,63 @@ const OPENAI_MODELS = {
     takesSeed: false,
     window: "o-series",
     input: "text-image",
+    nonReasoningLogprobs: false,
+  },
+  "text-embedding-3-large": {
+    healthcare: false,
+    embedding: "3-large",
+    implicitCache: "none",
+    cacheRetention: "in-memory",
+    explicitCache: false,
+    imageDetail: false,
+    gpt4Chat: false,
+    swept: "none",
+    reasoning: "unstated",
+    defaultEffortMedium: false,
+    toolsResponsesOnly: false,
+    chatToolsNeedReasoningOff: false,
+    reasoningOffOnly: false,
+    takesSeed: false,
+    window: "unstated",
+    input: "unstated",
+    nonReasoningLogprobs: false,
+  },
+  "text-embedding-3-small": {
+    healthcare: false,
+    embedding: "3-small",
+    implicitCache: "none",
+    cacheRetention: "in-memory",
+    explicitCache: false,
+    imageDetail: false,
+    gpt4Chat: false,
+    swept: "none",
+    reasoning: "unstated",
+    defaultEffortMedium: false,
+    toolsResponsesOnly: false,
+    chatToolsNeedReasoningOff: false,
+    reasoningOffOnly: false,
+    takesSeed: false,
+    window: "unstated",
+    input: "unstated",
+    nonReasoningLogprobs: false,
+  },
+  "text-embedding-ada-002": {
+    healthcare: false,
+    embedding: "ada-002",
+    implicitCache: "none",
+    cacheRetention: "in-memory",
+    explicitCache: false,
+    imageDetail: false,
+    gpt4Chat: false,
+    swept: "none",
+    reasoning: "unstated",
+    defaultEffortMedium: false,
+    toolsResponsesOnly: false,
+    chatToolsNeedReasoningOff: false,
+    reasoningOffOnly: false,
+    takesSeed: false,
+    window: "unstated",
+    input: "unstated",
     nonReasoningLogprobs: false,
   },
 } as const satisfies Record<OpenAiModelKey, OpenAiModelFacts>;
