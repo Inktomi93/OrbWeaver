@@ -13,7 +13,7 @@ plan: typed-enforcers
 
 ## What
 
-The rule traces `const` bindings within a file, not function parameters, so `f(url.hostname)` where `f` calls `parseIp(param)` passes. Close it in the rule or with a branded host type that only `unbracketHost` mints. Source: `reports/lanes/2026-12-11-cn15-connection-p2s.md` draft 2.
+The rule traces `const` bindings within a file, not function parameters, so `f(url.hostname)` where `f` calls `parseIp(param)` passes; it also misses `const { hostname } = url` and a `let` host (cn15 security review P3-1, `reports/security/2026-12-11-cn15-review.md`). Close every shape in the rule or with a branded host type that only `unbracketHost` mints. Source: `reports/lanes/2026-12-11-cn15-connection-p2s.md` draft 2.
 
 ## Why
 
@@ -21,7 +21,7 @@ That shape reopens the bracketed-host defect class the rule exists to stop.
 
 ## Done when
 
-A planted helper-parameter case is refused, and the real tree stays at zero.
+Planted helper-parameter, destructured and `let` cases are each refused, and the real tree stays at zero.
 
 ## Evidence
 

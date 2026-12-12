@@ -3,9 +3,15 @@
 // `runTask` is the one seam every task crosses, so it opens the provider span (wire time is timed once) and flattens the
 // caller's abort signal: a cancellation whose reason merely contains "timeout" would otherwise classify as a retryable
 // server fault and be re-run.
+//
+// SECURITY: it is also where a typed failure is scrubbed of the connection's secrets, inside the span, so the span, the
+// executor's strike audit row and the caller all read the scrubbed one. Every classifier passes a typed failure through
+// as its producer minted it, and a producer may quote server text (a refused frame, a frame type it does not know), so
+// the scrub belongs at the seam they all cross. A producer that bounds server text still scrubs it before the bound
+// (`scrubbedText`): a key the bound cuts in half has no spelling left for this scrub to find.
 
 import type { Task, Wire } from "@orb/contracts/inference";
-import { flattenAbortSignal } from "#backends/http";
+import { flattenAbortSignal, resolvedScrubSet, scrubbedProviderError } from "#backends/http";
 import type { Backend, BackendFn, BackendRegistry, MethodOfEvery, MethodRequest, MethodResult, WireMethods } from "../contract/backend.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -55,5 +61,8 @@ export function runTask<W extends Wire, M extends WireMethods[W]>(args: {
   const attrs: SpanAttrs = { "provider.task": args.task, ...connectionAttrs(connection) };
   const flat = flattenAbortSignal(args.signal);
   const req = { ...args.req, signal: flat.signal };
-  return args.span(`provider.${args.task}`, () => run(req), attrs).finally(flat.dispose);
+  const leaving = (err: unknown): never => {
+    throw err instanceof ProviderError ? scrubbedProviderError(err, resolvedScrubSet(connection)) : err;
+  };
+  return args.span(`provider.${args.task}`, () => run(req).catch(leaving), attrs).finally(flat.dispose);
 }
