@@ -56,8 +56,8 @@ function accepts(capability: GenerationCapability, modality: Modality): boolean 
   return capability.input.includes(modality);
 }
 
-/** The least window a preset's Max context sets on a route that sends it: the smallest default any Ollama release
- *  runs, so a typo cannot shrink the server's window to nothing. A native row's `num_ctx` never goes below it. */
+/** The least window a preset's Max context sets on a route that sends it, so a typo cannot shrink the server's window to
+ *  nothing. This app's floor, not a number a vendor states. A native row's `num_ctx` never goes below it. */
 export const SETTABLE_WINDOW_FLOOR = 2048;
 
 /** Where a token limit on a connection comes from: the server or catalog stated it, the user declared it, or no tier
@@ -287,11 +287,12 @@ export function isTurnSuggestion(source: FactSource): boolean {
 }
 
 /** The value a suggesting tier states for a `turns` cell, whichever tier won the fact: the highest such tier's attempt. */
-export function turnSuggestionOf(leaves: GenerationLeaves, cell: EstimableTurn): { readonly value: unknown; readonly cite?: AttemptCite } | undefined {
-  const attempt = leafAt(leaves, ["turns", cell])?.attempts.findLast(
-    (candidate) => candidate.outcome === "stated" && isTurnSuggestion(candidate.source) && candidate.value !== undefined,
-  );
-  if (attempt === undefined) {
+export function turnSuggestionOf(
+  leaves: GenerationLeaves,
+  cell: EstimableTurn,
+): { readonly value: TurnsCapability[EstimableTurn]; readonly cite?: AttemptCite } | undefined {
+  const attempt = leafAt(leaves, ["turns", cell])?.attempts.findLast((candidate) => candidate.outcome === "stated" && isTurnSuggestion(candidate.source));
+  if (attempt?.value === undefined) {
     return undefined;
   }
   return attempt.cite === undefined ? { value: attempt.value } : { value: attempt.value, cite: attempt.cite };

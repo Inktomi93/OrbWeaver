@@ -587,7 +587,8 @@ export function generationInputOf(modalities: readonly Modality[]): GenerationIn
 }
 
 /** The most alternatives per token any route returns: OpenAI's, OpenRouter's, DeepSeek's and Gemini's `top_logprobs`
- *  (or `logprobs`) all stop at 20. */
+ *  (or `logprobs`) all stop at 20 (docs/law/openai-api-surface.md, docs/law/openrouter-api-surface.md,
+ *  docs/law/deepseek-api-surface.md and docs/law/google-gemini-api-surface.md, each in its request parameters). */
 export const LOGPROB_DEPTH_MAX = 20;
 /** How many alternatives per token a turn asks for, 0 asking for the chosen token's own logprob alone. */
 export const logprobDepthSchema = z.int().min(0).max(LOGPROB_DEPTH_MAX);

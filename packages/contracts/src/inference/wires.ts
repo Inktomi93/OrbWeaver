@@ -194,6 +194,12 @@ const wireDefinitions = {
 
 export const WIRE_DEFS: Readonly<Record<Wire, WireDef>> = wireDefinitions;
 
+/** The model-list readers the wires of `routes` imply, each once; a wire whose reader names no list implies none. A row
+ *  whose routes imply two must state the one its facts read. */
+export function catalogReadersImpliedBy(routes: readonly { readonly wire: Wire }[]): ReadonlySet<CatalogReader> {
+  return new Set(routes.map((route) => WIRE_DEFS[route.wire].catalogReader).filter((reader) => CATALOG_READER_DEFS[reader].namesList));
+}
+
 /** The tasks a wire's backend implements, as a type: a backend that misses one fails `tsc`. */
 export type WireTask<W extends Wire> = (typeof wireDefinitions)[W]["serves"][number];
 /** The chat protocols a wire speaks, as a type; `never` on a wire with none. */
@@ -206,6 +212,17 @@ export type WiresServing<T extends Task> = { [W in Wire]: [Extract<WireTask<W>, 
 export type WireBaseUrl<W extends Wire> = W extends Wire ? ((typeof wireDefinitions)[W]["runtime"] extends "http" ? string : null) : never;
 /** The wire whose row lists chat protocol `A`; each protocol belongs to exactly one wire. */
 export type WireOfApi<A extends ChatApi> = { [W in Wire]: A extends WireApi<W> ? W : never }[Wire];
+
+/** The wire each chat protocol rides, so a protocol's wire facts are read through its own wire and never another's. A
+ *  protocol added to {@link CHAT_APIS} fails `tsc` here until it names its wire, and a protocol that moves wire fails
+ *  where {@link WireOfApi} no longer matches. */
+export const WIRE_OF_API = {
+  "chat-completions": WIRE.openaiCompat,
+  responses: WIRE.openaiCompat,
+  "anthropic-messages": WIRE.anthropicMessages,
+  "google-generative-ai": WIRE.googleGenerativeAi,
+  "agent-sdk": WIRE.agentSdk,
+} as const satisfies { readonly [A in ChatApi]: WireOfApi<A> };
 
 /** Wires whose SDK grows the output cap by a manual thinking budget itself: `@ai-sdk/anthropic` sends
  *  `max_tokens = maxOutputTokens + budget_tokens` on `thinking.type: "enabled"`, so the funnel must not add it too. The

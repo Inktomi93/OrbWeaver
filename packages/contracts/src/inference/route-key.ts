@@ -6,7 +6,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { chatApiSchema } from "./apis.ts";
-import type { DeclaredPath, EndpointFeatures, NativeChatApi, SamplerEnvelope } from "./features.ts";
+import type { DeclaredPath, EndpointFeatures } from "./features.ts";
 import { declaredPathSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES } from "./features.ts";
 import type { ProviderId } from "./provider-id.ts";
 import { providerIdSchema } from "./provider-id.ts";
@@ -14,17 +14,8 @@ import type { Wire } from "./wires.ts";
 import { wireSchema } from "./wires.ts";
 
 /** `null` is a member the route states none of: no chat api on a non-chat task, the base URL as stated, the default
- *  chat route, the stock sampler body. */
-export interface RouteKey {
-  readonly provider: ProviderId;
-  readonly wire: Wire;
-  readonly api: ChatApi | null;
-  /** The route's own path under the server (`ProviderRoute.path`): what tells two routes of one api apart. */
-  readonly path: DeclaredPath | null;
-  readonly nativeChat: NativeChatApi | null;
-  readonly samplerEnvelope: SamplerEnvelope | null;
-}
-
+ *  chat route, the stock sampler body. `path` is the route's own path under the server (`ProviderRoute.path`): what tells
+ *  two routes of one api apart. */
 export const routeKeySchema = z.strictObject({
   provider: providerIdSchema,
   wire: wireSchema,
@@ -32,18 +23,18 @@ export const routeKeySchema = z.strictObject({
   path: declaredPathSchema.nullable(),
   nativeChat: z.enum(NATIVE_CHAT_APIS).nullable(),
   samplerEnvelope: z.enum(SAMPLER_ENVELOPES).nullable(),
-}) satisfies z.ZodType<RouteKey>;
+});
+export type RouteKey = z.infer<typeof routeKeySchema>;
 
 /** The key a connection states a route's facts under: the registered row's route by wire, api and path. The provider is
  *  the connection's own row, and the two folded members are left out because a declaration can set them: a key read
  *  through the fold it feeds would move when its own entry is written, and a detected server would rename it. */
-export type DeclaredRouteKey = Pick<RouteKey, "wire" | "api" | "path">;
-
 export const declaredRouteKeySchema = z.strictObject({
   wire: wireSchema,
   api: chatApiSchema.nullable(),
   path: declaredPathSchema.nullable(),
-}) satisfies z.ZodType<DeclaredRouteKey>;
+});
+export type DeclaredRouteKey = z.infer<typeof declaredRouteKeySchema>;
 
 /** The declared key of one route of the registered row, for one of its apis (`null` on a route with no chat api). */
 export function declaredRouteKeyOf(route: { readonly wire: Wire; readonly path?: DeclaredPath | undefined }, api: ChatApi | null): DeclaredRouteKey {
@@ -86,13 +77,12 @@ export function routeKeyOf(route: {
 
 /** The route a provider-owned item came from: the provider row and the protocol it spoke. A stored item goes back only
  *  to a route of the same origin, because another vendor's converter rebuilds it into a request that vendor refuses. */
-export type RouteOrigin = Pick<RouteKey, "provider" | "wire" | "api">;
-
 export const routeOriginSchema = z.strictObject({
   provider: providerIdSchema,
   wire: wireSchema,
   api: chatApiSchema.nullable(),
-}) satisfies z.ZodType<RouteOrigin>;
+});
+export type RouteOrigin = z.infer<typeof routeOriginSchema>;
 
 export function routeOriginOf(route: RouteKey): RouteOrigin {
   return { provider: route.provider, wire: route.wire, api: route.api };
@@ -105,13 +95,10 @@ export function sameRouteOrigin(a: RouteOrigin, b: RouteOrigin): boolean {
 /** Where an encrypted reasoning item came from: its route and the connection whose key produced it. OpenAI binds
  *  encrypted reasoning to the organization of that key and refuses it from another (`invalid_encrypted_content`), so the
  *  item goes back only on the connection it came from. */
-export interface ReasoningItemOrigin extends RouteOrigin {
-  readonly connection: UserConnectionId;
-}
-
 export const reasoningItemOriginSchema = routeOriginSchema.extend({
   connection: typeIdSchema(ID_PREFIX.userConnection),
-}) satisfies z.ZodType<ReasoningItemOrigin>;
+});
+export type ReasoningItemOrigin = z.infer<typeof reasoningItemOriginSchema>;
 
 export function reasoningItemOriginOf(route: RouteKey, connection: UserConnectionId): ReasoningItemOrigin {
   return { ...routeOriginOf(route), connection };
