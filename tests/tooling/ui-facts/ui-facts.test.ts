@@ -134,3 +134,35 @@ test("a class constant is read by what reads it, not by its name, and a class st
   // A prop that styles a part inside a composite is not an override of the composite itself.
   expect(radius.filter((site) => site.detail === "rounded-2xl").map((site) => site.tag)).toEqual([null]);
 });
+
+test("a stylesheet is read as CSS: declarations sharing a line, a value on the next line and a media query across lines are all sites", ({ scratch }) => {
+  const root = plantDir(scratch, "stylesheet");
+  plantClient(root, {
+    "styles/probe.css": [
+      ".a { opacity: 0.5; z-index: 3 }",
+      ".b {",
+      "  box-shadow:",
+      "    0 0 4px red;",
+      "}",
+      "@media",
+      "  (min-width: 40rem) {",
+      "  .c { color: #fff !important; }",
+      "}",
+      "/* border-radius: 4px; */",
+      "@custom-variant wide (@media (width > 48rem));",
+    ].join("\n"),
+  });
+  const css = sitesOf(root)
+    .filter((site) => site.kind.startsWith("css-") && site.kind !== "css-file-outside-layers")
+    .map((site) => [site.kind, site.line]);
+  expect(css).toEqual([
+    ["css-opacity", 1],
+    ["css-z-index", 1],
+    ["css-shadow", 3],
+    ["css-raw-length", 3],
+    ["css-media", 6],
+    ["css-important", 8],
+    ["css-raw-color", 8],
+    ["css-media", 11],
+  ]);
+});

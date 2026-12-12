@@ -193,10 +193,24 @@ function dismissOf(facts: FileFacts, dialog: Elem): string {
   return fileDismiss(facts) ?? "none";
 }
 
-function submitLabelOf(facts: FileFacts, dialog: Elem): string {
-  const sf = facts.source.sf;
-  const submit = dialog.attrs.get("submit")?.getText(sf ?? undefined);
-  const inline = submit === undefined ? undefined : /label:\s*["'`]([^"'`]+)["'`]/u.exec(submit)?.[1];
+/** The `label` a prop's inline object literal writes as a plain string (`submit={{ label: "Save" }}`), or undefined. */
+function inlineLabelOf(attr: ts.JsxAttribute): string | undefined {
+  const written = attr.initializer !== undefined && ts.isJsxExpression(attr.initializer) ? attr.initializer.expression : undefined;
+  if (written === undefined || !ts.isObjectLiteralExpression(written)) {
+    return undefined;
+  }
+  for (const property of written.properties) {
+    const named = ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) && property.name.text === "label";
+    if (named && ts.isStringLiteralLike(property.initializer) && property.initializer.text !== "") {
+      return property.initializer.text;
+    }
+  }
+  return undefined;
+}
+
+function submitLabelOf(dialog: Elem): string {
+  const submit = dialog.attrs.get("submit");
+  const inline = submit === undefined ? undefined : inlineLabelOf(submit);
   if (inline !== undefined) {
     return inline;
   }
@@ -212,7 +226,7 @@ function dialogMember(facts: FileFacts, dialog: Elem): Member {
   return member(facts, dialog.tag, {
     composite: cell(dialog.tag, dialog.line),
     dismiss: cell(dismissOf(facts, dialog), dialog.line),
-    submit: cell(submitLabelOf(facts, dialog), dialog.line),
+    submit: cell(submitLabelOf(dialog), dialog.line),
     title: cell(title ?? "dynamic", dialog.line),
     size: cell(dialog.tag === "FormDialog" ? (attrString(dialog.attrs.get("size")) ?? "default") : NOT_APPLICABLE, dialog.line),
   });
@@ -235,6 +249,11 @@ const NO_TRIGGER = "none";
 const RUNTIME = "runtime";
 const RUNTIME_RENDER = "runtime render";
 
+/** What an attribute value writes: the expression inside its `{…}`, comments aside, or the string itself. */
+function expressionText(initializer: ts.JsxAttributeValue): string {
+  return (ts.isJsxExpression(initializer) ? (initializer.expression?.getText() ?? "") : initializer.getText()).trim();
+}
+
 /** `modal` as written: `true`, Base UI's `trap-focus`, a runtime value, or null when the popover is unfenced. */
 function modalOf(popover: Elem): string | null {
   const attr = popover.attrs.get("modal");
@@ -245,13 +264,7 @@ function modalOf(popover: Elem): string | null {
   if (literal !== undefined) {
     return literal;
   }
-  const expression =
-    attr.initializer === undefined
-      ? "true"
-      : attr.initializer
-          .getText()
-          .replace(/^\{|\}$/gu, "")
-          .trim();
+  const expression = attr.initializer === undefined ? "true" : expressionText(attr.initializer);
   if (expression === "false") {
     return null;
   }
@@ -480,13 +493,7 @@ function deferOf(elem: Elem): string {
     return "default";
   }
   const value = attr.initializer;
-  const literal =
-    value === undefined
-      ? "true"
-      : value
-          .getText()
-          .replace(/^\{|\}$/gu, "")
-          .trim();
+  const literal = value === undefined ? "true" : expressionText(value);
   return literal === "true" || literal === "false" ? literal : "runtime";
 }
 
@@ -831,8 +838,19 @@ function contextBodyMember(facts: FileFacts, body: ContextBody, byPath: Readonly
 
 const EDITOR_TEMPLATE: ReadonlySet<string> = new Set(["EditorPage"]);
 
-// The editor column's signature, as `orb/page-template-shapes` reads it.
-const handSpelledColumn = (facts: FileFacts): boolean => facts.source.text.includes("mx-auto") && facts.source.text.includes("max-inline-(--width-content-col");
+// The editor column's signature, as `orb/page-template-shapes` reads it: both classes in one string or template piece.
+const EDITOR_COLUMN_CLASSES = ["mx-auto", "max-inline-(--width-content-col)"] as const;
+
+function handSpelledColumn(facts: FileFacts): boolean {
+  let spelled = false;
+  if (facts.source.sf !== null) {
+    visit(facts.source.sf, (node) => {
+      const piece = ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node);
+      spelled ||= piece && EDITOR_COLUMN_CLASSES.every((token) => node.text.includes(token));
+    });
+  }
+  return spelled;
+}
 
 function editor(facts: FileFacts, byPath: ReadonlyMap<string, FileFacts>): Member {
   // The template is the surface's whether it renders the page itself or through the body it mounts.

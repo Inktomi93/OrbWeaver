@@ -1,12 +1,15 @@
 // @subject tests/support/node/corpus.ts
 // Publishes from one tree must be byte-identical: every id comes from the injected source in a fixed order, whatever
 // the provider latency or the pauses between a producer's calls. A producer that skips a settle splits a perturbed publish.
+// The same determinism makes the committed corpus checkable: a fresh publish from this tree is what the committed copy must
+// hold, so a corpus published before a change to its inputs differs from the baseline publish and names what moved.
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { createCorpusCapsule, publishCorpusFixture } from "./corpus.ts";
+import { isDeepStrictEqual } from "node:util";
+import { createCorpusCapsule, loadCorpusFixture, publishCorpusFixture } from "./corpus.ts";
 import { createCorpusRecipe } from "./corpus-recipe.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -18,6 +21,7 @@ const PROVIDER_LATENCY_MS = 15;
 const CALLER_STALL_MS = 25;
 const EMBEDDINGS_PATH = "/embeddings";
 const DATABASE_SUFFIX = ".db";
+const JSON_SUFFIX = ".json";
 const SQLITE_HEADER_BYTES = 100;
 const PAGE_SIZE_OFFSET = 16;
 const REPORTED_PAGES = 8;
@@ -158,15 +162,20 @@ function databaseDifference(firstPath: string, secondPath: string, firstBytes: B
   }
 }
 
+// The committed JSON is formatted after the publisher writes it minified, so a JSON file is the same when it parses to the same value.
+function sameJsonValue(first: Buffer, second: Buffer): boolean {
+  return isDeepStrictEqual(JSON.parse(first.toString("utf8")), JSON.parse(second.toString("utf8")));
+}
+
 // Paths only one publication holds, then each shared file whose bytes differ, with its table and row difference.
-async function publicationDifference(firstRoot: string, secondRoot: string): Promise<string[]> {
+async function publicationDifference(firstRoot: string, secondRoot: string, options: { readonly jsonByValue: boolean }): Promise<string[]> {
   const first = await filesUnder(firstRoot);
   const second = await filesUnder(secondRoot);
   const onlyFirst = [...first.keys()].filter((path) => !second.has(path)).map((path) => `only first: ${path}`);
   const onlySecond = [...second.keys()].filter((path) => !first.has(path)).map((path) => `only second: ${path}`);
   const differing = [...first].flatMap(([path, bytes]) => {
     const other = second.get(path);
-    if (other === undefined || bytes.equals(other)) {
+    if (other === undefined || bytes.equals(other) || (options.jsonByValue && path.endsWith(JSON_SUFFIX) && sameJsonValue(bytes, other))) {
       return [];
     }
     return [path.endsWith(DATABASE_SUFFIX) ? `${path}\n${databaseDifference(join(firstRoot, path), join(secondRoot, path), bytes, other)}` : path];
@@ -174,20 +183,43 @@ async function publicationDifference(firstRoot: string, secondRoot: string): Pro
   return [...onlyFirst, ...onlySecond, ...differing].toSorted();
 }
 
-test("corpus publishes from one tree are byte-identical, plain, under provider latency and with stalled calls", {
-  tags: ["slow"],
-  timeout: PUBLISH_BUDGET_MS,
-}, async () => {
-  const parent = await mkdtemp(join(tmpdir(), "orb-corpus-determinism-"));
-  await using ownership = new AsyncDisposableStack();
-  ownership.defer(() => rm(parent, { recursive: true, force: true }));
-  const baseline = await publishOnce(parent, "baseline", "plain");
-  const report: Partial<Record<Variant, string[]>> = {};
-  for (const variant of VARIANTS) {
-    const difference = await publicationDifference(baseline, await publishOnce(parent, variant, variant));
-    if (difference.length > 0) {
-      report[variant] = difference;
-    }
-  }
-  expect(report).toEqual({});
+interface Publications {
+  /** The directory every publication below is written into. */
+  readonly parent: string;
+  /** A plain publish from this tree, which both cases compare against. */
+  readonly baseline: string;
+}
+
+// A publish is the cost of this file, so the two cases share one baseline instead of each paying for its own.
+const publishing = test.extend<{ publications: Publications }>({
+  publications: [
+    async ({}, use): Promise<void> => {
+      await using ownership = new AsyncDisposableStack();
+      const parent = await mkdtemp(join(tmpdir(), "orb-corpus-determinism-"));
+      ownership.defer(() => rm(parent, { recursive: true, force: true }));
+      await use({ parent, baseline: await publishOnce(parent, "baseline", "plain") });
+    },
+    { scope: "file" },
+  ],
 });
+
+publishing("the committed corpus is what a fresh publish from this tree writes", { tags: ["slow"], timeout: PUBLISH_BUDGET_MS }, async ({ publications }) => {
+  const committed = loadCorpusFixture().layout.root;
+
+  expect(await publicationDifference(committed, publications.baseline, { jsonByValue: true })).toEqual([]);
+});
+
+publishing(
+  "corpus publishes from one tree are byte-identical, plain, under provider latency and with stalled calls",
+  { tags: ["slow"], timeout: PUBLISH_BUDGET_MS },
+  async ({ publications }) => {
+    const report: Partial<Record<Variant, string[]>> = {};
+    for (const variant of VARIANTS) {
+      const difference = await publicationDifference(publications.baseline, await publishOnce(publications.parent, variant, variant), { jsonByValue: false });
+      if (difference.length > 0) {
+        report[variant] = difference;
+      }
+    }
+    expect(report).toEqual({});
+  },
+);

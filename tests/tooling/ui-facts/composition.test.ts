@@ -1084,3 +1084,52 @@ test("a body's root reads through a box-less surface, a curried factory and a di
     ["called", "ContextTabBody sections"],
   ]);
 });
+
+test("a dialog's submit label is the string its inline object writes, not text a comment or a template spells", ({ scratch }) => {
+  const root = plantDir(scratch, "submit-label");
+  const dialog = (name: string, submit: string): string =>
+    `import { FormDialog } from "#components";\nexport const ${name} = () => <FormDialog open={true} onOpenChange={() => {}} title="T" submit=${submit}>body</FormDialog>;`;
+  plant(root, {
+    "components/written.tsx": dialog("Written", "{{ label: 'Save', onSubmit: () => {} }}"),
+    "components/commented.tsx": dialog("Commented", '{save /* label: "Fake" */}'),
+    "components/template.tsx": dialog("Templated", ["{{ label: `Save $", "{count}`, onSubmit: () => {} }}"].join("")),
+  });
+  const members = analyse(root, [], null).cohorts.find((entry) => entry.name === "dialog")?.members ?? [];
+  expect(members.map((member) => [member.path.split("/").at(-1), member.cells["submit"]?.value])).toEqual([
+    ["commented.tsx", "dynamic"],
+    ["template.tsx", "dynamic"],
+    ["written.tsx", "Save"],
+  ]);
+});
+
+test("a popover's modal prop reads through braces, spaces and comments", ({ scratch }) => {
+  const root = plantDir(scratch, "reshaped-modal");
+  plant(root, {
+    "components/popovers.tsx": [
+      'import { Popover, PopoverPopup } from "@orb/ui/popover";',
+      "export const A = () => (",
+      "  <>",
+      "    <Popover modal={ true }><PopoverPopup><input /></PopoverPopup></Popover>",
+      "    <Popover modal={/* fenced */ true}><PopoverPopup><input /></PopoverPopup></Popover>",
+      "  </>",
+      ");",
+    ].join("\n"),
+  });
+  expect(cohortCells(root, "modal-popover", "modal")).toEqual([
+    [4, "true"],
+    [5, "true"],
+  ]);
+});
+
+test("an editor column counts only when a string spells it, never a comment", ({ scratch }) => {
+  const root = plantDir(scratch, "editor-column");
+  plant(root, {
+    "surfaces/spelled-editor-surface.tsx": 'export const A = () => <div className="mx-auto max-inline-(--width-content-col)">x</div>;',
+    "surfaces/commented-editor-surface.tsx": "// mx-auto max-inline-(--width-content-col)\nexport const B = () => <div>x</div>;",
+  });
+  const editors = analyse(root, [], null).cohorts.find((entry) => entry.name === "editor")?.members ?? [];
+  expect(editors.map((member) => [member.path.split("/").at(-1), member.cells["template"]?.value])).toEqual([
+    ["commented-editor-surface.tsx", "none"],
+    ["spelled-editor-surface.tsx", "hand-spelled column"],
+  ]);
+});

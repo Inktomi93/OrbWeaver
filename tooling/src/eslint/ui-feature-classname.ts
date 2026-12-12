@@ -5,6 +5,7 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
+import { compiledDeclarations } from "./css/declarations.ts";
 import { accessedName, constantInitializer, jsxProperties, staticKeyName, staticObjectProperties, staticValueOptions } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { isElementFactoryCall, posixPath } from "./syntax.ts";
@@ -143,11 +144,9 @@ function isAccessibilityUtility(token: string): boolean {
   return ACCESSIBILITY_UTILITIES.has(token.slice(token.lastIndexOf(":") + 1));
 }
 
-// One declaration per line, so a match never runs on into the next declaration and hides its property.
-const DECLARATION = /^[ \t]*([a-zA-Z-][\w-]*)\s*:[^{\n]*;[ \t]*$/gmu;
 // Tailwind registers the custom properties a utility composes through (`contain-inline-size` builds `contain` from
 // four `--tw-contain-*` parts) as `@property` rules, whose `syntax`/`inherits` descriptors are not declarations.
-const PROPERTY_REGISTRATION = /@property[^{]*\{[^}]*\}/gu;
+const PROPERTY_REGISTRATION = "property";
 
 // A utility that only sets a colour (`shadow-accent`, `ring-primary`, `from-primary`) emits nothing but a `--tw-*` custom
 // property that a shadow, ring or gradient utility reads, so it is judged by the name: shadow, ring and gradient parts paint.
@@ -164,7 +163,9 @@ function kindOf(css: string | null | undefined): ClassKind {
   if (css === null || css === undefined) {
     return "unknown";
   }
-  const properties = [...css.replace(PROPERTY_REGISTRATION, "").matchAll(DECLARATION)].map(([, property]) => property ?? "");
+  const properties = compiledDeclarations(css)
+    .filter(({ atRules }) => !atRules.includes(PROPERTY_REGISTRATION))
+    .map(({ property }) => property);
   return properties.every(isLayoutProperty) ? "layout" : "paint";
 }
 

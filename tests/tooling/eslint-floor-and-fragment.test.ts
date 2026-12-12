@@ -81,3 +81,25 @@ test.for([
   const source = `export const T = (<Row ${attributes}><InlineAction step="label">a</InlineAction><InlineAction step="label">b</InlineAction></Row>);\n`;
   expect(await findings(FLOORLESS, source, FEATURE)).toHaveLength(2);
 });
+
+test.for([
+  ["a comment between the braces and the value", 'touchFloor={/* floor */ "block"}'],
+  ["a braced min-height value", 'minHeight={"controlMd"}'],
+  ["a class inside a cn call", 'className={cn("flex", compact && "min-block-(--size-control-sm)")}'],
+] as const)("the floorless rule accepts rows floored by a prop spelled with %s", async ([, attributes]) => {
+  expect(await findings(FLOORLESS, stack(attributes), FEATURE)).toEqual([]);
+});
+
+test("the floorless rule reads a Stack's control rows from its rows prop, whatever surrounds the value", async () => {
+  const stackOf = (attribute: string): string =>
+    `export const T = (\n  <Stack ${attribute}>\n    <Row><InlineAction step="label">a</InlineAction></Row>\n    <Row><InlineAction step="label">b</InlineAction></Row>\n  </Stack>\n);\n`;
+  expect(await findings(FLOORLESS, stackOf('rows={/* floor */ "control"}'), FEATURE)).toEqual([]);
+  expect(await findings(FLOORLESS, stackOf('aria-label="rows control"'), FEATURE)).toHaveLength(1);
+});
+
+test("the floorless rule sees a Row's wrap prop through a comment, and no wrap in a comment on the tag", async () => {
+  const wrapping = (opening: string): string =>
+    `export const T = (${opening}<InlineAction step="label">a</InlineAction><InlineAction step="label">b</InlineAction></Row>);\n`;
+  expect(await findings(FLOORLESS, wrapping("<Row wrap={/* wraps */ true}>"), FEATURE)).toHaveLength(2);
+  expect(await findings(FLOORLESS, wrapping('<Row /* flex-wrap */ gap="field">'), FEATURE)).toEqual([]);
+});

@@ -1,7 +1,8 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
-import { contextDirectArgument } from "./static-values.ts";
+import { stringsIn } from "./browser-support-classes.ts";
+import { contextDirectArgument, contextLiteral } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext, Source } from "./syntax.ts";
 import { restrictionRule } from "./syntax.ts";
 import { CLIENT_CONTEXT_RESTRICTIONS, STATE_FILES_SELECTORS, STATE_MINT, STATE_MINT_NAMES } from "./ui-policy.ts";
@@ -294,15 +295,59 @@ export const registerApiRule: OrbRule = {
 };
 
 // A wrap written on a Row's own prop or a class on any box.
-const FLOORLESS_WRAP = /\bflex-wrap\b|^<Row\b[\s\S]*?\swrap=(?:\{true\}|"cq-20")/u;
+const FLOORLESS_WRAP_CLASS = /\bflex-wrap\b/u;
+const ROW_TAG = "Row";
+const ROW_WRAP_PROP = "wrap";
+const ROW_WRAP_VALUE = "cq-20";
 
 // A row that floors its own block size seats its controls' hit areas: a token floor in its className, or the
 // `touchFloor="block"` or `minHeight` prop, which spell the coarse floor and the control floor.
 const FLOORLESS_ROW_FLOOR = /\bmin-block-\(--size-(?:touch-target|control-[a-z]+)\)|\bpointer-coarse:min-block-[^\s"'`]+/u;
+const ROW_FLOOR_PROPS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["touchFloor", new Set(["block"])],
+  ["minHeight", new Set(["control", "controlMd"])],
+]);
 
-const FLOORLESS_ROW_TOUCH_FLOOR = /^(?:touchFloor\s*=\s*(?:\{\s*)?["']block["']|minHeight\s*=\s*(?:\{\s*)?["']control(?:Md)?["'])/u;
+const STACK_ROWS_PROP = "rows";
+const STACK_CONTROL_ROWS = "control";
 
-const FLOORLESS_STACK_CONTROL = /rows\s*=\s*(?:\{\s*)?["']control["']/u;
+const noConstant = (): undefined => undefined;
+
+/** The attributes of an opening element, spreads left out. */
+const attributesOf = (opening: TSESTree.JSXOpeningElement): readonly TSESTree.JSXAttribute[] =>
+  opening.attributes.filter((attribute): attribute is TSESTree.JSXAttribute => attribute.type === AST_NODE_TYPES.JSXAttribute);
+
+const attributeNamed = (opening: TSESTree.JSXOpeningElement, name: string): TSESTree.JSXAttribute | undefined =>
+  attributesOf(opening).find((attribute) => attribute.name.type === AST_NODE_TYPES.JSXIdentifier && attribute.name.name === name);
+
+/** The plain string an attribute holds: `a="x"`, `a={"x"}` or an interpolation-free template. */
+function attributeString(attribute: TSESTree.JSXAttribute | undefined): string | undefined {
+  const written = attribute?.value?.type === AST_NODE_TYPES.JSXExpressionContainer ? attribute.value.expression : attribute?.value;
+  return contextLiteral(written) ?? undefined;
+}
+
+/** Whether any string an attribute carries (a literal, a template piece, a branch of `cn(...)`) matches `pattern`. */
+const attributeSpells = (attribute: TSESTree.JSXAttribute | undefined, pattern: RegExp): boolean =>
+  attribute !== undefined && [...stringsIn(attribute, noConstant)].some(({ text }) => pattern.test(text));
+
+/** A wrap written on a Row's own prop (`wrap={true}`, `wrap="cq-20"`) or as a class on any attribute of the box. */
+function wrapsItsChildren(opening: TSESTree.JSXOpeningElement): boolean {
+  if (attributesOf(opening).some((attribute) => attributeSpells(attribute, FLOORLESS_WRAP_CLASS))) {
+    return true;
+  }
+  const wrap = attributeNamed(opening, ROW_WRAP_PROP);
+  const written = wrap?.value?.type === AST_NODE_TYPES.JSXExpressionContainer ? wrap.value.expression : wrap?.value;
+  const isRow = opening.name.type === AST_NODE_TYPES.JSXIdentifier && opening.name.name === ROW_TAG;
+  return isRow && ((written?.type === AST_NODE_TYPES.Literal && written.value === true) || attributeString(wrap) === ROW_WRAP_VALUE);
+}
+
+/** Whether a row floors its own block size: a token floor in its className, or a touch-floor or min-height prop. */
+function floorsItsBlockSize(opening: TSESTree.JSXOpeningElement): boolean {
+  if (attributeSpells(attributeNamed(opening, "className"), FLOORLESS_ROW_FLOOR)) {
+    return true;
+  }
+  return [...ROW_FLOOR_PROPS].some(([name, values]) => values.has(attributeString(attributeNamed(opening, name)) ?? ""));
+}
 
 function floorlessVariableBody(declaration: TSESTree.VariableDeclarator, sourceCode: Source): TSESTree.BlockStatement | TSESTree.Expression | undefined {
   const init = declaration.init;
@@ -394,13 +439,7 @@ export const floorlessControlRule = (floorlessControls: ReadonlySet<string>): Or
     let bodies: ReturnType<typeof floorlessComponentBodies>;
     const rowIsFloorless = (element: TSESTree.JSXElement): boolean => {
       const opening = element.openingElement;
-      const ownClass = opening.attributes.find((attribute) => attribute.type === AST_NODE_TYPES.JSXAttribute && attribute.name.name === "className");
-      if (ownClass !== undefined && FLOORLESS_ROW_FLOOR.test(sourceCode.getText(ownClass))) {
-        return false;
-      }
-      if (
-        opening.attributes.some((attribute) => attribute.type === AST_NODE_TYPES.JSXAttribute && FLOORLESS_ROW_TOUCH_FLOOR.test(sourceCode.getText(attribute)))
-      ) {
+      if (floorsItsBlockSize(opening)) {
         return false;
       }
       return (counts.get(element) ?? 0) > 0 || (counts.get(bodies.get(sourceCode.getText(opening.name))) ?? 0) > 0;
@@ -425,7 +464,7 @@ export const floorlessControlRule = (floorlessControls: ReadonlySet<string>): Or
       }
       return ancestors.findLast(
         (current): current is TSESTree.JSXElement =>
-          current.type === AST_NODE_TYPES.JSXElement && !current.openingElement.selfClosing && FLOORLESS_WRAP.test(sourceCode.getText(current.openingElement)),
+          current.type === AST_NODE_TYPES.JSXElement && !current.openingElement.selfClosing && wrapsItsChildren(current.openingElement),
       );
     };
     const report = (start: number, token: string): void =>
@@ -443,7 +482,7 @@ export const floorlessControlRule = (floorlessControls: ReadonlySet<string>): Or
       return mapped === undefined ? 1 : 2;
     };
     const judgeStack = (stack: TSESTree.JSXElement): void => {
-      if (FLOORLESS_STACK_CONTROL.test(sourceCode.getText(stack.openingElement))) {
+      if (attributeString(attributeNamed(stack.openingElement, STACK_ROWS_PROP)) === STACK_CONTROL_ROWS) {
         return;
       }
       if (stack.children.reduce((weight, child) => weight + rowWeight(child), 0) >= 2) {

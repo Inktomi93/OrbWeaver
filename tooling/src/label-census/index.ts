@@ -119,19 +119,20 @@ const PRODUCTION_GLOBS = ["packages/*/src/*.ts", "packages/*/src/*.tsx"] as cons
 const GUEST_ROOT = "packages/showcase-plugins/";
 // The packages that render a name; a server, contracts or content template writes logs, paths and queries.
 const RENDERER_ROOTS = ["packages/client/", "packages/ui/"] as const;
-// Guest bundles build their markup as one string, so the text between tags is read from the source text.
+// Guest bundles build their markup as one string, so the text between tags is read from each string and template piece.
 const GUEST_GLOBS = ["packages/showcase-plugins/bundles/*.ts"] as const;
+// Run over a decoded string piece, never over source text: a comparison such as `a > b && c < d` is no markup.
 const MARKUP_TEXT = />([^<>{}$]+)</gu;
 // Test files whose strings are the test's own content: stories, fixtures, the corpus and shared support.
 const AUTHORED_FILE = /^tests\/support\/|\/_[^/]*stories|stories\.|fixture|corpus|_surface-scenarios/u;
 // The testkit package, whose export map turns an `@orb/testkit/*` specifier into a test file.
 const TESTKIT_ROOT = "tests/support";
 // An import specifier that names a client feature's module, `#client/features/chat/lib/x.ts` or a relative path into it.
-const IMPORTED_FEATURE = /from\s+"[^"]*features\/([^/"]+)\/[^"]*"/gu;
+const IMPORTED_FEATURE = /^.*features\/([^/]+)\//u;
 // A relative import of a stories module that sits beside the spec.
-const STORIES_IMPORT = /from\s+"(\.{1,2}\/[^"]*stories[^"]*\.tsx)"/gu;
+const STORIES_IMPORT = /^\.{1,2}\/.*stories.*\.tsx$/u;
 // A story named by its mount path, `tests/client/.../_row-stories/RowStory`: the module is the path before the story.
-const STORY_PATH = /["'`](tests\/[^"'`]*stories)\/[A-Za-z]+["'`]/gu;
+const STORY_PATH = /^(tests\/.*stories)\/[A-Za-z]+$/u;
 // A fragment shorter than this matches too much prose to name a home by substring.
 const MIN_SUBSTRING_PIECE = 6;
 // The tracked-file list of the whole tree outgrows execFileSync's default buffer.
@@ -800,20 +801,26 @@ const jsxText = (node: ts.JsxText): string => node.text.replaceAll(/\s+/gu, " ")
 // Every string a file spells: literals, JSX text, template fragments, and the text between a guest's markup tags.
 function spellings(source: CensusSource, file: ts.SourceFile): string[] {
   const found: string[] = [];
+  const guest = source.path.startsWith(GUEST_ROOT);
+  const spell = (text: string): void => {
+    found.push(text);
+    if (guest) {
+      found.push(...[...text.matchAll(MARKUP_TEXT)].map(([, inner = ""]) => inner.trim()));
+    }
+  };
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node)) {
-      found.push(node.text);
+      spell(node.text);
     } else if (ts.isJsxText(node)) {
       found.push(jsxText(node));
     } else if (ts.isTemplateExpression(node)) {
-      found.push(node.head.text, ...node.templateSpans.map((span) => span.literal.text));
+      for (const piece of [node.head.text, ...node.templateSpans.map((span) => span.literal.text)]) {
+        spell(piece);
+      }
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
-  if (source.path.startsWith(GUEST_ROOT)) {
-    found.push(...[...source.text.matchAll(MARKUP_TEXT)].map(([, text = ""]) => text.trim()));
-  }
   return found.filter((value) => value !== "");
 }
 
@@ -1364,15 +1371,51 @@ function testkitAliases(repoRoot: string): TestAliases {
   return new Map(Object.entries(manifest.exports).map(([entry, target]) => [join(manifest.name, entry), join(TESTKIT_ROOT, target)]));
 }
 
+// The module specifiers of a file's import and export-from declarations.
+function moduleSpecifiers(file: ts.SourceFile): string[] {
+  return file.statements.flatMap((statement) =>
+    (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+    statement.moduleSpecifier !== undefined &&
+    ts.isStringLiteral(statement.moduleSpecifier)
+      ? [statement.moduleSpecifier.text]
+      : [],
+  );
+}
+
 // The client features a test file imports a module from, by any import spelling that names `features/<feature>/`.
 function importedFeatures(source: CensusSource): string[] {
-  return [...new Set([...source.text.matchAll(IMPORTED_FEATURE)].map(([, feature = ""]) => feature))];
+  if (!source.text.includes("features/")) {
+    return [];
+  }
+  return [...new Set(moduleSpecifiers(parse(source)).flatMap((specifier) => IMPORTED_FEATURE.exec(specifier)?.[1] ?? []))];
+}
+
+// Every string a file writes as a literal, which is where a story is named by its mount path.
+function stringLiterals(file: ts.SourceFile): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node)) {
+      found.push(node.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
 }
 
 // The strings the stories a test file mounts author: a stories module it imports, or a story it names by path.
 function mountedStrings(source: CensusSource, byPath: ReadonlyMap<string, CensusSource>): Set<string> {
-  const imported = [...source.text.matchAll(STORIES_IMPORT)].map(([, specifier = ""]) => join(dirname(source.path), specifier));
-  const named = [...source.text.matchAll(STORY_PATH)].map(([, module = ""]) => `${module}.tsx`);
+  if (!source.text.includes("stories")) {
+    return new Set();
+  }
+  const file = parse(source);
+  const imported = moduleSpecifiers(file)
+    .filter((specifier) => STORIES_IMPORT.test(specifier))
+    .map((specifier) => join(dirname(source.path), specifier));
+  const named = stringLiterals(file).flatMap((text) => {
+    const module = STORY_PATH.exec(text)?.[1];
+    return module === undefined ? [] : [`${module}.tsx`];
+  });
   return new Set(
     [...imported, ...named].flatMap((path) => {
       const story = byPath.get(path);

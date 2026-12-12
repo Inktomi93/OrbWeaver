@@ -1,4 +1,5 @@
-import { expect, test } from "@orb/testkit/tooling";
+import { expect, plantDir, plantFile, test } from "@orb/testkit/tooling";
+import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { CensusClass, CensusSource, TestEvidence } from "../../../tooling/src/label-census/index.ts";
 import {
   authoredStrings,
@@ -11,6 +12,7 @@ import {
   nameSites,
   oracleCalls,
   productionIndex,
+  runCensus,
 } from "../../../tooling/src/label-census/index.ts";
 
 // The production row renders a template; its placeholder is split so this file holds no template syntax in a string.
@@ -595,4 +597,61 @@ test("the feature filter keeps the production owner's rows and names the test di
   const rows = nameSites(SPEC).map((site) => classifySite(site, index, { authored: authoredStrings([STORY]) }));
   expect(inFeature(rows, "client/src/features/chat").map((row) => row.text)).toEqual(['"Pinned row"', 'new RegExp(`^Reached \\\\d+ of the limit$`, "u")']);
   expect(inFeature(rows, "client/features/chat").map((row) => row.class)).toEqual(["authored", "unresolved", "non-word", "non-word", "guest"]);
+});
+
+// `runCensus` reads which stories a spec mounts and which features it imports from the spec's syntax tree, so these cases plant a
+// tracked tree and run the census over it. A comment or a string that spells an import is no import, and any quote style is one.
+function plantedCensus(scratch: string, files: Readonly<Record<string, string>>): ReturnType<typeof runCensus> {
+  const root = plantDir(scratch, "census");
+  plantFile(root, "tests/support/package.json", JSON.stringify({ name: "@orb/testkit", exports: {} }));
+  for (const [path, text] of Object.entries(files)) {
+    plantFile(root, path, text);
+  }
+  execFixtureGit(root, ["init", "--quiet"]);
+  execFixtureGit(root, ["add", "-A"]);
+  return runCensus(root);
+}
+
+const classOfFile = (census: ReturnType<typeof runCensus>, file: string): string[] => census.rows.filter((row) => row.file === file).map((row) => row.class);
+
+test("a story the spec mounts is found by its import in any quote style, and a commented or quoted import mounts nothing", ({ scratch }) => {
+  const census = plantedCensus(scratch, {
+    "packages/client/src/features/chat/row.tsx": "export const Row = () => <p>Pinned row</p>;",
+    "tests/client/features/chat/_row-stories.tsx": 'export const RowStory = () => <Row note="Pinned row" />;',
+    "tests/client/features/chat/single.ct.tsx": "import { RowStory } from './_row-stories.tsx';\nawait page.getByText('Pinned row').click();",
+    "tests/client/features/chat/split.ct.tsx": 'import {\n  RowStory,\n} from\n  "./_row-stories.tsx";\nawait page.getByText("Pinned row").click();',
+    "tests/client/features/chat/path.ct.tsx": 'mount("tests/client/features/chat/_row-stories/RowStory");\nawait page.getByText("Pinned row").click();',
+    "tests/client/features/chat/commented.ct.tsx": '// import { RowStory } from "./_row-stories.tsx";\nawait page.getByText("Pinned row").click();',
+    "tests/client/features/chat/quoted.ct.tsx":
+      'const note = "import { RowStory } from \\"./_row-stories.tsx\\"";\nawait page.getByText("Pinned row").click();',
+  });
+  expect(classOfFile(census, "tests/client/features/chat/single.ct.tsx")).toEqual(["authored"]);
+  expect(classOfFile(census, "tests/client/features/chat/split.ct.tsx")).toEqual(["authored"]);
+  expect(classOfFile(census, "tests/client/features/chat/path.ct.tsx")).toEqual(["authored"]);
+  expect(classOfFile(census, "tests/client/features/chat/commented.ct.tsx")).toEqual(["inline-also-authored"]);
+  expect(classOfFile(census, "tests/client/features/chat/quoted.ct.tsx")).toEqual(["inline-also-authored"]);
+});
+
+test("a text several features spell is filed under a feature the spec imports, by any quote style, and never under one a comment names", ({ scratch }) => {
+  const census = plantedCensus(scratch, {
+    "packages/client/src/features/alpha/a.tsx": "export const A = () => <p>Load more</p>;",
+    "packages/client/src/features/beta/b.tsx": "export const B = () => <p>Load more</p>;",
+    "tests/client/components/single.ct.tsx": "import { x } from '#client/features/beta/lib/x.ts';\nawait page.getByText('Load more').click();",
+    "tests/client/components/commented.ct.tsx": '// import { x } from "#client/features/beta/lib/x.ts";\nawait page.getByText("Load more").click();',
+  });
+  const featureOf = (file: string): string[] => census.rows.filter((row) => row.file === file).map((row) => row.feature);
+  expect(featureOf("tests/client/components/single.ct.tsx")).toEqual(["client/src/features/beta"]);
+  expect(featureOf("tests/client/components/commented.ct.tsx")).toEqual(["client/src/features/alpha"]);
+});
+
+test("a guest's markup text is read from its string pieces: an escaped quote decodes, and a comparison in its code is no markup", () => {
+  const guest = {
+    path: "packages/showcase-plugins/bundles/probe.ts",
+    text: ["export const view = '<button>Don\\'t go</button>';", "export const wide = (a: number, b: number, c: number, d: number): boolean => a>b&&c<d;"].join(
+      "\n",
+    ),
+  };
+  const spelled = [...productionIndex([guest]).spelled.keys()];
+  expect(spelled).toContain("Don't go");
+  expect(spelled).not.toContain("b&&c");
 });
