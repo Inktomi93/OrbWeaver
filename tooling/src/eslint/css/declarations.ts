@@ -19,7 +19,8 @@ export function compiledDeclarations(css: string): readonly CompiledDeclaration[
     enter(node): void {
       if (node.type === "Atrule") {
         open.push(node.name.toLowerCase());
-      } else if (node.type === "Declaration") {
+      } else if (node.type === "Declaration" && this.atrulePrelude === null) {
+        // An `@supports (prop: value)` condition parses as a declaration, but it declares nothing.
         found.push({ property: node.property, value: `${generate(node.value).trim()}${node.important === false ? "" : " !important"}`, atRules: [...open] });
       }
     },

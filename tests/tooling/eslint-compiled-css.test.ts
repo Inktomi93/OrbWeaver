@@ -35,6 +35,12 @@ test("a declaration names the at-rules around it and keeps its importance", () =
   ]);
 });
 
+test("an @supports condition declares nothing: only the declarations inside it count", () => {
+  const css = "@supports (backdrop-filter:blur(1px)){.x{display:flex}}";
+  expect(compiledDeclarations(css).map(({ property, atRules }) => [property, atRules])).toEqual([["display", ["supports"]]]);
+  expect(classClassifier(() => [css])("x")).toBe("layout");
+});
+
 test.for([
   ["a printed layout class", PRETTY, "layout"],
   ["a minified layout class", MINIFIED, "layout"],

@@ -1,5 +1,6 @@
 // The sites in stylesheets, read from the css-tree AST: every declaration and every viewport media query, wherever the
 // author breaks lines. The read is advisory.
+import type { Declaration } from "@eslint/css-tree";
 import { generate, parse, walk } from "@eslint/css-tree";
 import type { Source } from "../eslint/index.ts";
 import type { Site } from "./sites.ts";
@@ -77,6 +78,14 @@ function declarationSites(source: Source, line: number, property: string, value:
   return out;
 }
 
+// The value is read as written: css-tree's own printer drops the space between two values (`100%0`), and a custom
+// property's value keeps the author's edge whitespace.
+function writtenValue(source: Source, node: Declaration): string {
+  const range = node.value.loc;
+  const written = range === null || range === undefined ? generate(node.value) : source.text.slice(range.start.offset, range.end.offset);
+  return `${written.replace(/\s+/gu, " ").trim()}${node.important === false ? "" : " !important"}`;
+}
+
 export function scanCss(source: Source): readonly Site[] {
   const out: Site[] = [];
   walk(parse(source.text, { positions: true }), {
@@ -88,10 +97,8 @@ export function scanCss(source: Source): readonly Site[] {
         if (VIEWPORT_MEDIA.test(query)) {
           out.push(site(source, line, "css-media", query));
         }
-      } else if (node.type === "Declaration") {
-        // A custom property's value is stored unparsed, so its text carries the author's edge whitespace.
-        const value = `${generate(node.value).trim()}${node.important === false ? "" : " !important"}`;
-        out.push(...declarationSites(source, line, node.property, value));
+      } else if (node.type === "Declaration" && this.atrulePrelude === null) {
+        out.push(...declarationSites(source, line, node.property, writtenValue(source, node)));
       }
     },
   });

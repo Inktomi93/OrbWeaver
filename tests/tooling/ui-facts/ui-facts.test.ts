@@ -135,6 +135,20 @@ test("a class constant is read by what reads it, not by its name, and a class st
   expect(radius.filter((site) => site.detail === "rounded-2xl").map((site) => site.tag)).toEqual([null]);
 });
 
+test("a stylesheet's declarations read as written, and an @supports condition is no declaration", ({ scratch }) => {
+  const root = plantDir(scratch, "as-written");
+  plantClient(root, {
+    "styles/probe.css": ["@supports (backdrop-filter: blur(1px)) {", "  .a { translate: 100% 0; }", "}", ".b { margin:", "    0   2px; }"].join("\n"),
+  });
+  const css = sitesOf(root)
+    .filter((site) => site.kind.startsWith("css-") && site.kind !== "css-file-outside-layers")
+    .map((site) => [site.kind, site.line, site.detail]);
+  expect(css).toEqual([
+    ["css-transform", 2, "translate: 100% 0"],
+    ["css-raw-length", 4, "margin: 0 2px"],
+  ]);
+});
+
 test("a stylesheet is read as CSS: declarations sharing a line, a value on the next line and a media query across lines are all sites", ({ scratch }) => {
   const root = plantDir(scratch, "stylesheet");
   plantClient(root, {
