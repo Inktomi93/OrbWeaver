@@ -119,6 +119,11 @@ export interface ScopedEgress extends AsyncDisposable {
    *  admits only its ports. */
   readonly publishPrivateEndpointAllowlist: (entries: readonly string[]) => void;
   readonly resolvedEndpointAdmission: (baseUrl: string) => Promise<(typeof ENDPOINT_ADMISSIONS)[number]>;
+  /** Whether the server a base URL names is on this machine or a private network: loopback, a private range, link-local
+   *  or a `TRUSTED_PRIVATE_RANGES` block, judged on the literal or on the addresses the resolver answers for a name. A
+   *  name the private-endpoint allowlist or the env belt admits by name at that port is local with no lookup; any other
+   *  name that does not resolve is not local, and any other resolver fault rejects. It admits nothing. */
+  readonly localEndpoint: (baseUrl: string) => Promise<boolean>;
   readonly safeFetch: (url: string | URL, options: SafeFetchOptions) => Promise<SafeFetchResult>;
   readonly fetchImageBytes: (url: string, signal: AbortSignal, maxBytes?: number) => Promise<Uint8Array | null>;
   readonly fetchWebDocument: (url: string, signal: AbortSignal) => Promise<Uint8Array>;

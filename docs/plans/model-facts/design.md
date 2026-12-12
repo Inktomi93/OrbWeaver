@@ -7,7 +7,7 @@ rank: 21
 
 # Model-keyed capability facts, routes, and the axes above them
 
-The shape this plan designed is built. The package's goal, standards, boundary and the shapes that build them are law in `docs/law/inference-model-facts-detail.md`, "What is inference, and what is not". The axes, dispatch, resolution and invariants are law in `docs/law/Tier-3b-Providers.md`. The SDK surface at our pins is `docs/law/ai-sdk-surface.md`. This file keeps the decisions, each with its reason, so a later author can overturn one knowingly. The open follow-up items are in `docs/plans/model-facts/tasks.md`.
+The shape this plan designed is built. The package's goal, standards, boundary and the shapes that build them are law in `docs/law/inference-model-facts-detail.md`, "What is inference, and what is not". The axes, dispatch, resolution and invariants are law in `docs/law/Tier-3b-Providers.md`. The SDK surface at our pins is `docs/law/ai-sdk-surface.md`. This file keeps the decisions, each with its reason, so a later author can overturn one knowingly. The open follow-up items for the package are in `docs/plans/inference-flow/tasks.md`.
 
 ## Goal
 

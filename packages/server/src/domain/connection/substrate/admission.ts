@@ -10,7 +10,7 @@ import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import type { LookupText, UserCredentialId, UserId } from "@orb/kit/ids";
-import { parseIp } from "@orb/kit/ip";
+import { parseIp, unbracketHost } from "@orb/kit/ip";
 import { ProviderUnknownError } from "../contract/errors.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 
@@ -59,8 +59,8 @@ export async function requireAdmittedUrl(ctx: ConnectionContext, baseUrl: string
   if (admission === "refused") {
     const url = new URL(baseUrl);
     const authority = `${url.hostname}:${String(effectiveHttpPort(url.protocol, url.port))}`;
-    // A bracketed IPv6 literal parses too once unbracketed; a name is the case the resolver refused.
-    const named = parseIp(url.hostname.replace(/^\[|\]$/gu, "")) === null && url.hostname !== LOCALHOST;
+    // A name is the case the resolver refused.
+    const named = parseIp(unbracketHost(url.hostname)) === null && url.hostname !== LOCALHOST;
     throw new DomainOperationError(
       CONNECTION_OP_CODES.baseUrlRefused,
       `"${authority}" ${named ? "resolves to" : "is"} a private address this deployment does not admit.`,
