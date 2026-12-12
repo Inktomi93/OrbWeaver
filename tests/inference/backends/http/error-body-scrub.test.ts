@@ -1,6 +1,6 @@
 // @subject packages/inference/src/backends/http/capped-body.ts
 // A failed reply's body is over-read, decoded, scrubbed whole and only then cut, by the one reader both callers share
-// (`fetchJson` here, `wrapFetch` in `language-model/reply-body-guard.test.ts`). A credential a JSON body spells as `\u`
+// (`fetchJson` here, `wrapFetch`, driven by `language-model/reply-body-guard.test.ts`). A credential a JSON body spells as `\u`
 // escapes and that straddles the cut leaves neither half in the message.
 import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";

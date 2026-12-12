@@ -19,7 +19,7 @@
 // THE STRIKE NAMES WHAT THE HOST READ. The item key carries the digest's content hash; a key whose digest is gone,
 // was summarized again, or no longer resolves to its messages is refused `memory_item_stale`, never landed on
 // whatever sits at that position now. The strike stores the covered span's endpoint message ids, so a re-summary
-// of the same messages stays struck (`chat_memory_strikes` in `packages/db/src/schema/chat.ts`). The one place a
+// of the same messages stays struck (`chatMemoryStrikes` in `packages/db/src/schema/chat.ts`). The one place a
 // strike leaves the prompt is recall (`dropStruck` in `recall/recall.ts`).
 //
 // A MEMBER'S DELETE NEVER LIFTS A STRIKE. Every writer stores the endpoints' seqs beside their ids, and the host's

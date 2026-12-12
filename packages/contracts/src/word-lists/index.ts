@@ -1,6 +1,6 @@
 // The Word lists library (D358): named lists of phrases, each list with one effect on the logit-bias scale, from
 // boost through push down to ban. A preset attaches lists by name, keeps a few inline extras, and points its slop list at
-// a library list (`params.wordLists`, `params.wordExtras` and `params.slopList` in `packages/contracts/src/preset/index.ts`).
+// a library list (the `wordLists`, `wordExtras` and `slopList` params of `packages/contracts/src/preset/index.ts`).
 // Users enter words only; inference routes each entry to the connection's own mechanism, and the status read names it.
 
 import type { UserId } from "@orb/kit/ids";

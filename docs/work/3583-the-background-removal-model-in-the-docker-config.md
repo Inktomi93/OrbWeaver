@@ -12,7 +12,7 @@ area: docs
 
 ## What
 
-`docker/orbweaver.env:46` and `docker/README.md:258-260` describe a background-removal model that downloads at first use. No such task, slot or code path exists (`packages/contracts/src/inference/tasks.ts:15`). Delete both passages.
+`docker/orbweaver.env:46` and `docker/README.md:258-260` describe a background-removal model that downloads at first use. No such task, slot or code path exists (`packages/contracts/src/inference/tasks.ts`). Delete both passages.
 
 ## Why
 

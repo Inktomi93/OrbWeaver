@@ -87,7 +87,7 @@ export async function stopTrace(capture: TraceCapture): Promise<string | null> {
     return null;
   }
   let endSent = false;
-  // stopTrace returns the caught failure text; ops/arms/profile.ts:225 stores it as traceError, react-profile-receipt.ts:194 files the artifact as `bounded`, and :299 prints it as `track limit`. Ends if stopTrace stops returning the failure or the receipt stops printing it.
+  // stopTrace returns the caught failure text; PROFILE_ARM.lifecycle.begin in ops/arms/profile.ts stores it as traceError, writeReactProfileReceipt in react-profile-receipt.ts files the artifact as `bounded`, and reportReactProfile prints it as `track limit`. Ends if stopTrace stops returning the failure or the receipt stops printing it.
   try {
     await capture.cdp.send("Tracing.end");
     endSent = true;

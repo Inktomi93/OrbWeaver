@@ -5,6 +5,7 @@ import {
   PLUGIN_LLM_FAILURE_KINDS,
   PLUGIN_LOG_LEVELS,
   PLUGIN_UI_HOST_CALL_FAILED,
+  PluginHostDeadlineError,
 } from "@orb/contracts/plugin";
 import type {
   BrokerParentMessage,
@@ -32,6 +33,25 @@ export const PLUGIN_STALE_RUNTIME = "plugin host: stale or unknown runtime id";
 /** The error name of an invocation the host ended: at its settlement wall, at its CPU window, or by terminating its
  *  stuck Worker. */
 export const PLUGIN_INVOCATION_ENDED = "PluginInvocationEnded";
+// The error name of a command the broker failed because it lost the command's runtime: its Worker exited, broke the
+// protocol, or was terminated by its lifecycle.
+const PLUGIN_RUNTIME_LOST = "PluginRuntimeLost";
+/** A command whose runtime the broker lost, under {@link PLUGIN_RUNTIME_LOST}: minted by the broker, decoded by
+ *  {@link fromRpcError}. A guest's error never crosses under this name, since the port rethrows it by message. */
+export class PluginRuntimeLostError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = PLUGIN_RUNTIME_LOST;
+  }
+}
+/** An invocation the host ended, under {@link PLUGIN_INVOCATION_ENDED}: the class the parent matches, decoded from the
+ *  wire by {@link fromRpcError}. */
+export class PluginInvocationEndedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = PLUGIN_INVOCATION_ENDED;
+  }
+}
 /** The error message of an invocation its caller stopped waiting for, which the host ended as cancelled: no strike. */
 export const PLUGIN_INVOCATION_CANCELLED = "plugin host: invocation cancelled by its caller";
 /** The error message of an invocation its caller stopped waiting for while it waited on no host call: the host ended it,
@@ -163,6 +183,10 @@ export function rpcError(error: unknown): RpcError {
   if (error instanceof PluginLlmFailureError) {
     return { name: error.name, message: error.message, llmFailure: { kind: error.kind, retryable: error.retryable } };
   }
+  if (error instanceof PluginHostDeadlineError) {
+    const { hostFunction, deadlineMs, guestCause } = error;
+    return { name: error.name, message: error.message, hostDeadline: { hostFunction, deadlineMs, ...(guestCause === undefined ? {} : { guestCause }) } };
+  }
   if (error instanceof Error) {
     return { name: error.name, message: error.message };
   }
@@ -179,9 +203,35 @@ export function fromRpcError(error: RpcError | undefined, fallback: string): Err
   if (error.llmFailure !== undefined) {
     return new PluginLlmFailureError(error.llmFailure.kind, error.llmFailure.retryable);
   }
+  if (error.hostDeadline !== undefined) {
+    return new PluginHostDeadlineError(error.hostDeadline.hostFunction, error.hostDeadline.deadlineMs, error.hostDeadline.guestCause);
+  }
+  // The ended mark is the host's: a guest's own error never crosses under its name (the port rethrows it by message).
+  if (error.name === PLUGIN_INVOCATION_ENDED) {
+    return new PluginInvocationEndedError(error.message);
+  }
+  if (error.name === PLUGIN_RUNTIME_LOST) {
+    return new PluginRuntimeLostError(error.message);
+  }
   const restored = new Error(error.message);
   restored.name = error.name;
   return restored;
+}
+
+// A host-call deadline off the wire: a call name, a positive bound and an optional cause text, or nothing; anything else
+// refuses the whole error.
+function parseHostDeadline(value: unknown): RpcError["hostDeadline"] | null {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isRecord(value) || typeof value["hostFunction"] !== "string" || typeof value["deadlineMs"] !== "number" || !(value["deadlineMs"] > 0)) {
+    return null;
+  }
+  const guestCause = value["guestCause"];
+  if (guestCause !== undefined && typeof guestCause !== "string") {
+    return null;
+  }
+  return { hostFunction: value["hostFunction"], deadlineMs: value["deadlineMs"], ...(guestCause === undefined ? {} : { guestCause }) };
 }
 
 // A model-call failure off the wire: a known kind and a boolean, or nothing; anything else refuses the whole error.
@@ -386,7 +436,8 @@ export function parseRpcError(errorValue: unknown): RpcError | undefined {
   }
   const code = parseRefusalCode(errorValue["name"], errorValue["code"]);
   const llmFailure = parseLlmFailure(errorValue["llmFailure"]);
-  if (code === null || llmFailure === null) {
+  const hostDeadline = parseHostDeadline(errorValue["hostDeadline"]);
+  if (code === null || llmFailure === null || hostDeadline === null) {
     return;
   }
   return {
@@ -394,6 +445,7 @@ export function parseRpcError(errorValue: unknown): RpcError | undefined {
     message: errorValue["message"],
     ...(code === undefined ? {} : { code }),
     ...(llmFailure === undefined ? {} : { llmFailure }),
+    ...(hostDeadline === undefined ? {} : { hostDeadline }),
   };
 }
 

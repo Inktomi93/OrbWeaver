@@ -25,10 +25,10 @@ Code comments cite the numbered invariants below as "invariant N":
 
 1. **One mint.** `packages/server/src/entry/auth/seam.ts` is the only module that mints a `Principal` from a request; no
    `domain/` code constructs one. Entry-tier composition and lifecycle code also build Principals, split
-   into two classes: **row-derived** (`createHostPrincipalResolver` reads `users.role` in
+   into two classes: **row-derived** (`createHostPrincipalResolver` in `packages/server/src/entry/auth/seam.ts` reads `users.role` for
    `packages/server/src/entry/compose/services.ts`, which also carries the role-clients binder `roleClientsFor` —
    `packages/server/src/entry/compose/world-info.ts`, which builds its own `resolveOwnerPrincipal =
-   createHostPrincipalResolver(deps.sessions)` (world-info.ts:142) — `packages/server/src/entry/lifecycle.ts`'s boot seed)
+   createHostPrincipalResolver(deps.sessions)` (buildWorldInfo in world-info.ts) — `packages/server/src/entry/lifecycle.ts`'s boot seed)
    and **the fail-closed floor** (a synthetic `role:"user"` for role-irrelevant host-ops in
    `packages/server/src/entry/compose/chat.ts`). No entry
    site stamps a role that grants authority. A new synthetic-Principal site must land in one of these

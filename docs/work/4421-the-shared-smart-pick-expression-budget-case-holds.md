@@ -13,7 +13,7 @@ plan: test-foundation
 
 ## What
 
-`tests/server/domain/chat/verbs/smart-pick-expr-bound.int.test.ts:37` failed on GitHub CI with every card's expression refused (`aria: ` instead of `aria: 350`); it passes locally. The first card's 350-element expression appears to cross a time bound on a slower runner, not the cost meter the case pins.
+test "three cards' expressions in one Smart pick share one budget" in `tests/server/domain/chat/verbs/smart-pick-expr-bound.int.test.ts` failed on GitHub CI with every card's expression refused (`aria: ` instead of `aria: 350`); it passes locally. The first card's 350-element expression appears to cross a time bound on a slower runner, not the cost meter the case pins.
 
 ## Why
 

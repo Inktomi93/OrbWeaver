@@ -22,6 +22,7 @@ import type {
   SharedV4ProviderMetadata,
   SharedV4Warning,
 } from "@ai-sdk/provider";
+import { InvalidResponseDataError } from "@ai-sdk/provider";
 import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, ReasoningPartMeta, ResponsesItemId } from "@orb/contracts/chat";
 import { providerExecutedItemSchema, responsesItemIdSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import type { ProviderGenerationId } from "@orb/contracts/inference";
@@ -52,10 +53,9 @@ const STREAM_ENDED_WITHOUT_FINISH = "Response stream ended without a finish reas
 export const STREAM_CUT_WITHOUT_FINISH_PART = "the stream ended without a finish part";
 const INTERRUPTED_FINISH = "interrupted" satisfies LanguageModelV4FinishReason["unified"];
 const LENGTH_FINISH = "length" satisfies LanguageModelV4FinishReason["unified"];
-const STREAM_SENTINEL_NAME = "AI_InvalidResponseDataError";
 
 function isStreamEndedError(error: Error): boolean {
-  return error.name === STREAM_SENTINEL_NAME && error.message === STREAM_ENDED_WITHOUT_FINISH;
+  return InvalidResponseDataError.isInstance(error) && error.message === STREAM_ENDED_WITHOUT_FINISH;
 }
 
 // The router's span keys under `providerMetadata.openrouter`, filed from the response's `url_citation` annotation by

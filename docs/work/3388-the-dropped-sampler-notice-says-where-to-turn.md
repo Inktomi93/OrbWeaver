@@ -12,7 +12,7 @@ area: client
 
 ## What
 
-The warn toast <Knob> wasn't used for this reply (packages/client/src/features/chat/lib/warning-notice.ts:181) says why but not where the setting lives.
+The warn toast <Knob> wasn't used for this reply (plainNotice in packages/client/src/features/chat/lib/warning-notice.ts) says why but not where the setting lives.
 
 ## Why
 

@@ -118,9 +118,9 @@ export function sessionSettleBaseMs(call: Pick<Args, "idle" | "sseSeconds">): nu
 async function terminatePageExecution(session: ProbeSession): Promise<void> {
   const cdp = await session.page.context().newCDPSession(session.page);
   try {
-    // a failed terminateExecution leaves the call unsettled, so recovery loses the race to sleep(recoveryWaitMs) (session-call-watchdog.ts:178) and throws TerminalSessionCallError (:180). Ends if that race or throw goes.
+    // a failed terminateExecution leaves the call unsettled, so recovery loses the race to sleep(recoveryWaitMs) (runSessionCallWithinBudget in session-call-watchdog.ts) and throws TerminalSessionCallError (runSessionCallWithinBudget). Ends if that race or throw goes.
     await Promise.race([cdp.send("Runtime.terminateExecution").catch(() => undefined), sleep(budget(TERMINATION_ACK_WAIT_BASE_MS))]);
-    // a failed reload leaves the call unsettled, so recovery loses the race to sleep(recoveryWaitMs) (session-call-watchdog.ts:178) and throws TerminalSessionCallError (:180). Ends if that race or throw goes.
+    // a failed reload leaves the call unsettled, so recovery loses the race to sleep(recoveryWaitMs) (runSessionCallWithinBudget in session-call-watchdog.ts) and throws TerminalSessionCallError (runSessionCallWithinBudget). Ends if that race or throw goes.
     await session.page.reload({ waitUntil: "commit", timeout: budget(RELOAD_COMMIT_BASE_MS) }).catch(() => undefined);
   } finally {
     await cdp.detach();
@@ -180,7 +180,7 @@ export async function runSessionCallWithinBudget(
   // is still live would allow the timed-out call to mutate the same page concurrently with its successor.
   // Both promises are rejection-owned here; the deadline remains the caller-visible error.
   const recovery = Promise.all([
-    // a failed cancellation becomes false, `recovered` goes false (session-call-watchdog.ts:178) and :180 throws TerminalSessionCallError, which the daemon reports as SESSION DEAD. Ends if false stops forcing that throw.
+    // a failed cancellation becomes false, `recovered` goes false (runSessionCallWithinBudget in session-call-watchdog.ts) and runSessionCallWithinBudget throws TerminalSessionCallError, which the daemon reports as SESSION DEAD. Ends if false stops forcing that throw.
     ("recover" in state ? state.recover() : terminatePageExecution(state.session)).then(
       () => true,
       () => false,

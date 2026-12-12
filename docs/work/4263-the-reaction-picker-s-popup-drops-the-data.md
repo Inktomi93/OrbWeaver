@@ -13,7 +13,7 @@ plan: unwired-code
 
 ## What
 
-Replace the reaction picker CT locator at `tests/client/features/chat/components/reaction-picker.ct.tsx:46`, which finds the picker by `data-chat-id` and `data-variant-id`, with a stable semantic locator; then remove both attributes from `ContentDialogProps.popupProps` (`packages/client/src/components/content-dialog.tsx`) and the spread in `reaction-picker.tsx`, which no product selector, stylesheet or tool reads.
+Replace the reaction picker CT locator at `pickerFor` in `tests/client/features/chat/components/reaction-picker.ct.tsx`, which finds the picker by `data-chat-id` and `data-variant-id`, with a stable semantic locator; then remove both attributes from `ContentDialogProps.popupProps` (`packages/client/src/components/content-dialog.tsx`) and the spread in `reaction-picker.tsx`, which no product selector, stylesheet or tool reads.
 
 ## Why
 

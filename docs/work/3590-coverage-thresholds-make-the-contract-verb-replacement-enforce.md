@@ -12,7 +12,7 @@ area: tooling
 
 ## What
 
-`vitest.config.ts:117-124` turns on V8 coverage with no thresholds, so the ruling that coverage replaced contract-verb presence asserts nothing. Set thresholds that fail on a domain verb no server test executes, or amend the ruling.
+`vitestConfig` in `vitest.config.ts` turns on V8 coverage with no thresholds, so the ruling that coverage replaced contract-verb presence asserts nothing. Set thresholds that fail on a domain verb no server test executes, or amend the ruling.
 
 ## Why
 

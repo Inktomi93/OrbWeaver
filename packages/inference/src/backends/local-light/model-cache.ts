@@ -171,8 +171,6 @@ function toImageSource(image: ImageInput): string | Blob {
   return typeof image === "string" ? image : new Blob([Uint8Array.from(image)]);
 }
 
-// The lib's getSession() can leave a detached loader promise that rejects unhandled when a model file is
-// missing — a scoped listener converts that specific escape into a rejection of this load.
 function isTransformersLoaderEscape(err: unknown): boolean {
   if (!(err instanceof Error) || typeof err.stack !== "string") {
     return false;

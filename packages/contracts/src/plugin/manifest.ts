@@ -1,7 +1,7 @@
 // @orb/contracts/plugin — the manifest + capability vocabulary. The Zed/WASM-component
 // SHAPE borrow D46 named (copy the manifest/capability shape, NOT the runtime). `PLUGIN_CAPABILITIES` is the
 // ONE closed capability axis: the manifest DECLARES a subset, the grant RECORDS the confirmed subset, and each
-// member maps to a concrete host-side enforcement (coded as `CAPABILITY_HOST_FUNCTIONS` in host-v1.ts).
+// member maps to a concrete host-side enforcement (coded as `HOST_FUNCTION_CAPABILITY` in host-v1.ts).
 // The manifest is the install-time structural trust edge — every field is bounded here so a malformed bundle
 // is refused before any guest code runs. A well-formed `hostVersion` is compatibility data: the lifecycle
 // funnel compares it with {@link PLUGIN_HOST_VERSIONS} and raises its distinct unserved-version refusal.

@@ -26,15 +26,15 @@ Every family here reaches us only through the three routers or a custom endpoint
 
 | Route | What our reader keeps | Where |
 | - | - | - |
-| OR | Window, output cap, modalities, `structured_outputs` as the schema vehicle, the reasoning object (efforts minus `none`, mandatory, default), samplers every upstream takes | `packages/inference/src/capability/sources/advertised/openrouter.ts:212-246` |
-| OR | Tool forms: a form is stated refused when any upstream that takes `tools` lacks `tool_choice` or flags that form false; parallel only when every such upstream lists `parallel_tool_calls` | `packages/inference/src/capability/sources/advertised/openrouter.ts:64-77` |
-| OR | Effort list: `supported_efforts` null means every level | `packages/inference/src/capability/sources/advertised/openrouter.ts:95-101` |
+| OR | Window, output cap, modalities, `structured_outputs` as the schema vehicle, the reasoning object (efforts minus `none`, mandatory, default), samplers every upstream takes | `generationPatchOf` in `packages/inference/src/capability/sources/advertised/openrouter.ts` |
+| OR | Tool forms: a form is stated refused when any upstream that takes `tools` lacks `tool_choice` or flags that form false; parallel only when every such upstream lists `parallel_tool_calls` | `toolFactsOf` in `packages/inference/src/capability/sources/advertised/openrouter.ts` |
+| OR | Effort list: `supported_efforts` null means every level | `packages/inference/src/capability/sources/advertised/openrouter.ts` |
 | LR | Window by variant, output cap, modalities, `tools` as parallel `false` with no forms, `structured_output: true` as schema, reasoning levels only from `reasoning_hint`, the parameter list as the sampler set | `literouterModel` in `packages/inference/src/catalog/readers/literouter.ts` |
 | NG | Window, output cap, modalities, `tool_calling` with its parallel flag and no forms, `structured_output: true` as schema, `reasoning_efforts` as levels (no `none` means mandatory) | `nanoGptModel` in `packages/inference/src/catalog/readers/nanogpt.ts` |
-| LR, NG | A list's `structured_output: false` states the EMPTY SET: a family row's schema claim cannot outlive it, and only a measured row — a probe answering 200 — restores a schema vehicle | `packages/inference/src/capability/sources/advertised/openai-compat.ts:35-38` + `tests/inference/resolve/router-model-facts.int.test.ts:343-348` |
-| all | Curated family rows under the advertised tier: Qwen tools parallel `true` and schema for every id matching `(^\|/)qwen` | `packages/inference/src/capability/sources/curated/qwen.ts:25-44` |
-| all | Curated reasoning `none` for `^(meta-llama/)?llama`, `^mistralai/`, `^(x-ai/)?grok`, `^deepseek/`; the advertised reasoning object replaces it where a list states one | `packages/inference/src/capability/sources/curated/meta.ts:8-24`, `packages/inference/src/capability/sources/curated/mistral.ts:8-24`, `packages/inference/src/capability/sources/curated/xai.ts:8-24`, `packages/inference/src/capability/sources/curated/deepseek.ts:63-78` |
-| all | Grok effort levels, mandatory flag and windows by id | `packages/inference/src/capability/sources/curated/xai.ts:27-108` |
+| LR, NG | A list's `structured_output: false` states the EMPTY SET: a family row's schema claim cannot outlive it, and only a measured row — a probe answering 200 — restores a schema vehicle | `packages/inference/src/capability/sources/advertised/openai-compat.ts` + `STRUCTURED` in `tests/inference/resolve/router-model-facts.int.test.ts` |
+| all | Curated family rows under the advertised tier: Qwen tools parallel `true` and schema for every id matching `(^\|/)qwen` | `qwenRows` in `packages/inference/src/capability/sources/curated/qwen.ts` |
+| all | Curated reasoning `none` for `^(meta-llama/)?llama`, `^mistralai/`, `^(x-ai/)?grok`, `^deepseek/`; the advertised reasoning object replaces it where a list states one | `metaRows` in `packages/inference/src/capability/sources/curated/meta.ts`, `mistralRows` in `packages/inference/src/capability/sources/curated/mistral.ts`, `xaiRows` in `packages/inference/src/capability/sources/curated/xai.ts`, `deepseekRows` in `packages/inference/src/capability/sources/curated/deepseek.ts` |
+| all | Grok effort levels, mandatory flag and windows by id | `xaiRows` in `packages/inference/src/capability/sources/curated/xai.ts` |
 | all | Turn cells: no row for any family here, so `TURNS_FLOOR` (strict, no prefill, no system rows in history) | `TURNS_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` |
 | OR, NG | Reasoning replay `text` where a probe saw the route forward a replayed reasoning; every other model and route keeps `REASONING_REPLAY_FLOOR` (`none`) and carry turns off | `packages/inference/src/capability/sources/measured/openrouter.ts`, `packages/inference/src/capability/sources/measured/nanogpt.ts`, `REASONING_REPLAY_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` |
 | all | An unstated output cap falls to the floor's 4096, marked assumed | `GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` |
@@ -147,9 +147,9 @@ Window and output cap as `window/output` tokens (LIST). OpenRouter's model row s
 | mistral-medium-3-5 | 262144/209715 | - | - | 256K (mistral) | MATCH |
 | mistral-small-2603 | 262144/209715 | - | - | 256K (mistral) | MATCH |
 | mistral-nemo | 131072/16384 | - | - | 128K (mistral) | MATCH |
-| grok-4.7 | 500000/450000 | 500000/450000 | 500000/unstated | 500,000 (`packages/inference/src/capability/sources/curated/xai.ts:64-78`); `max_completion_tokens` default 128,000, visible tokens only (grok) | NG MISSING output (P2) |
-| grok-4.3 | 1000000/900000 | 1000000/900000 | 1000000/unstated | 1,000,000 (`packages/inference/src/capability/sources/curated/xai.ts:79-93`) | NG MISSING output (P2) |
-| grok-4.20 | 2000000/1800000 | - | 2000000/131072 | curated row states 1,000,000 for every `grok-4.20-*` id (`packages/inference/src/capability/sources/curated/xai.ts:79-93`) | ≠: lists say 2M; curated row is outranked by the lists; unprobeable inside a lane's budget: a prompt past 1M tokens costs more than the probe allowance |
+| grok-4.7 | 500000/450000 | 500000/450000 | 500000/unstated | 500,000 (`xaiRows` in `packages/inference/src/capability/sources/curated/xai.ts`); `max_completion_tokens` default 128,000, visible tokens only (grok) | NG MISSING output (P2) |
+| grok-4.3 | 1000000/900000 | 1000000/900000 | 1000000/unstated | 1,000,000 (`xaiRows` in `packages/inference/src/capability/sources/curated/xai.ts`) | NG MISSING output (P2) |
+| grok-4.20 | 2000000/1800000 | - | 2000000/131072 | curated row states 1,000,000 for every `grok-4.20-*` id (`xaiRows` in `packages/inference/src/capability/sources/curated/xai.ts`) | ≠: lists say 2M; curated row is outranked by the lists; unprobeable inside a lane's budget: a prompt past 1M tokens costs more than the probe allowance |
 | hermes-4-405b | 131072/117964 | - | - | not stated | MATCH list |
 | gemma-4-31b-it | 262144/16384 | - | 262144/131072 | not read | MATCH lists |
 | gemma-4-26b-a4b-it | 262144/235929 | - | 262144/131072 | not read | MATCH lists |
@@ -240,7 +240,7 @@ The parallel switch reads `no` on every OR row: no OR model here has every tool 
 | qwen4-max | schema | unstated; curated schema stands | schema | `json_object` and strict `json_schema` (qwen-so) | MATCH |
 | qwen3.8-flash | schema | schema | schema | `json_object` and `json_schema` | MATCH |
 | qwen3.8-27b | schema | schema | schema | `json_object` only on the Alibaba host; the Alibaba upstream lists no `structured_outputs` | OR routes schema away from Alibaba; MATCH per route |
-| qwen4-35b-a3b | schema | schema | false; resolves no schema vehicle (\[]) | `json_object` only on the Alibaba host | NG RIGHT: the reader keeps the list's stated false (`packages/inference/src/catalog/readers/nanogpt.ts:238`); the fold settles which tier stands (P2, unprobed: NG answered 503) |
+| qwen4-35b-a3b | schema | schema | false; resolves no schema vehicle (\[]) | `json_object` only on the Alibaba host | NG RIGHT: the reader keeps the list's stated false (`nanoGptModel` in `packages/inference/src/catalog/readers/nanogpt.ts`); the fold settles which tier stands (P2, unprobed: NG answered 503) |
 | qwen3.7-plus | schema | - | false; a probed measured row restores the schema vehicle | `json_schema` supported | NG ≠ author; PROBE: NG `json_schema` answers 200 with conforming JSON; ours MATCH author |
 | kimi-k3.1-pro | schema | schema | schema | `json_object` and `json_schema` (kimi) | MATCH |
 | kimi-k3 | schema | unstated | schema | as above | LR ≠ author; PROBE: LR `json_schema` answers 200 with conforming JSON; ours MISSING on LR: no schema vehicle (P2) |

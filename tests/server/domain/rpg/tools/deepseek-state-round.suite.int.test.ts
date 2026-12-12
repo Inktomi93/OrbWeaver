@@ -347,7 +347,7 @@ test("the cheap round on the DeepSeek row sends its tools un-forced with thinkin
   expect(retry["tools"]).toBeUndefined();
   // The row claims no forced choice, so the round's `required` must NOT ride the wire as forced.
   // The round sends un-forced with thinking ON: `requiresReasoningOff` gates only the STRUCTURED plan's
-  // vehicles (structured/plan.ts:195) and the vendor accepts tools+thinking (measured live 2026-11-16). The
+  // vehicles (structured/plan.ts) and the vendor accepts tools+thinking (measured live 2026-11-16). The
   // room preset states no effort, so the pinned `high` is the effort-default fold reaching the wire (a preset
   // effort moves it: the preset case below) — the banked listing's `default_level` wins
   // and this row's curated `reasoning.defaultEffort` is the fallback when the list states none; flipping

@@ -52,7 +52,7 @@ async function buildFoldedTurnSafely(
   prose: ProseOverrides,
 ): Promise<Awaited<ReturnType<RpgContext["buildFoldedTurn"]>> | null> {
   // `ctx.onFoldBuildFailed` is wired to the `logger.warn` at
-  // tools/rounds/observers.ts:44 (event `rpg.extraction.fold_build_failed`, carrying `err`), and the returned `null` is
+  // createRpgRoundObservers in tools/rounds/observers.ts (event `rpg.extraction.fold_build_failed`, carrying `err`), and the returned `null` is
   // the terminal channel the flush's fallback post-commit round checks. Ends if that observer stops logging `err`.
   try {
     const reconcile = await isReconcileBeat(ctx.db, game);

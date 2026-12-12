@@ -39,6 +39,7 @@ import {
   PLUGIN_HOST_UNAVAILABLE,
   PLUGIN_INVOCATION_ENDED,
   PLUGIN_STALE_RUNTIME,
+  PluginRuntimeLostError,
   parseMessageLine,
   parseParentBrokerMessage,
   parseWorkerBrokerMessage,
@@ -244,8 +245,10 @@ function failRuntime(runtimeId: string, error: Error, notify: boolean): void {
     return;
   }
   runtimes.delete(runtimeId);
+  // The commands fail as the host's loss of their runtime, by class, whatever text the loss carries.
+  const lost = rpcError(new PluginRuntimeLostError(error.message));
   for (const id of runtime.pendingCommands.keys()) {
-    send({ kind: "response", id, ok: false, error: rpcError(error) });
+    send({ kind: "response", id, ok: false, error: lost });
   }
   runtime.pendingCommands.clear();
   for (const [id, request] of pendingBridge) {

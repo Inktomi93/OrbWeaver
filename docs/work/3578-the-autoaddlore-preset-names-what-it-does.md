@@ -12,7 +12,7 @@ area: automation
 
 ## What
 
-The autoAddLore preset's name and summary say it writes what has happened. It writes a template whose default text is `Session notes.`, and the real `distillLore` sits beside it under a near-identical name (`packages/server/src/domain/automation/contract/presets.ts:387-390,409`). Rename the preset to say it appends session notes to lore, or remove it.
+The autoAddLore preset's name and summary say it writes what has happened. It writes a template whose default text is `Session notes.`, and the real `distillLore` sits beside it under a near-identical name (`AUTO_ADD_LORE` and `AUTO_ADD_LORE.knobs.note` in `packages/server/src/domain/automation/contract/presets.ts`). Rename the preset to say it appends session notes to lore, or remove it.
 
 ## Why
 

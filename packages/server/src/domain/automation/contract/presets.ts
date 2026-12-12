@@ -2,7 +2,7 @@
 // A preset mints an ordered RULE SET, never "exactly one rule": a rule's predicate gates the WHOLE rule
 // before any arm and no arm carries a per-arm condition, so a counter-then-threshold shape (the clock, the
 // callback) is structurally TWO rules that are same-batch-correct via the dispatch's shared-env write-through
-// (`engine/arm-executors.ts:88-98`). Every minted rule goes through the EXISTING `createRule` validation —
+// (`runSetVariable` in `engine/arm-executors.ts`). Every minted rule goes through the EXISTING `createRule` validation —
 // there is no second write path, no second rule model, and after a mint the rows are indistinguishable from
 // hand-authored ones.
 //
@@ -21,7 +21,7 @@
 //   law 4 — a COUNTER rule (one that fires on every beat) carries an explicit HIGH `maxFiresPerHour`: the
 //           per-rule default is 30/hr and an active RP hour exceeds it, so an uncapped counter freezes stale
 //           mid-session. Only `outcome:"fired"` rows count against the cap
-//           (`persistence/fires.ts:56-62`), which is exactly why the THRESHOLD half needs no raise.
+//           (`persistence/fires.ts`), which is exactly why the THRESHOLD half needs no raise.
 //   law 5 — preset defaults are CONSERVATIVE (cadences are beats apart, not every turn); rules are born
 //           DISABLED by `createRule` and the owner enables per room.
 //
@@ -303,9 +303,9 @@ const SCENE_BACKGROUND_COOLDOWN_SECONDS = 300;
  *
  *  `free` WAS OFFERED HERE AND COULD NOT RUN. This preset's arm carries no `prompt` — `free` is the
  *  prompt-VERBATIM mode, and `generatePicture` refuses it outright when none is supplied
- *  (`domain/imagery/verbs/generate-picture.ts:90-92`, `'imagery: "free" mode requires a prompt'`), so a
+ *  (`orchestratorPrompt` in `domain/imagery/verbs/generate-picture.ts`, `'imagery: "free" mode requires a prompt'`), so a
  *  host who picked it minted a rule that raised an `action_error` on every single fire. Adding a prompt
- *  knob is not the fix either: a present `prompt` SKIPS extraction (`contract/params.ts:27`), which is
+ *  knob is not the fix either: a present `prompt` SKIPS extraction (`contract/params.ts`), which is
  *  precisely what the two scene modes exist to do. An option that cannot work is worse than an option that
  *  is merely unlabelled, so it is gone rather than captioned. */
 const ILLUSTRATE_MODES = ["scenario", "background"] as const satisfies readonly PromptTemplateMode[];

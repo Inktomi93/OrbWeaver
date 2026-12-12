@@ -6,7 +6,7 @@
 //
 // HOST-ONLY BY MOUNT, and that is DELIBERATELY TIGHTER THAN THE VERB. `runSnippet` is the one plugin path a
 // plain MEMBER reaches (its authority gate admits anyone who can READ the chat, and the fixed grant profile
-// then withholds `chat.variables.write` from a non-host — `verbs/run-snippet.ts:28-32`). But the only
+// then withholds `chat.variables.write` from a non-host — `createRunSnippet` in `verbs/run-snippet.ts`). But the only
 // section band that exists is the host-only one, whose whole band is omitted for a member, and a
 // code-execution console is not a control to hand every participant in a room by default. So the surface is
 // narrower than the permission on purpose.

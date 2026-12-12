@@ -181,7 +181,7 @@ function withRefusedField(classified: ProviderError, error: unknown, connection:
  *  spelling the server states re-voiced as its fix.
  *
  *  @remarks SECURITY: a 403 stays `auth_failed` here. Whether it strikes the stored key is the executor's one decision
- *  for every wire and task (`settleFailure` in `packages/inference/src/roles/executor.ts`), which re-voices a 403 that
+ *  for every wire and task (the `settleFailure` step of `packages/inference/src/roles/executor.ts`), which re-voices a 403 that
  *  judges nothing as a refusal. */
 export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) => ProviderError {
   const { connection, label, secrets } = ctx;

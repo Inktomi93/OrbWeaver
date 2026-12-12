@@ -76,7 +76,7 @@ function readableRules(sheet: CSSStyleSheet): readonly CSSRule[] {
   try {
     return [...sheet.cssRules];
   } catch (error) {
-    if (!(Error.isError(error) && error.name === CSSOM_REFUSAL)) {
+    if (!(error instanceof DOMException && error.name === CSSOM_REFUSAL)) {
       throw error;
     }
     return [];
@@ -88,7 +88,7 @@ function canMatch(selectorText: string, document: Document): boolean {
   try {
     return document.querySelector(selectorText.replaceAll(UNMATCHABLE_STATE, "")) !== null;
   } catch (error) {
-    if (!(Error.isError(error) && error.name === SELECTOR_REFUSAL)) {
+    if (!(error instanceof DOMException && error.name === SELECTOR_REFUSAL)) {
       throw error;
     }
     return true;

@@ -12,7 +12,7 @@ area: search
 
 ## What
 
-From a search inventory the owner asked for (deja:bf25abe9-2547-406e-bdac-86038ecedfb0). Chat list search (`packages/server/src/domain/chat/persistence/queries.ts:424`), databank document names (`domain/databank/persistence/queries.ts:135`) and discovery browse (`domain/discovery/verbs/browse.ts:68-72`) build `%needle%` without `escapeLikeTerm` from `packages/db/src/query/like.ts`, while character and stats search escape it. Route every server substring search through one shared lowered, escaped predicate and add a lint or type guard so a raw `%${...}%` cannot come back.
+From a search inventory the owner asked for (deja:bf25abe9-2547-406e-bdac-86038ecedfb0). Chat list search (`searchPredicate` in `packages/server/src/domain/chat/persistence/queries.ts`), databank document names (`searchPredicate` in `domain/databank/persistence/queries.ts`) and discovery browse (`browseCharacters` in `domain/discovery/verbs/browse.ts`) build `%needle%` without `escapeLikeTerm` from `packages/db/src/query/like.ts`, while character and stats search escape it. Route every server substring search through one shared lowered, escaped predicate and add a lint or type guard so a raw `%${...}%` cannot come back.
 
 ## Why
 

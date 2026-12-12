@@ -5,7 +5,7 @@
 //
 // SUPERSEDED (wiring sprint #73): `resolveViewerActivePersonaId` — the client-side "first present human
 // seat's activePersonaId" proxy — was removed. The server now computes the identical answer and ships it
-// on `ChatDetail.viewerActivePersonaId` (domain/chat/substrate/chat-detail.ts:62, `viewer?.activePersonaId
+// on `ChatDetail.viewerActivePersonaId` (toChatDetail in domain/chat/substrate/chat-detail.ts, `viewer?.activePersonaId
 // ?? null`), read live at message-list-surface.tsx (`chatDetail.viewerActivePersonaId`). Re-deriving it
 // client-side from the roster array was residue from before that field shipped.
 

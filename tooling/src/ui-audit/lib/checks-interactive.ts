@@ -2,7 +2,7 @@
 // mechanism audit F2). `INTERACTIVE_SELECTOR` (ops/walker/core.ts) omitted `textarea` and `summary`
 // while five sibling census vocabularies (`INTERACTIVE_CTX` core.ts, `INTERACTIVE_ISLAND_SELECTOR`
 // census-decor.ts, `CHILD_SUBSTANTIVE_SEL` census-quality.ts, `IMPLICIT_ROLES` census-interactive.ts)
-// already carried both — so Textarea/MacroTextarea (a native `<textarea>`, textarea.tsx:54) and
+// already carried both — so Textarea/MacroTextarea (a native `<textarea>`, Textarea in textarea.tsx) and
 // ToolCallBlock's `<summary>` disclosure were invisible to tap-target, aria-name, door, obscured,
 // row-void binding, and the composite-credit veto: vocabulary DRIFT, not a judgment call. String-union
 // dispatch discipline (Spine-TypeScript-and-Patterns.md): one importable tuple, derived selector text,

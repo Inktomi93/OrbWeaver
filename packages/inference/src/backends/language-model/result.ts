@@ -3,8 +3,8 @@
 // PROVENANCE (`measured` when the wire reported a figure, `estimated` from the row's pricing × tokens,
 // `unrecorded` otherwise), and the wire-opaque metadata keyed by provider id.
 
-import type { SharedV4Warning } from "@ai-sdk/provider";
-import type { ChatReasoningPart } from "@orb/contracts/chat";
+import type { LanguageModelV4CallOptions, SharedV4Warning } from "@ai-sdk/provider";
+import type { AdjustedKnob, ChatReasoningPart } from "@orb/contracts/chat";
 import type {
   ChatUsage,
   CostUsage,
@@ -139,10 +139,41 @@ export function generationUsageOf(usage: NestedUsage | undefined, servedModel: s
   };
 }
 
-// How the provider spells a TOOL in an `unsupported` warning's `feature` (`@ai-sdk/anthropic` dist:
-// `tool ${name}` / `provider-defined tool ${id}`, and `strict` for a tool's strict flag). The feature
-// string is an open vocabulary, so this is a prefix test with its source named, never a parse.
-const TOOL_FEATURE_PREFIXES = ["tool ", "provider-defined tool ", "strict"] as const;
+/** How the provider spells a TOOL in an `unsupported` warning's `feature` (`@ai-sdk/anthropic` dist: `tool ${name}` /
+ *  `provider-defined tool ${id}`, and `strict` for a tool's strict flag). The feature string is an open vocabulary, so
+ *  this is a prefix test with its source named, never a parse; `tests/inference/conformance/vendor-literals.repo.int.test.ts`
+ *  fails when the installed SDK stops spelling one. */
+export const TOOL_FEATURE_PREFIXES = ["tool ", "provider-defined tool ", "strict"] as const;
+
+// The SDK call options an `unsupported` warning names by their own key, read off the SDK's type so a renamed option
+// fails `tsc` here.
+type SdkSamplingOption = keyof Pick<
+  LanguageModelV4CallOptions,
+  "maxOutputTokens" | "temperature" | "stopSequences" | "topP" | "topK" | "presencePenalty" | "frequencyPenalty" | "seed"
+>;
+
+/** The knob each SDK sampling option carries, `null` for an option no knob of ours sets. The SDK spells the stop list
+ *  `stopSequences` where our knob is `stop`, so a name match would leave that drop without its knob. */
+export const SDK_SETTING_KNOB = {
+  maxOutputTokens: null,
+  temperature: "temperature",
+  stopSequences: "stop",
+  topP: "topP",
+  topK: "topK",
+  presencePenalty: "presencePenalty",
+  frequencyPenalty: "frequencyPenalty",
+  seed: "seed",
+} as const satisfies Record<SdkSamplingOption, AdjustedKnob | null>;
+
+function isSdkSamplingOption(feature: string): feature is SdkSamplingOption {
+  return Object.hasOwn(SDK_SETTING_KNOB, feature);
+}
+
+// The knob an `unsupported` feature names: an SDK call option through its table, else a provider option the SDK spells
+// as our knob (`logprobs`).
+function settingKnobOf(feature: string): AdjustedKnob | undefined {
+  return isSdkSamplingOption(feature) ? (SDK_SETTING_KNOB[feature] ?? undefined) : adjustedKnobOf(feature);
+}
 
 function isToolFeature(feature: string): boolean {
   return TOOL_FEATURE_PREFIXES.some((prefix) => feature.startsWith(prefix));
@@ -167,7 +198,7 @@ function resolvedWarningOf(warning: SharedV4Warning, secrets: ProviderScrubSet):
         return { code: WARNING_CODE.sdkUnsupportedTool, message };
       }
       // A feature with no knob of ours rides as prose only; the receipt still names it in the message.
-      const knob = adjustedKnobOf(warning.feature);
+      const knob = settingKnobOf(warning.feature);
       return { code: WARNING_CODE.sdkUnsupportedSetting, ...(knob !== undefined ? { knob } : {}), message };
     }
     case "compatibility":

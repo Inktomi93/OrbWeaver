@@ -12,7 +12,7 @@ area: chat
 
 ## What
 
-`replyParts` in `packages/client/src/features/chat/lib/reply-parts.ts` projects with `keepUnknownDirectives: true`. A dice-stamped paragraph becomes a native markdown block, and `FramedReply` in `packages/client/src/features/chat/components/message-content.tsx` renders it through `renderBlock`, which does not re-tokenize. So an unregistered `:::name` block or an attributed self-closing tag in that paragraph renders as text under the row's trusted policy. The inert fallback already projects again through `MessageSegment`.
+`unstyledParts` in `packages/client/src/features/chat/lib/reply-parts.ts` projects with `keepUnknownDirectives: true`. A dice-stamped paragraph becomes a native markdown block, and `FramedReply` in `packages/client/src/features/chat/components/message-content.tsx` renders it through `renderBlock`, which does not re-tokenize. So an unregistered `:::name` block or an attributed self-closing tag in that paragraph renders as text under the row's trusted policy. The inert fallback already projects again through `MessageSegment`.
 
 ## Why
 

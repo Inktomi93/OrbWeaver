@@ -13,7 +13,7 @@ plan: test-foundation
 
 ## What
 
-trust-door-landing.ct.tsx:56, message-avatar-reach.ct.tsx:242 (390 115% text compact echo) and provider-wait-line.ct.tsx:85 fail in a full run of every corpus CT, yet pass alone twice in a row. trust-door-landing also failed in the earlier full run.
+test "the Trust door shows its tab whole in the strip and focuses the ladder" in trust-door-landing.ct.tsx, test "each avatar's reach holds the physical 44px floor, hit whole inside the scroller, covering no bubble point and no other control" in message-avatar-reach.ct.tsx (390 115% text compact echo) and provider-wait-line.ct.tsx fail in a full run of every corpus CT, yet pass alone twice in a row. trust-door-landing also failed in the earlier full run.
 
 ## Why
 

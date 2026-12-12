@@ -209,7 +209,7 @@ export function Slider<Value extends number | readonly number[] = number>(props:
             be, and a hit area 6px tall while its border box still measured a full 24×24 (design-audit
             `clipped-overflow` ×8 on the appearance pane, #86 lead 2; the box is why a rect-based census
             never saw it). Base UI positions each thumb `position:absolute` at `insetInlineStart: <pct>` /
-            `top: 50%` against its nearest positioned ancestor — the Control (`relative` in variants.ts),
+            `top: 50%` against its nearest positioned ancestor — the Control (its `relative` class, in variants.ts),
             whose content box is exactly the track's box, so the geometry is unchanged. */}
         {/* STAMP SITE: the THUMB. `tone` repaints the indicator AND the thumb, and the thumb is
             the interactive element (role=slider, the knob the tap-target census targets) — the indicator

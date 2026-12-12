@@ -256,7 +256,7 @@ function spawn(): Worker | null {
     spawned.addEventListener("error", giveUp);
     return spawned;
   } catch (error) {
-    if (!(Error.isError(error) && WORKER_REFUSAL_NAMES.has(error.name))) {
+    if (!(error instanceof DOMException && WORKER_REFUSAL_NAMES.has(error.name))) {
       throw error;
     }
     return null;

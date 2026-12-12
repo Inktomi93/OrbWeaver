@@ -12,8 +12,8 @@
 // Two alternatives lose:
 //   • The name alone: a header name is whatever the user's server reads, so a key under `X-Upstream-Route` would show.
 //   • Every declared value: a short ordinary value (`X-Debug: 1`) would then be masked wherever it occurs, which garbles
-//     every error and preview, and breaks the captured request body, which `../language-model/fetch.ts` parses again
-//     after the scrub.
+//     every error and preview, and breaks the captured request body, which
+//     `packages/inference/src/backends/language-model/fetch.ts` parses again after the scrub.
 // The price: a long ordinary value under an unhinted name (a referer URL, an app title) is masked too. Collision-driven
 // over-redaction is safer than leakage.
 

@@ -80,7 +80,7 @@ function definedClassTokens(): ReadonlySet<string> {
     try {
       rules = sheet.cssRules;
     } catch (error) {
-      if (error instanceof Error && error.name === "SecurityError") {
+      if (error instanceof DOMException && error.name === "SecurityError") {
         continue;
       }
       throw error;

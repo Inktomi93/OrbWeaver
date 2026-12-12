@@ -123,8 +123,9 @@ export interface ChildBudgetOpts {
  *  WHERE THE COMMITTED PINS ARE, stated because a verifier receipt has already claimed there are none
  *  (the claim was *"Nothing under `tests/` exercises `runCommandWithBudget`'s error path"* on the
  *  strength of a grep that returns three hits). All four outcomes are pinned in
- *  `tests/tooling/load-budget.int.test.ts`: the finish arm at `:67-70`, the exit-1 arm at `:76-80`, the
- *  kill arm at `:54-65`, and the exit-2 arm at `:82-86` — which drives
+ *  `tests/tooling/load-budget.int.test.ts`: the finish arm ("a fast child returns its stdout untouched"), the exit-1
+ *  arm ("a child that exits NON-ZERO without being killed still returns stdout"), the kill arm ("a PLANTED slow
+ *  child is a legible ORB-LOAD-KILL"), and the exit-2 arm ("a fatal child exit is preserved") — which drives
  *  `process.stderr.write('fatal'); process.exit(2)` through `runNodeWithBudget` and asserts
  *  `/exit 2.*fatal/su` against the thrown message, so it can only pass if the child's stderr reaches the
  *  message. DECLARED LIMIT, so the next reader does not overclaim either: the

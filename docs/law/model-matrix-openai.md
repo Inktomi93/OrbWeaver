@@ -20,10 +20,10 @@ One table per axis group for every model the direct OpenAI API lists that serves
 | State | Meaning |
 | - | - |
 | MATCH | Our resolved cell states the vendor value |
-| MISSING | No row states it, so `GENERATION_FLOOR` (`packages/contracts/src/inference/capability/generation.ts:730`) or the tools default applies |
+| MISSING | No row states it, so `GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` or the tools default applies |
 | WRONG | A row states a different value |
 
-A bare line number such as `:748-765` points into `packages/inference/src/capability/sources/curated/openai.ts`. The direct row offers two routes on one key, Chat (`/chat/completions`) and Responses (`/responses`) (`packages/contracts/src/inference/builtin-providers.ts:216-250`). The OpenRouter route reads the advertised tier from OpenRouter's own list plus every curated row spelled `(openai/)?`; the rows that carry `provider: "openai"` (the Chat tool strikes, `requiresReasoningOff`, samplers-at-`none`, turns, cache keys, prices) are direct only.
+A bare `openaiRows` means the curated rows in `packages/inference/src/capability/sources/curated/openai.ts`. The direct row offers two routes on one key, Chat (`/chat/completions`) and Responses (`/responses`) (`BUILTIN_PROVIDER_ROWS` in `packages/contracts/src/inference/builtin-providers.ts`). The OpenRouter route reads the advertised tier from OpenRouter's own list plus every curated row spelled `(openai/)?`; the rows that carry `provider: "openai"` (the Chat tool strikes, `requiresReasoningOff`, samplers-at-`none`, turns, cache keys, prices) are direct only.
 
 ## Model inventory
 
@@ -61,16 +61,16 @@ Window, max input, max output. The GPT-5 class states input as window less outpu
 
 | Group | Vendor (tag) | Ours | State |
 | - | - | - | - |
-| G1-G7 | 1,050,000; 922,000; 128,000 (DOCS; `gpt-5.5` states no input cap) | `:748-765` | MATCH |
-| G8 `gpt-5.4` | 1,050,000; none stated; 128,000 (DOCS) | `:748-765` | MATCH |
-| G8 `-mini`, `-nano` | 400,000; 272,000; 128,000 (DOCS) | `:766-783` | MATCH |
-| G9-G11, G14 | 400,000; 272,000; 128,000 (DOCS) | `:766-783` | MATCH |
-| G12 | 200,000; none; 100,000 (DOCS) | `:808-824` | MATCH |
+| G1-G7 | 1,050,000; 922,000; 128,000 (DOCS; `gpt-5.5` states no input cap) | `openaiRows` | MATCH |
+| G8 `gpt-5.4` | 1,050,000; none stated; 128,000 (DOCS) | `openaiRows` | MATCH |
+| G8 `-mini`, `-nano` | 400,000; 272,000; 128,000 (DOCS) | `openaiRows` | MATCH |
+| G9-G11, G14 | 400,000; 272,000; 128,000 (DOCS) | `openaiRows` | MATCH |
+| G12 | 200,000; none; 100,000 (DOCS) | `openaiRows` | MATCH |
 | G13 `gpt-5.4-pro`, `gpt-5.5-pro` | 1,050,000; none; 128,000 (DOCS) | the `gpt-5.4-pro` and `gpt-5.5-pro` window row | MATCH |
 | G13 `gpt-5.2-pro` | 400,000; none; 128,000 (DOCS) | the `gpt-5.2-pro` window row | MATCH |
 | G13 `gpt-5-pro` | 400,000; none; 272,000 (DOCS) | the `gpt-5-pro` window row | MATCH |
 | G15 | 400,000; 272,000; 128,000 (DOCS) | the `CHAT_LATEST_IDS` row | MATCH |
-| G16 | `gpt-4.1*` 1,047,576; 32,768. `gpt-4o*` 128,000; 16,384 (DOCS) | `:825-841`, `:842-858` | MATCH |
+| G16 | `gpt-4.1*` 1,047,576; 32,768. `gpt-4o*` 128,000; 16,384 (DOCS) | `openaiRows`, `openaiRows` | MATCH |
 | G17 | the base model's limits (DOCS `/pricing`) | `GPT5_WINDOW_IDS` takes `-healthcare` | MATCH |
 
 - Responses `max_output_tokens` takes no value under 16 (`docs/law/openai-api-surface.md`, Probe). Every row states `min: 1`.
@@ -93,14 +93,14 @@ Every current GPT id takes `auto`, `none`, `required` and a named function, `par
 
 | Group | Chat (tag) | Responses (tag) | Ours, Chat | Ours, Responses | State |
 | - | - | - | - | - | - |
-| G1, G2 | none at any effort (DOCS, SDK `chatFunctionToolsWithReasoning: false`, PROBE `chat-tools-low-gpt-6.2-sol`) | yes with reasoning (PROBE) | `tools: null` `:566-573` | `:574-584` | MATCH |
+| G1, G2 | none at any effort (DOCS, SDK `chatFunctionToolsWithReasoning: false`, PROBE `chat-tools-low-gpt-6.2-sol`) | yes with reasoning (PROBE) | `tools: null` `openaiRows` | `openaiRows` | MATCH |
 | G3 | none: tools need effort `none` and `none` is refused (PROBE `chat-tools-low-gpt-6-astra`, `chat-tools-none-gpt-6-astra`) | yes (DOCS) | `tools: null` | `tools.parallel` | MATCH |
-| G4, G5 | only at effort `none` (DOCS, PROBE) | yes with reasoning (PROBE) | `requiresReasoningOff` `:545-557` | family | MATCH |
+| G4, G5 | only at effort `none` (DOCS, PROBE) | yes with reasoning (PROBE) | `requiresReasoningOff` `openaiRows` | family | MATCH |
 | G6, G7, G8 | only at effort `none`, the default effort included (PROBE `chat-tools-low-gpt-5.4-nano`, `-gpt-5.4-mini`, `-gpt-5.5`, `-gpt-5.6-luna`, `chat-tools-default-gpt-5.6-luna`; SDK `sdk:762-1028`) | yes with reasoning (PROBE `resp-tools-low-gpt-5.4-nano`) | `requiresReasoningOff` | family | MATCH |
 | G9, G10, G11, G12 | yes with reasoning (PROBE `chat-tools-low-gpt-5.2`, `-gpt-5.1`, `-gpt-5-nano`) | yes | family | family | MATCH |
 | G13, G14 | route refused (404) | yes (DOCS) | `RESPONSES_ONLY_IDS`: no Chat output | family | MATCH |
 | G15 | yes, `required` honoured (PROBE `chat-tools-chat-latest`) | yes (DOCS) | the `CHAT_LATEST_IDS` row | same | MATCH |
-| G16 | yes | yes | `:293-315`, `maxToolDefinitions: 128` `:317-324` | same | MATCH |
+| G16 | yes | yes | `openaiRows`, `maxToolDefinitions: 128` `openaiRows` | same | MATCH |
 | G17 | route refused | yes (DOCS) | `RESPONSES_ONLY_IDS`: no Chat output | family | MATCH |
 
 - Every direct chat model states `maxToolDefinitions: 128` (PROBE `chat-tools-129-gpt-5.4-nano`, `chat-tools-129-gpt-6-luna`: 400 `array_above_max_length`). MATCH.
@@ -122,16 +122,16 @@ The schema subset and ceilings are the Structured Outputs subset in `docs/law/op
 
 | Group | Efforts, Chat (tag) | Efforts, Responses (tag) | Default (DOCS) | Off | Ours | State |
 | - | - | - | - | - | - | - |
-| G1, G2, G3 | `low` to `xhigh` (PROBE error lists) | `low` to `max` (DOCS, PROBE `resp-tools-low-gpt-6-astra-validate`) | `medium` | none; `none` answers 400 | `low`..`max` `:499-514`, `mandatory` `:531-544`, `:558-565` | levels per route below |
-| G4, G5, G6 | `none` to `xhigh` (PROBE `chat-effort-max-gpt-6-luna`) | `none` to `max` (PROBE `resp-effort-max-gpt-6-luna`) | `medium` | `none` | `low`..`max`, off by `none` `:499-514` | levels per route below |
-| G7 | `none` to `xhigh` (DOCS, PROBE) | same | `medium` | `none` | `:469-484` | MATCH |
-| G8 | `none` to `xhigh` (DOCS, PROBE `resp-effort-max-gpt-5.4-nano`) | same | `none` | `none` | `:469-484` | MATCH. Default closed: an unset effort sends none, so the vendor default runs. The tools conflict counts an unset effort as thinking, so a tool turn with no effort goes to Responses, which carries it. |
-| G9 | `none` to `xhigh` (DOCS, PROBE) | same | `none` | `none` | `:469-484` | MATCH. Default closed as G8. |
-| G10 | `none`, `low`..`high` (DOCS, PROBE) | same | `none` | `none` | `:453-468` | MATCH. Default closed as G8. |
-| G11 | `minimal`..`high` (DOCS, PROBE) | same | `medium` | none | `mandatory` `:436-452` | MATCH |
-| G12 | `low`..`high` (SDK `sdk:2203`) | same | `medium` | none | `mandatory` `:585-601` | MATCH |
+| G1, G2, G3 | `low` to `xhigh` (PROBE error lists) | `low` to `max` (DOCS, PROBE `resp-tools-low-gpt-6-astra-validate`) | `medium` | none; `none` answers 400 | `low`..`max` `openaiRows`, `mandatory` `openaiRows`, `openaiRows` | levels per route below |
+| G4, G5, G6 | `none` to `xhigh` (PROBE `chat-effort-max-gpt-6-luna`) | `none` to `max` (PROBE `resp-effort-max-gpt-6-luna`) | `medium` | `none` | `low`..`max`, off by `none` `openaiRows` | levels per route below |
+| G7 | `none` to `xhigh` (DOCS, PROBE) | same | `medium` | `none` | `openaiRows` | MATCH |
+| G8 | `none` to `xhigh` (DOCS, PROBE `resp-effort-max-gpt-5.4-nano`) | same | `none` | `none` | `openaiRows` | MATCH. Default closed: an unset effort sends none, so the vendor default runs. The tools conflict counts an unset effort as thinking, so a tool turn with no effort goes to Responses, which carries it. |
+| G9 | `none` to `xhigh` (DOCS, PROBE) | same | `none` | `none` | `openaiRows` | MATCH. Default closed as G8. |
+| G10 | `none`, `low`..`high` (DOCS, PROBE) | same | `none` | `none` | `openaiRows` | MATCH. Default closed as G8. |
+| G11 | `minimal`..`high` (DOCS, PROBE) | same | `medium` | none | `mandatory` `openaiRows` | MATCH |
+| G12 | `low`..`high` (SDK `sdk:2203`) | same | `medium` | none | `mandatory` `openaiRows` | MATCH |
 | G13 | route refused | `gpt-5.4-pro`, `gpt-5.2-pro` `medium`..`xhigh`; `gpt-5-pro` `high` only (DOCS, SDK `sdk:917`, `sdk:1055`, `sdk:1235`) | `medium`; `gpt-5.5-pro` `high`; `gpt-5-pro` `high` | none | `medium`..`xhigh` `mandatory`; `gpt-5-pro` `high` | MATCH |
-| G14 | route refused | `low`..`xhigh` (DOCS) | not stated | none | `:485-498` | MATCH |
+| G14 | route refused | `low`..`xhigh` (DOCS) | not stated | none | `openaiRows` | MATCH |
 | G15 | `medium` only (PROBE `chat-effort-chat-latest`) | same (SDK on the older `-chat-latest` ids) | `medium` | none | `mode: none` | MATCH: we send no effort, and the vendor runs its only level |
 | G16 | none | none | | | no reasoning row | MATCH |
 | G17 | route refused | base model's set (DOCS) | | | the base model's effort rows take `-healthcare` | MATCH |
@@ -142,7 +142,7 @@ The schema subset and ceilings are the Structured Outputs subset in `docs/law/op
 
 | Group | Chat | Responses (tag) | Ours | State |
 | - | - | - | - | - |
-| G1-G6 | no field | `standard`, `pro` (DOCS `/guides/reasoning`, PROBE `resp-mode-pro-gpt-6-luna`: 200, echoed `mode: "pro"`) | `executionModes: ["standard", "pro"]` on the direct Responses route, `:516-531` | MATCH |
+| G1-G6 | no field | `standard`, `pro` (DOCS `/guides/reasoning`, PROBE `resp-mode-pro-gpt-6-luna`: 200, echoed `mode: "pro"`) | `executionModes: ["standard", "pro"]` on the direct Responses route, `openaiRows` | MATCH |
 | G7-G12, G14 | no field | refused (PROBE `resp-mode-pro-gpt-5.5`: 400 `reasoning.mode` is not supported with this model) | none stated; the mode drops by name where a route states modes | MATCH |
 | G13 | no field | served in pro mode by the id | none stated | MATCH |
 | G17 | no field | not named by DOCS; no probe | the row's id pattern matches the `-healthcare` ids | UNPROBED |
@@ -167,27 +167,27 @@ Thinking is not stripped between tool calls on Responses when reasoning items ar
 
 | Group | Mid-history system | Same-role runs | Opens on assistant | Prefill | `developer` | Ours | State |
 | - | - | - | - | - | - | - | - |
-| G2, G3, G5-G12, G16 | yes | yes | yes | not reliable | yes | `SWEPT_TURNS` `:48-53`, `:418-433` | MATCH |
+| G2, G3, G5-G12, G16 | yes | yes | yes | not reliable | yes | `SWEPT_TURNS`, `openaiRows` | MATCH |
 | G1, G4, G15 | yes (PROBE `chat-turns-mid-system-*`) | yes (PROBE `chat-turns-user-user-*`, `chat-turns-assistant-assistant-*`) | yes (PROBE `chat-turns-opens-on-assistant-*`) | not probed | yes (PROBE) | `SWEPT_DIRECT_IDS` | MATCH |
 | G13, G14, G17 | Responses accepts all four shapes (PROBE `resp-turns-*`) | | | | | not swept: `TURNS_FLOOR`, which is stricter than the vendor | MATCH: closed, the floor only merges rows the vendor would take |
 
 - A trailing assistant row continued on `gpt-6-luna` (PROBE `chat-prefill-gpt-6-luna`). The sweep behind `SWEPT_TURNS` found other ids restart, so `assistantPrefill: false` stays.
-- Our native shape sends `systemMessageMode: "system"` on Chat (`packages/inference/src/backends/openai-compat/chat-shapes.ts:97-103`) and on Responses (`packages/inference/src/backends/openai-compat/responses.ts:134-140`). Both routes accept `system` beside `developer` (PROBE).
+- Our native shape sends `systemMessageMode: "system"` on Chat (`openAiNativeShape` in `packages/inference/src/backends/openai-compat/chat-shapes.ts`) and on Responses (`responsesOptions` in `packages/inference/src/backends/openai-compat/responses.ts`). Both routes accept `system` beside `developer` (PROBE).
 
 ## Samplers
 
 | Group | Chat at reasoning on | Chat at effort `none` | Responses | Ours | State |
 | - | - | - | - | - | - |
-| G1, G2, G3 | `temperature` 400 `unsupported_value` (PROBE `chat-temp-low-gpt-6.2-sol`) | no `none` | `temperature` 400 `unsupported_parameter` (PROBE) | `sampling: {}` `:660` | MATCH |
+| G1, G2, G3 | `temperature` 400 `unsupported_value` (PROBE `chat-temp-low-gpt-6.2-sol`) | no `none` | `temperature` 400 `unsupported_parameter` (PROBE) | `sampling: {}` `openaiRows.generation` | MATCH |
 | G4 | locked | `temperature`, `top_p` (PROBE `chat-temp-low-gpt-6.1-terra`, SDK `sdk:677`) | same | `temperature`, `topP` off-only | MATCH |
 | G5 | locked; `seed` yes; `stop`, `frequency_penalty` 400 (PROBE) | `temperature`, `top_p`, `seed` yes; `stop`, `logit_bias` 400; `frequency_penalty`, `presence_penalty` answer 500 (PROBE) | `temperature` at `none` yes (PROBE `resp-temp-none-gpt-6-luna`) | `temperature`, `topP` off-only, `seed` | MATCH |
 | G6 | locked | `temperature`, `top_p` (SDK `sdk:762-855`) | same | `temperature`, `topP` off-only | MATCH |
-| G7 | locked | `temperature`, `top_p` | same | `:716-734` | MATCH |
+| G7 | locked | `temperature`, `top_p` | same | `openaiRows` | MATCH |
 | G8 | locked; `stop` 400 at `none` (PROBE `chat-stop-none-gpt-5.4-nano`) | `temperature`, `top_p` (SDK), `frequency_penalty` yes (PROBE) | same | `temperature`, `topP` off-only on all three | MATCH |
-| G9, G10 | locked | `temperature`, `top_p` | same | `:716-734` | MATCH |
+| G9, G10 | locked | `temperature`, `top_p` | same | `openaiRows` | MATCH |
 | G11, G12, G13, G14 | `temperature` default only (PROBE `chat-temp-gpt-5-nano-minimal`) | no `none` | same | `sampling: {}` | MATCH |
 | G15 | `temperature` default only (PROBE `chat-schema-chat-latest`) | no `none` | same | no row: floor `sampling: {}` | MATCH |
-| G16 | `temperature`, `top_p`, penalties, `seed`, `stop` (4), `logit_bias` | | same | `:395-413` | MATCH |
+| G16 | `temperature`, `top_p`, penalties, `seed`, `stop` (4), `logit_bias` | | same | `openaiRows` | MATCH |
 
 - Every reasoning id refuses `max_tokens` and takes `max_completion_tokens` (PROBE `chat-max-tokens-gpt-6-luna`); the route's `outputCapField` sends the second.
 - `n: 2` answers 200 on `gpt-6-luna` (PROBE `chat-n2-gpt-6-luna`). We never send `n`.
@@ -221,9 +221,9 @@ These ids sit outside the inventory groups above. Each is Responses only (DOCS `
 
 | Id | Efforts (tag) | Default | Off | Ours | State |
 | - | - | - | - | - | - |
-| `o3-pro` | `low`, `medium`, `high` (PROBE through OpenRouter: `xhigh` answers 400 `Supported values are: 'low', 'medium', and 'high'`, `gen-1796754136-v7oXB6jcGMyfVAOZxfci`) | not stated | none | curated row `:707-714` and the OpenRouter-measured row `packages/inference/src/capability/sources/measured/openrouter.ts`: `low`..`high`, `mandatory` | MATCH |
-| `gpt-5.1-codex`, `gpt-5.1-codex-mini` | `low`, `medium`, `high`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:1135`, `sdk:1160`) | `medium` (OpenRouter list) | none | curated row `:715-722`: `low`..`high`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed, so no row offers it. |
-| `gpt-5.1-codex-max` | `low`..`xhigh`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:2360`); the model page states no efforts | `medium` (OpenRouter list) | none | curated row `:723-730`: `low`..`xhigh`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed. |
-| `gpt-5.2-codex` | `low`, `medium`, `high`, `xhigh` (DOCS `/models/gpt-5.2-codex`, SDK `sdk:2385`, OpenRouter list) | `medium` (OpenRouter list) | none | curated row `:723-730` | MATCH |
+| `o3-pro` | `low`, `medium`, `high` (PROBE through OpenRouter: `xhigh` answers 400 `Supported values are: 'low', 'medium', and 'high'`, `gen-1796754136-v7oXB6jcGMyfVAOZxfci`) | not stated | none | curated row `openaiRows` and the OpenRouter-measured row `packages/inference/src/capability/sources/measured/openrouter.ts`: `low`..`high`, `mandatory` | MATCH |
+| `gpt-5.1-codex`, `gpt-5.1-codex-mini` | `low`, `medium`, `high`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:1135`, `sdk:1160`) | `medium` (OpenRouter list) | none | curated row in `openaiRows`: `low`..`high`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed, so no row offers it. |
+| `gpt-5.1-codex-max` | `low`..`xhigh`, mandatory (OpenRouter list). The SDK lists `none` as well (`sdk:2360`); the model page states no efforts | `medium` (OpenRouter list) | none | curated row in `openaiRows`: `low`..`xhigh`, `mandatory`, `defaultEffort: medium` | MATCH to the OpenRouter list. `none` is stated by the SDK only and is unprobed. |
+| `gpt-5.2-codex` | `low`, `medium`, `high`, `xhigh` (DOCS `/models/gpt-5.2-codex`, SDK `sdk:2385`, OpenRouter list) | `medium` (OpenRouter list) | none | curated row `openaiRows` | MATCH |
 
 The OpenRouter list is the models list read through `reports/inference-reasoning-audit/2026-12-08-verified.md`, finding C5. `o1-pro` has no row, because no route that the probe key reaches serves it.

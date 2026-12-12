@@ -57,7 +57,7 @@
 
 import { createHmac, randomBytes } from "node:crypto";
 import type { PluginCapability } from "@orb/contracts/plugin";
-import { PluginCapabilityError } from "@orb/contracts/plugin";
+import { PLUGIN_CAPABILITIES, PluginCapabilityError } from "@orb/contracts/plugin";
 import type { QuickJSContext, QuickJSHandle, VmCallResult, VmFunctionImplementation } from "quickjs-emscripten-core";
 import { PLUGIN_DUMP_DEPTH_GUARD, PLUGIN_DUMP_NODE_GUARD } from "./budgets.ts";
 import { cpuWindowPassed } from "./cpu-guard.ts";
@@ -660,8 +660,9 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
       if (at < 0) {
         return undefined;
       }
-      const capability = text.text.slice(0, at);
-      return text.text.slice(at + 1) === refusalProofOf(capability) ? (capability as PluginCapability) : undefined;
+      const named = text.text.slice(0, at);
+      const capability = PLUGIN_CAPABILITIES.find((member) => member === named);
+      return capability !== undefined && text.text.slice(at + 1) === refusalProofOf(capability) ? capability : undefined;
     },
     settlementOf: (handle): Promise<VmCallResult<QuickJSHandle>> => {
       const resolved = ctx.callFunction(resolve, promise, handle);

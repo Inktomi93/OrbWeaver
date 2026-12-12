@@ -346,7 +346,7 @@ test("a generic type instantiated with a constrained type parameter reads its co
 });
 
 // A concrete argument's reads say nothing about what the generic needs: `Registry<Row>` reads `Row.id`, and the
-// constraint's `id` stays unread, as `backgroundRepairs.id` in packages/client/src/lib/connection-roles.ts does.
+// constraint's `id` stays unread, as the `id` of `backgroundRepairs`' constraint in packages/client/src/lib/connection-roles.ts does.
 test("a generic type instantiated with a concrete argument takes no read from that argument's members", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     [FILE]: [

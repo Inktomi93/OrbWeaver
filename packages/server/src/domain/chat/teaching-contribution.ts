@@ -94,8 +94,8 @@ function resolveChoicesTeach(tctx: TeachingContext): string {
  *  THE SUPPRESSION ARM IS NOT THE COLLECTOR'S EXACT-MATCH GUARD, and this is a corrected premise (B1): `substrate/teaching.ts`'s guard collapses injections that are byte-identical as a WHOLE, and A1
  *  assumed a game's cyoa teach arrives as its own injection. It does not. rpg pushes every teach into ONE
  *  `blocks` array with the game-state block, the delta and the steering license
- *  (`domain/rpg/substrate/reminder.ts:459`), joins them (`:571`), and emits exactly ONE injection
- *  (`domain/rpg/chat-ops/gather.ts:183,206`) — `buildLiteReminder` has no other caller. So on a real game turn
+ *  (`teachingBlocks` in `domain/rpg/substrate/reminder.ts`), joins them (`buildLiteReminder`), and emits exactly ONE injection
+ *  (`gatherTurnContext` in `domain/rpg/chat-ops/gather.ts`) — `buildLiteReminder` has no other caller. So on a real game turn
  *  the teach is a SUBSTRING of a larger blob and the exact-match guard cannot see it; without this arm a game
  *  chat running cyoa AND this knob would be told the same thing twice.
  *

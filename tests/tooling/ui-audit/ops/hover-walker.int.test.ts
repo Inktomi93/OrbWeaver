@@ -19,8 +19,8 @@
 // THE FIXTURE SELECTORS ARE THE LIVE ONES, not plausible ones. Read out of the CSS the dev stack actually
 // serves (`packages/ui/src/styles/globals.css`, 2026-09-01): `:is(:where(.group):hover *)`, also in a
 // named form `:is(:where(.group\/row):hover *)`. Live carriers:
-// packages/client/src/features/chat/components/home-hearth-room.tsx:184 and
-// packages/ui/src/primitives/list-row/variants.ts:107.
+// HomeHearthRoom in packages/client/src/features/chat/components/home-hearth-room.tsx and
+// listRowVariants.variants.float.true.actions in packages/ui/src/primitives/list-row/variants.ts.
 //
 // THE BACKSLASH IS THE CSS ESCAPE, NEVER THE CLASS TOKEN: Tailwind's markup carries
 // `class="group-hover:text-foreground"` and only its stylesheet spells `\:`. Writing the backslash into

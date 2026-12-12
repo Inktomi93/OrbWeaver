@@ -158,7 +158,7 @@ export function createExamplePluginSeeder(deps: ExamplePluginSeederDeps): Exampl
   }
 
   /** Is this held row still exactly what WE last wrote? The divergence oracle, in one place — and it is the
-   *  plugin domain's OWN rule rather than a new one: `domain/plugin/verbs/uninstall-for-all-users.ts:31`
+   *  plugin domain's OWN rule rather than a new one: `createUninstallForAllUsers` in `domain/plugin/verbs/uninstall-for-all-users.ts`
    *  already treats a row's `version` as the oracle and passes over a `version-diverged` recipient because
    *  "they have taken the plugin over". Only an `upload` row can be ours (the seeder installs by upload);
    *  `recorded === undefined` is the BACKFILL arm (adopt; the file header states why). */

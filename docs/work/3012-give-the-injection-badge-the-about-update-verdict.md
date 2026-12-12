@@ -13,7 +13,7 @@ plan: cross-surface-consistency
 
 ## What
 
-"Not delivered: no content" (packages/client/src/features/chat/components/injections-manager.tsx:200), "Check for updates" and "Update available" (packages/client/src/features/user-admin/components/about-section.tsx) and "Disabled" (packages/client/src/features/user-admin/components/admin-user-row\.tsx:61) live inline in .tsx files. The new reflow tests type them by hand.
+"Not delivered: no content" (InjectionRow in packages/client/src/features/chat/components/injections-manager.tsx), "Check for updates" and "Update available" (packages/client/src/features/user-admin/components/about-section.tsx) and "Disabled" (packages/client/src/features/user-admin/components/admin-user-row\.tsx:61) live inline in .tsx files. The new reflow tests type them by hand.
 
 ## Why
 
