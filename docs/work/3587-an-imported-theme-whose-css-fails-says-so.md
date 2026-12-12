@@ -12,7 +12,7 @@ area: client
 
 ## What
 
-An imported theme's failing CSS degrades to `null` with no message (`import-theme.ts:47-50`), and `THEME_CSS_MAX` caps the CSS size. No surface states either. Show a notice when the CSS is dropped and name the size limit.
+An imported theme's failing CSS degrades to `null` with no message (`import-theme.ts`), and `THEME_CSS_MAX` caps the CSS size. No surface states either. Show a notice when the CSS is dropped and name the size limit.
 
 ## Why
 

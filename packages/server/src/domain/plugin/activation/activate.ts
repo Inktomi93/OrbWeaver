@@ -30,7 +30,7 @@ import type {
 } from "../contract/service.ts";
 import { getById, setStatus } from "../persistence/plugins.ts";
 import { buildPluginBridge } from "../substrate/bridge.ts";
-import { invokeFailureKind, logPluginFailure, pluginFailureLine } from "../substrate/failure-log.ts";
+import { invokeFailureCause, invokeFailureKind, logPluginFailure, pluginFailureLine } from "../substrate/failure-log.ts";
 import { consentedNetHosts, consentedProviders } from "../substrate/grants.ts";
 import { parseInstalledBundle } from "../substrate/manifest.ts";
 
@@ -179,7 +179,7 @@ async function providerActivationError(
   try {
     await providerLifecycle.activate(rows, { pluginId, pluginName });
     return null;
-    // the error string is owned by the sole caller at activate.ts:285, where a non-null result goes to `activationFailed` (activate.ts:197), which logs it through `logPluginFailure`, persists it as `plugins.lastError` and returns `{ok:false,error}`. Ends if that caller stops logging and recording a non-null result.
+    // the error string is owned by the sole caller at createActivate in activate.ts, where a non-null result goes to `activationFailed` (createActivate in activate.ts), which logs it through `logPluginFailure`, persists it as `plugins.lastError` and returns `{ok:false,error}`. Ends if that caller stops logging and recording a non-null result.
   } catch (err) {
     return errorMessage(err);
   }
@@ -258,7 +258,7 @@ export function createActivate(
         return await ctx.host.invoke(instance, handler, argsJson, invocationScope, signal, phase, cascadeDepth);
       } catch (err) {
         if (!(isHostAdmissionRefusal(err) || excusedCancel(err, signal))) {
-          ctx.host.logFailure(instance, pluginFailureLine(slug, invokeFailureKind(err), errorMessage(err)));
+          ctx.host.logFailure(instance, pluginFailureLine(slug, invokeFailureKind(err, ctx.host.isHostUnavailable), invokeFailureCause(err)));
         }
         throw err;
       }

@@ -39,7 +39,7 @@ export function meterApparatusGap(url: string): EvidenceGap {
  *  a clean measurement of a fast app. The one exception is a completed `--boot-trace`: that arm owns a
  *  separately refused navigation/insight population, while the CPU profiler still starts AFTER settle.
  *
- *  WHY the observer census: each `observe()` in ops/meter.ts is wrapped in a catch that leaves its
+ *  WHY the observer census: each `observe()` call ops/meter.ts makes is wrapped in a catch that leaves its
  *  bucket empty. An empty `longTasks` from a smooth page and one from an observer that never attached
  *  are the same bytes — `installed` is the only thing that tells them apart. Absent field = an older
  *  injected meter, read as unknown rather than as absent. */

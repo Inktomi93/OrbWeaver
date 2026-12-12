@@ -135,7 +135,7 @@ export interface FullPriorityChild {
 }
 
 /** What a foreground launcher does with a stop signal it receives. `noteStop` runs on every platform; `kill` runs only
- *  where the launcher must deliver the signal itself (`forwardSignalsTo` in ./proc.ts). */
+ *  where the launcher must deliver the signal itself (`forwardSignalsTo` in ./proc-signals.ts). */
 export interface StopSignalTarget {
   readonly noteStop: (signal: NodeJS.Signals) => void;
   readonly kill: (signal: NodeJS.Signals) => void;

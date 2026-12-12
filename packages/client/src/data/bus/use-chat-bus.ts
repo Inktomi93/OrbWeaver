@@ -30,7 +30,7 @@
 // synthesis stamps its `chatOpened` frame with `bounds.maxSeq`, or just below a turn in flight so a drop before
 // its replay frames still replays it (`transport/trpc/stream/sources/chat.ts`), and this hook adopts that seq. NOT the canon read's `messages.seq`, which is the obvious-looking source and is
 // WRONG: `messages.seq` is the per-chat CANON ordinal while the resume cursor is the per-chat
-// `chat_events.seq` — two independent sequences (packages/db/src/schema/chat.ts:244 vs :646), so using one as
+// `chat_events.seq` — two independent sequences (messages in packages/db/src/schema/chat.ts vs chatEvents), so using one as
 // the other would ask for replay from an arbitrary point. And not a client-side `chatEventBounds` read
 // either: that verb is the SSE attach's own member-gated probe, its `ChatEventAttach` payload carries
 // transport internals (`viewerIsHost`, `reasoningHostOnly`), and it is deliberately absent from the tRPC

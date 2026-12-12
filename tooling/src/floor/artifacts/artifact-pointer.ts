@@ -57,7 +57,7 @@ export interface SlotCensusRow {
   /** HOW MANY `latest` ALIASES THIS RUN PUBLISHED, or null for a slot with no manifest at all (an older slot).
    *  Zero is NOT the same as null and this is the one reader that must not collapse them: `closeRunSlot`
    *  writes an explicit `[]` for a run that FINISHED and deliberately published nothing — a fixture-mode or
-   *  gate-scoped `check:structure` (ops/structure.ts:352) — and such a run never spoke for the instrument,
+   *  gate-scoped `check:structure` (ops/structure.ts) — and such a run never spoke for the instrument,
    *  so it must not be the "newest complete run" another pointer is called stale against. Measured while
    *  building this: without the distinction, every `check:structure --family <x>` floor run of a per-family
    *  conversion would have made `reports/check-structure.json` read STALE. */

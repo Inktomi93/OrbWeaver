@@ -268,8 +268,8 @@ export class RequestRing {
     if (!this.#byRequest.has(entry.request)) {
       return;
     }
-    // the catch writes the reason to entry.failed (request-ring.ts:277),
-    // which publicEntry exports (:85) and request-log.ts:42 renders on the request row. Ends if the write or the render goes.
+    // the catch writes the reason to entry.failed (RequestRing.#recordSizes in request-ring.ts),
+    // which publicEntry exports and request-log.ts renders on the request row. Ends if the write or the render goes.
     try {
       entry.sizes = await entry.request.sizes();
     } catch (error) {
@@ -282,8 +282,8 @@ export class RequestRing {
   }
 
   async #recordBody(entry: MutableEntry, response: Response, contentType: string): Promise<void> {
-    // the catch records a read-error receipt via #reject (request-ring.ts:306)
-    // and the reason on entry.failed (:307), rendered at request-log.ts:42. Ends if either write or the render goes.
+    // the catch records a read-error receipt via #reject (RequestRing.#recordBody in request-ring.ts)
+    // and the reason on entry.failed, rendered at request-log.ts. Ends if either write or the render goes.
     try {
       const buffer = await response.body();
       const bytes = buffer.byteLength;

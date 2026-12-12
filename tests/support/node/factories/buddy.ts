@@ -1,6 +1,6 @@
 // Buddy seeds plant state a verb cannot produce on demand: a build row whose end never landed, and one record entry
 // of a kind the build path writes only after real work. A build that runs in-process always stamps its row when it
-// ends (`persistence/builds.ts:132-143`), so only a crash between the run and that write leaves it open. The build seed
+// ends (`persistence/builds.ts`), so only a crash between the run and that write leaves it open. The build seed
 // is named for the state rather than for the table: the memory timer must refuse to draw a session whose latest build
 // never ended, and no production door leaves that row behind on purpose.
 //

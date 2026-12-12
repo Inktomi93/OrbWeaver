@@ -37,7 +37,7 @@ Take the first step that applies:
 - A file header states the file purpose in one line, then each ruling, invariant or trap the file holds. `AGENTS.md` makes the header the home of per-domain law, so a ruling stays there in full. Cut every line that is not one of those. Omit the header when the name and exports explain the file.
 - A reason is one line. A security or deliberate-surprise warning may be as long as it must be to stop a wrong fix.
 - No history: no dates, no "was a bug", no audit or campaign notes, no comparison with SillyTavern or another project (D141).
-- Cite only a stable anchor beside a self-contained statement: a `D<n>` id or a named law section. Never cite a doc line number, an issue or board number, or an inventory count (D141).
+- Cite only a stable anchor beside a self-contained statement: a `D<n>` id, a named law section or a code symbol. Never cite a doc or code line number, an issue or board number, or an inventory count (D141).
 - Put a numeric constraint in a constant, a type or a test. Point at a growing list's tuple or registry instead of copying its members.
 - Change the code, then fix or delete its comment in the same change.
 
@@ -80,8 +80,11 @@ This section is the one home of the cite grammar for comments, `AGENTS.md`, `.cl
 | Dependency rule | `` policy `<name>` `` | a dependency-cruiser rule, including the extended preset's |
 | Checker name | a backticked kebab name or Biome `` `noX` `` inside an enforcement claim | a dependency-cruiser rule, a lint rule without its namespace, or a test file's stem |
 | Symbol | `{@link Name}` or `{@link Name.member}` | a name a declaration in the program carries, or a global |
+| Symbol in its file | a name, any members by dot, then `in` and a code path: `` `resolveChat` in `packages/inference/src/plan/request.ts` ``, `` `RequestRing.#recordSizes` in `request-ring.ts` ``; a name outside backticks counts only when spelled as code | a top-level declaration or export-list name of that file whose own declaration spells each member; a bare or partial path may name any tracked file that ends in it |
 
 Quoted text is an example and cites nothing. A glob, a placeholder and a build output directory (`node_modules/`, `dist/`) cite nothing.
+
+Cite code by a symbol in its file, never by line number: an edit above the line moves it. `tests/tooling/doc/comment-path-citations.repo.int.test.ts` refuses a `.ts`, `.tsx` or `.mjs` path followed by `:<line>` or `line <n>`, and a parenthesized `:<line>` after such a path earlier in the paragraph, in a code comment, a law document, a rule and a `docs/work` item. It also refuses a symbol in its file that the file does not declare. Quoted text and a fenced sample are exempt, and a report is not read.
 
 ## Enforcement claims
 

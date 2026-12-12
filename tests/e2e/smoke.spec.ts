@@ -30,7 +30,7 @@ import { WAIT_SETTLE_MS, WAIT_UI_MS } from "./support/timeouts.ts";
 import { trpc } from "./support/trpc.ts";
 
 // The backend origin — healthz is server-only (not proxied through vite), so it is hit on the single-user
-// project's OWN backend port (derived from modes.ts, never a literal: this lane moved off the dev :8788, and
+// project's OWN backend port (derived from modes.ts, never a literal: this lane moved off the dev port 8788, and
 // a hardcoded probe there would have reported the operator's dev stack's health instead of the harness's).
 const HEALTHZ_URL = `${SINGLE_USER.backendUrl}/healthz`;
 // The sign-in form's two fields; either one on the page means the boot fell back to login.

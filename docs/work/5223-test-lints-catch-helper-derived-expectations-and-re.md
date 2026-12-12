@@ -13,7 +13,7 @@ plan: test-enforcement
 
 ## What
 
-`orb/no-subject-derived-expected` (`tests/support/README.md:234`, `eslint.config.ts:2832`) lets `staged-turn-notices.ct.tsx` pass although its expected text comes from the production `warningNotice` helper (`:26`, `:107`) — the rule does not follow the indirection. And nothing catches re-implemented logic: `gaveUpPick` rebuilds the give-up ranking inside `route-choice.int.test.ts:134-178`, and `axisCarriedLines` restates carried-line construction beside the carriage shape (`readout-parts.tsx:227`). Both shipped green past every lint.
+`orb/no-subject-derived-expected` (`tests/support/README.md:234`, `rules` in `eslint.config.ts`) lets `staged-turn-notices.ct.tsx` pass although its expected text comes from the production `warningNotice` helper, which the CT imports and calls — the rule does not follow the indirection. And nothing catches re-implemented logic: `gaveUpPick` rebuilds the give-up ranking inside `route-choice.int.test.ts`, and `axisCarriedLines` restates carried-line construction beside the carriage shape (`axisCarriedLines` in `readout-parts.tsx`). Both shipped green past every lint.
 
 ## Why
 

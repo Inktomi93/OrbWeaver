@@ -12,7 +12,7 @@ area: word-lists
 
 ## What
 
-A Word list name of only NUL passes `wordListNameSchema`'s `min(1)` and then stores as empty once the column strips NUL; strip NUL before the length check or refuse it. `prose-settings-model.ts:81` spells its own over-limit refusal without the number; move it to `cappedFieldOverMessage` so every capped field says it one way.
+A Word list name of only NUL passes `wordListNameSchema`'s `min(1)` and then stores as empty once the column strips NUL; strip NUL before the length check or refuse it. `validateProseLengths` in `prose-settings-model.ts` spells its own over-limit refusal without the number; move it to `cappedFieldOverMessage` so every capped field says it one way.
 
 ## Why
 

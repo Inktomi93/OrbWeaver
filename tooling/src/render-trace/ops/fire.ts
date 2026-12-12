@@ -11,7 +11,7 @@
 // explicitly and the operator's `.env` never leaks into the throwaway DB.
 //
 // P3 truth-repairs at the move (receipts): the pre-move header's FLAG(wiring) — "observability
-// middleware unwired as of 2026-07-04" — is DEAD: `initTracing()` runs at entry/lifecycle.ts:169, so
+// middleware unwired as of 2026-07-04" — is DEAD: `initTracing()` runs at createLifecycle in entry/lifecycle.ts, so
 // the UNWIRED arm below is a live-regression tripwire now, not a known gap. And the child spawns
 // `node` directly (node 26 runs .ts source; the tsx launcher was shed 2026-08-03 — spawning tsx here
 // was launcher rot).
@@ -94,7 +94,7 @@ function parseRequest(arg: string): FireRequest {
 async function waitForReady(baseUrl: string, deadlineMs: number): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < deadlineMs) {
-    // a refused or failed fetch while the server boots is retried; when deadlineMs passes the loop ends in the explicit throw at fire.ts:106, which fails the op. Ends if the loop stops throwing on the deadline.
+    // a refused or failed fetch while the server boots is retried; when deadlineMs passes the loop ends in the explicit throw at waitForReady in fire.ts, which fails the op. Ends if the loop stops throwing on the deadline.
     try {
       // Orb's liveness route is /healthz (entry/http/healthz.ts) — NOT neo's /api/healthz.
       const res = await fetch(`${baseUrl}/healthz`);
@@ -234,7 +234,7 @@ export async function fireOp(argv: readonly string[]): Promise<number> {
     await sleep(SETTLE_MS);
     const { rendered, detailFailed } = await renderTraces(baseUrl, batch.requestIds, debugToken);
     // The unwired-tracing tell: requests landed but NONE carried an X-Request-Id → the observability
-    // middleware is not mounted. `initTracing()` is wired (entry/lifecycle.ts:169), so this arm firing
+    // middleware is not mounted. `initTracing()` is wired (createLifecycle in entry/lifecycle.ts), so this arm firing
     // today means a LIVE REGRESSION at entry — reported loudly, and (#409) EXIT.toolError: the prior
     // ruling here was "still exit 0, a missing capability is a skip". That ruling survives; its INPUT
     // changed — the same comment records the middleware as WIRED, which makes this a tripwire, and a

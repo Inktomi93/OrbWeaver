@@ -1,7 +1,7 @@
 // E2E (LOCAL mode) — the P3 hidden-content MEMBER-STRIP proven at the WIRE with a REAL member principal
 // (D110 §3.6). This is the ONE security-critical invariant the #26 capstone could NOT reach: its harness is
 // single-user, so the only principal is the HOST and there is no member view to read a stripped payload from
-// (`live-parity-plus-capstone.spec.ts:20` names the gap). This spec closes it — the multi-mode harness boots
+// (`live-parity-plus-capstone.spec.ts` names the gap). This spec closes it — the multi-mode harness boots
 // AUTH_MODE=local with a seeded member, and the actor clients drive TWO live principals: the HOST (owner via
 // the 127.0.0.1 fallback seam) and a MEMBER (the seeded `member` account, logged in).
 //

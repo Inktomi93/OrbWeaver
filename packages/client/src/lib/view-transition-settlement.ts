@@ -11,10 +11,10 @@ export interface ViewTransitionVisibility {
 }
 
 // Chrome skips a transition on a hidden document with InvalidStateError; superseded and timed-out ones use the other two.
-const SKIPPED_TRANSITION_ERRORS: ReadonlySet<unknown> = new Set(["AbortError", "TimeoutError", "InvalidStateError"]);
+const SKIPPED_TRANSITION_ERRORS: ReadonlySet<string> = new Set(["AbortError", "TimeoutError", "InvalidStateError"]);
 
 function isSkippedTransition(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "name" in error && SKIPPED_TRANSITION_ERRORS.has(error.name);
+  return error instanceof DOMException && SKIPPED_TRANSITION_ERRORS.has(error.name);
 }
 
 /** A hidden document cannot paint a transition: the browser would skip it, so callers apply the update directly. */

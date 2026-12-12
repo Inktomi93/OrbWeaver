@@ -155,7 +155,7 @@ export const WALKER_CENSUS_SELECTION = `  // ── selection idiom: authored ST
       st.outlineWidth !== base.outlineWidth || st.outlineStyle !== base.outlineStyle || !samePaintColor(st.outlineColor, base.outlineColor);
     if (!Number.isNaN(outline) && outline >= SELECT_RING_MIN_PX && st.outlineStyle !== "none" && outlineChanged) channels.push("ring");
     // THE RATIFIED PERSISTENT-STATE RING IS INSET (#1076, orb-ui audit F4): \`data-pressed:inset-ring-2
-    // inset-ring-ring\` (toggle/variants.ts:19) is a box-shadow layer carrying the literal substring
+    // inset-ring-ring\` (toggleVariants.base in toggle/variants.ts) is a box-shadow layer carrying the literal substring
     // \`inset\`, which the old single test vetoed WHOLESALE — a control offering only an inset ring, or a
     // mixed inset+outer box-shadow (the ratified ring composes alongside the outer focus-visible
     // \`ring-*\`), never registered any shadow channel at all. Inset and outer shadow layers are now two

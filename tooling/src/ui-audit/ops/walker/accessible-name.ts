@@ -55,8 +55,8 @@ export const WALKER_ACCESSIBLE_NAME = `  // ── accessible-name source resolv
   // by a native label ALONE, so this closed a LATENT false-positive class, not a live wall of P1s. Base
   // UI belts every association: Field.Control and Switch.Root also emit aria-labelledby (FieldControl.js:107,
   // SwitchRoot.js:113), Field.Label emits for= (internals/labelable-provider/useLabel.js:60-64), and the
-  // two hand-rolled label-for sites in packages/client (character-greeting-preview.tsx:323,
-  // plugin-grant-list.tsx:206) each add an explicit aria-labelledby on top. The blindness still had to go:
+  // two hand-rolled label-for sites in packages/client (GreetingGroupOnlyToggle in character-greeting-preview.tsx,
+  // GrantRow in plugin-grant-list.tsx) each add an explicit aria-labelledby on top. The blindness still had to go:
   // a bare label with for= is correct, lint-clean HTML, and an instrument that files a P1 on correct
   // markup teaches authors to add redundant aria to appease it.
   //

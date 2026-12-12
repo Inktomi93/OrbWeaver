@@ -12,7 +12,7 @@ area: client
 
 ## What
 
-search.search (corpus-search-results.tsx line 113) dials the embedder for a semantic query and is the single suspending read of the results region. The Corpus surfaces beside it (corpus-moment-surface.tsx line 75 and corpus-artifact-context.tsx line 151, both chat.getMessageWindow suspense reads, and the finder's facet and list reads) were not part of the room, chat list, Home and Config survey. For each, read what mounts in the same tick as a search read and either tag the read that gates the paint through the typed helper in packages/client/src/data/trpc.ts or record that it mounts after the results settle.
+search.search (`UnifiedResultsRead` in `packages/client/src/features/discovery/components/corpus-search-results.tsx`) dials the embedder for a semantic query and is the single suspending read of the results region. The Corpus surfaces beside it (`SourceTranscript` in `packages/client/src/features/discovery/surfaces/corpus-moment-surface.tsx` and `MomentActions` in `packages/client/src/features/discovery/components/corpus-artifact-context.tsx`, both chat.getMessageWindow suspense reads, and the finder's facet and list reads) were not part of the room, chat list, Home and Config survey. For each, read what mounts in the same tick as a search read and either tag the read that gates the paint through the typed helper in packages/client/src/data/trpc.ts or record that it mounts after the results settle.
 
 ## Why
 

@@ -13,7 +13,7 @@ plan: test-foundation
 
 ## What
 
-`tests/ui/primitives/sprite/sprite.ct.tsx:37` failed on GitHub CI: after `page.clock.install()` the sprite still stepped frames 1 to 5 in real time and the expected frame 0 never held. It passes repeated locally.
+test "the sprite is a named image that steps its pose's frames, and a new pose restarts at its row's first frame" in `tests/ui/primitives/sprite/sprite.ct.tsx` failed on GitHub CI: after `page.clock.install()` the sprite still stepped frames 1 to 5 in real time and the expected frame 0 never held. It passes repeated locally.
 
 ## Why
 

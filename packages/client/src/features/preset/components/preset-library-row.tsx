@@ -39,7 +39,7 @@
 // the kebab mirrors the inline toggle for KEYBOARD/discoverability parity", and the keyboard half of that
 // premise is now served properly by the radio itself — `use-roving-radio-group` gives the group Arrow/Home/
 // End navigation with a Space/Enter commit, so the menuitem is no longer anyone's only keyboard door. What
-// remains is duplication, and `preset-editor-surface.tsx:362-365` already ruled the same shape for Export:
+// remains is duplication, and `PresetEditorBody` in `preset-editor-surface.tsx` already ruled the same shape for Export:
 // "ONE home — the list-row kebab, matching the characters/chats precedent". The same test kills this echo.
 // The two doors that survive are the row radio (list-side commitment) and the editor header's Activate.
 

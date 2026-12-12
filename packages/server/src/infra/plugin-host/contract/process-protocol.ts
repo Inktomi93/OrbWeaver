@@ -102,6 +102,14 @@ export type PluginBridgeOperation = (typeof PLUGIN_BRIDGE_OPERATIONS)[number];
 export const PLUGIN_SYNC_OPERATIONS = ["seam.nowEpochMs", "seam.nextRandom", "seam.mintId", "invokeArgs"] as const;
 export type PluginSyncOperation = (typeof PLUGIN_SYNC_OPERATIONS)[number];
 
+/** A host call that outlived the host's bound: which call, the bound in milliseconds, and the guest's own error text when
+ *  the invocation then failed with an error of its own. */
+export interface HostDeadline {
+  readonly hostFunction: string;
+  readonly deadlineMs: number;
+  readonly guestCause?: string;
+}
+
 export interface RpcError {
   readonly name: string;
   readonly message: string;
@@ -109,6 +117,9 @@ export interface RpcError {
   readonly code?: PluginHostRefusalCode;
   /** Why a model call failed, carried beside the fixed sentence: its kind and whether a retry may succeed. */
   readonly llmFailure?: { readonly kind: PluginLlmFailureKind; readonly retryable: boolean };
+  /** A host call that outlived the host's bound: which call and the bound. Only `rpcError` sets it, from a deadline
+   *  error the host itself raised; a guest's error crosses as its message alone. */
+  readonly hostDeadline?: HostDeadline;
 }
 
 interface BrokerCommand {

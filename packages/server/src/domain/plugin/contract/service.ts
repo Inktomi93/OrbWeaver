@@ -166,6 +166,8 @@ export interface PluginHostPort {
   readonly logFailure: ProcessPluginHost["logFailure"];
   /** Whether a rejection is the host ending the invocation, which a caller's cancel never excuses (D347). */
   readonly isInvocationEnded: ProcessPluginHost["isInvocationEnded"];
+  /** Whether a rejection is the host refusing a call it could not serve. */
+  readonly isHostUnavailable: ProcessPluginHost["isHostUnavailable"];
   /** Tear down the instance (disposes the guest context + all realm handles). Idempotent-safe. */
   readonly dispose: ProcessPluginHost["dispose"];
 }

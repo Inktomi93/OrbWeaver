@@ -12,7 +12,7 @@
 // and a snake_case Record KEY forces a `useNamingConvention` suppression. The row array reaches the identical compile-time guarantee with zero
 // suppressions, and it carries a second property the Record could not: its order IS the render order, which
 // `PLUGIN_CAPABILITIES` already declares ("Order is the confirm-dialog display order",
-// `contracts/plugin/manifest.ts:12`).
+// `contracts/plugin/manifest.ts`).
 //
 // The copy is deliberately NOT derived from the manifest's own comments: those are developer notes about
 // which host function is gated. These are the reach a room owner is consenting to.

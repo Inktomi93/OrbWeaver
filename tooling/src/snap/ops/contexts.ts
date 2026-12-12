@@ -52,7 +52,7 @@ interface FixtureUser {
 }
 
 // Log in EACH user via the real form door (POST /api/auth/login) BEFORE any browser context opens — the
-// session cookie is then seeded into its matching context (buildContext in floor/browser/browser.ts), so the very
+// session cookie is then seeded into its matching context (seedContext in floor/browser/browser-context.ts), so the very
 // first navigation is already authenticated as that user, no in-page login-form drive needed. Returns
 // null (having already printed the failing line) on the first login that doesn't mint a cookie.
 async function loginAllFixtureUsers(users: readonly FixtureUser[], target: FixtureTarget): Promise<(string | null)[] | null> {

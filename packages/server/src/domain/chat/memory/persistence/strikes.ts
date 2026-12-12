@@ -1,7 +1,7 @@
 // domain/chat/memory/persistence/strikes — the host's strikes on remembered items, and the span resolution that ties
 // a stored digest to the messages it covers. A strike names a span by tier and the covered span's endpoint message
 // ids, in every bucket; its stored bucket only records which item the host struck (`matchStrikes` in
-// `packages/kit/src/recall/index.ts` holds the rule, `chat_memory_strikes` in `packages/db/src/schema/chat.ts` the
+// `packages/kit/src/recall/index.ts` holds the rule, `chatMemoryStrikes` in `packages/db/src/schema/chat.ts` the
 // columns). Strike and restore act on the span, so one span holds one strike in practice; this file reads and writes those
 // rows and resolves a digest's endpoints the way recall's witnessing filter resolves its span: through the block's
 // stored segments, then to the message at each end.

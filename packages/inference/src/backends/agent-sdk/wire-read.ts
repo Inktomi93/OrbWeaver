@@ -270,10 +270,13 @@ function readStreamEvent(message: unknown): void {
   }
 }
 
-/** True when a native Query rejected because it was aborted. The SDK rejects with its exported class, whose `name` is
- *  the plain `Error`, so the class is the test; a platform abort is matched by its `AbortError` name. */
+// The platform's abort exception is a `DOMException`, whose `name` is its specified error code.
+const PLATFORM_ABORT = "AbortError";
+
+/** True when a native Query rejected because it was aborted: the SDK's exported class, or the platform's abort
+ *  `DOMException`. */
 export function isQueryAbort(error: unknown): boolean {
-  return error instanceof AbortError || (error instanceof Error && error.name === "AbortError");
+  return error instanceof AbortError || (error instanceof DOMException && error.name === PLATFORM_ABORT);
 }
 
 /** Validate only the SDK message fields the application's stream consumers actually read. */

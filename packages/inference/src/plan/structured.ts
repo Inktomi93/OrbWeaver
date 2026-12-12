@@ -30,9 +30,9 @@ import { structuredTargetOf } from "./target.ts";
 // the act, and a tool with no description is a measurably worse prompt on every family.
 const STRUCTURED_TOOL_DESCRIPTION = "Record the result. Call this tool exactly once, with the complete result object.";
 
-// The line that opens a tool's examples inside its description, spelled as the SDK's own
-// `addToolInputExamplesMiddleware` spells it by default.
-const TOOL_EXAMPLES_PREFIX = "Input Examples:";
+/** The line that opens a tool's examples inside its description, spelled as the SDK's own
+ *  `addToolInputExamplesMiddleware` spells it by default. */
+export const TOOL_EXAMPLES_PREFIX = "Input Examples:";
 
 /** The tool with its examples written into its description, where the model reads them. Every channel with no
  *  `input_examples` slot carries them this way, the planner's wires and the agent-sdk's MCP mounts alike. The SDK's

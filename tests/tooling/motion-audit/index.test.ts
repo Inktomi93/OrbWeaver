@@ -633,7 +633,7 @@ test("a ready page WITH the bridge yields no gap — the audit may speak", () =>
 });
 
 // ── the INTERACTION-CELL CLS basis ────────────────────────────────────────────────────────────
-// THE PAID FALSE PASS, replayed. motion-stats.ts:26-35 records it: the docked LIST panel toggle moved
+// THE PAID FALSE PASS, replayed. motion-stats.ts records it: the docked LIST panel toggle moved
 // `.shell-main` 272px across 7 entries — 0.207 of instability — and EVERY entry carried
 // `hadRecentInput: true`, because motion-audit's measured click is a REAL CDP dispatch and the Layout
 // Instability spec zeroes everything within 500ms of trusted input. `cls` read 0.0177 and the tool

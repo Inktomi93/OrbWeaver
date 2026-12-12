@@ -12,7 +12,7 @@ area: chat
 
 ## What
 
-The drop-reason union in `packages/contracts/src/chat/assemble.ts:289` has one member, `budget`. A disabled entry and a key miss are recorded nowhere (`packages/server/src/domain/chat/assembly/context.ts:319-327`), and the renderer prints only a count. Record a verdict per entry and show it in the prompt view. Copy the shape of `MEMORY_RECALL_VERDICTS` and `memory-recall-detail.tsx`.
+The drop-reason union in `AssembleTrace.worldInfoDropped` in `packages/contracts/src/chat/assemble.ts` has one member, `budget`. A disabled entry and a key miss are recorded nowhere (`convertWorldInfo` in `packages/server/src/domain/chat/assembly/context.ts`), and the renderer prints only a count. Record a verdict per entry and show it in the prompt view. Copy the shape of `MEMORY_RECALL_VERDICTS` and `memory-recall-detail.tsx`.
 
 ## Why
 

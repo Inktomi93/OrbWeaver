@@ -2,6 +2,8 @@
 // (`pluginSlug`), what kind of failure (`kind`), and why (`cause`). Each failure is logged at exactly one site;
 // a caller that already logged it must not log it again higher up the stack.
 
+import { PluginHostDeadlineError } from "@orb/contracts/plugin";
+import { errorMessage } from "@orb/kit/error-message";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import type { PluginFailureLine } from "#infra/plugin-host";
@@ -38,16 +40,21 @@ export function logPluginFailure(pluginSlug: string, kind: PluginFailureKind, ca
   getLog(logger)[line.level](line.fields, line.message);
 }
 
-/** Classify a rejected guest invocation by the typed error name, which crosses the sandbox and broker intact. */
-export function invokeFailureKind(error: unknown): PluginFailureKind {
-  if (error instanceof Error) {
-    if (error.name === "PluginHostDeadlineError") {
-      return "host-deadline";
-    }
-    // Host-side teardown ("stale, crashed, or disposed runtime id") is the broker going away, not the guest failing.
-    if (error.name === "PluginHostUnavailable" || error.message.startsWith("plugin broker:")) {
-      return "broker-unavailable";
-    }
+/** The cause a rejected guest invocation logs: the guest's own error text when a host deadline names one, else the error's
+ *  message. */
+export function invokeFailureCause(error: unknown): string {
+  return error instanceof PluginHostDeadlineError && error.guestCause !== undefined ? error.guestCause : errorMessage(error);
+}
+
+/** Classify a rejected guest invocation by the host's error class, which the broker wire decodes; a guest's own error
+ *  is a guest error whatever it named itself. `isHostUnavailable` is the host's own refusal test. */
+export function invokeFailureKind(error: unknown, isHostUnavailable: (error: unknown) => boolean): PluginFailureKind {
+  if (error instanceof PluginHostDeadlineError) {
+    return "host-deadline";
+  }
+  // Host-side teardown (a lost broker or runtime) is the host failing, not the guest: the host's own test, by class.
+  if (isHostUnavailable(error)) {
+    return "broker-unavailable";
   }
   return "guest-error";
 }

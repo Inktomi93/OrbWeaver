@@ -237,7 +237,7 @@ test("the aria-pressed toolbar idiom keeps registering after the part partition"
 //
 // selectionDeltaSignature's box-shadow test vetoed ANY box-shadow containing the substring "inset" —
 // the RATIFIED persistent-state ring (`data-pressed:inset-ring-2 inset-ring-ring`,
-// toggle/variants.ts:19; memory inset-ring-vs-focus-ring-layers) never registered as a channel at all,
+// toggleVariants.base in toggle/variants.ts; memory inset-ring-vs-focus-ring-layers) never registered as a channel at all,
 // silently reading "none" on a control that unquestionably paints a selection treatment.
 
 test("selection-idiom recognizes an inset box-shadow ring as its own channel", async ({ runSnap, scratch }) => {

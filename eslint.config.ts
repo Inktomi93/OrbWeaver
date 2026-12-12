@@ -2480,6 +2480,11 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       ignores: [...ROLE_MEANING_HOME, ...ROLE_DISPLAY_HOME],
       rules: { "orb/no-role-comparison": "error" },
     },
+    // An error is matched by its class, never by its `name` string (tooling/src/eslint/error-name.ts).
+    {
+      files: ["packages/*/src/**/*.{ts,tsx}"],
+      rules: { "orb/no-error-name-comparison": "error" },
+    },
     // Inference reads a route's facts and never branches on who the route is (.claude/rules/inference.md). A planner
     // also reads the folded features alone, and a backend keys no read by dialect (docs/plans/model-facts/design.md).
     {

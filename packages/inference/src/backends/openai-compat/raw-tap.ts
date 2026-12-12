@@ -153,9 +153,9 @@ export const ROUTER_DELTA_HANDLING: ChatDeltaHandling = {
   index: CHOICE_INDEX_UNSENT,
 };
 
-// Every output item type the SDK's `response.output_item.added/done` schemas model (`openaiResponsesModeledOutputItemTypes`
-// in `@ai-sdk/openai`). An item type outside this list is witnessed.
-const RESPONSES_ITEM_KINDS = [
+/** Every output item type the SDK's `response.output_item.added/done` schemas model (`openaiResponsesModeledOutputItemTypes`
+ *  in `@ai-sdk/openai`). An item type outside this list is witnessed. */
+export const RESPONSES_ITEM_KINDS = [
   "apply_patch_call",
   "code_interpreter_call",
   "compaction",

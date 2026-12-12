@@ -9,7 +9,7 @@
 // re-export never existed.** `PrunedRun` survives only because it is a TYPE, and biome allows a type-only
 // re-export; these four are VALUES, and a value re-export from a module outside `tooling/src/*/index.ts` is
 // `lint/performance/noBarrelFile` — RED. Proven by planting exactly that line in ./artifacts.ts:
-// `artifacts.ts:428:1 lint/performance/noBarrelFile`, one error, then removed. So the import sweep the old
+// "artifacts.ts:428:1 lint/performance/noBarrelFile", one error, then removed. So the import sweep the old
 // header said must not happen is precisely what had to happen, and every consumer imports this path.
 import { basename, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";

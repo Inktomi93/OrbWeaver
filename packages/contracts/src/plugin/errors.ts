@@ -62,10 +62,17 @@ export class PluginSuggestedError extends DomainConflictError {
 export class PluginHostDeadlineError extends DomainUnavailableError {
   /** The host function that outlived the bound, the bare property name, e.g. `getVariables`. */
   readonly hostFunction: string;
-  constructor(hostFunction: string, deadlineMs: number) {
+  /** The bound it outlived, in milliseconds. */
+  readonly deadlineMs: number;
+  /** The guest's own error text, when the invocation that met the deadline then failed with an error of its own; the
+   *  operator log keeps it as the cause, and the caller still reads the host's sentence. */
+  readonly guestCause: string | undefined;
+  constructor(hostFunction: string, deadlineMs: number, guestCause?: string) {
     super(`${hostFunction} exceeded ${deadlineMs}ms host bound`);
     this.name = "PluginHostDeadlineError";
     this.hostFunction = hostFunction;
+    this.deadlineMs = deadlineMs;
+    this.guestCause = guestCause;
   }
 }
 

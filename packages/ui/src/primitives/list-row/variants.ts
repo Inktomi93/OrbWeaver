@@ -161,7 +161,7 @@ export const listRowVariants = tv({
     // shipped silhouette instead of shrinking. `basis-full` on a wrapping flex row IS the whole mechanism —
     // the same one `save-bar` uses for its census slot — so nothing is hidden, abbreviated or put behind a
     // tap, and the ROW'S DOM IS UNCHANGED: `actions` stays a SIBLING of the body, never folded into it, which
-    // is the #512 accessible-name contract this primitive's header records (`list-row.tsx:1-10`).
+    // is the #512 accessible-name contract this primitive's header records (`list-row.tsx`).
     //
     // THE THRESHOLD IS THE **ROW'S** WIDTH, NEVER THE VIEWPORT'S — a container-breakpoint token against the
     // `@container/list-row` the root already declares. The same pane is 830px wide with one panel open and 440px with two,

@@ -70,7 +70,7 @@ test("cohort-anatomy judges a retained animation after its play state is finishe
 // `getBoundingClientRect` on a `display: inline` element returns the UNION of its line boxes, so the
 // "height" the census recorded for one was a LINE-WRAP COUNT that moves with the viewport. Measured live on
 // Characters (side-eye #844): one `span[data-slot=dialogue]` cohort — the quoted-speech runs `@orb/ui`'s
-// markdown emits (packages/ui/src/markdown/dialogue-paragraph.tsx:54,71) — reported 69/45px desktop,
+// markdown emits (renderPieces in packages/ui/src/markdown/dialogue-paragraph.tsx) — reported 69/45px desktop,
 // 45/21px Light and 21/45px mobile-coarse, i.e. the majority and the minority TRADE PLACES between arms
 // for byte-identical markup. The rule's premise is "one component, two anatomies"; prose reflowing is not
 // that, and a finding that inverts with the viewport is a mechanism mismatch per tooling/src/ui-audit/ops/walker/RULE-AUTHORING.md.

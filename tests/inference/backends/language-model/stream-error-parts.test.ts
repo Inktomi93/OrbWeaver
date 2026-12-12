@@ -6,7 +6,7 @@
 // that names a stream that ended with no finish.
 // A provider-executed call and its final result are kept verbatim for the next turn while a progress result is skipped
 // and a result that errored says so, and a drain the vendor refused keeps its raw finish word under the normalised one.
-
+import { InvalidResponseDataError } from "@ai-sdk/provider";
 import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { drainStream, filteredFinish } from "#inference/backends/language-model/stream.ts";
@@ -92,13 +92,15 @@ test("an SDK Error part is rethrown as it is, and the SDK's missing-finish senti
   const sdk = new Error("socket closed");
   expect(await failureOf([{ type: "error", error: sdk }])).toBe(sdk);
 
-  const sentinel = Object.assign(new Error("Response stream ended without a finish reason."), { name: "AI_InvalidResponseDataError" });
+  const sentinel = new InvalidResponseDataError({ data: undefined, message: "Response stream ended without a finish reason." });
   const truncated = await failureOf([{ type: "error", error: sentinel }]);
   expect(truncated).toMatchObject({ kind: "truncated", retryable: true, cause: expect.objectContaining({ message: sentinel.message }) });
   expect(truncated instanceof ProviderError ? truncated.cause : "not a provider error").not.toBe(sentinel);
-  // The same sentence under another name is not the sentinel.
+  // The same sentence on another class is not the sentinel, even when it carries the class's name.
   const lookalike = new Error("Response stream ended without a finish reason.");
   expect(await failureOf([{ type: "error", error: lookalike }])).toBe(lookalike);
+  const renamed = Object.assign(new Error("Response stream ended without a finish reason."), { name: sentinel.name });
+  expect(await failureOf([{ type: "error", error: renamed }])).toBe(renamed);
 });
 
 test("a provider-executed call and its final result are kept in order, a progress result is skipped, an errored result says so, and a call we run stays a call", async () => {

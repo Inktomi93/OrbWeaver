@@ -144,7 +144,7 @@ async function pingOk(socketPath: string, root: string): Promise<boolean> {
     force: false,
     exportOut: null,
   };
-  // a refused or silent socket is a false ping; bootSession keeps polling until the daemon exits (session-client.ts:226) or the budget prints SESSION BOOT FAILED and returns EXIT.toolError (:234). Ends if the poll stops being bounded.
+  // a refused or silent socket is a false ping; bootSession keeps polling until the daemon exits (bootSession in session-client.ts) or the budget prints SESSION BOOT FAILED and returns EXIT.toolError (bootSession). Ends if the poll stops being bounded.
   try {
     return (await sessionRequest(socketPath, ping, () => undefined, SESSION_CEILINGS_MS.pingSilence)) === EXIT.clean;
   } catch {
@@ -283,7 +283,7 @@ async function forwardRequest(kind: SessionRequestKind, ctx: SessionCallContext,
     force: false,
     exportOut: kind === "export" ? ctx.exportOut : null,
   };
-  // the catch prints SESSION DEAD or SESSION ERROR (session-client.ts:293) and returns EXIT.toolError (:294) as the call's exit. Ends if either goes.
+  // the catch prints SESSION DEAD or SESSION ERROR (forwardRequest in session-client.ts) and returns EXIT.toolError (forwardRequest) as the call's exit. Ends if either goes.
   try {
     return await sessionRequest(
       sessionSocketPath(home, name),

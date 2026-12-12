@@ -190,7 +190,7 @@ export const WALKER_CENSUS_COHORT = `  // ── sibling cohort anatomy ──�
     // AN INLINE TEXT RUN HAS NO BOX OF ITS OWN (#1703). \`getBoundingClientRect\` on a \`display: inline\`
     // element returns the UNION of its line boxes, so its "height" is a LINE-WRAP COUNT — a function of the
     // viewport, not of anything the author sized. Measured live: one \`span[data-slot=dialogue]\` cohort (the
-    // quoted-speech runs @orb/ui's markdown emits, packages/ui/src/markdown/dialogue-paragraph.tsx:54,71)
+    // quoted-speech runs @orb/ui's markdown emits, renderPieces in packages/ui/src/markdown/dialogue-paragraph.tsx)
     // reported three DIFFERENT majority/minority splits for the same markup across three arms — 69/45px
     // desktop, 45/21px Light, 21/45px mobile-coarse. The rule's own premise ("the markup claims they are
     // the same kind of row and the pixels disagree") does not hold for prose: the pixels are the prose

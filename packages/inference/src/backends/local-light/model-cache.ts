@@ -28,7 +28,7 @@ import type { ScrubbedText } from "#src/contract/scrubbed.ts";
 import { ownText } from "#src/contract/scrubbed.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
 import { localLightCpuThreads, readsUnder } from "./cpu-budget.ts";
-import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, LOCAL_LIGHT_ABORTED_MESSAGE } from "./local-light-copy.ts";
+import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, LOCAL_LIGHT_ABORTED_MESSAGE, TRANSFORMERS_LOADER_FRAMES } from "./local-light-copy.ts";
 import { loadStHead, scoreHiddenStates } from "./st-head.ts";
 import { encodeTextWindows } from "./text-windows.ts";
 
@@ -170,10 +170,6 @@ function rerankBatches(pairLengths: readonly number[], dynamicQuantized = false)
 function toImageSource(image: ImageInput): string | Blob {
   return typeof image === "string" ? image : new Blob([Uint8Array.from(image)]);
 }
-
-// The lib's getSession() can leave a detached loader promise that rejects unhandled when a model file is
-// missing — a scoped listener converts that specific escape into a rejection of this load.
-const TRANSFORMERS_LOADER_FRAMES = ["getModelFile", "getCoreModelFile", "loadResourceFile"];
 
 function isTransformersLoaderEscape(err: unknown): boolean {
   if (!(err instanceof Error) || typeof err.stack !== "string") {

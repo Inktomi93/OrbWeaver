@@ -13,7 +13,7 @@ plan: chat-html-and-presets
 
 ## What
 
-`readCardFrameLink` in `packages/ui/src/content/sandbox-frame/sandbox-frame.tsx` runs on every frame message before the press and focus checks, and parses a link string of any length.
+`readCardFrameLink` in `packages/kit/src/card-frame/index.ts` runs on every frame message before the press and focus checks, and parses a link string of any length.
 
 ## Why
 

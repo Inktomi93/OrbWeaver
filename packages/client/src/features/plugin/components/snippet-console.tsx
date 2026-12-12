@@ -9,7 +9,7 @@
 //
 // THE FIXED GRANT PROFILE IS THE CALLER'S, and the console says so before anyone wonders why a write
 // silently did nothing: a snippet always gets `chat.read` + `global_vars`, and `chat.variables.write` ONLY
-// when the caller hosts the room (`run-snippet.ts:32`). Everything else — quick replies, storage, notify,
+// when the caller hosts the room (`createRunSnippet` in `run-snippet.ts`). Everything else — quick replies, storage, notify,
 // tools, events, transforms — is absent from the profile by construction, because a transient anonymous
 // snippet has no plugin identity to attribute or disable.
 //
