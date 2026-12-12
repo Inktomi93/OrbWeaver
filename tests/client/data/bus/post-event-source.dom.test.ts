@@ -249,6 +249,33 @@ test("unsubscribe suppresses a queued late frame and releases the response reade
   }
 });
 
+test("unsubscribe while the response reader waits on an idle body cancels the body and releases the reader", async () => {
+  const ready = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+  let cancellations = 0;
+  const body = new ReadableStream<Uint8Array>({
+    start: ready.resolve,
+    cancel: () => {
+      cancellations += 1;
+    },
+  });
+  const controller = await ready.promise;
+  controller.enqueue(encoder.encode(`${CONNECTED}${tracked("1", FIRST)}`));
+  scriptFetch(() => new Response(body, { headers: SSE_HEADERS }));
+  const delivered = Promise.withResolvers<void>();
+  const subscription = createTrpcClient(CLIENT_URL).stream.connect.subscribe(INPUT, { onData: () => delivered.resolve() });
+  try {
+    await delivered.promise;
+    // Nothing more is queued, so the reader's next read is pending on the idle body when the subscription ends.
+    expect(cancellations).toBe(0);
+    subscription.unsubscribe();
+    await vi.waitFor(() => expect(body.locked).toBe(false));
+    expect(cancellations).toBe(1);
+  } finally {
+    subscription.unsubscribe();
+    controller.error(new Error("the idle-body fixture is closing"));
+  }
+});
+
 test("a stream idle past the inactivity deadline is cancelled and retried, a received frame restarts the clock, and unsubscribe cancels the pending retry", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const ready = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();

@@ -68,7 +68,6 @@ export { runWithPreCommitRetry } from "./retry.ts";
 export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedProviderError, scrubbedText } from "./sanitize.ts";
 export { redactHeaders, redactSecretsFromText } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
-export { readableFrom } from "./stream-read.ts";
 export { abortableSleep } from "./timers.ts";
 export { finishedTurn } from "./turn-finish.ts";
 export { cacheHitRatioOf, emitTurnSpanEvents } from "./turn-span.ts";

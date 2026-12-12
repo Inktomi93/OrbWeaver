@@ -8,6 +8,7 @@ import type { ResolvedWarning } from "@orb/contracts/inference";
 import { joinRoleText, OUTPUT_CAP_FIELDS, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
+import { readingSource } from "@orb/kit/stream-read";
 import { z } from "zod";
 import {
   CONTENT_TYPE,
@@ -15,7 +16,6 @@ import {
   EVENT_STREAM,
   encodeSseData,
   JSON_CONTENT_TYPE,
-  readableFrom,
   readCapped,
   readSuccessBody,
   requestUrlOf,
@@ -410,7 +410,7 @@ function parseLine(text: string, label: string): Json {
 // stream on every exit, a refused line and the consumer's cancel included, so an abort reaches the socket.
 function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
-  return readableFrom(body, async function* (chunks): AsyncGenerator<Uint8Array> {
+  const source = readingSource<Uint8Array, Uint8Array>(body, async function* (chunks): AsyncGenerator<Uint8Array> {
     const decoder = new TextDecoder();
     const state: StreamState = { toolCalls: 0 };
     const encoded = (line: string): Uint8Array[] => (line.trim() === "" ? [] : [encoder.encode(encodeSseData(chunkOf(parseLine(line, label), state)))]);
@@ -429,6 +429,7 @@ function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): Readabl
     yield* encoded(buffer + decoder.decode());
     yield encoder.encode(SSE_DONE_LINE);
   });
+  return new ReadableStream<Uint8Array>(source);
 }
 
 function headersWith(res: Response, contentType: string): Headers {

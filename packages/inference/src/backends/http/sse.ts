@@ -76,7 +76,7 @@ export async function* parseOpenAiSse(body: AsyncIterable<Uint8Array>): AsyncGen
   let buffer = "";
   // Every early exit (`[DONE]`, a refused line, the consumer's own `return`) leaves this loop, and a stream's iterator
   // cancels the body on that exit, so the request ends with the read instead of holding its socket open. A source that
-  // is already a reader's iteration (`readableFrom`'s) leaves the cancel to that reader.
+  // is already a reader's iteration (`readingSource`'s) leaves the cancel to that reader.
   for await (const value of body) {
     const decoded = decodeSseChunk(buffer, value, decoder);
     buffer = decoded.buffer;

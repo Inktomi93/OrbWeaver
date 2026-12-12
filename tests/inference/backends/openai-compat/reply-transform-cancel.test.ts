@@ -1,6 +1,6 @@
 // @subject packages/inference/src/backends/openai-compat/ollama-native.ts
 // @subject packages/inference/src/backends/openai-compat/response-map.ts
-// @subject packages/inference/src/backends/http/stream-read.ts
+// @subject packages/kit/src/stream-read/index.ts
 // A reply the openai-compatible wire re-spells before the SDK reads it (Ollama's NDJSON as SSE, a response map's
 // reshaped chunks) ends its own request: a read that fails cancels the server's body, and so does a consumer's cancel
 // while a body read is still pending. Neither waits on the turn's abort, so a transform used outside a turn holds no

@@ -747,14 +747,23 @@ const MODULE_LOADER_SYNTAX = [
 // import the contracts.
 // The raw stream reader homes `orb/no-unbounded-reply-read` admits (tooling/src/eslint/inference-http.ts).
 const SHARED_STREAM_READER_HOME = {
-  path: "packages/inference/src/backends/http/stream-read.ts",
-  reason: "the one shared reader: a consumer's cancel must reach the source while a read is pending, which an iterator's return cannot",
+  path: "packages/kit/src/stream-read/index.ts",
+  reason: "the one shared reader: it cancels the source on every exit it leaves unread, and a consumer's cancel reaches a pending read",
 };
-const EGRESS_READER_REASON = "an abort or a lifetime discard must cancel a reader with a read pending, which iteration cannot";
+// kit compiles with no stream lib, so its reader methods are the ones the shared reader's shapes declare.
+const KIT_STREAM_SHAPES = {
+  path: SHARED_STREAM_READER_HOME.path,
+  methods: [
+    { type: "ItemSource", method: "getReader" },
+    { type: "ItemReader", method: "releaseLock" },
+  ],
+};
+const ABORTED_READ_REASON = "an abort or a lifetime discard must cancel a reader with a read pending, which iteration cannot";
 const EGRESS_READER_HOMES = [
-  { path: "packages/server/src/infra/network/egress.ts", reason: EGRESS_READER_REASON },
-  { path: "packages/server/src/infra/network/response-body.ts", reason: EGRESS_READER_REASON },
+  { path: "packages/server/src/infra/network/egress.ts", reason: ABORTED_READ_REASON },
+  { path: "packages/server/src/infra/network/response-body.ts", reason: ABORTED_READ_REASON },
 ];
+const CLIENT_READER_HOMES = [{ path: "packages/client/src/data/bus/post-event-source.ts", reason: ABORTED_READ_REASON }];
 const ROLE_MEANING_HOME = homes("packages/contracts/src/identity/index.ts", "packages/kit/src/message-author/index.ts");
 // The account role chip: its label, its tone and whether it shows beside the handle. That is a view field, the data
 // projection class of D121 clause (A)(2), and a client display read is never an authorization (D121 clause A).
@@ -2472,16 +2481,27 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     // The inference HTTP door (tooling/src/eslint/inference-http.ts): a reply body is read capped, a backend sends through
     // the door, and provider error text and causes are scrubbed through the shared helpers. Each home is the one file or
     // folder that owns the pattern.
-    // The one bounded drain is kit's (packages/kit/src/bounded-read/index.ts), outside this scope, so no inference file
-    // drains a reply body itself. A raw stream reader lives only in its homes: the shared reader for inference, and the
-    // server egress door, whose readers an abort or a lifetime discard cancels while a read is pending.
+    // The one bounded drain is kit's (packages/kit/src/stream-read/index.ts), outside this scope, so no inference file
+    // drains a reply body itself. A raw stream reader lives only in its homes: kit's shared reader, the server egress
+    // door and the client's POST event source, whose readers an abort or a lifetime discard cancels while a read is
+    // pending.
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
-      rules: { "orb/no-unbounded-reply-read": ["error", { readerHomes: [SHARED_STREAM_READER_HOME] }] },
+      rules: { "orb/no-unbounded-reply-read": "error" },
     },
     {
       files: ["packages/server/src/**/*.{ts,tsx}"],
       rules: { "orb/no-unbounded-reply-read": ["error", { replyBodies: false, readerHomes: EGRESS_READER_HOMES }] },
+    },
+    {
+      files: ["packages/kit/src/**/*.{ts,tsx}"],
+      rules: {
+        "orb/no-unbounded-reply-read": ["error", { replyBodies: false, readerShapes: KIT_STREAM_SHAPES, readerHomes: [SHARED_STREAM_READER_HOME] }],
+      },
+    },
+    {
+      files: ["packages/client/src/**/*.{ts,tsx}"],
+      rules: { "orb/no-unbounded-reply-read": ["error", { replyBodies: false, readerHomes: CLIENT_READER_HOMES }] },
     },
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
