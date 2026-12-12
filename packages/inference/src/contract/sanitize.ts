@@ -21,7 +21,8 @@
 // string or a thrown value. `scrubbedText` words what a server said into a sentence. `quotedText` keeps text as it was:
 // the caller's own words quoted back (a knob value, a banned phrase, a schema path, a connection's label) and the
 // endpoint inspector's verbatim preview, whose markup is content (a `<|im_end|>` stop string the sanitizer would blank is
-// the very thing the warning names). Both scrub credentials by value and by shape. A failure's message, free-text fields
+// the very thing the warning names). Both scrub credentials by value and by shape. `quotedFields` walks a log line's
+// fields whose values no type names and is the one mint of `QuotedFields`. A failure's message, free-text fields
 // and cause, a warning's text and a diagnostic's display fields take only those brands, so provider text that skips this file fails `tsc`. The input side
 // carries `ProviderScrubSet`, so a credential-bearing boundary cannot omit or fake its scrub set. `sanitizeApiError`
 // returns a plain `string`: it bounds and cleans, and scrubs nothing.
@@ -91,6 +92,47 @@ export function scrubbedText(raw: string, secrets: ProviderScrubSet, maxLen: num
  *  {@link scrubbedText}, which also strips markup and bounds it. */
 export function quotedText(raw: string, secrets: ProviderScrubSet, maxLen: number = Number.POSITIVE_INFINITY): ScrubbedText {
   return minted(withoutControls(redactSecretsFromText(raw, secrets)).slice(0, maxLen));
+}
+
+// A value a log field takes once `quotedFields` walked it: every text leaf minted, at any depth.
+type QuotedValue = ScrubbedText | FailureCause | number | bigint | boolean | null | undefined | readonly QuotedValue[] | QuotedFields;
+
+declare const quotedFieldsBrand: unique symbol;
+
+/** A record of {@link QuotedValue}s that {@link quotedFields} walked: a log line's fields when the code cannot name their
+ *  values' types. The brand, not the shape, admits it whole, so a record that holds an `any` at depth is still walked. */
+export type QuotedFields = { readonly [field: string]: QuotedValue } & { readonly [quotedFieldsBrand]: true };
+
+/**
+ * A record whose values no type names, made fit for a log line: each string leaf kept as it was through
+ * {@link quotedText}, each thrown value rebuilt by {@link scrubbedError} under its own quoted message, and every other JSON
+ * value as it is. A function or a symbol is dropped, as the log serializer drops it.
+ *
+ * @remarks For a bag of the caller's own values whose shape the code does not type (a request's sent knobs) and for
+ * fields that crossed a structured clone, which carries no brand.
+ */
+export function quotedFields(fields: Readonly<Record<string, unknown>>, secrets: ProviderScrubSet): QuotedFields {
+  const walked: { readonly [field: string]: QuotedValue } = Object.fromEntries(
+    Object.entries(fields).map(([field, value]) => [field, quotedValue(value, secrets)]),
+  );
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the QuotedFields brand mints only here, over a record whose every leaf the walk minted (UNSAFE_CAST_HOMES)
+  return walked as QuotedFields;
+}
+
+function quotedValue(value: unknown, secrets: ProviderScrubSet): QuotedValue {
+  if (typeof value === "string") {
+    return quotedText(value, secrets);
+  }
+  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean" || value === null) {
+    return value;
+  }
+  if (Error.isError(value)) {
+    return scrubbedError(value, secrets, quotedText(value.message, secrets));
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => quotedValue(item, secrets));
+  }
+  return isPlainObject(value) ? quotedFields(value, secrets) : undefined;
 }
 
 /**

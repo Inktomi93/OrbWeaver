@@ -12,7 +12,9 @@
 // after a restart continues the build it began and no counter can drift from the record.
 //
 // One step: compact first when the fill passes the compaction threshold, refuse the step when the copy would still
-// start past the context size, send the copy, store the reply, then run its tool calls one at a time. A report follows
+// start past the context size, send the copy, store the reply, then run its tool calls one at a time. Every send is sized
+// on the route the selector sends it on (`sendFitOf`): the tool steps on the route that carries tools, the compaction
+// turn and the restatement step, which offer none, on the route that carries a tool-less turn. A report follows
 // each store, so the Den's live tail reads every finished call and step as it lands. A report's message names the steps
 // LANDED so far — the zero-step opening report says "starting", never a step it has not taken — so every report of one
 // step carries the same number and the next step is the one that raises it. The workspace
@@ -46,11 +48,10 @@ import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, GenerationCapability, ModelDeltaSink } from "@orb/contracts/inference";
 import { contextLimitSource, reasoningReplayOf } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
-import type { CarryReasoning } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ResolvedReasoning, SentIntent, ToolCallInput } from "@orb/inference";
+import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ResolvedReasoning, SentIntent, ToolCallInput, WordedIntent } from "@orb/inference";
 import {
   effectiveKnobReadings,
   generationOf,
@@ -70,7 +71,7 @@ import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
-import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
+import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddySendFit, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_ROUNDS_MAX,
@@ -97,10 +98,10 @@ import { selectLatestSessionRun } from "../persistence/build-logs.ts";
 import type { BuddyBuild } from "../persistence/builds.ts";
 import { beginBuild, endBuild, reopenBuild, selectBuild, selectLatestSessionBuild } from "../persistence/builds.ts";
 import { selectCompanion, stampSeen } from "../persistence/companion.ts";
-import { stoppedBuildOf, workspaceBudget, writeLimit } from "../persistence/limits.ts";
+import { stoppedBuildOf, workspaceBudget, workspaceLimitReached, writeLimit } from "../persistence/limits.ts";
 import { appendLoopEntries, selectLoopEntries, sessionAsks } from "../persistence/loop.ts";
 import { holdsProposal, pendingApprovals } from "../persistence/proposal.ts";
-import { contextViewOf, writeContextTokens } from "../persistence/settings.ts";
+import { contextViewOf, sendFitOf, writeContextTokens } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectProposalAnswers, selectSession } from "../persistence/workspace.ts";
@@ -113,6 +114,7 @@ import {
   promptRoomOf,
   recordTokensOf,
   recordUsages,
+  restates,
   sendCopy,
   sendingTokens,
   spendOf,
@@ -191,10 +193,12 @@ interface LoopTurn {
   readonly ctx: BuddyContext;
   /** The buddy's human, whose installs say whether a plugin change still waits. */
   readonly principal: Principal;
+  /** The connection addressed by the route a tool turn is sent on. A send that offers no tools is sized on the route
+   *  the selector sends it on instead (`sendFitOf`). */
   readonly resolved: BuddyConnection;
-  /** The build's generation intent, folded from the familiar's preset once per build. A compaction reads its own
-   *  posture instead. */
-  readonly params: SentIntent;
+  /** The build's generation intent, folded from the familiar's preset once per build. Each step sizes its own reply cap
+   *  from it on the route that step is sent on. A compaction reads its own posture instead. */
+  readonly intent: WordedIntent;
   readonly smallWindow: boolean;
   readonly signal: AbortSignal;
   /** The build's companion block, or empty outside a build. */
@@ -206,7 +210,7 @@ interface LoopTurn {
 
 /** A turn that reads no preset: a compaction runs its own posture (`COMPACTION_PARAMS`), so the field is absent rather
  *  than a value no code reads. The manual compact builds this shape; an automatic one passes a step turn through. */
-type CompactTurn = Omit<LoopTurn, "params">;
+type CompactTurn = Omit<LoopTurn, "intent">;
 
 /** Why a compaction ran, and the step it ran for. A manual compaction belongs to no build and has no step ref, so its
  *  loop entry (which the session pane reads) is its only record; the two automatic triggers name the step whose send
@@ -218,10 +222,6 @@ type CompactionCause = { readonly trigger: BuddyCompactionTrigger; readonly step
 // the copy carries reasoning.
 // A compaction turn carries no reasoning and no tool blocks (`compactionCopy`), at the familiar's structured-read posture.
 const COMPACTION_PARAMS = postureIntent(SIDE_GEN_POSTURES.buddy_compaction);
-
-function stepCarry(turn: LoopTurn): CarryReasoning {
-  return resolveCarryReasoning(turn.params, generationOf(turn.resolved), []);
-}
 
 // What a turn sends beside the connection and preamble its own turn owns: the sampling intent, the copy, the tools, and
 // the live arm only a STEP passes — a compaction's summary is model text with no stored entry for it to become, so
@@ -252,7 +252,7 @@ function turnInput(turn: CompactTurn, content: TurnContent): ChatTurnInput {
   };
 }
 
-async function compactSession(turn: CompactTurn, owned: OwnedSession, size: number, cause: CompactionCause): Promise<void> {
+async function compactSession(turn: CompactTurn, owned: OwnedSession, cause: CompactionCause): Promise<void> {
   const { ctx } = turn;
   const entries = await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
   const last = entries.at(-1);
@@ -262,7 +262,13 @@ async function compactSession(turn: CompactTurn, owned: OwnedSession, size: numb
     }
     return;
   }
-  const history = compactionCopy(entries, size);
+  // The turn offers no tools and asks for a structured summary, so it is cut for the route that request goes out on.
+  const { view } = await sendFitOf(ctx.db, owned.owner.agentUserId, turn.resolved, {
+    params: COMPACTION_PARAMS,
+    tools: false,
+    structured: { format: COMPACTION_FORMAT },
+  });
+  const history = compactionCopy(entries, view.size);
   let usage = NO_USAGE;
   try {
     const summary = await runStructuredTurn({
@@ -457,6 +463,27 @@ async function limitStop(turn: LoopTurn, owned: OwnedSession, record: readonly B
   return limit === null ? undefined : { continues: false, stop: { end: "capped", limit } };
 }
 
+/** A step's send, sized on the route it goes out on: the route and the session's context there, the generation intent
+ *  with its reply cap sized for that context, and the prompt room the request may hold beside that cap. */
+interface StepSend extends BuddySendFit {
+  readonly params: SentIntent;
+  readonly room: number;
+}
+
+// The step's send when it offers tools or not. Both facts decide the route, so a tool-less step is sized on the route
+// the selector sends a tool-less turn on, never on the tool route's window.
+async function stepFitOf(turn: LoopTurn, owned: OwnedSession, tools: boolean): Promise<StepSend> {
+  const { route, view } = await sendFitOf(turn.ctx.db, owned.owner.agentUserId, turn.resolved, { params: turn.intent, tools });
+  const params = presetIntent(turn.intent, route, view.size);
+  return { route, view, params, room: promptRoomOf(view.size, generationReadOf(route), params.maxOutputTokens) };
+}
+
+// The step the record is about to send: the restatement after a compaction offers no tools, so it is sized on the route
+// a tool-less turn goes out on, and every other step keeps the tool route's fit.
+async function sentFitOf(turn: LoopTurn, owned: OwnedSession, entries: readonly BuddyLoopEntry[], toolFit: StepSend): Promise<StepSend> {
+  return restates(entries) ? await stepFitOf(turn, owned, false) : toolFit;
+}
+
 /** The next send the compaction point weighs: the size the loop runs in, the room a send is refused past, and the step
  *  whose prompt they bound. */
 interface StepFit {
@@ -476,7 +503,7 @@ async function compactFirst(turn: LoopTurn, owned: OwnedSession, offer: BuddyToo
   }
   const refused = await limitStop(turn, owned, before, filling);
   if (refused === undefined) {
-    await compactSession(turn, owned, fit.size, { trigger: "pre-turn", step: fit.step });
+    await compactSession(turn, owned, { trigger: "pre-turn", step: fit.step });
   }
   return refused;
 }
@@ -487,13 +514,13 @@ async function compactFirst(turn: LoopTurn, owned: OwnedSession, offer: BuddyToo
 async function recoverOverflow(
   turn: LoopTurn,
   owned: OwnedSession,
-  refused: { readonly size: number; readonly entries: readonly BuddyLoopEntry[]; readonly err: unknown },
+  refused: { readonly entries: readonly BuddyLoopEntry[]; readonly err: unknown },
   step: BuddyStepRef,
 ): Promise<StepOutcome | undefined> {
   if (!(refused.err instanceof ProviderError) || refused.err.kind !== "context_overflow" || !compactable(refused.entries)) {
     return undefined;
   }
-  await compactSession(turn, owned, refused.size, { trigger: "overflow-recovery", step });
+  await compactSession(turn, owned, { trigger: "overflow-recovery", step });
   return { continues: true };
 }
 
@@ -517,7 +544,10 @@ async function storeStep(
   owned: OwnedSession,
   written: {
     readonly step: BuddyStepRef;
+    /** The route the step was sent on, and the context and intent it was sized with there. */
+    readonly route: BuddyConnection;
     readonly view: Omit<BuddyContextView, "fill">;
+    readonly params: SentIntent;
     readonly generation: GenerationCapability;
     readonly definitions: BuddyToolOffer["definitions"] | undefined;
     readonly copy: ReturnType<typeof sendCopy>;
@@ -529,14 +559,14 @@ async function storeStep(
     readonly request: ChatTurnInput;
   },
 ): Promise<void> {
-  const { step, view, generation, definitions, copy, result, usage, backendCalls, request: input } = written;
+  const { step, route, view, params, generation, definitions, copy, result, usage, backendCalls, request: input } = written;
   const calls = result.toolCalls ?? [];
   // The turn the runner sends, resolved through the ONE projection in front of every backend: `toChatRequest` is what
   // `runChatTurn` applies, so the record reads the same `params`, `posture` and route the backend does. A field that
   // projection starts carrying reaches both sides or neither; it cannot leave the record behind.
   const request = toChatRequest(input);
-  const read = generationReadOf(turn.resolved);
-  const resolved = resolveChat(request.params, read, { posture: request.posture, route: request.connection });
+  const read = generationReadOf(route);
+  const resolved = resolveChat(request.params, read, { posture: request.posture, route });
   turn.ctx.recordTrace({
     kind: "step",
     step,
@@ -563,7 +593,7 @@ async function storeStep(
     // depth 0, and the record must name the depth the wire is asked to place rather than leave it to be read as none.
     ...(copy.cacheBreakpointDepth === undefined ? {} : { cacheBreakpointDepth: copy.cacheBreakpointDepth }),
     // The samplers and effort the turn sends, labelled beside the funnel, with the rung that produced each value.
-    knobs: effectiveKnobReadings(turn.params, generation, resolved),
+    knobs: effectiveKnobReadings(params, generation, resolved),
   });
   await appendLoopEntries(
     turn.ctx.buddyDb,
@@ -600,20 +630,19 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // command's trace row and the request that asked for it are one step's.
   live.stepTrace = step;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
-  // `turn.resolved` is addressed by the route a tool turn is sent on (`loopConnection`), so the step's window and replay
-  // facts are its route's. The copy is cut before it can know it restates without tools, so a restatement reads them too.
-  const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
-  const read = generationReadOf(turn.resolved);
-  const generation = read.generation;
-  // What the request may hold beside the reply cap it sends, from the one helper: the room the refusal and the
-  // compaction point below both read.
-  const room = promptRoomOf(view.size, read, turn.params.maxOutputTokens);
-  const refusedCompaction = await compactFirst(turn, owned, offer, { size: view.size, room, step });
+  // A step is sized on the route it is sent on. A tool step goes where `turn.resolved` is addressed (`loopConnection`);
+  // the restatement after a compaction offers no tools and goes where the selector sends a tool-less turn, which can be
+  // a route with a smaller window. The compaction point is weighed for the tool step the record is about to send, and
+  // the send is sized once the record is read, since a compaction just made is what makes the step a restatement.
+  const toolFit = await stepFitOf(turn, owned, true);
+  const refusedCompaction = await compactFirst(turn, owned, offer, { size: toolFit.view.size, room: toolFit.room, step });
   if (refusedCompaction !== undefined) {
     return refusedCompaction;
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
-  const copy = sendCopy(entries, view.size, stepCarry(turn), reasoningReplayOf(generation));
+  const { route, view, params, room } = await sentFitOf(turn, owned, entries, toolFit);
+  const generation = generationOf(route);
+  const copy = sendCopy(entries, view.size, resolveCarryReasoning(params, generation, []), reasoningReplayOf(generation));
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
   // The step's fixed part: the system prompt, the build's preamble and the tool definitions. Trimming can drop older
@@ -693,7 +722,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // ONE turn value for both sends and the record: a retake drops the live arm only, and the record projects this very
   // value, so a projection that starts carrying `posture` reaches the wire and the record together.
   const request = turnInput(turn, {
-    params: turn.params,
+    params,
     history: copy.history,
     cacheBreakpointDepth: copy.cacheBreakpointDepth,
     tools,
@@ -706,7 +735,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   } catch (err) {
     // A provider refusal the record can answer recovers here; every other throw is the build's — except one cut
     // stream, which the step retakes.
-    const recovered = await recoverOverflow(turn, owned, { size: view.size, entries, err }, step);
+    const recovered = await recoverOverflow(turn, owned, { entries, err }, step);
     if (recovered !== undefined) {
       return recovered;
     }
@@ -721,7 +750,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   }
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
-  await storeStep(turn, owned, { step, view, generation, definitions, copy, result, usage, backendCalls, request });
+  await storeStep(turn, owned, { step, route, view, params, generation, definitions, copy, result, usage, backendCalls, request });
   await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
   // The step's entries are stored and its spend charged, so its progress lands on the Den at once. A progress event
   // re-reads the transcript; a report before the write would show the step one beat late.
@@ -965,10 +994,9 @@ export function createRunBuild(
     const { resolved, intent } = await loopTurnRoute(ctx, principal, run.signal);
     const { metered } = resolved.provider;
     // The build's sampling intent: the familiar's preset through the one fold a chat turn uses, bound once per build
-    // because the generation capability its gate reads is fixed for the run. The session it runs on sizes the
-    // reply cap, so the cap the request sends and the reserve the fit holds back are one number.
+    // because the generation capability its gate reads is fixed for the run. Each send sizes its own reply cap on the
+    // route it goes out on, so this view only shapes the preamble: the tool set and the recall budget.
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
-    const params = presetIntent(intent, resolved, view.size);
     const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
     const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
     const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
@@ -1005,11 +1033,11 @@ export function createRunBuild(
         (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq),
         metered,
       );
-      const result = await runLoop(ctx, { owned, run, live, resolved, params, metered, smallWindow: view.smallWindow, react }, build);
+      const result = await runLoop(ctx, { owned, run, live, resolved, intent, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
       const ending = { end: result.end, record: built.workloadId };
       await spared(ctx, ending, async () => {
-        await recordEnd(react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
+        await recordEnd(react, owned, { end: result.end, model: { resolved, signal: run.signal, sessionId: owned.session.id, workloadId: built.workloadId } });
       });
       memory.scheduleExtraction(owned.owner, owned.session.id);
       await spared(ctx, ending, async () => {
@@ -1090,7 +1118,7 @@ interface LoopRun {
   readonly live: LiveRun;
   readonly resolved: Resolved<typeof BUDDY_TASK>;
   /** The build's generation intent, folded from the familiar's preset once per build. */
-  readonly params: SentIntent;
+  readonly intent: WordedIntent;
   readonly metered: boolean;
   readonly smallWindow: boolean;
   readonly react: RecordHostEvent;
@@ -1206,13 +1234,13 @@ function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<rea
 }
 
 async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Promise<BuddyBuildResult> {
-  const { owned, run, live, resolved, params, metered, smallWindow } = loop;
+  const { owned, run, live, resolved, intent, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const turn: LoopTurn = {
     ctx,
     principal: live.principal,
     resolved,
-    params,
+    intent,
     smallWindow,
     signal: run.signal,
     preamble: build.preamble,
@@ -1259,7 +1287,7 @@ async function endedOn(loop: LoopRun, stop: StepStop, workloadId: string, result
 
 // A model call the user starts in the workspace is refused once the workspace has spent its limit.
 async function requireRoom(ctx: BuddyContext, owned: OwnedSession, metered: boolean): Promise<void> {
-  if (limitStopOf(await workspaceBudget(ctx.buddyDb, owned.owner.ownerUserId, owned.session.id, metered), 0) === "reached") {
+  if (await workspaceLimitReached(ctx.buddyDb, owned.owner.ownerUserId, owned.session.id, metered)) {
     throw new DomainOperationError(BUDDY_OP_CODES.limitReached, "this workspace has reached its limit; raise the limit to go on");
   }
 }
@@ -1325,7 +1353,7 @@ export function createLoopVerbs(
         return null;
       }
       const resolved = await loopConnection(ctx, principal, new AbortController().signal);
-      if (limitStopOf(await workspaceBudget(ctx.buddyDb, principal.userId, owned.session.id, resolved.provider.metered), 0) === "reached") {
+      if (await workspaceLimitReached(ctx.buddyDb, principal.userId, owned.session.id, resolved.provider.metered)) {
         return null;
       }
       return await startBuild(ctx, principal, { sessionId, text: null, resumes: stopped.workloadId });
@@ -1339,7 +1367,7 @@ export function createLoopVerbs(
       const resolved = await loopConnection(ctx, principal, signal);
       await requireRoom(ctx, owned, resolved.provider.metered);
       const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
-      await compactSession({ ctx, principal, resolved, smallWindow: view.smallWindow, signal, preamble: "" }, owned, view.size, { trigger: "manual" });
+      await compactSession({ ctx, principal, resolved, smallWindow: view.smallWindow, signal, preamble: "" }, owned, { trigger: "manual" });
     },
     context: async ({ principal, sessionId }: BuddyContextParams): Promise<BuddyContextView> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);

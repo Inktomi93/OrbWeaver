@@ -488,7 +488,7 @@ interface SchemaRejectionRow {
 // The vendors' "schema too complex" refusals. Sources: recorded Anthropic 400s; Anthropic's structured-outputs doc for the
 // compile refusal; OpenAI's `invalid_json_schema` code; vLLM's xgrammar backend; llama.cpp's `json-schema-to-grammar.cpp`
 // `check_errors`. A refusal the table misses logs `provider.schema_rejection_unmapped`, and its body becomes a new row.
-const SCHEMA_REJECTIONS: readonly SchemaRejectionRow[] = [
+const SCHEMA_REJECTIONS = [
   { rule: "anthropic-optional-props", pattern: /too many optional parameters \((\d+)\).*?limit: (\d+)/su, ceiling: "optional-props" },
   { rule: "anthropic-union-props", pattern: /too many parameters with union types \((\d+)(?!\d).*?limit: (\d+)/su, ceiling: "union-props" },
   { rule: "anthropic-too-complex", pattern: /Schema is too complex for compilation/u },
@@ -501,14 +501,20 @@ const SCHEMA_REJECTIONS: readonly SchemaRejectionRow[] = [
   { rule: "guidance-grammar", pattern: /Invalid grammar specification/u },
   { rule: "no-grammar-backend", pattern: /No compatible structured output backend was found/u },
   { rule: "gbnf-conversion", pattern: /JSON schema conversion failed/u },
-];
+] as const satisfies readonly SchemaRejectionRow[];
 
 // A 400 that names a schema, a grammar or the response format but matches no row: logged, never guessed at.
 const SCHEMA_SHAPED_BODY = /schema|grammar|response_format/iu;
 
-// The violation a matched row reports.
-function rejectionViolation(row: SchemaRejectionRow, match: RegExpExecArray, mode: WireSchemaMode): WireSchemaViolation {
-  if (row.ceiling === undefined) {
+type SchemaRejection = (typeof SCHEMA_REJECTIONS)[number];
+
+// The violation a matched row reports: the row's own words and the counts the body quotes, never the body's text.
+type RejectionViolation =
+  | (Extract<WireSchemaViolation, { readonly kind: "vendor-refused" }> & { readonly rule: SchemaRejection["rule"] })
+  | Extract<WireSchemaViolation, { readonly count: number }>;
+
+function rejectionViolation(row: SchemaRejection, match: RegExpExecArray, mode: WireSchemaMode): RejectionViolation {
+  if (!("ceiling" in row)) {
     return { kind: "vendor-refused", mode, rule: row.rule };
   }
   return { kind: row.ceiling, mode, count: Number(match[1]), limit: Number(match[2]) };

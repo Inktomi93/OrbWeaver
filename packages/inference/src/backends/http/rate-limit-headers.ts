@@ -12,6 +12,7 @@
 // `rate_limit` event at.
 
 import type { ChatEvent, RateLimitSnapshot } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 
 const ANTHROPIC_RE = /^anthropic-ratelimit-(?<axis>[a-z-]+)-(?<field>limit|remaining|reset)$/u;
 const OPENAI_RE = /^x-ratelimit-(?<field>limit|remaining|reset)-(?<axis>[a-z-]+)$/u;
@@ -179,7 +180,8 @@ export function rateLimitFromHeaders(headers: Readonly<Record<string, string>> |
     const warning = top.utilization >= RATE_LIMIT_WARN_UTILIZATION;
     return {
       status: warning ? STATUS_WARNING : STATUS_ALLOWED,
-      rateLimitType: top.name,
+      // The axis is the server's word, the part of a header name the family patterns read; a name carries no credential.
+      rateLimitType: quotedText(top.name, NO_PROVIDER_SECRETS),
       resetsAt: top.axis.resetsAt ?? retryAt,
       utilization: top.utilization,
       surpassedThreshold: warning ? RATE_LIMIT_WARN_UTILIZATION : undefined,

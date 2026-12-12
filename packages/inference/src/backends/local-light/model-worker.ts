@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 import type { MessagePort, Transferable } from "node:worker_threads";
 import { parentPort, workerData } from "node:worker_threads";
 import type { InferenceLog, LocalLightModelCache, LocalLightWorkerOptions, LogFields } from "#src/contract/runtime.ts";
-import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
+import { NO_PROVIDER_SECRETS, quotedText, scrubbedText } from "#src/contract/sanitize.ts";
 import { toWorkerFailure } from "./worker-cache.ts";
 import type { LocalLightHostMessage, LocalLightLogLevel, LocalLightWorkerCall, LocalLightWorkerMessage, LocalLightWorkerValue } from "./worker-contract.ts";
 
@@ -76,7 +76,10 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
     log,
     detach: (name, fn) => {
       fn().catch((err: unknown) => {
-        log.warn({ name, err: scrubbedText(String(err), NO_PROVIDER_SECRETS) }, "local-light: a detached model task failed");
+        log.warn(
+          { name: quotedText(name, NO_PROVIDER_SECRETS), err: scrubbedText(String(err), NO_PROVIDER_SECRETS) },
+          "local-light: a detached model task failed",
+        );
       });
     },
   });

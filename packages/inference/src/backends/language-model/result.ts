@@ -28,7 +28,7 @@ import {
 import { isPlainObject } from "@orb/kit/guards";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { z } from "zod";
-import { cacheHitRatioOf, scrubbedText } from "#backends/http";
+import { cacheHitRatioOf, quotedFields, scrubbedText } from "#backends/http";
 import type { MeasuredCost, StreamDrain } from "#backends/wire";
 import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
 import type {
@@ -347,13 +347,17 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
     providerId: args.providerId,
     requestedModel: args.requestedModel,
     ...(usage.servedModel === null ? {} : { servedModel: scrubbedText(usage.servedModel, args.secrets) }),
-    turns: { ...generation.turns },
+    turns: generation.turns,
     droppedWarnings: warnings.map((warning) => ({ code: warning.code, message: warning.message })),
   });
+  // The knobs are the caller's own values in bags no type names per key, so each text leaf is quoted for the log.
   log.sampling({
     turnId,
-    requested: { ...args.requestedParams },
-    applied: { ...appliedSampling(knobs.sampling, warnings), ...(args.sentVerbosity !== undefined ? { verbosity: args.sentVerbosity } : {}) },
+    requested: quotedFields(args.requestedParams, args.secrets),
+    applied: quotedFields(
+      { ...appliedSampling(knobs.sampling, warnings), ...(args.sentVerbosity !== undefined ? { verbosity: args.sentVerbosity } : {}) },
+      args.secrets,
+    ),
     dropped: warnings
       .filter((warning) => DROPPED_SAMPLING_CODES.has(warning.code))
       .map((warning) => ({ knob: warning.knob ?? warning.code, reason: warning.message })),

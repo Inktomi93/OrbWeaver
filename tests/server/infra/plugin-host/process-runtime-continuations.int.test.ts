@@ -6,6 +6,7 @@ import {
   createPluginProcessEdge,
   FLOOD_HOST_CALLS,
   floatCommand,
+  frameField,
   hasOperation,
   installGuest,
   NATIVE_TIMEOUT_MS,
@@ -61,8 +62,16 @@ test("a returned command continuation reaches the parent's call limit rather tha
   await delivery.reached;
   await expect(invoking).resolves.toEqual({ toasts: [] });
   await settled;
+  // The guest's own report of the refused call is the outcome; it is held on its way in and let through, so the log read
+  // below follows the parent's record of it.
+  using refusal = edge.holdNext((value) => {
+    const message = frameField(value, "message");
+    return frameField(value, "kind") === "log" && typeof message === "string" && message.includes("continuation call budget");
+  });
   delivery.release();
-  await expect.poll(async () => (await guest.log()).map((line) => line.message).join("\n")).toContain("continuation call budget");
+  await refusal.reached;
+  refusal.release();
+  expect((await guest.log()).map((line) => line.message).join("\n")).toContain("continuation call budget");
   expect(nonEmpty(await guest.log()).some((line) => line.message === "unbounded completion")).toBe(false);
   const reads = edge.delivered.filter((value) => hasOperation(value, OP.read));
   expect(reads.length).toBeGreaterThan(1);

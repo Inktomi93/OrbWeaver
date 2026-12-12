@@ -56,7 +56,8 @@ async function storedSlice(h: ChatRoot, messages: SendOutcome["messages"]): Prom
   return wire.macros;
 }
 
-test("two plugins resolve to their own values in the turn, and the stored slice names each under its own plugin id", async () => {
+// A case that enables guests pays one watchdog and broker boot for its root plus one Worker per guest, so each is tagged `slow`.
+test("two plugins resolve to their own values in the turn, and the stored slice names each under its own plugin id", { tags: ["slow"] }, async () => {
   await using h = await textRoom(["The deck answers."], { server: { pluginSpawn: spawn } });
   const oracle = await installMacroGuest(h.root, h.owner, { slug: "oracle-deck", name: "Oracle Deck" }, [
     { name: "omen", description: "Draws an omen.", answer: "OMEN-VALUE" },
@@ -101,7 +102,7 @@ test("a plugin macro's answer reaches the turn as literal text, so a brace run i
   expect(await h.root.services.chat.getRuntimeVariables({ principal: h.owner, chatId: h.chatId })).toEqual({ control: "1" });
 });
 
-test("a legacy spelling two plugins both claim stays with the live name in the turn, not with either hyphenated plugin", async () => {
+test("a legacy spelling two plugins both claim stays with the live name in the turn, not with either hyphenated plugin", { tags: ["slow"] }, async () => {
   const claimed = "plugin_foo_bar_baz";
   await using h = await textRoom(["Done."], { server: { pluginSpawn: spawn } });
   await installMacroGuest(h.root, h.owner, { slug: "foo-bar" }, [{ name: "baz", description: "d", answer: "HYPHEN-VALUE" }]);

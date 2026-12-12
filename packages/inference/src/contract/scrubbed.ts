@@ -1,6 +1,6 @@
 // The text and the causes a reader may see of what a server said. A provider failure's message, its free-text fields and
-// its cause, a warning's text and a diagnostic's display fields take only these brands, so provider text that skips the
-// scrubber fails `tsc`.
+// its cause, a warning's text, a diagnostic's display fields and every log field's text take only these brands or an
+// own part, so provider text that skips the scrubber fails `tsc`.
 //
 // SECURITY: the brand is minted in the contract tier alone, so every tier that words a failure reaches a mint, and split
 // by what a mint takes. The scrubber `sanitize.ts` beside this file (`scrubbedText`, `scrubbedError`, the task seam's
@@ -27,12 +27,16 @@ declare const scrubbedErrorBrand: unique symbol;
  *  nothing a log serializer could print besides. */
 export type ScrubbedError = Error & { readonly [scrubbedErrorBrand]: true };
 
-// A part an own sentence may hold: text the scrubber minted, a number or a flag, a brand parsed at its own seam, or a
-// string type every value of which the code names. A widened `string` may be anything a server said, so it is `never`.
-// SECURITY: `any` (an abort reason, a worker's message data) distributes over every arm below and would pass as its own
-// part, and no lint rule reads a tagged template's holes. `unknown extends Part` holds only for the top types, `any` and
-// `unknown`, and refuses both before the arms run.
-type OwnPart<Part> = unknown extends Part
+/**
+ * A part an own sentence, a log line's message or a log field may hold: text the scrubber minted, a number or a flag, a
+ * brand parsed at its own seam, or a string type every value of which the code names. A widened `string` may be anything
+ * a server said, so it is `never`.
+ *
+ * @remarks SECURITY: `any` (an abort reason, a worker's message data) distributes over every arm below and would pass as
+ * its own part, and no lint rule reads a tagged template's holes. `unknown extends Part` holds only for the top types,
+ * `any` and `unknown`, and refuses both before the arms run.
+ */
+export type OwnPart<Part> = unknown extends Part
   ? never
   : Part extends ScrubbedText | number | bigint | boolean
     ? Part
@@ -61,10 +65,6 @@ export function ownText<const Parts extends readonly unknown[]>(
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the brand's own-words mint; the parts' type admits no provider text (UNSAFE_CAST_HOMES)
   return sentence as ScrubbedText;
 }
-
-/** Words the code names, as a log line's message takes them: a literal or closed union, a parsed brand or text already
- *  minted; a widened `string`, `any` and `unknown` are `never`. */
-export type OwnWords<Words extends string> = OwnPart<Words>;
 
 /** Scrubbed texts joined by a separator the code names: every piece is already minted, so the list reads as one. */
 export function joinedText<const Separator extends string>(pieces: readonly ScrubbedText[], separator: Separator & OwnPart<Separator>): ScrubbedText {

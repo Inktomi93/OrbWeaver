@@ -65,6 +65,8 @@ interface SdkRoomBase extends AsyncDisposable {
 export interface SdkPolicyRoom extends SdkRoomBase {
   readonly receipts: readonly TurnReceipt[];
   readonly held: ReadonlySet<SdkChild>;
+  /** Resolves when exactly `count` children are held: a child joins when its hold receipt arrives and leaves when it closes. */
+  readonly whenHeld: (count: number) => Promise<void>;
   readonly setPolicy: (patch: Partial<SdkPolicy>) => void;
   readonly release: () => void;
   readonly turn: (intent?: UserIntent) => ReturnType<ChatRoot["root"]["services"]["chat"]["generate"]>;
@@ -209,12 +211,24 @@ async function policyRoom(options: SdkPolicyRoomOptions): Promise<SdkPolicyRoom>
   const receipts: TurnReceipt[] = [];
   const held = new Set<SdkChild>();
   const released = new WeakSet<SdkChild>();
+  const heldWaiters = new Set<{ readonly count: number; readonly resolve: () => void }>();
+  const heldChanged = (): void => {
+    for (const waiter of heldWaiters) {
+      if (waiter.count === held.size) {
+        heldWaiters.delete(waiter);
+        waiter.resolve();
+      }
+    }
+  };
   const { h, connection, childCounts } = await openSdkRoom(construction, {
     options: rootOptions,
     transcript: history === 0 ? undefined : engineHistory(history),
     scenario: (runtime) => ({ kind: "policy", policy, runtime }),
     onSpawn: (child) => {
-      child.once("close", () => held.delete(child));
+      child.once("close", () => {
+        held.delete(child);
+        heldChanged();
+      });
     },
     onReceipt: (receipt, child) => {
       if (receipt.kind !== "turn") {
@@ -223,6 +237,7 @@ async function policyRoom(options: SdkPolicyRoomOptions): Promise<SdkPolicyRoom>
       receipts.push(turnReceiptSchema.parse(receipt));
       if (receipt.held) {
         held.add(child);
+        heldChanged();
       }
     },
   });
@@ -242,6 +257,14 @@ async function policyRoom(options: SdkPolicyRoomOptions): Promise<SdkPolicyRoom>
     childCounts,
     receipts,
     held,
+    whenHeld: (count): Promise<void> => {
+      if (held.size === count) {
+        return Promise.resolve();
+      }
+      const reached = Promise.withResolvers<void>();
+      heldWaiters.add({ count, resolve: reached.resolve });
+      return reached.promise;
+    },
     setPolicy: (patch): void => {
       policy = sdkPolicySchema.parse({ ...policy, ...patch });
     },

@@ -19,8 +19,8 @@
 // NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
 
 import { reasoningReplayOf } from "@orb/contracts/inference";
-import type { ChatTurnInput, SentIntent, ToolCallInput } from "@orb/inference";
-import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, turnRouteOf, wireToolsOf } from "@orb/inference";
+import type { ChatTurnInput, ToolCallInput, WordedIntent } from "@orb/inference";
+import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -28,7 +28,7 @@ import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/param
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
 import { selectCompanion, stampSeen } from "../persistence/companion.ts";
-import { contextViewOf } from "../persistence/settings.ts";
+import { sendFitOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
@@ -87,11 +87,11 @@ interface ChatRound {
   readonly principal: BuddyChatParams["principal"];
   readonly resolved: BuddyConnection;
   readonly offer: BuddyToolOffer<"chat">;
-  readonly size: number;
   readonly signal: AbortSignal;
   /** The turn's generation intent, folded from the familiar's preset once per turn — the same fold a build step
-   *  runs, so one preset samples the familiar's chat and its builds alike. */
-  readonly params: SentIntent;
+   *  runs, so one preset samples the familiar's chat and its builds alike. Each round sizes its own reply cap from it
+   *  on the route that round is sent on. */
+  readonly intent: WordedIntent;
   /** The buddy's voice, written once when the turn begins so every round of the turn sends the same bytes. */
   readonly voice: string;
 }
@@ -105,16 +105,17 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     estimateTokens(BUDDY_CHAT_PROMPT) +
     estimateTokens(round.voice) +
     (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))));
-  // The facts the round's copy is built for are the route this round is sent on: the turn's last round offers no tools,
-  // and a tool-less turn may go out on another route than a tool round.
-  const sentOn = turnRouteOf(round.resolved, { params: round.params, tools: definitions !== undefined, terminal: false, continues: false }).connection;
+  // The window, reply cap and replay facts the round's copy is built for are those of the route this round is sent on:
+  // the turn's last round offers no tools, and a tool-less turn may go out on another route than a tool round.
+  const { route: sentOn, view } = await sendFitOf(ctx.db, owner.agentUserId, round.resolved, { params: round.intent, tools: definitions !== undefined });
+  const params = presetIntent(round.intent, sentOn, view.size);
   const generation = generationOf(sentOn);
   const entries = windowOf(
     await selectChatEntries(ctx.buddyDb, owner.ownerUserId),
-    promptRoomOf(round.size, generationReadOf(sentOn), round.params.maxOutputTokens),
+    promptRoomOf(view.size, generationReadOf(sentOn), params.maxOutputTokens),
     prefix,
   );
-  const copy = sendCopy(entries, round.size, resolveCarryReasoning(round.params, generation, []), reasoningReplayOf(generation));
+  const copy = sendCopy(entries, view.size, resolveCarryReasoning(params, generation, []), reasoningReplayOf(generation));
   const backendCalls: ToolEntry[] = [];
   // A backend that owns the tool loop counts its rounds here: past the ceiling the runtime would end the turn as its
   // own max-turns error, dropping every round's record and spend. The gate stops the turn while it is still a success
@@ -144,7 +145,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
       : undefined;
   const result = await ctx.runChatTurn({
     connection: round.resolved,
-    params: round.params,
+    params,
     systemPrompt: { static: BUDDY_CHAT_PROMPT, dynamic: round.voice },
     signal,
     history: copy.history,
@@ -192,12 +193,10 @@ export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick
         const agentUserId = await requireCallerAgent(ctx, principal.userId);
         const owner = { ownerUserId: principal.userId, agentUserId };
         const { resolved, intent } = await loopTurnRoute(ctx, principal, signal);
-        const { size } = await contextViewOf(ctx.db, agentUserId, resolved);
         const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
         const companion = await selectCompanion(ctx.db, agentUserId);
         const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
-        const params = presetIntent(intent, resolved, size);
-        const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice, params };
+        const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), signal, voice, intent };
         const sentAt = ctx.now();
         await stampSeen(ctx.db, agentUserId, sentAt);
         await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], sentAt);

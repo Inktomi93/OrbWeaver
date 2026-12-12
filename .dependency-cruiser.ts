@@ -628,6 +628,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/settings/substrate/seed-themes.ts": "SEED_THEMES: the seeded theme table",
   "packages/server/src/domain/settings/substrate/merge.ts":
     "deepMergePlain: the section-patch merge whose tagged-value replacement its unit suite drives directly, which the settings door does not forward",
+  "packages/server/src/domain/rpg/substrate/merge.ts":
+    "applyLockedPatch: the lock-honoring snapshot merge whose own-key reads its unit suite drives directly, which the rpg door does not forward",
   "packages/server/src/domain/settings/verbs/upstream-probes.ts": "UPSTREAM_ANSWER_TTL_MS: the probe answer lifetime",
   "packages/server/src/primitives/serde/chat/index.ts":
     "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
@@ -1653,6 +1655,10 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/buddy/lib/den-rooms.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-rooms.ts": "denRoomSlots, DEN_FIXED_SLOTS and denRoomFor: each room's slot plan and the room the Den picks",
+  },
+  "tests/client/features/rpg/lib/glyphs.dom.test.ts": {
+    "packages/client/src/features/rpg/lib/glyphs.ts":
+      "resolveItemIcon, resolveTrackerIcon, resolveConditionGlyph and ITEM_ICON_CHOICES: the feature-private glyph lookups whose own-key reads the suite drives directly, which no door forwards",
   },
   "tests/client/features/buddy/den-phone.ct.tsx": {
     "packages/client/src/features/buddy/lib/den-cocoon.ts": "COCOON_HUSK_FRAME and cocoonPlayMs: the husk frame the Den keeps and how long a hatch plays",

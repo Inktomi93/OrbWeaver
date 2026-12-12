@@ -8,6 +8,7 @@
 // @subject packages/inference/src/backends/local-light/readiness.ts
 // @subject packages/server/src/entry/boot/local-light-prefetch.ts
 
+import { watch } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -111,6 +112,8 @@ interface Scripted {
     more?: { readonly dimensions?: number; readonly instruction?: string },
   ) => ReturnType<ServerTestHarness["app"]["runtime"]["executor"]["embed"]>;
   readonly record: () => Promise<readonly string[]>;
+  /** Resolves when the worker has recorded `line`, on the record file's own change events. */
+  readonly recorded: (line: string) => Promise<void>;
   /** Let every `hold` run the kernel is blocking finish. */
   readonly release: () => Promise<void>;
   /** How wide the connection's space is, which every scripted vector matches. */
@@ -141,6 +144,7 @@ async function scripted(construction: AsyncDisposableStack, env: ServerHarnessOp
   // The worker loads the kernel at its first call, so the file may be written after the root exists. The scripted
   // vectors are as wide as the connection's own space, so no case is refused for a width it did not mean to test.
   await writeFile(kernelPath, kernelSource(recordPath, connection.capability.embedding.dims));
+  const record = async (): Promise<readonly string[]> => (await readFile(recordPath, "utf8")).split("\n").filter((line) => line.length > 0);
   return {
     root,
     connection,
@@ -152,7 +156,25 @@ async function scripted(construction: AsyncDisposableStack, env: ServerHarnessOp
         ...more,
       }),
     width: connection.capability.embedding.dims,
-    record: async () => (await readFile(recordPath, "utf8")).split("\n").filter((line) => line.length > 0),
+    record,
+    recorded: async (line): Promise<void> => {
+      const seen = Promise.withResolvers<void>();
+      const look = (): void => {
+        record().then((lines) => {
+          if (lines.includes(line)) {
+            seen.resolve();
+          }
+        }, seen.reject);
+      };
+      // The watcher exists before the first look, so a line written between the two still raises an event.
+      const watcher = watch(recordPath, look);
+      try {
+        look();
+        await seen.promise;
+      } finally {
+        watcher.close();
+      }
+    },
     release,
   };
 }
@@ -363,7 +385,7 @@ test("with the query worker, a query embed returns while an indexing call is hel
   timeout: 3 * QUERY_WORKER_BUDGET_MS,
 }, async () => {
   await using construction = new AsyncDisposableStack();
-  const { root, connection, embed, record, release, width } = await scripted(construction, QUERY_WORKER_ON);
+  const { root, connection, embed, record, recorded, release, width } = await scripted(construction, QUERY_WORKER_ON);
   const queryEmbed = (text: string): ReturnType<typeof root.app.runtime.executor.embed> =>
     root.app.runtime.executor.embed({
       connection: { ...connection, model: HOLD_MODEL },
@@ -387,7 +409,7 @@ test("with the query worker, a query embed returns while an indexing call is hel
   const heldCard = "HOLD the first card";
   const cards = [heldCard, "a second card"];
   const indexed = embed(HOLD_MODEL, cards);
-  await expect.poll(async () => (await record()).includes(`hold:start:${heldCard}`), { timeout: QUERY_WORKER_BUDGET_MS }).toBe(true);
+  await recorded(`hold:start:${heldCard}`);
   let queried: Awaited<ReturnType<typeof root.app.runtime.executor.embed>> | undefined;
   const querying = queryEmbed("a lighthouse").then((result) => {
     queried = result;
@@ -425,30 +447,39 @@ test("with the query worker, the first query before its copy of the encoder load
 
 test("on the shared worker alone, a query waits for the held indexing call, then runs ahead of the indexing queued behind it", async () => {
   await using construction = new AsyncDisposableStack();
-  const { root, connection, embed, record, release, width } = await scripted(construction);
+  const { root, connection, embed, record, recorded, release, width } = await scripted(construction);
   const held = embed(HOLD_MODEL, ["HOLD the first card"]);
-  await expect.poll(async () => (await record()).includes("hold:start:HOLD the first card")).toBe(true);
-  const queued = embed(HOLD_MODEL, ["a queued card"]);
-  const queried = root.app.runtime.executor.embed({
-    connection: { ...connection, model: HOLD_MODEL },
-    input: ["a lighthouse"],
-    inputType: "query",
-    signal: new AbortController().signal,
-  });
-  // Both calls reach the scheduler's queues before the held call is let go.
-  await new Promise((resolve) => {
-    setImmediate(resolve);
-  });
-  expect((await record()).filter((line) => line.startsWith("hold:start:"))).toEqual(["hold:start:HOLD the first card"]);
-  await release();
-  const [, queuedResult, queryResult] = await Promise.all([held, queued, queried]);
-  expect((await record()).filter((line) => line.startsWith("hold:start:"))).toEqual([
-    "hold:start:HOLD the first card",
-    "hold:start:a lighthouse",
-    "hold:start:a queued card",
-  ]);
-  expect(asRows(queryResult.vectors)).toEqual([heldVector("a lighthouse", width)]);
-  expect(asRows(queuedResult.vectors)).toEqual([heldVector("a queued card", width)]);
+  const heldSettled = Promise.allSettled([held]);
+  let followersSettled: Promise<unknown> = Promise.resolve();
+  try {
+    await recorded("hold:start:HOLD the first card");
+    const queued = embed(HOLD_MODEL, ["a queued card"]);
+    const queried = root.app.runtime.executor.embed({
+      connection: { ...connection, model: HOLD_MODEL },
+      input: ["a lighthouse"],
+      inputType: "query",
+      signal: new AbortController().signal,
+    });
+    followersSettled = Promise.allSettled([queued, queried]);
+    // Both calls reach the scheduler's queues before the held call is let go.
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+    expect((await record()).filter((line) => line.startsWith("hold:start:"))).toEqual(["hold:start:HOLD the first card"]);
+    await release();
+    const [, queuedResult, queryResult] = await Promise.all([held, queued, queried]);
+    expect((await record()).filter((line) => line.startsWith("hold:start:"))).toEqual([
+      "hold:start:HOLD the first card",
+      "hold:start:a lighthouse",
+      "hold:start:a queued card",
+    ]);
+    expect(asRows(queryResult.vectors)).toEqual([heldVector("a lighthouse", width)]);
+    expect(asRows(queuedResult.vectors)).toEqual([heldVector("a queued card", width)]);
+  } finally {
+    // A failing case lets the held run finish and joins every call, so no call outlives the root as an unhandled rejection.
+    await release();
+    await Promise.all([heldSettled, followersSettled]);
+  }
 });
 
 test("a new account's sign-up seed loads its encoder on both workers when a finished load left the weights on disk, and loads nothing otherwise", {
