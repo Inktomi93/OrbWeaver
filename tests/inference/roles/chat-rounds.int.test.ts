@@ -5,12 +5,13 @@
 // @subject packages/inference/src/roles/chat-rounds.ts
 import type { StructuredVehicle } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { carriesForcedToolRound, carriesOfferedTools, carriesStructured, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
+import { carriesForcedToolRound, carriesStructured, runStructuredChat, toForcedToolRoundRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import { carriesOfferedTools } from "#inference/roles/chat-rounds.ts";
 import type { SseEvent } from "../conformance/transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "../conformance/transport.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";

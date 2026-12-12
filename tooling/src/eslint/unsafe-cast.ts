@@ -89,6 +89,9 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/inference/src/plan/role-floor.ts": {
     floored: `${MINT_RULING}: \`roleFloorTurnOf\` is the one mint of a \`FlooredHistory\`, the only history \`buildWirePlan\` takes, after the step made it legal for the route's floor`,
   },
+  "packages/inference/src/roles/turn-route.ts": {
+    route: `${MINT_RULING}: \`turnRouteOf\` is the one mint of a \`TurnRoute\`, after the selector chose the route a turn with its needs is sent on`,
+  },
   "packages/kit/src/json-schema/index.ts": {
     "normalizeSchemaNode(projected)": `${MINT_RULING}: \`projectJsonSchema\` is the one producer of a \`WireReady\` schema`,
   },

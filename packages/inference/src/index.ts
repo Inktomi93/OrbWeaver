@@ -108,7 +108,7 @@ export type {
 } from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 export { resolveCachePolicy } from "./plan/cache.ts";
-export { prefillFitFor, structuredFitFor } from "./plan/compose.ts";
+export { structuredFitFor } from "./plan/compose.ts";
 export { presetCarriageOf } from "./plan/preset-carriage.ts";
 // `resolveCarryReasoning` is exported beside the whole funnel because the chat engine needs exactly one of its answers
 // before the first wire call: the `conversation` rung materializes prior thinking at the history-build seam, which runs
@@ -128,14 +128,12 @@ export {
   supportsManagedCompaction,
 } from "./resolve/index.ts";
 export type { AttachmentVerdict } from "./roles/attachment-fit.ts";
-export { attachableTypesOf, attachmentVerdictOf } from "./roles/attachment-fit.ts";
 // The chat turn's one neutral-to-backend projection: a caller hands over a history array and its tools as definitions
 // and an execute callback, and never branches on the connection's wire itself.
 export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
 // The two non-turn chat calls behind neutral inputs: a structured-output call and a forced tool round.
 export {
   carriesForcedToolRound,
-  carriesOfferedTools,
   carriesStructured,
   forcesToolRound,
   runStructuredChat,
@@ -143,6 +141,10 @@ export {
 } from "./roles/chat-rounds.ts";
 export { unavailableRefusal } from "./roles/role-clients.ts";
 export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-turn.ts";
+// The route a turn is sent on and what it carries there, asked before the request exists: every pre-turn question a
+// caller asks reads this answer, never the connection's first offered route.
+export type { TurnNeeds, TurnPrefill, TurnRoute } from "./roles/turn-route.ts";
+export { turnAttachmentVerdict, turnRouteOf } from "./roles/turn-route.ts";
 export { presetRouteOf } from "./route/index.ts";
 
 export async function createInferenceRuntime(deps: InferenceDeps): Promise<InferenceRuntime> {

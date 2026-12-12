@@ -5,7 +5,7 @@ import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { ChatResult, Resolved } from "@orb/inference";
-import { carriesOfferedTools, NoConnectionError } from "@orb/inference";
+import { NoConnectionError, turnRouteOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyStepUsage } from "../contract/loop.ts";
@@ -26,7 +26,8 @@ export async function loopConnection(ctx: Pick<BuddyContext, "resolveBuddyConnec
     }
     throw err;
   }
-  if (!carriesOfferedTools(resolved)) {
+  // The loop's every step is a tool turn: its tools must ride on the route the selector sends that turn on.
+  if (!turnRouteOf(resolved, { params: {}, tools: true, terminal: false, continues: false }).toolsRide) {
     throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your familiar's model makes no tool calls; assign a model that does");
   }
   return resolved;

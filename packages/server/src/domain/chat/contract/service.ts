@@ -173,7 +173,7 @@ export interface ChatService {
    *  outside the room's consent set reads `host_unavailable`, and its connection is never read. */
   readonly checkSendAvailability: (params: CheckSendAvailabilityParams) => Promise<RoomSendAvailability>;
   /** What the room's next turn can carry beside pictures and video: the attachment types the host's chat route sends
-   *  (inference's `attachableTypesOf`), so the composer offers only the attachments a turn sends. Member-gated like
+   *  (inference's `turnRouteOf`, for the route a plain turn is sent on), so the composer offers only the attachments a turn sends. Member-gated like
    *  `checkSendAvailability`; a host outside the consent set, or one that cannot run a turn, offers none. */
   readonly getRoomInput: (params: GetRoomInputParams) => Promise<RoomInput>;
   /** Read ONE roster character's card, field-clamped to the room's `memberCardVisibility` (D22 — the host

@@ -26,7 +26,7 @@ import type {
   ChatTurnInput,
   HistoryMediaKind,
 } from "@orb/inference";
-import { attachmentVerdictOf, mediaPart, toChatRequest } from "@orb/inference";
+import { mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -40,6 +40,7 @@ import {
   HISTORY_MESSAGE_WITNESS,
   ownDropCode,
 } from "#inference/backends/wire/chat-request-witness.ts";
+import { attachmentVerdictOf } from "#inference/roles/attachment-fit.ts";
 import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
 import { chatCapability, driveRouteTurn, modelForWire } from "../../conformance/runtime.fixtures.ts";
 import { OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";

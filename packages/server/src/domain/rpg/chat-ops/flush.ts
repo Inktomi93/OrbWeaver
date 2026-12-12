@@ -37,10 +37,8 @@
 // it never rolls back a write that already landed. `flushTurn` below states the reasoning.
 
 import type { RoomAdmission } from "@orb/contracts/chat";
-import { coEmitsProseWithTools } from "@orb/contracts/inference";
 import type { RpgExtractionMode, RpgFlushOutcome, RpgFoldFallbackReason, RpgMergeLosses, RpgRecordedToolCall, RpgRefusedQuestCall } from "@orb/contracts/rpg";
 import { markMergeLosses, markRefusedQuestCalls, recordToolCalls, rpgJournalTypeSchema } from "@orb/contracts/rpg";
-import { generationOf } from "@orb/inference";
 import type { ChatTurnId, MessageId, MessageVariantId } from "@orb/kit/ids";
 import type { RpgTurnContext } from "../contract/chat-turn.ts";
 import type { StagedTurnFlush } from "../contract/params.ts";
@@ -48,7 +46,7 @@ import type { RpgContext, RpgGameRow, RpgJournalRow, RpgRunToolRound, TurnWriteF
 import { findLatestAssistantSlotSeq } from "../persistence/snapshots.ts";
 import { recordTurnToolCalls } from "../persistence/turn-tool-calls.ts";
 import { commitTurnWrite, turnBaseState } from "../snapshot-edit.ts";
-import { deriveTrackersReadOnly } from "../substrate/readonly-axis.ts";
+import { deriveTrackersReadOnly, silencesProseOnFold } from "../substrate/readonly-axis.ts";
 import { isReconcileBeat } from "./reconcile-cadence.ts";
 
 /** The committed assistant slot a completed turn flushes onto (the snapshot key + the journal lineage stamp)
@@ -189,7 +187,7 @@ function foldFallbackReason(turn: CompletedTurn, mode: RpgExtractionMode, calls:
   if (turn.turnConnection.terminalToolsCollided.length > 0) {
     return "terminal-declaration-collided";
   }
-  return coEmitsProseWithTools(generationOf(turn.turnConnection.connection)) ? "no-terminal-channel" : "local-engine-fold-guard";
+  return silencesProseOnFold(turn.turnConnection.connection) ? "local-engine-fold-guard" : "no-terminal-channel";
 }
 
 function resolveStateRound(ctx: RpgContext, game: RpgGameRow, turn: CompletedTurn, mode: RpgExtractionMode): RpgRunToolRound {

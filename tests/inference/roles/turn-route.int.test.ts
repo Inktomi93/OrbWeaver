@@ -1,0 +1,113 @@
+// A turn's pre-turn questions are answered for the route the selector sends that turn on, never the connection's first
+// offered route. Each case resolves a shipped multi-route row through the real resolver and asks the door with the turn's
+// needs; the first route's own answer is the control that the two routes disagree.
+// @subject packages/inference/src/roles/turn-route.ts
+import type { DeclaredCapability } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import type { Resolved, TurnNeeds } from "@orb/inference";
+import { turnRouteOf } from "@orb/inference";
+import { expect, test } from "@orb/testkit/node";
+import { onRoute } from "#inference/contract/resolved.ts";
+import { carriesOfferedTools } from "#inference/roles/chat-rounds.ts";
+import { PREFILL_TURNS } from "../plan/plan.fixtures.ts";
+import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
+
+const PLAIN: TurnNeeds = { params: {}, tools: false, terminal: false, continues: false };
+const TOOL_TURN: TurnNeeds = { ...PLAIN, tools: true };
+const CONTINUED_TOOL_TURN: TurnNeeds = { ...PLAIN, tools: true, continues: true };
+
+/** The connection addressed by its first offered route alone, the route a first-route read answers for. */
+function onRouteFirst(connection: Resolved<"chat">): Resolved<"chat"> {
+  const [first] = connection.routes ?? [];
+  if (first === undefined) {
+    throw new Error("the row offers one route");
+  }
+  const { routes: _offered, ...addressed } = onRoute(connection, first);
+  return addressed;
+}
+
+/** A vLLM model that continues a trailing row, stated with or without tools. Its row offers chat completions, Responses
+ *  and Messages, in that order. */
+function continuingVllm(tools: boolean): DeclaredCapability {
+  return declaredCapabilitySchema.parse({
+    kind: "generation",
+    server: { detectServer: false },
+    generation: { input: ["text"], turns: { assistantPrefill: true }, ...(tools ? {} : { tools: null }) },
+  });
+}
+
+test("OpenAI 6.2 on auto: a tool turn's tools ride on Responses, where the first route would withhold them", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6.2-sol", api: "auto" });
+  expect(connection.api).toBe("chat-completions");
+  // Control: the first offered route carries no tools for this model.
+  expect(carriesOfferedTools(onRouteFirst(connection))).toBe(false);
+
+  const route = turnRouteOf(connection, TOOL_TURN);
+  expect(route.connection.api).toBe("responses");
+  expect([route.carriesTools, route.toolsRide]).toEqual([true, true]);
+  // The route keeps the offer: the runner still chooses over the real request.
+  expect(route.connection.routes?.map((offered) => offered.api)).toEqual(["chat-completions", "responses"]);
+});
+
+test("OpenRouter Claude on auto: a continued tool turn goes to Messages, which keeps the continued row beside its tools", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: OPENROUTER_PROVIDER_ID,
+    model: "anthropic/claude-sonnet-4",
+    api: "auto",
+    capability: generationCapability({ turns: PREFILL_TURNS }),
+  });
+  expect(connection.api).toBe("chat-completions");
+  // Control: the first offered route stands the continued row down beside tools.
+  expect(turnRouteOf(onRouteFirst(connection), CONTINUED_TOOL_TURN).prefill).toMatchObject({ honored: false });
+
+  const route = turnRouteOf(connection, CONTINUED_TOOL_TURN);
+  expect(route.connection.api).toBe("anthropic-messages");
+  expect(route.toolsRide).toBe(true);
+  expect(route.prefill).toEqual({ honored: true });
+});
+
+test("tools no route carries never stand a continued row down: the turn sends without them and keeps its continuation", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: VLLM_PROVIDER_ID,
+    model: "qwen3.8-27b",
+    api: "auto",
+    declared: continuingVllm(false),
+  });
+
+  const route = turnRouteOf(connection, CONTINUED_TOOL_TURN);
+  expect([route.carriesTools, route.toolsRide]).toEqual([false, false]);
+  expect(route.prefill).toEqual({ honored: true });
+});
+
+test("a pinned route whose tools stand the continued row down says so, and the turn keeps its tools", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: VLLM_PROVIDER_ID,
+    model: "qwen3.8-27b",
+    api: "chat-completions",
+    declared: continuingVllm(true),
+  });
+
+  const route = turnRouteOf(connection, CONTINUED_TOOL_TURN);
+  expect(route.connection.api).toBe("chat-completions");
+  expect(route.toolsRide).toBe(true);
+  expect(route.prefill).toMatchObject({ honored: false, warning: { code: WARNING_CODE.prefillSuppressedByTools } });
+  // Control: the same pin with no tools continues.
+  expect(turnRouteOf(connection, { ...PLAIN, continues: true }).prefill).toEqual({ honored: true });
+});
+
+test("a pinned row offers one route, and answers for the connection as resolved", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6.2-sol", api: "chat-completions" });
+  expect(connection.routes).toBeUndefined();
+
+  const route = turnRouteOf(connection, TOOL_TURN);
+  expect(route.connection).toBe(connection);
+  expect([route.carriesTools, route.toolsRide]).toEqual([false, false]);
+});
