@@ -7,7 +7,7 @@
 // @subject packages/inference/src/plan/preset-carriage.ts
 import type { Capability, Task } from "@orb/contracts/inference";
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
-import { cachePolicyContextOf, carriesStructured, presetCarriageOf } from "@orb/inference";
+import { cachePolicyContextOf, presetCarriageOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
 
@@ -43,10 +43,9 @@ test("a generation model is refused every vector task by name at resolve, so a r
   }
 });
 
-test("a structured gate reads no vehicle on an embedder, and the preset screen refuses it as no generation model", async () => {
+test("the preset screen refuses an embedder as no generation model", async () => {
   await using root = await createRuntimeRoot();
   const embedder = await wireConnection(root, { task: "embed", providerId: VLLM_PROVIDER_ID, model: "embedder", baseUrl: BOX, capability: EMBEDDER });
-  expect(carriesStructured(embedder)).toBe(false);
   expect(() => presetCarriageOf(embedder, {}, cachePolicyContextOf(embedder, false), new Set())).toThrow(
     expect.objectContaining({
       kind: "invalid",

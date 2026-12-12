@@ -5,7 +5,6 @@
 import type { UserIntent } from "@orb/contracts/preset";
 import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
-import { carriesForcedToolRound } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
@@ -17,6 +16,7 @@ import {
   primaryStateRound,
   silencesProseOnFold,
   structuredVehicleUnavailable,
+  toolRoundRoute,
 } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { buildExtractionUserPrompt, cheapRoundTools, extractionSystem, resolveExtractionRefs, toolRoundSystem, toolRoundUserPrompt } from "./prompts.ts";
@@ -52,8 +52,8 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
     return {
       trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn, params),
       foldGuarded: silencesProseOnFold(conn, params.turn),
-      canPopulate: hasStructuredWriter(conn),
-      structuredUnavailable: structuredVehicleUnavailable(game.config.stateCaptureVehicle, conn),
+      canPopulate: hasStructuredWriter(conn, params.round),
+      structuredUnavailable: structuredVehicleUnavailable(game.config.stateCaptureVehicle, conn, params.round),
     };
   };
 }
@@ -86,13 +86,13 @@ export function stateRoundRequestText(
   }
   const wireTools = buildToolRoundWireTools(refs, config, prose);
   const shapes = structuredShapes(conn, refs, wireTools, params);
-  const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
+  const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
   if (primary !== null) {
     const round = structuredRound(primary, shapes.schemas()[primary], wireTools, { lead: toolRoundSystem(inputs), prose });
     return [round.systemPrompt, userPrompt, JSON.stringify(round.format.schema)];
   }
   return vehicle === "cheap-tools"
-    ? [toolRoundSystem(inputs), toolRoundUserPrompt(userPrompt, prose), JSON.stringify(cheapRoundTools(conn, wireTools))]
+    ? [toolRoundSystem(inputs), toolRoundUserPrompt(userPrompt, prose), JSON.stringify(cheapRoundTools(toolRoundRoute(conn, params), wireTools))]
     : [toolRoundSystem(inputs), userPrompt, JSON.stringify(wireTools)];
 }
 
@@ -116,7 +116,7 @@ export function buildResolveStateRoundFit(input: RpgRoundsAssemblyDeps): RpgCont
     const userPrompt = buildExtractionUserPrompt([], baseState, config, prose);
     const sent = await roomWindowed(deps, chatId, conn);
     const params = await stateRoundIntent(deps, chatId);
-    const toolRound = carriesForcedToolRound(sent);
+    const toolRound = toolRoundRoute(sent, params).forcedRound;
     const windowTokens = stateRoundWindowOf(sent, {
       toolRound,
       params,

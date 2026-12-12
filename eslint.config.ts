@@ -683,10 +683,20 @@ const serverImportGlob = (home: string): string => (home.endsWith("/") ? `${home
 // A per-turn verdict reads the route the turn is sent on, which only inference's `turnRouteOf` answers. These capability
 // reads take any connection, so a server caller would answer for the connection's first offered route. No server source
 // is a home.
+// The per-route chat facts a server caller would read off a connection's first offered route. Each is a field of the
+// turn route inference's `turnRouteOf` answers for the route the turn is sent on.
 const TURN_VERDICT_RESTRICTION = {
   regex: "^@orb/contracts/inference(?:/|$)",
-  importNames: ["acceptsAssistantPrefill", "coEmitsProseWithTools"],
-  message: "Ask inference's turnRouteOf for the route the turn is sent on, and read its prefill and coEmitsProse.",
+  importNames: [
+    "acceptsAssistantPrefill",
+    "coEmitsProseWithTools",
+    "acceptsImageInput",
+    "bindsThinkingToPrefix",
+    "acceptsTurnScopedSystem",
+    "acceptsMidConversationSystem",
+    "acceptsHistorySystemRows",
+  ],
+  message: "Ask inference's turnRouteOf for the route the turn is sent on, and read its prefill, coEmitsProse, imageInput or systemRows.",
 };
 const serverImportRules = (lifted: ServerImportRow | null, ...added: readonly object[]): Linter.RulesRecord => ({
   "no-restricted-imports": [

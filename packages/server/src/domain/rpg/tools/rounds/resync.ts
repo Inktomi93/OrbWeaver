@@ -5,7 +5,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgGameConfig, RpgSnapshotState, RpgToolCall } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
-import { carriesForcedToolRound, GenerationObservationPersistenceError, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
+import { GenerationObservationPersistenceError, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -13,7 +13,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { ExtractCtx, PromptInputs, RpgRoundsAssemblyDeps, RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
-import { fallbackStateRound, hasStructuredWriter, hasToolWriter, primaryStateRound } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { fallbackStateRound, hasStructuredWriter, primaryStateRound, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
@@ -70,7 +70,7 @@ const RESYNC_FAILED_REASON = "the model call failed, so nothing was rebuilt:";
 // button is not, and was ruled out explicitly.
 //
 // The STRUCTURED arm survives as the degrade, unchanged: a connection that cannot carry a forced tool round
-// (`carriesForcedToolRound` — the terminal-tools channel is a CHAT-pipeline mount, not a state-round vehicle)
+// (`toolRoundRoute`'s `forcedRound` — the terminal-tools channel is a CHAT-pipeline mount, not a state-round vehicle)
 // rides the structured extraction with the projected schema. Same delta either way — the shared-plane proof.
 
 /** The resync's own log namespace for every round it drives, so a catch-up's losses stay on the resync's trail. */
@@ -86,7 +86,7 @@ async function resyncViaToolRound(
   deps: RpgRoundsDeps,
   args: {
     readonly chatId: ChatId;
-    /** A connection that carries a forced tool round (`carriesForcedToolRound`); any other takes the structured
+    /** A connection whose round route carries a forced tool round (`toolRoundRoute`); any other takes the structured
      *  degrade instead. */
     readonly conn: Resolved<"chat">;
     readonly baseState: RpgSnapshotState;
@@ -95,12 +95,14 @@ async function resyncViaToolRound(
     readonly signal: AbortSignal;
   },
 ): Promise<ResyncRoundResult> {
-  const { chatId, conn, inputs, userPrompt } = args;
+  const { chatId, inputs, userPrompt } = args;
   const { refs, config, prose } = inputs;
   const tools = buildToolRoundWireTools(refs, config, prose);
   const params = await stateRoundIntent(deps, chatId);
+  const route = toolRoundRoute(args.conn, params);
+  const conn = route.connection;
   const shapes = structuredShapes(conn, refs, tools, params);
-  const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
+  const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
   const lead = { lead: toolRoundSystem(inputs), prose };
   if (primary !== null) {
     return await resyncViaStructuredRound(deps, { ...args, round: structuredRound(primary, shapes.schemas()[primary], tools, lead), priorCalls: [] });
@@ -110,7 +112,7 @@ async function resyncViaToolRound(
   try {
     const result = await deps.executor.runChatTurn(
       toForcedToolRoundRequest({
-        connection: conn,
+        route,
         // Same correlation key as the in-turn round (see `ExtractCtx.chatId`) — a host-clicked resync is exactly
         // the moment an operator is reading the wire ring for that chat.
         chatId,
@@ -134,7 +136,7 @@ async function resyncViaToolRound(
     deps.logger.warn({ event: RESYNC_EVENTS.failed, chatId, model: conn.model, api: conn.api, err }, "rpg resync tool round failed");
     return { ok: false, reason: `${RESYNC_FAILED_REASON} ${errorMessage(err)}` };
   }
-  const fallback = fallbackStateRound(conn, calls, shapes.plans);
+  const fallback = fallbackStateRound(calls, shapes.plans);
   if (fallback !== null) {
     logStructuredFallback({
       logger: deps.logger,
@@ -207,11 +209,11 @@ function resyncNeededTokens(
   }
   const tools = buildToolRoundWireTools(inputs.refs, inputs.config, inputs.prose);
   const shapes = structuredShapes(conn, inputs.refs, tools, params);
-  if (primaryStateRound(inputs.config.stateCaptureVehicle, conn, shapes.plans) !== null) {
+  if (primaryStateRound(inputs.config.stateCaptureVehicle, shapes.plans) !== null) {
     return primary;
   }
   // Empty calls describe the possible retry; a forced round or unsupported format has no retry to reserve.
-  const fallback = fallbackStateRound(conn, [], shapes.plans);
+  const fallback = fallbackStateRound([], shapes.plans);
   if (fallback === null) {
     return primary;
   }
@@ -289,8 +291,9 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     // so it keys on the capability directly, mirroring the flush's F2 posture: a resync on a manual-steering
     // connection would predictably fail and, on hosted creds, cost real spend). TWO vehicles satisfy it now:
     // wire tools (the catch-up round) or the structured writer (the degrade where no forced round is carried).
-    const toolRound = carriesForcedToolRound(conn) && hasToolWriter(conn, await stateRoundIntent(deps, chatId));
-    if (!(toolRound || hasStructuredWriter(conn))) {
+    const roundParams = await stateRoundIntent(deps, chatId);
+    const toolRound = toolRoundRoute(conn, roundParams).forcedRound;
+    if (!(toolRound || hasStructuredWriter(conn, roundParams))) {
       deps.logger.warn({ event: "rpg.resync.readonly", chatId, model: conn.model, api: conn.api }, "rpg resync: connection has no state writer — no rebuild");
       return { ok: false, reason: RESYNC_READONLY_REASON };
     }

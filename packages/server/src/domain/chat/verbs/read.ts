@@ -90,7 +90,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import type { Resolved, TurnRoute } from "@orb/inference";
+import type { Resolved, TurnRoute, TurnSystemRows } from "@orb/inference";
 import { generationReadOf, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
@@ -287,6 +287,8 @@ interface PreviewRoute {
   readonly assistantPrefill: boolean;
   /** What the route does with each attachment type, so attachments convert as the turn converts them. */
   readonly attachmentVerdict: Parameters<typeof buildWireHistory>[0]["attachmentVerdict"];
+  /** The system-row facts the turn's cue replay reads on the route. */
+  readonly systemRows: TurnSystemRows;
 }
 
 /** The tools the next turn offers, from the same gather the turn runs: the teaching collection's executed names over
@@ -557,6 +559,7 @@ function previewRouteOf(
     toolsCarried: route.carriesTools,
     assistantPrefill: route.prefill.honored,
     attachmentVerdict: (mediaType) => turnAttachmentVerdict(route, mediaType),
+    systemRows: route.systemRows,
   };
 }
 
@@ -1423,9 +1426,7 @@ async function shapeNextTurn(
   // folds the wire never has.
   const level = turnsLevelFor(route.capability, params.advanced?.roleHandling);
   // The turn's cue replay, resolved the way `fitShapedHistory` resolves the carry.
-  const cueReplay = await cueReplayFor(route.capability.generation, resolveCarryReasoning(params, route.capability.generation, []), () =>
-    loadCanonCues(ctx.db, chatId),
-  );
+  const cueReplay = await cueReplayFor(route.systemRows, resolveCarryReasoning(params, route.capability.generation, []), () => loadCanonCues(ctx.db, chatId));
   const rows = assembled.sendHistory
     ? toShapeCanon(canon, assembleContext, historyMacroNames, previewPromptHistoryEnv(ctx, assembleContext, inputs, historyMemo))
     : [];

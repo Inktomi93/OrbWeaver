@@ -171,5 +171,5 @@ export interface RoleClientsWithSignal extends Omit<RoleClients<AbortSignal>, "r
   readonly rerank: (query: RerankQuery, documents: RerankDocument[], opts: RerankCallOptions<AbortSignal>) => Promise<RerankResult>;
   readonly summarize: (inputs: readonly SummarizeInput[], opts: SummarizeCallOptions) => Promise<SummarizeResult>;
   readonly structured: (inputs: readonly SummarizeInput[], opts: StructuredCallOptions) => Promise<SummarizeResult>;
-  readonly resolved: (task: RoleClientTask, signal: AbortSignal) => Promise<Resolved | null>;
+  readonly resolved: <T extends RoleClientTask>(task: T, signal: AbortSignal) => Promise<Resolved<T> | null>;
 }

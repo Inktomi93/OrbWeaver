@@ -22,13 +22,13 @@ import type { ResolveUserEnabled } from "@orb/contracts/identity";
 import type { CapabilityFacts } from "@orb/contracts/inference";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
-import type { ImageEmbedInput, RoleClientsFor, SoleImageTextInput } from "@orb/contracts/role-clients";
+import type { ImageEmbedInput, SoleImageTextInput } from "@orb/contracts/role-clients";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ListCorpusOwners, TargetSnapshotOp } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { EmbeddingExecution } from "@orb/inference";
+import type { EmbeddingExecution, RoleClientsWithSignal } from "@orb/inference";
 import type {
   AssetId,
   CharacterEmbeddingId,
@@ -146,7 +146,7 @@ export interface EmbeddingsContext {
   readonly db: Db;
   /** The per-FUNDER role-client bundle (inference program §7.5-2): a vector task is `scope: "owner"`, so the
    *  entity's OWNER funds the embed and DEFINES the space (their `embed`/`imageEmbed` binding). */
-  readonly roleClientsFor: RoleClientsFor<AbortSignal>;
+  readonly roleClientsFor: (ownerId: UserId) => Promise<RoleClientsWithSignal>;
   /** The owner's Utility-role preset params (D304), `undefined` under task defaults — avatar analysis sampling. */
   readonly resolveUtilityPresetParams: ResolveUtilityPresetParams;
   readonly resolveEmbeddingConnection: ResolveEmbeddingConnection;

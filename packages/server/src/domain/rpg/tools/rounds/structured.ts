@@ -36,7 +36,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { StateRoundPlans } from "#src/domain/rpg/contract/params.ts";
 import type { RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
-import { STATE_ROUND_WITHHELD } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { STATE_ROUND_WITHHELD, structuredRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundIntent } from "./round-connection.ts";
@@ -126,7 +126,8 @@ async function runInventoryAudit(args: {
   readonly tools: ForcedToolRoundInput["tools"];
   readonly turnId: ChatTurnId;
 }): Promise<InventoryAudit> {
-  const { chatId, connection } = args.round;
+  const { chatId } = args.round;
+  const { connection } = args.round.route;
   try {
     const audit = await args.deps.executor.runChatTurn(
       toForcedToolRoundRequest({ ...args.round, systemPrompt: resolveProseText("rpg.extract.plane.inventory", args.prose), tools: args.tools }),
@@ -244,14 +245,14 @@ export function structuredShapes(
     schemas ??= { union: shapeSchema("union", refs, tools), patch: shapeSchema("patch", refs, tools) };
     return schemas;
   };
-  const structuredShape = (): RpgStructuredRoundShape | null => {
-    const shapes = built();
-    const plan = planStructuredFor(conn, {
-      formats: RPG_STRUCTURED_ROUND_SHAPES.map((shape) => ({ name: STATE_CHANGES_SCHEMA_NAME, schema: shapes[shape] })),
-      withheld: STATE_ROUND_WITHHELD,
-    });
-    return plan.ok && plan.shape !== undefined ? (RPG_STRUCTURED_ROUND_SHAPES[plan.shape] ?? null) : null;
+  // Each shape is planned on the route its own write is sent on, which its schema can move off the connection's
+  // first route, so the shape chosen is one its send carries.
+  const fits = (shape: RpgStructuredRoundShape): boolean => {
+    const format = { name: STATE_CHANGES_SCHEMA_NAME, schema: built()[shape] };
+    const route = structuredRoundRoute(conn, params, format);
+    return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [format], withheld: STATE_ROUND_WITHHELD }).ok;
   };
+  const structuredShape = (): RpgStructuredRoundShape | null => RPG_STRUCTURED_ROUND_SHAPES.find(fits) ?? null;
   return { schemas: built, plans: { toolRoundForced: forcesToolRound(conn, tools, params), structuredShape } };
 }
 

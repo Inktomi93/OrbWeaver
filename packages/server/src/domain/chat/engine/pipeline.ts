@@ -61,6 +61,7 @@ import type {
   ResolvedWarning,
   ToolCallInput,
   TurnRoute,
+  TurnStructured,
 } from "@orb/inference";
 import {
   generationOf,
@@ -847,6 +848,11 @@ function logMacroRefusals(args: RunTurnPipelineArgs, diagnostics: Parameters<typ
   }
 }
 
+// The structured payload a turn asks its route for: its response format, when it sends one.
+function structuredNeedOf(format: RunTurnPipelineArgs["responseFormat"]): TurnStructured | undefined {
+  return format === undefined ? undefined : { format };
+}
+
 /** Executes one single-speaker turn: BUILD → SHAPE → FIT → REQUEST → REDUCE. Pure orchestration of
  *  injected ops; persists nothing. */
 export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnPipelineResult> {
@@ -903,7 +909,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     terminal: (input.terminalTools?.length ?? 0) > 0,
     continues: input.kind === "continue" || inChatInjections.some(isTailPrefill),
     prefillReasoning: seedRideOf(effectiveIntent).prefillReasoning,
-    responseFormat: input.responseFormat,
+    structured: structuredNeedOf(input.responseFormat),
   });
   const args: RunTurnPipelineArgs = {
     ...input,
@@ -930,7 +936,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // warnings sink is deliberately a THROWAWAY: the backend's own `resolveChat` raises the drop on the turn stream,
   // and raising it twice would show the user two notices for one decision.
   const carryReasoning = resolveCarryReasoning(effectiveIntent, generationOf(args.connection), []);
-  const cueReplay = await cueReplayFor(generationOf(args.connection), carryReasoning, args.loadCues);
+  const cueReplay = await cueReplayFor(turn.systemRows, carryReasoning, args.loadCues);
 
   // REQUEST (conversion half) — the one seam where the shaped string body becomes content-parts (§3.5, the WIRE plane of the
   // content-class visibility registry): tokenize each row's spans, resolve USER-ATTACHMENT media refs by

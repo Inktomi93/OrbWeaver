@@ -10,6 +10,7 @@ import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { RpgStateParams } from "#src/domain/rpg/contract/params.ts";
 import type { ExtractCtx, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
+import { toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 
 /** The structured-output schema NAME the structured extraction passes as `responseFormat.name` (OpenAI
  *  `json_schema.name`; Anthropic tool name). One home — no scattered magic string. */
@@ -38,23 +39,22 @@ export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId): Promis
 }
 
 /** The window of the route a state round is sent on, which can differ from the connection's first offered route: a
- *  forced tool round's, or the structured extraction's under its schema. The round is priced against it. */
+ *  forced tool round's, or the structured extraction's under its schema, a side generation as `extractStructured`
+ *  sends it. The round is priced against it. */
 export function stateRoundWindowOf(
   conn: Resolved<"chat">,
   round: { readonly toolRound: boolean; readonly params: UserIntent; readonly extractionSchema: WireReady },
 ): number {
-  const sentOn = turnRouteOf(
-    conn,
-    round.toolRound
-      ? { params: round.params, tools: true, forced: true, terminal: false, continues: false }
-      : {
-          params: round.params,
-          tools: false,
-          terminal: false,
-          continues: false,
-          responseFormat: { name: EXTRACTION_SCHEMA_NAME, schema: round.extractionSchema },
-        },
-  );
+  const sentOn = round.toolRound
+    ? toolRoundRoute(conn, round.params)
+    : turnRouteOf(conn, {
+        params: round.params,
+        posture: "side-gen",
+        tools: false,
+        terminal: false,
+        continues: false,
+        structured: { format: { name: EXTRACTION_SCHEMA_NAME, schema: round.extractionSchema } },
+      });
   return generationOf(sentOn.connection).context.window;
 }
 

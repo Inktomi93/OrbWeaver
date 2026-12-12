@@ -29,7 +29,6 @@ export type {
   ChatWire,
   ChosenRoute,
   FinishedChatResult,
-  ForcedToolRoundInput,
   GenerationObservationCallback,
   GoogleChatRequest,
   HistoryMediaKind,
@@ -77,7 +76,7 @@ export type { AgentSdkSessionId } from "./identity.ts";
 export { agentSdkSessionIdSchema } from "./identity.ts";
 export type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
 export type { OwnServerRefusalCause, Resolved, ResolvedOn, ResponseMap } from "./resolved.ts";
-export { chatLabelOf, generationOf, generationReadOf, statedOnConnection, withPresetWindow } from "./resolved.ts";
+export { chatLabelOf, generationOf, generationReadOf, routesOf, statedOnConnection, withPresetWindow } from "./resolved.ts";
 export type {
   EmbeddingExecution,
   EmbedRequest,

@@ -1,6 +1,9 @@
 import { canFund } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import { schemaPlanReasonOf } from "@orb/contracts/refinery";
-import { generationReadOf, NoConnectionError, resolveChat, structuredFitFor } from "@orb/inference";
+import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { Resolved } from "@orb/inference";
+import { generationReadOf, NoConnectionError, resolveChat, structuredFitFor, turnRouteOf } from "@orb/inference";
 import type { ResolveStructuredBinding, SchemaPlanDeps, StructuredBindingDeps } from "../contract/planning.ts";
 import type { RefineryContext } from "../contract/service.ts";
 
@@ -19,6 +22,22 @@ export function createResolveStructuredBinding(deps: StructuredBindingDeps): Res
   };
 }
 
+const SCHEMA_PREVIEW_NAME = "refinery_schema_preview";
+
+// The plan of a refinery item with `format` on the route it goes out on, which the schema and the preset can move off the
+// connection's first route. A non-generation row has no route to ask, and its fit fails as no vehicle.
+function previewFit(connection: Resolved<"structured">, params: UserIntent, format: ResponseFormat): ReturnType<typeof structuredFitFor> {
+  const route =
+    connection.capability.kind === "generation"
+      ? turnRouteOf(connection, { params, tools: false, terminal: false, continues: false, structured: { format } }).connection
+      : connection;
+  // The preview composes under the posture a structured side-gen turn takes, so a preset that turns reasoning off
+  // previews the carriers a reasoning-off turn may use.
+  const reasoningOff =
+    route.capability.kind === "generation" && resolveChat(params, generationReadOf(route), { posture: "side-gen", route }).reasoning.offChosen === true;
+  return structuredFitFor(route, format, reasoningOff);
+}
+
 /** The refinery editor's plan preview: every refinery pass is `structured` background work on the owner's own
  *  binding, so that connection's consent and its plan for the projected draft are the answer. */
 export function createPlanSchema(deps: SchemaPlanDeps): RefineryContext["planSchema"] {
@@ -30,13 +49,8 @@ export function createPlanSchema(deps: SchemaPlanDeps): RefineryContext["planSch
     if (!canFund(connection, "structured")) {
       return { outcome: "background-refused", model: connection.model };
     }
-    const params = await deps.resolveUtilityPresetParams(ownerId);
-    // The preview composes under the posture a structured side-gen turn takes, so a preset that turns reasoning off
-    // previews the carriers a reasoning-off turn may use.
-    const reasoningOff =
-      connection.capability.kind === "generation" &&
-      resolveChat(params ?? {}, generationReadOf(connection), { posture: "side-gen", route: connection }).reasoning.offChosen === true;
-    const preview = structuredFitFor(connection, { name: "refinery_schema_preview", schema }, reasoningOff);
+    const params = (await deps.resolveUtilityPresetParams(ownerId)) ?? {};
+    const preview = previewFit(connection, params, { name: SCHEMA_PREVIEW_NAME, schema });
     if (preview.ok) {
       return { outcome: "sends", model: connection.model, carrier: preview.native ? "native" : "tool" };
     }

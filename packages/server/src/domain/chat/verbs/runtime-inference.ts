@@ -3,7 +3,7 @@
 import type { BindingActor } from "@orb/contracts/inference";
 import { RERANK_FLOOR, windowForPreset } from "@orb/contracts/inference";
 import type { NoConnectionError, Resolved, RoleClientsWithSignal } from "@orb/inference";
-import { carriesStructured, generationReadOf, unavailableRefusal } from "@orb/inference";
+import { generationReadOf, turnRouteOf, unavailableRefusal } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { ChatContext } from "../contract/context.ts";
 import type { ChatConnectionOps, ChatInferenceDeps, ChatInferenceOps } from "../contract/runtime-inference.ts";
@@ -11,7 +11,8 @@ import type { ChatConnectionOps, ChatInferenceDeps, ChatInferenceOps } from "../
 /** The two model-window FACTS memory reads off the funder's role clients (§7.5-1b): the summarize model's window
  *  sizes the digest token guard; the embed model's input cap bounds a segment. A task with no window is
  *  `NoConnectionError` — the honest refusal, never a default window. The summarize window is the one the call sends:
- *  on a route whose window the request sets, the Utility preset's Max context (`windowForPreset`).
+ *  the route a summarize item with the Utility preset goes out on, and on a route whose window the request sets, the
+ *  preset's Max context (`windowForPreset`).
  */
 
 function createTaskWindowReaders(deps: {
@@ -36,7 +37,8 @@ function createTaskWindowReaders(deps: {
         throw unavailableRefusal("summarize", "requirement-unmet");
       }
       const preset = await deps.resolveUtilityPresetParams(funderUserId);
-      return windowForPreset(generationReadOf(resolved), preset?.maxContextTokens).generation.context.window;
+      const route = turnRouteOf(resolved, { params: preset ?? {}, tools: false, terminal: false, continues: false });
+      return windowForPreset(generationReadOf(route.connection), preset?.maxContextTokens).generation.context.window;
     },
     embed: async (funderUserId, signal): Promise<number> => {
       const resolved = await (await deps.roleClientsFor(funderUserId)).resolved("embed", signal);
@@ -53,22 +55,27 @@ function createTaskWindowReaders(deps: {
 
 /**
  * Smart's Utility arbiter on the funder's bound row, or null when that row cannot answer it. The arbiter is
- * structured output only, so the row must carry a structured payload at all (`carriesStructured`, the planner's
- * answer). Null is the round's visible degrade, never a free-text call. How it rides is the plan's. Its window is
- * the one its call sends: the Utility preset's Max context on a route whose window the request sets.
+ * structured output only, so the route its call goes out on must carry a structured payload at all (the turn route's
+ * `structured`, asked with the Utility preset). Null is the round's visible degrade, never a free-text call. How it
+ * rides is the plan's. Its window is that route's: the Utility preset's Max context on a route whose window the
+ * request sets.
  */
 async function speakerArbiterFor(
   roles: Pick<RoleClientsWithSignal, "resolved" | "structured">,
   signal: AbortSignal,
-  maxContextTokens?: number | undefined,
+  preset: Awaited<ReturnType<ChatInferenceDeps["resolveUtilityPresetParams"]>>,
 ): ReturnType<ChatContext["resolveSpeakerArbiter"]> {
   const view = await roles.resolved("structured", signal);
-  if (view?.capability.kind !== "generation" || !carriesStructured(view)) {
+  if (view?.capability.kind !== "generation") {
+    return null;
+  }
+  const route = turnRouteOf(view, { params: preset ?? {}, tools: false, terminal: false, continues: false, structured: {} });
+  if (route.structured.length === 0) {
     return null;
   }
   return {
     structured: (inputs, opts) => roles.structured(inputs, opts),
-    contextTokens: windowForPreset(generationReadOf(view), maxContextTokens).generation.context.window,
+    contextTokens: windowForPreset(generationReadOf(route.connection), preset?.maxContextTokens).generation.context.window,
   };
 }
 
@@ -112,11 +119,7 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
       return { capability, rerank: (query, documents, opts) => roles.rerank(query, documents, opts) };
     },
     resolveSpeakerArbiter: async (funderUserId, chatId, signal): ReturnType<ChatInferenceOps["resolveSpeakerArbiter"]> => {
-      const arbiter = await speakerArbiterFor(
-        await deps.roleClientsFor(funderUserId),
-        signal,
-        (await deps.resolveUtilityPresetParams(funderUserId))?.maxContextTokens,
-      );
+      const arbiter = await speakerArbiterFor(await deps.roleClientsFor(funderUserId), signal, await deps.resolveUtilityPresetParams(funderUserId));
       if (arbiter === null) {
         return null;
       }

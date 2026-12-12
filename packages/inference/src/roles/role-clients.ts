@@ -123,7 +123,7 @@ export function createRoleClientsFor(args: {
           ...samplerFields(opts),
         });
       },
-      resolved: async (task: RoleClientTask, signal: AbortSignal): Promise<Resolved | null> => {
+      resolved: async <T extends RoleClientTask>(task: T, signal: AbortSignal): Promise<Resolved<T> | null> => {
         try {
           return await live(task, signal);
         } catch (err) {

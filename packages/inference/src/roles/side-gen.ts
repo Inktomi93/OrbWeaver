@@ -16,7 +16,7 @@ import type { ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatResult, ChatWi
 import { GenerationObservationPersistenceError, holdsSession, mediaPart, textPart } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import { ProviderError } from "../contract/errors.ts";
-import type { Resolved } from "../contract/resolved.ts";
+import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-gen.ts";
@@ -36,6 +36,15 @@ async function sendOn<W extends ChatWire>(turns: WireChatTurns, req: ChatRequest
     throw new ProviderError({ kind: "invalid", retryable: false, message: `a side-generation item was routed off its batch's wire, onto ${wire}` });
   }
   return await turn(req);
+}
+
+/** The tasks whose items run as side generations: each is a chat turn under the `side-gen` posture. */
+export type SideGenTask = "summarize" | "structured";
+
+/** The routes a side-generation item may be sent on: its batch runs under the connection's own wire, so an item never
+ *  leaves it. */
+export function sideGenReach(connection: Pick<Resolved, "wire">): (route: OfferedRoute) => boolean {
+  return (route) => route.wire === connection.wire;
 }
 
 /** The request one item sends: a non-delivered chat turn on the connection's own api, with the role's params. */
@@ -146,7 +155,7 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
         slopAllowNames: req.slopAllowNames,
         signal: req.signal,
       });
-      const routed = routedChatRequest(asked, (route) => route.wire === connection.wire);
+      const routed = routedChatRequest(asked, sideGenReach(connection));
       const result = await sendOn(deps.chatTurns, routed);
       for (const event of result.events) {
         if (event.kind === "warning" && !seen.has(warningKey(event))) {

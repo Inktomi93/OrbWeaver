@@ -1,20 +1,36 @@
-// A game's model write path is judged on the route the selector sends a tool turn on, not on the room connection's first
-// offered route. A server that answers chat completions without tools and Responses with them gives the game a tool
-// writer; the same server with no route carrying tools leaves the trackers read-only.
+// A game's model write path is judged on the route the selector sends a tool turn, a forced state round or a structured
+// write on, not on the room connection's first offered route. A server that answers chat completions without tools and
+// Responses with them gives the game a tool writer; the same server with no route carrying tools leaves the trackers
+// read-only. A host resync builds its round on the route that round goes out on.
 // @subject packages/server/src/domain/rpg/tools/rounds/delivery.ts
 // @subject packages/server/src/domain/rpg/substrate/readonly-axis.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/round-connection.ts
+// @subject packages/server/src/domain/rpg/tools/rounds/resync.ts
+// @subject packages/server/src/domain/rpg/tools/rounds/structured.ts
 
 import type { Principal } from "@orb/contracts/identity";
 import type { DeclaredCapability, DeclaredRoute } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { RpgStateCaptureVehicle } from "@orb/contracts/rpg";
 import type { ChatId } from "@orb/kit/ids";
-import { makePromptConfig } from "@orb/testkit/iso";
+import type { JsonValue } from "@orb/kit/json";
+import { jsonValueSchema } from "@orb/kit/json";
+import { makePromptConfig, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, ServerTestHarness } from "@orb/testkit/node/composed";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, seedRecallRoom, seedRpgGame } from "@orb/testkit/node/composed";
-import { coreDispatchRoom } from "../../../chat/engine/core-physical.ts";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createChatRoot,
+  createCorpusProviderExecution,
+  seedRecallRoom,
+  seedRpgGame,
+} from "@orb/testkit/node/composed";
+import { CORE_ROOM_GROUP, coreDispatchRoom } from "../../../chat/engine/core-physical.ts";
 
 const NO_TOOLS = { toolCarriage: "none" } as const;
 
@@ -160,4 +176,143 @@ test("a cheap game's state round is priced against the window of the route the r
     path: "tool-round",
     stateRoundOverflow: { windowTokens: SMALL_WINDOW },
   });
+});
+
+// Chat completions carries no structured payload and no tools; Responses carries both, under a guided-decoding grammar
+// that takes the state round's schemas whole.
+const STRUCTURED_ON_RESPONSES: Pick<DeclaredCapability, "generation" | "routes"> = {
+  generation: {
+    input: ["text"],
+    context: { window: 64_000 },
+    tools: { parallel: true, silencesProse: false },
+    output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text"] },
+  },
+  routes: [
+    { route: CHAT_ROUTE, features: NO_TOOLS, capability: { generation: { output: { structured: [] } } } },
+    { route: RESPONSES_ROUTE, features: { structuredMode: "guided-decoding" } },
+  ],
+};
+
+// The same server with no route carrying a structured payload or tools.
+const NO_WRITER: Pick<DeclaredCapability, "generation" | "routes"> = {
+  generation: { input: ["text"], context: { window: 64_000 }, tools: null, output: { maxTokens: { min: 1, max: 8192 }, structured: [], modalities: ["text"] } },
+  routes: [{ route: CHAT_ROUTE, features: NO_TOOLS }],
+};
+
+// Red on a first-route read: chat completions carries no structured payload, so the room is told it cannot populate and
+// that its `structured` knob goes unhonoured, though every structured write goes to Responses.
+test("a game's structured writer is read on the route a structured write is sent on", async () => {
+  await using h = await gameRoomOn({}, STRUCTURED_ON_RESPONSES, "cheap");
+  await h.root.services.rpg.updateConfig({ principal: h.owner, chatId: h.chatId, patch: { stateCaptureVehicle: "structured" } });
+  const game = await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId });
+  expect(game.canPopulate).toBe(true);
+  expect(game.effectiveDelivery.structuredUnavailable).toBe(false);
+  // Control: no route carries one, so the room cannot populate and is told its knob goes unhonoured.
+  await using none = await gameRoomOn({}, NO_WRITER, "cheap");
+  await none.root.services.rpg.updateConfig({ principal: none.owner, chatId: none.chatId, patch: { stateCaptureVehicle: "structured" } });
+  const unwritten = await none.root.services.rpg.getGame({ principal: none.owner, chatId: none.chatId });
+  expect(unwritten.canPopulate).toBe(false);
+});
+
+const STATE_PATHS = ["/chat/completions", "/responses"] as const;
+type StatePath = (typeof STATE_PATHS)[number];
+
+/** One provider request a host resync sent: the path it reached and its JSON body. */
+interface SentRound {
+  readonly path: StatePath;
+  readonly body: JsonValue;
+}
+
+// A game room on a row of its own server's two routes, whose state requests are recorded and answered with a server
+// error: the resync reports the failed call, and the request it built is the observable.
+async function resyncRoomOn(
+  declared: Pick<DeclaredCapability, "generation" | "routes">,
+  vehicle: RpgStateCaptureVehicle,
+): Promise<ChatRoot & { readonly sent: readonly SentRound[] }> {
+  const corpus = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "No unplanned foreground reply.",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+  });
+  const sent: SentRound[] = [];
+  await using construction = new AsyncDisposableStack();
+  const h = construction.use(
+    await createChatRoot({
+      memoryEnabled: false,
+      group: CORE_ROOM_GROUP,
+      providerFetch: async (input, init) => {
+        const request = new Request(input, init);
+        const path = STATE_PATHS.find((candidate) => new URL(request.url).pathname.endsWith(candidate));
+        if (request.method !== "POST" || path === undefined) {
+          return await corpus.execute(request);
+        }
+        sent.push({ path, body: jsonValueSchema.parse(await request.clone().json()) });
+        return Response.json({ error: { message: "scripted refusal" } }, { status: 400 });
+      },
+    }),
+  );
+  const row = await h.root.services.connection.create({
+    principal: h.owner,
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: { kind: "generation", server: { detectServer: false }, ownRoutes: OWN_ROUTES, ...declared },
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });
+  await h.root.services.rpg.createGame({ principal: h.owner, chatId: h.chatId, mode: "lite" });
+  await h.root.services.rpg.updateConfig({ principal: h.owner, chatId: h.chatId, extractionMode: "cheap", patch: { stateCaptureVehicle: vehicle } });
+  const lifetime = construction.move();
+  return { ...h, sent, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
+}
+
+// Chat completions mounts no tools; Responses carries them. Red on a first-route forced-round gate: the resync finds no
+// writer on chat completions and refuses without a call.
+test("a host resync builds its forced tool round on the route the round is sent on", async () => {
+  await using h = await resyncRoomOn(
+    {
+      generation: { input: ["text"], context: { window: 64_000 }, tools: { parallel: true, silencesProse: false } },
+      routes: [{ route: CHAT_ROUTE, features: NO_TOOLS }],
+    },
+    "tools",
+  );
+  expect(await h.root.services.rpg.resyncFromStory({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal })).toMatchObject({
+    ok: false,
+  });
+  expect(h.sent).toEqual([{ path: "/responses", body: expect.objectContaining({ ["tool_choice"]: "required" }) }]);
+  // Control: with no route carrying tools or a structured payload, the resync refuses without a call.
+  await using none = await resyncRoomOn(NO_WRITER, "tools");
+  expect(await none.root.services.rpg.resyncFromStory({ principal: none.owner, chatId: none.chatId, signal: new AbortController().signal })).toMatchObject({
+    ok: false,
+  });
+  expect(none.sent).toEqual([]);
+});
+
+// Chat completions carries the forced tool round but no structured payload: no native format, and no named tool to force
+// one through. Responses carries a structured payload. A game that asks for a structured state round gets one, planned on
+// the route the structured write goes out on. Red on a plan read off the tool round's route: chat completions fits no
+// shape, so the round stays forced tools.
+test("a structured state round is planned on the route its write is sent on", async () => {
+  await using h = await resyncRoomOn(
+    {
+      generation: STRUCTURED_ON_RESPONSES.generation,
+      routes: [
+        {
+          route: CHAT_ROUTE,
+          capability: { generation: { output: { structured: [] }, tools: { parallel: true, silencesProse: false, namedChoice: false } } },
+        },
+        { route: RESPONSES_ROUTE, features: { structuredMode: "guided-decoding" } },
+      ],
+    },
+    "structured",
+  );
+  expect(await h.root.services.rpg.resyncFromStory({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal })).toMatchObject({
+    ok: false,
+  });
+  expect(h.sent).toEqual([
+    { path: "/responses", body: expect.objectContaining({ text: expect.objectContaining({ format: expect.objectContaining({ type: "json_schema" }) }) }) },
+  ]);
+  expect(present(h.sent[0]).body).not.toHaveProperty("tool_choice");
 });

@@ -18,7 +18,7 @@ import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
 import { hasStructuredWriter } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
-import { extractStructured, roomWindowed } from "./round-connection.ts";
+import { extractStructured, roomWindowed, stateRoundIntent } from "./round-connection.ts";
 import { logExtractionOutcome, safeJson } from "./round-log.ts";
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -96,7 +96,7 @@ async function resolveHostRoundConnection(
     }
     throw err;
   }
-  if (!hasStructuredWriter(conn)) {
+  if (!hasStructuredWriter(conn, await stateRoundIntent(deps, chatId))) {
     deps.logger.warn(
       { event: "rpg.populate.readonly", chatId, model: conn.model, api: conn.api },
       "rpg populate: connection has no structured writer — no round",

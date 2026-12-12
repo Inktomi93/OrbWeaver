@@ -3,7 +3,14 @@
 // needs; the first route's own answer is the control that the two routes disagree.
 // @subject packages/inference/src/roles/turn-route.ts
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import {
+  CUSTOM_OPENAI_PROVIDER_ID,
+  declaredCapabilitySchema,
+  OPENAI_PROVIDER_ID,
+  OPENROUTER_PROVIDER_ID,
+  VLLM_PROVIDER_ID,
+  WARNING_CODE,
+} from "@orb/contracts/inference";
 import type { Resolved, TurnNeeds } from "@orb/inference";
 import { turnRouteOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -110,4 +117,50 @@ test("a pinned row offers one route, and answers for the connection as resolved"
   const route = turnRouteOf(connection, TOOL_TURN);
   expect(route.connection).toBe(connection);
   expect([route.carriesTools, route.toolsRide]).toEqual([false, false]);
+});
+
+// A custom row of its own server's chat completions route, which mounts no tool array, and Responses, which does.
+const FORCED_ON_RESPONSES = declaredCapabilitySchema.parse({
+  kind: "generation",
+  server: { detectServer: false },
+  generation: { input: ["text"], tools: { parallel: true, silencesProse: false } },
+  ownRoutes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+  ],
+  routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
+});
+
+test("a forced tool round rides forced on the route it is sent on, where the first route mounts no tool array", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "m", declared: FORCED_ON_RESPONSES });
+  const forced: TurnNeeds = { ...TOOL_TURN, forced: true };
+  expect(connection.api).toBe("chat-completions");
+  // Control: the first offered route carries no forced round.
+  expect(turnRouteOf(onRouteFirst(connection), forced).forcedRound).toBe(false);
+
+  const route = turnRouteOf(connection, forced);
+  expect(route.connection.api).toBe("responses");
+  expect(route.forcedRound).toBe(true);
+  // The same route asked without the forced choice answers no forced round.
+  expect(turnRouteOf(connection, TOOL_TURN).forcedRound).toBe(false);
+});
+
+test("a side generation is answered among its own wire's routes, where a chat turn with the same needs leaves the wire", async () => {
+  await using root = await createRuntimeRoot();
+  const capability = generationCapability({ turns: PREFILL_TURNS });
+  const chat = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-4", api: "auto", capability });
+  // Control: a chat turn that continues a row beside its tools goes to Messages, another wire.
+  expect(turnRouteOf(chat, CONTINUED_TOOL_TURN).connection.wire).not.toBe(chat.wire);
+
+  const summarize = await wireConnection(root, {
+    task: "summarize",
+    providerId: OPENROUTER_PROVIDER_ID,
+    model: "anthropic/claude-sonnet-4",
+    api: "auto",
+    capability,
+  });
+  const route = turnRouteOf(summarize, CONTINUED_TOOL_TURN);
+  expect(route.connection.wire).toBe(summarize.wire);
+  expect(route.connection.task).toBe("chat");
 });
