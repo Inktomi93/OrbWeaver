@@ -268,7 +268,7 @@ const REGEX_MACRO_ESCAPES = {
   "\v": "\\v",
   "\f": "\\f",
   "\0": "\\0",
-} satisfies Readonly<Record<string, string>>;
+} as const satisfies Readonly<Record<string, string>>;
 function sanitizeRegexMacro(value: string): string {
   return value.replace(/[\n\r\t\v\f\0.^$*+?{}[\]\\/|()]/g, (char) => readOwnKey(REGEX_MACRO_ESCAPES, char) ?? `\\${char}`);
 }

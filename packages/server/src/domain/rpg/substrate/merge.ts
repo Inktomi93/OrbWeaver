@@ -115,7 +115,7 @@ const KEYED_ARRAYS = {
   actorState: { keyOf: actorStateKey, omissionRemoves: false },
   wallet: { keyOf: propKey("name"), omissionRemoves: true },
   conditions: { keyOf: propKey("name"), omissionRemoves: true },
-};
+} as const satisfies Readonly<Record<string, KeyedPlane>>;
 
 /** The keyed plane a path segment names. A segment is the patch's own key, so an inherited name (`constructor`) names none. */
 function keyedPlaneOf(segment: string): KeyedPlane | undefined {

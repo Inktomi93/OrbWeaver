@@ -35,7 +35,7 @@ export const IMAGE_EXTENSION_BY_MIME = {
   [GIF_MIME]: "gif",
   [WEBP_MIME]: "webp",
   [AVIF_MIME]: "avif",
-} satisfies Readonly<Record<string, string>>;
+} as const satisfies Readonly<Record<string, string>>;
 /** Animated PNG: it carries the PNG signature, so a claim of this type is accepted for bytes that sniff as PNG. */
 export const APNG_MIME = "image/apng";
 // Exported (contracts/types-in-contract doesn't apply to `kit` — it's the leaf below contracts, and

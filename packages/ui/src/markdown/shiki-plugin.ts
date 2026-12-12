@@ -66,7 +66,7 @@ const LANGUAGE_LOADERS = {
   yaml: (): LanguageImport => import("@shikijs/langs/yaml"),
   yml: (): LanguageImport => import("@shikijs/langs/yaml"),
   diff: (): LanguageImport => import("@shikijs/langs/diff"),
-} satisfies Readonly<Record<string, LanguageLoader>>;
+} as const satisfies Readonly<Record<string, LanguageLoader>>;
 
 // Semantic scope → token, split light/dark. One entry per broad TextMate scope family so any grammar
 // in LANGUAGE_LOADERS lands a sensible color.

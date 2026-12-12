@@ -2,7 +2,7 @@
 // @subject packages/inference/src/roles/executor.ts
 
 import { setImmediate } from "node:timers/promises";
-import type { Capability } from "@orb/contracts/inference";
+import type { Capability, Task } from "@orb/contracts/inference";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   contextLimitSource,
@@ -56,7 +56,7 @@ function userTextOf(body: Record<string, unknown>): string {
 
 const ITEM = { systemPrompt: "Summarize.", userPrompt: "A long scene." } as const;
 
-function openRouterConnection<T extends "summarize" | "structured">(
+function openRouterConnection<T extends Extract<Task, "summarize" | "structured">>(
   root: ServerTestHarness,
   task: T,
   model: string,
@@ -65,7 +65,7 @@ function openRouterConnection<T extends "summarize" | "structured">(
   return wireConnection(root, { task, providerId: OPENROUTER_PROVIDER_ID, model, ...(extras === undefined ? {} : { extras }) });
 }
 
-function agentConnection<T extends "summarize" | "structured">(root: ServerTestHarness, task: T, model: string): Promise<Resolved<T>> {
+function agentConnection<T extends Extract<Task, "summarize" | "structured">>(root: ServerTestHarness, task: T, model: string): Promise<Resolved<T>> {
   return wireConnection(root, { task, providerId: "claude-sub", model });
 }
 

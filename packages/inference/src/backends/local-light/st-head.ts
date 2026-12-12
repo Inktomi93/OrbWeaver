@@ -38,7 +38,7 @@ function erf(x: number): number {
 const ACTIVATIONS = {
   "torch.nn.modules.activation.GELU": (x: number): number => HALF * x * (1 + erf(x / Math.SQRT2)),
   "torch.nn.modules.linear.Identity": (x: number): number => x,
-} satisfies Readonly<Record<string, (x: number) => number>>;
+} as const satisfies Readonly<Record<string, (x: number) => number>>;
 
 // The message quotes the downloaded repo's own tensor, module and file names, so it is scrubbed, not proven own words.
 function headError(message: string): ProviderError {

@@ -79,7 +79,7 @@ const LITEROUTER_ENDPOINT_APIS = {
   responses: "responses",
   messages: "anthropic-messages",
   generate_content: "google-generative-ai",
-} satisfies Readonly<Record<string, ChatApi>>;
+} as const satisfies Readonly<Record<string, ChatApi>>;
 // The route status that says the model is served natively.
 const LITEROUTER_NATIVE = "supported";
 

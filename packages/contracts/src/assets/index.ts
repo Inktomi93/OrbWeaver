@@ -68,7 +68,7 @@ const MIME_ALIASES = {
   "audio/mp3": MP3_MIME,
   "audio/x-mp3": MP3_MIME,
   "audio/x-mpeg": MP3_MIME,
-} satisfies Readonly<Record<string, string>>;
+} as const satisfies Readonly<Record<string, string>>;
 
 /** A reported media type under the one spelling the store keeps: the composer's gate and the upload door both read this. */
 export function canonicalMimeOf(type: string): string {

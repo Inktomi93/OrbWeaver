@@ -286,7 +286,7 @@ function ListGap({ gap }: { readonly gap: string | null }): ReactElement | null 
   );
 }
 
-const CHIP_LABELS = { [VISION_CHIP]: MODEL_VISION_LABEL, [TOOLS_CHIP]: MODEL_TOOLS_LABEL } satisfies Readonly<Record<string, string>>;
+const CHIP_LABELS = { [VISION_CHIP]: MODEL_VISION_LABEL, [TOOLS_CHIP]: MODEL_TOOLS_LABEL } as const satisfies Readonly<Record<string, string>>;
 
 /** The capability chips this list offers, each one that splits the list; none renders no row. */
 function ModelChips({

@@ -14,7 +14,7 @@ const LOG_LEVEL_VALUES = {
   warn: 40,
   error: 50,
   fatal: 60,
-} satisfies Readonly<Record<string, number>>;
+} as const satisfies Readonly<Record<string, number>>;
 
 /** pino's numeric level for "error" — the floor `/api/_debug/errors` and the bug-report capture both use. */
 export const ERROR_LEVEL = 50;

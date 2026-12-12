@@ -2568,7 +2568,7 @@ const TEXT_ELEMENT_CLOSE_SOURCES = {
   noembed: "noembed",
   noframes: "noframes",
   plaintext: undefined,
-} satisfies Readonly<Record<string, string | undefined>>;
+} as const satisfies Readonly<Record<string, string | undefined>>;
 
 // Where the Markdown read resumes past a token it shows as written or reads as text, and whether that token sits in code.
 interface ShownSkip {

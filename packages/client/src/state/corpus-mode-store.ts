@@ -16,7 +16,7 @@ const useCorpusModeStore = createGatedStore<CorpusModeState>("corpus-mode", (): 
 /** Retired rail sections whose workspace is now a Corpus mode — the mode half of `RETIRED_SECTION_HEAL`. */
 const RETIRED_SECTION_CORPUS_MODE = {
   analytics: "insights",
-} satisfies Readonly<Record<string, CorpusMode>>;
+} as const satisfies Readonly<Record<string, CorpusMode>>;
 
 /** Write the mode with no shell side effect. Only the heal and `setCorpusMode` call this. */
 export function writeCorpusMode(mode: CorpusMode): void {

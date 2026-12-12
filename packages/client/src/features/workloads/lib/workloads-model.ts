@@ -38,7 +38,12 @@ export const RUNNABLE_WORKLOAD_KINDS: readonly WireWorkloadKind[] = WORKLOAD_KIN
 //
 
 const MAINTENANCE_WORKLOAD_KINDS: readonly WireWorkloadKind[] = WORKLOAD_KINDS.filter(
-  (kind): kind is WireWorkloadKind => WORKLOAD_KIND_MODES[kind].bulk && !WORKLOAD_KIND_MODES[kind].singular && !WORKLOAD_KIND_MODES[kind].stub,
+  (kind): kind is WireWorkloadKind =>
+    WORKLOAD_KIND_MODES[kind].bulk &&
+    !WORKLOAD_KIND_MODES[kind].singular &&
+    !WORKLOAD_KIND_MODES[kind].stub &&
+    kind !== ROUTE_STARTED_WORKLOAD_KIND &&
+    kind !== BUDDY_BUILD_WORKLOAD_KIND,
 );
 
 const STARTABLE_WORKLOAD_KINDS: readonly WireWorkloadKind[] = [...RUNNABLE_WORKLOAD_KINDS, ...MAINTENANCE_WORKLOAD_KINDS];

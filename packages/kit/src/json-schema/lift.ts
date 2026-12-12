@@ -87,7 +87,7 @@ const PER_TYPE_KEYS = {
   [NUMBER_TYPE]: LIFTABLE_JSON_SCHEMA.number,
   [INTEGER_TYPE]: LIFTABLE_JSON_SCHEMA.number,
   [ARRAY_TYPE]: LIFTABLE_JSON_SCHEMA.array,
-} satisfies Readonly<Record<string, readonly string[]>>;
+} as const satisfies Readonly<Record<string, readonly string[]>>;
 
 /** The keywords legal on a node of the given `type` (common ∪ per-type ∪ the ignored hint key). A key
  *  outside this set is refused. */

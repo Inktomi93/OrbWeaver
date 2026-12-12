@@ -4,7 +4,7 @@ import { readOwnKey } from "@orb/kit/objects";
 
 const SYNTAX_CHARACTERS = "^$\\.*+?()[]{}|/";
 const OTHER_PUNCTUATORS = ",-=<>#&!%:;@~'`\"";
-const CONTROL_ESCAPES = { "\t": "\\t", "\n": "\\n", "\v": "\\v", "\f": "\\f", "\r": "\\r" } satisfies Readonly<Record<string, string>>;
+const CONTROL_ESCAPES = { "\t": "\\t", "\n": "\\n", "\v": "\\v", "\f": "\\f", "\r": "\\r" } as const satisfies Readonly<Record<string, string>>;
 // `\s` is the spec's WhiteSpace plus LineTerminator, U+FEFF included.
 const WHITESPACE = /^\s$/u;
 const LEADING_ALNUM = /^[0-9A-Za-z]/u;

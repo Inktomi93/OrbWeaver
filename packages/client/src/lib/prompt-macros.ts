@@ -88,7 +88,7 @@ const BLOCK_INSERTIONS = {
   trimEnd: "{{trimEnd}}$0{{/trimEnd}}",
   uppercase: "{{uppercase}}$0{{/uppercase}}",
   lowercase: "{{lowercase}}$0{{/lowercase}}",
-} satisfies Readonly<Record<string, string>>;
+} as const satisfies Readonly<Record<string, string>>;
 
 /** Appended to a block form's registry description so the ROW says what picking it does — the label still
  *  reads `{{if}}` (the macro's name is its name), but what lands is a pair. */

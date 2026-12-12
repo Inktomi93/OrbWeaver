@@ -3769,7 +3769,7 @@ const ST_FIELD_SEATS = {
   continue_nudge_prompt: intoFormatString("continueNudge"),
   impersonation_prompt: intoFormatString("impersonateNudge"),
   new_chat_prompt: intoFormatString("newChatMarker"),
-} satisfies Readonly<Record<string, StSeatReader>>;
+} as const satisfies Readonly<Record<string, StSeatReader>>;
 
 /** Map every top-level ST field the mapper has a seat for. */
 function mapSeats(raw: Record<string, unknown>): StSeats {
@@ -4093,7 +4093,7 @@ const FORMAT_STRING_TO_ST = {
   continueNudge: "continue_nudge_prompt",
   impersonateNudge: "impersonation_prompt",
   newChatMarker: "new_chat_prompt",
-} satisfies Readonly<Record<string, string>>;
+} as const satisfies Readonly<Record<string, string>>;
 const ST_GLOBAL_SETTING_REASON = "SillyTavern keeps this as a global setting, not in a preset file, so the preset does not carry it.";
 const NO_ST_SEAT_REASON = "SillyTavern presets have no setting for this, so the preset does not carry it.";
 

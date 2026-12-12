@@ -3,8 +3,8 @@
 
 import { readOwnKey } from "@orb/kit/objects";
 
-const DECODED = { n: "\n", t: "\t", "\\": "\\" } satisfies Readonly<Record<string, string>>;
-const ENCODED = { "\n": "\\n", "\t": "\\t", "\\": "\\\\" } satisfies Readonly<Record<string, string>>;
+const DECODED = { n: "\n", t: "\t", "\\": "\\" } as const satisfies Readonly<Record<string, string>>;
+const ENCODED = { "\n": "\\n", "\t": "\\t", "\\": "\\\\" } as const satisfies Readonly<Record<string, string>>;
 
 export function decodeSequence(typed: string): string {
   return typed.replaceAll(/\\([nt\\])/gu, (pair: string, letter: string) => readOwnKey(DECODED, letter) ?? pair);

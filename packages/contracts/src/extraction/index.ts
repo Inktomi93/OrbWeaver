@@ -36,7 +36,7 @@ const MIME_TO_FORMAT = {
   "text/plain": "text",
   [DOCX_MIME]: "docx",
   [EPUB_MIME]: "epub",
-} satisfies Readonly<Record<string, DocFormat>>;
+} as const satisfies Readonly<Record<string, DocFormat>>;
 
 /** The filename suffixes each format arrives with (a browser often reports no mime for `.md` or `.epub`). Total
  *  over {@link DocFormat}, so a new format fails `tsc` until it names its suffixes. */

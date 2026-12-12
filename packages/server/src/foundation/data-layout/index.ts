@@ -68,7 +68,7 @@ export const LEGACY_ENTRIES = {
   "import-staging": { to: DATA_LAYOUT_DIRS.importStaging, keptBy: "IMPORT_STAGING_DIR", requireBytes: false },
   "import-reports": { to: DATA_LAYOUT_DIRS.reports, keptBy: null, requireBytes: false },
   [DB_FILE_NAME]: { to: join(DATA_LAYOUT_DIRS.db, DB_FILE_NAME), keptBy: "DATABASE_URL", requireBytes: true },
-} satisfies Readonly<Record<string, LegacyEntry>>;
+} as const satisfies Readonly<Record<string, LegacyEntry>>;
 
 /** The encoded absolute `DATABASE_URL` for a filesystem path, resolved against the process cwd. */
 export function fileDatabaseUrl(path: string): string {

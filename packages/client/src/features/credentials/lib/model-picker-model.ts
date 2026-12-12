@@ -241,7 +241,7 @@ const VENDOR_LABELS = {
   qwen: "Qwen",
   "x-ai": "xAI",
   "z-ai": "Z.AI",
-} satisfies Readonly<Record<string, string>>;
+} as const satisfies Readonly<Record<string, string>>;
 
 /** Vendors that lead the section order — the majors by catalog weight, Anthropic first. */
 const VENDOR_PRIORITY: readonly string[] = ["anthropic", "openai", "google", "x-ai", "deepseek", "qwen", "mistralai", "meta-llama"];

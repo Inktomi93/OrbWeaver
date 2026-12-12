@@ -246,7 +246,7 @@ export function fileStem(filename: string): string {
 // ── XML character references ─────────────────────────────────────────────────────────────────────────
 // ONE decoder for the XML text the extraction loaders and the caption scraper read (docx runs, EPUB OPF
 // titles and hrefs, YouTube timedtext cues).
-const XML_NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } satisfies Readonly<Record<string, string>>;
+const XML_NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as const satisfies Readonly<Record<string, string>>;
 const XML_REFERENCE = /&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-fA-F]+));/g;
 
 const MAX_CODE_POINT = 1_114_111;

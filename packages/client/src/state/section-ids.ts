@@ -30,7 +30,7 @@ export type SectionId = (typeof SECTION_IDS)[number];
 export const RETIRED_SECTION_HEAL = {
   worldInfo: "config",
   analytics: "corpus",
-} satisfies Readonly<Record<string, SectionId>>;
+} as const satisfies Readonly<Record<string, SectionId>>;
 
 export function isSectionId(v: unknown): v is SectionId {
   return typeof v === "string" && (SECTION_IDS as readonly string[]).includes(v);

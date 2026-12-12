@@ -111,7 +111,7 @@ const ITEM_NAME_GLYPHS = {
   bone: Bone,
   bones: Bone,
   skull: Skull,
-} satisfies Readonly<Record<string, LucideIcon>>;
+} as const satisfies Readonly<Record<string, LucideIcon>>;
 
 /** The item-TYPE taxonomy map — the second chance when the name missed. */
 const ITEM_TYPE_GLYPHS = {
@@ -127,7 +127,7 @@ const ITEM_TYPE_GLYPHS = {
   quest: Scroll,
   tool: Package,
   key: KeyRound,
-} satisfies Readonly<Record<string, LucideIcon>>;
+} as const satisfies Readonly<Record<string, LucideIcon>>;
 
 /** Condition-name keywords — a small map over the same mechanism; `Activity` is the designed fallback. */
 const CONDITION_GLYPHS = {
@@ -140,7 +140,7 @@ const CONDITION_GLYPHS = {
   blessed: Star,
   cursed: Skull,
   charmed: Heart,
-} satisfies Readonly<Record<string, LucideIcon>>;
+} as const satisfies Readonly<Record<string, LucideIcon>>;
 
 /** Normalize + tokenize a model-authored string for table matching (lowercase, punctuation stripped). */
 function tokensOf(raw: string): readonly string[] {
@@ -196,7 +196,7 @@ export const ITEM_ICON_CHOICES = {
   star: Star,
   heart: Heart,
   pack: Package,
-} satisfies Readonly<Record<string, LucideIcon>>;
+} as const satisfies Readonly<Record<string, LucideIcon>>;
 
 /** Display resolution for an item's glyph (#37): the host-picked `icon` name wins; unset/unknown falls
  *  back to the keyword resolver (`resolveItemGlyph`). */
