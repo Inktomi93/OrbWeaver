@@ -2797,6 +2797,8 @@ export default [
   {
     // Every package's source and the test helpers; a test case may walk a chain by hand to prove it ends.
     files: ["packages/**/*.{ts,tsx}", "tooling/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}", "tests/support/**/*.{ts,tsx}"],
+    // A declaration file carries no runtime walk, and the root lint part parses it without a Program.
+    ignores: ["**/*.d.{ts,mts,cts}"],
     plugins: { orb: localPlugin },
     rules: { "orb/no-hand-cause-walk": "error" },
   },
