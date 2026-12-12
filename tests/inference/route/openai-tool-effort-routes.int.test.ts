@@ -4,10 +4,13 @@
 // resolver and executor on an `auto` connection: which endpoint a turn reaches and what its body carries. The other
 // endpoint is unscripted, so a turn sent there fails the case.
 // Model ids: the GPT-5 roster is the set the matrix lists as taking tools only at effort none on Chat; GPT-6.2 astra is the current id that takes none on Chat.
+
 import type { ChatApi, ProviderId } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -23,7 +26,7 @@ const LOOKUP: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
 };
 
 interface Turn {

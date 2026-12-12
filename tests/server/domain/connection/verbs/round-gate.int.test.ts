@@ -2,12 +2,14 @@
 // @subject packages/inference/src/contract/chat.ts
 // The offer's round gate (`afterRound`): a backend that owns the tool loop asks it after every round and ends the turn
 // on a reason, keeping the reply and usage; an array wire hands its calls back to the caller's loop and never asks.
+
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatToolDefinition, ToolCallInput } from "@orb/inference";
 import { textPart, toChatRequest } from "@orb/inference";
-import { finiteReplies } from "@orb/testkit/iso";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -30,7 +32,7 @@ const PROBE: ChatToolDefinition = {
   type: "function",
   name: "probe",
   description: "Record the probe.",
-  inputSchema: { type: "object", properties: { label: { type: "string" } }, required: ["label"], additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: { label: { type: "string" } }, required: ["label"], additionalProperties: false })),
   inputShape: { label: z.string() },
 };
 const HISTORY: readonly ChatHistoryMessage[] = [{ role: "user", content: [textPart("probe away")] }];

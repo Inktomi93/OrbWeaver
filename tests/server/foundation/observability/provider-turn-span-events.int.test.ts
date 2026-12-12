@@ -5,7 +5,9 @@
 
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { toChatRequest } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
 import { createObservabilityRings, initTracing, withRequestSpan } from "@orb/server/foundation/observability";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
@@ -35,7 +37,7 @@ async function turnSpanEvents(requestId: string, reply: readonly AnthropicStream
           type: "function",
           name: "get_weather",
           description: "Weather for a city.",
-          inputSchema: { type: "object", properties: { city: { type: "string" } } },
+          inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } } })),
         },
       ],
     });

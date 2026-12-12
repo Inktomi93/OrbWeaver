@@ -7,9 +7,9 @@
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey, Task } from "@orb/contracts/inference";
 import {
   carriesOwnServerFeature,
-  EMBED_SPACE_FIELDS,
   foldRouteFeatures,
   providerDisplayLabel,
+  SPACE_PATCH_FIELDS,
   withOwnRoutes,
   withSamplerRecord,
 } from "@orb/contracts/inference";
@@ -314,10 +314,10 @@ function ReadConnectionEditorBody({
   const rootRef = useRef<HTMLDivElement>(null);
   useFocusOnSwap(rootRef, takesArrivalFocus);
 
-  // A patch to an identity field of the user's embedder can rebuild their index, so the server is asked first; any other
-  // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus returns
-  // to the row, unless the control survives it (a switch), and a write the server checks the embedder for says so where its
-  // refusal would land.
+  // A patch that can move the user's vector space (an identity field of their embedder, or background work switched back
+  // on for it) can rebuild their index, so the server is asked first; any other field is written straight through. A fact
+  // row's Override or Reset button goes away with the change, so focus returns to the row, unless the control survives it
+  // (a switch), and a write the server checks the embedder for says so where its refusal would land.
   const patch = (part: Parameters<typeof update.mutate>[0]["patch"], factPath: string | null = null, returnsFocus = true, onFailed?: () => void): void => {
     const write = (checksEmbedder: boolean): void => {
       if (checksEmbedder) {
@@ -339,8 +339,8 @@ function ReadConnectionEditorBody({
         });
     };
     // Whether the connection sits in the owner's vector space is the server's call (the preview reads the real bindings), so
-    // every write to an identity field asks it, and a connection with no index to rebuild gets no confirm.
-    if (EMBED_SPACE_FIELDS.some((field) => part[field] !== undefined)) {
+    // every write that can move a space asks it, and a write that moves nothing gets no confirm.
+    if (SPACE_PATCH_FIELDS.some((field) => part[field] !== undefined)) {
       reindex.guard({ kind: "update", connectionId, patch: part }, write);
     } else {
       write(false);
@@ -484,7 +484,9 @@ function ReadConnectionEditorBody({
               listOwner={hostLabel(connection.baseUrl, providerLabel)}
               model={connection.model}
               modelCheck={connection.modelCheck}
-              onCommit={(next, check): void => patch({ model: next, modelCheck: check })}
+              // A same-model commit is the list answer's check correction: writing the model again would ask the rebuild
+              // preview, whose latest-wins guard would drop a switch pressed while it asks.
+              onCommit={(next, check): void => patch(next === connection.model ? { modelCheck: check } : { model: next, modelCheck: check })}
               provider={provider}
               resetKey={failure.refusedWrites}
             />

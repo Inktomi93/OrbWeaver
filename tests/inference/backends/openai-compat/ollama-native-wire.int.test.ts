@@ -13,7 +13,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatResult, ChatTool } from "@orb/inference";
 import { mediaPart, ProviderError, reasoningPart, toolCallPart } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -31,7 +31,7 @@ const WEATHER: ChatTool = {
   type: "function",
   name: "get_weather",
   description: "Weather for a city.",
-  inputSchema: { type: "object", properties: { city: { type: "string" } } },
+  inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } } })),
 };
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
 

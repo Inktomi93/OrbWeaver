@@ -18,7 +18,7 @@ import { mediaPart, ProviderError, providerItemPart, reasoningPart, toolCallPart
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import type { MessageRole } from "@orb/kit/message-role";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -51,7 +51,7 @@ const WEATHER: ChatTool = {
   type: "function",
   name: "get_weather",
   description: "Weather for a city.",
-  inputSchema: { type: "object", properties: { city: { type: "string" } } },
+  inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } } })),
 };
 const STATED_CEILING = 8192;
 const PRESET_CAP = 2000;
@@ -773,11 +773,11 @@ test("the cache marker rides the last tool alone, a tool's strict and input exam
     type: "function",
     name: "tick_clock",
     description: "d",
-    inputSchema: { type: "object" },
+    inputSchema: present(toolInputOf({ type: "object" })),
     strict: true,
     inputExamples: [{ input: { minutes: 30 } }],
   };
-  const roll: ChatTool = { type: "function", name: "roll_dice", description: "d", inputSchema: { type: "object" } };
+  const roll: ChatTool = { type: "function", name: "roll_dice", description: "d", inputSchema: present(toolInputOf({ type: "object" })) };
   const { sent } = await drive({ model: "claude-opus-5-5", reply: textReply, tools: [tick, roll] });
 
   const tools = sent.body["tools"];

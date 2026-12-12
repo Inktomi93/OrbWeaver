@@ -43,7 +43,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatToolDefinition, ChatTurnInput, Resolved } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import type { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { carriesHistory } from "@orb/testkit/node/helpers";
@@ -115,7 +115,7 @@ const TOOL: ChatToolDefinition = {
   type: "function",
   name: TOOL_NAME,
   description: "The current weather for a city.",
-  inputSchema: projectJsonSchema(z.object({ city: z.string() })),
+  inputSchema: projectToolInput(z.object({ city: z.string() })),
   inputShape: { city: z.string() },
 };
 

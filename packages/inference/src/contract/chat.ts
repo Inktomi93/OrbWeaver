@@ -61,6 +61,7 @@ import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserInt
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { WordCut } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
+import type { ObjectRootSchema } from "@orb/kit/json-schema";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { ZodRawShape } from "zod";
 import type { AgentToolServer } from "./agent.ts";
@@ -436,8 +437,9 @@ export interface ToolCallInput {
 
 /** The SDK function tool, its `inputSchema` narrowed to the plain JSON object the registry cached at registration:
  *  the planner walks that object to scrub it for the wire's subset, which the SDK's `JSONSchema7` interface does not
- *  admit as a record. Every value is still a `LanguageModelV4FunctionTool`. */
-export type ChatTool = LanguageModelV4FunctionTool & { readonly inputSchema: Record<string, unknown> };
+ *  admit as a record. Every value is still a `LanguageModelV4FunctionTool`. The root is one object of named fields on
+ *  every wire (`packages/contracts/src/inference/wire-subset.ts` header), so a union root fails `tsc` here. */
+export type ChatTool = LanguageModelV4FunctionTool & { readonly inputSchema: ObjectRootSchema };
 
 /** One tool a caller EXECUTES, offered backend-neutrally: the {@link ChatTool} every array wire sends, plus the zod
  *  raw shape its `inputSchema` was projected from. The in-process MCP projection needs the shape — the Agent SDK's

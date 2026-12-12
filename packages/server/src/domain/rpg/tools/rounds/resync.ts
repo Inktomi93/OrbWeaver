@@ -3,7 +3,7 @@
 
 import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgGameConfig, RpgSnapshotState, RpgToolCall } from "@orb/contracts/rpg";
-import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
+import { buildStructuredRoundTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
 import type { Resolved } from "@orb/inference";
 import { carriesForcedToolRound, GenerationObservationPersistenceError, generationOf, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
@@ -97,13 +97,18 @@ async function resyncViaToolRound(
 ): Promise<ResyncRoundResult> {
   const { chatId, conn, inputs, userPrompt } = args;
   const { refs, config, prose } = inputs;
-  const tools = buildToolRoundWireTools(refs, config, prose);
+  const roundTools = buildStructuredRoundTools(refs, config, prose);
+  const tools = roundTools.union;
   const params = await stateRoundIntent(deps, chatId);
-  const shapes = structuredShapes(conn, refs, tools, params);
+  const shapes = structuredShapes(conn, refs, roundTools, params);
   const primary = primaryStateRound(config.stateCaptureVehicle, conn, shapes.plans);
   const lead = { lead: toolRoundSystem(inputs), prose };
   if (primary !== null) {
-    return await resyncViaStructuredRound(deps, { ...args, round: structuredRound(primary, shapes.schemas()[primary], tools, lead), priorCalls: [] });
+    return await resyncViaStructuredRound(deps, {
+      ...args,
+      round: structuredRound(primary, shapes.schemas()[primary], roundTools[primary], lead),
+      priorCalls: [],
+    });
   }
   warnIfStructuredUnavailable({ logger: deps.logger, chatId, model: conn.model, api: conn.api, vehicle: config.stateCaptureVehicle });
   let calls: readonly RpgToolCall[];
@@ -145,7 +150,11 @@ async function resyncViaToolRound(
       calls: calls.length,
       event: "rpg.resync.structured_fallback",
     });
-    return await resyncViaStructuredRound(deps, { ...args, round: structuredRound(fallback, shapes.schemas()[fallback], tools, lead), priorCalls: calls });
+    return await resyncViaStructuredRound(deps, {
+      ...args,
+      round: structuredRound(fallback, shapes.schemas()[fallback], roundTools[fallback], lead),
+      priorCalls: calls,
+    });
   }
   // The SAME loss log both in-turn tool vehicles run, in the resync's own event namespace.
   return {
@@ -205,8 +214,8 @@ function resyncNeededTokens(
   if (!toolRound) {
     return primary;
   }
-  const tools = buildToolRoundWireTools(inputs.refs, inputs.config, inputs.prose);
-  const shapes = structuredShapes(conn, inputs.refs, tools, params);
+  const roundTools = buildStructuredRoundTools(inputs.refs, inputs.config, inputs.prose);
+  const shapes = structuredShapes(conn, inputs.refs, roundTools, params);
   if (primaryStateRound(inputs.config.stateCaptureVehicle, conn, shapes.plans) !== null) {
     return primary;
   }
@@ -215,7 +224,7 @@ function resyncNeededTokens(
   if (fallback === null) {
     return primary;
   }
-  const round = structuredRound(fallback, shapes.schemas()[fallback], tools, { lead: toolRoundSystem(inputs), prose: inputs.prose });
+  const round = structuredRound(fallback, shapes.schemas()[fallback], roundTools[fallback], { lead: toolRoundSystem(inputs), prose: inputs.prose });
   return Math.max(primary, stateRoundNeededTokens([round.systemPrompt, userPrompt, JSON.stringify(round.format.schema)]));
 }
 

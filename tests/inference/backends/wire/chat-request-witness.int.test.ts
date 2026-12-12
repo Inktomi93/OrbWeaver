@@ -28,7 +28,7 @@ import type {
   HistoryMediaKind,
 } from "@orb/inference";
 import { attachmentVerdictOf, mediaPart, toChatRequest } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import type { MessageRole } from "@orb/kit/message-role";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -72,14 +72,14 @@ const TOOL: ChatToolDefinition = {
   type: "function",
   name: TOOL_NAME,
   description: "A witness tool.",
-  inputSchema: projectJsonSchema(z.object({ q: z.string() })),
+  inputSchema: projectToolInput(z.object({ q: z.string() })),
   inputShape: { q: z.string() },
 };
 const TERMINAL: ChatTool = {
   type: "function",
   name: TERMINAL_NAME,
   description: "A witness terminal tool.",
-  inputSchema: projectJsonSchema(z.object({ done: z.boolean() })),
+  inputSchema: projectToolInput(z.object({ done: z.boolean() })),
 };
 
 /** A hosted history: a cacheable early exchange, then a user row with a picture. */

@@ -112,12 +112,21 @@ export interface PruneDocumentChunksResult {
   readonly rowsDeleted: number;
 }
 
+/** When a previewed move's width is probed: `now`, through the stored row; `at-write`, by the write's own settlement,
+ *  because the stored row cannot fund the probe yet (its background work is off and the proposed edit switches it on). */
+const WIDTH_PROBES = ["now", "at-write"] as const;
+export type WidthProbe = (typeof WIDTH_PROBES)[number];
+
 /** The owned row that would serve this target, with any proposed edits validated before resolution. */
 interface PreviewTargetMoveArgs {
   readonly ownerId: UserId;
   readonly task: EmbeddingTask;
   readonly via: EmbeddingTask;
   readonly connection: UserConnection;
+  /** @remarks An `at-write` move is reported unproven. The executor re-reads the stored row before it spends, so a
+   *  paused row can never fund the probe; the write that switches it on probes inside the owner's write queue and
+   *  undoes itself on a refusal. */
+  readonly widthProbe: WidthProbe;
 }
 
 /** The reindex-shrink seam: deletes a document's stray chunks. */
@@ -133,7 +142,7 @@ export type CountDocumentChunksByOwnerOp = (params: OwnerChunkCountsParams) => P
 export type SyncTargetGenerationsOp = (ownerId: UserId) => Promise<EmbedTargetRefusal | null>;
 
 /** Prove the prospective move without publishing a target or writing the proposed connection. The proof resolves the
- *  proposed encoder, so it takes the caller's `Signal`. */
+ *  proposed encoder, so it takes the caller's `Signal`; an `at-write` width probe answers the move without probing. */
 export type PreviewTargetMoveOp<Signal> = (
   args: PreviewTargetMoveArgs & { readonly signal: Signal },
 ) => Promise<

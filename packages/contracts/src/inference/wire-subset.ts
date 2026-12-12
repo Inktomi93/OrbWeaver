@@ -1,6 +1,12 @@
 // @orb/contracts/inference wire-subset — the one keyword-scrub engine behind every wire's JSON-Schema subset (D93).
 // Pure and isomorphic. One mode per wire class: which keywords an endpoint's grammar can express, never a vendor.
 // The walk is position-aware: under `properties`/`$defs`/`definitions` the keys are field names, never keywords.
+//
+// A tool's input root: on EVERY mode it is one object of named fields (`ObjectRootSchema` in `@orb/kit/json-schema`),
+// so the rule is no per-mode row. The Messages API types `input_schema.type` as the literal `"object"` and answers 400
+// "input_schema does not support oneOf, allOf, or anyOf at the top level" even beside `type: "object"`; OpenAI and
+// every compatible server read `function.parameters` as an object schema. `ChatTool` carries the type, and the plan
+// refuses a payload offered as a tool whose root breaks it (`objectRootViolations` in `wire-limits.ts`).
 
 import { isPlainObject } from "@orb/kit/guards";
 

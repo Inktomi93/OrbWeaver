@@ -13,7 +13,7 @@ plan: inference-flow
 
 ## What
 
-In the connection editor, two different rebuild-checked fields edited within one preview round trip lose the first write silently: the second preview replaces the first. Source: `reports/lanes/2026-12-11-cn15-connection-p2s.md` leg 3 draft.
+In the connection editor, two different rebuild-checked fields edited within one preview round trip lose the first write silently: the second preview replaces the first. Since 5332 the background switch is a guarded field, so a switch press plus a model or fact edit in one round trip can lose one of them. Sources: `reports/lanes/2026-12-11-cn15-connection-p2s.md` leg 3 draft, `reports/code-reviewer/2026-12-11-cn15-leg3-review.md` C4.
 
 ## Why
 

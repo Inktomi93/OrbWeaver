@@ -11,7 +11,7 @@
 
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { errorMessage } from "@orb/kit/error-message";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectToolInput } from "@orb/kit/json-schema";
 import { z } from "zod";
 import { ToolNameCollisionError } from "../contract/errors.ts";
 import type { ToolExecutionContext } from "../contract/params.ts";
@@ -80,7 +80,7 @@ export function registerTool<A, E extends ToolExecutionContext, S>(admitted: Adm
   admitted.land({
     name: draft.name,
     description: draft.description,
-    parameters: projectJsonSchema(projection),
+    parameters: projectToolInput(projection),
     argShape: projection.shape,
     run: async (parsedJson, exec, gate) => {
       const parsed = argsSchema.safeParse(parsedJson);
