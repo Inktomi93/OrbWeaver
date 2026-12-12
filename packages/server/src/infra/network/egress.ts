@@ -565,8 +565,17 @@ function lookupAllFor(context: EgressContext, hostname: string): Promise<readonl
 }
 
 /** Whether the server a base URL names sits on this machine or its own network: a loopback host, a literal inside this
- *  egress's private set (`TRUSTED_PRIVATE_RANGES` included), or a name the resolver answers with an address in it. The
- *  read decides nothing about admission; it only tells a failed dial to the owner's own box from one to a stranger's. */
+ *  egress's private set (`TRUSTED_PRIVATE_RANGES` included), a name the private-endpoint allowlist or the env belt
+ *  admits by name at this port, or a name the resolver answers with an address in the private set. The read decides
+ *  nothing about admission; it only tells a failed dial to the owner's own box from one to a stranger's.
+ *
+ *  A name admitted by name reads local before any lookup, because the box behind it is often the one that answers for
+ *  it: an mDNS `.local` name or a lapsed DHCP name stops resolving exactly while the box is off. Both lists are written
+ *  by the operator (Governance settings, env), never by a member, so a name reads local only where the operator vouched
+ *  for it. The env belt also carries the OIDC issuer and JWKS hosts, which are not boxes; reading them local only keeps
+ *  a caller's own key from auto-revocation, which is all this read ever decides. A name admitted only through a CIDR
+ *  entry that does not resolve reads not local: with no address in hand nothing ties it to the admitted range, and the
+ *  same reading is what lets a dead public vendor name strike out. */
 async function localEndpointFor(context: EgressContext, baseUrl: string): Promise<boolean> {
   const url = URL.parse(baseUrl);
   if (url === null) {
@@ -579,7 +588,10 @@ async function localEndpointFor(context: EgressContext, baseUrl: string): Promis
   if (parseIp(host) !== null) {
     return isInRanges(host, context.privateRanges);
   }
-  // A name that does not resolve now is no evidence of a local box, the same reading the write-time admission takes.
+  const port = effectiveHttpPort(url.protocol, url.port);
+  if (admittedByAllowlistFor(context, host, port) || envBeltAdmits(context.envAllowlist, host, port)) {
+    return true;
+  }
   return (await lookupAllFor(context, host)).some((address) => isInRanges(address, context.privateRanges));
 }
 

@@ -112,7 +112,7 @@ export interface ConnectionContext {
   readonly buddyRoleStanding: (userId: UserId) => Promise<BuddyRoleStanding>;
   /** The F12 write-time admission read (infra/network, over the published allowlist); a hostname is resolved. */
   readonly endpointAdmission: ScopedEgress["resolvedEndpointAdmission"];
-  /** Whether a base URL names the owner's own loopback or private-network server (infra/network); a name is resolved. */
+  /** Whether a base URL names the owner's own loopback or private-network server (infra/network); a name the operator did not admit by name is resolved. */
   readonly localEndpoint: ScopedEgress["localEndpoint"];
   /** The ROW half of a probe (credentials domain): revoke / strike / clear + the throttle window. */
   readonly recordProbeOutcome: RecordProbeOutcomeOp;
