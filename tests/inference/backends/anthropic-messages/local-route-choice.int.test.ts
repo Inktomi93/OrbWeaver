@@ -10,6 +10,8 @@ import type { Capability } from "@orb/contracts/inference";
 import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatTool, Resolved } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, recordRequest, transcriptConnection, warningCodes } from "@orb/testkit/node/helpers";
@@ -22,7 +24,7 @@ const WEATHER: ChatTool = {
   type: "function",
   name: "get_weather",
   description: "Weather for a city.",
-  inputSchema: { type: "object", properties: { city: { type: "string" } } },
+  inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } } })),
 };
 const LLAMA_CPP = providerIdSchema.parse("llama-cpp");
 const OLLAMA = providerIdSchema.parse("ollama");

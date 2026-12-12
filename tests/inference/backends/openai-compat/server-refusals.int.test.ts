@@ -6,6 +6,7 @@
 // metered service, or a route that cannot carry it, ignores an own-server feature.
 // A refusal that names a fact about the server carries that fact with its connection fix: a 4xx body's `param` naming a
 // sampler or the parallel-calls field the turn sent, or the template's role refusal with the next stricter level.
+
 import type { ChatApi, ErrorSpelling, ServerFactFix } from "@orb/contracts/inference";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
@@ -19,13 +20,20 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTool } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveChat, driveRefusedChat, warningCodesOf } from "../../conformance/runtime.fixtures.ts";
 import { observeRuntimeTimers } from "../../roles/runtime.fixtures.ts";
 
 const TEMPLATE_WORDS = "System message must be at the beginning.";
 const JINJA_WORDS = "tools param requires --jinja flag";
-const TOOL: ChatTool = { type: "function", name: "lookup", description: "Look one thing up.", inputSchema: { type: "object", properties: {} } };
+const TOOL: ChatTool = {
+  type: "function",
+  name: "lookup",
+  description: "Look one thing up.",
+  inputSchema: present(toolInputOf({ type: "object", properties: {} })),
+};
 
 interface Case {
   readonly providerId: string;

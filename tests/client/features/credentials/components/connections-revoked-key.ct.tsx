@@ -49,13 +49,18 @@ const REVOKE: Record<CredRevokedReason, Revoke> = {
   ["auth_failed"]: async (root, credentialId) => {
     const principal = await root.principalFor(root.ownerId);
     const credential = await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId, providerId: STRUCK_PROVIDER });
-    await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result: PROVIDER_REJECTED });
+    await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: () => Promise.resolve(false), result: PROVIDER_REJECTED });
   },
   unreachable: async (root, credentialId) => {
     const principal = await root.principalFor(root.ownerId);
     const credential = await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId, providerId: STRUCK_PROVIDER });
     for (let strike = 0; strike < STRIKES_MAX; strike += 1) {
-      const health = await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result: REMOTE_FAILURE });
+      const health = await root.services.credentials.recordProbeOutcome({
+        principal,
+        credential,
+        localEndpoint: () => Promise.resolve(false),
+        result: REMOTE_FAILURE,
+      });
       if (health.status === "revoked") {
         return;
       }

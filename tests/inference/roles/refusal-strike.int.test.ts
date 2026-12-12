@@ -3,6 +3,7 @@
 // unless the row says its 403 judges nothing and the body names no key code. A NanoGPT embed or rerank, a LiteRouter
 // image or an OpenRouter rerank or image, refused for its model, leaves the key alone and fails in the service's own words;
 // a row without that rule strikes on any 403. A turn no route composes is never evidence against the key.
+
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { Capability, ChatApi, Task, Wire } from "@orb/contracts/inference";
 import {
@@ -17,6 +18,7 @@ import {
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -321,7 +323,12 @@ test("a chat turn the route cannot compose fails as uncomposable before it dials
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Look it up." }] }],
       tools: [
-        { type: "function", name: "lookup", description: "Look up a fact", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+        {
+          type: "function",
+          name: "lookup",
+          description: "Look up a fact",
+          inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
+        },
       ],
       toolChoice: { type: "auto" },
     }),

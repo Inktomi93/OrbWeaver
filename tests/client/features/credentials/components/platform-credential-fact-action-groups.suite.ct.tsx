@@ -234,7 +234,7 @@ test("a key the provider revoked keeps its own reason until the confirm clears i
   await root.services.credentials.recordProbeOutcome({
     principal: await root.principalFor(root.ownerId),
     credential: await makeKeyedEvidence(root, { ownerId: root.ownerId, credentialId: credential.id, providerId: credential.provider }),
-    localEndpoint: false,
+    localEndpoint: () => Promise.resolve(false),
     result: { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" },
   });
   const revokedAt = (await caller.credentials.list()).find((key) => key.id === credential.id)?.revokedAt;

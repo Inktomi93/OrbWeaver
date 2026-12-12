@@ -4,10 +4,12 @@
 // reshaped path, wherever the path runs (array items, map values, a quoted name), and an enum member the model wrote in
 // another case is restored.
 // @subject packages/inference/src/plan/reply.ts
+
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
@@ -24,12 +26,14 @@ const MARK_TOOL: ChatTool = {
   type: "function",
   name: "mark",
   description: "Mark a city.",
-  inputSchema: {
-    type: "object",
-    properties: { city: { type: "string" }, note: { type: "string" }, clear: { type: ["string", "null"] } },
-    required: ["city", "clear"],
-    additionalProperties: false,
-  },
+  inputSchema: present(
+    toolInputOf({
+      type: "object",
+      properties: { city: { type: "string" }, note: { type: "string" }, clear: { type: ["string", "null"] } },
+      required: ["city", "clear"],
+      additionalProperties: false,
+    }),
+  ),
 };
 
 function chunk(delta: Record<string, unknown>, finish: string | null): SseEvent {

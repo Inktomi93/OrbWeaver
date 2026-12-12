@@ -19,8 +19,8 @@ import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } fr
 import { mediaPart, ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
-import { nonEmpty } from "@orb/testkit/iso";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -399,7 +399,7 @@ test("a tool round sends the tool and returns the call with the vendor's own cal
           type: "function",
           name: "get_weather",
           description: "Weather for a city.",
-          inputSchema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+          inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } }, required: ["city"] })),
         },
       ],
       reply: { kind: "tool-call", name: "get_weather", arguments: '{"city":"Oslo"}' },

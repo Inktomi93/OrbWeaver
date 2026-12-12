@@ -105,6 +105,7 @@ import {
 } from "./ui-policy.ts";
 import { noSealedInternalsRule } from "./ui-sealed-internals.ts";
 import { darkVariantRule, noStaticStylePropRule, offTokenInlineStyleRule, themeOverrideRule } from "./ui-styles.ts";
+import { unbracketedHostJudgementRule } from "./unbracketed-host.ts";
 import { BRAND_MINT_HOMES, noUnsafeCastRule, UNSAFE_CAST_HOMES } from "./unsafe-cast.ts";
 import { viewerVisibilityParameterRule } from "./viewer-visibility.ts";
 import { vocabularyLiteralRule } from "./vocabulary-literal.ts";
@@ -336,6 +337,7 @@ export function createOrbPlugin(options: {
       "no-direct-row-reads": directRowReadRule,
       "no-context-returntype": contextReturnTypeRule,
       "prefer-to-sorted": preferToSortedRule,
+      "unbracketed-host-judgement": unbracketedHostJudgementRule,
       "dialog-failure-via-owner": dialogFailureViaOwnerRule,
       "no-raw-id": rawIdRule,
       "closed-vocabulary": closedVocabularyRule,

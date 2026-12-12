@@ -14,7 +14,8 @@ import {
 } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -31,7 +32,7 @@ const CALLER_TOOL: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
 };
 
 function stated(mode: WireSchemaMode, key: keyof WireSchemaLimits): number {
@@ -74,7 +75,7 @@ function strictTools(count: number): Ask {
       type: "function",
       name: `tool_${String(index)}`,
       description: "Strict tool",
-      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
       strict: true,
     }),
   );
@@ -219,7 +220,7 @@ const STRICT_ASK: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
   strict: true,
 };
 
@@ -265,7 +266,7 @@ test("a strict tool whose schema the grammar cannot carry is sent non-strict and
   const refusedKeyword: ChatTool = {
     ...STRICT_ASK,
     name: "negated",
-    inputSchema: { type: "object", properties: { x: { not: { type: "null" } } }, additionalProperties: false },
+    inputSchema: present(toolInputOf({ type: "object", properties: { x: { not: { type: "null" } } }, additionalProperties: false })),
   };
   const plan = planStructuredFor(connection, { tools: [STRICT_ASK, refusedKeyword] });
   expect(plan).toMatchObject({

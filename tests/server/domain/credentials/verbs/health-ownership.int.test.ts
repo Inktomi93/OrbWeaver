@@ -66,7 +66,7 @@ test("same-ID remote failure streaks trip independently and disposal preserves t
     await root.services.credentials.recordProbeOutcome({
       principal: key.principal,
       credential: await makeKeyedEvidence(root, { ownerId: key.principal.userId, credentialId: key.saved.id, providerId: testProviderId(TEST_PROVIDER_ID) }),
-      localEndpoint: false,
+      localEndpoint: () => Promise.resolve(false),
       result: UNREACHABLE,
     });
   expect(await strike(first, firstKey)).toMatchObject({ status: "unreachable", checkedAt: first.clock.now() });
