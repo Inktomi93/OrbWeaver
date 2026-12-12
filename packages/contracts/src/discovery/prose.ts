@@ -21,7 +21,7 @@
 // The slot SHAPE comes from `#prose-slot`, never `#prose` (a `#prose` import here closes a `no-circular`
 // cycle — `#prose` imports this table to compose `PROSE_SLOTS`).
 
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotIdUnder } from "#prose-slot";
 
 const COMPARE_SYSTEM_TEXT = `You compare two roleplay characters for a user browsing their own library. You are given a precomputed facet diff (genres, tones, shared vs distinct tags). Ground your read in ONLY that diff — do not invent traits.
 
@@ -81,4 +81,4 @@ export const DISCOVERY_PROSE_SLOTS = {
     title: "Card distillation prompt",
     fires: "Every distill pass — the on-demand single card AND the whole-library batch (which runs the default).",
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"discovery">, ProseSlotDef>>;

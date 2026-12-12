@@ -31,7 +31,7 @@
 // byte-identically). The two DELTA HEADINGS are `none`: a diff heading has no character context to substitute,
 // so its bytes ship verbatim. Structural labels stay out of the prose gate entirely.
 
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotIdUnder } from "#prose-slot";
 
 /** The game-turn steering-reminder prose + the extraction seam. Keys ARE the
  *  slot ids; `satisfies Partial<Record<…>>`
@@ -915,4 +915,4 @@ For example, a three-line sign is enough:
     title: "Target line",
     fires: "Closes the born-state user turn — names the one actor this round fills.",
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"rpg">, ProseSlotDef>>;

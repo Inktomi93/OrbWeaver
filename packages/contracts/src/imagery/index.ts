@@ -5,7 +5,7 @@ import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
 import type { Principal } from "#identity";
 import type { BindingActor, ImageSizeTier } from "#inference";
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotId, ProseSlotIdUnder } from "#prose-slot";
 import type { GenerationUsageDetails } from "../inference/usage.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
 import type { ImageDropField, ImageDropValues } from "../inference/warnings.ts";
@@ -191,7 +191,7 @@ export const IMAGERY_PROSE_SLOTS = {
     title: "generate_image tool description",
     fires: "The `generate_image` tool's model-facing description, on every tool-carrying vehicle.",
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"imagery">, ProseSlotDef>>;
 
 /** The negative-prompt base slot — the ONE id both the resolver and the editor read. */
 export const IMAGERY_NEGATIVE_SLOT_ID: ProseSlotId = "imagery.negative.base";
