@@ -8,7 +8,8 @@ import { expect, test } from "@orb/testkit/node";
 import { guessedGenerationCapabilities } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
 import { explainOf } from "#inference/capability/explain.ts";
-import type { CapabilityRecord, RecordLeaf } from "#inference/capability/record.ts";
+import { clampToServedWindow, clampToTrainedWindow } from "#inference/capability/floor.ts";
+import type { CapabilityRecord, RecordLeaf, Restatement } from "#inference/capability/record.ts";
 import { derive, leavesOf, restate, valuesOf } from "#inference/capability/record.ts";
 import { SIBLING_ROUTE_CITE } from "#inference/capability/sources/sibling-route/openrouter.ts";
 import { synthesizeCapability } from "#inference/capability/synthesize.ts";
@@ -258,6 +259,21 @@ test("a stage that only turns the window into a guess wins the leaf at the same 
   expect(leafAt(explainOf(unchanged), ["context", "window"]).attempts.map(({ source }) => source)).toEqual(["kind-floor", "curated"]);
 });
 
+test("a clamp to a guessed window names the input cap it lowered as a guess, and a clamp to a stated window states it", () => {
+  const curated = citedRow({ generation: { context: { window: CURATED_WINDOW, maxInputTokens: CURATED_WINDOW } } }, CURATED_CITE);
+  const record = generationRecord(synthesizeCapability("generation", { curated: [curated], catalogRead: false }).record);
+  const folded = valuesOf(record);
+  const inputCap = (restatement: Restatement, source: "served-window" | "trained-window"): WireLeaf =>
+    leafAt(explainOf(restate(record, source, restatement)), ["context", "maxInputTokens"]);
+  const servedGuess = inputCap(clampToServedWindow(folded, { window: MEASURED_WINDOW, estimated: true }), "served-window");
+  expect(servedGuess.attempts.find((attempt) => attempt.won)).toMatchObject({ source: "served-window", outcome: "estimated", value: MEASURED_WINDOW });
+  const trainedGuess = inputCap(clampToTrainedWindow(folded, MEASURED_WINDOW, true), "trained-window");
+  expect(trainedGuess.attempts.find((attempt) => attempt.won)).toMatchObject({ source: "trained-window", outcome: "estimated", value: MEASURED_WINDOW });
+  // The control: a stated window the server serves lowers the input cap as a fact.
+  const servedFact = inputCap(clampToServedWindow(folded, { window: MEASURED_WINDOW, estimated: false }), "served-window");
+  expect(servedFact.attempts.find((attempt) => attempt.won)).toMatchObject({ source: "served-window", outcome: "stated", value: MEASURED_WINDOW });
+});
+
 test("a trained maximum is stated by the trained-window stage, and a fold without it states none", () => {
   const curated = citedRow({ generation: { context: { window: CURATED_WINDOW } } }, CURATED_CITE);
   const record = generationRecord(synthesizeCapability("generation", { curated: [curated], catalogRead: false }).record);
@@ -277,7 +293,7 @@ test("a trained maximum is stated by the trained-window stage, and a fold withou
 
 test("a sibling-route window names the router's models API as its winner", () => {
   const record = synthesizeCapability("generation", {
-    siblingRoute: { patch: { context: { window: MEASURED_WINDOW } }, guesses: [] },
+    siblingRoute: { patch: { context: { window: MEASURED_WINDOW } }, exact: true },
     catalogRead: false,
   }).record;
   const window = leafAt(explainOf(record), ["context", "window"]);

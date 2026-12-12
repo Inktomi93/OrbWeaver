@@ -21,7 +21,8 @@ import type { InferenceRuntime, ResolveArgs } from "@orb/inference";
 import type { AutomationRuleId, ConnectionBindingId, LookupText, PluginId, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 
-export type ResolveTaskParams = ResolveAuthority & Pick<ResolveArgs, "signal">;
+/** `resolve`: the task's resolution, typed by the task it names, so a caller reads `Resolved<T>` with no cast. */
+export type ResolveTaskParams<T extends Task = Task> = ResolveAuthority & { readonly task: T } & Pick<ResolveArgs, "signal">;
 
 // domain/connection/contract/params — every verb's *Params, declared ONCE (§7.4). The acting `principal`
 // (resolved at the entry seam) scopes every read and write to its own rows; connection NEVER reads the `users`

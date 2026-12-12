@@ -2113,6 +2113,14 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       rules: { "orb/trpc-output-declared-keys": "error" },
     },
     { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/no-unsafe-cast": "error", "orb/narrowed-json-brand": "error" } },
+    // A role call's result read through the checker's type: no cast to a resolution, and a one-input batch read only through
+    // its sole-item door, which is the one place that indexes it.
+    { files: ["packages/{server,inference,workbench}/src/**/*.ts"], rules: { "orb/no-resolution-cast": "error" } },
+    {
+      files: ["packages/{server,inference,workbench}/src/**/*.ts"],
+      ignores: ["packages/inference/src/roles/sole-item.ts"],
+      rules: { "orb/sole-item-read": "error" },
+    },
     // No exempt file: a room token minted or cast anywhere would vouch for a gate or a claim in every verb (D166).
     { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/room-token-mint": "error" } },
     { files: ["packages/server/src/**/*.{ts,tsx}"], rules: { "orb/viewer-visibility-parameter-checked": "error" } },

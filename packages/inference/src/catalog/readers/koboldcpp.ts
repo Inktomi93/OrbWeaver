@@ -7,6 +7,9 @@ import { isProbeModel, measuredWidth, modalitiesOf, nativeRead, nativeReader, PO
 import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.ts";
 import type { EndpointModel } from "#src/contract/runtime.ts";
 
+/** KoboldCpp's version read, the native read this reader and the server probe share. */
+export const KOBOLDCPP_VERSION_PATH = "/api/extra/version";
+
 const koboldCppVersionSchema = z.looseObject({
   version: z.string().optional(),
   vision: z.boolean().optional(),
@@ -46,7 +49,7 @@ function koboldCppKind(version: z.infer<typeof koboldCppVersionSchema> | null): 
 // `deliver` without a probe.
 async function withKoboldCppInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
-  const version = await nativeRead(args, () => read("/api/extra/version").then((json) => koboldCppVersionSchema.parse(json)));
+  const version = await nativeRead(args, () => read(KOBOLDCPP_VERSION_PATH).then((json) => koboldCppVersionSchema.parse(json)));
   const props = await nativeRead(args, () => read("/props").then((json) => koboldCppPropsSchema.parse(json)));
   const replyLength = await nativeRead(args, () => read("/api/v1/config/max_length").then((json) => koboldCppValueSchema.parse(json).value));
   const structured = versionAtLeast(version?.version, KOBOLDCPP_STRUCTURED_FLOOR);

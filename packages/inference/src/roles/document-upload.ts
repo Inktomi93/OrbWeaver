@@ -25,10 +25,10 @@ import { pdfPageCount } from "@orb/kit/pdf-pages";
 import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { authHeaders, fetchJson, resolvedScrubSet, scrubbedCause } from "#backends/http";
-import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, FailureCause, TranscriptChatRequest, UserContentPart } from "#contract";
+import type { ChatHistoryMessage, ChatRequest, FailureCause, TranscriptChatRequest, UserContentPart } from "#contract";
 import { carriesHistory, ownText, ProviderError } from "#contract";
 import { baseMediaTypeOf, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
-import type { InferenceDeps } from "#src/contract/runtime.ts";
+import type { DocumentUploadKey, DocumentUploadStore, InferenceDeps } from "#src/contract/runtime.ts";
 import { fileReferenceKeyOf } from "./attachment-fit.ts";
 
 // The upload's own bound: the server allows the transfer 120 s and the parse another 120 s, and answers only after both.

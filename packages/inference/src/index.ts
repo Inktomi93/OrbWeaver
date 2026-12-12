@@ -55,21 +55,17 @@ export type {
   ChatTurnInput,
   ChatTurnTools,
   ChosenRoute,
-  ClaudeRuntimeScope,
-  DocumentUploadStore,
   EmbeddingExecution,
   GeneratedImage,
   GenerationObservationCallback,
   HistoryMediaKind,
   ImageGenerateRequest,
-  LocalLightModelSlot,
   ProviderErrorKind,
   ProviderExecutor,
   Resolved,
   ResolvedReasoning,
   RoleClientsWithSignal,
   SessionEntryWriter,
-  StoredConnectionRead,
   StructuredRetrySummary,
   ToolCallInput,
   UserContentPart,
@@ -80,7 +76,6 @@ export {
   GenerationObservationPersistenceError,
   generationOf,
   generationReadOf,
-  LOCAL_LIGHT_MODEL_SLOTS,
   mediaPart,
   ownText,
   ProviderError,
@@ -102,14 +97,19 @@ export type { LoadTransformersKernel, LocalLightKernelModule } from "./contract/
 export type { ProviderRegistry } from "./contract/registry.ts";
 export type {
   BindingStore,
+  ClaudeRuntimeScope,
   ConnectionStore,
+  DocumentUploadStore,
   InferenceDeps,
   LocalLightModelCache,
+  LocalLightModelSlot,
   ProviderSnapshot,
   ProviderStore,
   SnapshotStore,
+  StoredConnectionRead,
   WordedIntentOp,
 } from "./contract/runtime.ts";
+export { LOCAL_LIGHT_MODEL_SLOTS } from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 // The route a turn is sent on and what it carries there, asked before the request exists: every pre-turn question a
 // caller asks reads this answer, never the connection's first offered route.
@@ -146,6 +146,7 @@ export {
   toForcedToolRoundRequest,
 } from "./roles/chat-rounds.ts";
 export { unavailableRefusal } from "./roles/role-clients.ts";
+export { soleItemText, soleReplyOf } from "./roles/sole-item.ts";
 export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-turn.ts";
 export { turnAttachmentVerdict, turnRouteOf } from "./roles/turn-route.ts";
 export { presetRouteOf } from "./route/index.ts";

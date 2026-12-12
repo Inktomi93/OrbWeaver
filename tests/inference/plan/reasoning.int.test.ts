@@ -417,6 +417,20 @@ test("the Anthropic wire drops a stated effort it cannot spell by name, and spel
   }
 });
 
+test("a mandatory clamp lands on the lowest level the route's channel spells, so the Agent SDK never clamps to a word it respells", async () => {
+  await using root = await createRuntimeRoot();
+  const capability: Partial<GenerationCapability> = {
+    reasoning: { mode: "adaptive", enabled: true, mandatory: true, effortLevels: ["minimal", "low", "high"] },
+  };
+  const sdk = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability });
+  const sdkKnobs = resolveChat({ effort: "none" }, generationReadOf(sdk.connection), { posture: "chat", route: sdk.connection });
+  expect(sdkKnobs.reasoning).toMatchObject({ enabled: true, effort: "low" });
+  // The control: a channel that spells every level clamps to the model's own lowest.
+  const vllm = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability });
+  const vllmKnobs = resolveChat({ effort: "none" }, generationReadOf(vllm.connection), { posture: "chat", route: vllm.connection });
+  expect(vllmKnobs.reasoning).toMatchObject({ enabled: true, effort: "minimal" });
+});
+
 test("a mandatory model offers no off fallback, and a demanded off is the only candidate", async () => {
   await using root = await createRuntimeRoot();
   const mandatory = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: { reasoning: { ...EFFORT_REASONING, mandatory: true } } });

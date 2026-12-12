@@ -5,7 +5,7 @@
 
 import type { Range, SamplerSpellings } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
-import { MIROSTAT_MODE, MIROSTAT_TAU, OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
+import { MIROSTAT_MODE, MIROSTAT_TAU, OPENAI_TEMPERATURE, PENALTY, PROBABILITY, TOP_K } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 const ANY_MODEL = ".*";
@@ -19,7 +19,6 @@ const SPELLINGS_DATED = "2026-12-07";
 // division by zero, and vLLM refuses it (`> 0`). Every server's span starts just above.
 const REPETITION: Range = { min: 0.01, max: 2 };
 const LOCAL_TEMPERATURE: Range = { min: 0, max: 5 };
-const TOP_K: Range = { min: 0, max: 200 };
 const TOKEN_WINDOW: Range = { min: 0, max: 8192 };
 const TOP_N_SIGMA: Range = { min: 0, max: 5 };
 const DRY_MULTIPLIER: Range = { min: 0, max: 5 };

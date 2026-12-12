@@ -14,7 +14,7 @@ import type { AttemptCite, ModelCatalogEntry } from "@orb/contracts/inference";
 import { generationInputOf, parseModalities } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
 import { findSiblingModel } from "#identity";
-import type { GenerationPatch, Stated } from "#src/contract/capability.ts";
+import type { GenerationPatch, SiblingStatement } from "#src/contract/capability.ts";
 
 /** Where every sibling-route statement can be checked: the OpenRouter models API the persisted snapshot is read from. */
 export const SIBLING_ROUTE_CITE = {
@@ -32,11 +32,7 @@ function modelRows(catalog: readonly ModelCatalogEntry[]): readonly ModelCatalog
 }
 
 /** The sibling-route patch for `model`, or `undefined` when the catalog states nothing the whitelist takes. */
-export function siblingFromOpenRouter(
-  catalog: readonly ModelCatalogEntry[],
-  model: LookupText<ModelId>,
-  target: SiblingTarget,
-): Stated<GenerationPatch> | undefined {
+export function siblingFromOpenRouter(catalog: readonly ModelCatalogEntry[], model: LookupText<ModelId>, target: SiblingTarget): SiblingStatement | undefined {
   // An own-server row's window and input are whatever that deployment serves, which no router states.
   const match = target.endpointRow ? undefined : findSiblingModel(modelRows(catalog), model);
   if (match === undefined) {
@@ -48,9 +44,5 @@ export function siblingFromOpenRouter(
     ...(row.contextLength === null ? {} : { context: { window: row.contextLength } }),
     ...(input.length === 0 ? {} : { input }),
   };
-  if (Object.keys(patch).length === 0) {
-    return;
-  }
-  // A row read under the model's key rather than its exact name states every leaf it copies as a guess.
-  return { patch, guesses: exact ? [] : [{ keys: ["context", "window"] }, { keys: ["input"] }] };
+  return Object.keys(patch).length === 0 ? undefined : { patch, exact };
 }

@@ -3,6 +3,7 @@
 // composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
 
 import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // The current Gemini text model ids after `gemini-`, with the ids that serve one of them: the `-latest` aliases,
@@ -121,13 +122,13 @@ export const googleRows = [
     kind: "generation",
     generation: {
       input: ["text", "image", "video"],
-      sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true },
+      sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, topK: { min: 1, max: 64 }, seed: true, stop: true },
       reasoning: { mode: "none", enabled: false, replay: "none" },
       maxStopSequences: 5,
     },
     evidence: {
       dated: "2026-12-06",
-      cite: "the Google family states budget reasoning; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (aistudio.google.com/api-reference/generate-content/generate-content, read 2026-12-03). No tool ceiling: no docs page states a cap on function declarations, and gemini-3.1-flash-lite answered 200 to 129 and to 600 (docs/law/google-gemini-api-surface.md probe)",
+      cite: "the Google family states no reasoning: each generation's own row below states its budget or level reasoning, so an id no row names does not think; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (aistudio.google.com/api-reference/generate-content/generate-content, read 2026-12-03). No tool ceiling: no docs page states a cap on function declarations, and gemini-3.1-flash-lite answered 200 to 129 and to 600 (docs/law/google-gemini-api-surface.md probe)",
     },
   },
   {
@@ -624,13 +625,13 @@ export const googleRows = [
     match: { model: "^(google/|models/)?gemini-3(?!.*-image)" },
     generation: {
       sampling: {
-        temperature: { min: 0, max: 2 },
-        topP: { min: 0, max: 1 },
+        temperature: OPENAI_TEMPERATURE,
+        topP: PROBABILITY,
         topK: { min: 1, max: 64 },
         seed: true,
         stop: true,
-        frequencyPenalty: { min: -2, max: 2 },
-        presencePenalty: { min: -2, max: 2 },
+        frequencyPenalty: PENALTY,
+        presencePenalty: PENALTY,
       },
     },
     evidence: {
@@ -642,7 +643,7 @@ export const googleRows = [
   // loses them on that route: this row replaces the all-route Gemini 3 set above.
   ...onCompat({
     match: { model: `^(models/)?${GEMINI_ID}` },
-    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true } },
+    generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, stop: true } },
     evidence: {
       dated: "2026-12-06",
       cite: "the hosted-families probe sweep, Gemini OpenAI-compat samplers: top_k, min_p, repetition_penalty and top_a each 400 'Unknown name' on every model (gemini-2.5-* and 3.1-pro-preview included). docs/law/model-matrix-google-gemini.md (probes C9, C10, C23): frequency_penalty and seed answer 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; lane probe 2026-12-06: seed 400 'Unknown name \"seed\"' on gemini-3.1-flash-lite",
@@ -650,7 +651,7 @@ export const googleRows = [
   }),
   {
     match: { model: "^(models/)?gemini-3(?!.*-image)", wire: WIRE.googleGenerativeAi },
-    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true } },
+    generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, topK: { min: 1, max: 64 }, seed: true, stop: true } },
     evidence: {
       dated: "2026-12-06",
       cite: "docs/law/google-gemini-api-surface.md probe: presencePenalty or frequencyPenalty answers 400 INVALID_ARGUMENT 'Penalty is not enabled for this model' on gemini-3.6-flash and gemini-3.1-flash-lite; @ai-sdk/google marks both penalties Vertex-only and drops them on the Gemini API",
@@ -693,7 +694,7 @@ export const googleRows = [
   // takes a penalty, and the compatible layer also refuses seed and top-k. That layer honours a JSON schema too.
   {
     match: { model: `^(models/)?${GEMMA_4_ID}$`, wire: WIRE.googleGenerativeAi },
-    generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 1000 }, seed: true, stop: true } },
+    generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, topK: { min: 0, max: 1000 }, seed: true, stop: true } },
     evidence: {
       dated: "2026-12-07",
       cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-native-*: on gemma-4-31b-it temperature 0 and 2, topP 0.9, topK 0, 40, 64 and 1000, seed and stopSequences each 200; temperature 2.5 and topP 1.5 400 with the range; frequencyPenalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 with topK 1 gave one reply, three at temperature 2 gave three",
@@ -702,7 +703,7 @@ export const googleRows = [
   ...onCompat(
     {
       match: { model: `^models/${GEMMA_4_ID}$` },
-      generation: { sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, stop: true }, output: { structured: ["schema"] } },
+      generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, stop: true }, output: { structured: ["schema"] } },
       evidence: {
         dated: "2026-12-07",
         cite: "docs/law/model-matrix-google-gemini.md, Probe log gm-compat-*: on gemma-4-31b-it temperature 0.5 and 2, top_p and stop each 200, temperature 2.5 400 with the range; seed, top_k and frequency_penalty 400 'Unknown name', presence_penalty 400 'Penalty is not enabled for this model'; three calls at temperature 0 gave one reply, three at temperature 2 gave three; gm-compat-schema: a strict json_schema response_format -> 200 with the schema's keys",

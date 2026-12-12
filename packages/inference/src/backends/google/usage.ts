@@ -2,8 +2,9 @@
 // includes prompt, candidates and thoughts; modality lists are partial and cannot substitute for totals.
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import type { SharedV4ProviderMetadata } from "@ai-sdk/provider";
-import type { TokenDetails, TokenUsage } from "@orb/contracts/inference";
-import { modalitySchema, reasoningUsageOf } from "@orb/contracts/inference";
+import type { Modality, TokenDetails, TokenUsage } from "@orb/contracts/inference";
+import { reasoningUsageOf } from "@orb/contracts/inference";
+import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
@@ -48,12 +49,13 @@ export function googleTokenUsageOf(raw: unknown): TokenUsage {
   const thoughts = usage?.thoughtsTokenCount;
   const toolPrompt = usage?.toolUsePromptTokenCount;
   // SDK input includes the separately reported tool-use prompt. Do not subtract prompt alone when that
-  // extra input is present: only the explicit candidates/thoughts sum proves output in that case.
+  // extra input is present: only stated candidates prove output in that case. Google omits the thoughts count on a
+  // turn that did not think, so stated candidates with no thoughts are the whole output.
   const derivedOutput =
     total !== undefined && prompt !== undefined && total >= prompt && (toolPrompt === undefined || toolPrompt === 0) ? total - prompt : null;
   return {
     tokensIn: prompt === undefined ? null : prompt + (toolPrompt ?? 0),
-    tokensOut: candidates !== undefined && thoughts !== undefined ? candidates + thoughts : derivedOutput,
+    tokensOut: candidates !== undefined ? candidates + (thoughts ?? 0) : derivedOutput,
     ...reasoningUsageOf(thoughts, "measured"),
     cacheReadTokens: usage?.cachedContentTokenCount ?? null,
     // GenerateContent reports implicit reads, not cache-creation billing. Explicit cache storage is a
@@ -101,11 +103,22 @@ export function googleEmbedUsageOf(body: unknown): { readonly promptTokens: numb
   };
 }
 
+// The modality each of Google's usage words counts in the shared vocabulary, keyed by the word in lower case because
+// Google spells it upper case; `DOCUMENT` is PDF and file input.
+const GOOGLE_MODALITY_WORDS = ["text", "image", "video", "audio", "document"] as const;
+const GOOGLE_MODALITY: Readonly<Record<(typeof GOOGLE_MODALITY_WORDS)[number], Modality>> = {
+  text: "text",
+  image: "image",
+  video: "video",
+  audio: "audio",
+  document: "file",
+};
+
 function modalityCountsOf(counts: readonly z.infer<typeof modalityCount>[]): NonNullable<TokenDetails["input"]> {
   return counts.flatMap((detail) => {
-    // DOCUMENT is PDF/file input in the shared vocabulary. UNSPECIFIED is not a modality fact;
-    // dropping only that entry preserves every known member of this explicitly partial list.
-    const modality = modalitySchema.safeParse(detail.modality === "DOCUMENT" ? "file" : detail.modality.toLowerCase());
-    return modality.success ? [{ modality: modality.data, tokens: detail.tokenCount }] : [];
+    // A word outside the table (`MODALITY_UNSPECIFIED`) is no modality fact; dropping only that entry preserves every
+    // known member of this explicitly partial list.
+    const modality = readOwnKey(GOOGLE_MODALITY, detail.modality.toLowerCase());
+    return modality === undefined ? [] : [{ modality, tokens: detail.tokenCount }];
   });
 }

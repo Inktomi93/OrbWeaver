@@ -1,17 +1,18 @@
 // @subject packages/client/src/features/credentials/components/connection-editor.tsx
 // Switching background work back on for the bound embedder funds it again, so when its model changed while it was paused
-// the switch moves the owner's vector space: the editor asks for the rebuild preview and holds the write until the user
-// confirms. The same switch on an embedder whose space did not change writes straight through with no confirm, even
-// when the model list answers while its preview asks: the list's check correction must not take the switch's place. A
-// model picked while the switch's preview asks waits its turn, then asks its own: both edits land.
+// the switch moves the owner's vector space: the editor's autosave asks for the rebuild preview and holds the write until
+// the user confirms. The same switch on an embedder whose space did not change writes with no confirm, even when the model
+// list answers while its preview asks: the list's check correction must not take the switch's place. A model picked while
+// the switch's preview asks waits its turn, then asks its own: both edits land.
 //
 // While an edit waits, the editor says so in a band on screen and through a standing announcer, and the control that made
 // it stays busy until its write lands. The confirm hands focus back to that control. A refused edit's line names the edit,
 // stands beside the next confirm and goes once a later edit of the field lands; a refused or cancelled edit puts back only
-// its own field. Leaving the settings section while an edit asks drops it with a notice that names it and reopens the
-// connection.
+// its own field. Leaving the settings section saves an edit whose preview moves nothing, as any autosave does; only an edit
+// whose rebuild is not yet confirmed is dropped, with a notice that names it and reopens the connection.
 import { allowBackgroundSwitchName, connectionSummary, openConnectionName, REINDEX_CONFIRM_COPY, refusedEditText, reindexWaitingText } from "@orb/client/lib";
-import { modelIdSchema } from "@orb/contracts/inference";
+import type { ChatApi, Task } from "@orb/contracts/inference";
+import { CONNECTION_API_AUTO, modelIdSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
@@ -40,8 +41,11 @@ import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
+// The protocol a second writer pins while the editor's saves wait.
+const OTHER_WRITER_API = "chat-completions" satisfies ChatApi;
 const SHELL_STORY = "tests/support/browser/ct-shell-reads-stories/ShellAmbientStory";
 const THIRD_EMBED_MODEL = modelIdSchema.parse(`${CORPUS_EMBED_MODEL}-third`);
+const SECOND_TEXT_MODEL = modelIdSchema.parse(`${CORPUS_TEXT_MODEL}-second`);
 const EMBEDDINGS_URL = `${CORPUS_PROVIDER_ENDPOINT}/embeddings`;
 // What the name test types into the Name field while a refusal arrives.
 const TYPED = " draft";
@@ -78,8 +82,13 @@ interface EmbedderRoot {
  *  so the editor's own check correction writes nothing on arrival. `refused`: the provider answers an embedding request for
  *  this model with 401, so the preview's width probe refuses it. */
 async function embedderRoot(stack: AsyncDisposableStack, refused?: ModelId): Promise<EmbedderRoot> {
+  return await boundRoot(stack, "embed", refused);
+}
+
+/** The corpus as {@link embedderRoot} builds it, and the connection bound to `task`, its model checked against the list. */
+async function boundRoot(stack: AsyncDisposableStack, task: Task, refused?: ModelId): Promise<EmbedderRoot> {
   const provider = createCorpusProviderExecution({
-    modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, THIRD_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, THIRD_EMBED_MODEL, CORPUS_TEXT_MODEL, SECOND_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     structuredReplies: new Map(),
     chatText: (): never => {
@@ -96,9 +105,9 @@ async function embedderRoot(stack: AsyncDisposableStack, refused?: ModelId): Pro
   };
   const root = stack.use(await createCorpusHarness(undefined, { providerFetch, startJobs: false }));
   const caller = await root.internalCallerFor(root.ownerId);
-  const connectionId = (await caller.connection.listBindings()).find((binding) => binding.task === "embed")?.binding?.connectionId;
+  const connectionId = (await caller.connection.listBindings()).find((binding) => binding.task === task)?.binding?.connectionId;
   if (connectionId === null || connectionId === undefined) {
-    throw new Error("The corpus binds no text embedder");
+    throw new Error(`The corpus binds no connection to ${task}`);
   }
   await caller.connection.update({ connectionId, patch: { modelCheck: "listed" } });
   return { root, caller, connectionId };
@@ -206,13 +215,15 @@ function modelChange(to: ModelId): string {
 
 test("switching background work back on after the paused embedder's model changed previews the rebuild before it writes", async ({ mount, page }) => {
   await using stack = new AsyncDisposableStack();
-  const backgroundSwitch = await pausedEmbedderSwitch({ mount, page }, stack, changeModelWhilePaused);
+  const embedder = await embedderRoot(stack);
+  await pauseThen(embedder, changeModelWhilePaused);
+  const backgroundSwitch = await mountEditor({ mount, page }, embedder);
   await flip(backgroundSwitch);
   const confirm = rebuildConfirm(page);
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(`model changed from ${CORPUS_EMBED_MODEL} to ${CORPUS_ALTERNATE_EMBED_MODEL}`);
-  // The write waits for the answer: background work stays off while the confirm asks.
-  await expect(backgroundSwitch).not.toBeChecked();
+  // The write waits for the answer: background work stays off while the confirm asks, though the switch shows the edit.
+  expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(false);
   await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
   await expect(backgroundSwitch).toBeChecked();
 });
@@ -299,7 +310,12 @@ test("a model picked while the switch's preview asks waits its turn, and both ed
 async function switchEditWaiting(
   args: Pick<PlaywrightTestArgs, "mount" | "page">,
   stack: AsyncDisposableStack,
-): Promise<{ readonly backgroundSwitch: Locator; readonly preview: ReturnType<typeof holdServed>; readonly write: ReturnType<typeof holdServed> }> {
+): Promise<{
+  readonly embedder: EmbedderRoot;
+  readonly backgroundSwitch: Locator;
+  readonly preview: ReturnType<typeof holdServed>;
+  readonly write: ReturnType<typeof holdServed>;
+}> {
   const preview = holdServed();
   const write = holdServed();
   const embedder = await embedderRoot(stack);
@@ -310,7 +326,7 @@ async function switchEditWaiting(
   }));
   await flip(backgroundSwitch);
   await preview.requested;
-  return { backgroundSwitch, preview, write };
+  return { embedder, backgroundSwitch, preview, write };
 }
 
 /** Confirm the switch's rebuild once its preview answers, and wait for its write to be asked. */
@@ -357,7 +373,7 @@ test.describe("while the switch's edit waits, in the production shell", () => {
     await expect(held.backgroundSwitch).toHaveAttribute("aria-busy", "true");
     await confirmInto(page, held);
     await expect(held.backgroundSwitch).toHaveAttribute("aria-busy", "true");
-    await expect(held.backgroundSwitch).not.toBeChecked();
+    expect((await held.embedder.caller.connection.get({ connectionId: held.embedder.connectionId })).allowBackground).toBe(false);
     held.write.release();
     await expect(held.backgroundSwitch).toBeChecked();
     await expect(held.backgroundSwitch).toHaveAttribute("aria-busy", "false");
@@ -498,8 +514,60 @@ test("cancelling the switch's confirm hands the turn to the pick waiting behind 
   expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(false);
 });
 
+test("a save waiting its turn sends only the fields the user changed, so a protocol another writer set stays", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const preview = holdServed();
+  // The corpus's own text row, whose model list is the corpus provider's, so the second text model is offered.
+  const corpus = await embedderRoot(stack);
+  const text = (await corpus.caller.connection.list()).find((row) => row.model === CORPUS_TEXT_MODEL);
+  if (text === undefined) {
+    throw new Error("The corpus holds no text row");
+  }
+  const chat = { ...corpus, connectionId: text.id };
+  const { caller, connectionId } = chat;
+  await caller.connection.update({ connectionId, patch: { modelCheck: "listed" } });
+  const before = await caller.connection.get({ connectionId });
+  expect(before.api).toBe(CONNECTION_API_AUTO);
+  const backgroundSwitch = await mountEditor({ mount, page }, chat, holdFirstPreview(preview));
+  const second = page.getByRole("option", { name: SECOND_TEXT_MODEL, exact: true });
+  await expect(second).toBeVisible();
+  await flip(backgroundSwitch);
+  await preview.requested;
+  // The pick's save waits behind the switch's preview.
+  await second.click();
+  await expect(editsWaiting(page)).toHaveText(reindexWaitingText(2));
+  // Another writer (a second tab) sets the protocol while both saves wait; neither edit touched it.
+  await caller.connection.update({ connectionId, patch: { api: OTHER_WRITER_API } });
+  preview.release();
+
+  await expect(editsWaiting(page)).toHaveCount(0);
+  const after = await caller.connection.get({ connectionId });
+  expect(after.model).toBe(SECOND_TEXT_MODEL);
+  expect(after.allowBackground).toBe(!before.allowBackground);
+  expect(after.api).toBe(OTHER_WRITER_API);
+});
+
 test.describe("in the production shell", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 } });
+
+  test("leaving the settings section while a chat connection's switch is checked still saves the switch, with no notice", async ({ mount, page }) => {
+    await using stack = new AsyncDisposableStack();
+    const preview = holdServed();
+    const chat = await boundRoot(stack, "chat");
+    const { caller, connectionId } = chat;
+    const connection = await caller.connection.get({ connectionId });
+    const backgroundSwitch = await mountShellEditor({ mount, page }, chat, holdFirstPreview(preview));
+    await flip(backgroundSwitch);
+    await preview.requested;
+
+    // The section's body stays mounted but hidden while another section shows; the preview answers while it is hidden.
+    await page.locator(".shell-rail").getByRole("button", { name: SECTION_LABELS.chats, exact: true }).click();
+    preview.release();
+    // A chat row is not the owner's embedder, so its switch moves nothing: it is saved like any autosave field.
+    await expect.poll(async () => (await caller.connection.get({ connectionId })).allowBackground).toBe(!connection.allowBackground);
+    const notice = droppedEditsNotice([backgroundStateLabel(!connection.allowBackground)], connectionSummary(connection));
+    await expect(page.getByText(notice.title, { exact: true })).toHaveCount(0);
+  });
 
   test("leaving the settings section while a switch's preview asks drops that edit with a notice that names it and reopens the connection", async ({
     mount,

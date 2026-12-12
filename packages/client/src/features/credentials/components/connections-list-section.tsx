@@ -42,7 +42,7 @@ import { useEffect, useRef, useState } from "react";
 import { QueryBoundary, RowActionsMenu, useFirstBootRows, useReindexConfirm } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
-import { connectionSummary, REVOKED_KEY_COPY, timeLib } from "#lib";
+import { connectionSummary, REVOKED_KEY_COPY, surfaceDeferredFailure, timeLib } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearConnectionEditorRequest, configSettingControlId, useRequestedConnectionEditor } from "#state";
 import { useRemoveConnection, useUseForEverything } from "../hooks/use-connections-mutations.ts";
@@ -321,11 +321,18 @@ function ConnectionRow({
                 stacked={true}
                 disabled={applyEverywhere.isPending}
                 onClick={(): void => {
-                  const write = (): undefined => {
+                  const write = (): void => {
                     applyEverywhere.mutate({ connectionId: connection.id });
                   };
                   if (sweepRebindsEmbedder(connection)) {
-                    reindex.guard({ kind: "everywhere", connectionId: connection.id }, write);
+                    reindex
+                      .judge({ kind: "everywhere", connectionId: connection.id })
+                      .then((verdict): void => {
+                        if (verdict.kind === "write") {
+                          write();
+                        }
+                      })
+                      .catch(surfaceDeferredFailure);
                   } else {
                     write();
                   }

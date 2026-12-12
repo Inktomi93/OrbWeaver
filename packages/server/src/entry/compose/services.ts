@@ -55,7 +55,7 @@ import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { readSeedWordList, SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
 import { claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
@@ -1635,8 +1635,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
     readPluginLog: (caller, slug) => automationPlugin.plugin.getLogBySlug({ caller, slug }),
     // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
-    resolveBuddyConnection: async (principal, signal) =>
-      (await connection.resolve({ task: BUDDY_TASK, principal, signal, reach: "full" })).resolved as Resolved<typeof BUDDY_TASK>,
+    resolveBuddyConnection: async (principal, signal) => (await connection.resolve({ task: BUDDY_TASK, principal, signal, reach: "full" })).resolved,
     wordedIntent: runtime.wordedIntent,
     runChatTurn: async (input) => {
       const result = await executor.runChatTurn(toChatRequest(input));

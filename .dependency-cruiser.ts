@@ -1015,7 +1015,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/backends/openai-compat/response-map.ts":
     "responseMapTranslation: the reply reshaper the body-guard and carry suites hand the capture tap, whose unparsable-JSON and carried-field cases only a scripted reply can drive and which no inference door forwards",
   "packages/inference/src/backends/language-model/result.ts":
-    "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards; TOOL_FEATURE_PREFIXES and SDK_SETTING_KNOB: the SDK warning feature spellings the warning fold reads, which the vendor-literal conformance suite compares with the installed SDK's own warning features",
+    "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards; TOOL_FEATURE_PREFIXES and SDK_SETTING_KNOB: the SDK warning feature spellings the warning fold reads, which the vendor-literal conformance suite compares with the installed SDK's own warning features, and which the unsupported-settings suite reads to state every sampler an SDK call option carries",
   "packages/inference/src/backends/language-model/stream.ts":
     "drainStream and STREAM_CUT_WITHOUT_FINISH_PART: the V4 fold its unit suite drives over a synthetic part stream, and the sentence of the cut the conformance suite reads, which no inference door forwards",
   "packages/inference/src/backends/wire/list-copy.ts":
@@ -1081,11 +1081,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/capability/sources/sibling-route/openrouter.ts":
     "SIBLING_ROUTE_CITE and siblingFromOpenRouter: the sibling-route whitelist and the cite it stamps, which its unit and mutation suites drive over catalog rows no shipped route lists and which no inference door forwards",
   "packages/inference/src/capability/record.ts":
-    "CapabilityRecord, Cells, EmbeddingValues, Fact, GenerationFacts, GenerationValues, Members, RecordLeaf, RerankValues, StageGuesses, StatedFact, attemptsAt, derive, leavesOf, restate, valuesOf and winnerAt: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards",
+    "CapabilityRecord, Cells, EmbeddingValues, Fact, GenerationFacts, GenerationValues, Members, RecordLeaf, RerankValues, Restatement, StageGuesses, StatedFact, attemptsAt, derive, leavesOf, restate, valuesOf and winnerAt: the record's type case, leaf walk, round-trip property, explain and mutation suites name the internal record, which no inference door forwards",
   "packages/inference/src/capability/explain.ts":
     "explainOf: the per-leaf explanation the explain suite drives over folded records, whose per-leaf view no inference door forwards",
   "packages/inference/src/capability/floor.ts":
-    "suggestedTurns: the turn cells a curated row alone stated, which the turn-suggestion suite drives over a measured row no shipped route carries and which no inference door forwards",
+    "suggestedTurns: the turn cells a curated row alone stated, which the turn-suggestion suite drives over a measured row no shipped route carries and which no inference door forwards; clampToServedWindow and clampToTrainedWindow: the window clamps the explain suite restates to read which leaves they name as guesses, which no inference door forwards",
   "packages/inference/src/capability/synthesize.ts":
     "synthesizeCapability: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards",
   "packages/inference/src/contract/capability.ts":

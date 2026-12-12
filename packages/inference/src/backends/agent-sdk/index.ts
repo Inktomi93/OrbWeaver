@@ -9,7 +9,8 @@ import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference"
 import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
-import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, ScrubbedVerifyAuth, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
+import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, ScrubbedVerifyAuth, StructuredRequest, SummarizeRequest } from "#contract";
+import type { SpawnIdentity } from "#src/contract/runtime.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";

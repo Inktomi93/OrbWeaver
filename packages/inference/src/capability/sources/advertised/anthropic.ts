@@ -6,8 +6,8 @@
 // listed types spell, the list states no mode and the curated one stands.
 
 import type { CapabilityOverride, ReasoningMode } from "@orb/contracts/inference";
-import type { EndpointModel } from "#contract";
 import type { GenerationPatch } from "#src/contract/capability.ts";
+import type { EndpointModel } from "#src/contract/runtime.ts";
 import { effortLevelsOf, MIN_OUTPUT_TOKENS, schemaShapes } from "./shared.ts";
 
 // The thinking types the Models API lists. A type outside the tuple is the vendor's news and spells no mode here.

@@ -30,6 +30,7 @@ import {
   modelCatalogEntrySchema,
   PREFILL_MODES,
   samplingCapabilitySchema,
+  TOOL_CHOICE_FORM_FLAGS,
   tokenPricingSchema,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
@@ -200,7 +201,7 @@ const endpointModelSchema = z
     /** Which tool choices the SERVER honours: `required`, a named function, `none`, and `parallel_tool_calls`. Each maps
      *  one-to-one onto the capability's per-mode tool-choice facts. Absent ⇒ not stated. */
     toolChoice: z
-      .object({ required: z.boolean(), named: z.boolean(), none: z.boolean(), parallel: z.boolean(), engine: z.literal(true).optional() })
+      .object({ ...TOOL_CHOICE_FORM_FLAGS, parallel: z.boolean(), engine: z.literal(true).optional() })
       .strip()
       .optional(),
     /** The chat apis the server's list says serve this model natively, for a route whose `features.listGated` admits only

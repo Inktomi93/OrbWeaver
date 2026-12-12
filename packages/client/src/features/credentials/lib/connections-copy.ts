@@ -31,13 +31,14 @@ export function backgroundStateLabel(allowed: boolean): string {
 /** The Diagnostics tier's `transport` block: its label and the name an edit of it goes by. */
 export const TRANSPORT_SHAPING_NAME = "Request & response shaping";
 
-/** The notice for editor edits dropped because the user left the editor before they were checked: what was dropped, on
- *  which connection, and that the notice's action reopens it. `edits` name each dropped change in the user's words. */
+/** The notice for an editor change dropped because the user left the editor before its rebuild confirm was answered: what
+ *  was dropped, on which connection, and that the notice's action reopens it. `edits` name each field the change set, in the
+ *  user's words. */
 export function droppedEditsNotice(edits: readonly string[], connection: string): { readonly title: string; readonly description: string } {
   const one = edits.length === 1;
   return {
     title: one ? `${edits.join("")} wasn't saved on ${connection}` : `${String(edits.length)} changes weren't saved on ${connection}`,
-    description: `${one ? "" : `${edits.join("; ")}. `}You left the connection while ${one ? "it was" : "they were"} still being checked. Open it to make ${one ? "it" : "them"} again.`,
+    description: `${one ? "" : `${edits.join("; ")}. `}You left the connection before the rebuild ${one ? "it needs" : "they need"} was confirmed. Open it to make ${one ? "it" : "them"} again.`,
   };
 }
 

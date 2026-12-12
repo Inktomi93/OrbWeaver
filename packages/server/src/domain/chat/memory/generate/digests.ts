@@ -20,7 +20,7 @@ import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { SummarizeInput } from "@orb/contracts/role-clients";
-import { ProviderError, resolveSideGenSampling } from "@orb/inference";
+import { ProviderError, resolveSideGenSampling, soleItemText } from "@orb/inference";
 import type { CharacterId, ConsentingHostId, UserId } from "@orb/kit/ids";
 import type { RowMacroNameContext } from "@orb/kit/macro";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
@@ -160,7 +160,8 @@ async function summarizeAlone(ctx: ChatContext, call: SummarizeCall, input: Summ
   // with `err`. The `null` is the retried-next-pass result the store steps read. Ends if a caller stops logging.
   try {
     const res = await ctx.summarize(call.funderUserId, [input], call.opts);
-    return res.items.at(0)?.text ?? null;
+    // A blank summary is the skipped-empty result the store steps count and retry next pass.
+    return soleItemText(res);
   } catch (err) {
     onError(err);
     return null;

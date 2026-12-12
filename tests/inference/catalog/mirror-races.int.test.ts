@@ -222,6 +222,18 @@ test("an amend rewrites the held copy and its snapshot in place, keeps the fetch
   expect(revised).toEqual([KEY, KEY]);
 });
 
+test("an amend that changes nothing writes no snapshot and tells no reader, and one that changes a row does", async () => {
+  const { mirror, store, revised } = harness();
+  await mirror.warm(UNCANCELLED, complete(LIVE_ROWS), NO_PROVIDER_SECRETS);
+  // The store is emptied so a write, even of the same bytes, is seen.
+  store.delete(KEY);
+  await mirror.amend((rows) => rows.map((row) => ({ ...row })));
+  expect([store.size, revised]).toEqual([0, [KEY]]);
+  // The control: a changed row is written and announced.
+  await mirror.amend((rows) => [...rows, { id: "added" }]);
+  expect([store.size, revised]).toEqual([1, [KEY, KEY]]);
+});
+
 test("an amend before anything is held changes nothing and writes nothing", async () => {
   const { mirror, store, revised } = harness();
   await mirror.amend(() => [{ id: "ghost" }]);

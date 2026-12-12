@@ -10,6 +10,7 @@ import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT } from "#inference/backends/http/provider-log.ts";
+import { SDK_SETTING_KNOB } from "#inference/backends/language-model/result.ts";
 import { wireConnection } from "../roles/runtime.fixtures.ts";
 import type { ChatScript } from "./runtime.fixtures.ts";
 import { CONFORMANCE_CHAT_ROUTES, cellTest, chatCapability, conformanceRoot, driveChat, warningCodesOf } from "./runtime.fixtures.ts";
@@ -31,8 +32,45 @@ function scriptFor(wire: Wire): ChatScript {
   return { deltas: ["ok"], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 3, tokensOut: 2 };
 }
 
+/** A value inside each range below for every sampler an SDK call option carries but `temperature`, which its own cell
+ *  above drives: the Anthropic SDK drops `topP` beside a stated temperature, an interlock no option set models. */
+const EVERY_SDK_SAMPLER = { topP: 0.5, topK: 10, frequencyPenalty: 0.1, presencePenalty: 0.1, seed: 7, stop: ["END"] };
+const SDK_SAMPLERS = Object.values(SDK_SETTING_KNOB).filter((knob) => knob !== null && knob !== KNOB);
+
 for (const route of CONFORMANCE_CHAT_ROUTES) {
   const { wire } = route;
+  if (wire !== "agent-sdk") {
+    cellTest(
+      route,
+      "chat",
+      "every sampler the SDK call options model is carried or dropped by the plan, never handed to an SDK that warns it off",
+      async () => {
+        // The plan's option sets copy each AI SDK converter's sampler support; an SDK bump that starts warning one off
+        // surfaces here as an SDK warning instead of the plan's own drop. Reasoning is off so no thinking interlock
+        // withholds a sampler.
+        const { events } = await driveChat(route, {
+          script: scriptFor(wire),
+          capability: chatCapability({
+            sampling: {
+              temperature: { min: 0, max: 2 },
+              topP: { min: 0, max: 1 },
+              topK: { min: 0, max: 100 },
+              frequencyPenalty: { min: -2, max: 2 },
+              presencePenalty: { min: -2, max: 2 },
+              seed: true,
+              stop: true,
+            },
+          }),
+          params: { ...EVERY_SDK_SAMPLER, effort: "none" },
+        });
+        const warnedBy = (code: string): unknown[] => events.flatMap((event) => (event.kind === "warning" && event.code === code ? [event.knob] : []));
+        expect(warnedBy(WARNING_CODE.sdkUnsupportedSetting), `the SDK warned a sampler off on the ${route.api} api`).toEqual([]);
+        // The control: the scan saw every sampler the SDK models stated.
+        expect(Object.keys(EVERY_SDK_SAMPLER).toSorted()).toEqual([...SDK_SAMPLERS].toSorted());
+      },
+    );
+  }
+
   cellTest(route, "chat", "a knob the capability does not expose is dropped with a warning AND never sent (D41)", async () => {
     const { events, captured, turn } = await driveChat(route, {
       script: scriptFor(wire),

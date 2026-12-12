@@ -195,7 +195,12 @@ export function createMirror<T, Missing = unknown>(args: {
     }
     const startedAt = epoch;
     const value = update(held.value);
-    await seed(value, held.at, JSON.stringify(value));
+    const bytes = JSON.stringify(value);
+    // An amend that changes no byte leaves the held copy, the snapshot and its readers alone, as `publish` does.
+    if (bytes === heldBytes) {
+      return;
+    }
+    await seed(value, held.at, bytes);
     await deps.snapshotStore.write(key, JSON.stringify({ fetchedAt: held.at, value }));
     if (epoch !== startedAt) {
       await deps.snapshotStore.deletePrefix(key);
