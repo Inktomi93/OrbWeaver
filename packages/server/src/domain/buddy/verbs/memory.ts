@@ -28,7 +28,7 @@ import type { BuddyMemoryParams, ListBuddySessionsParams, SetBuddyMemoryOnParams
 import type { BuddyBuildMemory, BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import { selectLatestSessionBuild } from "../persistence/builds.ts";
 import { selectCompanion, writeMemoryOn } from "../persistence/companion.ts";
-import { workspaceBudget } from "../persistence/limits.ts";
+import { workspaceLimitReached } from "../persistence/limits.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import type { MemoryRow } from "../persistence/memories.ts";
 import {
@@ -46,7 +46,6 @@ import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { loopConnection } from "../substrate/connection.ts";
-import { limitStopOf } from "../substrate/limits.ts";
 import {
   BUDDY_MEMORY_IDLE_MS,
   BUDDY_MEMORY_MIN_USER_TURNS,
@@ -102,7 +101,7 @@ async function extractSession(ctx: BuddyContext, owner: WorkspaceOwner, sessionI
   const resolved = await loopConnection(ctx, principal, signal);
   const { metered } = resolved.provider;
   const source = extractionSourceOf(fresh, (await contextViewOf(ctx.db, owner.agentUserId, resolved)).size);
-  if (source === "" || limitStopOf(await workspaceBudget(ctx.buddyDb, owner.ownerUserId, sessionId, metered), 0) === "reached") {
+  if (source === "" || (await workspaceLimitReached(ctx.buddyDb, owner.ownerUserId, sessionId, metered))) {
     return;
   }
   const extraction = await extractFacts(ctx, { resolved, source, signal });

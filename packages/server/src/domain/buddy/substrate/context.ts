@@ -69,9 +69,17 @@ export function visibleEntries(entries: readonly BuddyLoopEntry[]): {
   readonly rest: readonly BuddyLoopEntry[];
 } {
   const compaction = entries.findLast((entry): entry is Entry<"compaction"> => entry.kind === "compaction");
-  // A refused compaction is spend only: nothing the model reads, and nothing a compaction would summarize.
-  const record = entries.filter((entry) => entry.kind !== "compaction" && entry.kind !== "compaction-refused");
+  // A refused compaction and a reaction line are spend only: nothing the model reads, and nothing a compaction would
+  // summarize.
+  const record = entries.filter((entry) => entry.kind !== "compaction" && entry.kind !== "compaction-refused" && entry.kind !== "reaction");
   return { compaction, rest: compaction === undefined ? record : record.filter((entry) => entry.seq > compaction.throughSeq) };
+}
+
+/** Whether the next step is the restatement after a compaction: a compaction stands and no step has followed it. That
+ *  step is offered no tools, so it is sent on the route a tool-less turn takes. */
+export function restates(entries: readonly BuddyLoopEntry[]): boolean {
+  const { compaction, rest } = visibleEntries(entries);
+  return compaction !== undefined && !rest.some((entry) => entry.kind === "assistant");
 }
 
 function entryText(entry: BuddyLoopEntry): string {
@@ -85,6 +93,7 @@ function entryText(entry: BuddyLoopEntry): string {
     case "compaction":
       return compactionRowText(entry.summary, entry.openState);
     case "compaction-refused":
+    case "reaction":
       return "";
     default: {
       const exhausted: never = entry;
@@ -218,6 +227,7 @@ function rowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
       return [toolResultRow(entry)];
     case "compaction":
     case "compaction-refused":
+    case "reaction":
       return [];
     default: {
       const exhausted: never = entry;
@@ -253,7 +263,7 @@ function copyOf(
   const trimSteps =
     recordTokensOf(entries) > size * TRIM_START_SHARE ? Math.max(0, Math.floor((steps.length - KEEP_RECENT_STEPS) / KEEP_RECENT_STEPS) * KEEP_RECENT_STEPS) : 0;
   const shaped = steps.flatMap((step, index) => (index < trimSteps ? step.map(trimmed) : step));
-  const restatement = compaction !== undefined && !rest.some((entry) => entry.kind === "assistant");
+  const restatement = restates(entries);
   const endsOnReply = rest.at(-1)?.kind === "assistant";
   const tail = [
     ...(restatement ? [RESTATE_LINE] : []),
@@ -304,6 +314,7 @@ function flatRowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
       return [{ role: "user", content: [textPart(`[${entry.isError ? "failed" : "result"}: ${entry.result}]`)] }];
     case "compaction":
     case "compaction-refused":
+    case "reaction":
       return [];
     default: {
       const exhausted: never = entry;
@@ -327,13 +338,13 @@ export function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): Bu
 }
 
 export function recordUsages(entries: readonly BuddyLoopEntry[]): BuddyStepUsage[] {
-  return entries.flatMap((entry) => (entry.kind === "assistant" || entry.kind === "compaction" || entry.kind === "compaction-refused" ? [entry.usage] : []));
+  return entries.flatMap((entry) => (entry.kind === "user" || entry.kind === "tool" ? [] : [entry.usage]));
 }
 
 /** A record as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. */
 export function transcriptOf(entries: readonly BuddyLoopEntry[]): readonly BuddyTranscriptEntry[] {
   return entries.flatMap((entry): BuddyTranscriptEntry[] => {
-    if (entry.kind === "compaction-refused") {
+    if (entry.kind === "compaction-refused" || entry.kind === "reaction") {
       return [];
     }
     return entry.kind === "assistant"
