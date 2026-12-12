@@ -27,7 +27,7 @@ Every multiplier that touches a line box, re-derived from the tree:
    (`packages/client/src/features/app-shell/lib/appearance-bounds.ts`, contract clamp
    `appearanceSettingsSchema` in `packages/contracts/src/settings/appearance.ts`), tested: the projection at scale 1.25
    (test "the pre-navigation hint projects only the manifest's first-frame Appearance axes" in `tests/tooling/floor/appearance/appearance.test.ts`); the default scale rides the schema
-   (`:226-236`). 12 of its 15 stops produce a non-integer root
+   (`appearanceSettingsSchema`). 12 of its 15 stops produce a non-integer root
    (16×0.85 = 13.6px), so it stays continuous and needs the `round()` guard (§3b).
 2. **Density** — spacing only (`tiers.css` density blocks map the four `--spacing-*` vars); density
    never touches type. No constraint.

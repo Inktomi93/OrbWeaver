@@ -112,6 +112,7 @@ import {
   PLUGIN_STALE_RUNTIME,
   PluginInvocationEndedError,
   PluginLlmFailureError,
+  PluginRuntimeLostError,
   parseBrokerParentMessage,
   parseMessageLine,
   rpcError,
@@ -313,9 +314,10 @@ function isInvocationEnded(error: unknown): boolean {
   return error instanceof PluginInvocationEndedError;
 }
 
-// A refusal the host made because it could not serve the call: its broker went away or a channel was full.
+// A failure the host made because it could not serve the call: its broker went away, a channel was full, or the
+// broker lost the call's runtime.
 function isHostUnavailable(error: unknown): boolean {
-  return error instanceof PluginHostUnavailableError || error instanceof CodedHostUnavailableError;
+  return error instanceof PluginHostUnavailableError || error instanceof CodedHostUnavailableError || error instanceof PluginRuntimeLostError;
 }
 
 // The first refusal stands; a call that settles after its command ended finds no record and records nothing.

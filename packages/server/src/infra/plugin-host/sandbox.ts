@@ -43,6 +43,7 @@ import type { PluginBudgets } from "./budgets.ts";
 import { GUEST_MAX_STACK_BYTES, PLUGIN_INVOKE_ARGS_MAX_BYTES, PLUGIN_RESIDENT_LIMITS, settlementWallMs } from "./budgets.ts";
 import type { PluginNetEgress } from "./contract/net-egress.ts";
 import type { CpuSpanReport } from "./contract/port.ts";
+import type { HostDeadline } from "./contract/process-protocol.ts";
 import { installCpuGuard, openCpuInvocation, openCpuWindow, pumpGuestJobs, releaseParkedSettlements } from "./cpu-guard.ts";
 import type { GuestMarshal } from "./marshal.ts";
 import { createGuestMarshal } from "./marshal.ts";
@@ -136,6 +137,7 @@ export type EvalOutcome =
       readonly ended?: true;
       readonly cancelled?: true;
       readonly refusedCapability?: PluginCapability;
+      readonly hostDeadline?: HostDeadline;
     };
 
 /** What a guest error or result reads as when the realm cannot serialize it (a string too large to escape) or the read
@@ -769,12 +771,10 @@ export class Sandbox implements Disposable {
         return { outcome: { ok: false, error: { name: "Error", message: result.refusal }, logs: [] } };
       }
       if (result.error) {
-        const refusedCapability = this.marshal.refusedCapabilityOf(result.error);
+        const marks = this.hostMarksOf(result.error);
         const error = readError(this.marshal, result.error);
         result.error.dispose();
-        return {
-          outcome: { ok: false, error, logs: this.log.drain(), ...(refusedCapability === undefined ? {} : { refusedCapability }) },
-        };
+        return { outcome: { ok: false, error, logs: this.log.drain(), ...marks } };
       }
       const handle = result.value;
       const native = this.marshal.settlementOf(handle);
@@ -785,13 +785,20 @@ export class Sandbox implements Disposable {
     }
   }
 
+  // The host's verified marks on a failed guest value: the capability a refusal named, the host call a deadline ended.
+  private hostMarksOf(error: QuickJSHandle): { readonly refusedCapability?: PluginCapability; readonly hostDeadline?: HostDeadline } {
+    const refusedCapability = this.marshal.refusedCapabilityOf(error);
+    const hostDeadline = this.marshal.hostDeadlineOf(error);
+    return { ...(refusedCapability === undefined ? {} : { refusedCapability }), ...(hostDeadline === undefined ? {} : { hostDeadline }) };
+  }
+
   private readSettled(handle: QuickJSHandle, settled: VmCallResult<QuickJSHandle>, serialize: SerializeGuest): EvalOutcome {
     handle.dispose();
     if (settled.error) {
-      const refusedCapability = this.marshal.refusedCapabilityOf(settled.error);
+      const marks = this.hostMarksOf(settled.error);
       const error = readError(this.marshal, settled.error);
       settled.error.dispose();
-      return { ok: false, error, logs: this.log.drain(), ...(refusedCapability === undefined ? {} : { refusedCapability }) };
+      return { ok: false, error, logs: this.log.drain(), ...marks };
     }
     const value = serialize(this.marshal, settled.value);
     settled.value.dispose();

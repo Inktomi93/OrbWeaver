@@ -127,7 +127,7 @@ export async function doDevStatus(ctx: StackContext, deps: DevPortDeps = REAL_PO
 }
 
 function tail(path: string, lines: number): string {
-  // the "(no log)" sentinel is printed to the operator by doDevLogs (doDevLogs in dev-status.ts). Ends if log content becomes a control verdict.
+  // the "(no log)" sentinel is printed to the operator by doDevLogs in dev-status.ts. Ends if log content becomes a control verdict.
   try {
     return readFileSync(path, "utf8").split(LINE_BREAK_RE).slice(-lines).join("\n");
   } catch {

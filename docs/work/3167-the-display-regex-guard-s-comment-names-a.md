@@ -13,7 +13,7 @@ plan: import-robustness
 
 ## What
 
-The header of `guardedDisplayReplace` in `packages/client/src/lib/message-render.ts` says the shared kit pre-filter counts quantifier stacks. The kit's executor now refuses by length only by the regex-scripts ruling. Correct the comment when the browser lane replaces the guard with a Worker deadline.
+The header of the display regex guard in `packages/client/src/lib/message-render.ts` says the shared kit pre-filter counts quantifier stacks. The kit's executor now refuses by length only by the regex-scripts ruling. Correct the comment when the browser lane replaces the guard with a Worker deadline.
 
 ## Why
 

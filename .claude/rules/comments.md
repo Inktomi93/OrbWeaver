@@ -80,10 +80,11 @@ This section is the one home of the cite grammar for comments, `AGENTS.md`, `.cl
 | Dependency rule | `` policy `<name>` `` | a dependency-cruiser rule, including the extended preset's |
 | Checker name | a backticked kebab name or Biome `` `noX` `` inside an enforcement claim | a dependency-cruiser rule, a lint rule without its namespace, or a test file's stem |
 | Symbol | `{@link Name}` or `{@link Name.member}` | a name a declaration in the program carries, or a global |
+| Symbol in its file | a name, any members by dot, then `in` and a code path: `` `resolveChat` in `packages/inference/src/plan/request.ts` ``, `` `RequestRing.#recordSizes` in `request-ring.ts` ``; a name outside backticks counts only when spelled as code | a top-level declaration or export-list name of that file whose own declaration spells each member; a bare or partial path may name any tracked file that ends in it |
 
 Quoted text is an example and cites nothing. A glob, a placeholder and a build output directory (`node_modules/`, `dist/`) cite nothing.
 
-Cite code by its path and a symbol in it, never by line number: an edit above the line moves it. `tests/tooling/doc/comment-path-citations.repo.int.test.ts` refuses a `.ts`, `.tsx` or `.mjs` path followed by `:<line>` in a code comment, a law document, a rule and a `docs/work` item. Quoted text and a fenced sample are exempt, and a report is not read.
+Cite code by a symbol in its file, never by line number: an edit above the line moves it. `tests/tooling/doc/comment-path-citations.repo.int.test.ts` refuses a `.ts`, `.tsx` or `.mjs` path followed by `:<line>` or `line <n>`, and a parenthesized `:<line>` after such a path earlier in the paragraph, in a code comment, a law document, a rule and a `docs/work` item. It also refuses a symbol in its file that the file does not declare. Quoted text and a fenced sample are exempt, and a report is not read.
 
 ## Enforcement claims
 

@@ -61,7 +61,7 @@ function parsePins(value: unknown): LeaderRecord["pins"] | null {
  *  a tampered pid. The caller reports `corrupt` and signals nothing on its strength. */
 export function parseLeaderRecord(text: string): LeaderRecord | null {
   let value: unknown;
-  // null is data: readLeaderRecord (readLeaderRecord in leader-record.ts) maps it to { kind: "corrupt" }, which `stack status` prints as a malformed record (leaderLine in dev-status.ts) and recordAuthorizesSignal refuses to signal on. Ends if a caller treats null as a record.
+  // null is data: readLeaderRecord in leader-record.ts maps it to { kind: "corrupt" }, which `stack status` prints as a malformed record (leaderLine in dev-status.ts) and recordAuthorizesSignal refuses to signal on. Ends if a caller treats null as a record.
   try {
     value = JSON.parse(text);
   } catch {

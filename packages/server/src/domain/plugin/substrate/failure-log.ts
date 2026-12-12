@@ -45,8 +45,8 @@ export function invokeFailureKind(error: unknown, isHostUnavailable: (error: unk
   if (error instanceof PluginHostDeadlineError) {
     return "host-deadline";
   }
-  // Host-side teardown ("stale, crashed, or disposed runtime id") is the broker going away, not the guest failing.
-  if (isHostUnavailable(error) || (error instanceof Error && error.message.startsWith("plugin broker:"))) {
+  // Host-side teardown (a lost broker or runtime) is the host failing, not the guest: the host's own test, by class.
+  if (isHostUnavailable(error)) {
     return "broker-unavailable";
   }
   return "guest-error";

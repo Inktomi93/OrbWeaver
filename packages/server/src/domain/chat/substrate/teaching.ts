@@ -59,7 +59,7 @@ function injectionKey(injection: ChatInjection): string {
  *  same bytes, and a chat that has both knobs on gets one line instead of the same instruction twice." A real
  *  game turn does not emit its teach as its own injection: rpg pushes every teach into ONE `blocks` array
  *  with the game-state block, the delta and the steering license (`teachingBlocks` in `domain/rpg/substrate/reminder.ts`),
- *  joins it (`:571`), and ships exactly ONE injection (`gatherTurnContext` in `domain/rpg/chat-ops/gather.ts`;
+ *  joins them there, and ships exactly ONE injection (`gatherTurnContext` in `domain/rpg/chat-ops/gather.ts`;
  *  `buildLiteReminder` has no other caller). The teach is therefore a SUBSTRING of a larger blob and this
  *  key — a whole-injection tuple — cannot see it. The claim read as proven only because A1's own fixture
  *  faked the gather as two injections, a shape production never produces.

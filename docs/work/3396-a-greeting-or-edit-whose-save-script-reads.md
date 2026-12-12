@@ -12,7 +12,7 @@ area: server
 
 ## What
 
-Under 3375 a save pass on a greeting, a card alternate step or a run-on-edit edit gathers retrieval only when a script it runs reads `{{memory}}` or `{{databank}}` (`regexCallReadsRetrieval`), and reads a failed retrieval as an empty slot (`retrievalSettler` in packages/server/src/domain/chat/assembly/gather.ts). The only drain for the retrieval warning episode is the turn engine (`takeIndexUnavailable` in packages/server/src/domain/chat/engine/engine.ts), so these writes log a warning and tell the host nothing.
+Under 3375 a save pass on a greeting, a card alternate step or a run-on-edit edit gathers retrieval only when a script it runs reads `{{memory}}` or `{{databank}}` (`regexCallReadsRetrieval`), and reads a failed retrieval as an empty slot (`retrievalSettler` in packages/server/src/domain/chat/assembly/gather.ts). The only drain for the retrieval warning episode is the turn engine (`takeIndexUnavailable` in packages/server/src/domain/chat/substrate/turn-retrieval-warning.ts), so these writes log a warning and tell the host nothing.
 
 ## Why
 

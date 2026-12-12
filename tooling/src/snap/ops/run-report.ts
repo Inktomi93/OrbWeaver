@@ -172,7 +172,7 @@ async function scanSnapRunIndices(root: string): Promise<SnapRunIndexScan> {
   for (const worktree of snapWorktreeRoots(root)) {
     for (const path of await localSnapRunIndexPaths(worktree)) {
       scanned += 1;
-      // the catch keeps path and reason in `invalid` (scanSnapRunIndices in run-report.ts), returned in the scan and printed as RUN INDEX SKIPPED by renderSnapRunList (renderSnapRunList in run-report-render.ts). Ends if either goes.
+      // the catch keeps path and reason in `invalid` (scanSnapRunIndices in run-report.ts), returned in the scan and printed as RUN INDEX SKIPPED by renderSnapRunList in run-report-render.ts. Ends if either goes.
       try {
         rows.push(await readSnapRunIndex(path));
       } catch (error) {

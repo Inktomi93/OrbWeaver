@@ -161,7 +161,7 @@ export interface ProcessPluginHost extends AsyncDisposable {
    *  or the parent's backstop. A cancel never makes this true, so the crash policy strikes it even when its caller
    *  had already given up (D347). */
   readonly isInvocationEnded: (error: unknown) => boolean;
-  /** Whether a rejection is the host refusing a call it could not serve: a lost broker, a full channel. */
+  /** Whether a rejection is the host failing a call it could not serve: a lost broker or runtime, a full channel. */
   readonly isHostUnavailable: (error: unknown) => boolean;
   /** What `owner`'s plugin runs hold at the broker now against their limits (D349). A read: it changes nothing, and it
    *  answers for the one owner it names. */

@@ -26,6 +26,7 @@ beforeAll(async () => {
 }, 120_000);
 
 const DECLARATIONS = [
+  'import { isAlwaysAllowedHost } from "@orb/kit/allowed-hosts";',
   "class VendorError extends Error {",
   '  override readonly name = "VendorError";',
   "  static isInstance(error: unknown): error is VendorError {",
@@ -49,11 +50,16 @@ const DECLARATIONS = [
   "function isAbortName(name: string): boolean {",
   "  return ABORT_PATTERN.test(name);",
   "}",
+  "const isAbortArrow = (name: string): boolean => ABORT_PATTERN.test(name);",
+  "const aliasFn = isAbortName;",
+  "function isWireRecord(value: unknown): value is Record<string, unknown> {",
+  '  return typeof value === "object" && value !== null;',
+  "}",
   "function describe(name: string): string {",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
   "  return `failed: ${name}`;",
   "}",
-  "export const keep = [error, vendor, wrapped, thrown, maybe, sent, named, domAbort, ABORT_NAMES, isAbortName, describe, SHAPE] as const;",
+  "export const keep = [error, vendor, wrapped, thrown, maybe, sent, named, domAbort, ABORT_NAMES, isAbortName, describe, SHAPE, isAbortArrow, aliasFn, isAlwaysAllowedHost, isWireRecord] as const;",
 ].join("\n");
 
 async function findings(probe: (typeof PROBES)[number], body: string): Promise<number> {
@@ -114,6 +120,23 @@ test.for([
     'export function f(): boolean {\n  const name = thrown instanceof Error ? thrown.name : "";\n  return isAbortName(name);\n}',
     1,
   ],
+  ["an optional bracket read on a nullable error", 'export const f = (): boolean => maybe?.["name"] === ABORT_NAME;', 1],
+  ["a destructured name", "export function f(): boolean {\n  const { name } = error;\n  return name === ABORT_NAME;\n}", 1],
+  ["a destructured name under another binding", "export function f(): boolean {\n  const { name: n } = error;\n  return n === ABORT_NAME;\n}", 1],
+  ["a let that holds the name", "export function f(): boolean {\n  let n = error.name;\n  n = n.trim();\n  return n === ABORT_NAME;\n}", 1],
+  ["an arrow helper held by a const", "export const f = (): boolean => isAbortArrow(error.name);", 1],
+  ["an aliased helper", "export const f = (): boolean => aliasFn(error.name);", 1],
+  ["an imported helper that compares its parameter", "export const f = (): boolean => isAlwaysAllowedHost(error.name);", 1],
+  [
+    "a caught value narrowed by an in check",
+    'export function f(value: unknown): boolean {\n  return typeof value === "object" && value !== null && "name" in value && value.name === ABORT_NAME;\n}',
+    1,
+  ],
+  [
+    "a local class that calls itself DOMException",
+    "export function f(): boolean {\n  class DOMException extends Error {\n    override readonly name: string = ABORT_NAME;\n  }\n  return new DOMException().name === ABORT_NAME;\n}",
+    1,
+  ],
 ] as const)("refuses %s", async ([, body, count]) => {
   for (const probe of PROBES) {
     expect(await findings(probe, body), probe.path).toBe(count);
@@ -132,6 +155,13 @@ test.for([
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
   ["the name only read for a message", "export const f = (): string => `failed: ${error.name}`;"],
   ["a callee that only formats the parameter", "export const f = (): string => describe(error.name);"],
+  ["a display label that hides the base name", 'export const f = (): string => (error.name === "Error" ? "" : error.name);'],
+  ["a dedupe of names already seen", "export const f = (seen: Set<string>): boolean => seen.has(error.name);"],
+  ["a message that mentions the name", "export const f = (message: string): boolean => message.includes(error.name);"],
+  ["a method of the caller's own named test", "export const f = (check: { test(name: string): boolean }): boolean => check.test(error.name);"],
+  ["two names compared with each other", "export const f = (other: Error): boolean => error.name === other.name;"],
+  ["a name read off a wire record", 'export const f = (): boolean => isWireRecord(thrown) && thrown["name"] === ABORT_NAME;'],
+  ["an empty-name test", 'export const f = (): boolean => error.name !== "";'],
 ] as const)("passes %s", async ([, body]) => {
   for (const probe of PROBES) {
     expect(await findings(probe, body), probe.path).toBe(0);

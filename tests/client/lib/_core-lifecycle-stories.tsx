@@ -40,6 +40,41 @@ export function NativeSectionSwapStory(): ReactElement {
   );
 }
 
+function SkippedSectionSwap(): ReactElement {
+  const section = useActiveSection();
+  const [snapshot, setSnapshot] = useState("");
+  useEffect(() => installSafeErrorRing(), []);
+  return (
+    <Stack>
+      <Text>Active section: {section}</Text>
+      <Button
+        onClick={(): void => {
+          setActiveSection("characters");
+        }}
+      >
+        Swap sections
+      </Button>
+      <Button
+        onClick={(): void => {
+          setSnapshot(JSON.stringify(safeErrorRing()));
+        }}
+      >
+        Read captured errors
+      </Button>
+      <output aria-label="Captured safe errors">{snapshot}</output>
+    </Stack>
+  );
+}
+
+/** A section swap under the installed production observer; the page's init script skips the native transition. */
+export function SkippedSectionSwapStory(): ReactElement {
+  return (
+    <CtClientProviders>
+      <SkippedSectionSwap />
+    </CtClientProviders>
+  );
+}
+
 function SafeErrorObserver(): ReactElement {
   const [snapshot, setSnapshot] = useState("");
   useEffect(() => installSafeErrorRing(), []);

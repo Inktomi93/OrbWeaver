@@ -35,6 +35,7 @@ import type {
   PluginLogView,
   SnippetResult,
 } from "@orb/contracts/plugin";
+import { PluginHostDeadlineError } from "@orb/contracts/plugin";
 import { DomainConflictError } from "@orb/kit/errors";
 import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { createLogger, getLog } from "#src/foundation/observability/logger.ts";
@@ -177,7 +178,14 @@ async function runInSlot(resident: Resident, { handler, argsJson, chat, cancel }
   if (!outcome.ok) {
     // A handler throw/deadline is contained data; the domain's crash policy classifies it. Re-throw
     // so the registrar's run() catches it as `threw` (errors-as-data to the model).
-    throw outcome.ended === true ? invocationEnded(outcome.error.message) : new Error(outcome.error.message);
+    if (outcome.ended === true) {
+      throw invocationEnded(outcome.error.message);
+    }
+    // A host call past its bound, by the host's own mark: the host's deadline, never a name the guest chose.
+    if (outcome.hostDeadline !== undefined) {
+      throw new PluginHostDeadlineError(outcome.hostDeadline.hostFunction, outcome.hostDeadline.deadlineMs);
+    }
+    throw new Error(outcome.error.message);
   }
   return outcome.value;
 }

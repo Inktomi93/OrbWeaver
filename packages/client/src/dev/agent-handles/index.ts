@@ -11,7 +11,7 @@
 // `contracts/preset` → `@orb/kit/macro` → `@orb/kit/cel` the cel-js evaluator (140 kB) and luxon (125 kB).
 // None of it is reachable from a prod build's `__orb`, which does not exist.
 //
-// Behind `import.meta.env.DEV` + a dynamic `import()` in main.tsx, the bundler constant-folds the arm away
+// Behind `import.meta.env.DEV` + a dynamic `import()` from main.tsx, the bundler constant-folds the arm away
 // and this module (and everything only it reaches) leaves the production output entirely — the same shape
 // main.tsx already uses for `lib/long-task-tracer.ts`. In dev the install lands a microtask-plus-fetch
 // later than it used to; that costs no evidence, because every performance channel the handle installs

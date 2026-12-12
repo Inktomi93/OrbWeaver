@@ -1,5 +1,5 @@
 // The cite grammar `.claude/rules/comments.md` states: how a comment or a law file names a repo path, a decision, a doc
-// section, a pnpm script, a lint rule or a symbol, and the sentence shape that claims a checker enforces something. It is the one
+// section, a pnpm script, a lint rule, a symbol or a symbol in its file, and the sentence shape that claims a checker enforces something. It is the one
 // implementation: `tests/tooling/doc/comment-path-citations.repo.int.test.ts` resolves every cite it finds, and
 // `orb/enforcement-claim-cites-checker` refuses a claim that carries none. This file finds cites; it never resolves one,
 // because a lint rule cannot read the composed configs a rule id resolves against.
@@ -25,8 +25,11 @@ export const URL_RE = /\bhttps?:\/\/\S+/gu;
 // A code file cited by its line ("features.ts:855", "stream.ts:55-58"): any edit above the line moves it, so the cite
 // silently points at other code. A cite names the symbol or a stable anchor instead.
 export const CODE_LINE_CITE = /(?<![\w./*@+-])(?:\.{1,2}\/)*[\w+@-]+(?:[./][\w+@-]+)*\.(?:tsx?|mjs):\d+/gu;
-// A bare line number (" :781", "(`:571`)") continues the nearest file named before it on the line; after a code file
-// it is the same line cite. A file name that ends the search for that nearest file is any `name.ext`.
+// A code file named with a line in words ("`row.tsx` line 113", "view.ts lines 75-80") is the same line cite.
+export const CODE_LINE_WORDS = /(?<![\w./*@+-])(?:\.{1,2}\/)*[\w+@-]+(?:[./][\w+@-]+)*\.(?:tsx?|mjs)`? lines? \d+/gu;
+// A bare line number (" :781", "(`:571`)") continues the nearest file named before it in the same comment or paragraph,
+// on its line or an earlier one; after a code file it is the same line cite. A file name that ends the search for that
+// nearest file is any `name.ext`.
 export const LINE_CONTINUATION = /(?<=[\s(`]):\d+(?:[-–]\d+)?(?=[\s`),;.]|$)/gu;
 export const FILE_NAME = /(?<![\w.+-])[\w+-]+(?:\.[\w+-]+)*\.[a-z]{1,5}\b/gu;
 export const CODE_FILE = /\.(?:tsx?|mjs)$/u;
@@ -211,6 +214,36 @@ export function citesIn(text: string): Cite[] {
     ...tokens(line, CHECK_NAME, "name", 1),
     ...tokens(text, LINK, "link", 1),
   ];
+}
+
+// A code symbol paired with the file that declares it: "`resolveChat` in `packages/inference/src/plan/request.ts`",
+// "`RequestRing.#recordSizes` in `request-ring.ts`". The symbol is a top-level name, then any members by dot; the file is
+// a rooted, relative, partial or bare code path. Each side is backticked or bare, and a bare symbol counts only when its
+// spelling is code (a camel hump, an underscore, a dot or a `#`), so "the values in config.ts" and "NOT in budgets.ts"
+// stay English.
+const SYMBOL_IN_FILE =
+  /(?<![\w$.#`])(`?)([A-Za-z_$][\w$]*(?:\.#?[\w$]+)*)(?:\(\))?\1 in (`?)((?:\.{1,2}\/)*(?:[\w.+@-]+\/)*[\w+@-][\w.+@-]*\.(?:tsx?|mts|mjs))\3(?![\w/])/gu;
+const CODE_SPELLING = /[a-z][A-Z]|[_$#.]/u;
+// A file name before " in " is a path, never a symbol.
+const FILE_SPELLING = /\.(?:tsx?|mts|mjs|md|json|css|ya?ml)$/u;
+
+/** A code symbol cite: the top-level name, the members read off it, and the file as written. */
+export interface SymbolCite {
+  readonly home: string;
+  readonly members: readonly string[];
+  readonly path: string;
+}
+
+/** Every code symbol a comment or law text pairs with its file, read across line breaks and comment markers. */
+export function symbolCitesIn(text: string): SymbolCite[] {
+  const flat = text.replaceAll(COMMENT_MARKER, " ").replaceAll(URL_RE, " ").replaceAll(QUOTED, " ").replaceAll(/\s+/gu, " ");
+  return [...flat.matchAll(SYMBOL_IN_FILE)].flatMap(({ 1: tick = "", 2: symbol = "", 4: path = "" }) => {
+    if (FILE_SPELLING.test(symbol) || NON_LITERAL.test(path) || (tick === "" && !CODE_SPELLING.test(symbol))) {
+      return [];
+    }
+    const [home = "", ...members] = symbol.split(".");
+    return [{ home, members, path }];
+  });
 }
 
 // A file a checker lives in: a test, a lint rule source, or a native tool's config.

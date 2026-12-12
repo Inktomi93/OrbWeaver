@@ -93,7 +93,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       signal,
     };
     let calls: readonly RpgToolCall[];
-    // `failedToolRoundDelta` (failedToolRoundDelta in tool-round.ts) logs every non-cancel failure with
+    // failedToolRoundDelta in tool-round.ts logs every non-cancel failure with
     // `logger.warn` at failedToolRoundDelta in tool-round.ts, rethrows a generation-observation failure, and returns the user-visible
     // `failure` text at failedToolRoundDelta in tool-round.ts. Ends if that warn or the `failure` field is removed.
     try {

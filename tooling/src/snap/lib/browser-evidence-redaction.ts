@@ -125,7 +125,7 @@ function objectEntries(value: object, cursor: ValueCursor): readonly [string, un
   return Object.keys(value)
     .toSorted()
     .map((key) => {
-      // a throwing getter is recorded by unreadableValue (unreadableValue in browser-evidence-redaction.ts, an `unreadable` limit event) and the field becomes [OMITTED]; writeManifest in ops/manifest.ts turns any incomplete receipt into `bounded` artifact completeness. The thrown value stays out of the artifact because it can hold a page secret. Ends if unreadableValue stops pushing the event.
+      // a throwing getter is recorded by unreadableValue in browser-evidence-redaction.ts (an `unreadable` limit event) and the field becomes [OMITTED]; writeManifest in ops/manifest.ts turns any incomplete receipt into `bounded` artifact completeness. The thrown value stays out of the artifact because it can hold a page secret. Ends if unreadableValue stops pushing the event.
       try {
         return [key, readMember(value, key)] as const;
       } catch {

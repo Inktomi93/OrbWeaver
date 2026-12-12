@@ -13,7 +13,7 @@ plan: test-foundation
 
 ## What
 
-Some component and e2e tests still guess when a layout has settled, because the component publishes nothing to wait on. The topbar's inline or overflow fold in `shell-topbar.tsx` (read by `app-shell-topbar.ct.tsx`, `corpus-archetypes-names.ct.tsx` and `openPane` in `context-tab-bodies.ct.tsx`). The list pane header's action overflow (retried with `toPass` in `app-shell-modals.ct.tsx`). The settings read in `toggleAndReload` in `tests/e2e/corpus-settings.spec.ts`. The content-floor flag in `use-is-mobile-viewport.ts`, which is never rendered while the context pane is collapsed.
+Some component and e2e tests still guess when a layout has settled, because the component publishes nothing to wait on. The topbar's inline or overflow fold in `shell-topbar.tsx` (read by `app-shell-topbar.ct.tsx`, `corpus-archetypes-names.ct.tsx` and `openPane` in `context-tab-bodies.ct.tsx`). The list pane header's action overflow (retried with Playwright's `toPass`, in `app-shell-modals.ct.tsx`). The settings read in `toggleAndReload` in `tests/e2e/corpus-settings.spec.ts`. The content-floor flag in `use-is-mobile-viewport.ts`, which is never rendered while the context pane is collapsed.
 
 ## Why
 

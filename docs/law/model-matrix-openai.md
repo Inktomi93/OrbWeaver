@@ -20,7 +20,7 @@ One table per axis group for every model the direct OpenAI API lists that serves
 | State | Meaning |
 | - | - |
 | MATCH | Our resolved cell states the vendor value |
-| MISSING | No row states it, so `GENERATION_FLOOR` (`GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts`) or the tools default applies |
+| MISSING | No row states it, so `GENERATION_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` or the tools default applies |
 | WRONG | A row states a different value |
 
 A bare `openaiRows` means the curated rows in `packages/inference/src/capability/sources/curated/openai.ts`. The direct row offers two routes on one key, Chat (`/chat/completions`) and Responses (`/responses`) (`BUILTIN_PROVIDER_ROWS` in `packages/contracts/src/inference/builtin-providers.ts`). The OpenRouter route reads the advertised tier from OpenRouter's own list plus every curated row spelled `(openai/)?`; the rows that carry `provider: "openai"` (the Chat tool strikes, `requiresReasoningOff`, samplers-at-`none`, turns, cache keys, prices) are direct only.

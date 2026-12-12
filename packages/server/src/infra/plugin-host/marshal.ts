@@ -57,9 +57,10 @@
 
 import { createHmac, randomBytes } from "node:crypto";
 import type { PluginCapability } from "@orb/contracts/plugin";
-import { PluginCapabilityError } from "@orb/contracts/plugin";
+import { PluginCapabilityError, PluginHostDeadlineError } from "@orb/contracts/plugin";
 import type { QuickJSContext, QuickJSHandle, VmCallResult, VmFunctionImplementation } from "quickjs-emscripten-core";
 import { PLUGIN_DUMP_DEPTH_GUARD, PLUGIN_DUMP_NODE_GUARD } from "./budgets.ts";
+import type { HostDeadline } from "./contract/process-protocol.ts";
 import { cpuWindowPassed } from "./cpu-guard.ts";
 import { CodedHostUnavailableError, PluginLlmFailureError } from "./process-protocol.ts";
 
@@ -104,6 +105,11 @@ export interface HostErrorFields {
 const REFUSAL_MARK = "orb-refusal";
 /** The longest a refusal's mark can be: the longest capability, a colon, and a SHA-256 proof. */
 const REFUSAL_MARK_CHARS_MAX = 128;
+/** The property a host-minted deadline carries its proof on: the bound, the host function and the proof. A guest that
+ *  catches the deadline can copy it, which names a deadline that truly fired. */
+const DEADLINE_MARK = "orb-deadline";
+/** The longest a deadline's mark can be: the bound, the longest host function name and a SHA-256 proof. */
+const DEADLINE_MARK_CHARS_MAX = 160;
 /** The secret a marshal signs its refusal marks with: 256 random bits, one per context. */
 const REFUSAL_SECRET_BYTES = 32;
 
@@ -139,6 +145,9 @@ export interface GuestMarshal extends Disposable {
    *  against a per-marshal secret: a guest can copy a mark off a refusal it caught (a refusal that truly happened), but
    *  it cannot mint one for a capability the host never refused. `undefined` for anything else. */
   readonly refusedCapabilityOf: (handle: QuickJSHandle) => PluginCapability | undefined;
+  /** The host-call deadline behind a guest's failure, read from the mark this marshal puts on the deadline errors it
+   *  mints and verified as {@link GuestMarshal.refusedCapabilityOf} verifies a refusal's. `undefined` for anything else. */
+  readonly hostDeadlineOf: (handle: QuickJSHandle) => HostDeadline | undefined;
   /** The settlement of a guest value as a guest promise would settle it, through the realm's `Promise.resolve` and
    *  `Promise.prototype.then` captured before guest code ran, never the guest's globals. The caller owns the handle it
    *  settles with. Call it inside a span: resolving reads the value's own `then` and `constructor`. */
@@ -493,6 +502,11 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
   // it, rather than comparing object identity.
   const refusalSecret = randomBytes(REFUSAL_SECRET_BYTES).toString("hex");
   const refusalProofOf = (capability: string): string => createHmac("sha256", refusalSecret).update(capability).digest("hex");
+  // A NUL-separated payload under its own prefix, so no capability's proof is ever a deadline's.
+  const deadlineProofOf = (deadlineMs: number, hostFunction: string): string =>
+    createHmac("sha256", refusalSecret)
+      .update(`deadline\0${String(deadlineMs)}\0${hostFunction}`)
+      .digest("hex");
 
   // `defineProp`, never `setProp`: a guest can put a setter for any key on a prototype, and `setProp` would run it.
   const defineText = (target: QuickJSHandle, key: string, text: string): void => {
@@ -531,7 +545,31 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
     if (error instanceof PluginCapabilityError) {
       defineText(handle, REFUSAL_MARK, `${error.capability}:${refusalProofOf(error.capability)}`);
     }
+    // So is the host's mark for a host call past its bound, so the sandbox can tell the host's deadline from a guest's.
+    if (error instanceof PluginHostDeadlineError) {
+      defineText(handle, DEADLINE_MARK, `${String(error.deadlineMs)}:${error.hostFunction}:${deadlineProofOf(error.deadlineMs, error.hostFunction)}`);
+    }
     return handle;
+  };
+
+  // The text of a host mark on a guest value, or undefined when it has none, the read fails, or it runs past `max`.
+  const markOf = (handle: QuickJSHandle, key: string, max: number): string | undefined => {
+    const read = propertyOf(settledWalk, handle, key);
+    if (read.error) {
+      read.error.dispose();
+      return undefined;
+    }
+    using marked = read.value;
+    if (ctx.typeof(marked) !== "string") {
+      return undefined;
+    }
+    // Measured before it is copied: the mark the host mints is shorter than this, so a longer one is a guest's own.
+    const text = stringOf({ ...settledWalk, allowance: { units: max } }, marked);
+    if ("thrown" in text) {
+      text.thrown.dispose();
+      return undefined;
+    }
+    return "overAllowance" in text ? undefined : text.text;
   };
 
   // A host error, or the realm's failure while building it. The failure is handed back unchanged, so an interrupt met
@@ -638,30 +676,20 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
       return ctx.callFunction(reject, promise, built);
     },
     refusedCapabilityOf: (handle): PluginCapability | undefined => {
-      const read = propertyOf(settledWalk, handle, REFUSAL_MARK);
-      if (read.error) {
-        read.error.dispose();
+      const text = markOf(handle, REFUSAL_MARK, REFUSAL_MARK_CHARS_MAX);
+      const at = text?.indexOf(":") ?? -1;
+      if (text === undefined || at < 0) {
         return undefined;
       }
-      using marked = read.value;
-      if (ctx.typeof(marked) !== "string") {
-        return undefined;
-      }
-      // Measured before it is copied: the mark the host mints is shorter than this, so a longer one is a guest's own.
-      const text = stringOf({ ...settledWalk, allowance: { units: REFUSAL_MARK_CHARS_MAX } }, marked);
-      if ("thrown" in text) {
-        text.thrown.dispose();
-        return undefined;
-      }
-      if ("overAllowance" in text) {
-        return undefined;
-      }
-      const at = text.text.indexOf(":");
-      if (at < 0) {
-        return undefined;
-      }
-      const capability = text.text.slice(0, at);
-      return text.text.slice(at + 1) === refusalProofOf(capability) ? (capability as PluginCapability) : undefined;
+      const capability = text.slice(0, at);
+      return text.slice(at + 1) === refusalProofOf(capability) ? (capability as PluginCapability) : undefined;
+    },
+    hostDeadlineOf: (handle): HostDeadline | undefined => {
+      const [bound, hostFunction, proof, ...rest] = markOf(handle, DEADLINE_MARK, DEADLINE_MARK_CHARS_MAX)?.split(":") ?? [];
+      const deadlineMs = Number(bound);
+      return hostFunction !== undefined && rest.length === 0 && Number.isSafeInteger(deadlineMs) && proof === deadlineProofOf(deadlineMs, hostFunction)
+        ? { hostFunction, deadlineMs }
+        : undefined;
     },
     settlementOf: (handle): Promise<VmCallResult<QuickJSHandle>> => {
       const resolved = ctx.callFunction(resolve, promise, handle);

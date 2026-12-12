@@ -33,6 +33,17 @@ export const PLUGIN_STALE_RUNTIME = "plugin host: stale or unknown runtime id";
 /** The error name of an invocation the host ended: at its settlement wall, at its CPU window, or by terminating its
  *  stuck Worker. */
 export const PLUGIN_INVOCATION_ENDED = "PluginInvocationEnded";
+/** The error name of a command the broker failed because it lost the command's runtime: its Worker exited, broke the
+ *  protocol, or was terminated by its lifecycle. */
+export const PLUGIN_RUNTIME_LOST = "PluginRuntimeLost";
+/** A command whose runtime the broker lost, under {@link PLUGIN_RUNTIME_LOST}: minted by the broker, decoded by
+ *  {@link fromRpcError}. A guest's error never crosses under this name, since the port rethrows it by message. */
+export class PluginRuntimeLostError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = PLUGIN_RUNTIME_LOST;
+  }
+}
 /** An invocation the host ended, under {@link PLUGIN_INVOCATION_ENDED}: the class the parent matches, decoded from the
  *  wire by {@link fromRpcError}. */
 export class PluginInvocationEndedError extends Error {
@@ -197,6 +208,9 @@ export function fromRpcError(error: RpcError | undefined, fallback: string): Err
   // The ended mark is the host's: a guest's own error never crosses under its name (the port rethrows it by message).
   if (error.name === PLUGIN_INVOCATION_ENDED) {
     return new PluginInvocationEndedError(error.message);
+  }
+  if (error.name === PLUGIN_RUNTIME_LOST) {
+    return new PluginRuntimeLostError(error.message);
   }
   const restored = new Error(error.message);
   restored.name = error.name;

@@ -18,12 +18,13 @@ import ts from "typescript";
 import { describe } from "vitest";
 import eslintConfig from "../../../eslint.config.ts";
 import stylelintConfig from "../../../stylelint.config.ts";
-import type { Cite } from "../../../tooling/src/eslint/cites.ts";
+import type { Cite, SymbolCite } from "../../../tooling/src/eslint/cites.ts";
 import {
   BARE,
   CITED_EXT,
   CODE_FILE,
   CODE_LINE_CITE,
+  CODE_LINE_WORDS,
   checkerCites,
   citesIn,
   enforcementClaims,
@@ -35,9 +36,12 @@ import {
   RELATIVE,
   ROOTED,
   SECTION_SIGN,
+  symbolCitesIn,
   URL_RE,
 } from "../../../tooling/src/eslint/cites.ts";
+import { exportedNames, spelledMembers, topLevelDeclarations } from "../../../tooling/src/unwired/declared-names.ts";
 import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import type { Source, Span, Tracked } from "./_sources.ts";
 import { LAW_DOC, MARKDOWN, REPO_ROOT, ROOT_CONFIG, readFromRepo, SCRIPT_KINDS, scriptComments, trackedFiles, VENDORED } from "./_sources.ts";
 
@@ -575,13 +579,98 @@ function lineCitingFiles(tracked: Tracked, read: (path: string) => string = read
   });
 }
 
-// The path line cites of one line, then each bare line number whose nearest file named before it is a code file.
-function lineCitesIn(line: string): string[] {
+// The path line cites of one line, then each bare line number whose nearest file named before it is a code file:
+// on the line, or for a number set apart in a parenthesis (`(:85)`, ``(`:571`)``), `before`, the last file an earlier
+// line of the same paragraph named. Any other bare number on a later line is a port or an issue.
+function lineCitesIn(line: string, before: string | undefined): string[] {
   const continued = [...line.matchAll(LINE_CONTINUATION)].flatMap(({ 0: token, index }) => {
-    const owner = [...line.slice(0, index).matchAll(FILE_NAME)].at(-1)?.[0];
+    const carried = SET_APART.test(line.slice(0, index)) ? before : undefined;
+    const owner = [...line.slice(0, index).matchAll(FILE_NAME)].at(-1)?.[0] ?? carried;
     return owner !== undefined && CODE_FILE.test(owner) ? [`${owner} ${token}`] : [];
   });
-  return [...[...line.matchAll(CODE_LINE_CITE)].map(([token]) => token), ...continued];
+  const cited = [...line.matchAll(CODE_LINE_CITE), ...line.matchAll(CODE_LINE_WORDS)].map(([token]) => token);
+  return [...cited, ...continued];
+}
+
+const SET_APART = /\(`?$/u;
+
+// The lines of a span with the examples blanked, each with the last file the lines before it in the same paragraph named.
+function spanLines(text: string): { readonly part: string; readonly before: string | undefined }[] {
+  let before: string | undefined;
+  return text.split("\n").map((raw) => {
+    const part = raw.replaceAll(URL_RE, " ").replaceAll(QUOTED, " ");
+    const line = { part, before };
+    before = part.trim() === "" ? undefined : ([...part.matchAll(FILE_NAME)].at(-1)?.[0] ?? before);
+    return line;
+  });
+}
+
+// ── code symbol cites ───────────────────────────────────────────────────────────────────────────────────────────────
+
+// What one file declares: each top-level binding with the member names its declarations spell (null where a
+// declaration spells none), every member a top-level statement spells, a default export's included, and the names its
+// export lists carry.
+interface Declared {
+  readonly bindings: ReadonlyMap<string, readonly (ReadonlySet<string> | null)[]>;
+  readonly members: ReadonlySet<string>;
+  readonly exported: ReadonlySet<string>;
+}
+
+/** Each file's declared names, every text parsed alone through the TypeScript 7 compiler in one batch. */
+function declaredIn(texts: ReadonlyMap<string, string>): ReadonlyMap<string, Declared> {
+  if (texts.size === 0) {
+    return new Map();
+  }
+  return NativeWorld.readTexts(REPO_ROOT, texts, (source): Declared => {
+    const bindings = new Map<string, (ReadonlySet<string> | null)[]>();
+    for (const [name, declaration] of topLevelDeclarations(source)) {
+      bindings.set(name, [...(bindings.get(name) ?? []), spelledMembers(declaration)]);
+    }
+    const members = new Set(source.statements.flatMap((statement) => [...(spelledMembers(statement) ?? [])]));
+    return { bindings, members, exported: new Set(exportedNames(source)) };
+  });
+}
+
+// A workspace package's specifier, which names a file under its source root.
+const PACKAGE_SPECIFIER = /^@orb\/([\w-]+)\//u;
+
+/** The tracked files a symbol cite's path may name: relative to its citer, rooted, a package specifier, beside its citer,
+ *  or else every file whose path ends in a partial or bare name. */
+function symbolFiles(citer: string, written: string, tracked: Tracked): string[] {
+  const path = written.replace(PACKAGE_SPECIFIER, "packages/$1/src/");
+  const beside = posix.normalize(posix.join(dirname(citer), path));
+  if (path.startsWith(".")) {
+    return tracked.paths.has(beside) ? [beside] : [];
+  }
+  if (tracked.paths.has(path) || tracked.paths.has(beside)) {
+    return [tracked.paths.has(path) ? path : beside];
+  }
+  return [...tracked.paths].filter((file) => file.endsWith(`/${path}`));
+}
+
+// Whether a file declares the cite's name and spells every member it reads off it. A name only an export list carries,
+// and a declaration whose members come from a type it refers to, have members the checker would have to read. A bare
+// name may be a member a top-level declaration spells, such as a verb in the object a domain's factory returns.
+function holds(declared: Declared | undefined, { home, members }: SymbolCite): boolean {
+  const spelled = declared?.bindings.get(home);
+  if (spelled === undefined) {
+    return declared?.exported.has(home) === true || (members.length === 0 && declared?.members.has(home) === true);
+  }
+  return members.length === 0 || spelled.some((names) => names === null || members.every((member) => names.has(member)));
+}
+
+/** Each code symbol a comment, law document or work item pairs with a file that does not declare it, as
+ *  `citer:line symbol in path`; the line is the comment's first, or 1 for a document read whole. */
+function deadSymbolCites(files: readonly CitingFile[], tracked: Tracked, read: (path: string) => string = readFromRepo): string[] {
+  const cites = files.flatMap(({ path, spans }) =>
+    spans.flatMap(({ line, text }) =>
+      symbolCitesIn(text).map((cite) => ({ where: `${path}:${String(line)}`, cite, files: symbolFiles(path, cite.path, tracked) })),
+    ),
+  );
+  const declared = declaredIn(new Map([...new Set(cites.flatMap(({ files: named }) => named))].map((file) => [file, read(file)] as const)));
+  return cites
+    .filter(({ cite, files: named }) => !named.some((file) => holds(declared.get(file), cite)))
+    .map(({ where, cite }) => `${where} ${[cite.home, ...cite.members].join(".")} in ${cite.path}`);
 }
 
 /** Each code file a comment, law document or work item cites by line number, as `file:line token`. A URL and quoted
@@ -589,11 +678,7 @@ function lineCitesIn(line: string): string[] {
 function codeLineCites(files: readonly CitingFile[]): string[] {
   return files.flatMap(({ path, spans }) =>
     spans.flatMap(({ line, text }) =>
-      text
-        .split("\n")
-        .flatMap((part, offset) =>
-          lineCitesIn(part.replaceAll(URL_RE, " ").replaceAll(QUOTED, " ")).map((token) => `${path}:${String(line + offset)} ${token}`),
-        ),
+      spanLines(text).flatMap(({ part, before }, offset) => lineCitesIn(part, before).map((token) => `${path}:${String(line + offset)} ${token}`)),
     ),
   );
 }
@@ -666,6 +751,11 @@ describe("the real tree", () => {
       [LAW_DOC, WORK_ITEM, ...CITE_ROOTS.map((root) => new RegExp(`^${root}`, "u"))].filter((kind) => !files.some(({ path }) => kind.test(path))),
     ).toStrictEqual([]);
     expect(codeLineCites(files)).toStrictEqual([]);
+  });
+
+  test("every code symbol a law document, rule, work item or code comment pairs with a file is declared there", { timeout: 300_000 }, () => {
+    const tracked = trackedFiles();
+    expect(deadSymbolCites(lineCitingFiles(tracked), tracked)).toStrictEqual([]);
   });
 
   test("every path a code comment or law document names is a tracked file", async () => {
@@ -808,6 +898,10 @@ describe("the line-cite reader", () => {
       "packages/x/src/a.ts":
         '// The cap is read at ../b.tsx:12 and scripts/run.mjs:3.\n// A frame reads "at load (hub.ts:1:1)" in the log.\nexport const a = "c.ts:4";\n',
       "tests/x/a.test.ts": "/** Pinned by real.test.ts:9; Spine-Testing.md:40 is a doc. */\nexport {};\n",
+      "packages/x/src/b.ts":
+        "// The ring in ring.ts records the size,\n// which the entry exports (:85), while a server holds :3100 and the dev `:5173` pair.\nexport const b = 1;\n",
+      "docs/work/3584-another.md":
+        "# Item\n\nThe card in `results.tsx` line 113 reads it, as `README.md` says (`:7`).\n\nThe row in `view.ts` holds it.\n\nIt reads it again (`:120`).\n",
       "reports/lanes/a.md": "The cite at stream.ts:55 is a report's.\n",
     };
     const files = lineCitingFiles({ paths: new Set(Object.keys(planted)), basenames: new Set() }, (path) => planted[path] ?? "");
@@ -819,6 +913,28 @@ describe("the line-cite reader", () => {
       "packages/x/src/a.ts:1 ../b.tsx:12",
       "packages/x/src/a.ts:1 scripts/run.mjs:3",
       "tests/x/a.test.ts:1 real.test.ts:9",
+      "packages/x/src/b.ts:2 ring.ts :85",
+      "docs/work/3584-another.md:3 results.tsx` line 113",
+    ]);
+  });
+});
+
+describe("the symbol-cite reader", () => {
+  test("refuses a renamed symbol, a gone member and a file that names nothing, and passes a declared name, a member, an export, a factory's verb and a prose word", () => {
+    const planted: Readonly<Record<string, string>> = {
+      "packages/x/src/ring.ts":
+        'export class RequestRing {\n  #recordSizes(): void {}\n}\nexport const mintTurnId = (): string => "t";\nexport { mintTurnId as mintId };\nexport function verbs(): object {\n  const local = 1;\n  return { readRing: (): number => local };\n}\n',
+      "packages/x/src/use.ts":
+        "// `RequestRing.#recordSizes` in `packages/x/src/ring.ts` records it, `mintId` in ./ring.ts names it, `readRing` in\n// `ring.ts` serves it and the values in ring.ts stay English; after a rename `mintTurnKey` in `ring.ts`,\n// `RequestRing.#recordBody` in `src/ring.ts` and the local `local` in `ring.ts` are gone.\nexport {};\n",
+      "docs/law/Law.md": "# Law\n\nThe id comes from `mintTurnId` in `packages/x/src/ring.ts`, never from `mintTurnId` in `packages/x/src/gone.ts`.\n",
+    };
+    const tracked: Tracked = { paths: new Set(Object.keys(planted)), basenames: new Set() };
+    const files = lineCitingFiles(tracked, (path) => planted[path] ?? "");
+    expect(deadSymbolCites(files, tracked, (path) => planted[path] ?? "")).toStrictEqual([
+      "packages/x/src/use.ts:1 mintTurnKey in ring.ts",
+      "packages/x/src/use.ts:1 RequestRing.#recordBody in src/ring.ts",
+      "packages/x/src/use.ts:1 local in ring.ts",
+      "docs/law/Law.md:1 mintTurnId in packages/x/src/gone.ts",
     ]);
   });
 });

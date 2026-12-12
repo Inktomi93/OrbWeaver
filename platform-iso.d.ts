@@ -1,4 +1,5 @@
-// ISO-only instance types needed by portable dependency declarations.
+// The platform globals the ISO world needs and its lib does not declare: the WHATWG `URL` type portable dependency
+// declarations name, and the `DOMException` class every supported runtime throws.
 import type { URL as WhatwgURL } from "whatwg-url";
 
 declare global {
