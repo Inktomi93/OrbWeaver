@@ -1,10 +1,12 @@
 // @subject packages/client/src/features/credentials/components/connection-editor.tsx
 // Switching background work back on for the bound embedder funds it again, so when its model changed while it was paused
 // the switch moves the owner's vector space: the editor asks for the rebuild preview and holds the write until the user
-// confirms. The same switch on an embedder whose space did not change writes straight through with no confirm.
+// confirms. The same switch on an embedder whose space did not change writes straight through with no confirm, even
+// when the model list answers while its preview asks: the list's check correction must not take the switch's place.
 
 import { allowBackgroundSwitchName, connectionSummary, REINDEX_CONFIRM_COPY } from "@orb/client/lib";
-import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import type { TrpcRoutes } from "@orb/testkit/ct";
+import { createShellAmbientReads, holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
   CORPUS_ALTERNATE_EMBED_MODEL,
@@ -38,12 +40,15 @@ const SERVED = [
 
 type CorpusRoot = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<CorpusRoot["internalCallerFor"]>>;
+type Served = (typeof SERVED)[number];
 
-/** Pause the corpus's bound text embedder, run `whilePaused`, then open its editor and return its background switch. */
+/** Pause the corpus's bound text embedder, run `whilePaused`, then open its editor and return its background switch.
+ *  `held` replaces how chosen procedures are served, so a case can hold a request; the server still answers each one. */
 async function pausedEmbedderSwitch(
   { mount, page }: Pick<PlaywrightTestArgs, "mount" | "page">,
   stack: AsyncDisposableStack,
   whilePaused: (caller: Caller, connectionId: Parameters<Caller["connection"]["get"]>[0]["connectionId"]) => Promise<void>,
+  held: (caller: Caller) => Partial<TrpcRoutes<Served>> = () => ({}),
 ): Promise<Locator> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -66,7 +71,7 @@ async function pausedEmbedderSwitch(
   const connection = await caller.connection.get({ connectionId });
   expect(connection.allowBackground).toBe(false);
 
-  await routeTrpc(page, { ...createShellAmbientReads(root.corpus.wire, root.ownerId), ...serveCorpusProcedures(caller, SERVED) });
+  await routeTrpc(page, { ...createShellAmbientReads(root.corpus.wire, root.ownerId), ...serveCorpusProcedures(caller, SERVED), ...held(caller) });
   await mount<typeof ConnectionsListStory>(STORY, {});
   // The list is taller than the story's column, so the row opens from the keyboard, where its place on screen does not matter.
   const listRow = page.getByRole("button", { name: connectionSummary(connection), exact: true });
@@ -105,6 +110,46 @@ test("switching background work back on for an embedder whose space did not chan
   await using stack = new AsyncDisposableStack();
   const backgroundSwitch = await pausedEmbedderSwitch({ mount, page }, stack, () => Promise.resolve());
   await flip(backgroundSwitch);
+  await expect(backgroundSwitch).toBeChecked();
+  await expect(rebuildConfirm(page)).toHaveCount(0);
+});
+
+test("a switch pressed while the model list answers is written, not taken over by the list's check correction", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const catalog = holdServed();
+  const preview = holdServed();
+  const corrected = Promise.withResolvers<void>();
+  let previews = 0;
+  const backgroundSwitch = await pausedEmbedderSwitch(
+    { mount, page },
+    stack,
+    // An unchecked model makes the editor correct its check once the model list answers.
+    async (caller, connectionId) => {
+      await caller.connection.update({ connectionId, patch: { modelCheck: "unchecked" } });
+    },
+    (caller) => ({
+      ...serveCorpusProcedures(caller, ["connection.catalogModels"], () => catalog),
+      // The switch's own preview is held; a later one, or a write of the check alone, is the correction arriving.
+      ...serveCorpusProcedures(caller, ["connection.embedSpaceChangePreview"], () => {
+        previews += 1;
+        if (previews > 1) {
+          corrected.resolve();
+        }
+        return previews === 1 ? preview : undefined;
+      }),
+      ...serveCorpusProcedures(caller, ["connection.update"], (input): undefined => {
+        if (input.patch.modelCheck !== undefined) {
+          corrected.resolve();
+        }
+      }),
+    }),
+  );
+  await flip(backgroundSwitch);
+  // The switch's preview is asking when the model list answers and the editor corrects the check.
+  await preview.requested;
+  catalog.release();
+  await corrected.promise;
+  preview.release();
   await expect(backgroundSwitch).toBeChecked();
   await expect(rebuildConfirm(page)).toHaveCount(0);
 });

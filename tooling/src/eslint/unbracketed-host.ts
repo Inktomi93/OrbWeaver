@@ -66,7 +66,8 @@ function carriesHostname(context: OrbRuleContext, node: TSESTree.Node, depth: nu
 }
 
 /** Whether any value the variable an identifier reads can hold is a host: a write to it (its initializer or a later
- *  assignment), a `hostname` it was destructured from, or an argument a call passes to it as a parameter. */
+ *  assignment), a `hostname` it was destructured from (in its declaration, a parameter or a destructuring assignment),
+ *  or an argument a call passes to it as a parameter. */
 function identifierCarriesHostname(context: OrbRuleContext, identifier: TSESTree.Identifier, depth: number): boolean {
   const variable = context.sourceCode.getScope(identifier).references.find((reference) => reference.identifier === identifier)?.resolved;
   if (variable === null || variable === undefined) {
@@ -77,7 +78,10 @@ function identifierCarriesHostname(context: OrbRuleContext, identifier: TSESTree
       (def) => destructuredKey(def.name) === HOSTNAME || parameterArguments(context, def).some((arg) => carriesHostname(context, arg, depth)),
     ) ||
     variable.references.some(
-      (reference) => reference.writeExpr !== null && reference.writeExpr !== undefined && carriesHostname(context, reference.writeExpr, depth),
+      (reference) =>
+        // A destructuring write's `writeExpr` is the whole source object, so the property it reads names the host.
+        (reference.isWrite() && destructuredKey(reference.identifier) === HOSTNAME) ||
+        (reference.writeExpr !== null && reference.writeExpr !== undefined && carriesHostname(context, reference.writeExpr, depth)),
     )
   );
 }

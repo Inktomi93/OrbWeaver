@@ -166,3 +166,38 @@ Fast-forwarded to main 5beccd10a3 first.
 ## Lessons (leg 3)
 
 - Read where a probe spends before trusting a preview that reuses it: the executor's re-read of the stored row made every preview of a "switch it back on" edit read as nothing.
+
+# Leg 4 (merge-floor CT, review P3s)
+
+## The failing suite
+
+- `tests/client/features/credentials/components/connections-background-control.ct.tsx`, case "the Utility repair shows the state and opens the editor, whose switch is the one control". Leg 3 makes the switch ask `connection.embedSpaceChangePreview`, which this suite's route plan did not serve. The suite now serves the real procedure through `serveCorpusProcedures`, as the other editor CTs do. No stubbed payload.
+- The expectation still holds, unchanged. The target is the corpus's Utility-capable text row, not the bound embedder, so it sits in no vector space. The preview answers "no move", and the switch writes straight through with no confirm. The case's `aria-checked="true"` after the press now also proves that a flip which moves nothing is not held for a confirm.
+- I missed this suite in leg 3 because I ran the 22-file editor family rather than the whole directory. The brief's directory-wide run is the right floor for an editor-wide guard change.
+
+## Review P3s (`reports/code-reviewer/2026-12-11-cn15-leg3-review.md`)
+
+- F1 fixed. The rule now reads a destructuring assignment's write (`({ hostname: host } = url)`): a write reference whose identifier is a `hostname` pattern property carries the host. A destructuring write's `writeExpr` is the whole source object, so the old trace stopped at `url`. New cases: one refuse and one pass (`({ port: host } = url)`).
+- F2 fixed. A third case in `connection-editor-background-rebuild.ct.tsx` stages the race deterministically with `holdServed`, and every answer still comes from the server:
+  1. The model is left unchecked, so the editor corrects the check when the list answers.
+  2. The editor's catalog request is held, and the switch's own preview is held.
+  3. The switch is pressed, then the catalog is released.
+  4. The test waits for the correction to arrive: either a second preview (the old shape) or an update of the check alone (the fixed shape). Then it releases the switch's preview.
+  5. The switch must end checked, with no dialog.
+  With the fix reverted (`connection-editor.tsx` back to `patch({ model: next, modelCheck: check })`), the case goes red at `toBeChecked`.
+
+## Red proofs (leg 4)
+
+| Clause | Test | Red against |
+| - | - | - |
+| The suite answers the switch's preview | `connections-background-control.ct.tsx` | main at 29b3a335d8: `routeTrpc: unhandled procedures: connection.embedSpaceChangePreview` (the coordinator's merge floor, 293 passed and 1 failed) |
+| The destructuring assignment is refused | `tests/tooling/eslint-unbracketed-host.test.ts` "a let host destructured after its declaration" | The new arm planted out: that case red, 22 passed. Restored (`cmp` clean). |
+| A switch pressed while the list answers is written | `connection-editor-background-rebuild.ct.tsx` case 3 | The race fix reverted: red at `toBeChecked`, 2 passed. Restored (`cmp` clean). |
+
+## Commands (leg 4)
+
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 295 passed, exit 0.
+- `pnpm test:tools tests/tooling/eslint-unbracketed-host.test.ts`: 23 passed.
+- `pnpm typecheck tsconfig.tests-dom.json tooling/tsconfig.json tsconfig.node.json`: exit 0.
+- `pnpm lint:eslint` on the 4 changed files: exit 0. On the 11 judge files with the widened rule: exit 0, so the real tree stays at zero.
+- Biome on the changed files: exit 0 after `--write`. A Biome strip of `return undefined` broke `noImplicitReturns` once; the intercept is now typed `: undefined`, with no return.

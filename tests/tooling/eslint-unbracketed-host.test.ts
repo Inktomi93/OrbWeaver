@@ -58,6 +58,7 @@ test.for([
   ["a destructured parameter", "export const judged = ({ hostname }: URL): boolean => isPrivateOrLoopback(hostname);"],
   ["a let host trimmed in place", "let host = url.hostname;\nhost = host.trim();\nexport const judged = parseIp(host);"],
   ["a let host assigned after its declaration", 'let host = "";\nhost = url.hostname;\nexport const judged = parseIp(host);'],
+  ["a let host destructured after its declaration", 'let host = "";\n({ hostname: host } = url);\nexport const judged = parseIp(host);'],
   ["a helper's parameter", "function judge(host: string): boolean {\n  return parseIp(host) !== null;\n}\nexport const judged = judge(url.hostname);"],
   [
     "an arrow helper's later parameter",
@@ -73,6 +74,7 @@ test.for([
   ["a socket address", "declare const peer: string;\nexport const judged = isInRanges(peer, ranges);"],
   ["a host read by a function that is no address judgement", 'export const named = url.hostname.endsWith(".lan");'],
   ["a destructured field that is no host", "const { port } = url;\nexport const judged = parseIp(port);"],
+  ["a let host destructured from a field that is no host", 'let host = "";\n({ port: host } = url);\nexport const judged = parseIp(host);'],
   ["a let host unbracketed in every write", "let host = unbracketHost(url.hostname);\nhost = host.trim();\nexport const judged = parseIp(host);"],
   [
     "a helper every call passes an unbracketed host or a socket address",

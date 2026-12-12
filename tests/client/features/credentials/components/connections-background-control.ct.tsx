@@ -43,6 +43,8 @@ async function servePane(page: Page, corpus: CorpusPlayback, root: ServerTestHar
       "connection.capabilities",
       "connection.resolveExplain",
       "connection.catalogModels",
+      // The switch asks the rebuild preview before it writes, because switching background work on can move a space.
+      "connection.embedSpaceChangePreview",
       "connection.update",
       "credentials.list",
       "credentials.storageStatus",
