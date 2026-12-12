@@ -3,7 +3,7 @@
 // @subject packages/inference/src/resolve/resolve-task.ts
 // @subject packages/inference/src/roles/runtime-reads.ts
 
-import { CONNECTION_OP_CODES, modelIdSchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, connectionNotFoundMessage, modelIdSchema, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { sql } from "drizzle-orm";
@@ -80,7 +80,7 @@ test("foreign malformed bytes still reach the mismatch event, never decoding or 
   const foreign = await otherCaller.connection.create({ ...CONNECTION_INPUT, label: "foreign-connection-marker" });
   const foreignRefusal = {
     code: "BAD_REQUEST",
-    message: `connection ${foreign.id} not found`,
+    message: connectionNotFoundMessage(foreign.id, String.raw),
     cause: { code: CONNECTION_OP_CODES.notFound },
   };
   await expect(ownerCaller.connection.get({ connectionId: foreign.id })).rejects.toMatchObject(foreignRefusal);
@@ -106,7 +106,7 @@ test("foreign malformed bytes still reach the mismatch event, never decoding or 
 
   const principal = await harness.principalFor(harness.ownerId);
   await expect(app.runtime.capabilities.for({ reach: "full", signal: new AbortController().signal, connectionId: foreign.id, principal })).rejects.toThrow(
-    `connection ${foreign.id} not found`,
+    connectionNotFoundMessage(foreign.id, String.raw),
   );
   await expect(ownerCaller.connection.get({ connectionId: foreign.id })).rejects.toMatchObject(foreignRefusal);
   await expect(ownerCaller.connection.remove({ connectionId: foreign.id })).toThrowTRPCError("BAD_REQUEST");

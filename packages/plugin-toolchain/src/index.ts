@@ -678,16 +678,16 @@ export async function packPluginDirectory(project: PluginAuthorProject): Promise
   if (main === undefined) {
     throw new Error("plugin author compiler produced no main artifact");
   }
-  const entries: Record<string, [Uint8Array, { readonly mtime: number }]> = {
-    [PLUGIN_MANIFEST_ENTRY]: [manifestBytes, { mtime: BUNDLE_MTIME_MS }],
-    "main.js": [main.bytes, { mtime: BUNDLE_MTIME_MS }],
-  };
   const ui = result.artifacts.find((artifact) => artifact.runtime === "ui");
-  if (ui !== undefined) {
-    entries["ui.js"] = [ui.bytes, { mtime: BUNDLE_MTIME_MS }];
-  }
-  for (const [path, bytes] of await optionalAssetEntries(project.pluginDirectory)) {
-    entries[path] = [bytes, { mtime: BUNDLE_MTIME_MS }];
-  }
+  // The bundle's files by archive path: the manifest and the runtimes, then the plugin's own asset paths.
+  const files: readonly (readonly [string, Uint8Array])[] = [
+    [PLUGIN_MANIFEST_ENTRY, manifestBytes],
+    ["main.js", main.bytes],
+    ...(ui === undefined ? [] : [["ui.js", ui.bytes] as const]),
+    ...(await optionalAssetEntries(project.pluginDirectory)),
+  ];
+  const entries = Object.fromEntries(
+    files.map(([path, bytes]): [string, [Uint8Array, { readonly mtime: number }]] => [path, [bytes, { mtime: BUNDLE_MTIME_MS }]]),
+  );
   return { ...result, bundle: zipSync(entries) };
 }

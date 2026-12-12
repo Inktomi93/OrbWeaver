@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
+import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
 import { runTool, UsageError } from "@orb/tooling/floor/cli/run-tool";
 import { budget } from "@orb/tooling/floor/host/load-budget";
 import { spawnNicedTranscript } from "@orb/tooling/floor/process/proc";
@@ -427,7 +428,7 @@ await runTool(async () => {
     throw new UsageError(USAGE);
   }
   const nativeArgs = command !== "publish" && directory !== "--" && trailing[0] === "--" ? trailing.slice(1) : trailing;
-  exportProcessEnv("ORB_ENV_NO_FILE", "1");
+  exportProcessEnv(ENV_NO_FILE_KEY, "1");
   exportProcessEnv("CORPUS_AUTOINDEX", "false");
   const privateResult = await runPrivateCorpus(command, directory, nativeArgs);
   if (privateResult !== undefined) {

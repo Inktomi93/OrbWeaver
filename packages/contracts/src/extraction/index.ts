@@ -14,6 +14,7 @@
 // near-empty; `charCount` tells the story, the upload verb surfaces a warning, not a throw).
 
 import { DomainOperationError } from "@orb/kit/errors";
+import { readOwnKey } from "@orb/kit/objects";
 
 // The document formats extraction can dispatch to. The MIME→format map + the format→loader Record derive
 //  from this ONE tuple; a new member without a loader is a tsc error in `infra/extraction`.
@@ -27,7 +28,7 @@ const EPUB_MIME = "application/epub+zip";
 // The ONE accepted-type list: every mime extraction dispatches, keyed without parameters and lowercased.
 //  `text/x-markdown` is the legacy markdown alias. The server's loader dispatch and the client's type labels
 //  both read it.
-const MIME_TO_FORMAT: Readonly<Record<string, DocFormat>> = {
+const MIME_TO_FORMAT = {
   "application/pdf": "pdf",
   "text/html": "html",
   "text/markdown": "markdown",
@@ -35,7 +36,7 @@ const MIME_TO_FORMAT: Readonly<Record<string, DocFormat>> = {
   "text/plain": "text",
   [DOCX_MIME]: "docx",
   [EPUB_MIME]: "epub",
-};
+} as const satisfies Readonly<Record<string, DocFormat>>;
 
 /** The filename suffixes each format arrives with (a browser often reports no mime for `.md` or `.epub`). Total
  *  over {@link DocFormat}, so a new format fails `tsc` until it names its suffixes. */
@@ -50,7 +51,7 @@ export const DOC_FORMAT_EXTENSIONS: { readonly [F in DocFormat]: readonly string
 
 /** Storable upload formats; HTML extraction stays scrape-only because the CAS refuses active document MIME. */
 export const DOC_UPLOAD_FORMATS = DOC_FORMATS.filter((format) => format !== "html");
-const DOC_UPLOAD_MIMES = Object.keys(MIME_TO_FORMAT).filter((mime) => MIME_TO_FORMAT[mime] !== "html");
+const DOC_UPLOAD_MIMES = Object.keys(MIME_TO_FORMAT).filter((mime) => readOwnKey(MIME_TO_FORMAT, mime) !== "html");
 const GENERIC_BINARY_MIME = "application/octet-stream";
 
 /** The file picker vocabulary for formats the CAS can safely store, not every extraction loader. */
@@ -65,13 +66,13 @@ export function docUploadMime(mime: string, filename: string): string | undefine
   }
   const name = filename.toLowerCase();
   const format = DOC_UPLOAD_FORMATS.find((candidate) => DOC_FORMAT_EXTENSIONS[candidate].some((suffix) => name.endsWith(suffix)));
-  return format === undefined ? undefined : DOC_UPLOAD_MIMES.find((candidate) => MIME_TO_FORMAT[candidate] === format);
+  return format === undefined ? undefined : DOC_UPLOAD_MIMES.find((candidate) => readOwnKey(MIME_TO_FORMAT, candidate) === format);
 }
 
 /** The format a declared mime dispatches to, ignoring parameters and case (`text/html; charset=utf-8` →
  *  `html`); `undefined` for a mime extraction does not do. */
 export function docFormatForMime(mime: string): DocFormat | undefined {
-  return MIME_TO_FORMAT[mime.split(";", 1)[0]?.trim().toLowerCase() ?? ""];
+  return readOwnKey(MIME_TO_FORMAT, mime.split(";", 1)[0]?.trim().toLowerCase() ?? "");
 }
 
 /** The current extractor version of each format. Total over {@link DocFormat}, so a format without a version is a

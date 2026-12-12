@@ -1,3 +1,4 @@
+import type { SchemaTableName } from "@orb/db/wiring";
 import type { Hono } from "hono";
 
 export const NON_PORTABLE_CLASSES = ["RULED-OUT", "DERIVED", "RUNTIME", "DEFERRED"] as const;
@@ -7,6 +8,11 @@ export interface NonPortableCanon {
   readonly classification: NonPortableClass;
   /** The governing reason and the condition that ends this classification. */
   readonly why: string;
+}
+
+/** One table the portable kinds leave out, with its classification. */
+export interface NonPortableCanonRow extends NonPortableCanon {
+  readonly table: SchemaTableName;
 }
 
 export type LifecycleDoor =

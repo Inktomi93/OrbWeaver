@@ -230,12 +230,35 @@ async function releaseStaged(deps: ImportWorkloadDeps, ownerId: UserId | null, h
 }
 
 /** The params field each staged kind names its upload in. */
-const STAGED_HANDLE_FIELD: Partial<Record<WorkloadKind, string>> = { "import-st": "stagedDir", "import-bundle": "token" };
+const STAGED_HANDLE_FIELD: Record<WorkloadKind, string | null> = {
+  "import-st": "stagedDir",
+  "import-bundle": "token",
+  index: null,
+  "distill-characters": null,
+  "compute-themes": null,
+  "memory-backfill": null,
+  "group-character-backfill": null,
+  "compute-cooccurrence": null,
+  "find-duplicates": null,
+  csls: null,
+  "assets-backfill": null,
+  "assets-gc": null,
+  "assets-fsck": null,
+  "assets-rebuild-index": null,
+  "import-token-usage-backfill": null,
+  "reconcile-stats": null,
+  "refresh-model-catalog": null,
+  "reconcile-world-state": null,
+  "databank-ingest": null,
+  "databank-reindex": null,
+  "refine-score-sweep": null,
+  "buddy-build": null,
+};
 
 /** The upload a row's stored params name, read off the raw value so a row that no longer parses still names it. */
 function storedHandle(kind: WorkloadKind, params: unknown): string | undefined {
   const field = STAGED_HANDLE_FIELD[kind];
-  const handle = field !== undefined && isPlainObject(params) ? params[field] : undefined;
+  const handle = field !== null && isPlainObject(params) ? params[field] : undefined;
   return typeof handle === "string" ? handle : undefined;
 }
 

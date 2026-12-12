@@ -4,6 +4,7 @@ import type { AutomationBusEvent } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import type { ModelDelta } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import type { ChatId, Handle, UserId } from "@orb/kit/ids";
@@ -448,7 +449,7 @@ export async function memberWatching(room: Room, handle: string): Promise<{ read
 }
 
 export const typesOf = (frames: readonly Frame[]): readonly string[] => frames.map(({ event }) => event.type);
-export const channelOf = (frames: readonly Frame[], kind: "text" | "reasoning"): string =>
+export const channelOf = (frames: readonly Frame[], kind: ModelDelta["kind"]): string =>
   frames.flatMap(({ event }) => (event.type === "delta" && event.delta.kind === kind ? [event.delta.text] : [])).join("");
 export const textOf = (frames: readonly Frame[]): string => channelOf(frames, "text");
 export const ended = (frames: readonly Frame[]): boolean => typesOf(frames).some((type) => type === "turnCompleted" || type === "turnAborted");

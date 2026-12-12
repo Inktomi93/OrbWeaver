@@ -17,7 +17,7 @@
 // import mapper and the existing editors are untouched. The slot row is what gives them a version, a
 // staleness signal and a required-macro lint from ONE place.
 
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotId, ProseSlotIdUnder } from "#prose-slot";
 
 /** `response` and `swipe` are ONE slot: they ship byte-identical text, one constant serving both kinds.
  *  Forking them is a product decision, not a migration. */
@@ -150,7 +150,7 @@ export const PRESET_PROSE_SLOTS = {
     title: "Compaction steering",
     fires: "Each managed-compaction pass — the chat's own model rebuilding the portable summary marker.",
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<Exclude<ProseSlotIdUnder<"preset">, ProseSlotIdUnder<"preset.rewriteToggle" | "preset.greetingTransform">>, ProseSlotDef>>;
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // THE ONE-CLICK STEER VOCABULARY (PROSE-1) — the templating fork, ruled ARM B by the owner
@@ -236,7 +236,7 @@ export const PRESET_REWRITE_TOGGLE_PROSE_SLOTS = {
     title: "Present tense",
     fires: 'The Rewrite modal with "Present tense" picked — joined into the correction steer.',
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"preset.rewriteToggle">, ProseSlotDef>>;
 
 /** The greeting studio's transform fragments — keyed by `GREETING_TRANSFORMS[].slot`. Four
  *  axes (perspective / tense / style / gender); the axis lives on the CATALOG row (it groups the chips),
@@ -368,7 +368,7 @@ export const PRESET_GREETING_TRANSFORM_PROSE_SLOTS = {
     title: "They/them",
     fires: 'The greeting studio with "They/them" picked — joined into the greeting steer.',
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"preset.greetingTransform">, ProseSlotDef>>;
 
 /** `formatStrings` key → slot id. The ONE map every `formatStrings` reader funnels through (`turn.ts`'s
  *  nudges, the assembler's `wiFormat`), so no reader can re-spell an id or re-spell a fallback. */

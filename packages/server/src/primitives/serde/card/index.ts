@@ -53,6 +53,7 @@ import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
 import { jsonObjectOf } from "@orb/kit/json";
 import { messageRoleFromSt, messageRoleToSt } from "@orb/kit/message-role";
+import { readOwnKey } from "@orb/kit/objects";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import type { EntryPosition, StSeatlessPosition } from "@orb/kit/world-info";
 import {
@@ -163,16 +164,18 @@ const cardDataRead = characterCardDataFields.omit({ character_book: true, extens
  *  schema, whatever spec the card was written in. The embedded book is {@link CardBookRead}. */
 export type CardData = z.output<typeof cardDataRead>;
 
-const CARD_DATA_HEAL: Readonly<Partial<Record<string, FieldHeal>>> = {
-  ["alternate_greetings"]: "items",
-  ["group_only_greetings"]: "items",
-  tags: "items",
-  source: "items",
-  assets: "items",
-  [ATTACHED_BOOKS_WIRE_KEY]: "items",
-  [ATTACHED_REGEX_SCRIPTS_WIRE_KEY]: "items",
-  ["creator_notes_multilingual"]: "entries",
-} satisfies Partial<Record<CardDataKey, FieldHeal>>;
+/** The card fields that keep what they can of a value their schema refuses, by how they keep it. */
+const HEALED_FIELDS = {
+  items: ["alternate_greetings", "group_only_greetings", "tags", "source", "assets", ATTACHED_BOOKS_WIRE_KEY, ATTACHED_REGEX_SCRIPTS_WIRE_KEY],
+  entries: ["creator_notes_multilingual"],
+} as const satisfies Readonly<Record<FieldHeal, readonly CardDataKey[]>>;
+
+function healOf(key: string): FieldHeal | undefined {
+  if (HEALED_FIELDS.items.some((field) => field === key)) {
+    return "items";
+  }
+  return HEALED_FIELDS.entries.some((field) => field === key) ? "entries" : undefined;
+}
 
 /** The schema fields with no typed column: they ride {@link residualData} verbatim, so a read of them loses nothing. */
 const RESIDUE_FIELDS = ["assets", "creator_notes_multilingual"] as const satisfies readonly CardDataKey[];
@@ -202,22 +205,31 @@ interface CardField {
 }
 
 // A card written before the `data` block (V1, Pygmalion-Gradio) spells some fields under other root keys. Each card
-// field reads the first of its root keys holding a value; a field without a row is not read from such a card.
-// Keyed by schema field (each table `satisfies` that); a read looks a field up by the key the field object iterates.
-type LegacyFieldKeys = Readonly<Partial<Record<string, readonly string[]>>>;
-type LegacyFieldTable = Partial<Record<CardDataKey, readonly string[]>>;
+// field reads the first of its root keys holding a value. A field a legacy table has no row for is not read from such a card.
+const LEGACY_READ_FIELDS = [
+  "name",
+  "description",
+  "personality",
+  "scenario",
+  "first_mes",
+  "mes_example",
+  "creator",
+  "creator_notes",
+] as const satisfies readonly CardDataKey[];
+type LegacyReadField = (typeof LEGACY_READ_FIELDS)[number];
+type LegacyFieldKeys = Readonly<Record<LegacyReadField, readonly string[]>>;
 
-// Not card content: the planes an import carries beside it, read where the card's root holds them.
-const LEGACY_CARRIED_KEYS: LegacyFieldKeys = {
-  tags: ["tags"],
-  ["character_book"]: ["character_book"],
-  [ATTACHED_BOOKS_WIRE_KEY]: [ATTACHED_BOOKS_WIRE_KEY],
-  [ATTACHED_REGEX_SCRIPTS_WIRE_KEY]: [ATTACHED_REGEX_SCRIPTS_WIRE_KEY],
-  [CHARACTER_HANDLE_WIRE_KEY]: [CHARACTER_HANDLE_WIRE_KEY],
-  [CHARACTER_BACKGROUND_WIRE_KEY]: [CHARACTER_BACKGROUND_WIRE_KEY],
-} satisfies LegacyFieldTable;
+// Not card content: the planes an import carries beside it, read where the card's root holds them under their own name.
+const LEGACY_CARRIED_FIELDS = [
+  "tags",
+  "character_book",
+  ATTACHED_BOOKS_WIRE_KEY,
+  ATTACHED_REGEX_SCRIPTS_WIRE_KEY,
+  CHARACTER_HANDLE_WIRE_KEY,
+  CHARACTER_BACKGROUND_WIRE_KEY,
+] as const satisfies readonly CardDataKey[];
 
-const V1_FIELD_KEYS: LegacyFieldKeys = {
+const V1_FIELD_KEYS = {
   name: ["name"],
   description: ["description"],
   personality: ["personality"],
@@ -226,19 +238,23 @@ const V1_FIELD_KEYS: LegacyFieldKeys = {
   ["mes_example"]: ["mes_example"],
   creator: ["creator"],
   ["creator_notes"]: ["creatorcomment", "creator_notes"],
-  ...LEGACY_CARRIED_KEYS,
-} satisfies LegacyFieldTable;
+} satisfies LegacyFieldKeys;
 
-const PYGMALION_FIELD_KEYS: LegacyFieldKeys = {
+const PYGMALION_FIELD_KEYS = {
   name: ["char_name"],
   description: ["char_persona"],
+  personality: [],
   ["first_mes"]: ["char_greeting"],
   ["mes_example"]: ["example_dialogue"],
   scenario: ["world_scenario"],
   creator: ["creator"],
   ["creator_notes"]: ["creator_notes", "creatorcomment"],
-  ...LEGACY_CARRIED_KEYS,
-} satisfies LegacyFieldTable;
+} satisfies LegacyFieldKeys;
+
+// The root keys a card field reads: the table's row, else the plane's own name, else none.
+function legacyKeysOf(table: LegacyFieldKeys, key: string): readonly string[] {
+  return readOwnKey(table, key) ?? (LEGACY_CARRIED_FIELDS.some((field) => field === key) ? [key] : []);
+}
 
 /** Where a card's fields sit. `data` is the container a V2 or V3 card holds them in (its `data` block, else its root),
  *  and null for a card the legacy tables read. */
@@ -253,7 +269,7 @@ function legacyLayout(root: Readonly<Record<string, unknown>>, table: LegacyFiel
     root,
     data: null,
     at: (key): CardField => {
-      const keys = table[key] ?? [];
+      const keys = legacyKeysOf(table, key);
       const hit = keys.find((candidate) => root[candidate] !== undefined && root[candidate] !== null) ?? keys[0];
       return hit === undefined ? { value: undefined, field: key } : { value: root[hit], field: hit };
     },
@@ -287,7 +303,7 @@ function cardDataContainer(raw: JsonValue, root: Readonly<Record<string, unknown
 }
 
 function readCardData(layout: CardLayout, notes: ImportFieldNote[]): CardData {
-  return readFields(cardDataRead, (key) => ({ ...layout.at(key), notes: notesFor(key, notes), heal: CARD_DATA_HEAL[key] }));
+  return readFields(cardDataRead, (key) => ({ ...layout.at(key), notes: notesFor(key, notes), heal: healOf(key) }));
 }
 
 // ST default for the Character's Note depth when absent / non-numeric.
@@ -414,7 +430,7 @@ const DEFAULT_NOTES_LANGUAGE = "en";
  *  in key order. The map itself is NOT consumed — it rides `residualData` verbatim and re-emits on export, so the
  *  fold is additive, never lossy. */
 function foldMultilingualNotes(notes: CardData["creator_notes_multilingual"]): string {
-  const preferred = notes?.[DEFAULT_NOTES_LANGUAGE] ?? "";
+  const preferred = readOwnKey(notes ?? {}, DEFAULT_NOTES_LANGUAGE) ?? "";
   if (preferred.trim().length > 0) {
     return preferred;
   }
@@ -435,7 +451,7 @@ function rootFallback<T>(layout: CardLayout, schema: z.ZodType<T>, key: CardData
   if (layout.data === null || layout.data === layout.root) {
     return undefined;
   }
-  return readValue(schema, { value: layout.root[key], field: key, notes, heal: CARD_DATA_HEAL[key] });
+  return readValue(schema, { value: layout.root[key], field: key, notes, heal: healOf(key) });
 }
 
 const ROOT_TAGS_USED = "the card's data block holds no readable tags, so the tags at its root were used";

@@ -365,6 +365,13 @@ function rootObservable(key: AppearanceCarrierKey): AppearanceCarrierObservable 
     : { kind: "attribute", selector: "html", signal: name };
 }
 
+// The rows that declare two arms to tell apart: each one owes an observation.
+type ArmedCarrierKey = {
+  readonly [K in AppearanceCarrierKey]: (typeof APPEARANCE_CARRIER_MANIFEST)[K] extends { readonly requiredDistinctArms: readonly [unknown, unknown] }
+    ? K
+    : never;
+}[AppearanceCarrierKey];
+
 const LIVE_MESSAGE_ROW_SELECTOR = '[data-slot="message-row"]';
 
 /** The browser-readable outcome for every two-arm row. The focused carrier matrix applies both declared
@@ -404,7 +411,7 @@ export const APPEARANCE_CARRIER_OBSERVABLES = {
   showGenerationCost: { kind: "message-prop", selector: LIVE_MESSAGE_ROW_SELECTOR, signal: "metadataVisibility.showGenerationCost" },
   showLLMReasoningIcon: { kind: "message-prop", selector: LIVE_MESSAGE_ROW_SELECTOR, signal: "showLLMReasoningIcon" },
   messageActions: { kind: "message-prop", selector: LIVE_MESSAGE_ROW_SELECTOR, signal: "messageActions" },
-} as const satisfies Partial<Record<AppearanceCarrierKey, AppearanceCarrierObservable>>;
+} as const satisfies Readonly<Record<ArmedCarrierKey, AppearanceCarrierObservable>>;
 
 /** Theme selection is adjacent to Appearance but is not one of its schema leaves. These rendered
  * observables are what the rated matrix must read after applying a theme request: an intercepted settings envelope

@@ -192,6 +192,10 @@ export interface TurnStreamContext {
   readonly secrets: ProviderScrubSet;
 }
 
+const UNSEEDED_DISPOSITIONS = ["fresh", "cleared"] as const;
+/** A session decision that resumes nothing: no saved session, or an empty seed that dropped the mapping. */
+export type UnseededDisposition = (typeof UNSEEDED_DISPOSITIONS)[number];
+
 /**
  * `ensureSeededSession` outcome: the session to resume (`null` = SDK-fresh) + which branch decided it.
  *   • `resumed`   — the recorded session's stored transcript still matched the seed.
@@ -207,7 +211,7 @@ export interface TurnStreamContext {
  */
 export type SeededSessionDecision =
   | { readonly sessionId: AgentSdkSessionId; readonly disposition: "resumed" | "forked" | "reseeded" | "seeded" | "readopted" | "rewound" }
-  | { readonly sessionId: null; readonly disposition: "fresh" | "cleared" };
+  | { readonly sessionId: null; readonly disposition: UnseededDisposition };
 
 /** Every key source the init frame names (the sub-vs-key canary), and the one an unnamed source reads as. */
 const AGENT_SDK_API_KEY_SOURCES = everyMember<ApiKeySource | typeof UNRECOGNIZED_SDK_VALUE>()([

@@ -47,6 +47,7 @@
 import type { RpgFieldLocks } from "@orb/contracts/rpg";
 import { actorRefKey, rpgActorRefSchema } from "@orb/contracts/rpg";
 import { isPlainObject } from "@orb/kit/guards";
+import { readOwnKey } from "@orb/kit/objects";
 import type { LockedPatchOutcome } from "../contract/results.ts";
 
 /** Resolve a keyed element's stable lock-segment key, or `undefined` when it has none (unaddressable). */
@@ -101,7 +102,7 @@ interface KeyedPlane {
  *  by tracker `key`, not an array, so the plain object walk already gives it per-tracker lock paths
  *  (`actorState.<actor>.trackerValues.<key>`, `trackerValues.<key>`) for free — the keyed-array machinery
  *  existed precisely because the old name-addressed `pools[]` array could not express one. */
-const KEYED_ARRAYS: Readonly<Record<string, KeyedPlane>> = {
+const KEYED_ARRAYS = {
   quests: { keyOf: propKey("id"), omissionRemoves: true },
   // `inventory`'s per-element pins are live: the pack's hand door MINTS
   // `…inventory.<id>.<field>` for the fields a host claimed, so the sub-field walk below is the live path for
@@ -114,7 +115,12 @@ const KEYED_ARRAYS: Readonly<Record<string, KeyedPlane>> = {
   actorState: { keyOf: actorStateKey, omissionRemoves: false },
   wallet: { keyOf: propKey("name"), omissionRemoves: true },
   conditions: { keyOf: propKey("name"), omissionRemoves: true },
-};
+} as const satisfies Readonly<Record<string, KeyedPlane>>;
+
+/** The keyed plane a path segment names. A segment is the patch's own key, so an inherited name (`constructor`) names none. */
+function keyedPlaneOf(segment: string): KeyedPlane | undefined {
+  return readOwnKey(KEYED_ARRAYS, segment);
+}
 
 /** The final dotted segment of a lock path (`actorState.user:u1.pools` → `pools`). */
 function lastSegment(path: string): string {
@@ -264,7 +270,7 @@ function resolveValue(baseValue: unknown, value: unknown, arb: MergeArbitration,
     return null; // explicit null = leaf clear
   }
   if (Array.isArray(value)) {
-    const plane = KEYED_ARRAYS[lastSegment(path)];
+    const plane = keyedPlaneOf(lastSegment(path));
     if (plane !== undefined && Array.isArray(baseValue)) {
       return mergeKeyedArray({ baseArr: baseValue, patchArr: value, plane, arb, fieldPath: path }); // keyed: element-lock grammar
     }
@@ -497,7 +503,7 @@ function changedPaths(prior: unknown, next: unknown, path: string): string[] {
   if (deepEqual(prior, next)) {
     return [];
   }
-  const keyOf = KEYED_ARRAYS[lastSegment(path)]?.keyOf;
+  const keyOf = keyedPlaneOf(lastSegment(path))?.keyOf;
   if (keyOf !== undefined && Array.isArray(prior) && Array.isArray(next)) {
     const before = new Map(prior.map((element) => [keyOf(element), element]));
     const after = new Map(next.map((element) => [keyOf(element), element]));
@@ -520,7 +526,7 @@ function valueAt(root: unknown, path: string): unknown {
   let node = root;
   let plane = "";
   for (const segment of path.split(".")) {
-    const keyOf = KEYED_ARRAYS[plane]?.keyOf;
+    const keyOf = keyedPlaneOf(plane)?.keyOf;
     if (Array.isArray(node) && keyOf !== undefined) {
       node = node.find((element) => keyOf(element) === segment);
     } else {
@@ -565,7 +571,7 @@ export function rebasePatchOntoHead(patch: Record<string, unknown>, base: Record
     const baseValue = base[key];
     const headValue = head[key];
     if (Array.isArray(value) && Array.isArray(baseValue) && Array.isArray(headValue)) {
-      const keyOf = KEYED_ARRAYS[lastSegment(key)]?.keyOf;
+      const keyOf = keyedPlaneOf(lastSegment(key))?.keyOf;
       rebased[key] = keyOf === undefined ? rebaseFlatArray(value, baseValue, headValue) : rebaseKeyedArray(value, baseValue, headValue, keyOf);
       continue;
     }

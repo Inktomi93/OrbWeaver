@@ -49,6 +49,7 @@ import { actorKey } from "../lib/actor-key.ts";
 import { RpgFieldLock } from "./rpg-field-lock.tsx";
 import { Kicker } from "./rpg-kicker.tsx";
 import type { PackEdit } from "./rpg-pack-fields.tsx";
+import type { PackView } from "./rpg-pack-rows.tsx";
 import { PackBody } from "./rpg-pack-rows.tsx";
 import { RpgSubjectSelect } from "./rpg-subject-select.tsx";
 import { AddRow } from "./tracker-blocks/index.ts";
@@ -88,7 +89,7 @@ export function RpgInventoryTab({ state }: RpgInventoryTabProps): ReactElement {
   const patchActor = usePatchActor({ trpc, invalidation });
   const fallback = viewerActor(state.tracker.actors, state.viewerUserId);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [view, setView] = useState<"grid" | "list">("grid");
+  const [view, setView] = useState<PackView>("grid");
   const actor = state.tracker.actors.find((a) => actorKey(a) === selectedKey) ?? fallback;
   const volatile = actor?.volatile ?? null;
   const items = volatile?.inventory ?? [];
@@ -151,7 +152,7 @@ function PackSection({
   onRelease,
 }: {
   readonly items: readonly RpgInventoryItem[];
-  readonly view: "grid" | "list";
+  readonly view: PackView;
   readonly onToggleView: () => void;
   readonly lastChange: string | null;
   readonly edit?: PackEdit;

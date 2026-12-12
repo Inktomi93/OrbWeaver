@@ -107,4 +107,4 @@ function DialogueParagraph({ node: _node, children, ...rest }: DialogueParagraph
 
 /** The seal's opt-in `components` override — paragraphs only. Headings/list items/table cells are chrome,
  *  and a card's own sandbox owns its styles; blockquote prose rides its inner `<p>` for free. */
-export const DIALOGUE_COMPONENTS: NonNullable<StreamdownProps["components"]> = { p: DialogueParagraph };
+export const DIALOGUE_COMPONENTS = { p: DialogueParagraph } satisfies NonNullable<StreamdownProps["components"]>;

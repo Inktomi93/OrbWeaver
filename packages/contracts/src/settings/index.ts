@@ -809,9 +809,9 @@ export const USER_SETTINGS_SECTIONS = [
 ] as const;
 export type UserSettingsSection = (typeof USER_SETTINGS_SECTIONS)[number];
 
-/** The id pointers a section patch may write, parsed strictly. The stored blob's read stays lenient and heals a
+/** The id pointers a section patch may write, parsed strictly; `null` for a section that holds no pointer. The stored blob's read stays lenient and heals a
  *  malformed pointer to null; a write that carries one is refused instead, so a bad id is never stored as "unset". */
-export const USER_SETTINGS_POINTER_WRITES: Readonly<Partial<Record<UserSettingsSection, z.ZodType>>> = {
+export const USER_SETTINGS_POINTER_WRITES: Readonly<Record<UserSettingsSection, z.ZodType | null>> = {
   // Loose: the patch carries the section's other keys, which the whole-blob parse judges.
   seeds: z.looseObject({
     defaultPersonaId: typeIdSchema(ID_PREFIX.persona).nullable().optional(),
@@ -824,6 +824,16 @@ export const USER_SETTINGS_POINTER_WRITES: Readonly<Partial<Record<UserSettingsS
   appearance: z.looseObject({ backgroundAssetId: z.union([typeIdSchema(ID_PREFIX.asset), z.literal("")]).optional() }),
   // The familiar's build preset: a malformed id is refused at the write door, never healed to `null`.
   buddy: z.looseObject({ preset: rolePresetChoiceSchema.nullable().optional() }),
+  worldInfo: null,
+  memory: null,
+  databank: null,
+  chat: null,
+  prose: null,
+  persona: null,
+  notifications: null,
+  onboarding: null,
+  workloads: null,
+  profile: null,
 };
 
 export const DEFAULT_USER_SETTINGS: UserSettings = userSettingsSchema.parse({});

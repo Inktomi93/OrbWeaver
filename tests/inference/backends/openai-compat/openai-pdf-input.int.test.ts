@@ -3,7 +3,7 @@
 // file part on both routes: a `file` content part with its bytes on Chat Completions, an `input_file` on Responses.
 // The model's facts come from the curated rows alone, so the case reads what a user's connection resolves.
 import { PDF_MIME } from "@orb/contracts/assets";
-import type { ChatApi } from "@orb/contracts/inference";
+import type { ChatApi, OpenAiCompatApi } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
@@ -28,7 +28,7 @@ function userParts(api: ChatApi, body: RecordedRequest["body"]): unknown {
   return isPlainObject(row) ? row["content"] : undefined;
 }
 
-type OpenAiApi = "chat-completions" | "responses";
+type OpenAiApi = OpenAiCompatApi;
 
 async function turnOn(api: OpenAiApi, providerFetch: typeof fetch): Promise<void> {
   await using root = await createRuntimeRoot({ providerFetch });

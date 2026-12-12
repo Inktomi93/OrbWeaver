@@ -16,7 +16,7 @@ const uiBytes = new Uint8Array([4, 5]);
 
 interface Verdict {
   readonly diagnostics?: readonly string[];
-  readonly artifacts?: readonly { readonly runtime: "main" | "ui"; readonly path: string; readonly bytes: Uint8Array }[];
+  readonly artifacts?: CheckVerdict["artifacts"];
   readonly obsolete?: readonly string[];
 }
 

@@ -2,7 +2,7 @@
 // the session cookie travels, where the secrets live, then one security line per standing exposure, each
 // naming its fix. There is no silence switch: a warning goes away when its cause is fixed.
 
-import type { AuthMode } from "@orb/contracts/identity";
+import type { AuthFallback, AuthMode } from "@orb/contracts/identity";
 import { isCookieAuthMode, SESSION_COOKIE_NAMES } from "@orb/contracts/identity";
 import type { BindPosture, OwnerFallbackPeerPosture } from "#foundation/env/record";
 import type { EgressAllowlistWarning } from "#infra/network";
@@ -19,7 +19,7 @@ export interface BootSecretProvenance {
 /** The facts the block states. The warning lists are the posture modules' own, so the block restates no rule. */
 export interface BootDisclaimerOptions {
   readonly authMode: AuthMode;
-  readonly authFallback: "owner" | "deny";
+  readonly authFallback: AuthFallback;
   readonly breakGlass: boolean;
   readonly bind: BindPosture;
   readonly bindWarnings: readonly string[];

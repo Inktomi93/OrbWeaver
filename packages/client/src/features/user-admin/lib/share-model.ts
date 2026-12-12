@@ -7,10 +7,8 @@ import type {
   IpCertificateRefusal,
   IpCertificateSetting,
   IpCertificateState,
-  RelayBinaryRefusal,
   RelayDownReason,
   RelayStatus,
-  ShareRefusal,
   ShareState,
   ShareStatus,
   SignInModeView,
@@ -34,7 +32,9 @@ const PRECONDITION_VERDICTS = ["met", "unmet", "waiting", "unchecked", "refused"
 
 type PreconditionVerdict = (typeof PRECONDITION_VERDICTS)[number];
 
-type ShareStartRefusal = ShareRefusal | RelayBinaryRefusal;
+const SHARE_START_REFUSALS = [...SHARE_REFUSALS, ...RELAY_BINARY_REFUSALS] as const;
+
+type ShareStartRefusal = (typeof SHARE_START_REFUSALS)[number];
 
 export interface ShareStartFailure {
   readonly code: ShareStartRefusal;
@@ -99,12 +99,34 @@ export function refusalRow(code: ShareStartRefusal): SharePrecondition {
   }
 }
 
+// The owner row is refused only by the unclaimed-owner refusal; every other refusal belongs to another row. A switch,
+// because the refusal codes are snake_case and an object keyed by them fights `useNamingConvention`.
+function ownerVerdictOfRefusal(refusal: ShareStartFailure["code"]): PreconditionVerdict {
+  switch (refusal) {
+    case "share_owner_unclaimed":
+      return "refused";
+    case "share_single_user":
+    case "share_forward_header":
+    case "share_oidc":
+    case "relay_platform_unsupported":
+    case "relay_binary_download_failed":
+    case "relay_binary_checksum_mismatch":
+      return "met";
+    default:
+      return assertNeverRefusal(refusal);
+  }
+}
+
+function assertNeverRefusal(refusal: never): never {
+  throw new Error(`ownerVerdictOfRefusal: unhandled share refusal ${JSON.stringify(refusal)}`);
+}
+
 function ownerVerdict(facts: ShareFactsView): PreconditionVerdict {
   if (modeVerdict(facts.mode) === "unmet") {
     return "waiting";
   }
   // A signed-in owner under `local` signed in with the owner password, so it is claimed unless the server said otherwise.
-  return facts.refusal === "share_owner_unclaimed" ? "refused" : "met";
+  return facts.refusal === null ? "met" : ownerVerdictOfRefusal(facts.refusal);
 }
 
 function seatingVerdict(facts: ShareFactsView): PreconditionVerdict {
@@ -133,7 +155,7 @@ export function canStartSharing(rows: readonly PreconditionRow[]): boolean {
 }
 
 function isShareStartRefusal(reason: string): reason is ShareStartRefusal {
-  return (SHARE_REFUSALS as readonly string[]).includes(reason) || (RELAY_BINARY_REFUSALS as readonly string[]).includes(reason);
+  return SHARE_START_REFUSALS.some((refusal) => refusal === reason);
 }
 
 /** The coded refusal off a `share.start` error, or null for any other failure (which the toast reports). */

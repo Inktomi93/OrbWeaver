@@ -4,7 +4,7 @@
 // 8,192-token family floor or paying full price on every repeated prefix. The vendor states only the pair (total
 // context and max output), so the window row derives the input cap from it, as its own `input-limit` attempt.
 // OpenRouter's catalog states its own 1,050,000-token window for the slug, and the advertised tier wins there.
-import type { GenerationLeaves, GenerationRead } from "@orb/contracts/inference";
+import type { GenerationLeaves, GenerationRead, OpenAiCompatApi } from "@orb/contracts/inference";
 import {
   contextLimitSource,
   leafAt,
@@ -38,7 +38,7 @@ function inputCapSource(leaves: GenerationLeaves): string | undefined {
 async function directRead(
   root: Awaited<ReturnType<typeof createRuntimeRoot>>,
   model: string,
-  api: "chat-completions" | "responses" = "chat-completions",
+  api: OpenAiCompatApi = "chat-completions",
 ): Promise<GenerationRead> {
   const principal = await root.principalFor(root.ownerId);
   const created = await root.services.connection.create({

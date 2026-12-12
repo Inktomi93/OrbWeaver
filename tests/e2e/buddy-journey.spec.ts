@@ -59,6 +59,10 @@ import { CASE_BUDDY_BUILD_MS, slowPoll, WAIT_BUDDY_BUILD_MS, WAIT_SURFACE_MS } f
 import type { TrpcClientOutput } from "./support/trpc.ts";
 import { trpc } from "./support/trpc.ts";
 
+// The two ends of the log a case scrolls to.
+const SCROLL_ENDS = ["top", "bottom"] as const;
+type ScrollEnd = (typeof SCROLL_ENDS)[number];
+
 /** The committed tape this case replays: one build, recorded end to end. */
 const BUILD_TAPE = "buddy-journey/build";
 /** What a buddy that writes needs approved: its files, its checks and its test runs. */
@@ -163,7 +167,7 @@ async function expectDriftRefused(): Promise<void> {
 
 /** The log is a virtualized scrollport: only the rows near the viewport are mounted, so an end is READ by scrolling to
  *  it. The scrollport is the `role="log"` node itself (the primitive sets `scrollTop` on the same element). */
-function scrollLog(log: Locator, edge: "top" | "bottom"): Promise<void> {
+function scrollLog(log: Locator, edge: ScrollEnd): Promise<void> {
   return log.evaluate((element, where): void => {
     element.scrollTop = where === "top" ? 0 : element.scrollHeight;
   }, edge);

@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { backupBeforeMigrate, closeDb, createDb, detachWal, listBackupFiles } from "@orb/db";
 import { errnoCode, hasErrnoCode, isPlainObject } from "@orb/kit/guards";
+import { readOwnKey } from "@orb/kit/objects";
 import type { DataLayout, DataLayoutKeeperKey } from "#foundation/data-layout";
 import {
   DATA_LAYOUT_DIRS,
@@ -379,7 +380,7 @@ function logReport(root: string, layout: DataLayout, report: DataLayoutMigration
   // A root entry left in place is kept by an explicit env key, named in the skip list, or not named by the
   // layout at all; each kind gets its own warn, so a kept keyfile never reads as an unknown entry.
   const kept = report.leftInPlace.flatMap((entry) => {
-    const keptBy = LEGACY_ENTRIES[entry]?.keptBy ?? null;
+    const keptBy = readOwnKey(LEGACY_ENTRIES, entry)?.keptBy ?? null;
     return keptBy !== null && layout.explicit.has(keptBy) ? [{ entry, keptBy }] : [];
   });
   if (kept.length > 0) {

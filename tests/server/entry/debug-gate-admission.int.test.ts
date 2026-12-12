@@ -56,7 +56,7 @@ interface Outcome {
 
 function rootFor(
   mode: AuthMode,
-  options: Omit<ServerHarnessOptions, "authConfig"> & { readonly fallback?: "owner" | "deny" } = {},
+  options: Omit<ServerHarnessOptions, "authConfig"> & { readonly fallback?: ReturnType<typeof authConfigFromEnv>["fallback"] } = {},
 ): Promise<ServerTestHarness> {
   const { fallback, env, ...rest } = options;
   return createServerHarness({

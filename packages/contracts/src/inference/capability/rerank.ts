@@ -22,11 +22,16 @@ const HUB_REVISION = /^[0-9a-f]{40}$/u;
 //  dtype-suffix convention; an architecture with no entry is refused rather than served another file. `revision`
 //  pins every file the backend reads. `dynamicQuantized` says the file quantizes activations per forward pass, so a
 //  pair's score depends on its batch neighbours unless each pair runs alone.
+// The CPU architectures a host reports (`process.arch`); the in-process backend reads `files` by its own.
+const CPU_ARCHITECTURES = ["arm", "arm64", "ia32", "loong64", "mips", "mipsel", "ppc64", "riscv64", "s390x", "x64"] as const;
+/** A CPU architecture as a host reports it. */
+export type CpuArchitecture = (typeof CPU_ARCHITECTURES)[number];
+
 const rerankOnnxSchema = z
   .object({
     head: z.enum(RERANK_ONNX_HEADS),
     dtype: z.string().min(1),
-    files: z.record(z.string(), z.string().regex(ONNX_FILE_STEM)).optional(),
+    files: z.partialRecord(z.enum(CPU_ARCHITECTURES), z.string().regex(ONNX_FILE_STEM)).optional(),
     revision: z.string().regex(HUB_REVISION).optional(),
     dynamicQuantized: z.boolean().optional(),
   })

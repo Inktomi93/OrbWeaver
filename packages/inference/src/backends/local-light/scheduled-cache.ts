@@ -12,6 +12,7 @@ import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#s
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
 import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
+import type { LocalLightTextEmbedOp } from "./worker-contract.ts";
 
 const MAX_TEXT_BATCH = 4;
 const MAX_PADDED_CHARACTERS = 8192;
@@ -25,7 +26,7 @@ interface TextItem {
 
 interface TextGroup {
   readonly modelId: ModelId;
-  readonly method: "embedTexts" | "embedClipTexts";
+  readonly method: LocalLightTextEmbedOp;
   readonly items: TextItem[];
   readonly encoding: LocalTextEncoding | undefined;
 }

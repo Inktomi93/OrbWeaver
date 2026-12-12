@@ -276,7 +276,8 @@ export function surfaceVarsOn(background: string, carried: CarriedPalette | null
   // family uses this normalized origin, so transparent custom themes inherit coherent Hearth/seed chrome.
   const origin = derivedOrigin;
   const opaqueSuffix = origin === background ? "" : " / 1";
-  const vars: Record<string, string> = { [THEME_OVERRIDE_COLOR_VARS.background]: background };
+  const vars: Record<string, string> = {};
+  vars[THEME_OVERRIDE_COLOR_VARS.background] = background;
   for (const [name, role] of SURFACE_RAMP_VARS) {
     vars[name] = `oklch(from ${origin} calc(l + ${deltas[role]}) c h${opaqueSuffix})`;
   }

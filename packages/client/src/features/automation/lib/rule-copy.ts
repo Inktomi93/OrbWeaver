@@ -112,9 +112,14 @@ export function ruleBindingTasks(actions: readonly { readonly type: AutomationAc
 }
 
 /** What an unset rule slot does, said in the slot's readout when the author's own role is unset too. A rule's unset slot follows that role, so the sentence names it. */
-export const RULE_UNSET_EFFECTS: Partial<Record<RoutableTask, string>> = {
+export const RULE_UNSET_EFFECTS: Record<RoutableTask, string | null> = {
   chat: "Uses your Chat role, which isn't set, so the turns this rule starts won't run.",
   generateImage: "Uses your Image generation role, which isn't set, so this rule can't draw.",
+  summarize: null,
+  embed: null,
+  imageEmbed: null,
+  rerank: null,
+  buddy: null,
 };
 
 // ── B4, the rate-capped OFFER toggle's copy ─────────────────────────────────────────────────────────────

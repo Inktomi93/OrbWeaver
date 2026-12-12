@@ -32,6 +32,7 @@ import {
   CONNECTION_API_AUTO,
   canFund,
   catalogReaderOf,
+  connectionNotFoundMessage,
   connectionPromptCache,
   connectionTasks,
   DEFAULT_MODEL_KIND,
@@ -75,17 +76,6 @@ export function isResolveRefusal(error: unknown): error is ProviderError {
   return error instanceof NoConnectionError || error instanceof NoServerUrlError || (error instanceof ProviderError && error.kind === "forbidden");
 }
 
-/** The one refusal text every id-taking read in this package answers a foreign or absent connection id with: the
- *  owner check in `connectionFor` below and {@link ownedConnectionRead}. The two facts it stands for ("that row is
- *  someone else's" and "there is no such row") must be one indistinguishable answer, or the pair is an existence oracle
- *  for any id a caller can type. The error kind is already collapsed, but `invalid` is the one kind the transport lets
- *  carry its own message to the caller (`packages/server/src/transport/trpc/error-mapping.ts`), so the words are half
- *  of the answer. The distinction survives inward, in the `securityEvent` the owner-mismatch arm records. The domain
- *  door this backs words it the same way (`packages/server/src/domain/connection/contract/errors.ts`). */
-export function connectionNotFoundMessage(connectionId: UserConnection["id"]): ScrubbedText {
-  return ownText`connection ${connectionId} not found`;
-}
-
 // Which kind this row's model is — never guessed from the task alone when any evidence states one.
 function kindOf(
   ctx: ResolverContext,
@@ -106,18 +96,18 @@ async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<U
   }
   const connection = await ctx.deps.connections.get(connectionId);
   if (connection === null) {
-    throw new NoConnectionError(connectionNotFoundMessage(connectionId));
+    throw new NoConnectionError(connectionNotFoundMessage(connectionId, ownText));
   }
   if (connection.ownerId !== funder) {
     // A binding may only point at a row its derived owner holds, which the writer verb enforces; reaching here is a
     // domain bug, and serving it would spend a stranger's key. Refuse and record.
     ctx.deps.securityEvent?.("connection_owner_mismatch", { task: args.task, connectionId, funder, owner: connection.ownerId });
     // The same text as the missing-row arm above, on purpose; `connectionNotFoundMessage` states why.
-    throw new NoConnectionError(connectionNotFoundMessage(connectionId));
+    throw new NoConnectionError(connectionNotFoundMessage(connectionId, ownText));
   }
   const preview = args.previewConnection;
   if (preview !== undefined && (preview.ownerId !== funder || preview.id !== connectionId)) {
-    throw new NoConnectionError(connectionNotFoundMessage(connectionId));
+    throw new NoConnectionError(connectionNotFoundMessage(connectionId, ownText));
   }
   return preview ?? connection.parse();
 }

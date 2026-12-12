@@ -6,6 +6,7 @@
 import type { AssetId, CharacterId, ChatId, GalleryItemId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { APNG_MIME, SNIFFED_IMAGE_MIMES } from "@orb/kit/image-sniff";
+import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 import type { Principal } from "#identity";
 import { pageDirectionShape } from "#rpc";
@@ -60,18 +61,18 @@ export const PDF_MIME = "application/pdf";
 export const PLAIN_TEXT_MIME = "text/plain";
 
 // Other spellings browsers and OS type tables give the same recordings (a `.wav` is often `audio/x-wav`).
-const MIME_ALIASES: Readonly<Record<string, string>> = {
+const MIME_ALIASES = {
   "audio/x-wav": WAV_MIME,
   "audio/wave": WAV_MIME,
   "audio/vnd.wave": WAV_MIME,
   "audio/mp3": MP3_MIME,
   "audio/x-mp3": MP3_MIME,
   "audio/x-mpeg": MP3_MIME,
-};
+} as const satisfies Readonly<Record<string, string>>;
 
 /** A reported media type under the one spelling the store keeps: the composer's gate and the upload door both read this. */
 export function canonicalMimeOf(type: string): string {
-  return MIME_ALIASES[type.toLowerCase()] ?? type;
+  return readOwnKey(MIME_ALIASES, type.toLowerCase()) ?? type;
 }
 
 /** The attachment types a chat composer offers only where the room's route sends them: pictures and video are offered

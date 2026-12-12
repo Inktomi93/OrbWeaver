@@ -166,7 +166,9 @@ test("an unknown positional section refuses by name with exit 3, naming the voca
 test("a live section, a retired-but-healed section, the bare root and a non-route target all parse clean", () => {
   // Controls in the other direction, on the SAME check: a real section, a retired id the client still
   // heals (`RETIRED_SECTION_HEAL`), and the two route shapes that carry no section segment at all.
-  for (const argv of [["/chats"], ["/config"], ["/worldInfo"], ["/"], []]) {
+  // Both retired ids are named: the reader throws when the heal table cannot be read, and each id it holds is a
+  // known section, so a reader that lost the table fails here instead of refusing a real deep link.
+  for (const argv of [["/chats"], ["/config"], ["/worldInfo"], ["/analytics"], ["/"], []]) {
     expect(parseSnapArgs(argv).errors, argv.join(" ") || "(no route)").toEqual([]);
   }
 });

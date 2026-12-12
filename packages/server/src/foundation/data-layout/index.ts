@@ -5,6 +5,7 @@
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isBackupFileName } from "@orb/db/backup-names";
+import { readOwnKey } from "@orb/kit/objects";
 import type { DataLayout, DataLayoutInput, DataLayoutKeeperKey, LegacyEntry } from "./contract.ts";
 import { DATA_LAYOUT_SLOT_KEYS, SECRET_ENV_KEYS } from "./contract.ts";
 
@@ -51,7 +52,7 @@ export const DATA_LAYOUT_DIRS = {
 /** The legacy root entries a layout migration moves, in move order (the db last, so a failure on any other
  *  entry never strands it), each with its target and the env key that keeps it where it is. The db and the
  *  keyfiles move only with bytes: an empty one is what a holder that reopened a moved file leaves behind. */
-export const LEGACY_ENTRIES: Readonly<Record<string, LegacyEntry>> = {
+export const LEGACY_ENTRIES = {
   [LEGACY_SECRET_FILE_NAMES.credentialsKey]: {
     to: join(DATA_LAYOUT_DIRS.secrets, SECRET_FILE_NAMES.credentialsKey),
     keptBy: "CREDENTIALS_KEY",
@@ -67,7 +68,7 @@ export const LEGACY_ENTRIES: Readonly<Record<string, LegacyEntry>> = {
   "import-staging": { to: DATA_LAYOUT_DIRS.importStaging, keptBy: "IMPORT_STAGING_DIR", requireBytes: false },
   "import-reports": { to: DATA_LAYOUT_DIRS.reports, keptBy: null, requireBytes: false },
   [DB_FILE_NAME]: { to: join(DATA_LAYOUT_DIRS.db, DB_FILE_NAME), keptBy: "DATABASE_URL", requireBytes: true },
-};
+} as const satisfies Readonly<Record<string, LegacyEntry>>;
 
 /** The encoded absolute `DATABASE_URL` for a filesystem path, resolved against the process cwd. */
 export function fileDatabaseUrl(path: string): string {
@@ -109,7 +110,7 @@ function parseSkip(root: string, raw: string | undefined): ReadonlySet<string> {
     .filter(([, entry]) => entry.keptBy === null)
     .map(([name]) => name);
   for (const name of skip) {
-    const entry = LEGACY_ENTRIES[name];
+    const entry = readOwnKey(LEGACY_ENTRIES, name);
     if (entry !== undefined && entry.keptBy !== null) {
       throw new Error(
         `${DATA_LAYOUT_SKIP_KEY} names ${name}, which it cannot keep: ${keeperRemedy(entry.keptBy, under(root, name))}, and remove ${name} from ${DATA_LAYOUT_SKIP_KEY}`,

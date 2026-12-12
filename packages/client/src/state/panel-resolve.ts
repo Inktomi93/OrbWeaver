@@ -29,6 +29,13 @@ export type PanelName = (typeof PANEL_NAMES)[number];
  *  behind it to disappear too. Only the LIST — the one panel with a regime default to suppress — writes it. */
 export type OverlayPanelRequest = PanelName | "none" | null;
 
+// The list-as-screen on a phone hides when the user closed every panel; any other request keeps it docked.
+const SCREEN_LIST_MODE = {
+  none: "collapsed",
+  list: "docked",
+  context: "docked",
+} as const satisfies Readonly<Record<NonNullable<OverlayPanelRequest>, PanelMode>>;
+
 const PHONE_LANDINGS = ["list", "content"] as const;
 /** Which screen a phone lands on in a list-bearing section with nothing selected (§4.1). A section that
  *  declares none lands on its LIST. */
@@ -97,7 +104,7 @@ export function resolvePanelMode(
 ): PanelMode {
   if (regime.isMobile) {
     if (panel === "list" && regime.listIsScreen) {
-      return regime.openOverlayPanel === "none" ? "collapsed" : "docked";
+      return regime.openOverlayPanel === null ? "docked" : SCREEN_LIST_MODE[regime.openOverlayPanel];
     }
     return regime.openOverlayPanel === panel ? "overlay" : "collapsed";
   }

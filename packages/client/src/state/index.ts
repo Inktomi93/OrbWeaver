@@ -116,7 +116,7 @@ export {
   useTurnSlot,
   useTurnSpeakerCharacterId,
 } from "./chat-stream.ts";
-export type { ChatStreamApi, RecallState, TurnSlot } from "./chat-stream-types.ts";
+export type { ChatStreamApi, RecallState, StoppablePhase, TurnSlot } from "./chat-stream-types.ts";
 export type { ActionChromeEntry, ChromeEntry, ChromePresentation } from "./chrome-registry.ts";
 export { mobileBarCuration, sheetOverflowChrome } from "./chrome-registry.ts";
 export { useChromeRegistry } from "./chrome-registry-context.ts";

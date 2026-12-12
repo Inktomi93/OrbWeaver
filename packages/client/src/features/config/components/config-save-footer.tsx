@@ -22,7 +22,7 @@
 import { Button } from "@orb/ui/button";
 import { Row } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
-import type { ReactElement, ReactNode } from "react";
+import type { AriaRole, ReactElement, ReactNode } from "react";
 import { AUTOSAVE_NOT_SAVED_TEXT, AUTOSAVE_SAVED_TEXT } from "#forms/editor";
 import {
   selectConfigSub,
@@ -66,7 +66,7 @@ function LocateRow({
   onJumpToSection,
 }: {
   readonly children: ReactNode;
-  readonly role: "alert" | "status";
+  readonly role: Extract<AriaRole, "alert" | "status">;
   readonly sectionId: string;
   readonly canJumpToSection: (sectionId: string) => boolean;
   readonly onJumpToSection: (sectionId: string) => void;

@@ -1155,11 +1155,14 @@ export const TONE_HOSTS = [
 export type ToneHost = (typeof TONE_HOSTS)[number];
 
 /** The ink each host paints its content in: a row on a card's tint keeps the card's ink, on a popover's the popover's. */
-const TONE_HOST_INKS: Readonly<Partial<Record<ToneHost, CarriedToneHost>>> = {
+const TONE_HOST_INKS: Readonly<Record<ToneHost, CarriedToneHost | null>> = {
   background: "foreground",
   "surface-raised": "foreground",
   card: "card-foreground",
   popover: "popover-foreground",
+  "user-bubble": null,
+  "ai-bubble": null,
+  "system-bubble": null,
 };
 
 /**
@@ -1168,7 +1171,7 @@ const TONE_HOST_INKS: Readonly<Partial<Record<ToneHost, CarriedToneHost>>> = {
  */
 export function tonePaletteOn(palette: TonePalette<CarriedToneHost>, host: ToneHost): TonePalette<CarriedToneHost> {
   const ink = TONE_HOST_INKS[host];
-  if (ink === undefined || palette.carriesPageInks === false) {
+  if (ink === null || palette.carriesPageInks === false) {
     const { hostInks: _pageInks, ...surface } = palette;
     return { ...surface, host: palette.hosts[host], carriesPageInks: false };
   }

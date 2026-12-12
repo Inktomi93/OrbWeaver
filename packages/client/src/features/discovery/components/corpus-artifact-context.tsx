@@ -4,7 +4,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import type { CorpusDestination } from "#lib";
+import type { CorpusDestination, CorpusMomentDestination } from "#lib";
 import { timeLib } from "#lib";
 import { openChatMoment, resumeChat, selectCharacter, setActiveSection, useSelectedCorpusDestination } from "#state";
 import { ROUTE_COST_LEAD, routeCostOrigin } from "../lib/route-cost.ts";
@@ -121,7 +121,7 @@ function assertArtifactNever(destination: never): never {
   throw new Error(`Missing artifact provenance: ${String(destination)}`);
 }
 
-function MomentProvenance({ destination }: { readonly destination: Extract<CorpusDestination, { kind: "scene" | "digest" }> }): ReactElement {
+function MomentProvenance({ destination }: { readonly destination: CorpusMomentDestination }): ReactElement {
   const source = destination.hit.source;
   return (
     <Stack gap="field">
@@ -152,7 +152,7 @@ function MomentProvenance({ destination }: { readonly destination: Extract<Corpu
     </Stack>
   );
 }
-function MomentActions({ source }: { readonly source: Extract<CorpusDestination, { kind: "scene" | "digest" }>["hit"]["source"] }): ReactElement {
+function MomentActions({ source }: { readonly source: CorpusMomentDestination["hit"]["source"] }): ReactElement {
   const trpc = useTRPC();
   const { data: resolution } = useSuspenseQuery(trpc.chat.getMessageWindow.queryOptions({ chatId: source.chatId, target: { kind: "source", source } }));
   if (resolution.anchorMessageId !== null) {

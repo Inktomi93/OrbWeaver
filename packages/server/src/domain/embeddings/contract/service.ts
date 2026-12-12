@@ -19,7 +19,7 @@ import type {
 } from "@orb/contracts/embeddings";
 import type { AssetCreatedEvent, CharacterUpdatedEvent, DomainEvent } from "@orb/contracts/events";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
-import type { CapabilityFacts } from "@orb/contracts/inference";
+import type { CapabilityFacts, EmbedInputType } from "@orb/contracts/inference";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, SoleImageTextInput } from "@orb/contracts/role-clients";
@@ -58,13 +58,10 @@ export interface EmbeddingConnectionSnapshot extends EmbeddingConnectionFacts {
   /** The attempts behind each leaf of `capability`: whether the width the space is sized at was assumed. */
   readonly facts: CapabilityFacts;
   readonly execution: EmbeddingExecution;
-  readonly embed: (
-    input: string | readonly string[],
-    opts: { inputType?: "query" | "document"; instruction?: string; signal: AbortSignal },
-  ) => Promise<EmbedResult>;
+  readonly embed: (input: string | readonly string[], opts: { inputType?: EmbedInputType; instruction?: string; signal: AbortSignal }) => Promise<EmbedResult>;
   readonly imageEmbed: (input: ImageEmbedInput, opts: { signal: AbortSignal }) => Promise<ImageEmbedResult>;
   /** One text that is not blank: its one vector, with no null slot to check. */
-  readonly embedSole: (input: NonBlankText, opts: { inputType?: "query" | "document"; instruction?: string; signal: AbortSignal }) => Promise<SoleEmbedResult>;
+  readonly embedSole: (input: NonBlankText, opts: { inputType?: EmbedInputType; instruction?: string; signal: AbortSignal }) => Promise<SoleEmbedResult>;
   /** One text that is not blank, embedded into the image space. */
   readonly imageEmbedSole: (input: SoleImageTextInput, opts: { signal: AbortSignal }) => Promise<SoleImageEmbedResult>;
 }

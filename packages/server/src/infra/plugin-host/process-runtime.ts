@@ -1500,12 +1500,19 @@ function parseActivationFailure(value: Readonly<Record<string, unknown>>): Creat
   return { ok: false, error, log: parsedLog, ...(value["ended"] === true ? { ended: true } : {}) };
 }
 
+// A frame surface needs the frame grant; a static or scripted surface needs the surface grant.
+const SURFACE_TIER_CAPABILITY = {
+  static: "ui.surface",
+  scripted: "ui.surface",
+  frame: "ui.frame",
+} as const satisfies Readonly<Record<PluginSurfaceRegistration["tier"], PluginCapability>>;
+
 function requireSurfaceGrants(surfaces: readonly PluginSurfaceRegistration[], grants: ReadonlySet<PluginCapability>): void {
   for (const surface of surfaces) {
     if (!PLUGIN_SURFACE_TIERS.some((tier) => tier === surface.tier)) {
       throw new Error("plugin broker: malformed surface registration");
     }
-    const capability: PluginCapability = surface.tier === "frame" ? "ui.frame" : "ui.surface";
+    const capability: PluginCapability = SURFACE_TIER_CAPABILITY[surface.tier];
     if (!grants.has(capability)) {
       throw new Error(`plugin broker: activation returned a ${surface.tier} surface without capability ${capability}`);
     }

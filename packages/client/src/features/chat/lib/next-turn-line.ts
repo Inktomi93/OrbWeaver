@@ -96,12 +96,15 @@ function hostUnsetLine(connections: CreditConnections): NextTurnRefusal {
   return { state: "unset", text: "Next reply: no chat connection is set.", door };
 }
 
+const STATED_REFUSAL_CAUSES = ["no-connection", ROOM_READ_FAILED_CAUSE] as const;
+type StatedRefusalCause = (typeof STATED_REFUSAL_CAUSES)[number];
+
 /**
  * Whether the line states this send refusal. For such a cause the line is the room's one statement of it,
  * so the composer's refusal line stands down and its disabled controls are described by the line.
  */
-export function nextTurnStatesRefusal(cause: SendRefusalCause | null | undefined): cause is "no-connection" | typeof ROOM_READ_FAILED_CAUSE {
-  return cause === "no-connection" || cause === ROOM_READ_FAILED_CAUSE;
+export function nextTurnStatesRefusal(cause: SendRefusalCause | null | undefined): cause is StatedRefusalCause {
+  return STATED_REFUSAL_CAUSES.some((stated) => stated === cause);
 }
 
 /** Whether the line's chat-role read may fire: a host viewer, in a room whose verdict has settled without the

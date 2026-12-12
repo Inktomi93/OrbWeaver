@@ -18,7 +18,6 @@ export { resolveEmbed } from "./embed.ts";
 export { endpointMirrorTenant, modelInfoApiOf } from "./fact-readers.ts";
 export { embeddingExecution, localLightTargetOf, requiresHubModelId, supportsManagedCompaction } from "./operation-capabilities.ts";
 export {
-  connectionNotFoundMessage,
   discoveredKind,
   isResolveRefusal,
   modelRetirement,

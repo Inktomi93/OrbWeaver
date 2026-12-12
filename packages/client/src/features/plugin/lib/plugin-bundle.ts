@@ -40,6 +40,7 @@ import {
   PLUGIN_UI_ENTRY,
   pluginManifestSchema,
 } from "@orb/contracts/plugin";
+import { readOwnKey } from "@orb/kit/objects";
 import { unzipSync, zipSync } from "fflate";
 import { z } from "zod";
 
@@ -194,11 +195,11 @@ function previewPluginBundleBytes(bytes: Uint8Array): PluginBundlePreview {
     throw new PluginBundlePreviewError("That file isn't a readable .zip bundle.", { cause });
   }
 
-  const manifestBytes = entries[MANIFEST_ENTRY];
+  const manifestBytes = readOwnKey(entries, MANIFEST_ENTRY);
   if (manifestBytes === undefined) {
     throw new PluginBundlePreviewError("That bundle has no manifest.json. A plugin bundle is a .zip holding manifest.json and main.js.");
   }
-  if (entries[MAIN_ENTRY] === undefined) {
+  if (readOwnKey(entries, MAIN_ENTRY) === undefined) {
     throw new PluginBundlePreviewError("That bundle has no main.js. A plugin bundle is a .zip holding manifest.json and main.js.");
   }
 

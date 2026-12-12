@@ -48,6 +48,7 @@ export { MutedLine } from "./muted-line.tsx";
 export { Notice } from "./notice.tsx";
 export type { OverflowAction } from "./overflow-actions.tsx";
 export { OverflowActions, OverflowMenuForms } from "./overflow-actions.tsx";
+export type { PanelEdgeSide } from "./panel-edge-control.tsx";
 export { PanelEdgeControl } from "./panel-edge-control.tsx";
 export { PickerDialog } from "./picker-dialog.tsx";
 export { CharacterTrustNotice, HeldCardsNotice, PlainReplyNotice, RowTrustScope } from "./plain-content-notice.tsx";

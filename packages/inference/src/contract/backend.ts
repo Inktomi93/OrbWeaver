@@ -64,9 +64,19 @@ const TASK_METHOD = {
   rerank: "rerank",
 } as const satisfies Readonly<Record<Task, BackendMethod>>;
 
-// The method that answers one non-blank text for a task that embeds, which no task of its own names.
-const SOLE_METHOD = { embed: "embedSole", imageEmbed: "imageEmbedSole" } as const satisfies Readonly<Partial<Record<Task, BackendMethod>>>;
-type SoleMethodOf<T extends Task> = T extends keyof typeof SOLE_METHOD ? (typeof SOLE_METHOD)[T] : never;
+// The method that answers one non-blank text for a task that embeds, which no task of its own names; `null` for a task
+// with no such method. Total over `Task`, so a new task fails `tsc` here until it says.
+const SOLE_METHOD = {
+  chat: null,
+  buddy: null,
+  summarize: null,
+  structured: null,
+  generateImage: null,
+  embed: "embedSole",
+  imageEmbed: "imageEmbedSole",
+  rerank: null,
+} as const satisfies Readonly<Record<Task, BackendMethod | null>>;
+type SoleMethodOf<T extends Task> = Exclude<(typeof SOLE_METHOD)[T], null>;
 
 /** A server's checks that are no task: its key check, credit read, test request, sign-in check and model list. */
 export type Diagnostic = Exclude<BackendMethod, (typeof TASK_METHOD)[Task] | SoleMethodOf<Task>>;
@@ -144,9 +154,9 @@ export interface WireCaptureControl extends WireCaptureScope {
   readonly armed: () => readonly { readonly target: CaptureTarget; readonly remaining: number }[];
 }
 
-/** The registry the runtime builds: one backend per wire whose `needs` were present at construction. A task that resolves
+/** The registry the runtime builds: every wire, holding its backend where its `needs` were present and `undefined` where they were not. A task that resolves
  *  to an absent wire fail-closes (an operator error, never a silent default). */
-export type BackendRegistry = { readonly [W in Wire]?: Backend<W> | undefined };
+export type BackendRegistry = { readonly [W in Wire]: Backend<W> | undefined };
 
 /** The runtime's canonical ownership check, before opening a stored connection's private fields. */
 export type ReadOwnedExecutionConnection = (connectionId: UserConnection["id"], ownerId: UserId) => Promise<UserConnection>;

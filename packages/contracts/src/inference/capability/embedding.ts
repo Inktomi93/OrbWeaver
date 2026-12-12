@@ -39,8 +39,9 @@ export const SMALL_EMBED_WINDOW_TOKENS = CARD_EMBED_WINDOW_TOKENS / 2;
 export const EMBEDDING_IMAGE_ITEMS = ["content-object", "part-array"] as const;
 export type EmbeddingImageItem = (typeof EMBEDDING_IMAGE_ITEMS)[number];
 
+const EMBED_INPUT_TYPES = ["query", "document"] as const;
 /** The side of a retrieval an embedding request is for; {@link EmbeddingCapability.inputTypes} names the word a model takes for each. */
-export type EmbedInputType = "query" | "document";
+export type EmbedInputType = (typeof EMBED_INPUT_TYPES)[number];
 
 // The conversation scaffolds an embedder was trained on (`promptScaffold` below).
 const EMBEDDING_PROMPT_SCAFFOLDS = ["chatml", "gemini-retrieval"] as const;

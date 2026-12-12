@@ -290,7 +290,7 @@ function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures[
     return {};
   }
   const spelling = SAMPLER_ORDER_TOKENS[vocabulary];
-  const unspelled = order.filter((stage) => spelling.tokens[stage] === undefined);
+  const unspelled = order.filter((stage) => spelling.tokens[stage] === null);
   if (unspelled.length > 0) {
     warnings.push({
       code: WARNING_CODE.samplingKnobDropped,
@@ -300,7 +300,7 @@ function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures[
   }
   const tokens = order.flatMap((stage) => {
     const token = spelling.tokens[stage];
-    return token === undefined ? [] : [token];
+    return token === null ? [] : [token];
   });
   return tokens.length > 0 ? { [spelling.key]: tokens } : {};
 }

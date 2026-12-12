@@ -15,7 +15,7 @@ import type { VariantProps } from "tailwind-variants";
 import { declaresOverlay, SELECTION_RAIL_TONE } from "#lib";
 import { CollapsiblePanel } from "#primitives/collapsible";
 import { ChevronDown, Icon } from "#primitives/icons";
-import type { Slots } from "./parts.tsx";
+import type { ListRowSubtitleStep, ListRowTitleStep, Slots } from "./parts.tsx";
 import { ListRowContent } from "./parts.tsx";
 import { qualifiedTitleName } from "./title-name.ts";
 import { listRowVariants } from "./variants.ts";
@@ -55,7 +55,7 @@ interface ListRowPropsBase {
   /** Optional secondary line (subtitle/meta — one slot, caller's call which it means). */
   subtitle?: string | undefined;
   /** Opts a functional subtitle into the ratified label step instead of the instrument tier's micro gloss. */
-  subtitleStep?: "default" | "label";
+  subtitleStep?: ListRowSubtitleStep;
   /**
    * WHERE the subtitle sits. `block` (default) is the two-line entity row. `inline` puts it on the TITLE
    * LINE after the name — the instrument-row grammar (the preset rack's name + scent), where the subtitle
@@ -141,7 +141,7 @@ interface ListRowPropsBase {
    * rather than a directory of it — home's also-open rooms, which the approved ramp assigns 16px. See
    * `variants.ts` for why it travels as a data attribute rather than a class.
    */
-  titleStep?: "default" | "promoted";
+  titleStep?: ListRowTitleStep;
   /** The clickable body's `<button>`, for a caller that moves focus to the row. Unused by a non-clickable row. */
   bodyRef?: Ref<HTMLButtonElement>;
   className?: string;

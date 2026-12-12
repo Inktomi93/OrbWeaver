@@ -3,7 +3,7 @@
 // and connection serve both — the pin chooses, and no user has to know which protocol carries the tools.
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 
-import type { CapabilityExplanation } from "@orb/contracts/inference";
+import type { CapabilityExplanation, OpenAiCompatApi } from "@orb/contracts/inference";
 import { leafAt, OPENAI_PROVIDER_ID, providerIdSchema, requireGenerationRead } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -42,7 +42,7 @@ test("the Responses route states the reasoning execution modes on a plain id, an
   const caller = await root.internalCallerFor(root.ownerId);
   const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: KEY });
   const principal = await root.principalFor(root.ownerId);
-  const modesOn = async (model: string, api: "chat-completions" | "responses"): Promise<readonly string[] | undefined> => {
+  const modesOn = async (model: string, api: OpenAiCompatApi): Promise<readonly string[] | undefined> => {
     const connection = await caller.connection.create({
       providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID),
       credentialId: credential.id,
@@ -82,7 +82,7 @@ test("a 6.2 tool task resolves on the Responses route, which states tools with t
   const caller = await root.internalCallerFor(root.ownerId);
   const credential = await caller.credentials.add({ provider: OPENAI_PROVIDER_ID, key: KEY });
   const principal = await root.principalFor(root.ownerId);
-  const connect = async (api: "chat-completions" | "responses"): Promise<Awaited<ReturnType<typeof caller.connection.create>>> =>
+  const connect = async (api: OpenAiCompatApi): Promise<Awaited<ReturnType<typeof caller.connection.create>>> =>
     await caller.connection.create({ providerId: providerIdSchema.parse(OPENAI_PROVIDER_ID), credentialId: credential.id, baseUrl: null, model: MODEL, api });
 
   // Chat is the strike: the same model on that api states no tools, which is why the route exists.

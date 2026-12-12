@@ -119,49 +119,49 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
 const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
   "prefill-stamp-with-tools": {
     fact: "prefill-refused-with-tools",
-    when: { turns: STAMPED, tools: CALLER_TOOLS },
+    when: { turns: STAMPED, reasoning: null, structured: null, tools: CALLER_TOOLS, sampling: null, cache: null },
     yields: ["turns"],
     warning: WARNING_CODE.prefillSuppressedByTools,
     reason: '"continue this row" and "stop and emit a call" cannot end one turn; the row rides unstamped and the tools win',
   },
   "prefill-suppresses-thinking": {
     fact: "prefill-suppresses-thinking",
-    when: { turns: ["continue-final-message"], reasoning: THINKING_RUNS },
+    when: { turns: ["continue-final-message"], reasoning: THINKING_RUNS, structured: null, tools: null, sampling: null, cache: null },
     yields: ["reasoning"],
     warning: WARNING_CODE.reasoningDroppedForPrefill,
     reason: "a content prefill with thinking on yields an empty reply on this server, so thinking is off for this turn",
   },
   "manual-thinking-forced-choice": {
     fact: "forced-tool-refused-by-manual-thinking",
-    when: { reasoning: ["manual-budget"], tools: ["forced"] },
+    when: { turns: null, reasoning: ["manual-budget"], structured: null, tools: ["forced"], sampling: null, cache: null },
     yields: ["tools"],
     warning: WARNING_CODE.toolChoiceDowngraded,
     reason: `${MANUAL_THINKING_REFUSES_FORCE}; the tools ride under "auto"`,
   },
   "manual-thinking-forced-carrier": {
     fact: "forced-tool-refused-by-manual-thinking",
-    when: { reasoning: ["manual-budget"], structured: ["forced-tool"] },
+    when: { turns: null, reasoning: ["manual-budget"], structured: ["forced-tool"], tools: null, sampling: null, cache: null },
     yields: ["structured"],
     warning: WARNING_CODE.toolChoiceDowngraded,
     reason: `${MANUAL_THINKING_REFUSES_FORCE}; the payload rides an offered tool`,
   },
   "thinking-forced-choice": {
     fact: "forced-tool-needs-reasoning-off",
-    when: { reasoning: THINKING_RUNS, tools: ["forced"] },
+    when: { turns: null, reasoning: THINKING_RUNS, structured: null, tools: ["forced"], sampling: null, cache: null },
     yields: ["tools"],
     warning: WARNING_CODE.toolChoiceDowngraded,
     reason: 'this route holds a forced tool choice only on a turn that does not reason; the tools ride under "auto"',
   },
   "thinking-forced-carrier": {
     fact: "forced-tool-needs-reasoning-off",
-    when: { reasoning: THINKING_RUNS, structured: ["forced-tool"] },
+    when: { turns: null, reasoning: THINKING_RUNS, structured: ["forced-tool"], tools: null, sampling: null, cache: null },
     yields: ["structured"],
     warning: WARNING_CODE.toolChoiceDowngraded,
     reason: "this route holds a forced tool choice only on a turn that does not reason; the payload rides another carrier",
   },
   "prefill-native-format": {
     fact: "native-format-refused-by-prefill",
-    when: { turns: ["native-prefill"], structured: ["native"], tools: ["absent"] },
+    when: { turns: ["native-prefill"], reasoning: null, structured: ["native"], tools: ["absent"], sampling: null, cache: null },
     yields: ["structured"],
     warning: WARNING_CODE.sdkCompatibility,
     reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
@@ -169,7 +169,7 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
   },
   "prefill-native-format-with-tools": {
     fact: "native-format-refused-by-prefill",
-    when: { turns: ["native-prefill"], structured: ["native"], tools: CALLER_TOOLS },
+    when: { turns: ["native-prefill"], reasoning: null, structured: ["native"], tools: CALLER_TOOLS, sampling: null, cache: null },
     yields: ["structured"],
     warning: WARNING_CODE.sdkCompatibility,
     reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
@@ -181,21 +181,21 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
   // tool use"). A model that cannot turn thinking off has no fallback, so the turn refuses.
   "prefill-with-thinking": {
     fact: "prefill-refused-while-thinking",
-    when: { turns: ["native-prefill"], reasoning: ANTHROPIC_THINKING },
+    when: { turns: ["native-prefill"], reasoning: ANTHROPIC_THINKING, structured: null, tools: null, sampling: null, cache: null },
     yields: ["reasoning"],
     warning: WARNING_CODE.reasoningDroppedForPrefill,
     reason: "this model refuses an assistant prefill while thinking is on, so thinking is off for this turn",
   },
   "reasoning-forbids-tools": {
     fact: "requires-reasoning-off",
-    when: { tools: CALLER_TOOLS, reasoning: THINKING_RUNS },
+    when: { turns: null, reasoning: THINKING_RUNS, structured: null, tools: CALLER_TOOLS, sampling: null, cache: null },
     yields: [],
     reason: "tool calls on this API route require reasoning off",
     cause: "tools-with-reasoning",
   },
   "reasoning-forbids-tool-carriers": {
     fact: "requires-reasoning-off",
-    when: { structured: ["forced-tool", "offered-tool"], reasoning: THINKING_RUNS },
+    when: { turns: null, reasoning: THINKING_RUNS, structured: ["forced-tool", "offered-tool"], tools: null, sampling: null, cache: null },
     yields: ["structured"],
     warning: WARNING_CODE.sdkCompatibility,
     reason: "a tool carrier on this API route requires reasoning off; the payload rides the native format",
@@ -205,14 +205,14 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
   // forced choice or terminal declarations cannot do without them and the turn is refused.
   "tools-uncarried-offered": {
     fact: "tools-uncarried",
-    when: { tools: ["offered"] },
+    when: { turns: null, reasoning: null, structured: null, tools: ["offered"], sampling: null, cache: null },
     yields: ["tools"],
     warning: WARNING_CODE.sdkUnsupportedTool,
     reason: "this model's selected API route does not support function tools; the turn goes without them",
   },
   "tools-uncarried-required": {
     fact: "tools-uncarried",
-    when: { tools: ["required", "forced"] },
+    when: { turns: null, reasoning: null, structured: null, tools: ["required", "forced"], sampling: null, cache: null },
     yields: [],
     reason: "this model's selected API route does not support tool calls, and this turn cannot go without its tools",
     cause: "tools-unsupported",
@@ -221,14 +221,14 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
   // row as its fallback, so the loss is a visible fallback and a route that does continue it can win the selector.
   "continue-uncarried": {
     fact: "any-route",
-    when: { turns: ["continue-uncarried"] },
+    when: { turns: ["continue-uncarried"], reasoning: null, structured: null, tools: null, sampling: null, cache: null },
     yields: ["turns"],
     warning: WARNING_CODE.prefillContinuationLost,
     reason: "this route cannot continue a trailing assistant row, so it rides as a plain message and the model answers it fresh",
   },
   "forced-choice-beside-native-format": {
     fact: "forced-choice-refused-beside-native-format",
-    when: { structured: ["native"], tools: ["forced"] },
+    when: { turns: null, reasoning: null, structured: ["native"], tools: ["forced"], sampling: null, cache: null },
     yields: ["tools"],
     warning: WARNING_CODE.toolChoiceDowngraded,
     reason: 'this route refuses a forced tool choice beside a native response format; the tools ride under "auto"',
@@ -267,8 +267,8 @@ type Choice =
     };
 
 function axisMatches(row: ConflictRow, traits: AxisTraits, axis: ComposeAxis): boolean {
-  const listed: readonly string[] | undefined = row.when[axis];
-  return listed === undefined || listed.includes(traits[axis]);
+  const listed: readonly string[] | null = row.when[axis];
+  return listed === null || listed.includes(traits[axis]);
 }
 
 export function rowMatches(row: ConflictRow, traits: AxisTraits): boolean {
@@ -282,7 +282,7 @@ function isYielding(row: ConflictRow): row is YieldingRow {
 }
 
 function rowAxes(row: ConflictRow): readonly ComposeAxis[] {
-  return COMPOSE_AXES.filter((axis) => row.when[axis] !== undefined);
+  return COMPOSE_AXES.filter((axis) => row.when[axis] !== null);
 }
 
 const DEMANDED: AxisIndices = { turns: 0, reasoning: 0, structured: 0, tools: 0, sampling: 0, cache: 0 };

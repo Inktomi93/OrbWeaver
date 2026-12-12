@@ -26,4 +26,4 @@ function FrameFont({ node: _node, ...rest }: Readonly<Record<string, unknown>>):
 
 /** The frame document's element overrides, merged over the seal's. A module-level constant for the reason the
  *  seal's maps are: Streamdown's Block memo compares the map key by key. */
-export const FRAME_ELEMENT_COMPONENTS: NonNullable<StreamdownProps["components"]> = { strong: FrameStrong, img: FrameImage, font: FrameFont };
+export const FRAME_ELEMENT_COMPONENTS = { strong: FrameStrong, img: FrameImage, font: FrameFont } satisfies NonNullable<StreamdownProps["components"]>;

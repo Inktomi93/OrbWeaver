@@ -1,7 +1,12 @@
 // Boot policy inputs and verdicts stay internal to the server; only policy functions reduce secret-bearing inputs.
 
-import type { AuthMode } from "@orb/contracts/identity";
+import type { AuthFallback, AuthMode } from "@orb/contracts/identity";
+
 import type { NodeEnvironment } from "#primitives/node-environment";
+
+/** The two values an on/off env switch takes. */
+export const ENV_SWITCH = ["on", "off"] as const;
+export type EnvSwitch = (typeof ENV_SWITCH)[number];
 
 /** The raw env values the resolver reads — passed in so this file never touches `process.env`. */
 export interface BindPostureInput {
@@ -34,7 +39,7 @@ export interface BindPosture {
 /** The raw env values the resolver reads — passed in so this file never touches `process.env`. */
 export interface OwnerFallbackPeerInput {
   /** `AUTH_FALLBACK` — the knob `resolve` tests BEFORE the peer gate; `deny` makes this set unreachable. */
-  readonly authFallback: "owner" | "deny";
+  readonly authFallback: AuthFallback;
   /** `AUTH_FALLBACK_TRUSTED_PEERS` — the raw comma CIDR list, or `undefined` when unset (the default). */
   readonly trustedPeers: string | undefined;
 }
@@ -53,7 +58,7 @@ export interface OwnerFallbackPeerPosture {
  *  (`foundation/env`'s superRefine refuses one), so a box's answer here is decided by how it was started. */
 export interface OwnerFallbackCredentialInput {
   readonly nodeEnv: NodeEnvironment;
-  readonly authFallback: "owner" | "deny";
+  readonly authFallback: AuthFallback;
   /** `AUTH_FALLBACK_TRUSTED_PEERS` resolved to an ACTIVE widening (`fallback-peers.ts::resolveOwnerFallbackPeers`
    *  `.widened`). `true` retracts this credential — see the rule below. */
   readonly fallbackWidened: boolean;
@@ -69,7 +74,7 @@ export interface DiagnosticsPostureInput {
   readonly debugToken: string | undefined;
   readonly ipAllowlist: string | undefined;
   readonly wireCapture: "on" | "scoped" | "off";
-  readonly rpgTrace: "on" | "off";
+  readonly rpgTrace: EnvSwitch;
 }
 
 /** The composed posture. Every field is a FACT about the running box, safe to print in a boot log and on

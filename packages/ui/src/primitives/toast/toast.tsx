@@ -40,6 +40,9 @@ export function ToastProvider(props: BaseProviderProps): ReactElement {
   return <BaseToast.Provider {...props} />;
 }
 
+const TOAST_ROLES = ["alert", "status"] as const;
+type ToastRole = (typeof TOAST_ROLES)[number];
+
 interface ToastItemsProps {
   swipeDirection?: BaseRootProps["swipeDirection"];
 }
@@ -66,7 +69,7 @@ interface ToastItemsProps {
  * overridden to `undefined` rather than deleted upstream — the root still takes `tabIndex`, which is what
  * makes the toast keyboard-dismissible, and that part is correct.
  */
-function toastRole(type: string | undefined): "alert" | "status" {
+function toastRole(type: string | undefined): ToastRole {
   return type === "error" ? "alert" : "status";
 }
 

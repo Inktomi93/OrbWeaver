@@ -6,6 +6,9 @@ import type { ToneInkSelection } from "#lib";
 import { variantProps } from "#lib";
 import { toggleVariants } from "./variants.ts";
 
+const TOGGLE_SEMANTICS = ["toggle", "radio"] as const;
+type ToggleSemantics = (typeof TOGGLE_SEMANTICS)[number];
+
 /** Every Toggle prop but the D336 colour pair, which {@link ToggleProps} adds with its exclusivity. */
 interface ToggleBaseProps extends Omit<BaseToggleProps<string>, "className">, Omit<VariantProps<typeof toggleVariants>, "tone" | "ink"> {
   /**
@@ -18,7 +21,7 @@ interface ToggleBaseProps extends Omit<BaseToggleProps<string>, "className">, Om
    * control claiming two contradictory state models. Base UI merges the caller's element props OVER its
    * own, so an explicit `undefined` removes the attribute it stamps.
    */
-  semantics?: "toggle" | "radio";
+  semantics?: ToggleSemantics;
   /** The checked state for the `radio` arm — the group's value equals this cell's. Spelled as a plain prop
    *  rather than `aria-checked` at the call site so the ARIA vocabulary stays inside the seal (D42 §2). */
   checked?: boolean;

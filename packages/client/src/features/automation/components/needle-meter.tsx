@@ -21,6 +21,7 @@
 
 import { ANALYSIS_SCORE_MAX, NEEDLE_TENSION_VAR_KEY } from "@orb/contracts/automation";
 import type { ChatId } from "@orb/kit/ids";
+import { readOwnKey } from "@orb/kit/objects";
 import { Card } from "@orb/ui/card";
 import { Meter } from "@orb/ui/meter";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ const NEEDLE_LABEL = "Story tension";
  *  writable by hand and by any other rule, and a dial whose needle points off the end of its own arc is a
  *  broken gauge rather than an honest reading. */
 function readScore(variables: Readonly<Record<string, string>> | undefined): number | null {
-  const raw = variables?.[NEEDLE_TENSION_VAR_KEY];
+  const raw = variables === undefined ? undefined : readOwnKey(variables, NEEDLE_TENSION_VAR_KEY);
   if (raw === undefined) {
     return null;
   }

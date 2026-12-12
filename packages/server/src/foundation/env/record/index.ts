@@ -2,11 +2,12 @@
 // from a parsed record. Nothing here reads the process or the machine; the parse takes the machine's facts and its
 // file reader as inputs (dep-cruiser `env-record-reads-no-host`), so every tier may take a record from this module.
 
-import type { AUTH_MODES, InstallKind } from "@orb/contracts/identity";
+import type { AUTH_MODES, AuthFallback, InstallKind } from "@orb/contracts/identity";
 import {
   AUTH_FALLBACK_FILL_KEY,
   AUTH_FALLBACK_KEY,
   AUTH_FALLBACK_TRUSTED_PEERS_KEY,
+  AUTH_FALLBACKS,
   authModeSchema,
   MIN_PASSWORD_LENGTH,
   OIDC_CLIENT_ID_KEY,
@@ -26,6 +27,7 @@ import { ALLOWED_HOSTS_KEY, parseAllowedHosts } from "@orb/kit/allowed-hosts";
 import { envNameKey, secretFileEnvName } from "@orb/kit/env-file";
 import { handleKey } from "@orb/kit/handle-key";
 import type { Handle } from "@orb/kit/ids";
+import { readOwnKey } from "@orb/kit/objects";
 import { trimEndWhile } from "@orb/kit/strings";
 import { SUPERVISOR_ENV_KEY } from "@orb/kit/supervisor";
 import { z } from "zod";
@@ -36,6 +38,7 @@ import { allowedHostsEntryRefusal, machineHostnameFor } from "../allowed-hosts.t
 import { resolveBindPosture } from "../bind.ts";
 import { settingInstruction } from "../container.ts";
 import type { AllowedHostsInput, BindPostureInput, DiagnosticsPostureInput, OwnerFallbackCredentialInput, OwnerFallbackPeerInput } from "../contract.ts";
+import { ENV_SWITCH } from "../contract.ts";
 import { parseOwnerFallbackTrustedPeers, resolveOwnerFallbackPeers } from "../fallback-peers.ts";
 import { operatorJwksSchema } from "../operator-jwks.ts";
 import { trustedPrivateRangeRefusal, unreadableTrustedPrivateRanges } from "../private-ranges.ts";
@@ -49,6 +52,7 @@ export type {
   BindPosture,
   BindPostureInput,
   DiagnosticsPostureInput,
+  EnvSwitch,
   OwnerFallbackCredentialInput,
   OwnerFallbackPeerInput,
   OwnerFallbackPeerPosture,
@@ -207,7 +211,7 @@ export const AUTH_MODE_DEFAULT_FALLBACK = {
   local: "deny",
   oidc: "deny",
   "forward-header": "deny",
-} as const satisfies Record<(typeof AUTH_MODES)[number], "owner" | "deny">;
+} as const satisfies Record<(typeof AUTH_MODES)[number], AuthFallback>;
 
 /** Whether the launch environment `source` sets `AUTH_FALLBACK=owner` itself, rather than through the launcher's
  *  single-user fill that {@link AUTH_FALLBACK_FILL_KEY} marks. `.env` cannot hold the key (`LAUNCH_ONLY_ENV_KEYS`), so
@@ -222,7 +226,7 @@ export function exportsOwnerFallback(source: Readonly<Record<string, string | un
  *  default above. Called TWICE — once inside the superRefine (the break-glass × widened-peers refusal
  *  judges the EFFECTIVE value, not the declared one) and once in the schema's `.transform`, so the frozen
  *  `env` carries the resolved literal and no consumer has to re-derive it. */
-function resolveAuthFallback(mode: (typeof AUTH_MODES)[number], declared: "owner" | "deny" | undefined): "owner" | "deny" {
+function resolveAuthFallback(mode: (typeof AUTH_MODES)[number], declared: AuthFallback | undefined): AuthFallback {
   return declared ?? AUTH_MODE_DEFAULT_FALLBACK[mode];
 }
 
@@ -257,7 +261,7 @@ const envObjectSchema = z
     // Opt-in for the rpg flight recorder. Default off ⇒ `RpgContext.trace` is unwired ⇒ zero-cost +
     // byte-identical turns. `on` wires the per-process ring recorder read host-only at /api/_debug/rpg/traces
     // (a test root sets it in its own record).
-    RPG_TRACE: z.enum(["on", "off"]).default("off"),
+    RPG_TRACE: z.enum(ENV_SWITCH).default("off"),
     // TASK-24 wire-capture: opt-in for the provider-request-body recorder (the four-layer fidelity harness).
     // Default off ⇒ compose wires NO capture sink into the backends ⇒ zero-cost + byte-identical turns +
     // zero retained bytes. `on` wires the sink; the per-process ring is read host-only at
@@ -271,7 +275,7 @@ const envObjectSchema = z
     // PROSE, which the outcome recorder deliberately never keeps ("METADATA ONLY … never the reply text",
     // `observability/debug/wire-capture.ts`) — so it must be independently off, never implied by the request
     // capture. Inert with `WIRE_CAPTURE=off` (no sink ⇒ no send boundary calls the recorder at all).
-    WIRE_CAPTURE_REPLY: z.enum(["on", "off"]).default("off"),
+    WIRE_CAPTURE_REPLY: z.enum(ENV_SWITCH).default("off"),
     // The E2E-HARNESS SELF-STAMP. `on` is set ONLY by the Playwright webServer env (tests/e2e/support/modes.ts)
     // when the harness boots a stack it owns; it makes `/healthz` report `harness:true` so the e2e globalSetup
     // can PROVE the origin it is about to seed is a throwaway harness stack and not the operator's dev stack
@@ -280,7 +284,7 @@ const envObjectSchema = z
     // ONE behavior rides it (the forced-first-run redesign): together with `DEV_SEED` it enables
     // the default-persona seeder's AUTO-CREATE arm, so a harness stack never lands a spec on the blocking
     // first-run persona ask. It stays a self-stamp otherwise (`/healthz`), and nothing else branches on it.
-    E2E_HARNESS: z.enum(["on", "off"]).default("off"),
+    E2E_HARNESS: z.enum(ENV_SWITCH).default("off"),
     // The harness's opt-out of the persona AUTO-CREATE arm, per account: a comma list of handles that must meet the
     // real first-run ask. It can only SUBTRACT from the harness's arm (see `personaAutoSeedAdmits`), so on a
     // stack without `E2E_HARNESS=on` or `DEV_SEED=on` it changes nothing and no value of it can turn the auto-seed on.
@@ -292,10 +296,10 @@ const envObjectSchema = z
     // the forced ask from shipping. Default off ⇒ a real deployment ASKS (D107's zero-personas trigger holds).
     // Deliberately NOT a `NODE_ENV` inference: this repo's env law is explicit natures, and "is this a dev
     // stack" is not the same question as "is this a development build".
-    DEV_SEED: z.enum(["on", "off"]).default("off"),
+    DEV_SEED: z.enum(ENV_SWITCH).default("off"),
     // The operator switch for the user seed (D263): `off` gives no account the shipped characters, persona or
     // roster presets and records nothing in the seed ledger, so turning it back on seeds what was withheld.
-    SEED_CONTENT: z.enum(["on", "off"]).default("on"),
+    SEED_CONTENT: z.enum(ENV_SWITCH).default("on"),
     // The container image's self-declaration (`ENV ORB_CONTAINER=true` in the Dockerfile), joined with the runtime's
     // marker files (`HostFacts.containerMarker`) into `INSTALL_KIND`. It picks the fix text operator-facing refusals
     // name, and keeps the random container host name out of the Host allowlist. Never set it on bare metal.
@@ -347,7 +351,7 @@ const envObjectSchema = z
     // default, so a first start downloads nothing it does not need; the built-in search and rerank models download on
     // the first search, which shows a downloading status meanwhile (`createSearchModelReadiness`,
     // packages/server/src/entry/boot/local-light-prefetch.ts).
-    LOCAL_LIGHT_PREFETCH: z.enum(["on", "off"]).default("off"),
+    LOCAL_LIGHT_PREFETCH: z.enum(ENV_SWITCH).default("off"),
     // `on` keeps a dedicated query worker beside the shared local-light worker, so a search's query embed never waits for an
     // indexing call to finish. It holds a second copy of the encoder in memory (packages/inference/src/backends/local-light/worker-cache.ts
     // states the measured cost). `off` runs every call on the shared worker, for a host that cannot spare the memory.
@@ -410,7 +414,7 @@ const envObjectSchema = z
     // mode with an explicit `owner` is BOOT-FATAL unless AUTH_BREAK_GLASS=true (see the superRefine): behind
     // a same-host reverse proxy every request arrives on a loopback socket, which would mint owner for
     // everyone and bypass SSO. READ AFTER THE PARSE, `env.AUTH_FALLBACK` is always the RESOLVED literal.
-    AUTH_FALLBACK: z.enum(["owner", "deny"]).optional(),
+    AUTH_FALLBACK: z.enum(AUTH_FALLBACKS).optional(),
     // BREAK-GLASS: deliberately permit the loopback-owner fallback in an otherwise-fatal prod SSO deploy (see
     // AUTH_FALLBACK). Default false (accepts only `true`/`false`, the house envBool vocabulary — `1`/`on` are
     // a loud boot refusal). `true` is the operator's acknowledgment for an on-box recovery session (SSH +
@@ -836,7 +840,7 @@ export function parseEnv({ source, envFileKeys, host, readFile }: EnvParseInput)
   for (const key of APP_SECRET_ENV_KEYS) {
     const fileKey = secretFileEnvName(key);
     const file = input[fileKey];
-    const current = input[key];
+    const current = readOwnKey(input, key);
     if ((current !== undefined && current.length > 0) || file === undefined || file.length === 0) {
       continue;
     }

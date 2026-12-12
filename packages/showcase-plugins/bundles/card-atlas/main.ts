@@ -211,17 +211,7 @@ interface NetInit {
 type ArtCache = Record<string, unknown>;
 
 function isSourceKey(value: unknown): value is SourceKey {
-  return (
-    value === "tavern" ||
-    value === "realm" ||
-    value === "chub" ||
-    value === "wyvern" ||
-    value === "aicc" ||
-    value === "charavault" ||
-    value === "botbooru" ||
-    value === "pygmalion" ||
-    value === "datacat"
-  );
+  return SOURCE_KEYS.some((member) => member === value);
 }
 
 /** Rows per page where the plugin owns the size (held-set slicing, `first`/`limit` params). Character
@@ -603,7 +593,7 @@ function sortOpts(keys: readonly SortKey[], overrides?: Partial<Record<SortKey, 
 
 /** Which normalized-row stat field each sort key reads (page-side / held-set-side ordering). `relevance`
  *  and `trending` are absent on purpose: they are PROVIDER orderings with no per-row datum to re-derive. */
-const SORT_FIELD: Partial<Record<SortKey, StatKey>> = {
+const SORT_FIELD: Record<SortKey, StatKey | null> = {
   downloads: "downloads",
   stars: "stars",
   likes: "likes",
@@ -614,6 +604,9 @@ const SORT_FIELD: Partial<Record<SortKey, StatKey>> = {
   newest: "created",
   oldest: "created",
   updated: "updated",
+  relevance: null,
+  trending: null,
+  name: null,
 };
 
 /** The stat sheet's row order + formatters — ONE list, so every hub's detail reads in the same order and
@@ -1289,13 +1282,20 @@ const SOURCES = {
       // sort, and a server rating toggle — its `nsfw` bool is an INCLUDE switch, so it rides `true` under
       // the show-all default and `false` when the SFW filter is ON. `first=30` harmonizes its page size
       // with the roster. (The legacy geo-block note did not reproduce — probed 200 from this box.)
-      const sortParam: Partial<Record<SortKey, string>> = {
+      const sortParam: Record<SortKey, string | null> = {
         trending: "trending_downloads",
         stars: "star_count",
         favorites: "n_favorites",
         rating: "rating",
         newest: "created_at",
         updated: "last_activity_at",
+        relevance: null,
+        downloads: null,
+        likes: null,
+        views: null,
+        chats: null,
+        oldest: null,
+        name: null,
       };
       const params: [string, string][] = [
         ["search", q],
@@ -1395,13 +1395,27 @@ const SOURCES = {
     async search({ q, sortKey, page }): Promise<SearchResult | null> {
       // Curated, low-volume. No rating param — the per-card `isNsfw` flag is judged row-side by the SFW
       // config (and labeled either way).
-      const orderBy: Partial<Record<SortKey, string>> = { downloads: "downloadCount", rating: "ratingAvg", newest: "createdAt" };
+      const orderBy: Record<SortKey, string | null> = {
+        downloads: "downloadCount",
+        rating: "ratingAvg",
+        newest: "createdAt",
+        relevance: null,
+        trending: null,
+        stars: null,
+        likes: null,
+        favorites: null,
+        views: null,
+        chats: null,
+        oldest: null,
+        updated: null,
+        name: null,
+      };
       const params: [string, string][] = [
         ["search", q],
         ["limit", String(PAGE_SIZE)],
         ["skip", String((page - 1) * PAGE_SIZE)],
       ];
-      if (orderBy[sortKey] !== undefined) {
+      if (orderBy[sortKey] !== null) {
         params.push(["orderBy", orderBy[sortKey]]);
       }
       const json = await getJson(`${AICC_BASE}/api/cards?${qs(params)}`);
@@ -1492,13 +1506,27 @@ const SOURCES = {
     async search({ q, sortKey, page, sfw }): Promise<SearchResult | null> {
       // The browse JSON gates on the XHR header (without it the route returns the SPA HTML shell). Its
       // default feed includes NSFW — `sfw_only=true` rides exactly when the SFW filter is ON.
-      const sortParam: Partial<Record<SortKey, string>> = { downloads: "downloads", favorites: "favorites", views: "views" };
+      const sortParam: Record<SortKey, string | null> = {
+        downloads: "downloads",
+        favorites: "favorites",
+        views: "views",
+        relevance: null,
+        trending: null,
+        stars: null,
+        likes: null,
+        chats: null,
+        rating: null,
+        newest: null,
+        oldest: null,
+        updated: null,
+        name: null,
+      };
       const params: [string, string][] = [
         ["q", q],
         ["page", String(page)],
         ["limit", String(PAGE_SIZE)],
       ];
-      if (sortParam[sortKey] !== undefined) {
+      if (sortParam[sortKey] !== null) {
         params.push(["sort", sortParam[sortKey]]);
       }
       if (sfw) {
@@ -1549,9 +1577,23 @@ const SOURCES = {
       // Connect-RPC: ONE POST with a JSON message; `page` is 0-based upstream. The unauthenticated service
       // serves the SFW-curated catalog only (`includeSensitive` is auth-gated — not a seeded plugin's
       // token to carry), so the SFW filter has nothing to do here.
-      const orderBy: Partial<Record<SortKey, string>> = { downloads: "downloads", stars: "stars", views: "views", newest: "created" };
+      const orderBy: Record<SortKey, string | null> = {
+        downloads: "downloads",
+        stars: "stars",
+        views: "views",
+        newest: "created",
+        relevance: null,
+        trending: null,
+        likes: null,
+        favorites: null,
+        chats: null,
+        rating: null,
+        oldest: null,
+        updated: null,
+        name: null,
+      };
       const message: Record<string, unknown> = { query: q, orderDescending: true, pageSize: PAGE_SIZE, page: page - 1 };
-      if (orderBy[sortKey] !== undefined) {
+      if (orderBy[sortKey] !== null) {
         message["orderBy"] = orderBy[sortKey];
       }
       const json = await postJson(`${PYG_API}/CharacterSearch`, message);
@@ -2480,7 +2522,7 @@ function sortRows(rows: readonly AtlasRow[], key: SortKey): readonly AtlasRow[] 
     return rows.toSorted((a, b) => a.name.localeCompare(b.name));
   }
   const field = SORT_FIELD[key];
-  if (field === undefined) {
+  if (field === null) {
     return rows;
   }
   const dir = key === "oldest" ? 1 : -1;

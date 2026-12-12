@@ -81,10 +81,11 @@ const WINDOWS_PLATFORM = "win32";
 // host's spelling, so there the lookup ignores case. Elsewhere `http_proxy` and `HTTP_PROXY` are two variables and the
 // lookup is exact.
 function hostEnvForClaudeChild(source: Readonly<Record<string, string>>): Record<string, string | undefined> {
-  const folded = process.platform === WINDOWS_PLATFORM ? new Map(Object.entries(source).map(([key, value]) => [envNameKey(key), value] as const)) : undefined;
+  const nameKey = process.platform === WINDOWS_PLATFORM ? envNameKey : (key: string): string => key;
+  const byName = new Map(Object.entries(source).map(([key, value]) => [nameKey(key), value] as const));
   const out: Record<string, string | undefined> = {};
   for (const key of SUPPORTED_HOST_ENV_KEYS) {
-    out[key] = source[key] ?? folded?.get(envNameKey(key));
+    out[key] = byName.get(nameKey(key));
   }
   return out;
 }
@@ -124,7 +125,9 @@ const HATCH_ONLY_KNOB = "MAX_THINKING_TOKENS" satisfies ClaudeRuntimeEnvKnob;
 
 // Every knob set EXPLICITLY (value or undefined), never inherited from the host shell. Keyed by the contracts knob list,
 // so a knob added there or a misspelled one here fails `tsc`.
-function claudeRuntimeEnv(overrides: ClaudeRuntimeOverrides): Record<string, string | undefined> {
+function claudeRuntimeEnv(
+  overrides: ClaudeRuntimeOverrides,
+): Readonly<Partial<Record<ClaudeRuntimeEnvKnob | ClaudeIsolationPinKey | "CLAUDE_EFFORT", string | undefined>>> {
   const knobs = {
     CLAUDE_CODE_DISABLE_THINKING: overrides.disableThinking === false ? undefined : "1",
     [ENV_MAX_CONTEXT_TOKENS]: overrides.maxContextTokens !== undefined ? String(overrides.maxContextTokens) : undefined,
@@ -137,11 +140,11 @@ function claudeRuntimeEnv(overrides: ClaudeRuntimeOverrides): Record<string, str
 
 // The hatch is RESERVED-filtered (silently — a stale pin in a preset is not a defect) then ALLOWLISTED
 // (loudly — any other variable could choose the child's binary, credential or backend).
-function claudeUserEnv(userOverrides: Record<string, string | null> | undefined): Record<string, string | undefined> {
+function claudeUserEnv(userOverrides: Record<string, string | null> | undefined): Partial<Record<ClaudeRuntimeEnvKnob, string | undefined>> {
   if (userOverrides === undefined) {
     return {};
   }
-  const out: Record<string, string | undefined> = {};
+  const out: Partial<Record<ClaudeRuntimeEnvKnob, string | undefined>> = {};
   for (const [key, value] of Object.entries(userOverrides)) {
     if (RESERVED_KEYS.includes(key)) {
       continue;

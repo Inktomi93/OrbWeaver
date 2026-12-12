@@ -19,6 +19,9 @@ import type { FillableIcon, LucideIcon } from "@orb/ui/icons";
 import { Icon } from "@orb/ui/icons";
 import type { ReactElement } from "react";
 
+const ROW_TOGGLE_SEMANTICS = ["toggle", "radio"] as const;
+type RowToggleSemantics = (typeof ROW_TOGGLE_SEMANTICS)[number];
+
 interface RowToggleActionBaseProps {
   readonly pressed: boolean;
   readonly onToggle: () => void;
@@ -37,7 +40,7 @@ interface RowToggleActionBaseProps {
    * toggle's "press to release" contract is a promise it refuses to keep — side-eye F-19 / ARIA rec 3).
    * The caller owns the `role="radiogroup"` container. @defaultValue "toggle"
    */
-  readonly semantics?: "toggle" | "radio";
+  readonly semantics?: RowToggleSemantics;
 }
 
 // Non-filling toggles accept any sealed icon without claiming fill support.

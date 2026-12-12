@@ -5,7 +5,7 @@ import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
 import type { Principal } from "#identity";
 import type { BindingActor, ImageSizeTier } from "#inference";
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotId, ProseSlotIdUnder } from "#prose-slot";
 import type { GenerationUsageDetails } from "../inference/usage.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
 import type { ImageDropField, ImageDropValues } from "../inference/warnings.ts";
@@ -191,7 +191,7 @@ export const IMAGERY_PROSE_SLOTS = {
     title: "generate_image tool description",
     fires: "The `generate_image` tool's model-facing description, on every tool-carrying vehicle.",
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"imagery">, ProseSlotDef>>;
 
 /** The negative-prompt base slot — the ONE id both the resolver and the editor read. */
 export const IMAGERY_NEGATIVE_SLOT_ID: ProseSlotId = "imagery.negative.base";
@@ -248,18 +248,21 @@ export const SIZE_PRESET_DIMENSIONS = {
 } as const satisfies Record<SizePresetName, { readonly width: number; readonly height: number }>;
 
 /** The `generation.imageSizes` tier a preset needs. A preset absent here is a plain size every image model takes. */
-const SIZE_PRESET_TIER: Readonly<Partial<Record<SizePresetName, ImageSizeTier>>> = {
+const SIZE_PRESET_TIER: Readonly<Record<SizePresetName, ImageSizeTier | null>> = {
   square2k: "2K",
   portrait2k: "2K",
   landscape2k: "2K",
   square4k: "4K",
   portrait4k: "4K",
   landscape4k: "4K",
+  square: null,
+  portrait: null,
+  landscape: null,
 };
 
 /** The tier a preset needs, or `undefined` for a plain preset. */
 export function sizePresetTier(preset: SizePresetName): ImageSizeTier | undefined {
-  return SIZE_PRESET_TIER[preset];
+  return SIZE_PRESET_TIER[preset] ?? undefined;
 }
 
 /** The presets a model offers: the plain ones always, and a larger one only when the model's `imageSizes` lists its tier.
@@ -410,11 +413,15 @@ export interface GenerationProvenance {
   readonly createdAt: number;
 }
 
+const EXTRACTED_PROMPT_SOURCES = ["extracted", "captioned"] as const;
+/** Which lane produced a picture prompt: the side model extracted it from the reply, or it captioned the avatar. */
+export type ExtractedPromptSource = (typeof EXTRACTED_PROMPT_SOURCES)[number];
+
 /** `extractPrompt`'s result — the post-processReply keyword prompt + its source + the side-LLM spend. The
  *  caller reviews it, then calls `generatePicture` with it as `prompt` (which bypasses re-extraction). */
 export interface ExtractedPrompt {
   readonly prompt: string;
-  readonly source: "extracted" | "captioned";
+  readonly source: ExtractedPromptSource;
   readonly costUsd: number | null;
 }
 

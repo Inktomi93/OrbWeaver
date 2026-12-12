@@ -44,6 +44,7 @@ import type {
   UserMacroDef,
 } from "@orb/kit/macro";
 import { createDefaultRegistry, diagnoseMacros, queryMacros, registerUserMacros } from "@orb/kit/macro";
+import { readOwnKey } from "@orb/kit/objects";
 
 // ── the curation ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -80,14 +81,14 @@ const BLOCK_OR_LITERAL_FORMS = new Set(["else", "newline", "space", "noop", "ban
  *  universal — kit `builtin-metadata.ts`), so the pair IS the call: inserting only the opening tag is what
  *  used to make these unofferable. `{{if}}` puts the caret at the PREDICATE (the part only the author can
  *  supply); the text transforms put it in the BODY (their predicate-free form is complete as written). */
-const BLOCK_INSERTIONS: Readonly<Record<string, string>> = {
+const BLOCK_INSERTIONS = {
   if: "{{if::$0}}{{/if}}",
   trim: "{{trim}}$0{{/trim}}",
   trimStart: "{{trimStart}}$0{{/trimStart}}",
   trimEnd: "{{trimEnd}}$0{{/trimEnd}}",
   uppercase: "{{uppercase}}$0{{/uppercase}}",
   lowercase: "{{lowercase}}$0{{/lowercase}}",
-};
+} as const satisfies Readonly<Record<string, string>>;
 
 /** Appended to a block form's registry description so the ROW says what picking it does — the label still
  *  reads `{{if}}` (the macro's name is its name), but what lands is a pair. */
@@ -233,7 +234,7 @@ export function pluginMacroPlanes(views: readonly PluginMacroView[]): readonly M
 
 function toSuggestion({ meta, plane }: CatalogMacro): DerivedSuggestion {
   const args = argLabels(meta);
-  const block = BLOCK_INSERTIONS[meta.name];
+  const block = readOwnKey(BLOCK_INSERTIONS, meta.name);
   return {
     name: suggestionName(meta),
     category: meta.category,

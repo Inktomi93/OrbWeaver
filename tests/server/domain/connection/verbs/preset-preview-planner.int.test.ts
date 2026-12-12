@@ -2,7 +2,7 @@
 // The preset preview carries what the turn's planners say about a preset on a route. An axis the planner refuses reaches
 // the readout as a code alone, so its reasons go to the operator's log; a warning the turn would raise rides the carriage
 // to the readout.
-import type { ProviderDefInput } from "@orb/contracts/inference";
+import type { OpenAiCompatApi, ProviderDefInput } from "@orb/contracts/inference";
 import { providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
@@ -21,7 +21,7 @@ const logRecordSchema = z.looseObject({
 });
 
 /** A server with one route of the given api whose reasoning channel the row states. */
-function serverOf(id: string, api: "chat-completions" | "responses"): ProviderDefInput {
+function serverOf(id: string, api: OpenAiCompatApi): ProviderDefInput {
   return {
     id,
     label: id,

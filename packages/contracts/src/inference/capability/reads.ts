@@ -85,8 +85,27 @@ function limitSourceOf(fact: { readonly attempts: readonly LeafAttempt<unknown>[
   if (winner?.outcome === "estimated") {
     return "guessed";
   }
-  return winner?.source === "declared" ? "override" : "reported";
+  return winner === undefined ? "reported" : LIMIT_SOURCE_OF_FACT[winner.source];
 }
+
+// A limit the user declared overrides; every other stated source reports it.
+const LIMIT_SOURCE_OF_FACT = {
+  declared: "override",
+  measured: "reported",
+  advertised: "reported",
+  curated: "reported",
+  "sibling-route": "reported",
+  "kind-floor": "reported",
+  "endpoint-posture": "reported",
+  "server-tool-choice": "reported",
+  "trained-window": "reported",
+  "served-window": "reported",
+  route: "reported",
+  "served-dtype": "reported",
+  "input-limit": "reported",
+  "rerank-min-window": "reported",
+  "preset-window": "reported",
+} as const satisfies Readonly<Record<FactSource, Exclude<LimitSource, "guessed">>>;
 
 /** The source of the model's max output. Only a stated source is a limit the model holds; a guess stops nothing. */
 export function outputLimitSource(leaves: GenerationLeaves): LimitSource {

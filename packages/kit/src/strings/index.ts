@@ -4,6 +4,7 @@
 // escapes a strict SUPERSET of the classic set (`$()*+.?[\]^{|}`; the platform adds control/whitespace,
 // `/`, the other punctuators, and a leading alnum as `\xHH`), so a regex built from it is match-identical
 // to a classic escape and byte-different. Never mint an `escapeRegExp`; no check refuses one.
+import { readOwnKey } from "#objects";
 
 // ── the Unicode word-character class ─────────────────────────────────
 // THE ONE ANSWER TO "IS THIS CHARACTER PART OF A WORD". Homed here, not in any of its consumers, because
@@ -245,7 +246,7 @@ export function fileStem(filename: string): string {
 // ── XML character references ─────────────────────────────────────────────────────────────────────────
 // ONE decoder for the XML text the extraction loaders and the caption scraper read (docx runs, EPUB OPF
 // titles and hrefs, YouTube timedtext cues).
-const XML_NAMED_ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const XML_NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as const satisfies Readonly<Record<string, string>>;
 const XML_REFERENCE = /&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-fA-F]+));/g;
 
 const MAX_CODE_POINT = 1_114_111;
@@ -263,7 +264,7 @@ function isXmlChar(codePoint: number): boolean {
 export function decodeXmlText(raw: string): string {
   return raw.replace(XML_REFERENCE, (match, named: string | undefined, decimal: string | undefined, hex: string | undefined) => {
     if (named !== undefined) {
-      return XML_NAMED_ENTITIES[named] ?? match;
+      return readOwnKey(XML_NAMED_ENTITIES, named) ?? match;
     }
     const codePoint = decimal === undefined ? Number.parseInt(hex ?? "", 16) : Number.parseInt(decimal, 10);
     return isXmlChar(codePoint) ? String.fromCodePoint(codePoint) : match;

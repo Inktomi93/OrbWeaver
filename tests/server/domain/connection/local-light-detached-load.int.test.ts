@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
+import { TRANSFORMERS_LOADER_FRAMES } from "#inference/backends/local-light/local-light-copy.ts";
 
 const LOADER_FAILURE = "scripted: the library could not read the model file";
 const LOADER_FAULT = { kind: "server", retryable: false, cause: { message: LOADER_FAILURE } };
@@ -21,7 +22,7 @@ const KERNEL_SOURCE = `export const loadTransformers = async (nativeLoad) => {
   class DetachedModel {
     static async from_pretrained() {
       const loaderError = new Error(${JSON.stringify(LOADER_FAILURE)});
-      loaderError.stack = \`Error: \${loaderError.message}\\n    at getModelFile (file:///node_modules/@huggingface/transformers/src/utils/hub.js:1:1)\`;
+      loaderError.stack = \`Error: \${loaderError.message}\\n    at ${TRANSFORMERS_LOADER_FRAMES[0]} (file:///node_modules/@huggingface/transformers/src/utils/hub.js:1:1)\`;
       Promise.reject(loaderError);
       return await new Promise(() => {});
     }

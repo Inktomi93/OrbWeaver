@@ -46,6 +46,10 @@ import {
 import { SUMMARIZE_CONCURRENCY_NAME } from "#client/lib/endpoint-feature-leaves.ts";
 import type { ConnectionPromptCacheStory } from "./_prompt-cache-stories.tsx";
 
+// The `X-OpenRouter-Cache` header values a connection can send.
+const OPENROUTER_CACHE_HEADERS = ["true", "false"] as const;
+type OpenRouterCacheHeader = (typeof OPENROUTER_CACHE_HEADERS)[number];
+
 /** The tier's complete-response replay line for a replay decision. */
 function replayLine(enabled: boolean, setByConnection: boolean): string {
   return `${PROMPT_CACHE_REPLAY_LEAD} ${promptCacheReplayState(enabled, setByConnection)}.`;
@@ -82,7 +86,7 @@ async function captureCacheRoute(
   providerId: ProviderId,
   model: string,
   options: {
-    readonly replay?: "true" | "false";
+    readonly replay?: OpenRouterCacheHeader;
     readonly change?: Partial<PromptCacheSettings>;
     readonly declared?: DeclaredCapability;
     readonly api?: ConnectionApi;

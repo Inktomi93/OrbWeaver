@@ -45,7 +45,7 @@ import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { applyRowExtras, shapeOutboundBody } from "./body.ts";
 import type { ModelCall, ShapeArgs } from "./contract.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
-import type { ChatDeltaHandling } from "./raw-tap.ts";
+import type { ChatDeltaHandling, FingerprintReader } from "./raw-tap.ts";
 import { COMPATIBLE_DELTA_HANDLING, OPENAI_DELTA_HANDLING, ROUTER_DELTA_HANDLING } from "./raw-tap.ts";
 import { responseMapTranslation } from "./response-map.ts";
 import { responsesFrameStream } from "./responses-dialect.ts";
@@ -160,7 +160,7 @@ interface Transport {
   readonly chatOptions: "openai" | "compatible";
   // `raw-chunk`: the package's chunk schema models no `system_fingerprint`, so the raw tap reads it. `extractor`: the
   // compatible package's metadata hook files it.
-  readonly fingerprint: "raw-chunk" | "extractor";
+  readonly fingerprint: FingerprintReader;
   // What the package's chat chunk schema does with each delta key, for the raw tap's witness.
   readonly deltaHandling: ChatDeltaHandling;
   // The verdict table of the bag the package files for a chat completion, for the fold's witness.

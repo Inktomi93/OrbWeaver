@@ -44,7 +44,7 @@ test("every event cell and every held-mood pool holds enough distinct lines, and
       expect(line.length).toBeLessThanOrEqual(BUDDY_REACTION_LINE_MAX);
     }
   }
-  const packLines = BUDDY_EVENTS.flatMap((event) => [...(buddyPackLines(BUDDY_PET_DEFAULT)[event] ?? []), ...(buddyPackLines(plainPet(ids))[event] ?? [])]);
+  const packLines = BUDDY_EVENTS.flatMap((event) => [...buddyPackLines(BUDDY_PET_DEFAULT)[event], ...buddyPackLines(plainPet(ids))[event]]);
   expect(packLines.length).toBeGreaterThan(0);
   for (const line of packLines) {
     expect(line.length).toBeLessThanOrEqual(BUDDY_REACTION_LINE_MAX);
@@ -62,7 +62,7 @@ test("the strongest stat picks the event's cell, a held mood picks its own pool,
   // The event's mood lost to a held one: the held mood's pool speaks.
   expect(reactionPool({ event, mood: "anxious", stats: statsLeading("focus"), pet })).toStrictEqual(HELD_LINES.anxious);
   // The default pet's pack adds its lines for the event after the cell's own.
-  const packLines = buddyPackLines(BUDDY_PET_DEFAULT)[event] ?? [];
+  const packLines = buddyPackLines(BUDDY_PET_DEFAULT)[event];
   expect(packLines.length).toBeGreaterThan(0);
   expect(reactionPool({ event, mood: own, stats: statsLeading("focus"), pet: BUDDY_PET_DEFAULT })).toStrictEqual([
     ...REACTION_LINES.landed.focus,

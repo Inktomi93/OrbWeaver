@@ -12,7 +12,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { catalogReaderOf, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
+import { catalogReaderOf, connectionNotFoundMessage, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
 import type { WordStatus } from "@orb/contracts/word-lists";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, NO_PROVIDER_SECRETS, quotedText, responseReplaySupportedFor } from "#backends/http";
@@ -29,7 +29,6 @@ import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
 import { wordRowOf } from "../plan/words.ts";
 import {
   behavedRow,
-  connectionNotFoundMessage,
   connectionRow,
   discoveredKind,
   modelTasks,
@@ -65,7 +64,7 @@ function requireProvider(provider: ProviderDef | undefined, providerId: Provider
 // owner check: that one records a binding naming a stranger's row, a domain bug no caller can provoke, while this id
 // arrives from the caller, so recording it would let an authenticated stranger fill the security log by typing ids.
 function connectionNotFound(connectionId: UserConnection["id"]): ProviderError {
-  return new ProviderError({ kind: "invalid", retryable: false, message: connectionNotFoundMessage(connectionId) });
+  return new ProviderError({ kind: "invalid", retryable: false, message: connectionNotFoundMessage(connectionId, ownText) });
 }
 
 export function ownedConnectionRead(deps: InferenceDeps): OwnedConnectionRead {

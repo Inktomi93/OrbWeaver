@@ -22,6 +22,7 @@ import type { UserMacroDef, UserMacroInputValue } from "@orb/kit/macro";
 import { MACRO_ARG_TYPES, MACRO_NAME_RE, USER_MACRO_INPUT_KINDS } from "@orb/kit/macro";
 import type { MessageRole } from "@orb/kit/message-role";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
+import { readOwnKey } from "@orb/kit/objects";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
@@ -269,7 +270,7 @@ export const CLAUDE_RUNTIME_ENV_KNOBS = [
 ] as const;
 const CLAUDE_RUNTIME_ENV_KNOB_SET: ReadonlySet<string> = new Set<string>(CLAUDE_RUNTIME_ENV_KNOBS);
 
-export function isAllowedClaudeRuntimeEnvKey(key: string): boolean {
+export function isAllowedClaudeRuntimeEnvKey(key: string): key is (typeof CLAUDE_RUNTIME_ENV_KNOBS)[number] {
   return CLAUDE_RUNTIME_ENV_KNOB_SET.has(key);
 }
 
@@ -3723,7 +3724,7 @@ const intoFormatString =
 // Every top-level ST field the mapper reads, with the seat it lands on, in one table: the unrecognised-field report
 // reads its keys, so a field the mapper reads is never reported as lost and a listed field always has a reader.
 // `new_chat_prompt` lands on `formatStrings.newChatMarker`, the history-start boundary the assembler reads.
-const ST_FIELD_SEATS: Readonly<Record<string, StSeatReader>> = {
+const ST_FIELD_SEATS = {
   temperature: intoKnob("temperature"),
   top_p: intoKnob("topP"),
   top_k: intoKnob("topK", offAtOrBelow(ST_DISABLED_NUMERIC)),
@@ -3768,7 +3769,7 @@ const ST_FIELD_SEATS: Readonly<Record<string, StSeatReader>> = {
   continue_nudge_prompt: intoFormatString("continueNudge"),
   impersonation_prompt: intoFormatString("impersonateNudge"),
   new_chat_prompt: intoFormatString("newChatMarker"),
-};
+} as const satisfies Readonly<Record<string, StSeatReader>>;
 
 /** Map every top-level ST field the mapper has a seat for. */
 function mapSeats(raw: Record<string, unknown>): StSeats {
@@ -4088,11 +4089,11 @@ const KNOB_TO_ST: Readonly<Partial<Record<string, string>>> = Object.fromEntries
     seed: "seed",
   }),
 );
-const FORMAT_STRING_TO_ST: Readonly<Partial<Record<string, string>>> = {
+const FORMAT_STRING_TO_ST = {
   continueNudge: "continue_nudge_prompt",
   impersonateNudge: "impersonation_prompt",
   newChatMarker: "new_chat_prompt",
-};
+} as const satisfies Readonly<Record<string, string>>;
 const ST_GLOBAL_SETTING_REASON = "SillyTavern keeps this as a global setting, not in a preset file, so the preset does not carry it.";
 const NO_ST_SEAT_REASON = "SillyTavern presets have no setting for this, so the preset does not carry it.";
 
@@ -4155,7 +4156,7 @@ export function exportStChatCompletionPreset(
     preset["continue_postfix"] = CONTINUE_POSTFIX_TO_ST[config.continuePostfix];
   }
   for (const [slot, text] of Object.entries(config.formatStrings ?? {})) {
-    const field = FORMAT_STRING_TO_ST[slot];
+    const field = readOwnKey(FORMAT_STRING_TO_ST, slot);
     if (field === undefined) {
       left.push({ field: `formatStrings.${slot}`, reason: NO_ST_SEAT_REASON });
     } else {

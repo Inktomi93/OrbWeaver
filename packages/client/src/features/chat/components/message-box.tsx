@@ -12,10 +12,17 @@ import type { RowSkin } from "../lib/message-row-variants.ts";
 
 const MESSAGE_BUBBLE_SLOT = "message-bubble";
 
+// A speech card's long corner is on the speaker's side: the user's, or the other side for every other speaker.
+const SPEECH_CORNERS = {
+  user: "speechUser",
+  assistant: "speechAssistant",
+  system: "speechAssistant",
+} as const satisfies Readonly<Record<MessageRole, "speechAssistant" | "speechUser">>;
+
 // The corner variant for a skin's corner set; a speech card's long corner follows the speaker's side.
 function cornersFor(set: RowSkin["corners"], role: MessageRole): "card" | "speechAssistant" | "speechUser" | "pill" {
   if (set === "speech") {
-    return role === "user" ? "speechUser" : "speechAssistant";
+    return SPEECH_CORNERS[role];
   }
   return set;
 }

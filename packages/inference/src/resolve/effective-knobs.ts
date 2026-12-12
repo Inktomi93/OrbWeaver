@@ -81,12 +81,14 @@ function readingOf(knob: EffectiveKnob, probe: KnobProbe, capability: Generation
   return serverDefault === undefined ? undefined : { value: serverDefault, provenance: "serverDefault" };
 }
 
-// A sampler with no reasoning input: the preset's own field and the funnel's value under one key, so a row
-// cannot read one knob's preset field beside another's resolved value.
-type PlainSampler = Extract<EffectiveKnob, keyof ResolvedSampling>;
+// The samplers with no reasoning input: the preset's own field and the funnel's value under one key, so a row
+// cannot read one knob's preset field beside another's resolved value. A knob outside this tuple reaches the switch in
+// `probeOf`, whose `assertNever` fails `tsc` until the knob gets a case there or joins the tuple.
+const PLAIN_SAMPLERS = [...SAMPLING_RANGE_KNOBS, "seed"] as const satisfies readonly Extract<EffectiveKnob, keyof ResolvedSampling>[];
+type PlainSampler = (typeof PLAIN_SAMPLERS)[number];
 
 function isPlainSampler(knob: EffectiveKnob): knob is PlainSampler {
-  return knob === "seed" || SAMPLING_RANGE_KNOBS.some((sampler) => sampler === knob);
+  return PLAIN_SAMPLERS.includes(knob);
 }
 
 // What one knob's probe reads. The plain samplers are one rule over their keys; every other knob names its rungs by

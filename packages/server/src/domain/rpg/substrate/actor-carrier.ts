@@ -4,6 +4,13 @@
 import type { RpgActorRef, RpgSheet, RpgTrackerCarrier } from "@orb/contracts/rpg";
 import { actorRefKey } from "@orb/contracts/rpg";
 
+// A cast npc carries as the npcs class; a character or a user in the party carries as the party.
+const CARRIER_CLASS = {
+  npc: "npcs",
+  character: "party",
+  user: "party",
+} as const satisfies Readonly<Record<RpgActorRef["kind"], RpgTrackerCarrier["kind"]>>;
+
 /** THE carrier record for ANY actor (R2) — the ONE derivation of "what class is this person, and what are
  *  their exceptions". `kind` comes off `actorRef.kind`, so the classes partition PEOPLE, not rows. That is the
  *  §1.4 read/write drift fix and it is structural: the view used to classify by which PLANE a row sat on, so a
@@ -17,7 +24,7 @@ export function actorCarrier(ref: RpgActorRef, name: string, sheet: RpgSheet | u
   return {
     actorKey: actorRefKey(ref),
     name,
-    kind: ref.kind === "npc" ? "npcs" : "party",
+    kind: CARRIER_CLASS[ref.kind],
     grants: sheet?.trackerGrants ?? [],
     revokes: sheet?.trackerRevokes ?? [],
   };

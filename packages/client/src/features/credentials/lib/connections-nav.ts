@@ -18,11 +18,14 @@ import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
 
 /** The Model roles leaves a deep link can name, by the role row that renders each one's picker. */
-export const ROLE_SETTING_IDS: Readonly<Partial<Record<RoutableTask, string>>> = {
+export const ROLE_SETTING_IDS: Readonly<Record<RoutableTask, string | null>> = {
   chat: CHAT_MODEL_SETTING,
   summarize: UTILITY_MODEL_SETTING,
   embed: EMBED_MODEL_SETTING,
   rerank: RERANK_MODEL_SETTING,
+  generateImage: null,
+  imageEmbed: null,
+  buddy: null,
 };
 
 export const CONNECTIONS_LIST_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG.connections, CONNECTIONS_LIST_SUB);

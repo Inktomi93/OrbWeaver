@@ -1,6 +1,8 @@
 // The one reader of a seed palette's static values at scope time. A seed's block retunes its hosts and inks away
 // from anything a carried base derives, so a scope over a seed reads them here: its prose inks, the surfaces a
 // pick is read on, and the tone palette its accent is judged on (D336, D355).
+
+import { readOwnKey } from "@orb/kit/objects";
 import type { CarriedToneHost, Oklch, TonePalette } from "@orb/kit/theme-derivation";
 import { CARRIED_TONE_HOSTS, surfacePolarity } from "@orb/kit/theme-derivation";
 import type { ProseInks } from "#lib";
@@ -19,12 +21,12 @@ const PROSE_INK_TOKENS = {
 /** A seed's value for a token, read through its base: the root palette's, or the value set that paints that base. `null` when no seed paints it. */
 function seedValuesOf(background: string | undefined): ((token: keyof typeof TOKENS) => string) | null {
   const backgroundVar = TOKENS["color.background"].cssVar;
-  const set = Object.values(SEED_THEME_VALUE_SETS).find(({ vars }) => (vars as Readonly<Record<string, string>>)[backgroundVar] === background);
+  const set = Object.values(SEED_THEME_VALUE_SETS).find(({ vars }) => readOwnKey(vars, backgroundVar) === background);
   if (set === undefined && background !== TOKENS["color.background"].value) {
     return null;
   }
-  const seeded = set?.vars as Readonly<Record<string, string>> | undefined;
-  return (token) => seeded?.[TOKENS[token].cssVar] ?? TOKENS[token].value;
+  const seeded = set?.vars;
+  return (token) => (seeded === undefined ? undefined : readOwnKey(seeded, TOKENS[token].cssVar)) ?? TOKENS[token].value;
 }
 
 /** A seed's inks are static CSS that no scope hands down, so its base names them. */

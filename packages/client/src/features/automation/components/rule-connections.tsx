@@ -43,11 +43,11 @@ function RuleConnectionsBody({ ruleId, tasks }: RuleConnectionsProps): ReactElem
           key={row.task}
           actor={actor}
           connections={connections}
-          description={RULE_SLOT_DESCRIPTIONS[row.task]}
+          description={RULE_SLOT_DESCRIPTIONS[row.task] ?? undefined}
           invalidation={invalidation}
           row={row}
           trpc={trpc}
-          unsetEffect={RULE_UNSET_EFFECTS[row.task]}
+          unsetEffect={RULE_UNSET_EFFECTS[row.task] ?? undefined}
           unsetLabel={ruleSlotFollowsRoleLabel(row.label)}
           view={bindings.find((view) => view.task === row.task) ?? null}
         />
@@ -59,7 +59,12 @@ function RuleConnectionsBody({ ruleId, tasks }: RuleConnectionsProps): ReactElem
 /** What a slot means for a rule: which of its arms spend through it. What an unset slot does stays visible: the picker
  *  reads "Same as my <role> role" and the readout names the connection it resolves to.
  *  Only the tasks `AUTOMATION_ARM_BINDING_TASK` names can reach a rule's editor; the rest keep the row's copy. */
-const RULE_SLOT_DESCRIPTIONS: Partial<Record<RoutableTask, string>> = {
+const RULE_SLOT_DESCRIPTIONS: Record<RoutableTask, string | null> = {
   chat: "Turns this rule starts or suggests run on it.",
   generateImage: "Pictures this rule makes are drawn with it.",
+  summarize: null,
+  embed: null,
+  imageEmbed: null,
+  rerank: null,
+  buddy: null,
 };

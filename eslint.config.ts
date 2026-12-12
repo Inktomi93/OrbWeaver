@@ -16,6 +16,7 @@ import {
   exportedRosters,
   homeReasons,
   homes,
+  inlineUnionPairs,
   lazy,
   listSlotSurfacePaths,
   memberNamed,
@@ -2007,6 +2008,7 @@ const localPlugin = createOrbPlugin({
   exportedLabels: lazy(() => exportedLabels(ROOT, PRODUCTION_MODULES())),
   exportedProductionValues: lazy(() => exportedProductionValues(ROOT, PRODUCTION_MODULES())),
   exportedRosters: lazy(() => exportedRosters(ROOT, PRODUCTION_MODULES())),
+  inlineUnionPairs: lazy(() => inlineUnionPairs(PRODUCTION_MODULES())),
   appearanceVocabulary: appearanceChannelVocabulary(),
   browserUnsupported: withoutPolyfilled(UNSUPPORTED_AT_FLOOR, POLYFILLED_BUILTINS),
   browserUnsupportedBeforePolyfills: UNSUPPORTED_AT_FLOOR,
@@ -2943,7 +2945,8 @@ export default [
   {
     // These two suites pin the wire spelling itself, so a derived value would make them assert nothing: the first
     // asserts that a code is a member of two vocabularies, the second reads the key spellings of the shipped env files.
-    files: ["tests/**/*.{ts,tsx}"],
+    // A script copies a production value as a test does, and drifts the same way.
+    files: ["tests/**/*.{ts,tsx}", "scripts/**/*.ts"],
     ignores: homes("tests/contracts/inference/warnings.contract.test.ts", "tests/tooling/container-security-config.int.test.ts"),
     plugins: { orb: localPlugin },
     rules: { "orb/no-hand-copied-label": ["error", { scope: "all" }] },

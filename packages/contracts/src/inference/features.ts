@@ -198,11 +198,11 @@ export const REASONING_BUDGET_FIELDS = ["thinking_budget_tokens", "thinking_toke
 export const SAMPLER_ORDER_SPELLINGS = ["llama-cpp", "koboldcpp"] as const;
 export type SamplerOrderSpelling = (typeof SAMPLER_ORDER_SPELLINGS)[number];
 
-/** Each vocabulary's body key and per-stage token. A stage with no token is not orderable in it. llama.cpp:
+/** Each vocabulary's body key and per-stage token. A stage whose token is `null` is not orderable in it. llama.cpp:
  *  `common_sampler_types_from_names` canonical names; KoboldCpp: `expose.h` `enum samplers` ids, where min-p,
  *  DRY, XTC and top-n-sigma run at fixed places outside the order. */
 export const SAMPLER_ORDER_TOKENS: Readonly<
-  Record<SamplerOrderSpelling, { readonly key: string; readonly tokens: Readonly<Partial<Record<SamplerStage, string | number>>> }>
+  Record<SamplerOrderSpelling, { readonly key: string; readonly tokens: Readonly<Record<SamplerStage, string | number | null>> }>
 > = {
   "llama-cpp": {
     key: "samplers",
@@ -217,9 +217,13 @@ export const SAMPLER_ORDER_TOKENS: Readonly<
       xtc: "xtc",
       temperature: "temperature",
       adaptiveP: "adaptive_p",
+      topA: null,
     },
   },
-  koboldcpp: { key: "sampler_order", tokens: { penalties: 6, topK: 0, topA: 1, typicalP: 4, topP: 2, temperature: 5 } },
+  koboldcpp: {
+    key: "sampler_order",
+    tokens: { penalties: 6, topK: 0, topA: 1, typicalP: 4, topP: 2, temperature: 5, dry: null, topNSigma: null, minP: null, xtc: null, adaptiveP: null },
+  },
 };
 
 /** How a delivered trailing-assistant row is continued on this server. `continue-final-message` = vLLM's
@@ -376,6 +380,10 @@ export const CHAT_DELTA_KEY = {
   extraContent: "extra_content",
   index: "index",
 } as const satisfies MemberMap<ChatDeltaKey>;
+
+/** A choice's `message` or `delta` of an openai-compatible chat reply, by the delta keys alone, so a misspelled key in a
+ *  slot a re-spelling builds fails `tsc`. */
+export type ChatReplySlot = Readonly<Partial<Record<ChatDeltaKey, unknown>>>;
 
 /** Which image-generation arm the server exposes: the images API (`imageModel(id)` against
  *  `/v1/images/generations` + `/edits`) or chat-with-image-output (`modalities: ["text","image"]`). */

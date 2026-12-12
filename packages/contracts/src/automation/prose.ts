@@ -20,7 +20,7 @@
 // The slot SHAPE comes from `#prose-slot`, never `#prose` (a `#prose` import here closes a `no-circular`
 // cycle — `#prose` imports this table to compose `PROSE_SLOTS`).
 
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotIdUnder } from "#prose-slot";
 
 export const AUTOMATION_PROSE_SLOTS = {
   "automation.autobg.task": {
@@ -180,4 +180,4 @@ export const AUTOMATION_PROSE_SLOTS = {
     title: "Story-direction frame",
     fires: "Every turn a story-analysis rule has standing guidance — wraps that guidance.",
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"automation">, ProseSlotDef>>;

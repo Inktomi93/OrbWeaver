@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { Badge, STATUS_PILL_VARIANT } from "#primitives/badge";
 import { Button } from "#primitives/button";
@@ -59,6 +59,13 @@ export interface CompareBlocksProps {
 const DECISION_STATES = ["kept", "discarded", "undecided"] as const;
 /** Where one block stands in the review: kept, discarded, or not yet decided. */
 type DecisionState = (typeof DECISION_STATES)[number];
+
+// The kept block's verb is the pressed one.
+const DECISION_VARIANT = {
+  kept: "solid",
+  discarded: "outline",
+  undecided: "outline",
+} as const satisfies Readonly<Record<DecisionState, ComponentProps<typeof Button>["variant"]>>;
 
 const DECISION_WORD: Record<DecisionState, string> = {
   kept: "Kept",
@@ -172,7 +179,7 @@ function ReviewVerbs({
     <div className={slots.verbRow()} data-slot="compare-block-verbs">
       <Button
         aria-pressed={decision === "kept"}
-        variant={decision === "kept" ? "solid" : "outline"}
+        variant={DECISION_VARIANT[decision]}
         onClick={(): void => onDecide(decision === "kept" ? null : true)}
         size="sm"
       >

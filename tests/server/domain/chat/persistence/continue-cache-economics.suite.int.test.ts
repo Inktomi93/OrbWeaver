@@ -2,6 +2,7 @@
 // byte-for-byte; fresh continuations cannot claim replay hits for disabled cache requests.
 // @subject packages/server/src/domain/chat/verbs/turn.ts
 
+import type { OpenAiCompatApi } from "@orb/contracts/inference";
 import { builtinProvider, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { messageVariants } from "@orb/db";
@@ -24,7 +25,7 @@ const METHODS = ["undoContinue", "revertContinue"] as const;
 const CACHE_KINDS = ["miss", "hit"] as const;
 const SOURCE_IDS = ["gen-cache-base", "gen-cache-a", "gen-cache-b"] as const;
 
-type Route = "chat-completions" | "responses";
+type Route = OpenAiCompatApi;
 
 function nativeCacheReply(physicalIndex: number, kind: (typeof CACHE_KINDS)[number], route: Route): Response {
   const index = kind === "hit" && physicalIndex > 0 ? physicalIndex - 1 : physicalIndex;

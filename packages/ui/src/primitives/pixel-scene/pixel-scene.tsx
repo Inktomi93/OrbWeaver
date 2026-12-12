@@ -10,7 +10,7 @@
 
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { pixelFrameLayer, pixelShapeAttrs } from "#lib";
-import type { PixelSceneBox, PixelSceneDepth, PixelScenePaint } from "./model.ts";
+import type { PixelSceneBox, PixelSceneDepth, PixelScenePaint, PixelSceneRest } from "./model.ts";
 import { PIXEL_SCENE_DEPTHS } from "./model.ts";
 import { pixelSceneVariants } from "./variants.ts";
 
@@ -57,7 +57,7 @@ export interface PixelSceneSlotProps {
   /** Where the art stands along the row. */
   readonly align?: "start" | "center" | "end";
   /** The edge the art rests on: standing on the box's bottom, or hanging from its top. */
-  readonly rest?: "bottom" | "top";
+  readonly rest?: PixelSceneRest;
   /** Moves the art this many art pixels along the row, for art whose own cell carries a margin before it. */
   readonly shiftX?: number;
   /** A stable name for the slot, for owner CSS and probes. */

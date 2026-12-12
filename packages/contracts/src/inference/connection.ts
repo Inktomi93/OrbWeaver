@@ -95,6 +95,20 @@ export const userConnectionSchema = z
   .strip();
 export type UserConnection = z.infer<typeof userConnectionSchema>;
 
+/** The one refusal text a foreign or absent connection id is answered with, by the runtime's id-taking reads
+ *  (`packages/inference/src/resolve/resolve-task.ts`) and by the connection domain's door alike. The two facts it stands for ("that row is
+ *  someone else's" and "there is no such row") must be one indistinguishable answer, or the pair is an existence oracle
+ *  for any id a caller can type. The error kind is already collapsed, but `invalid` is the one kind the transport lets
+ *  carry its own message to the caller (`packages/server/src/transport/trpc/error-mapping.ts`), so the words are half
+ *  of the answer. The distinction survives inward, in the `securityEvent` the owner-mismatch arm records. The caller's
+ *  tag mints the sentence: `String.raw` for plain text, or a brand's own-words mint where the reader takes one. */
+export function connectionNotFoundMessage<Text>(
+  connectionId: UserConnection["id"],
+  words: (sentence: TemplateStringsArray, id: UserConnection["id"]) => Text,
+): Text {
+  return words`connection ${connectionId} not found`;
+}
+
 /** One actor's pick of a connection for ONE routable task. Exactly one of the three actor ids is set,
  *  matching `actorKind` (the `chat_participants` kind-shape idiom); `connectionId` is `null` after the row it
  *  pointed at was deleted (SET NULL) — the binding survives as `no-connection`, never a dangling id. */

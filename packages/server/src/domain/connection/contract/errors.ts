@@ -3,7 +3,7 @@
 // §7.5); every reader imports them from there.
 
 import type { EmbedWidthRefusalDetail, ProviderId, RoutableTask } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, connectionNotFoundMessage } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { LookupText, UserConnectionId } from "@orb/kit/ids";
 
@@ -62,6 +62,6 @@ export class RoleModelUnsetError extends DomainOperationError {
 export class ConnectionNotFoundError extends DomainOperationError {
   declare readonly code: typeof CONNECTION_OP_CODES.notFound;
   constructor(connectionId: UserConnectionId) {
-    super(CONNECTION_OP_CODES.notFound, `connection ${connectionId} not found`);
+    super(CONNECTION_OP_CODES.notFound, connectionNotFoundMessage(connectionId, String.raw));
   }
 }

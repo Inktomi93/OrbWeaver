@@ -76,13 +76,17 @@ export interface ActiveQuerySpace {
   readonly connection: QueryEmbedConnection;
 }
 
+const SEARCH_READINESS = ["ready", "downloading"] as const;
+/** A search model's readiness as the search reads it. */
+export type SearchReadiness = (typeof SEARCH_READINESS)[number];
+
 /** Whether a built-in model a search runs is ready. `downloading` started its download and answers without waiting
  *  for it; a model served elsewhere, or one whose load failed, is `ready`, so the search runs and meets its own error. */
 export interface SearchModelReadiness {
   /** The query encoder the search just resolved. */
-  readonly encoder: (connection: Pick<QueryEmbedConnection, "wire" | "model" | "capability">) => Promise<"ready" | "downloading">;
+  readonly encoder: (connection: Pick<QueryEmbedConnection, "wire" | "model" | "capability">) => Promise<SearchReadiness>;
   /** The owner's reranker. One that does not resolve is `ready`: the search degrades it to unreranked hits. */
-  readonly reranker: (params: { readonly ownerId: UserId; readonly signal: AbortSignal }) => Promise<"ready" | "downloading">;
+  readonly reranker: (params: { readonly ownerId: UserId; readonly signal: AbortSignal }) => Promise<SearchReadiness>;
 }
 
 /** DI bundle the search verbs close over. Read-only (ReadOnlyDb — a write call is a tsc error). */

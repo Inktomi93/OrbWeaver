@@ -13,6 +13,16 @@ const RESTART_SERVER_LABEL = "Restart server";
 const RESTART_NOT_READY_COPY = "Waiting for live updates before restart becomes available.";
 const RESTART_PHASES = ["idle", "requesting", "waiting", "response-unavailable", "recovered", "recovered-uncertain"] as const;
 type RestartPhase = (typeof RESTART_PHASES)[number];
+
+// An idle hint is a gloss; a restart in progress or just done is quiet status text.
+const PHASE_VOICE = {
+  idle: "gloss",
+  requesting: "quiet",
+  waiting: "quiet",
+  "response-unavailable": "quiet",
+  recovered: "quiet",
+  "recovered-uncertain": "quiet",
+} as const satisfies Readonly<Record<RestartPhase, "gloss" | "quiet">>;
 const RESTART_ADMISSIONS = ["pending", "accepted", "uncertain"] as const;
 interface RestartOperation {
   admission: (typeof RESTART_ADMISSIONS)[number];
@@ -120,7 +130,7 @@ export function RestartServerControl(): ReactElement {
           </Button>
         }
       />
-      <Text cap="prose" id={hintId} voice={phase === "idle" ? "gloss" : "quiet"} role={phase === "idle" ? undefined : "status"}>
+      <Text cap="prose" id={hintId} voice={PHASE_VOICE[phase]} role={phase === "idle" ? undefined : "status"}>
         {statusCopy}
       </Text>
     </Stack>

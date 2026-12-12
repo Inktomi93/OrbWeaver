@@ -28,8 +28,8 @@ const MIN_ROUTE_SEGMENTS = 2;
 const ENV_EXPORT = /(?:_ENV|_KEY)S?$/u;
 const ENV_VALUE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/u;
 
-/** What an extended entry is. A label-kind entry is located by a spec; the others are values that test code asserts or sends. */
-const EXTENDED_KINDS = ["function", "copy", "code", "route", "env"] as const;
+/** What an extended entry is. A function or catalog (`copy`) entry is located by a spec; the others are values that test code asserts or sends. */
+const EXTENDED_KINDS = ["function", "copy", "home", "code", "route", "env"] as const;
 type ExtendedKind = (typeof EXTENDED_KINDS)[number];
 
 /** One exported string: the module that owns it and the path to it, such as `IMMERSIVE_CARD_LABELS.rawSource`. */
@@ -197,7 +197,7 @@ function extendedStrings(module: string, source: ts.SourceFile): [string, string
   const found: [string, string, ExtendedKind][] = [];
   const copyModule = COPY_MODULE.test(module) && !hasValueImport(source);
   if (copyModule) {
-    found.push(...stringConstants(source, () => true, "copy"));
+    found.push(...stringConstants(source, () => true, "home"));
   }
   for (const { name, body } of exportedFunctions(source)) {
     if (copyModule || LABEL_FUNCTION.test(name)) {
@@ -392,7 +392,11 @@ interface HelperNameTracker {
   readonly finish: () => void;
 }
 
-const VALUE_KINDS: ReadonlySet<ExtendedKind | undefined> = new Set<ExtendedKind>(["code", "route", "env"]);
+// A code, route or env key is asserted or sent wherever a test or script writes it. A string a copy or names module
+// exports is judged at a locator, and at any other string only where the checker ties the literal to its home: a
+// short word such as "none" is that module's only when the slot it fills is typed by that module.
+const VALUE_KINDS: ReadonlySet<ExtendedKind | undefined> = new Set<ExtendedKind>(["home", "code", "route", "env"]);
+const HOME_KIND: ExtendedKind = "home";
 
 // A route is matched whole, or as the head of a longer path: a query, or the id after a `:param` segment.
 function routeHead(route: string): string {
@@ -462,11 +466,98 @@ function valueIndex(extended: ReadonlyMap<string, ExportedLabel>): ValueIndex {
 }
 
 function reporter(context: OrbRuleContext): (node: TSESTree.Node, value: string, owner: ExportedLabel) => void {
-  return (node, value, owner) =>
+  const reported = new Set<TSESTree.Node>();
+  return (node, value, owner) => {
+    if (reported.has(node)) {
+      return;
+    }
+    reported.add(node);
     context.report({
       node,
       message: `"${value}" is hand-copied: ${owner.module} exports it as ${owner.exportName}. Import it so the test follows the product.`,
     });
+  };
+}
+
+// Whether the checker ties a literal to the module that owns its value: the annotation of the slot it fills names a
+// type or a `typeof` constant that module declares (`typeof LOADED_MARKER_PREFIX`), or the slot's type is an alias that
+// module declares. A member of a closed string union is the checker's to hold and ties nothing. A file linted without a
+// program ties nothing.
+function homeTie(context: OrbRuleContext): (node: TSESTree.Node, owner: ExportedLabel) => boolean {
+  const services = context.sourceCode.parserServices;
+  const program = services?.program ?? undefined;
+  const nodes = services?.esTreeNodeToTSNodeMap;
+  if (program === undefined || nodes === undefined) {
+    return () => false;
+  }
+  const checker = program.getTypeChecker();
+  const declaredIn = (symbol: ts.Symbol | undefined, module: string): boolean => {
+    const target = symbol?.declarations?.some(ts.isImportSpecifier) === true ? checker.getAliasedSymbol(symbol) : symbol;
+    return (target?.declarations ?? []).some((declaration) => declaration.getSourceFile().fileName.endsWith(`/${module}`));
+  };
+  const namesHome = (annotation: ts.Node | undefined, module: string): boolean => {
+    if (annotation === undefined) {
+      return false;
+    }
+    const named = nameOfType(annotation);
+    return (
+      (named !== undefined && declaredIn(checker.getSymbolAtLocation(named), module)) ||
+      ts.forEachChild(annotation, (child) => (namesHome(child, module) ? true : undefined)) === true
+    );
+  };
+  return (node, owner) => {
+    const literal = nodes.get(node);
+    if (!ts.isExpression(literal)) {
+      return false;
+    }
+    const slot = checker.getContextualType(literal);
+    if (slot !== undefined && isClosedVocabulary(slot)) {
+      return false;
+    }
+    const parts = slot === undefined ? [] : [slot, ...(slot.isUnion() ? slot.types : [])];
+    return namesHome(slotAnnotation(checker, literal), owner.module) || parts.some((part) => declaredIn(part.aliasSymbol, owner.module));
+  };
+}
+
+// A slot typed by a union of string literals: `tsc` checks a member spelled there against the union, so a renamed member
+// fails the build, and a tuple's member has no export of its own to import.
+function isClosedVocabulary(slot: ts.Type): boolean {
+  return slot.isUnion() && slot.types.every((part) => part.isStringLiteral());
+}
+
+// The name a type reference or a `typeof` query reads.
+function nameOfType(annotation: ts.Node): ts.EntityName | undefined {
+  if (ts.isTypeReferenceNode(annotation)) {
+    return annotation.typeName;
+  }
+  return ts.isTypeQueryNode(annotation) ? annotation.exprName : undefined;
+}
+
+// The type of the property a literal is assigned to, read off the object literal's contextual type.
+function propertyAnnotation(checker: ts.TypeChecker, assignment: ts.PropertyAssignment): ts.TypeNode | undefined {
+  const declaration = checker.getContextualType(assignment.parent)?.getProperty(assignment.name.getText())?.valueDeclaration;
+  return declaration !== undefined && (ts.isPropertySignature(declaration) || ts.isPropertyDeclaration(declaration)) ? declaration.type : undefined;
+}
+
+// The type of the parameter a literal is passed to.
+function parameterAnnotation(checker: ts.TypeChecker, call: ts.CallExpression | ts.NewExpression, literal: ts.Expression): ts.TypeNode | undefined {
+  const index = call.arguments?.indexOf(literal) ?? -1;
+  const signature = index === -1 ? undefined : checker.getResolvedSignature(call);
+  const declaration = signature?.getParameters()[index]?.valueDeclaration;
+  return declaration !== undefined && ts.isParameter(declaration) ? declaration.type : undefined;
+}
+
+// The type annotation of the slot a literal fills: the declaration it initializes, the parameter it is passed to, or the
+// property it is assigned to.
+function slotAnnotation(checker: ts.TypeChecker, literal: ts.Expression): ts.TypeNode | undefined {
+  const { parent } = literal;
+  if ((ts.isVariableDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isParameter(parent)) && parent.initializer === literal) {
+    return parent.type;
+  }
+  if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) {
+    return parameterAnnotation(checker, parent, literal);
+  }
+  return ts.isPropertyAssignment(parent) && parent.initializer === literal ? propertyAnnotation(checker, parent) : undefined;
 }
 
 export function handCopiedLabelRule(labelIndex: () => ReadonlyMap<string, ExportedLabel>, extendedIndex: () => ReadonlyMap<string, ExportedLabel>): OrbRule {
@@ -482,17 +573,17 @@ export function handCopiedLabelRule(labelIndex: () => ReadonlyMap<string, Export
       const extended = extendedIndex();
       const { values, routes } = valuesOf();
       const report = reporter(context);
-      // A code, route or env key is asserted or sent wherever a test writes it, so every string site is judged.
+      const tied = homeTie(context);
       const judge = (node: TSESTree.Node, whole: string | null, head: string): void => {
         const owner = isValueSite(node) ? ((whole === null ? undefined : values.get(whole)) ?? routeOwner(whole ?? head, routes)) : undefined;
-        if (owner !== undefined) {
+        if (owner !== undefined && (owner.kind !== HOME_KIND || tied(node, owner))) {
           report(node, whole ?? head, owner);
         }
       };
-      // The label an exported string names at a locator call: a label kind, never a code, route or env key.
+      // The label an exported string names at a locator call: a label or home kind, never a code, route or env key.
       const locatorOwner = (value: string): ExportedLabel | undefined => {
         const extendedOwner = all ? extended.get(value) : undefined;
-        return labels.get(value) ?? (VALUE_KINDS.has(extendedOwner?.kind) ? undefined : extendedOwner);
+        return labels.get(value) ?? (VALUE_KINDS.has(extendedOwner?.kind) && extendedOwner?.kind !== HOME_KIND ? undefined : extendedOwner);
       };
       const judgeName = (name: TSESTree.Node): void => {
         for (const arm of nameArms(name)) {

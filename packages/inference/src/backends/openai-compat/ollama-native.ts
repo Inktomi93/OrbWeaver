@@ -4,6 +4,7 @@
 // sends `/api/chat` instead. Both ends are translated inside `wrapFetch`, the request in `shapeBody` and the reply
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
+import type { ChatReplySlot } from "@orb/contracts/inference";
 import { joinRoleText, OUTPUT_CAP_FIELDS, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
@@ -51,6 +52,13 @@ const DROPPED_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 type Json = Record<string, unknown>;
+
+// The keys of one Ollama `/api/chat` message, in Ollama's own spelling: its role is Ollama's word, not the OpenAI
+// delta's, and its reasoning rides `thinking`.
+const OLLAMA_MESSAGE_KEYS = ["role", "content", "images", "tool_calls", "thinking", "tool_name", "tool_call_id"] as const;
+type OllamaMessageKey = (typeof OLLAMA_MESSAGE_KEYS)[number];
+/** One message of an Ollama `/api/chat` body, so a misspelled key in a message this backend builds fails `tsc`. */
+type OllamaChatMessage = Readonly<Partial<Record<OllamaMessageKey, unknown>>>;
 
 function imageData(part: Json, label: ScrubbedText): string {
   const payload = part[CHAT_PART_TYPE.imageUrl];
@@ -116,7 +124,7 @@ function rememberToolNames(calls: unknown, toolNames: Map<string, string>): void
   }
 }
 
-function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label: ScrubbedText): Json {
+function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label: ScrubbedText): OllamaChatMessage {
   const { text, images } = contentOf(row["content"], label);
   const toolCalls = nativeToolCalls(row["tool_calls"]);
   const callId = typeof row["tool_call_id"] === "string" ? row["tool_call_id"] : undefined;
@@ -137,7 +145,7 @@ function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label:
 // `thinking`, and tool results paired with calls by name and id. The capture records the submitted history.
 // Ollama's llama-server chat path omits the separate thinking field while its Qwen3.5 renderer can place it in the
 // prompt, and the connection does not report which path handled a request (`docs/law/inference-local-servers-detail.md`).
-function nativeMessages(messages: unknown, label: ScrubbedText): Json[] {
+function nativeMessages(messages: unknown, label: ScrubbedText): OllamaChatMessage[] {
   const rows = Array.isArray(messages) ? messages.filter(isPlainObject) : [];
   const toolNames = new Map<string, string>();
   return rows.map((row) => {
@@ -213,7 +221,7 @@ function computedTopLevel(
   const computed: [string, () => unknown][] = [
     // `/api/chat` streams unless told otherwise, and the SDK's non-streaming generate sends no `stream` key.
     [STREAM_KEY, (): boolean => body[STREAM_KEY] === true],
-    [CHAT_BODY_KEY.messages, (): Json[] => nativeMessages(body[CHAT_BODY_KEY.messages], args.label)],
+    [CHAT_BODY_KEY.messages, (): OllamaChatMessage[] => nativeMessages(body[CHAT_BODY_KEY.messages], args.label)],
     [FORMAT_KEY, (): unknown => formatOf(body["response_format"])],
     [OLLAMA_THINK_KEY, (): boolean | string | undefined => thinkOf(body[CHAT_BODY_KEY.reasoningEffort], args.think, userOwned, args.warnings)],
     [KEEP_ALIVE_KEY, (): string | undefined => args.keepAlive],
@@ -328,7 +336,7 @@ function finishReasonOf(line: Json, state: StreamState): string | null {
   return line["done_reason"] === "length" ? "length" : "stop";
 }
 
-function slotOf(message: unknown, state: StreamState): Json {
+function slotOf(message: unknown, state: StreamState): ChatReplySlot {
   const msg = isPlainObject(message) ? message : {};
   const toolCalls = openAiToolCalls(msg["tool_calls"], state);
   return {

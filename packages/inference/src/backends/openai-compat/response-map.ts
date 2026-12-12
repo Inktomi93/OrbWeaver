@@ -5,6 +5,8 @@
 // as the server wrote it.
 //   • A declared-JSON 2xx that does not parse is the final `notJsonReply`, never an empty success.
 
+import type { ChatReplySlot } from "@orb/contracts/inference";
+import { CHAT_DELTA_KEY } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { readingSource } from "@orb/kit/stream-read";
@@ -108,7 +110,7 @@ function reshapedError(raw: unknown, map: FullResponseMap): Record<string, unkno
 // OpenAI's refusal channel has no map path: a vendor that sends one sends it under the OpenAI spelling, so it is carried
 // through the rebuild from there. Rebuilt away, the raw-chunk tap (`packages/inference/src/backends/openai-compat/raw-tap.ts`)
 // never sees it and a refused turn reads as an empty answer.
-function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): Record<string, unknown> {
+function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): ChatReplySlot {
   const content = readPath(raw, map.contentPath);
   const reasoning = readPath(raw, map.reasoningPath);
   const toolCalls = readPath(raw, map.toolCallsPath);
@@ -117,8 +119,8 @@ function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): Reco
     content: typeof content === "string" ? content : null,
     ...(typeof refusal === "string" ? { [REFUSAL_KEY]: refusal } : {}),
     ...(typeof reasoning === "string" ? { [CHAT_WIRE_KEY.reasoningContent]: reasoning } : {}),
-    ...(Array.isArray(toolCalls) ? { tool_calls: toolCalls } : {}),
-    ...(stream ? {} : { role: "assistant" }),
+    ...(Array.isArray(toolCalls) ? { [CHAT_DELTA_KEY.toolCalls]: toolCalls } : {}),
+    ...(stream ? {} : { [CHAT_DELTA_KEY.role]: "assistant" }),
   };
 }
 

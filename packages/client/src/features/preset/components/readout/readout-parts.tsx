@@ -10,7 +10,7 @@
 // interactions the whole readout carries are the sanctioned SELECTION echoes, and those live on the
 // panels that own a list.
 
-import type { AxesCarriage, GenerationRead, ResolvedWarning } from "@orb/contracts/inference";
+import type { AxesCarriage, AxisCarriage, ComposeAxis, GenerationRead, ResolvedWarning } from "@orb/contracts/inference";
 import { COMPOSE_AXES, contextLimitSource, leafAt, outputLimitSource, settableWindowMax, winnerOf } from "@orb/contracts/inference";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { Button } from "@orb/ui/button";
@@ -225,16 +225,16 @@ function axisRefusalLines(axes: AxesCarriage): readonly string[] {
 /** One line per axis that carried with something to say: what the wire is told. The readout previews a preset with no tools,
  *  trailing message or structured output, so no axis gives way to a fallback here. An axis that carried its quiet trait has no line. */
 function axisCarriedLines(axes: AxesCarriage): readonly string[] {
-  return COMPOSE_AXES.flatMap((axis) => {
-    const carriage = axes[axis];
-    if (carriage.status !== "carried") {
-      return [];
-    }
-    // The record is typed per axis, so a trait read through the axis loop widens to the union of every axis's words.
-    const traits: Readonly<Record<string, string | null>> = AXIS_TRAIT_WORDS[axis];
-    const words = traits[carriage.trait];
-    return words === null || words === undefined ? [] : [axisCarriedLine(axis, words)];
-  });
+  return COMPOSE_AXES.flatMap((axis) => carriedLineOf(axis, axes[axis]));
+}
+
+// Generic in the axis, so the trait is read from its own axis's words and a trait renamed on one axis fails `tsc` here.
+function carriedLineOf<A extends ComposeAxis>(axis: A, carriage: AxisCarriage<A>): readonly string[] {
+  if (carriage.status !== "carried") {
+    return [];
+  }
+  const words = AXIS_TRAIT_WORDS[axis][carriage.trait];
+  return words === null ? [] : [axisCarriedLine(axis, words)];
 }
 
 // A warning has no id of its own, and two of one code can state different details, so each is keyed by its code and how

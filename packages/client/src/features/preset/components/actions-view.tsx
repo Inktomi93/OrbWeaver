@@ -43,7 +43,7 @@ import { Row, Section, Stack, Surface } from "@orb/ui/layout";
 import { editActionName } from "@orb/ui/lib";
 import { ListRow } from "@orb/ui/list-row";
 import { Text } from "@orb/ui/text";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { Band, MutedLine } from "#components";
 import type { AppFormInstance } from "#forms/editor";
@@ -69,6 +69,13 @@ type PresetForm = AppFormInstance<PresetEditorValues>;
 /** The three cross-link states for the `guided_instruction` marker's health. */
 const MARKER_HEALTHS = ["healthy", "off", "absent"] as const;
 type MarkerHealth = (typeof MARKER_HEALTHS)[number];
+
+// A healthy marker reads as information; an off or absent one as a warning.
+const MARKER_HEALTH_TONE = {
+  healthy: "info",
+  off: "warning",
+  absent: "warning",
+} as const satisfies Readonly<Record<MarkerHealth, ComponentProps<typeof Badge>["tone"]>>;
 
 const MARKER_HEALTH_LABEL: Record<MarkerHealth, string> = {
   healthy: "Delivers via Guided instruction",
@@ -399,7 +406,7 @@ function MarkerCrossLink({
   // text-height wrapper so the pill IS the visible box, rather than a pill floating in a control box.
   return (
     <InlineAction self="start" disabled={health === "absent"} variant="ghost" onClick={onClick} step="label" type="button">
-      <Badge tone={health === "healthy" ? "info" : "warning"} size="sm">
+      <Badge tone={MARKER_HEALTH_TONE[health]} size="sm">
         {MARKER_HEALTH_LABEL[health]}
         <Icon icon={ExternalLink} size="xs" />
       </Badge>

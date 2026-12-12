@@ -1,6 +1,8 @@
 // The section VOCABULARY — apart from shell-store.ts (which re-exports it, so every existing
 // import path still resolves). Pure data + guards only; the store owns all state.
 
+import { readOwnKey } from "@orb/kit/objects";
+
 /** The rail's navigable sections. `home` leads: it is the landing section (its rail affordance is the
  *  brand glyph, `rail.brand`), and the tuple order IS the rail/mobile-bar order.
  *  EDITING THIS TUPLE: walk the ten coupled sites in client-architecture-lockdown.md §6a (the SECTION_IDS
@@ -25,10 +27,10 @@ export type SectionId = (typeof SECTION_IDS)[number];
  *  (R2), so `config` is the same shelf under a new roof. `analytics` heals to `corpus`, and its Insights mode
  *  lands through `RETIRED_SECTION_CORPUS_MODE` (D271). A row retires when nobody could still be carrying
  *  the id — persisted shell state has no expiry, so in practice these rows are permanent. */
-export const RETIRED_SECTION_HEAL: Readonly<Record<string, SectionId>> = {
+export const RETIRED_SECTION_HEAL = {
   worldInfo: "config",
   analytics: "corpus",
-};
+} as const satisfies Readonly<Record<string, SectionId>>;
 
 export function isSectionId(v: unknown): v is SectionId {
   return typeof v === "string" && (SECTION_IDS as readonly string[]).includes(v);
@@ -49,5 +51,5 @@ export function resolveSectionPath(segment: string): SectionId | null {
   if (isSectionId(segment)) {
     return segment;
   }
-  return RETIRED_SECTION_HEAL[segment] ?? null;
+  return readOwnKey(RETIRED_SECTION_HEAL, segment) ?? null;
 }

@@ -73,6 +73,14 @@ interface FrameMotion {
   readonly prey: ReturnType<typeof createPreyState> | null;
 }
 
+// The phase a weave rests in once it is not drawing: a partial web shows its radii, every other state the settled web.
+const RESTING_PHASE = {
+  weaving: "settled",
+  settled: "settled",
+  partial: "radii",
+  "strand-out": "settled",
+} as const satisfies Readonly<Record<WeaveState, WeavePhase>>;
+
 export interface WebWeaveProps {
   readonly placed?: VariantProps<typeof webWeaveBoxVariants>["placed"];
   /** @defaultValue "settled" */
@@ -245,7 +253,7 @@ export function WebWeave({
       if (state === "weaving" && !reduced) {
         return weavePhaseAt(t);
       }
-      return state === "partial" ? "radii" : "settled";
+      return RESTING_PHASE[state];
     };
     const notify = (t: number): void => {
       const phase = phaseFor(t);

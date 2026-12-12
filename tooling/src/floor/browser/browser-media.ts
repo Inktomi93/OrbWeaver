@@ -13,15 +13,19 @@ function probeMediaObservation(value: unknown): ProbeMediaObservation {
   return record as unknown as ProbeMediaObservation;
 }
 
+/** The OS colour preferences a probe page can emulate (`prefers-color-scheme`). */
+export const PREFERRED_COLOR_SCHEMES = ["light", "dark"] as const;
+export type PreferredColorScheme = (typeof PREFERRED_COLOR_SCHEMES)[number];
+
 export interface ProbeMedia {
-  readonly colorScheme?: "light" | "dark";
+  readonly colorScheme?: PreferredColorScheme;
   readonly reducedMotion: "reduce" | "no-preference";
   readonly contrast?: "more" | "no-preference";
   readonly reducedTransparency: boolean;
 }
 
 export interface ProbeMediaOptions {
-  readonly colorScheme: "light" | "dark" | null;
+  readonly colorScheme: PreferredColorScheme | null;
   readonly reducedMotion: boolean;
   readonly contrast?: "more" | "no-preference" | null;
   readonly reducedTransparency?: boolean;

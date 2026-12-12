@@ -1,7 +1,7 @@
 // Native bus assertions inspect resolved wire values, including referenced carriers, in each test world.
 // The exceptions name actual economics (a chat view's token counts, a buddy build's spent tokens), folded-name and
 // branded-ID fields, not arbitrary secret-shaped data.
-import type { TokenProvenance } from "@orb/contracts/chat";
+import type { MessageView, TokenProvenance } from "@orb/contracts/chat";
 import type { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { UserCredentialId } from "@orb/kit/ids";
 
@@ -32,7 +32,7 @@ type LicensedField<V, Root extends string, Path extends string, Event, Kind> = u
             ? true
             : false
           : false
-        : Path extends `view.modalitySplit.${"input" | "output"}[].tokens`
+        : Path extends `view.modalitySplit.${keyof NonNullable<MessageView["modalitySplit"]>}[].tokens`
           ? [V] extends [number]
             ? [number] extends [V]
               ? true

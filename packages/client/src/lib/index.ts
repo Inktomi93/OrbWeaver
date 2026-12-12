@@ -184,7 +184,7 @@ export {
   SLASH_COMMAND_GROUPS,
 } from "./contribution-contracts.ts";
 export { copyHeldText, copyWithNotice } from "./copy-with-notice.ts";
-export type { CorpusDestination } from "./corpus-destination.ts";
+export type { CorpusDestination, CorpusMomentDestination } from "./corpus-destination.ts";
 export { corpusDestinationIdentity } from "./corpus-destination.ts";
 export type { CorpusMode, CorpusModeContribution } from "./corpus-modes.ts";
 export { CORPUS_MODE_LABELS, CORPUS_MODES, CORPUS_WHOLE_LABEL, isCorpusMode } from "./corpus-modes.ts";
@@ -261,7 +261,7 @@ export {
   inLibraryClause,
   WORLD_INFO_DUPLICATE_BOOK_NOTICE,
 } from "./in-library-copy.ts";
-export type { SendRefusalCause, SendRefusalKey } from "./injection-copy.ts";
+export type { ControlOverflowNoun, SendRefusalCause, SendRefusalKey } from "./injection-copy.ts";
 export {
   ADD_CONNECTION_PATH,
   ASSISTANT_PREFILL_WARNING,

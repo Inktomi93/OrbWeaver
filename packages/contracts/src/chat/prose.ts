@@ -34,7 +34,7 @@
 // The slot SHAPE comes from `#prose-slot`, never `#prose`: `#prose` imports this table at runtime to compose
 // `PROSE_SLOTS`, so importing it here — even for a type — would close a `no-circular` cycle.
 
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotIdUnder } from "#prose-slot";
 import { GROUP_POLICY_LABELS, SMART_UTILITY_SWITCH_LABEL } from "./metadata.ts";
 
 /** The tier-0 digest system prompt's three-part contract, authored line-by-line and joined — the parse
@@ -322,7 +322,7 @@ export const CHAT_PROSE_SLOTS = {
     title: "react tool description",
     fires: "The `react` tool's model-facing description, on every turn the room's characters-can-react toggle resolves on.",
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"chat">, ProseSlotDef>>;
 
 /** The `react` tool's registered description — the slot's SHIPPED default, resolved at module load (the
  *  `IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION` posture: compose-time registration has no user in scope). */

@@ -52,20 +52,7 @@ const OPEN_BUILDERS = alternation(["unknown", "any"]);
 // `z.custom()` with no type argument is `unknown`, and with no check it accepts any value whatever its type argument.
 const OPEN_BUILDER_CALL = `CallExpression[callee.object.name='z']:matches([callee.property.name=${OPEN_BUILDERS}], [callee.property.name='custom']:matches(:not([typeArguments]), [arguments.length=0]))`;
 
-const STRING_LITERAL_MEMBER = "TSLiteralType[literal.type='Literal'][literal.value=type(string)]";
-
 export const TYPE_SHAPE_RESTRICTIONS = [
-  {
-    id: "no-inline-union-alias",
-    selectors: [
-      {
-        // One-off two-state aliases such as `"ok" | "error"` are not axes worth homing; flagging them would price every result type as a defect.
-        selector: `TSTypeAliasDeclaration > TSUnionType[types.length>=3]:not(:has(> :not(${STRING_LITERAL_MEMBER})))`,
-        message:
-          "A string-union axis is declared once as an `as const` tuple and the union derived with `(typeof X)[number]`, never re-spelled as an inline alias (Spine-TypeScript-and-Patterns.md §7.5).",
-      },
-    ],
-  },
   {
     id: "wire-object-declares-mode",
     selectors: [

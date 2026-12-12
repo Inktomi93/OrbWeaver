@@ -110,3 +110,8 @@ test("DATA_LAYOUT_SKIP refuses a name that is no legacy entry", () => {
   // Control: the exact name is accepted, so the refusal above is the unknown name and not the key.
   expect(resolveDataLayout({ [DATA_LAYOUT_SKIP_KEY]: keyless[0] ?? "" }).skip.size).toBe(1);
 });
+
+// A name the operator types is read by own key: an inherited member of the table is no legacy entry either.
+test.for(["constructor", "toString", "__proto__"])("DATA_LAYOUT_SKIP refuses the inherited object member %s as no legacy entry", (name) => {
+  expect(() => resolveDataLayout({ [DATA_LAYOUT_SKIP_KEY]: name })).toThrow("not a legacy entry");
+});

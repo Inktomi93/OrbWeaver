@@ -69,9 +69,27 @@ export interface RegexPipelineRun {
   readonly output: string;
 }
 
+// The role a sample row takes for its target: the user's input, or the model's output. A switch, because the targets are
+// SCREAMING_CASE and an object keyed by them fights `useNamingConvention`.
+function sampleRole(target: RegexRowTarget): RegexRowStamps["role"] {
+  switch (target) {
+    case "USER_INPUT":
+      return "user";
+    case "AI_OUTPUT":
+    case "REASONING":
+      return "assistant";
+    default:
+      return assertNeverTarget(target);
+  }
+}
+
+function assertNeverTarget(target: never): never {
+  throw new Error(`sampleRole: unhandled regex row target ${JSON.stringify(target)}`);
+}
+
 /** The sample as a row: a plain message whose role follows its target, written by nobody a scope could name. */
 function sampleRow(target: RegexRowTarget): RegexRowStamps {
-  return { role: target === "USER_INPUT" ? "user" : "assistant", kind: "standard", authorUserId: null, characterId: null, personaId: null };
+  return { role: sampleRole(target), kind: "standard", authorUserId: null, characterId: null, personaId: null };
 }
 
 /** One text at one time, only as the kit reads them: world info only as the prompt is built, and reasoning never

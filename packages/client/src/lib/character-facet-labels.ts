@@ -24,6 +24,12 @@ export const CHARACTER_FACET_LABELS = {
   cardVersion: "Card version",
 } as const;
 
+type CardField = keyof typeof CHARACTER_FACET_LABELS;
+/** The card fields that fill a prompt slot. */
+type PromptSlotField = Extract<CardField, "description" | "personality" | "scenario" | "exampleMessages" | "postHistoryInstructions">;
+/** The card fields the member card viewer heads apart from the editor. */
+type MemberSectionField = Extract<CardField, "creatorNotes" | "depthPrompt">;
+
 /** The preset rack's name for each prompt slot a card field fills, keyed by that field. */
 export const CHARACTER_PROMPT_SLOT_LABELS = {
   description: "Character description",
@@ -31,7 +37,7 @@ export const CHARACTER_PROMPT_SLOT_LABELS = {
   scenario: "Scenario",
   exampleMessages: "Dialogue examples",
   postHistoryInstructions: "Post-history instructions",
-} as const satisfies Partial<Record<keyof typeof CHARACTER_FACET_LABELS, string>>;
+} as const satisfies Record<PromptSlotField, string>;
 
 /** The card's collections beside its text fields: the character book's lore, the greetings and the tags. */
 export const CARD_COLLECTION_LABELS = {
@@ -45,4 +51,4 @@ export const CARD_COLLECTION_LABELS = {
 export const MEMBER_CARD_SECTION_LABELS = {
   creatorNotes: "Creator's notes",
   depthPrompt: "Author's note depth",
-} as const satisfies Partial<Record<keyof typeof CHARACTER_FACET_LABELS, string>>;
+} as const satisfies Record<MemberSectionField, string>;

@@ -7,7 +7,7 @@ import { CopyButton } from "@orb/ui/copy-button";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { Tone } from "@orb/ui/tokens";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { StatusChip } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { RETRY_NAME, rethrowUnlessTrpcFailure, timeLib } from "#lib";
@@ -33,6 +33,13 @@ const STATE_BADGE: Record<
 // The offer's three uses: a first order, a retry of the order that failed, and a change to the address an active certificate covers.
 const OFFER_KINDS = ["new", "retry", "change"] as const;
 type OfferKind = (typeof OFFER_KINDS)[number];
+
+// A retry is the one offer the card leads with.
+const OFFER_VARIANT = {
+  new: "outline",
+  retry: "solid",
+  change: "outline",
+} as const satisfies Readonly<Record<OfferKind, ComponentProps<typeof Button>["variant"]>>;
 
 const OFFER_SUBMIT_LABEL: Record<OfferKind, string> = {
   new: "Get a certificate",
@@ -192,7 +199,7 @@ function Offer({ initial, changing = false }: { readonly initial: IpCertificateS
       <Row gap="field" align="center">
         <Button
           type="button"
-          variant={kind === "retry" ? "solid" : "outline"}
+          variant={OFFER_VARIANT[kind]}
           size="sm"
           loading={enable.isPending}
           onClick={(): void => {

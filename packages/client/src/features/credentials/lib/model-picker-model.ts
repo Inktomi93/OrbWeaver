@@ -13,6 +13,7 @@
 import type { ModelCatalogEntry, ModelCheck, ModelKind, ModelListing, ModelRetirement, ProviderDef, TokenPricing } from "@orb/contracts/inference";
 import { TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { readOwnKey } from "@orb/kit/objects";
 import { isSpaceChar, trimEndWhile } from "@orb/kit/strings";
 import type { MODEL_MARKS } from "./credentials-names.ts";
 import { KEY_REFUSED_MODEL_NOTICE, MODEL_PRICE_WORDS } from "./credentials-names.ts";
@@ -223,7 +224,7 @@ const MIN_GROUP_ROWS = 3;
 
 /** Vendor slugs whose display name is not the prefix as the ids spell it (measured against the live OR
  *  catalog and the Hugging Face org names an endpoint serves). */
-const VENDOR_LABELS: Record<string, string> = {
+const VENDOR_LABELS = {
   ai21: "AI21",
   anthropic: "Anthropic",
   deepseek: "DeepSeek",
@@ -240,7 +241,7 @@ const VENDOR_LABELS: Record<string, string> = {
   qwen: "Qwen",
   "x-ai": "xAI",
   "z-ai": "Z.AI",
-};
+} as const satisfies Readonly<Record<string, string>>;
 
 /** Vendors that lead the section order — the majors by catalog weight, Anthropic first. */
 const VENDOR_PRIORITY: readonly string[] = ["anthropic", "openai", "google", "x-ai", "deepseek", "qwen", "mistralai", "meta-llama"];
@@ -257,7 +258,7 @@ function headingFor(key: string, firstId: string, unprefixedHeading: string): st
   if (key === UNPREFIXED_GROUP_KEY) {
     return unprefixedHeading;
   }
-  return VENDOR_LABELS[key] ?? vendorPrefixOf(firstId);
+  return readOwnKey(VENDOR_LABELS, key) ?? vendorPrefixOf(firstId);
 }
 
 function priorityOf(key: string): number {

@@ -37,6 +37,7 @@ import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyHistoryEntry } from "../contract/history.ts";
 import type { BuddySessionFile } from "../contract/pane.ts";
 import type {
+  BuddyBranchStart,
   BuddyProposalAnswer,
   BuddyProposalAnswerRow,
   BuddySession,
@@ -411,7 +412,7 @@ async function selectSnapshot(db: BuddyDb, ownerUserId: UserId, snapshotId: Budd
 }
 
 // A new branch at an existing snapshot; a name the owner already uses is "taken". Past the session cap it throws.
-async function insertBranch(db: BuddyDb, owner: WorkspaceOwner, branch: Parameters<BuddySessionStore["startBranch"]>[0]): Promise<"started" | "taken"> {
+async function insertBranch(db: BuddyDb, owner: WorkspaceOwner, branch: Parameters<BuddySessionStore["startBranch"]>[0]): Promise<BuddyBranchStart> {
   await refuseWorkspaceGrowth(db, owner, { writes: [], sessions: 1 });
   try {
     await db

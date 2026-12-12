@@ -4,6 +4,7 @@
 // projection (`toChatRequest`) and the real executor, and the case reads the provider request (or, on the agent-sdk, the
 // runtime's captured query input) for each marker. A carried field must show its marker; a dropped one must not, and
 // the turn must say so by name. A third walk does the same for each kind of attachment a history row carries.
+
 import { PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { ChatApi, Dialect, EndpointFeatures, ProviderDef, Wire } from "@orb/contracts/inference";
 import {
@@ -28,6 +29,7 @@ import type {
 } from "@orb/inference";
 import { mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
+import type { MessageRole } from "@orb/kit/message-role";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { carriesHistory } from "@orb/testkit/node/helpers";
@@ -558,7 +560,7 @@ interface AttachmentTurn {
 async function observeAttachment(
   route: MediaRoute,
   attachment: Attachment,
-  options: { readonly capability?: typeof TAKES_EVERY_KIND; readonly role?: "user" | "assistant" } = {},
+  options: { readonly capability?: typeof TAKES_EVERY_KIND; readonly role?: Exclude<MessageRole, "system"> } = {},
 ): Promise<AttachmentTurn> {
   let verdict: AttachmentVerdict = "withheld";
   const observed = await driveRouteTurn(

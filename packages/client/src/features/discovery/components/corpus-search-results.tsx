@@ -1,6 +1,7 @@
 // The Corpus omnibox dispatches typed search results into readable artifact destinations.
 // Disclosure comes from the response metadata; repeated prose retains every source occurrence.
 
+import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { FieldSearchResult, KeywordSearchResult, SearchFallbackCause } from "@orb/contracts/search";
 import { SEARCH_FALLBACK_CAUSES, SEARCH_FALLBACK_REASONS } from "@orb/contracts/search";
 import { Button } from "@orb/ui/button";
@@ -42,6 +43,14 @@ interface TextRows {
   readonly hits: FieldSearchResult["hits"];
 }
 type UnifiedOver = Extract<ReturnType<typeof resolveSearchTarget>, { kind: "unified" }>["over"];
+
+// The embedder a unified search reads: the image space for pictures, the text space for everything else.
+const EMBEDDER_TASK = {
+  images: "imageEmbed",
+  characters: "embed",
+  discover: "embed",
+  digests: "embed",
+} as const satisfies Readonly<Record<UnifiedOver, EmbeddingTask>>;
 
 const SKELETON_ROW_COUNT = 5;
 
@@ -244,7 +253,7 @@ function SearchPaused({
 }): ReactElement {
   const trpc = useTRPC();
   const building = cause === "indexing" || cause === "reindexing";
-  const rebuild = useEmbedderRebuild(trpc, cause === "reindexing", over === "images" ? "imageEmbed" : "embed");
+  const rebuild = useEmbedderRebuild(trpc, cause === "reindexing", EMBEDDER_TASK[over]);
   useEffect(() => {
     const timer = globalThis.setTimeout(retry, CORPUS_SEMANTIC_RETRY_MS);
     return (): void => globalThis.clearTimeout(timer);

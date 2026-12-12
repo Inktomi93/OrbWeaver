@@ -6,6 +6,7 @@ import type { BuddyDenRoom, UserSettings } from "@orb/contracts/settings";
 import { BUDDY_DEN_ROOM_AUTO, BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { Section } from "@orb/ui/layout";
+import type { SelectOption } from "@orb/ui/select";
 import { Select } from "@orb/ui/select";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -20,10 +21,6 @@ const ROOM_KEY = "denRoom";
 
 type RoomChoice = UserSettings["buddy"]["denRoom"];
 
-function isRoomChoice(value: unknown): value is RoomChoice {
-  return value === BUDDY_DEN_ROOM_AUTO || BUDDY_DEN_ROOMS.some((room) => room === value);
-}
-
 export function DenRoomPicker(): ReactElement {
   const trpc = useTRPC();
   const update = useUpdateBuddySettings({ trpc, invalidation: useInvalidation() });
@@ -36,7 +33,7 @@ export function DenRoomPicker(): ReactElement {
     setPending(null);
   }
   const followed: BuddyDenRoom = buddyDenRoomOf(companion.stats);
-  const items = [
+  const items: readonly SelectOption<RoomChoice>[] = [
     { value: BUDDY_DEN_ROOM_AUTO, label: denRoomAutoLabel(followed) },
     ...BUDDY_DEN_ROOMS.map((room) => ({ value: room, label: DEN_ROOM_LABEL[room] })),
   ];
@@ -48,14 +45,16 @@ export function DenRoomPicker(): ReactElement {
         value={pending ?? stored}
         disabled={update.isPending}
         onValueChange={(value): void => {
-          if (isRoomChoice(value)) {
-            setPending(value);
-            // useUpdateBuddySettings carries its errorToast.
-            update.mutateAsync({ section: "buddy", patch: { denRoom: value } }).catch((error: unknown) => {
-              setPending(null);
-              rethrowUnlessTrpcFailure(error);
-            });
+          // The select reports null when it is cleared; the choice always holds one room or auto.
+          if (value === null) {
+            return;
           }
+          setPending(value);
+          // useUpdateBuddySettings carries its errorToast.
+          update.mutateAsync({ section: "buddy", patch: { denRoom: value } }).catch((error: unknown) => {
+            setPending(null);
+            rethrowUnlessTrpcFailure(error);
+          });
         }}
       />
     </Section>

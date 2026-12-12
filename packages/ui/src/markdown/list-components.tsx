@@ -51,4 +51,4 @@ function ListItem({ node: _node, className, ...rest }: ListProps<"li">): ReactEl
 /** The seal's always-on `components` override for the three list elements. A module-level constant, and
  *  that is load-bearing: Streamdown's Block memo reference-compares the `components` map key by key, so
  *  a fresh object per render would re-render every settled block on every commit. */
-export const MARKDOWN_LIST_COMPONENTS: NonNullable<StreamdownProps["components"]> = { ul: UnorderedList, ol: OrderedList, li: ListItem };
+export const MARKDOWN_LIST_COMPONENTS = { ul: UnorderedList, ol: OrderedList, li: ListItem } satisfies NonNullable<StreamdownProps["components"]>;

@@ -15,6 +15,7 @@ import { joinRoleText } from "@orb/contracts/inference";
 import type { ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { MessageRole } from "@orb/kit/message-role";
+import type { AuthorsNoteEdge } from "@orb/kit/world-info";
 
 /** "The TOP of the history" as a depth — the splice clamps any depth beyond the history length to that
  *  length, so this lands an injection before the first canon row whatever the history is. The one home for
@@ -172,7 +173,7 @@ export function seatAuthorsNoteLore(injections: readonly ChatInjection[], placem
     return injections.map((inj) => (inj.noteEdge === undefined ? inj : unstamped(inj)));
   }
   const seatable = { top: placement !== null || first.position !== "in_chat", bottom: placement !== null || last.position !== "in_chat" };
-  const seated = (edge: "top" | "bottom", note: ChatInjection): ChatInjection[] =>
+  const seated = (edge: AuthorsNoteEdge, note: ChatInjection): ChatInjection[] =>
     seatable[edge]
       ? injections
           .filter((inj) => inj.noteEdge === edge)

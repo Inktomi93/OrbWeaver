@@ -20,6 +20,7 @@
 // Empty text is truthful (a spine of empty chapters).
 
 import { DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES } from "@orb/contracts/uploads";
+import { readOwnKey } from "@orb/kit/objects";
 import { decodeXmlText } from "@orb/kit/strings";
 import { strFromU8, unzipSync } from "fflate";
 import type { RawExtraction } from "../contract.ts";
@@ -124,7 +125,7 @@ function titleOf(opf: string): string | undefined {
 export async function loadEpub(bytes: Uint8Array): Promise<RawExtraction> {
   const files = unzipSync(bytes, { filter: createEntryCapFilter() });
 
-  const container = files[CONTAINER_PATH];
+  const container = readOwnKey(files, CONTAINER_PATH);
   if (container === undefined) {
     throw new Error(`epub is missing ${CONTAINER_PATH}`);
   }

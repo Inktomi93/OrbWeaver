@@ -3,7 +3,7 @@
 // only for a model that honours it (`mrl`), and `input_type` rides, as the call's side, only for a model that takes
 // one (`takesInputType`, curated for Perplexity v2 and NanoGPT's Cohere and Nemotron), spelled in the model's own words
 // (`inputTypes`). Two models on the same openai-compat server state different facts.
-import type { Capability } from "@orb/contracts/inference";
+import type { Capability, EmbedInputType } from "@orb/contracts/inference";
 import { NANOGPT_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -17,7 +17,7 @@ interface EmbedCase {
   readonly model: string;
   readonly mrl: boolean;
   readonly takesInputType?: boolean;
-  readonly inputType?: "query" | "document";
+  readonly inputType?: EmbedInputType;
   readonly providerId?: string;
   /** The server answers 400 to a body with no `input_type`, as NanoGPT's Cohere and Nemotron embedders do. */
   readonly refusesMissingInputType?: boolean;

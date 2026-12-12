@@ -5,6 +5,7 @@
 // owns them so app-shell (feature) imports from state, never the reverse.
 
 import { isPlainObject } from "@orb/kit/guards";
+import { readOwnKey } from "@orb/kit/objects";
 import { joinViewTransition, withViewTransition } from "../lib/view-transition.ts";
 import { consumeReturnFocus } from "./chat-return-store.ts";
 import { healCorpusModeFrom } from "./corpus-mode-store.ts";
@@ -94,7 +95,7 @@ function resolveStoredSection(v: unknown): SectionId {
   if (isSectionId(v)) {
     return v;
   }
-  const healed = typeof v === "string" ? RETIRED_SECTION_HEAL[v] : undefined;
+  const healed = typeof v === "string" ? readOwnKey(RETIRED_SECTION_HEAL, v) : undefined;
   if (typeof v !== "string" || healed === undefined) {
     return DEFAULT_STATE.activeSection;
   }
@@ -114,7 +115,7 @@ function patchPanels(current: SectionPanels, panel: PanelName, mode: PanelMode):
 
 /** Write one (section, panel) override, preserving every other section + the section's other panel. */
 function withOverride(overrides: PanelOverrides, section: SectionId, panel: PanelName, mode: PanelMode): PanelOverrides {
-  const next: PanelOverrides = { ...overrides };
+  const next = { ...overrides };
   // Index assignment (not a literal computed key) — assignable to the Partial Record.
   next[section] = patchPanels(overrides[section] ?? {}, panel, mode);
   return next;

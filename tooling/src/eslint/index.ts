@@ -14,6 +14,7 @@ import { errorNameComparisonRule } from "./error-name.ts";
 import { assumesSingleReplicaRule, commentedCodeRule, disableDirectiveReasonRule, sideGenSamplingRule, wireJsonRule } from "./general.ts";
 import { DB_SCHEMA_RESTRICTIONS, SERVER_HARD_RESTRICTIONS, TYPE_SHAPE_RESTRICTIONS } from "./general-policy.ts";
 import { handBuiltScrubRule, rawInjectedFetchRule, unboundedReplyReadRule } from "./inference-http.ts";
+import { inlineUnionAliasRule } from "./inline-union.ts";
 import { moduleStateRule } from "./module-state.ts";
 import type { BaseUiDoors } from "./motion.ts";
 import { baseUiStateDataAttributesRule, noRenderLayoutReadRule, unruledFlipInversionRule } from "./motion.ts";
@@ -144,6 +145,7 @@ export { placementOf, tierRank } from "../floor/shared-facts/placement.ts";
 export { SEALED_NAME } from "../floor/shared-facts/sealed-names.ts";
 export { intentColorRecipe } from "./css/intent-color-recipe.ts";
 export { authorClassIgnores } from "./css-classes.ts";
+export { inlineUnionPairs } from "./inline-union.ts";
 export { type LibrarySources, librarySources } from "./library-source.ts";
 export { baseUiDoors } from "./motion.ts";
 export {
@@ -272,6 +274,8 @@ export function createOrbPlugin(options: {
   exportedLabels: () => ReadonlyMap<string, ExportedLabel>;
   /** The strings `exportedLabels` leaves out; `no-hand-copied-label` reads them under scope `all`. */
   exportedProductionValues: () => ReadonlyMap<string, ExportedLabel>;
+  /** Each inline two-member string union's key, to the production modules that spell it; `no-inline-union-alias` reads it. */
+  inlineUnionPairs: () => ReadonlyMap<string, ReadonlySet<string>>;
   /** Every exported production string tuple; `no-restated-roster` reads it. */
   exportedRosters: () => readonly ProductionRoster[];
   appearanceVocabulary: AppearanceVocabulary;
@@ -341,6 +345,7 @@ export function createOrbPlugin(options: {
       "unbracketed-host-judgement": unbracketedHostJudgementRule,
       "dialog-failure-via-owner": dialogFailureViaOwnerRule,
       "no-raw-id": rawIdRule,
+      "no-inline-union-alias": inlineUnionAliasRule(options.inlineUnionPairs),
       "closed-vocabulary": closedVocabularyRule,
       "no-role-comparison": roleComparisonRule,
       "no-route-identity-branch": routeIdentityRule,

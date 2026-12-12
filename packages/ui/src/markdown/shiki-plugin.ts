@@ -11,6 +11,8 @@
 //
 // Async contract: highlight() returns null while the grammar hasn't loaded yet, and calls `callback`
 // once loading + tokenizing finishes; HighlightedCodeBlockBody is written for exactly this.
+
+import { readOwnKey } from "@orb/kit/objects";
 import type { HighlighterCore, ThemeRegistration } from "@shikijs/core";
 import { createHighlighterCore, ShikiError } from "@shikijs/core";
 import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
@@ -37,31 +39,34 @@ interface ShikiHighlightResult {
 
 // Curated fence-language set: the everyday web/scripting/data languages a chat message actually
 // fences. An unlisted fence id falls through to the plaintext branch below.
-const LANGUAGE_LOADERS: Record<string, () => Promise<{ default: Parameters<HighlighterCore["loadLanguage"]>[0] }>> = {
-  javascript: () => import("@shikijs/langs/javascript"),
-  js: () => import("@shikijs/langs/javascript"),
-  typescript: () => import("@shikijs/langs/typescript"),
-  ts: () => import("@shikijs/langs/typescript"),
-  tsx: () => import("@shikijs/langs/tsx"),
-  jsx: () => import("@shikijs/langs/jsx"),
-  json: () => import("@shikijs/langs/json"),
-  python: () => import("@shikijs/langs/python"),
-  py: () => import("@shikijs/langs/python"),
-  bash: () => import("@shikijs/langs/bash"),
-  sh: () => import("@shikijs/langs/bash"),
-  shell: () => import("@shikijs/langs/bash"),
-  html: () => import("@shikijs/langs/html"),
-  css: () => import("@shikijs/langs/css"),
-  markdown: () => import("@shikijs/langs/markdown"),
-  md: () => import("@shikijs/langs/markdown"),
-  rust: () => import("@shikijs/langs/rust"),
-  rs: () => import("@shikijs/langs/rust"),
-  go: () => import("@shikijs/langs/go"),
-  sql: () => import("@shikijs/langs/sql"),
-  yaml: () => import("@shikijs/langs/yaml"),
-  yml: () => import("@shikijs/langs/yaml"),
-  diff: () => import("@shikijs/langs/diff"),
-};
+type LanguageImport = Promise<{ default: Parameters<HighlighterCore["loadLanguage"]>[0] }>;
+type LanguageLoader = () => LanguageImport;
+
+const LANGUAGE_LOADERS = {
+  javascript: (): LanguageImport => import("@shikijs/langs/javascript"),
+  js: (): LanguageImport => import("@shikijs/langs/javascript"),
+  typescript: (): LanguageImport => import("@shikijs/langs/typescript"),
+  ts: (): LanguageImport => import("@shikijs/langs/typescript"),
+  tsx: (): LanguageImport => import("@shikijs/langs/tsx"),
+  jsx: (): LanguageImport => import("@shikijs/langs/jsx"),
+  json: (): LanguageImport => import("@shikijs/langs/json"),
+  python: (): LanguageImport => import("@shikijs/langs/python"),
+  py: (): LanguageImport => import("@shikijs/langs/python"),
+  bash: (): LanguageImport => import("@shikijs/langs/bash"),
+  sh: (): LanguageImport => import("@shikijs/langs/bash"),
+  shell: (): LanguageImport => import("@shikijs/langs/bash"),
+  html: (): LanguageImport => import("@shikijs/langs/html"),
+  css: (): LanguageImport => import("@shikijs/langs/css"),
+  markdown: (): LanguageImport => import("@shikijs/langs/markdown"),
+  md: (): LanguageImport => import("@shikijs/langs/markdown"),
+  rust: (): LanguageImport => import("@shikijs/langs/rust"),
+  rs: (): LanguageImport => import("@shikijs/langs/rust"),
+  go: (): LanguageImport => import("@shikijs/langs/go"),
+  sql: (): LanguageImport => import("@shikijs/langs/sql"),
+  yaml: (): LanguageImport => import("@shikijs/langs/yaml"),
+  yml: (): LanguageImport => import("@shikijs/langs/yaml"),
+  diff: (): LanguageImport => import("@shikijs/langs/diff"),
+} as const satisfies Readonly<Record<string, LanguageLoader>>;
 
 // Semantic scope → token, split light/dark. One entry per broad TextMate scope family so any grammar
 // in LANGUAGE_LOADERS lands a sensible color.
@@ -75,9 +80,13 @@ interface SyntaxPalette {
   readonly chart5: string;
 }
 
+/** The kind a syntax theme declares to Shiki; its own axis, apart from the page's surface polarity. */
+const SYNTAX_THEME_TYPES = ["light", "dark"] as const;
+type SyntaxThemeType = (typeof SYNTAX_THEME_TYPES)[number];
+
 interface ThemeSpec {
   readonly name: string;
-  readonly type: "light" | "dark";
+  readonly type: SyntaxThemeType;
   readonly fg: string;
   readonly bg: string;
   readonly palette: SyntaxPalette;
@@ -189,7 +198,7 @@ function getHighlighter(): Promise<HighlighterCore> {
 
 async function highlightAsync(code: string, language: string): Promise<ShikiHighlightResult> {
   const highlighter = await getHighlighter();
-  const loader = LANGUAGE_LOADERS[language];
+  const loader = readOwnKey(LANGUAGE_LOADERS, language);
   const lang = loader ? language : "plaintext";
   if (loader && !highlighter.getLoadedLanguages().includes(language)) {
     const mod = await loader();
@@ -213,7 +222,7 @@ export const MARKDOWN_SHIKI_PLUGIN = {
   type: "code-highlighter",
   getThemes: (): typeof THEMES => THEMES,
   getSupportedLanguages: (): ReturnType<CodeHighlighterPlugin["getSupportedLanguages"]> => Object.keys(LANGUAGE_LOADERS),
-  supportsLanguage: (language): boolean => language in LANGUAGE_LOADERS,
+  supportsLanguage: (language): boolean => Object.hasOwn(LANGUAGE_LOADERS, language),
   highlight(options: HighlightOptions, callback?: (result: ShikiHighlightResult) => void): ShikiHighlightResult | null {
     // the unfired callback is the
     // RESOLVED state, not a dropped one — re-derived against the vendor 2026-09-04 (item 2). Streamdown's

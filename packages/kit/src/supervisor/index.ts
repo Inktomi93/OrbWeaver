@@ -13,7 +13,7 @@ export const START_SUPERVISOR = "pnpm-start";
 export const RESTART_EXIT_CODE = 75;
 
 /** Was this process started by a launcher that respawns it on {@link RESTART_EXIT_CODE}? */
-export function isSupervised(env: Readonly<Record<string, string | undefined>>): boolean {
+export function isSupervised(env: { readonly [SUPERVISOR_ENV_KEY]?: string | undefined }): boolean {
   return env[SUPERVISOR_ENV_KEY] === START_SUPERVISOR;
 }
 

@@ -91,9 +91,12 @@ export const CONTROL_MODE_WORD: Record<ChatControlMode, string> = {
   execute: "Run",
 };
 
+const CONTROL_OVERFLOW_NOUNS = ["pending", "more"] as const;
+export type ControlOverflowNoun = (typeof CONTROL_OVERFLOW_NOUNS)[number];
+
 /** The undisclosed remainder, in the ONE grammar both stacks use: the cards' "+N pending" (only the newest
  *  card is shown — the attention budget) and the chips row's overflow past its display cap. */
-export function controlOverflowNotice(hidden: number, noun: "pending" | "more"): string {
+export function controlOverflowNotice(hidden: number, noun: ControlOverflowNoun): string {
   return `+${hidden} ${noun}`;
 }
 

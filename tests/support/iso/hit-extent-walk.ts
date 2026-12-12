@@ -50,6 +50,10 @@
 // deliberately NOT compared across homes — a rung-quantised ring against a 1px walk, "the numbers differ by
 // design" — so each home's numbers are pinned to its own measured values.
 
+/** The two axes a control's hit extent is walked along. */
+const HIT_AXES = ["x", "y"] as const;
+export type HitAxis = (typeof HIT_AXES)[number];
+
 /** The resolved-style reader — `CSSStyleDeclaration` satisfies it structurally. */
 interface HitStyle {
   getPropertyValue: (property: string) => string;
@@ -312,7 +316,7 @@ export const pseudoHitEnvelope = (geometry: HitGeometry): HitRect | null => {
  * and no visually-hidden arm, so a control whose real target is an ANCESTOR'S BOX — a Base UI Slider's
  * `h-(--size-control-sm)` row — under-reports here to its own box and is measured with `boundingBox()` instead.
  */
-export const walkFrom = (el: HitElement, arg: { readonly axis: "x" | "y"; readonly envelope: HitRect | null }): number => {
+export const walkFrom = (el: HitElement, arg: { readonly axis: HitAxis; readonly envelope: HitRect | null }): number => {
   const box = el.getBoundingClientRect();
   const centreX = box.left + box.width / 2;
   const centreY = box.top + box.height / 2;

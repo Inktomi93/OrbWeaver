@@ -95,7 +95,7 @@ function ActivityItemRow({ item }: { readonly item: DenActivityItem }): ReactEle
       return <CallItem item={item} />;
     case "line":
       return (
-        <Text voice="gloss" tone={item.level === "info" ? "info" : "warning"}>
+        <Text voice="gloss" tone={NOTE_TONE[item.level]}>
           {item.text}
         </Text>
       );

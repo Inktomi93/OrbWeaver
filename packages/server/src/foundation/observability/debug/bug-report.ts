@@ -148,7 +148,7 @@ function errorLines(logs: BoundedRing<string>, window: EvidenceWindow): Evidence
 /** Snapshot every server-side flight recorder into the window. Called synchronously at report time — the whole
  *  reason this half exists (the rings die on the next respawn). */
 export function snapshotServerEvidence(window: EvidenceWindow, rings: ObservabilityRings, inspectors: BugReportInspectors): BugReportRecord["server"] {
-  const slices: Record<string, EvidenceSlice<unknown>> = {
+  const slices = {
     errors: errorLines(rings.logs, window),
     requests: sliceByWindow({
       source: "requests",
@@ -185,12 +185,12 @@ export function snapshotServerEvidence(window: EvidenceWindow, rings: Observabil
       window,
       cap: RING_READ_DEPTH,
     }),
+    // The two INJECTED recorders. An absent port is a real answer — the recorder is not wired (RPG_TRACE=off, or
+    // a purged domain) — so the source row is present with `held: 0` and a reason, never a silent omission that
+    // reads as "nothing happened".
+    rpgTraces: recorderSlice("rpg/traces", inspectors.rpgTrace, window),
+    memoryRecalls: recorderSlice("memory/recalls", inspectors.memoryRecall, window),
   };
-  // The two INJECTED recorders. An absent port is a real answer — the recorder is not wired (RPG_TRACE=off, or
-  // a purged domain) — so the source row is present with `held: 0` and a reason, never a silent omission that
-  // reads as "nothing happened".
-  slices["rpgTraces"] = recorderSlice("rpg/traces", inspectors.rpgTrace, window);
-  slices["memoryRecalls"] = recorderSlice("memory/recalls", inspectors.memoryRecall, window);
   const named = Object.entries(slices);
   return {
     sources: named.map(([, slice]) => slice.meta),

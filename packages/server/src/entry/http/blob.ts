@@ -138,16 +138,14 @@ function serveBytes(bytes: Uint8Array, mime: string): Response {
   // Passive media serves inline with its real type; anything else is neutralized to a downloaded
   // octet-stream so a stored user blob can never be rendered as an active same-origin document/script.
   const inline = isInlineServable(mime);
-  const headers: Record<string, string> = {
+  const headers = {
     "Content-Type": inline ? mime : OCTET_STREAM,
     "Content-Length": String(bytes.byteLength),
     "Cache-Control": CACHE_CONTROL,
     // Restated here (the app middleware also sets it) so the neutralized type is honoured on every arm.
     "X-Content-Type-Options": NOSNIFF,
+    ...(inline ? {} : { "Content-Disposition": ATTACHMENT }),
   };
-  if (!inline) {
-    headers["Content-Disposition"] = ATTACHMENT;
-  }
   // Node 26 undici BodyInit requires Uint8Array<ArrayBuffer>, not Uint8Array<ArrayBufferLike>.
   // new Uint8Array(bytes) copies into a concrete ArrayBuffer view — same pattern as egress.ts.
   return new Response(new Uint8Array(bytes), { headers });

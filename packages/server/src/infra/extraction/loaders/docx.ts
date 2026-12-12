@@ -17,6 +17,7 @@
 // document the PROCESS ever loads. A corrupt zip / missing document part throws — the dispatch wraps it as
 // `ExtractionFailedError('docx')`. Empty text is truthful (a doc with no runs).
 
+import { readOwnKey } from "@orb/kit/objects";
 import { decodeXmlText } from "@orb/kit/strings";
 import type { UnzipFileInfo } from "fflate";
 import { strFromU8, unzipSync } from "fflate";
@@ -75,7 +76,7 @@ function createDocumentFilter(): (file: UnzipFileInfo) => boolean {
 // and wraps as `ExtractionFailedError('docx')`.
 export function loadDocx(bytes: Uint8Array): Promise<RawExtraction> {
   const files = unzipSync(bytes, { filter: createDocumentFilter() });
-  const part = files[DOCUMENT_PART];
+  const part = readOwnKey(files, DOCUMENT_PART);
   if (part === undefined) {
     throw new Error(`docx is missing ${DOCUMENT_PART}`);
   }

@@ -34,7 +34,7 @@
 // The slot SHAPE comes from `#prose-slot`, never `#prose` (a `#prose` import here closes a `no-circular`
 // cycle — `#prose` imports this table to compose `PROSE_SLOTS`).
 
-import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
+import type { ProseSlotDef, ProseSlotIdUnder } from "#prose-slot";
 
 /** The pre-substitution token as it appears IN the slot texts — `requiredMacros` lists this spelling so an
  *  override that drops it is linted (the `{{input}}`/`{{base}}` guided precedent). The splice VALUES and
@@ -359,4 +359,4 @@ export const REFINERY_PROSE_SLOTS = {
     title: "Analyze instructions — quick",
     fires: 'ANALYZE runs whose stage mode is "quick" — the four-point comparison.',
   },
-} as const satisfies Partial<Record<ProseSlotId, ProseSlotDef>>;
+} as const satisfies Readonly<Record<ProseSlotIdUnder<"refinery">, ProseSlotDef>>;

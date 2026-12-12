@@ -37,6 +37,13 @@ import {
 } from "#state";
 import { useIsContextContentConstrained, useIsMobileViewport, useIsShellNarrowViewport } from "./use-is-mobile-viewport.ts";
 
+// A desktop toggle opens a collapsed panel docked and collapses one that shows, docked or as an overlay.
+const TOGGLED_MODE = {
+  collapsed: "docked",
+  docked: "collapsed",
+  overlay: "collapsed",
+} as const satisfies Readonly<Record<PanelMode, PanelMode>>;
+
 export interface ShellLayout {
   readonly activeSection: SectionId;
   readonly activeSectionLabel: string;
@@ -282,7 +289,7 @@ export function useShellLayout(): ShellLayout {
       return;
     }
     const current = panel === "list" ? listMode : contextMode;
-    const next: PanelMode = current === "collapsed" ? "docked" : "collapsed";
+    const next: PanelMode = TOGGLED_MODE[current];
     if (panel === "list") {
       carryContextAcrossListFlip(next);
     }

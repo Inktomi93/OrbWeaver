@@ -75,7 +75,7 @@ export interface EffortWordSpelling {
   readonly templateOff: boolean;
   /** The keys this turn writes into `chat_template_kwargs`, by their wire names: only on a row whose switch is the
    *  template kwarg, and never a key the user's own body decides. Empty writes nothing. */
-  readonly templateKwargs: Readonly<Record<string, boolean>>;
+  readonly templateKwargs: TemplateKwargs;
   /** The row's reasoning-budget field this turn sends at 0, because the template must not think; `undefined` sends
    *  none. */
   readonly budgetOff: string | undefined;
@@ -102,6 +102,10 @@ export type AnthropicThinking =
 
 /** The `chat_template_kwargs` key a compatible server's template reads as its thinking switch. */
 export const ENABLE_THINKING_KWARG = "enable_thinking";
+/** The `chat_template_kwargs` key a template reads to keep or drop the prior turns' reasoning. */
+export const PRESERVE_REASONING_KWARG = "preserve_reasoning";
+// The `chat_template_kwargs` keys a turn writes, by their wire names.
+type TemplateKwargs = Readonly<Partial<Record<typeof ENABLE_THINKING_KWARG | typeof PRESERVE_REASONING_KWARG, boolean>>>;
 
 /** The effort words the Anthropic SDK spells. */
 export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -235,7 +239,7 @@ export const REPLAY_DROP_FIELD = {
  *  nothing. */
 export interface PlannedChatBody {
   readonly stamp: PrefillStamp;
-  readonly templateKwargs: Readonly<Record<string, boolean>>;
+  readonly templateKwargs: TemplateKwargs;
   readonly budgetOff: string | undefined;
   readonly nativeThink: NativeThinkPlan | undefined;
 }
@@ -303,7 +307,8 @@ type NoVehicleCause = Extract<WireSchemaViolation, { kind: "no-vehicle" }>["caus
  *  refused. */
 export type ConflictRowBody = {
   readonly fact: RouteFact;
-  readonly when: { readonly [A in ComposeAxis]?: readonly AxisTraits[A][] };
+  /** Per axis, the traits the row covers, or `null` where it covers every trait. */
+  readonly when: { readonly [A in ComposeAxis]: readonly AxisTraits[A][] | null };
   /** Why the two cannot ride together; the refusal and the fallback warning both say it. */
   readonly reason: string;
   /** The structured violation a refusal from this row carries, where the client maps one. */

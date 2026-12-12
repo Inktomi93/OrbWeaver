@@ -582,7 +582,7 @@ test("an embedding-items image library stored under a form-free identity is serv
     space,
     fingerprint: EMBEDDING_ITEMS_IMAGE_LIBRARY_STORED_BEFORE_FORM,
   };
-  const served = (generation: StoredGeneration, imageItem: EmbeddingImageItem): "current" | "legacy" | null =>
+  const served = (generation: StoredGeneration, imageItem: EmbeddingImageItem): ReturnType<typeof storedGenerationServes> =>
     storedGenerationServes(generation, { connection: imageLibraryOf(imageItem, "embedding-items"), via: "imageEmbed", space });
   expect(served(stored, "content-object")).toBe("legacy");
   expect(served(stored, "part-array")).toBe("legacy");
@@ -593,7 +593,7 @@ test("an embedding-items image library stored under a form-free identity is serv
 
 test("an image library stored under a form-free identity is served under either form until it is adopted, and the form pins it after", () => {
   const space = CONNECTION.model;
-  const served = (generation: StoredGeneration, imageItem: EmbeddingImageItem, route?: ImageRoute): "current" | "legacy" | null =>
+  const served = (generation: StoredGeneration, imageItem: EmbeddingImageItem, route?: ImageRoute): ReturnType<typeof storedGenerationServes> =>
     storedGenerationServes(generation, { connection: imageLibraryOf(imageItem, route), via: generation.via, space });
   const stored: StoredGeneration = { connectionId: CONNECTION.connectionId, via: "imageEmbed", space, fingerprint: IMAGE_LIBRARY_STORED_BEFORE_FORM };
   // That connection states no route, so it sends no image and no form is in its identity: either form is the stored library.

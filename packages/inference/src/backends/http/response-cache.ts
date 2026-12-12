@@ -1,6 +1,6 @@
 // Request controls override configured cache headers without changing unrelated headers.
 
-import type { CachePolicy, CachePolicyContext, GenerationCapability, ResponseCache, Task } from "@orb/contracts/inference";
+import type { CachePolicy, CachePolicyContext, GenerationCapability, OpenAiCompatApi, ResponseCache, Task } from "@orb/contracts/inference";
 import { PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
@@ -138,7 +138,7 @@ function breakpointTtlOf(policy: CachePolicy): BreakpointTtl {
 }
 
 // The breakpoint lifetime each openai-compat api sends: Responses spells the resolved retention, Chat only the standard.
-const API_BREAKPOINT_TTL: Readonly<Record<"chat-completions" | "responses", (policy: CachePolicy) => BreakpointTtl>> = {
+const API_BREAKPOINT_TTL: Readonly<Record<OpenAiCompatApi, (policy: CachePolicy) => BreakpointTtl>> = {
   "chat-completions": () => STANDARD_BREAKPOINT.ttl,
   responses: breakpointTtlOf,
 };
@@ -164,7 +164,7 @@ export function implicitPromptCacheFields(
   policy: CachePolicy,
   generation: GenerationCapability | undefined,
   chatId: ChatId | undefined,
-  api: "chat-completions" | "responses",
+  api: OpenAiCompatApi,
 ): ImplicitPromptCacheFields {
   const ttl = API_BREAKPOINT_TTL[api](policy);
   return {

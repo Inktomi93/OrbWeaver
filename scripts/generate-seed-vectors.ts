@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
 import { createBuddyDb, createDb, runMigrations } from "@orb/db";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
@@ -40,7 +41,7 @@ const built = await createServices({
   now: Date.now,
   ownerId: undefined,
   // The isolated author owns this disposable box, so the admin settings verb can turn corpus indexing off.
-  rolePolicy: createSessionsRolePolicy({ ...env, ["OWNER_HANDLES"]: SEED_AUTHOR }),
+  rolePolicy: createSessionsRolePolicy({ ...env, [OWNER_HANDLES_KEY]: SEED_AUTHOR }),
   secretBoxKey: null,
   sessionSecret: null,
   sessionsCrypto: SessionsCrypto.production(),

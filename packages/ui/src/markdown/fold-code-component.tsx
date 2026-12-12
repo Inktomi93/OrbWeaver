@@ -46,4 +46,4 @@ function FoldPre({ children }: FoldPreProps): ReactNode {
 }
 
 /** The `components` override a folding render adds over the seal's own. */
-export const MARKDOWN_FOLD_CODE_COMPONENTS: NonNullable<StreamdownProps["components"]> = { pre: FoldPre };
+export const MARKDOWN_FOLD_CODE_COMPONENTS = { pre: FoldPre } satisfies NonNullable<StreamdownProps["components"]>;

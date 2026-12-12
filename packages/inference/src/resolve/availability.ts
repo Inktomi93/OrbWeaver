@@ -65,8 +65,14 @@ async function resolveOrCause(ctx: ResolverContext, args: ResolveArgs): Promise<
 /** Why a wire with no backend cannot serve. A subprocess wire is unbuilt exactly when its runtime is missing, so that
  *  cause is the actionable one, never the generic `unavailable`. The send verdict and the provider list both read it. */
 export function unbuiltCause(wire: Wire): Extract<UnavailableCause, "unavailable" | "runtime-missing"> {
-  return WIRE_DEFS[wire].runtime === "subprocess" ? "runtime-missing" : "unavailable";
+  return UNBUILT_CAUSE[WIRE_DEFS[wire].runtime];
 }
+
+const UNBUILT_CAUSE = {
+  subprocess: "runtime-missing",
+  http: "unavailable",
+  "in-process": "unavailable",
+} as const satisfies Readonly<Record<(typeof WIRE_DEFS)[Wire]["runtime"], Extract<UnavailableCause, "unavailable" | "runtime-missing">>>;
 
 function staticVerdict(registry: BackendRegistry, resolved: Resolved): SendAvailability | null {
   const { wire } = resolved;

@@ -260,6 +260,9 @@ export const PROSE_SLOT_IDS = [
   "rpg.populate.targetLine",
 ] as const;
 export type ProseSlotId = (typeof PROSE_SLOT_IDS)[number];
+/** The slot ids under one dotted prefix: a domain's slot table is total over its own prefix, so a slot id minted
+ *  there without a row fails `tsc` at that table. */
+export type ProseSlotIdUnder<Prefix extends string> = Extract<ProseSlotId, `${Prefix}.${string}`>;
 
 export const proseSlotIdSchema = z.enum(PROSE_SLOT_IDS) satisfies z.ZodType<ProseSlotId>;
 

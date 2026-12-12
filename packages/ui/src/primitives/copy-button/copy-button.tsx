@@ -59,12 +59,18 @@ function isFailed(settled: CopySettled | null): boolean {
   return settled !== null && settled.outcome !== "copied";
 }
 
+const OUTCOME_STATE = {
+  copied: "copied",
+  insecure: "failed",
+  refused: "failed",
+} as const satisfies Readonly<Record<ClipboardOutcome, "copied" | "failed">>;
+
 /** The root's `data-state`: `failed` is the state a consumer lays out for (the fallback takes a full line). */
 function stateOf(settled: CopySettled | null): "idle" | "copied" | "failed" {
   if (settled === null) {
     return "idle";
   }
-  return settled.outcome === "copied" ? "copied" : "failed";
+  return OUTCOME_STATE[settled.outcome];
 }
 
 export interface CopyButtonRootProps extends ComponentProps<"div"> {

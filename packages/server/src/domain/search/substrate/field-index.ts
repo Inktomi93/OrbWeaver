@@ -13,16 +13,16 @@ const FIELD_INDEX_TTL_MS = 300_000;
 const FIELD_INDEX_MAX_OWNERS = 32;
 const FUZZY = 0.2;
 
+const INDEX_FIELDS = ["name", "description", "personality", "scenario", "creatorNotes"] as const;
+
 /** Per-field score boost — a name match outranks description/personality, which outrank scenario/creatorNotes. */
-const FIELD_BOOSTS: Readonly<Record<string, number>> = {
+const FIELD_BOOSTS = {
   name: 4,
   description: 2,
   personality: 2,
   scenario: 1,
   creatorNotes: 1,
-};
-
-const INDEX_FIELDS = ["name", "description", "personality", "scenario", "creatorNotes"] as const;
+} as const satisfies Record<(typeof INDEX_FIELDS)[number], number>;
 
 interface IndexCacheEntry {
   readonly index: MiniSearch<FieldIndexCard>;
