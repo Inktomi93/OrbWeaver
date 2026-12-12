@@ -154,7 +154,7 @@ test("the compatible route sends all four samplers to the same reasoning model, 
 
 // A schema OpenAI's grammar refuses in three places: a property-name constraint, a lookaround pattern, and the singleton
 // `allOf` a recursive reference is written as.
-const REFUSED_SCHEMA: JsonObject = {
+const REFUSED_SCHEMA: ChatTool["inputSchema"] & JsonObject = {
   type: "object",
   properties: {
     labels: { type: "object", propertyNames: { type: "string", pattern: "^[a-z]+$" }, additionalProperties: { type: "string" } },

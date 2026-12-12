@@ -23,6 +23,8 @@
 // Strip mode: these schemas also read model output, which can carry keys this release does not declare.
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
+import type { ObjectRootSchema, WireReady } from "@orb/kit/json-schema";
+import { projectObjectNode } from "@orb/kit/json-schema";
 import { z } from "zod";
 import { rpgNpcSlug } from "./actor.ts";
 import type { UpdateSceneArgs, UpsertQuestArgs } from "./tools.ts";
@@ -93,8 +95,8 @@ export interface ExtractionRefs {
   /** The per-actor WRITE SURFACE, grouped by identical writable-tracker set. Each group binds its
    *  actors' `party[].trackerDeltas[].key` / `trackerSets[].key` enums, so the schema NEVER offers a tracker
    *  on an actor that doesn't carry it and a `locked` tracker is unrepresentable rather than stripped at
-   *  apply. One group ⇒ a flat schema (the common case, byte-cheap); several ⇒ a `oneOf` branch each, keyed
-   *  on `targetRef`. Empty ⇒ no tracker arms at all (the game tracks nothing per-actor). */
+   *  apply. One group ⇒ a flat schema (the common case, byte-cheap); several ⇒ an `anyOf` branch each, keyed
+   *  on `targetRef`, and `update_party` takes a batch of entries. Empty ⇒ no tracker arms at all (the game tracks nothing per-actor). */
   readonly trackerWriteGroups: readonly RpgTrackerWriteGroup[];
   /** The GAME-subject write surface (the `trackers` plane / `set_tracker`): the unlocked game trackers'
    *  keys split by write axis. Both empty ⇒ the whole plane is REMOVED from the schema (a disabled feature's
@@ -118,6 +120,14 @@ export interface ExtractionRefs {
 
 // A projected JSON-schema node (the `projectJsonSchema` output shape — a plain object tree).
 type JsonSchemaNode = Record<string, unknown>;
+
+/** The per-actor plane's field: the extraction schema's `party` array, and `update_party`'s batch of entries. */
+export const PARTY_PLANE = "party";
+
+/** `update_party`'s input when the write surface diverges ({@link isPartyBatched}): a batch of `party` entries, each
+ *  one per-group branch. A tool's input root must be one object (no root `anyOf`), so the per-group union nests
+ *  under this property instead of standing at the root. The fold reads each entry as one flat `update_party` call. */
+const updatePartyBatchArgsSchema = z.object({ [PARTY_PLANE]: z.array(updatePartyArgsSchema).min(1) }).strip();
 
 // Set `enum` on a leaf string property node IN PLACE (clone-safe: the caller passes a fresh clone). A
 // non-empty enum both constrains the value AND documents the valid set to the model; an empty list is a
@@ -147,11 +157,14 @@ function itemsOf(node: unknown): JsonSchemaNode | undefined {
   return isPlainObject(items) ? items : undefined;
 }
 
+// Constrain one `inventory[]` entry's `targetRef` to the given enum.
+function constrainInventoryEntry(item: unknown, values: readonly string[]): void {
+  constrainStringProperty(propsOf(item)?.["targetRef"], values);
+}
+
 // Constrain `inventory.items.targetRef` to the given enum, when both the array + its item property exist.
 function constrainInventoryTargetRef(root: JsonSchemaNode, values: readonly string[]): void {
-  const item = itemsOf(propsOf(root)?.["inventory"]);
-  const refNode = item !== undefined ? propsOf(item)?.["targetRef"] : undefined;
-  constrainStringProperty(refNode, values);
+  constrainInventoryEntry(itemsOf(propsOf(root)?.["inventory"]), values);
 }
 
 // Delete an object schema node's property AND its `required` entry (the pruning half of prevent-at-schema:
@@ -202,34 +215,46 @@ function constrainPartyItem(item: JsonSchemaNode, group: RpgTrackerWriteGroup, c
   }
 }
 
+/** Whether the per-actor write surface diverges: several write groups, so a `party` entry is a per-group union and
+ *  `update_party` takes a batch of entries instead of one. The ONE home of that decision for every builder. */
+export function isPartyBatched(refs: ExtractionRefs): boolean {
+  return refs.trackerWriteGroups.length > 1;
+}
+
+// Constrain ONE flat `party` entry (one write group, or none at all — then both key lists are empty and the arms
+// prune away, which is the honest "this game tracks nothing per-actor" schema).
+function constrainPartyEntry(item: JsonSchemaNode, refs: ExtractionRefs): void {
+  const [group] = refs.trackerWriteGroups;
+  constrainPartyItem(item, group ?? { targetRefs: refs.actorRefs, deltaKeys: [], setKeys: [] }, refs.conditionNames);
+  if (group !== undefined) {
+    constrainStringProperty(propsOf(item)?.["targetRef"], refs.actorRefs);
+  }
+}
+
 /**
- * bind the whole `party` plane to the per-actor write surface. ONE group (or none) keeps the schema FLAT
- * (the overwhelmingly common shape: a game whose trackers all apply to everyone projects exactly the schema it
- * would have without this machinery). SEVERAL groups emit a `oneOf` branch per group, each pinned to its own
- * target names — the grammar only pays for divergence that actually exists, never for headcount.
+ * bind a `party` array property (the extraction plane, or `update_party`'s batch) to the per-actor write surface.
+ * ONE group (or none) keeps the entry FLAT (the overwhelmingly common shape: a game whose trackers all apply to
+ * everyone projects exactly the schema it would have without this machinery). SEVERAL groups make the entry an
+ * `anyOf` with a branch per group, each pinned to its own target names — the grammar only pays for divergence that
+ * actually exists, never for headcount. `anyOf`, not `oneOf`: the branches are disjoint by their required
+ * `targetRef` enums, so the two mean the same, and the Anthropic grammar refuses `oneOf` (D113).
  */
-function constrainPartyPlane(clone: JsonSchemaNode, refs: ExtractionRefs): void {
-  const partyNode = propsOf(clone)?.["party"];
+function constrainPartyPlane(root: JsonSchemaNode, refs: ExtractionRefs): void {
+  const partyNode = propsOf(root)?.[PARTY_PLANE];
   const item = itemsOf(partyNode);
   if (item === undefined || !isPlainObject(partyNode)) {
     return;
   }
-  const groups = refs.trackerWriteGroups;
-  if (groups.length <= 1) {
-    // No divergence to express: one carrier set (or none at all — then both key lists are empty and the arms
-    // prune away, which is the honest "this game tracks nothing per-actor" schema).
-    constrainPartyItem(item, groups[0] ?? { targetRefs: refs.actorRefs, deltaKeys: [], setKeys: [] }, refs.conditionNames);
-    if (groups.length === 1) {
-      constrainStringProperty(propsOf(item)?.["targetRef"], refs.actorRefs);
-    }
+  if (!isPartyBatched(refs)) {
+    constrainPartyEntry(item, refs);
     return;
   }
-  const branches = groups.map((group) => {
+  const branches = refs.trackerWriteGroups.map((group) => {
     const branch = cloneNode(item);
     constrainPartyItem(branch, group, refs.conditionNames);
     return branch;
   });
-  partyNode["items"] = { oneOf: branches };
+  partyNode["items"] = { anyOf: branches };
 }
 
 /**
@@ -238,15 +263,24 @@ function constrainPartyPlane(clone: JsonSchemaNode, refs: ExtractionRefs): void 
  * disabled feature's tool is omitted entirely, per the read-vs-write-surface principle).
  */
 function constrainGameTrackerPlane(clone: JsonSchemaNode, refs: ExtractionRefs): void {
-  const { deltaKeys, setKeys } = refs.gameTrackerKeys;
-  if (deltaKeys.length === 0 && setKeys.length === 0) {
+  if (!hasGameTrackerPlane(refs)) {
     removeField(clone, "trackers");
     return;
   }
   const item = itemsOf(propsOf(clone)?.["trackers"]);
-  if (item === undefined) {
-    return;
+  if (item !== undefined) {
+    constrainGameTrackerEntry(item, refs);
   }
+}
+
+// Whether the game defines any writable game-subject tracker; with none the plane and its tool are removed.
+function hasGameTrackerPlane(refs: ExtractionRefs): boolean {
+  return refs.gameTrackerKeys.deltaKeys.length > 0 || refs.gameTrackerKeys.setKeys.length > 0;
+}
+
+// Constrain one `trackers[]` entry: `key` to the unlocked game trackers, and the write arm no live tracker needs pruned.
+function constrainGameTrackerEntry(item: JsonSchemaNode, refs: ExtractionRefs): void {
+  const { deltaKeys, setKeys } = refs.gameTrackerKeys;
   constrainStringProperty(propsOf(item)?.["key"], [...deltaKeys, ...setKeys]);
   if (deltaKeys.length === 0) {
     removeField(item, "delta");
@@ -274,6 +308,52 @@ function requireField(node: unknown, field: string): void {
 }
 
 /**
+ * Constrain the `scene` node (the extraction plane, or `update_scene`'s input) IN PLACE, and answer whether the scene
+ * must be stated at all this call.
+ *
+ * `presentRemove` is an ARRAY of ref strings (not an object array): its item enum takes the actor refs.
+ *
+ * ESTABLISH-WHEN-UNSET: the projected schema leaves `scene` OPTIONAL with every inner field optional, so under
+ * xgrammar/`strict` a weak model legally OMITS the scene — leaving a fresh game with no location/time and an empty
+ * panel (`rpg.extraction.empty`). Force the ambient anchor REQUIRED, but ONLY while the current scene hasn't set it
+ * (`establishScene`, derived from the base snapshot): a fresh game is guaranteed to establish location/time from the
+ * first beat, while ongoing turns keep the optional omit=keep patch — no re-emit churn or drift on a standing scene.
+ * The zod stays the loose superset; the grammar tightens per call — the enforced schema, not the prompt, is the
+ * xgrammar lever.
+ */
+function constrainSceneNode(sceneNode: unknown, refs: ExtractionRefs): boolean {
+  const sceneProps = propsOf(sceneNode);
+  constrainStringProperty(sceneProps?.["presentRemove"] !== undefined ? itemsOf(sceneProps["presentRemove"]) : undefined, refs.actorRefs);
+  const { location, timeOfDay, presentCast } = refs.establishScene;
+  if (location) {
+    requireField(sceneNode, "location");
+  }
+  if (timeOfDay) {
+    requireField(sceneNode, "timeOfDay");
+  }
+  if (presentCast) {
+    // Force a NON-EMPTY present-character set on a fresh scene: an optional presentUpsert is skipped by a weak model
+    // (the "No one on stage" gap), so require the array AND minItems:1 (xgrammar enforces both). Once the cast is
+    // set, unforced.
+    requireField(sceneNode, "presentUpsert");
+    const presentUpsert = propsOf(sceneNode)?.["presentUpsert"];
+    if (isPlainObject(presentUpsert)) {
+      presentUpsert["minItems"] = 1;
+    }
+  }
+  return location || timeOfDay || presentCast;
+}
+
+// PREVENTION WHERE ENFORCEMENT WORKS. `journal[].type` is `.optional()` in the zod (the heal arm, for the backends
+// that ignore `required` on nested array items), which would otherwise ALSO tell a strict backend the field is
+// skippable. Re-marking it required in the projected grammar keeps the strong arm strong: an enforcing wire (OR
+// `strict`) must emit the kind, a non-enforcing one omits it and the applier heals to `note` + logs. `title` is
+// deliberately NOT re-required — its absence is fully recoverable from the content head.
+function constrainJournalEntry(item: unknown): void {
+  requireField(item, "type");
+}
+
+/**
  * Constrain the projected extraction schema's REF fields to the actual per-call refs. Returns a fresh
  * schema (never mutates the cached `projectJsonSchema` output — the same object also feeds other wires).
  * Portable: plain JSON Schema out, enforced by each backend's own `response_format` mapping. A ref list left
@@ -290,44 +370,10 @@ export function constrainExtractionSchema<S extends Record<string, unknown>>(sch
   constrainPartyPlane(clone, refs);
   constrainGameTrackerPlane(clone, refs);
   constrainInventoryTargetRef(clone, refs.actorRefs);
-  // scene.presentRemove is an ARRAY of ref strings (not an object array): constrain the array's item enum.
-  const sceneProps = propsOf(propsOf(clone)?.["scene"]);
-  constrainStringProperty(sceneProps?.["presentRemove"] !== undefined ? itemsOf(sceneProps["presentRemove"]) : undefined, refs.actorRefs);
-  // ESTABLISH-WHEN-UNSET: the projected schema leaves `scene` OPTIONAL with
-  // every inner field optional, so under xgrammar/`strict` a weak model legally OMITS the scene — leaving a
-  // fresh game with no location/time and an empty panel (`rpg.extraction.empty`). Force
-  // the ambient anchor REQUIRED, but ONLY while the current scene hasn't set it (`establishScene`, derived
-  // from the base snapshot): a fresh game is guaranteed to establish location/time from the first beat, while
-  // ongoing turns keep the optional omit=keep patch — no re-emit churn or drift on a standing scene. Same
-  // per-call, state-dependent shaping as the ref enums above (the zod stays the loose superset; the grammar
-  // tightens per call) — the enforced schema, not the prompt, is the xgrammar lever.
-  const sceneNode = propsOf(clone)?.["scene"];
-  if (refs.establishScene.location) {
+  if (constrainSceneNode(propsOf(clone)?.["scene"], refs)) {
     requireField(clone, "scene");
-    requireField(sceneNode, "location");
   }
-  if (refs.establishScene.timeOfDay) {
-    requireField(clone, "scene");
-    requireField(sceneNode, "timeOfDay");
-  }
-  if (refs.establishScene.presentCast) {
-    // Force a NON-EMPTY present-character set on a fresh scene: an optional presentUpsert is skipped by a weak model (the
-    // "No one on stage" gap), so require the array AND minItems:1 (xgrammar enforces both). The
-    // model then lists each present character with mood/thoughts/relationship. Once the cast is set, unforced.
-    requireField(clone, "scene");
-    requireField(sceneNode, "presentUpsert");
-    const presentUpsert = propsOf(sceneNode)?.["presentUpsert"];
-    if (isPlainObject(presentUpsert)) {
-      presentUpsert["minItems"] = 1;
-    }
-  }
-  // PREVENTION WHERE ENFORCEMENT WORKS. `journal[].type` is `.optional()` in the zod (the heal arm,
-  // for the backends that ignore `required` on nested array items), which would otherwise ALSO tell a strict
-  // backend the field is skippable. Re-marking it required in the projected grammar keeps the strong arm
-  // strong: an enforcing wire (OR `strict`) must emit the kind, a non-enforcing one omits it and the applier
-  // heals to `note` + logs. `title` is deliberately NOT re-required — its absence is fully recoverable from the
-  // content head, so forcing it would spend tokens on a field we derive for free.
-  requireField(itemsOf(propsOf(clone)?.["journal"]), "type");
+  constrainJournalEntry(itemsOf(propsOf(clone)?.["journal"]));
   // Brand-transparent: the clone of a projected schema is still projected (enums/required/pruning never
   // re-open an object node), so echo the caller's own type — a `WireReady` in stays `WireReady` out, without
   // this function ever MINTING the brand (`projectJsonSchema` is the one producer).
@@ -352,7 +398,7 @@ export function constrainExtractionSchema<S extends Record<string, unknown>>(sch
  *     forces deliberately), and it is the lever that makes the scene populate at all.
  * WHAT IS DROPPED, and its backstop: the `actorRefs` enums (`targetRef`/`presentRemove`) — the ghost guard
  * drops a write naming nobody reachable, and the state block already enumerates the cast by name; the per-actor
- * `oneOf` split — a key on an actor who doesn't carry it lands as inert data the panel never projects; the
+ * branch split — a key on an actor who doesn't carry it lands as inert data the panel never projects; the
  * `conditionNames` enum — a `removeCondition` naming nothing active is a filter no-op. NOTE the swap is honest
  * only where the schema is ADVISORY: wire tools are sent without `strict`, so no folded wire grammar-enforces
  * these enums today. The DEDICATED tool round (the enforcing vLLM/xgrammar vehicle, whose own prefix is per-turn
@@ -367,6 +413,63 @@ export function cacheStableExtractionRefs(refs: ExtractionRefs, defs: readonly R
     // trackerDeltas/trackerSets entirely — losing the write surface, not just the pinning).
     trackerWriteGroups: [{ targetRefs: [], ...actorTrackerWriteKeys(defs) }],
   };
+}
+
+/** A state tool's input schema: projected from its own arg schema, so its root is one object by type. */
+type StateToolInputSchema = WireReady & ObjectRootSchema;
+
+/** The state tools' input schemas for one call's refs. `trackers` is `null` when the game defines no writable
+ *  game-subject tracker (the tool is then omitted, never offered as an empty husk). */
+export interface RpgStateToolSchemas {
+  readonly party: StateToolInputSchema;
+  readonly inventory: StateToolInputSchema;
+  readonly scene: StateToolInputSchema;
+  readonly trackers: StateToolInputSchema | null;
+  readonly quests: StateToolInputSchema;
+  readonly journal: StateToolInputSchema;
+}
+
+/**
+ * Each state tool's input schema, ref-constrained by the SAME per-plane constrainers {@link constrainExtractionSchema}
+ * applies to the extraction's planes, so a tool and its plane offer one write surface. Every builder of the state
+ * tools (the dedicated round, the folded mount, the resync, the pricer) reads this, so they cannot build two ways.
+ *
+ * Each schema is its arg schema projected as a nested node, so it is byte-identical to that plane's entry in the
+ * constrained extraction schema. The one difference is `update_party` on a diverging write surface: its per-group
+ * union cannot be a tool's root, so the tool takes the batch ({@link isPartyBatched}).
+ */
+export function constrainStateToolSchemas(refs: ExtractionRefs): RpgStateToolSchemas {
+  let party: StateToolInputSchema;
+  if (isPartyBatched(refs)) {
+    party = projectObjectNode(updatePartyBatchArgsSchema);
+    constrainPartyPlane(party, refs);
+  } else {
+    party = projectObjectNode(updatePartyArgsSchema);
+    constrainPartyEntry(party, refs);
+  }
+  const inventory = projectObjectNode(updateInventoryArgsSchema);
+  constrainInventoryEntry(inventory, refs.actorRefs);
+  const scene = projectObjectNode(updateSceneArgsSchema);
+  constrainSceneNode(scene, refs);
+  let trackers: StateToolInputSchema | null = null;
+  if (hasGameTrackerPlane(refs)) {
+    trackers = projectObjectNode(setTrackerArgsSchema);
+    constrainGameTrackerEntry(trackers, refs);
+  }
+  const journal = projectObjectNode(addJournalEntryArgsSchema);
+  constrainJournalEntry(journal);
+  return { party, inventory, scene, trackers, quests: projectObjectNode(upsertQuestArgsSchema), journal };
+}
+
+/** The entry schema of an `update_party` batch input, or `null` for any other input. A reader that addresses one
+ *  entry's fields (the structured patch list) reads through the batch with this, and its assembled entries are the
+ *  flat calls the fold already reads. */
+export function partyBatchEntrySchema(inputSchema: JsonSchemaNode): JsonSchemaNode | null {
+  const props = propsOf(inputSchema);
+  if (props === undefined || Object.keys(props).length !== 1) {
+    return null;
+  }
+  return itemsOf(props[PARTY_PLANE]) ?? null;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -519,6 +622,27 @@ const TOOL_ROUND_ARRAY_ARMS: ReadonlyMap<string, ToolRoundArrayRuntimeArm> = new
   Object.values(TOOL_ROUND_ARRAY_ARM_DEFS).map((arm) => [arm.name, arm] as const),
 );
 
+// The entries of an `update_party` batch call, or `null` when the call is not one (a flat call, another tool, or a
+// batch with nothing in it, which stays one call so its drop is recorded rather than vanishing).
+function partyBatchEntries(call: RpgToolCall): readonly unknown[] | null {
+  if (call.name !== TOOL_ROUND_ARRAY_ARM_DEFS.party.name) {
+    return null;
+  }
+  const args = parseToolCallArgs(call.arguments);
+  const entries = isPlainObject(args) ? args[PARTY_PLANE] : undefined;
+  return Array.isArray(entries) && entries.length > 0 ? entries : null;
+}
+
+/**
+ * Every call as the lenses read it: an `update_party` batch (the input a diverging write surface is offered,
+ * {@link isPartyBatched}) becomes one flat `update_party` call per entry, in order, and every other call is itself.
+ * The fold, the drop, salvage and strip lenses and the record all read calls through this, so a batch entry is
+ * validated, salvaged, dropped and recorded exactly as the same write sent as its own call.
+ */
+function expandPartyBatches(calls: readonly RpgToolCall[]): readonly RpgToolCall[] {
+  return calls.flatMap((call) => partyBatchEntries(call)?.map((entry) => ({ name: call.name, arguments: JSON.stringify(entry) })) ?? [call]);
+}
+
 /**
  * Fold a tool round's PARALLEL tool calls into ONE `RpgExtraction` — each call's args are re-validated against
  * its own arg schema (a malformed/unknown call is DROPPED, errors-as-data), and same-plane calls accumulate
@@ -530,7 +654,7 @@ const TOOL_ROUND_ARRAY_ARMS: ReadonlyMap<string, ToolRoundArrayRuntimeArm> = new
 export function toolCallsToExtraction(calls: readonly RpgToolCall[]): RpgExtraction {
   const out: RpgExtraction = { party: [], inventory: [], trackers: [], quests: [], journal: [] };
   const scenes: UpdateSceneArgs[] = [];
-  for (const call of calls) {
+  for (const call of expandPartyBatches(calls)) {
     const args = parseToolCallArgs(call.arguments);
     if (args === null) {
       continue;
@@ -901,7 +1025,7 @@ function sentValueAtPath(root: unknown, path: readonly PropertyKey[]): string {
  *  log and the drop set can never disagree (the same single-home rule the predicate itself documents). */
 export function malformedToolCallDetails(calls: readonly RpgToolCall[]): readonly RpgMalformedToolCall[] {
   const bad: RpgMalformedToolCall[] = [];
-  for (const call of calls) {
+  for (const call of expandPartyBatches(calls)) {
     const schema = call.name === "update_scene" ? updateSceneArgsSchema : TOOL_ROUND_ARRAY_ARMS.get(call.name)?.schema;
     if (schema === undefined) {
       continue; // `no_changes` / an unknown name — a no-op, never a malformed call
@@ -937,7 +1061,7 @@ export function malformedToolCallDetails(calls: readonly RpgToolCall[]): readonl
  *  a closed enum has a hole in it. Mirrors {@link toolCallsToExtraction}'s salvage exactly. */
 export function salvagedToolCallFields(calls: readonly RpgToolCall[]): readonly string[] {
   const out: string[] = [];
-  for (const call of calls) {
+  for (const call of expandPartyBatches(calls)) {
     const schema = call.name === "update_scene" ? updateSceneArgsSchema : TOOL_ROUND_ARRAY_ARMS.get(call.name)?.schema;
     if (schema === undefined) {
       continue;
@@ -1012,8 +1136,9 @@ export type RpgRecordedToolCall = Readonly<z.infer<typeof rpgRecordedToolCallSch
  *  rule this section exists for: the verdicts still come from those two functions, never from a third copy of
  *  their logic. Cost is one extra `parseArgs` per call over a turn's handful of calls. */
 export function recordToolCalls(calls: readonly RpgToolCall[]): readonly RpgRecordedToolCall[] {
-  const replaced = replacedSceneValues(calls);
-  return calls.map((call, index): RpgRecordedToolCall => {
+  const flat = expandPartyBatches(calls);
+  const replaced = replacedSceneValues(flat);
+  return flat.map((call, index): RpgRecordedToolCall => {
     const [dropped] = malformedToolCallDetails([call]);
     if (dropped !== undefined) {
       return { name: call.name, args: call.arguments, verdict: "dropped", issues: dropped.issues };
@@ -1232,6 +1357,13 @@ function vanishedKeyPaths(raw: unknown, parsed: unknown, prefix: string, out: st
   }
 }
 
+// The keys an `update_party` batch sent beside its entries, as strip paths: expansion hands each entry on alone, so
+// such a key reaches no entry and is reported at the batch itself.
+function batchSideKeys(call: RpgToolCall): string[] {
+  const args = partyBatchEntries(call) === null ? null : parseToolCallArgs(call.arguments);
+  return isPlainObject(args) ? Object.keys(args).flatMap((key) => (key === PARTY_PLANE ? [] : [`${call.name}.${key}`])) : [];
+}
+
 /**
  * The STRIP predicate that mirrors {@link toolCallsToExtraction}'s successful parses — the dotted paths of keys
  * the model sent on a call that PARSED, and which the schema silently dropped (`update_party.mana`,
@@ -1242,8 +1374,8 @@ function vanishedKeyPaths(raw: unknown, parsed: unknown, prefix: string, out: st
  * that `malformedToolCalls` names, and reporting its keys too would double-count one loss.
  */
 export function strippedToolCallKeys(calls: readonly RpgToolCall[]): readonly string[] {
-  const stripped: string[] = [];
-  for (const call of calls) {
+  const stripped: string[] = calls.flatMap(batchSideKeys);
+  for (const call of expandPartyBatches(calls)) {
     const schema = call.name === "update_scene" ? updateSceneArgsSchema : TOOL_ROUND_ARRAY_ARMS.get(call.name)?.schema;
     if (schema === undefined) {
       continue; // `no_changes` / an unknown name — nothing was meant to apply, so nothing was stripped

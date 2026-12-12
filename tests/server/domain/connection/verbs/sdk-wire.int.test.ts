@@ -4,7 +4,7 @@
 import type { ModelDelta } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
-import type { ToolCallInput } from "@orb/inference";
+import type { ChatToolDefinition, ToolCallInput } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { vi } from "vitest";
@@ -13,7 +13,7 @@ import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "#inference/backends/agent-sdk
 import { MALFORMED_EXTERNAL_MESSAGE } from "#inference/backends/agent-sdk/wire-read-copy.ts";
 import { MODEL, rootFor, SDK_TOKEN, savedConnection } from "./sdk-wire.fixtures.ts";
 
-const PROBE_PARAMETERS: Record<string, unknown> = {
+const PROBE_PARAMETERS: ChatToolDefinition["inputSchema"] = {
   type: "object",
   properties: { label: { type: "string" } },
   required: ["label"],

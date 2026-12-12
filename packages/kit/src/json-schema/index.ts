@@ -42,9 +42,29 @@ declare const wireReadyBrand: unique symbol;
  *  plain record — the per-wire subset scrubbers, the wire request builders — keeps working unchanged. */
 export type WireReady = Record<string, unknown> & { readonly [wireReadyBrand]: true };
 
+/** The combinators a function tool's input root may not carry: a tool's arguments are ONE object of named fields,
+ *  and a root union leaves the wire no object to name them on. */
+export const ROOT_COMBINATORS = ["oneOf", "anyOf", "allOf"] as const;
+
+/** A JSON Schema whose root is one object of named fields: `type: "object"` and no root combinator. Every function
+ *  tool's input schema has this shape; a union of argument shapes nests under a property, never at the root. */
+export type ObjectRootSchema = Record<string, unknown> & {
+  readonly type: "object";
+  readonly oneOf?: never;
+  readonly anyOf?: never;
+  readonly allOf?: never;
+};
+
 export { JsonSchemaLiftError, liftJsonSchema, RENDER_HINT_KEY } from "./lift.ts";
 
 const OBJECT_TYPE = "object";
+const DIALECT_KEY = "$schema";
+
+/** Whether `schema` has an {@link ObjectRootSchema} root: the check behind {@link projectToolInput}, and the plan's
+ *  for a structured payload it would offer as a tool. */
+export function isObjectRootSchema<S extends Record<string, unknown>>(schema: S): schema is S & ObjectRootSchema {
+  return schema["type"] === OBJECT_TYPE && ROOT_COMBINATORS.every((combinator) => schema[combinator] === undefined);
+}
 const SCHEMA_MAP_KEYS = new Set(["properties", "patternProperties", "dependentSchemas", "$defs", "definitions"]);
 const SCHEMA_CHILD_KEYS = new Set([
   "items",
@@ -93,4 +113,26 @@ function normalizeSchemaNode(node: Record<string, unknown>): Record<string, unkn
 export function projectJsonSchema(schema: z.ZodType): WireReady {
   const projected: Record<string, unknown> = { ...z.toJSONSchema(schema) };
   return normalizeSchemaNode(projected) as WireReady;
+}
+
+/** Project a function tool's arguments: the one mint of a projected {@link ObjectRootSchema}.
+ *  @remarks A `z.object` projects to an object root, but its `.meta()` can still set a root combinator, which is a
+ *  legitimate response-format payload and never a tool input. The check stays here so the brand it returns is true.
+ *  @throws Error when the projection carries a root combinator. */
+export function projectToolInput(schema: z.ZodObject): WireReady & ObjectRootSchema {
+  const projected = projectJsonSchema(schema);
+  if (!isObjectRootSchema(projected)) {
+    const combinators = ROOT_COMBINATORS.filter((combinator) => projected[combinator] !== undefined);
+    throw new Error(`a tool's input root must be one object of named fields; this one carries ${combinators.join(", ")}`);
+  }
+  return projected;
+}
+
+/** {@link projectToolInput} as the object reads nested inside a parent schema: the root's `$schema` dialect key, which
+ *  only a document root carries, is left off. A tool lifted from a plane of a larger projected schema and the same
+ *  tool projected alone are then byte-identical. */
+export function projectObjectNode(schema: z.ZodObject): WireReady & ObjectRootSchema {
+  const projected = projectToolInput(schema);
+  Reflect.deleteProperty(projected, DIALECT_KEY);
+  return projected;
 }

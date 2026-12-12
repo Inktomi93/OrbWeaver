@@ -33,14 +33,13 @@
 
 import { everyRow } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ProseOverrides } from "#prose-slot";
 import { resolveProseFrom, spliceProseTokens } from "#prose-slot";
 import { RPG_WEATHER_TYPES, TIME_OF_DAY } from "./ambient.ts";
 import type { RpgGameConfig } from "./config.ts";
 import { isDeceptionActive, rpgGameConfigSchema } from "./config.ts";
-import type { ExtractionRefs, RpgExtraction } from "./extraction.ts";
-import { constrainExtractionSchema, RPG_NO_CHANGES_TOOL, rpgExtractionSchema } from "./extraction.ts";
+import type { ExtractionRefs, RpgExtraction, rpgExtractionSchema } from "./extraction.ts";
+import { constrainStateToolSchemas, isPartyBatched, PARTY_PLANE, RPG_NO_CHANGES_TOOL } from "./extraction.ts";
 import { RPG_PROSE_SLOTS } from "./prose.ts";
 import type { RpgStateRoundTool } from "./structured-round.ts";
 import type { RpgTrackerDef } from "./tracker.ts";
@@ -276,23 +275,25 @@ export function composePopulateTeaching(ctx: ExtractionPromptContext): string {
 /** A worked EXAMPLE for `update_party`, written in THIS game's tracker vocabulary (an example is the
  *  strongest lever — a model copies the shape it is shown). Falls back to the tracker-free shape when the
  *  game defines no writable actor trackers. */
-function partyExample(ctx: ExtractionPromptContext): string {
+function partyExample(ctx: ExtractionPromptContext, batched: boolean): string {
   const defs = writableActorTrackers(ctx.config);
   const delta = defs.find((d) => d.write === "delta");
   const set = defs.find((d) => d.write === "set");
   // The two tracker args carry their OWN `, ` separator, so an absent tracker contributes nothing and the
   // tracker-free game renders the same bytes the pre-slot `parts.join(", ")` produced.
-  return rpgProse(ctx, "rpg.extract.tool.partyExample", {
+  const entry = rpgProse(ctx, "rpg.extract.tool.partyExample", {
     trackerDeltaArg: delta === undefined ? "" : `, trackerDeltas:[{key:'${delta.key}',delta:-3}]`,
     trackerSetArg: set === undefined ? "" : `, trackerSets:[{key:'${set.key}',value:${set.shape === "text" ? "'guarded'" : "40"}}]`,
   });
+  // A batched tool takes its entries under `party` (`isPartyBatched`): the example shows the shape the schema asks.
+  return batched ? `{${PARTY_PLANE}:[${entry}]}` : entry;
 }
 
 // Build the per-game model-facing tool DESCRIPTIONS (templates), keyed by WIRE TOOL NAME. A `Map` (not an
 //  object) because the keys are snake_case wire VALUES, not JS property identifiers — the same reason
 //  `TOOL_ROUND_ARRAY_ARMS` is a Map in `./extraction`. The assembly layer pairs each with that tool's
 //  per-call constrained parameter schema.
-function buildRpgToolDescriptions(ctx: ExtractionPromptContext): ReadonlyMap<string, string> {
+function buildRpgToolDescriptions(ctx: ExtractionPromptContext, partyBatched: boolean): ReadonlyMap<string, string> {
   const actorTrackers = actorTrackerFragment(ctx);
   const gameTrackerDefs = gameTrackers(ctx.config.trackers).filter((def) => !def.locked);
   return new Map([
@@ -302,7 +303,7 @@ function buildRpgToolDescriptions(ctx: ExtractionPromptContext): ReadonlyMap<str
         // The per-actor tracker block carries its own leading newline, so a tracker-free game renders the
         // description with nothing between the status clause and the EXAMPLE — the pre-slot ternary's bytes.
         actorTrackers: actorTrackers === null ? "" : `\n${actorTrackers}`,
-        partyExample: partyExample(ctx),
+        partyExample: partyExample(ctx, partyBatched),
       }),
     ],
     ["update_inventory", rpgProse(ctx, "rpg.extract.tool.updateInventory")],
@@ -333,9 +334,12 @@ function buildRpgToolDescriptions(ctx: ExtractionPromptContext): ReadonlyMap<str
  *  NO PROSE, and that is the invariant rather than an omission: this is built at MODULE LOAD, where
  *  there is no game and therefore no GM preset in scope, so a host override has nothing to be an override OF.
  *  The baseline consumer reads shipped DEFAULTS, always — an extraction override is a per-call fact. */
-export const RPG_BASELINE_TOOL_DESCRIPTIONS: ReadonlyMap<string, string> = buildRpgToolDescriptions({
-  config: rpgGameConfigSchema.parse({}),
-});
+export const RPG_BASELINE_TOOL_DESCRIPTIONS: ReadonlyMap<string, string> = buildRpgToolDescriptions(
+  {
+    config: rpgGameConfigSchema.parse({}),
+  },
+  false,
+);
 
 /** `update_scene`'s worked inputs, shown beside its schema where the wire has a slot for them. They are game-free
  *  (no tracker or actor refs) and carry every field `constrainExtractionSchema` can mark required on a scene
@@ -375,9 +379,9 @@ export function withStateToolExamples(tools: readonly RpgStateRoundTool[]): RpgS
 }
 
 /** Build the per-game, per-actor wire tools for a state round / a folded turn. The parameters come
- *  from ONE projection of the extraction schema constrained by this call's refs — so the tool a model is handed
- *  offers EXACTLY the trackers each target actually carries, minus the locked ones (prevent-at-schema; the
- *  apply-time lock strip stays a backstop). The descriptions are the TEMPLATES rendered against THIS game,
+ *  from {@link constrainStateToolSchemas}, the extraction planes' own constrainers applied to each tool's arg schema
+ *  — so the tool a model is handed offers EXACTLY the trackers each target actually carries, minus the locked ones
+ *  (prevent-at-schema; the apply-time lock strip stays a backstop). The descriptions are the TEMPLATES rendered against THIS game,
  *  so a host's `Grit ("resolve you spend to push through danger")` reaches the write surface by name + gloss.
  *
  *  A plane the game doesn't have is OMITTED ENTIRELY, never offered as an empty husk: `set_tracker` disappears
@@ -387,32 +391,22 @@ export function withStateToolExamples(tools: readonly RpgStateRoundTool[]): RpgS
  *  Homed here so the compose that sends these tools and the contract suite that reads them
  *  (`tests/contracts/rpg/structured-patch-public-contract.contract.test.ts`) build the SAME list. */
 export function buildToolRoundWireTools(refs: ExtractionRefs, config: RpgGameConfig, prose: ProseOverrides): RpgStateRoundTool[] {
-  // The per-tool projected args, ref-constrained. We reuse the extraction constraint by projecting the whole
-  // extraction schema once and lifting each array field's item schema (which carries the injected enums).
-  const constrained = constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs) as {
-    properties?: Record<string, { items?: Record<string, unknown> } | Record<string, unknown>>;
-  };
-  const itemSchemaOf = (field: string): Record<string, unknown> | undefined => {
-    const node = constrained.properties?.[field] as { items?: Record<string, unknown> } | undefined;
-    return node === undefined ? undefined : (node.items ?? { type: "object" });
-  };
-  const sceneSchema = (constrained.properties?.["scene"] as Record<string, unknown> | undefined) ?? { type: "object" };
-  const descriptions = buildRpgToolDescriptions({ config, prose });
+  const schemas = constrainStateToolSchemas(refs);
+  const descriptions = buildRpgToolDescriptions({ config, prose }, isPartyBatched(refs));
   const describeTool = (name: string): string => descriptions.get(name) ?? "";
   const tools: RpgStateRoundTool[] = [
-    { type: "function", name: "update_party", description: describeTool("update_party"), inputSchema: itemSchemaOf("party") ?? { type: "object" } },
-    { type: "function", name: "update_inventory", description: describeTool("update_inventory"), inputSchema: itemSchemaOf("inventory") ?? { type: "object" } },
-    { type: "function", name: "update_scene", description: describeTool("update_scene"), inputSchema: sceneSchema },
+    { type: "function", name: "update_party", description: describeTool("update_party"), inputSchema: schemas.party },
+    { type: "function", name: "update_inventory", description: describeTool("update_inventory"), inputSchema: schemas.inventory },
+    { type: "function", name: "update_scene", description: describeTool("update_scene"), inputSchema: schemas.scene },
   ];
   // The game-subject tracker tool — present ONLY when this game defines one (a disabled feature's tool is
-  // omitted entirely). `itemSchemaOf` returns undefined exactly when the constraint pruned the plane.
-  const trackerParams = itemSchemaOf("trackers");
-  if (trackerParams !== undefined) {
-    tools.push({ type: "function", name: "set_tracker", description: describeTool("set_tracker"), inputSchema: trackerParams });
+  // omitted entirely).
+  if (schemas.trackers !== null) {
+    tools.push({ type: "function", name: "set_tracker", description: describeTool("set_tracker"), inputSchema: schemas.trackers });
   }
   tools.push(
-    { type: "function", name: "upsert_quest", description: describeTool("upsert_quest"), inputSchema: itemSchemaOf("quests") ?? { type: "object" } },
-    { type: "function", name: "add_journal_entry", description: describeTool("add_journal_entry"), inputSchema: itemSchemaOf("journal") ?? { type: "object" } },
+    { type: "function", name: "upsert_quest", description: describeTool("upsert_quest"), inputSchema: schemas.quests },
+    { type: "function", name: "add_journal_entry", description: describeTool("add_journal_entry"), inputSchema: schemas.journal },
     {
       type: "function",
       name: RPG_NO_CHANGES_TOOL,

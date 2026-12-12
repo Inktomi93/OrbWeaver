@@ -6,6 +6,7 @@
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { AgentToolArea, ToolCapability, ToolSource } from "@orb/contracts/tool-use";
 import type { UserId } from "@orb/kit/ids";
+import type { ObjectRootSchema } from "@orb/kit/json-schema";
 import type { ZodRawShape } from "zod";
 import type { AgentToolExecutionContext, ChatToolExecutionContext, ToolExecutionContext } from "./params.ts";
 
@@ -41,7 +42,7 @@ export interface RegisteredTool<E extends ToolExecutionContext = ChatToolExecuti
    *  the entry's {@link ToolRegistryKey} — the same fact, stored once, read two ways: the key decides
    *  WHERE the entry lives, the predicate decides who may point at it. */
   readonly owner: UserId | null;
-  readonly parameters: Record<string, unknown>;
+  readonly parameters: ObjectRootSchema;
   /** The zod raw shape (the registered object schema's `.shape`) the MCP projection hands the agent-sdk
    *  factory — the SDK's `tool()` requires a shape, not the cached JSON-schema `parameters`. Computed once
    *  at registration. */
