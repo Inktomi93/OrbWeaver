@@ -10,10 +10,11 @@ import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type { EmbedTargetRefusal, FactsReach, RoutableTask, UserConnection } from "@orb/contracts/inference";
-import { EMBED_SPACE_FIELDS, servesImageVectors } from "@orb/contracts/inference";
+import { canFund, EMBED_SPACE_FIELDS, servesImageVectors } from "@orb/contracts/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { connectionFingerprint, isUnresolvableBinding } from "#primitives/embedding-generation";
 import { EmbedAuthError, EmbedUnreachableError, EmbedWidthUnmakeableError } from "../contract/errors.ts";
+import type { ConnectionFields } from "../contract/params.ts";
 import type { EmbedSpace, EmbedSpaces } from "../contract/results.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 
@@ -21,8 +22,31 @@ interface SpaceResolveCtx {
   readonly runtime: Pick<ConnectionContext["runtime"], "resolve">;
 }
 
-/** A changed credential can make a previously unresolvable encoder available. */
-export const SPACE_PATCH_FIELDS = [...EMBED_SPACE_FIELDS, "credentialId"] as const satisfies readonly (keyof UserConnection)[];
+type SpaceIdentityField = (typeof EMBED_SPACE_FIELDS)[number];
+type ResolutionField = Exclude<keyof ConnectionFields, SpaceIdentityField>;
+
+// Every writable field outside a space's identity, by whether its patch can change which encoder a vector task resolves.
+// A changed credential can make an unresolvable encoder resolve, and background work switched on funds a paused
+// encoder again ({@link vectorResolutionOf}), so either can move a space the patch never named.
+// A field added to `ConnectionFields` fails `tsc` here until it is classified.
+const RESOLUTION_EFFECT = {
+  label: "inert",
+  credentialId: "resolves",
+  modelCheck: "inert",
+  allowBackground: "resolves",
+  promptCache: "inert",
+} as const satisfies Record<ResolutionField, "resolves" | "inert">;
+
+const isResolutionField = (key: string): key is ResolutionField => Object.hasOwn(RESOLUTION_EFFECT, key);
+
+/** The fields whose patch can move an owner's vector space: a write naming one runs in the owner's write queue and
+ *  settles the space it may have moved. */
+export const SPACE_PATCH_FIELDS: readonly (SpaceIdentityField | ResolutionField)[] = [
+  ...EMBED_SPACE_FIELDS,
+  ...Object.keys(RESOLUTION_EFFECT)
+    .filter(isResolutionField)
+    .filter((field) => RESOLUTION_EFFECT[field] === "resolves"),
+];
 
 /** The routable tasks whose binding defines a vector space. Both are `scope: "owner"` in `TASK_DEFS`. */
 export const VECTOR_TASKS: readonly RoutableTask[] = EMBEDDING_TASKS;
@@ -65,7 +89,9 @@ export async function vectorResolutionOf(
       reach,
       ...(through.previewConnection === undefined ? {} : { previewConnection: through.previewConnection }),
     });
-    if (resolved.capability.kind !== "embedding") {
+    // Resolve only warns on a background task its row does not fund, so the unfundable reading is taken here: a paused
+    // encoder holds no space, and switching background work back on is the write that gains one and moves the target.
+    if (resolved.capability.kind !== "embedding" || !canFund(resolved, task)) {
       return null;
     }
     return {

@@ -2,7 +2,7 @@
 // character turn's already-resolved connection.
 
 import type { RpgToolCall } from "@orb/contracts/rpg";
-import { buildToolRoundWireTools, recordToolCalls } from "@orb/contracts/rpg";
+import { buildStructuredRoundTools, recordToolCalls } from "@orb/contracts/rpg";
 import type { ForcedToolRoundInput, Resolved } from "@orb/inference";
 import { GenerationObservationPersistenceError, toForcedToolRoundRequest } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
@@ -76,11 +76,12 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     const inputs: PromptInputs = { config, refs, playerDisplayName, reconcile, prose };
     const userPrompt = buildExtractionUserPrompt(turnConnection.transcript, baseState, config, prose);
     const history = [{ role: "user" as const, content: [{ type: "text" as const, text: toolRoundUserPrompt(userPrompt, prose) }] }];
-    const wireTools = buildToolRoundWireTools(refs, config, prose);
-    const shapes = structuredShapes(conn, refs, wireTools, params);
+    const roundTools = buildStructuredRoundTools(refs, config, prose);
+    const wireTools = roundTools.union;
+    const shapes = structuredShapes(conn, refs, roundTools, params);
     const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
     if (primary !== null) {
-      const structured = structuredRound(primary, shapes.schemas()[primary], wireTools, { lead: toolRoundSystem(inputs), prose });
+      const structured = structuredRound(primary, shapes.schemas()[primary], roundTools[primary], { lead: toolRoundSystem(inputs), prose });
       return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: [] });
     }
     warnIfStructuredUnavailable({ logger: deps.logger, chatId, model: conn.model, api: conn.api, vehicle: config.stateCaptureVehicle });
@@ -123,7 +124,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
         calls: calls.length,
         event: "rpg.toolround.structured_fallback",
       });
-      const structured = structuredRound(fallback, shapes.schemas()[fallback], wireTools, { lead: toolRoundSystem(inputs), prose });
+      const structured = structuredRound(fallback, shapes.schemas()[fallback], roundTools[fallback], { lead: toolRoundSystem(inputs), prose });
       return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: calls });
     }
     const audited = await withInventoryAudit({ deps, round, prose, wireTools, turnId, baseState, transcript: turnConnection.transcript, calls });

@@ -2,7 +2,8 @@
 // What the fold does with the parts that are not prose. A plain JSON `error` part is the provider's own words after the
 // stream began: its numeric status picks the kind the HTTP table would, a payload with none is a server fault, and a 401
 // or 403 frame is a relayed upstream's refusal of a key that is not ours, so it fails the turn as `invalid` and judges no
-// key. An SDK `Error` part is rethrown as it is, except the one sentinel that names a stream that ended with no finish.
+// key. The payload itself is never the failure's cause. An SDK `Error` part is rethrown as it is, except the one sentinel
+// that names a stream that ended with no finish.
 // A provider-executed call and its final result are kept verbatim for the next turn while a progress result is skipped
 // and a result that errored says so, and a drain the vendor refused keeps its raw finish word under the normalised one.
 import { ProviderError } from "@orb/inference";
@@ -73,6 +74,14 @@ test("an error frame with no usable status is a retryable server fault, carries 
 
   const control = await drain([{ type: "text-start", id: "0" }, { type: "text-delta", id: "0", delta: "ok" }, { type: "text-end", id: "0" }, FINISH]);
   expect(control.reply).toBe("ok");
+});
+
+test("an error frame's payload is not kept as the failure's cause, so only the words the wire scrubbed leave the drain", async () => {
+  const payload = { status: 503, message: "upstream echoed sk-live-secret" };
+  const failure = await failureOf([{ type: "error", error: payload }], { errorWords: () => "upstream echoed █" });
+
+  expect(failure).toMatchObject({ kind: "server", message: "fixture: the stream failed: upstream echoed █" });
+  expect(failure instanceof ProviderError ? failure.cause : "not a provider error").toBeUndefined();
 });
 
 test("an SDK Error part is rethrown as it is, and the SDK's missing-finish sentinel is a retryable truncation", async () => {

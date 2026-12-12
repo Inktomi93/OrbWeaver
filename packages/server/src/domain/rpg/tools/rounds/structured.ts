@@ -218,6 +218,9 @@ const STRUCTURED_DECODERS: Readonly<Record<RpgStructuredRoundShape, (value: unkn
   patch: patchChangesToToolCalls,
 };
 
+/** The state round's tools for each structured shape, as `buildStructuredRoundTools` builds them. */
+export type StructuredRoundTools = Readonly<Record<RpgStructuredRoundShape, readonly RpgStateRoundTool[]>>;
+
 /** One shape's response schema for a set of round tools. */
 function shapeSchema(shape: RpgStructuredRoundShape, refs: ExtractionRefs, tools: readonly RpgStateRoundTool[]): WireReady {
   return shape === "union"
@@ -233,16 +236,17 @@ const STRUCTURED_FRAMES: Readonly<Record<RpgStructuredRoundShape, ProseSlotId>> 
 
 /** The round's two structured schemas and the planner's answers for this connection under the round's own `params`
  *  ({@link stateRoundIntent}), the schemas built at most once and only when a caller asks: a tool row that never needs a structured round never projects either. The
- *  shape is the first candidate the plan fits, in `RPG_STRUCTURED_ROUND_SHAPES` order. */
+ *  shape is the first candidate the plan fits, in `RPG_STRUCTURED_ROUND_SHAPES` order. Each shape is built from its
+ *  own tools (`buildStructuredRoundTools`), and the tool round's own list is the `union` set. */
 export function structuredShapes(
   conn: Resolved<"chat">,
   refs: ExtractionRefs,
-  tools: readonly RpgStateRoundTool[],
+  tools: StructuredRoundTools,
   params: UserIntent,
 ): { readonly schemas: () => Readonly<Record<RpgStructuredRoundShape, WireReady>>; readonly plans: StateRoundPlans } {
   let schemas: Readonly<Record<RpgStructuredRoundShape, WireReady>> | undefined;
   const built = (): Readonly<Record<RpgStructuredRoundShape, WireReady>> => {
-    schemas ??= { union: shapeSchema("union", refs, tools), patch: shapeSchema("patch", refs, tools) };
+    schemas ??= { union: shapeSchema("union", refs, tools.union), patch: shapeSchema("patch", refs, tools.patch) };
     return schemas;
   };
   // Each shape is planned on the route its own write is sent on, which its schema can move off the connection's
@@ -253,7 +257,7 @@ export function structuredShapes(
     return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [format], withheld: STATE_ROUND_WITHHELD }).ok;
   };
   const structuredShape = (): RpgStructuredRoundShape | null => RPG_STRUCTURED_ROUND_SHAPES.find(fits) ?? null;
-  return { schemas: built, plans: { toolRoundForced: forcesToolRound(conn, tools, params), structuredShape } };
+  return { schemas: built, plans: { toolRoundForced: forcesToolRound(conn, tools.union, params), structuredShape } };
 }
 
 /** Build the structured round in `shape`. The system prompt is `lead` (the tool round's own header, plane teaching

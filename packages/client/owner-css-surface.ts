@@ -1023,6 +1023,7 @@ export const OWNER_CSS_SLOTS = [
   "word-list-about-body",
   "word-list-connection-status",
   "word-list-context-body",
+  "word-list-description",
   "word-list-member-editor",
   "word-list-risks",
   "word-list-source",

@@ -10,6 +10,7 @@ import { createServer } from "node:https";
 import type { Socket } from "node:net";
 import { pipeline } from "node:stream";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { unbracketHost } from "@orb/kit/ip";
 import type { TlsTerminator, TlsTerminatorOptions } from "./contract/tls-terminator.ts";
 
 const MIN_TLS_VERSION = "TLSv1.2";
@@ -73,7 +74,7 @@ function isOriginForm(target: string | undefined): target is string {
 
 function upstreamTarget(origin: string): { readonly hostname: string; readonly port: number } {
   const url = new URL(origin);
-  return { hostname: url.hostname.replace(/^\[(.*)\]$/u, "$1"), port: Number(url.port) };
+  return { hostname: unbracketHost(url.hostname), port: Number(url.port) };
 }
 
 // SECURITY: `agent: false` opens one upstream connection per request and closes it after, so nothing a request leaves

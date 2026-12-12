@@ -550,6 +550,10 @@ function throwErrorPart(error: Error, label: string): never {
 // SECURITY: a frame never judges the key. The stream's own answer already accepted the key, so a 401 or 403 frame is a
 // relayed upstream's refusal of a key that is not ours: it fails the turn in the service's words and strikes nothing
 // (Tier-3b-Providers §10.13).
+//
+// SECURITY: the payload is never kept as the cause. Its words are in the message, scrubbed by the wire's `errorWords`,
+// and the wire capture keeps the bytes. A raw payload with a string `message` is read as an error by the log serializer,
+// which writes that message unscrubbed.
 function frameFailure(error: unknown, callbacks: DrainCallbacks): ProviderError {
   const words = callbacks.errorWords?.(error);
   const message = words === undefined ? "the stream carried an error part" : `the stream failed: ${words}`;
@@ -560,7 +564,6 @@ function frameFailure(error: unknown, callbacks: DrainCallbacks): ProviderError 
     ...classified,
     message: `${callbacks.label}: ${message}`,
     ...(status === undefined ? {} : { apiErrorStatus: status }),
-    cause: error,
   });
 }
 
@@ -742,18 +745,11 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     responseId: undefined,
     servedModel: undefined,
   };
-  const reader = stream.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      callbacks.onPart?.();
-      foldPart(acc, value, callbacks, witness);
-    }
-  } finally {
-    reader.releaseLock();
+  // A fold that throws leaves the loop early, and the stream's iterator cancels the stream on that exit, which reaches the
+  // reply body under the SDK's pipe: the vendor's request ends with the turn rather than streaming into nothing.
+  for await (const value of stream) {
+    callbacks.onPart?.();
+    foldPart(acc, value, callbacks, witness);
   }
   // An `interrupted` finish is the SDK's own word for a stream that ended with no completion signal: the same cut.
   if (acc.finish === undefined || acc.finish.unified === INTERRUPTED_FINISH || isSynthesizedFinish(acc.finish, acc.usage)) {

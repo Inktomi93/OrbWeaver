@@ -164,6 +164,10 @@ export function openHostedTurn(args: HostedTurnArgs): HostedTurn {
         },
         book,
       );
+    } catch (error) {
+      // Disposing detaches the caller's signal, so a request left open here could no longer be stopped by anyone.
+      idle.abort(error);
+      throw error;
     } finally {
       idle.dispose();
     }

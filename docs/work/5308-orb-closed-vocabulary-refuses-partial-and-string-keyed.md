@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-12
 priority: P2
 challenge: B
 scores: 2,1,1,2,2
 area: tooling
+lane: wt/agent-aaff7c758a8f86769
 plan: typed-enforcers
 ---
 

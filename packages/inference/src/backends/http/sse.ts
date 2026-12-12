@@ -72,33 +72,26 @@ function decodeSseChunk(buffer: string, value: Uint8Array, decoder: TextDecoder)
 /** Every `data:` JSON payload of an SSE body, in order; stops at `[DONE]`. A final line the server never
  *  newline-terminated (spec-sloppy endpoints) is flushed at EOF. */
 export async function* parseOpenAiSse(body: ReadableStream<Uint8Array>): AsyncGenerator {
-  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        const tail = parseSseLine(buffer.trim());
-        if (tail.kind === "data") {
-          yield tail.value;
-        }
-        break;
+  // Every early exit (`[DONE]`, a refused line, the consumer's own `return`) leaves this loop, and the body's iterator
+  // cancels the body on that exit, so the request ends with the read instead of holding its socket open.
+  for await (const value of body) {
+    const decoded = decodeSseChunk(buffer, value, decoder);
+    buffer = decoded.buffer;
+    for (const line of decoded.lines) {
+      const parsed = parseSseLine(line);
+      if (parsed.kind === "done") {
+        return;
       }
-      const decoded = decodeSseChunk(buffer, value, decoder);
-      buffer = decoded.buffer;
-      for (const line of decoded.lines) {
-        const parsed = parseSseLine(line);
-        if (parsed.kind === "done") {
-          return;
-        }
-        if (parsed.kind === "data") {
-          yield parsed.value;
-        }
+      if (parsed.kind === "data") {
+        yield parsed.value;
       }
     }
-  } finally {
-    reader.releaseLock();
+  }
+  const tail = parseSseLine(buffer.trim());
+  if (tail.kind === "data") {
+    yield tail.value;
   }
 }
 

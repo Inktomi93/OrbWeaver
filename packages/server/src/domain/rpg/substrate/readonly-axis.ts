@@ -30,7 +30,7 @@ import type {
   RpgStructuredRoundShape,
   RpgToolCall,
 } from "@orb/contracts/rpg";
-import { malformedToolCalls, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
+import { isUsableToolCall } from "@orb/contracts/rpg";
 import type { Resolved, TurnRoute } from "@orb/inference";
 import { turnRouteOf } from "@orb/inference";
 import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
@@ -159,17 +159,12 @@ export function primaryStateRound(vehicle: RpgStateCaptureVehicle, plans: StateR
   return !plans.toolRoundForced && plans.structuredShape() === "union" ? "union" : null;
 }
 
-/** A call the fold can use: a state tool (or `no_changes`) whose args parse. An invented tool name is not one. */
-function isUsableCall(call: RpgToolCall): boolean {
-  return (RPG_TOOL_ROUND_TOOL_NAMES as readonly string[]).includes(call.name) && malformedToolCalls([call]).length === 0;
-}
-
 /** The structured RETRY after a tool round, or `null`: only where the round's `required` went out as `auto` and it
- *  came back with no usable call — none, only malformed ones, or only names that are not state tools — so state
+ *  came back with no usable call ({@link isUsableToolCall}) — none, only malformed ones, or only names that are not state tools — so state
  *  capture would otherwise hang on a model that chose not to call. Never after a real `no_changes`: that is the
  *  model answering, not ignoring. */
 export function fallbackStateRound(calls: readonly RpgToolCall[], plans: StateRoundPlans): RpgStructuredRoundShape | null {
-  if (plans.toolRoundForced || calls.some(isUsableCall)) {
+  if (plans.toolRoundForced || calls.some(isUsableToolCall)) {
     return null;
   }
   return plans.structuredShape();

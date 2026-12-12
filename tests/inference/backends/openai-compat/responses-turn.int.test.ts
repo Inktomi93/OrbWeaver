@@ -19,8 +19,8 @@ import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } fr
 import { mediaPart, ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
-import { nonEmpty } from "@orb/testkit/iso";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -398,7 +398,7 @@ test("a tool round sends the tool and returns the call with the vendor's own cal
           type: "function",
           name: "get_weather",
           description: "Weather for a city.",
-          inputSchema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+          inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } }, required: ["city"] })),
         },
       ],
       reply: { kind: "tool-call", name: "get_weather", arguments: '{"city":"Oslo"}' },
@@ -698,6 +698,49 @@ test.for(UNKNOWN_FRAME_ROWS)("a frame outside the /responses table is witnessed 
   expect(empty.kind).toBe("invalid");
   expect(empty.retryable).toBe(false);
   expect(empty.message).toMatch(/after the frame type "response\.future_content_kind\.delta" arrived on the deepseek responses route/u);
+});
+
+// A server, or a debugging proxy in front of it, can echo the request's key into a frame. The turn's error quotes the
+// frame it refused and names a frame type it does not know, and neither may carry the key to the caller.
+function dataTape(data: string): typeof fetch {
+  return () => Promise.resolve(new Response(`data: ${data}\n\n`, { status: 200, headers: { "content-type": "text/event-stream" } }));
+}
+
+const ECHOING_FRAMES = [
+  { name: "a data frame that is not a JSON object", data: JSON.stringify(`upstream echo Bearer ${RUNTIME_KEY}`), refusal: /not a JSON object/u },
+  { name: 'a data frame with no string "type"', data: JSON.stringify({ echo: `key=${RUNTIME_KEY}` }), refusal: /no string "type"/u },
+];
+
+test.for(ECHOING_FRAMES)("$name is refused without quoting the key it echoes", async ({ data, refusal }) => {
+  const refused = rejectedTurn(await send({}, { fetch: dataTape(data) }).catch(providerRejection), "echoing frame");
+
+  expect(refused.message).toMatch(refusal);
+  expect(refused.message).not.toContain(RUNTIME_KEY);
+});
+
+// The refusal quotes a bounded preview of the frame. Each pad moves the repeated key against that bound, so whatever the
+// bound is, at least one case cuts a key in the middle of its spelling, where only a scrub that runs before the cut finds it.
+const STRADDLE_PADS = [0, 8, 16, 24];
+
+test.for(STRADDLE_PADS)("a refused frame's bounded preview keeps no part of a key the bound cuts (pad %i)", async (pad) => {
+  const data = JSON.stringify(`${"x".repeat(pad)}${`${RUNTIME_KEY} `.repeat(20)}`);
+
+  const refused = rejectedTurn(await send({}, { fetch: dataTape(data) }).catch(providerRejection), "echoing frame past the bound");
+
+  expect(refused.message).toMatch(/not a JSON object/u);
+  expect(refused.message).not.toContain(RUNTIME_KEY.slice(0, 4));
+});
+
+test("a turn error never carries the key, even inside a frame type the route does not know", async () => {
+  if (CREATED_FRAME === undefined || COMPLETED_FRAME === undefined) {
+    throw new Error("the raw reasoning tape opens with its created frame and ends with its completed frame");
+  }
+  const keyed = { type: `response.${RUNTIME_KEY}.delta` };
+
+  const refused = rejectedTurn(await send({}, { fetch: frameTape([CREATED_FRAME, keyed, COMPLETED_FRAME]) }).catch(providerRejection), "keyed frame type");
+
+  expect(refused.message).toMatch(/after the frame type "response\..+\.delta" arrived on the deepseek responses route/u);
+  expect(refused.message).not.toContain(RUNTIME_KEY);
 });
 
 test("a tape made only of table frames folds the turn, so the witness above is the unknown name", async () => {

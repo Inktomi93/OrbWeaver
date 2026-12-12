@@ -3,7 +3,7 @@
 
 export { EMBED_CLAMPED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 export { deadlineSignal, flattenAbortSignal } from "./abort-flatten.ts";
-export { overreadLimit, readCapped, readCappedStream, readSuccessBody, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
+export { cutOffReading, overreadLimit, readCapped, readCappedStream, readSuccessBody, scrubbedBodyText, scrubbedWireText } from "./capped-body.ts";
 export { createWireCaptureScope } from "./capture-scope.ts";
 export {
   badRequestCodeOf,
@@ -65,7 +65,7 @@ export {
   speaksResponseReplay,
 } from "./response-cache.ts";
 export { runWithPreCommitRetry } from "./retry.ts";
-export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedText } from "./sanitize.ts";
+export { NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedProviderError, scrubbedText } from "./sanitize.ts";
 export { redactHeaders, redactSecretsFromText } from "./secret-scrub.ts";
 export { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseDataPayload, sseFrameTransform } from "./sse.ts";
 export { abortableSleep } from "./timers.ts";

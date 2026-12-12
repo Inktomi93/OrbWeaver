@@ -11,7 +11,8 @@ import { readBounded } from "@orb/kit/bounded-read";
 import { secretScrubReach, secretSpellingTail } from "@orb/kit/secret-redaction";
 import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
-import { decodedJsonText } from "./sanitize.ts";
+import { classifyHttpStatus } from "./error-classify.ts";
+import { decodedJsonText, scrubbedError } from "./sanitize.ts";
 import { redactSecretsFromText } from "./secret-scrub.ts";
 import { ERROR_BODY_LIMIT, SUCCESS_BODY_LIMIT } from "./wire-literals.ts";
 
@@ -73,6 +74,33 @@ export async function readSuccessBody(res: Response, label: string, limit: numbe
     throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the reply body ran past ${limit} characters` });
   }
   return text;
+}
+
+/** The call a {@link cutOffReading} names and scrubs for. */
+export interface BodyReadContext {
+  readonly label: string;
+  readonly secrets: ProviderScrubSet;
+}
+
+/**
+ * What a body read that failed throws, on every path that read an answer's body: the over-limit refusal and the send's
+ * own abort (`sendAborted`, read when the read failed) as they are, and a body the connection cut off as the status the
+ * server answered.
+ *
+ * @remarks A cut 2xx reads as that status does, `unknown` and final: the server accepted the request and may have billed
+ * it, so a retry spends again, whatever reset kind tore the socket. A cut error body keeps its status's reading and is
+ * never handed to a classifier as a whole one.
+ */
+export function cutOffReading(cut: unknown, res: Response, read: BodyReadContext, sendAborted: boolean): unknown {
+  if (cut instanceof ProviderError || sendAborted) {
+    return cut;
+  }
+  return new ProviderError({
+    ...classifyHttpStatus(res.status),
+    message: `${read.label}: the reply was cut off after HTTP ${res.status}`,
+    apiErrorStatus: res.status,
+    cause: scrubbedError(cut, read.secrets),
+  });
 }
 
 /** The over-read text of a body scrubbed whole and cut to the display cap, left as the wire spelled it. The wire capture

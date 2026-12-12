@@ -4,6 +4,8 @@
 // dialect folding into reasoning deltas, and a forced tool round with thinking off. Tagged `live`, so only
 // `E2E_LIVE=1` runs it, and it skips naming the keys it looked for when none is set. It spends fractions of a cent.
 
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -67,7 +69,7 @@ test("a live forced-tool round rides `effort: none` and returns the vendor's cal
         type: "function",
         name: "get_weather",
         description: "Weather for a city.",
-        inputSchema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+        inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } }, required: ["city"] })),
       },
     ],
     toolChoice: { type: "required" },

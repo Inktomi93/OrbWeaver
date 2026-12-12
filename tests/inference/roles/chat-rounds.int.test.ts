@@ -6,7 +6,8 @@
 import type { StructuredVehicle } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { runStructuredChat, toForcedToolRoundRequest, turnRouteOf } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
@@ -20,7 +21,7 @@ const LOOKUP = {
   type: "function" as const,
   name: "lookup",
   description: "Look something up.",
-  inputSchema: { type: "object" as const, properties: { q: { type: "string" as const } }, required: ["q"], additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: { q: { type: "string" } }, required: ["q"], additionalProperties: false })),
 };
 const ALL_VEHICLES: readonly StructuredVehicle[] = ["response-format", "forced-tool", "offered-tool"];
 const FORCED_ROUND = { params: {}, tools: true, forced: true, terminal: false, continues: false } as const;

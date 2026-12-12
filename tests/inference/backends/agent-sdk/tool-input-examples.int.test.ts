@@ -3,8 +3,11 @@
 // A tool's `inputExamples` reach the model on the agent-sdk wire. The wire mounts its tools as in-process MCP servers,
 // which have no examples slot, so the examples ride the tool's description: the executable tools the caller offers and the
 // terminal tools the runner declares alike.
+
 import type { ChatHistoryMessage, ChatTool, ChatToolDefinition } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -25,7 +28,7 @@ const OFFERED: ChatToolDefinition = {
   type: "function",
   name: "lookup",
   description: "Look one thing up.",
-  inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { query: { type: "string" } }, required: ["query"] })),
   inputShape: { query: z.string() },
   inputExamples: [{ input: { query: OFFERED_EXAMPLE } }],
 };
@@ -33,14 +36,14 @@ const TERMINAL_WITH_EXAMPLES: ChatTool = {
   type: "function",
   name: "record_scene",
   description: "Record the scene.",
-  inputSchema: { type: "object", properties: { scene: { type: "string" } }, required: ["scene"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { scene: { type: "string" } }, required: ["scene"] })),
   inputExamples: [{ input: { scene: TERMINAL_EXAMPLE } }],
 };
 const TERMINAL_PLAIN: ChatTool = {
   type: "function",
   name: "record_mood",
   description: "Record the mood.",
-  inputSchema: { type: "object", properties: { mood: { type: "string" } }, required: ["mood"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { mood: { type: "string" } }, required: ["mood"] })),
 };
 
 const offeredTool = z.object({ name: z.string(), description: z.string() });

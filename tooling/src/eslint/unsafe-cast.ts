@@ -94,6 +94,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   },
   "packages/kit/src/json-schema/index.ts": {
     "normalizeSchemaNode(projected)": `${MINT_RULING}: \`projectJsonSchema\` is the one producer of a \`WireReady\` schema`,
+    schema: `${MINT_RULING}: \`toolInputOf\` is the one mint of an \`ObjectRootSchema\`, and it casts only after \`isObjectRootSchema\` checked the root`,
   },
   "packages/kit/src/json-schema/lift.ts": {
     "new RuntimeGeneratedSchemaBox(schema)": `${MINT_RULING}: \`boxGeneratedSchema\` is the one constructor of a \`RuntimeGeneratedSchema\``,

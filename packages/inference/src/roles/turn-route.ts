@@ -25,7 +25,7 @@ import {
   coEmitsProseWithTools,
 } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import { z } from "zod";
 import type { ChatHistoryMessage, ChatTool, ChatTurnTask, TranscriptChatRequest } from "../contract/chat.ts";
 import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
@@ -54,7 +54,7 @@ interface Asked {
 }
 
 // A tool the probe offers in place of the turn's own: the route choice reads only that tools ride, never their schemas.
-const PROBE_TOOL: ChatTool = { type: "function", name: "turn_route_probe", inputSchema: { type: "object", properties: {} } };
+const PROBE_TOOL: ChatTool = { type: "function", name: "turn_route_probe", inputSchema: projectToolInput(z.strictObject({})) };
 const PROBE_USER_ROW: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "" }] };
 const PROBE_ASSISTANT_ROW: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: "" }] };
 // The format a probe sends for a turn that asks for a structured payload before its schema exists: an empty object,

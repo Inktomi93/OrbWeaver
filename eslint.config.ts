@@ -2360,6 +2360,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       ignores: homes("packages/server/src/infra/network/egress.ts"),
       rules: { "orb/no-raw-egress": "error" },
     },
+    { files: ["packages/**/*.{ts,tsx}"], rules: { "orb/unbracketed-host-judgement": "error" } },
     {
       files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
       ignores: homes("packages/server/src/infra/network/tls-terminator.ts"),

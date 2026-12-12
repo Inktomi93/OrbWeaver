@@ -8,6 +8,8 @@
 
 import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatRequest, ChatTool, Resolved } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -17,7 +19,12 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "./runti
 
 const USER_LINE = { role: "user" as const, content: [{ type: "text" as const, text: "Hello." }] };
 
-const WIRE_TOOL = (name: string): ChatTool => ({ type: "function", name, description: `${name} tool.`, inputSchema: { type: "object", properties: {} } });
+const WIRE_TOOL = (name: string): ChatTool => ({
+  type: "function",
+  name,
+  description: `${name} tool.`,
+  inputSchema: present(toolInputOf({ type: "object", properties: {} })),
+});
 
 /** A turn that ends at once: one content delta, one finish frame, usage on the last. */
 function immediateReply(): Response {
