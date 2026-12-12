@@ -75,6 +75,8 @@ interface Pass {
   /** Outputs an earlier row regenerated and staged: their working copy is now the staged copy. */
   readonly restaged: Set<string>;
   readonly unsaved: () => readonly string[];
+  /** A merge is in progress: its commit carries every staged change, so no change can be committed apart. */
+  readonly merging: boolean;
 }
 
 type RowOutcome =
@@ -87,6 +89,8 @@ const DIFF_BODY_LINE = /^[+-](?![+-]{2} )/u;
 // The tail of a failed generator's output a refusal quotes.
 const FAILURE_TAIL_LINES = 20;
 const CURRENT: RowOutcome = { kind: "current" };
+const COMMIT_UNSAVED_STEP = "Stage them with `git add`, or commit them apart, then commit again.";
+const MERGE_UNSAVED_STEP = "Run `git merge --abort`, commit those changes or move them out of the tree, then merge again.";
 
 const quoted = (command: readonly string[]): string => `\`${command.join(" ")}\``;
 
@@ -133,7 +137,7 @@ async function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechani
   if (unread.length > 0) {
     return {
       kind: "refused",
-      reason: `${row.name}: its generator would read changes this commit does not carry in ${unread.join(", ")}. Stage them with \`git add\`, or commit them apart, then commit again.`,
+      reason: `${row.name}: its generator would read changes this commit does not carry in ${unread.join(", ")}. ${pass.merging ? MERGE_UNSAVED_STEP : COMMIT_UNSAVED_STEP}`,
     };
   }
   const proven = row.provenCurrent !== undefined && (await row.provenCurrent({ root: pass.root, touched, git: pass.git.read }));
@@ -189,6 +193,7 @@ export async function syncStagedGenerated(
       unsaved ??= [...nulList(git.read(["diff", "--name-only", "-z"])), ...nulList(git.read(["ls-files", "--others", "--exclude-standard", "-z"]))];
       return unsaved;
     },
+    merging: git.status(["rev-parse", "--quiet", "--verify", "MERGE_HEAD"]) === 0,
   };
   const regenerated: { row: string; files: readonly string[] }[] = [];
   const drift: string[] = [];

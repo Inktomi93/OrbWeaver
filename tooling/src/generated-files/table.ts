@@ -5,6 +5,9 @@
 // Rows run in table order and a regenerated output counts as staged for the rows after it: the token outputs feed the
 // appearance sheet and the owner-CSS surface, and the plugin author support feeds the showcase bundles.
 // Globs follow `path.matchesGlob` from `node:path`; the outputs are also handed to git as `:(glob)` pathspecs.
+// Out of the table, since no staged source can leave them stale: the corpus fixture (`pnpm corpus:publish` writes a new
+// directory), drizzle snapshots (generated on main only), and packages/default-content/embeddings.json, whose rows are
+// keyed by content hash, so a stale copy is a cache miss (packages/default-content/src/embeddings.ts).
 import type { CurrencyProof } from "./currency.ts";
 import { docIndexesCurrent } from "./currency.ts";
 

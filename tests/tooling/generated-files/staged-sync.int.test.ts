@@ -120,6 +120,44 @@ test("a source change the commit does not carry refuses the row before its gener
   expect(stagedText(repo, "gen/tokens.txt")).toBe("RED\n");
 });
 
+test("an unsaved change to the row's own output, which its sources cover, does not refuse the row", async ({ scratch }) => {
+  const repo = plantRepo(scratch);
+  // A row whose read globs hold its own output, as the doc indexes' docs/{adr,law,work}/*.md hold their README files.
+  const covering: GeneratedFileRow = { ...TOKENS, reads: ["src/tokens/**", "gen/*.txt"] };
+  plantFile(repo, "src/tokens/base.txt", "blue\n");
+  execFixtureGit(repo, ["add", "src/tokens/base.txt"]);
+  plantFile(repo, "gen/tokens.txt", "STALE\n");
+
+  expect(await syncStagedGenerated(repo, {}, [covering])).toEqual({
+    regenerated: [{ row: "tokens", files: ["gen/tokens.txt"] }],
+    drift: [],
+    refusals: [],
+  });
+  expect(stagedText(repo, "gen/tokens.txt")).toBe("BLUE\n");
+});
+
+test("mid-merge, an unsaved source change refuses with steps a merge allows; outside a merge, with git add", async ({ scratch }) => {
+  const repo = plantRepo(scratch);
+  plantStaleMerge(repo);
+  plantFile(repo, "src/tokens/wip.txt", "untracked\n");
+  execFixtureGit(repo, ["merge", "--no-ff", "--no-commit", "side"]);
+
+  const { refusals: merging } = await syncStagedGenerated(repo, {}, [TOKENS]);
+  expect(merging).toHaveLength(1);
+  expect(merging[0]).toContain("src/tokens/wip.txt");
+  expect(merging[0]).toContain("git merge --abort");
+  expect(merging[0]).not.toContain("git add");
+
+  // The control: the same unsaved file after the merge is abandoned refuses with the commit's steps.
+  execFixtureGit(repo, ["merge", "--abort"]);
+  plantFile(repo, "src/tokens/base.txt", "blue\n");
+  execFixtureGit(repo, ["add", "src/tokens/base.txt"]);
+  const { refusals: committing } = await syncStagedGenerated(repo, {}, [TOKENS]);
+  expect(committing).toHaveLength(1);
+  expect(committing[0]).toContain("git add");
+  expect(committing[0]).not.toContain("git merge --abort");
+});
+
 test("a generator that fails refuses the commit with its command and its output", async ({ scratch }) => {
   const repo = plantRepo(scratch);
   plantFile(repo, "src/tokens/base.txt", "blue\n");
