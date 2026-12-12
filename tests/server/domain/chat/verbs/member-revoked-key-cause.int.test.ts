@@ -41,13 +41,16 @@ const REVOKE: Record<CredRevokedReason, (root: AuthModeRoot, principal: Principa
   ["auth_failed"]: async (root, principal, credentialId) => {
     const result = { status: "revoked", checkedAt: 0, reason: "scripted provider rejection" } satisfies CredentialHealth;
     const credential = await makeKeyedEvidence(root, { ownerId: principal.userId, credentialId, providerId: HOST_PROVIDER });
-    await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result });
+    await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: () => Promise.resolve(false), result });
   },
   unreachable: async (root, principal, credentialId) => {
     const result = { status: "unreachable", checkedAt: 0, reason: "scripted remote transport failure" } satisfies CredentialHealth;
     const credential = await makeKeyedEvidence(root, { ownerId: principal.userId, credentialId, providerId: HOST_PROVIDER });
     for (let strike = 0; strike < STRIKES_MAX; strike += 1) {
-      if ((await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result })).status === "revoked") {
+      if (
+        (await root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: () => Promise.resolve(false), result })).status ===
+        "revoked"
+      ) {
         return;
       }
       root.clock.advance(PROBE_GAP_MS);

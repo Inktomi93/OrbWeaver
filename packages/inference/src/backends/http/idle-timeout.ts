@@ -73,7 +73,7 @@ export function turnAbortSignal(external: AbortSignal, idleWindowMs: number | un
 
   reset();
 
-  return { signal: controller.signal, reset, dispose };
+  return { signal: controller.signal, reset, dispose, abort: (reason): void => controller.abort(reason) };
 }
 
 /**

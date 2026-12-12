@@ -109,6 +109,7 @@ export {
   constrainExtractionSchema,
   constrainPopulateSchema,
   healedJournalTypes,
+  isUsableToolCall,
   malformedToolCallDetails,
   malformedToolCalls,
   markMergeLosses,
@@ -129,6 +130,7 @@ export {
 } from "./extraction.ts";
 
 export {
+  buildStructuredRoundTools,
   buildToolRoundWireTools,
   composePlaneTeaching,
   composePopulateTeaching,

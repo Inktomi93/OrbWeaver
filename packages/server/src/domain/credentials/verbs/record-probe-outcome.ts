@@ -29,7 +29,7 @@ const KEY_CHANGED_DURING_CHECK = "the key changed while it was being checked; ch
 interface Outcome {
   readonly captured: CapturedCredentialExecution;
   readonly revoked: boolean;
-  readonly localEndpoint: boolean;
+  readonly localEndpoint: RecordProbeOutcomeParams["localEndpoint"];
   readonly now: number;
 }
 
@@ -61,7 +61,7 @@ async function applyOutcome(ctx: CredentialContext, args: Outcome, result: Crede
     // A server that answered with a client error (a wrong path's 404) is up, so it strikes nothing; a 5xx is
     // often a proxy in front of a dead box, so it strikes like a transport failure.
     const answeredUp = result.httpStatus !== undefined && result.httpStatus < HTTP_STATUS_CLASS.serverError;
-    if (args.localEndpoint || answeredUp) {
+    if (answeredUp || (await args.localEndpoint())) {
       return { ...result, checkedAt: now };
     }
     const { strikes, limitHit } = ctx.healthThrottle.recordStrike(credentialId);

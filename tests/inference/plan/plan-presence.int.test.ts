@@ -1,6 +1,7 @@
 import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { planStructuredFor } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -21,7 +22,14 @@ test("real resolved connections plan text-only and native-format turns without i
   expect(text).not.toHaveProperty("responseFormat");
   const selected = planStructuredFor(connection, {
     formats: [{ name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) }],
-    tools: [{ type: "function", name: "lookup", description: "Look up a fact", inputSchema: { type: "object", properties: {}, additionalProperties: false } }],
+    tools: [
+      {
+        type: "function",
+        name: "lookup",
+        description: "Look up a fact",
+        inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
+      },
+    ],
   });
   expect(selected).toMatchObject({ ok: true, shape: 0, responseFormat: { name: "answer", vehicle: "response-format" }, tools: [{ name: "lookup" }] });
 });

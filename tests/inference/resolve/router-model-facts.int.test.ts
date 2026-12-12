@@ -17,6 +17,8 @@ import type { GenerationCapability, ProviderId } from "@orb/contracts/inference"
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatTool } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -35,7 +37,7 @@ const LOOKUP: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
 };
 const REQUIRED: ToolChoice = { type: "required" };
 const THINKING_OFF = { effort: "none" } satisfies UserIntent;

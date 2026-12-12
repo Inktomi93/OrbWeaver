@@ -41,6 +41,9 @@ const REALTIME_IDS = "gpt-(realtime|live)([-.]|$)";
 const TRANSCRIBE_IDS = "(whisper-1([-.]|$)|gpt-([-.a-z0-9]*-)?transcribe([-.]|$))";
 const SPEECH_IDS = "(tts-1(-hd)?([-.]|$)|gpt-([-.a-z0-9]*-)?tts([-.]|$))";
 const NO_CHAT_FAMILIES = `${REALTIME_IDS}|${TRANSCRIBE_IDS}|${SPEECH_IDS}`;
+// The o-series generations, as the family rows match their prefix. Every family row reads this one spelling, so a new
+// generation cannot join one row and miss another.
+const O_SERIES_FAMILY = "o[134]";
 // The ids the vendor serves on Responses only: the `-pro`, codex and healthcare ids.
 const RESPONSES_ONLY_IDS = "^((gpt-5(\\.[0-9]+)?|o[13])-pro|gpt-5(\\.[0-9]+)?-codex(-max|-mini)?|gpt-[0-9.]+-[a-z]+-healthcare)$";
 // The probe that read a `-pro`, realtime and transcription id on Chat.
@@ -297,7 +300,7 @@ export const openaiRows = [
   {
     match: {
       // The realtime, live, transcription and speech ids share the prefix and are no generation models (rows below).
-      model: `^(openai/)?(?!${NO_CHAT_FAMILIES})(gpt-|o[13]|chatgpt)`,
+      model: `^(openai/)?(?!${NO_CHAT_FAMILIES})(gpt-|${O_SERIES_FAMILY}|chatgpt)`,
     },
     kind: "generation",
     // No reasoning or verbosity here: gpt-4.1 and gpt-4o have neither, and a nested `reasoning` merges one level
@@ -319,7 +322,7 @@ export const openaiRows = [
   },
   // OpenAI refuses a turn past 128 tool definitions on both routes, for every chat model.
   {
-    match: { provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, model: `^(?!${NO_CHAT_FAMILIES})(gpt-|o[13]|chatgpt|chat-latest)` },
+    match: { provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, model: `^(?!${NO_CHAT_FAMILIES})(gpt-|${O_SERIES_FAMILY}|chatgpt|chat-latest)` },
     generation: { maxToolDefinitions: OPENAI_MAX_TOOL_DEFINITIONS },
     evidence: {
       dated: "2026-12-06",
@@ -671,7 +674,7 @@ export const openaiRows = [
   // gpt-oss is open-weight and served by third-party hosts with no encrypted reasoning, so it stays out.
   {
     match: {
-      model: "^(?!.*-chat)(openai/)?(gpt-[56]|o[134])([.:-]|$)",
+      model: `^(?!.*-chat)(openai/)?(gpt-[56]|${O_SERIES_FAMILY})([.:-]|$)`,
     },
     generation: {
       // The reasoning models take temperature at its default only (`unsupported_value: 'temperature' does not

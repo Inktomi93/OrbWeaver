@@ -5,8 +5,17 @@
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { ResolvedWarning, StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import { countWireSchemas, describeWireSchemaViolation, scrubViolations, scrubWireSchema, WARNING_CODE, WIRE_SUBSETS } from "@orb/contracts/inference";
+import {
+  countWireSchemas,
+  describeWireSchemaViolation,
+  objectRootViolations,
+  scrubViolations,
+  scrubWireSchema,
+  WARNING_CODE,
+  WIRE_SUBSETS,
+} from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import { toolInputOf } from "@orb/kit/json-schema";
 import type { ChatTool } from "../contract/chat.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
 
@@ -145,14 +154,19 @@ function toolVehicleAttempt(
   row: Extract<StructuredVehicleRow, { readonly native: false }>,
   { target, downgrades }: PlanningTurn,
 ): Attempt {
+  // A payload is any schema, but a tool's input root is one object on every wire: refuse before building the tool.
+  const inputSchema = toolInputOf(format.schema);
+  if (inputSchema === null) {
+    return { ok: false, violations: objectRootViolations(format.schema, target.mode) };
+  }
   const planned = planTool(
-    { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema: format.schema },
+    { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema },
     target,
     downgrades,
   );
   // The payload's refusals always block, strict or not: the caller reads its reply against this schema.
   const isStrict = planned.tool.strict === true;
-  const violations = [...scrubViolations(planned.scrub, planned.mode, true), ...(isStrict ? ceilingViolations(target, [planned.scrub.schema], 1) : [])];
+  const violations = [...scrubViolations(planned.scrub, planned.mode, false), ...(isStrict ? ceilingViolations(target, [planned.scrub.schema], 1) : [])];
   if (violations.length > 0) {
     return { ok: false, violations };
   }

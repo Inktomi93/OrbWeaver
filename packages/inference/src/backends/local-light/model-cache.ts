@@ -818,7 +818,7 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
         }),
       );
     },
-    embedClipTexts(modelId, texts, encoding = LOCAL_TEXT_ENCODING): Promise<Float32Array[]> {
+    embedClipTexts(modelId, texts, _inputType, encoding = LOCAL_TEXT_ENCODING): Promise<Float32Array[]> {
       return texts.length === 0 ? Promise.resolve([]) : embedJinaTexts(modelId, texts, encoding);
     },
   };

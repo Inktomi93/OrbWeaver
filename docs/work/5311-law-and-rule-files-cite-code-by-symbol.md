@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-12
 priority: P3
 challenge: C
 scores: 1,1,0,1,1
 area: tooling
+lane: wt/agent-ae6fc1a7bcee8592a
 plan: checked-law
 ---
 

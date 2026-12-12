@@ -28,12 +28,16 @@ function streamOf(...chunks: readonly string[]): ReadableStream<Uint8Array> {
   });
 }
 
-async function eventsOf(...chunks: readonly string[]): Promise<unknown[]> {
+async function eventsIn(body: ReadableStream<Uint8Array>): Promise<unknown[]> {
   const events: unknown[] = [];
-  for await (const event of parseOpenAiSse(streamOf(...chunks))) {
+  for await (const event of parseOpenAiSse(body)) {
     events.push(event);
   }
   return events;
+}
+
+async function eventsOf(...chunks: readonly string[]): Promise<unknown[]> {
+  return await eventsIn(streamOf(...chunks));
 }
 
 async function transformed(rewrite: (frame: string) => string | undefined, ...chunks: readonly string[]): Promise<string> {
@@ -82,6 +86,37 @@ test("a line past the buffer limit is refused with the limit named, and one at t
   await expect(eventsOf(`data: ${"z".repeat(SSE_BUFFER_LIMIT)}`)).rejects.toThrow(
     `OpenAI-compatible SSE line exceeded the ${SSE_BUFFER_LIMIT}-character limit`,
   );
+});
+
+/** A body that sends `head` and then holds open, recording whether a reader cancelled it. */
+function heldOpen(head: string): { readonly body: ReadableStream<Uint8Array>; readonly cancelled: () => boolean } {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller): void {
+      controller.enqueue(encoder.encode(head));
+    },
+    cancel(): void {
+      cancelled = true;
+    },
+  });
+  return { body, cancelled: () => cancelled };
+}
+
+// A body left uncancelled keeps the request's socket open, and the vendor keeps generating into it.
+test("a reader that stops early, on a refused line, at DONE or by its consumer's return, cancels the body", async () => {
+  const refused = heldOpen('data: {"n":1}\n\ndata: {not json}\n\n');
+  await expect(eventsIn(refused.body)).rejects.toBeInstanceOf(ProviderError);
+  expect(refused.cancelled()).toBe(true);
+
+  const done = heldOpen(`data: {"n":1}\n\n${SSE_DONE_LINE}`);
+  expect(await eventsIn(done.body)).toStrictEqual([{ n: 1 }]);
+  expect(done.cancelled()).toBe(true);
+
+  const left = heldOpen('data: {"n":1}\n\ndata: {"n":2}\n\n');
+  const reader = parseOpenAiSse(left.body);
+  expect(await reader.next()).toStrictEqual({ done: false, value: { n: 1 } });
+  await reader.return(undefined);
+  expect(left.cancelled()).toBe(true);
 });
 
 test("the frame transform rewrites the frames it names, forwards the others with their own separator, and joins frames split across chunks", async () => {

@@ -19,7 +19,7 @@ type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
 type ConnectionCreate = Parameters<Harness["services"]["connection"]["create"]>[0];
 
 /** The model id the scripted own server answers for; a chat request for any other model is the corpus's. */
-export const OWN_SERVER_MODEL = "own-room-model";
+const OWN_SERVER_MODEL = "own-room-model";
 
 // More reconnects than any case drives; each body ends without a close, so the page asks for the next.
 const RECONNECTS = 1000;

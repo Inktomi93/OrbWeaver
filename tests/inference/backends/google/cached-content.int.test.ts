@@ -6,7 +6,7 @@
 import type { ChatToolDefinition } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import type { JsonValue } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectToolInput } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
@@ -20,7 +20,7 @@ const TOOL: ChatToolDefinition = {
   type: "function",
   name: "look_up",
   description: "Look a name up.",
-  inputSchema: projectJsonSchema(z.object({ name: z.string() })),
+  inputSchema: projectToolInput(z.object({ name: z.string() })),
   inputShape: { name: z.string() },
 };
 

@@ -251,7 +251,7 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
   const viewOf = (role: LocalLightWorkerRole): LocalLightModelCache => ({
     embedTexts: (modelId, texts, _inputType, encoding): Promise<Float32Array[]> =>
       texts.length === 0 ? Promise.resolve([]) : vectors(role, { op: "embedTexts", modelId, texts, encoding }),
-    embedClipTexts: (modelId, texts, encoding): Promise<Float32Array[]> =>
+    embedClipTexts: (modelId, texts, _inputType, encoding): Promise<Float32Array[]> =>
       texts.length === 0 ? Promise.resolve([]) : vectors(role, { op: "embedClipTexts", modelId, texts, encoding }),
     embedImages: async (modelId, images): Promise<Float32Array[]> =>
       images.length === 0 ? [] : await vectors(role, { op: "embedImages", modelId, images: images.map(requireImageBytes) }),

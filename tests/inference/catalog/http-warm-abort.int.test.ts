@@ -184,3 +184,41 @@ test("the OpenRouter catalog warm is one request for two callers, and runs until
   expect(afterFirst).toBe(false);
   await expect.poll(() => request.aborted).toBe(true);
 });
+
+/** {@link holding} over `/models`, whose reads answer `list` once `heal` runs; `answered` counts them. */
+function cancelledThenHealthy(list: unknown): HeldWarm & { readonly heal: () => void; readonly answered: () => number } {
+  const held = holding((url) => url.pathname.endsWith("/models"));
+  const state = { healthy: false, answered: 0 };
+  return {
+    ...held,
+    providerFetch: (input, init): Promise<Response> => {
+      if (state.healthy && new URL(new Request(input, init).url).pathname.endsWith("/models")) {
+        state.answered += 1;
+        return Promise.resolve(Response.json(list));
+      }
+      return held.providerFetch(input, init);
+    },
+    heal: (): void => {
+      state.healthy = true;
+    },
+    answered: () => state.answered,
+  };
+}
+
+// A cancel says nothing about the server, so the next read dials again at once rather than taking the cancel as a dead
+// server for the failure hold.
+test("after the last waiter cancels a model-list warm, the next read dials the healthy server at once", async () => {
+  const warm = cancelledThenHealthy({ object: "list", data: [{ id: "deepseek-flash", object: "model", ["owned_by"]: "deepseek" }] });
+  await using root = await createRuntimeRoot({ providerFetch: warm.providerFetch });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "deepseek", key: RUNTIME_KEY });
+  const row = await root.services.connection.create({ principal, providerId: "deepseek", credentialId: credential.id, baseUrl: null, model: "deepseek-flash" });
+  const request = await abortOnlyWaiter(warm, root, row.id);
+  await expect.poll(() => request.aborted).toBe(true);
+  warm.heal();
+  // The control: nothing has answered yet, so a dial below is the next read's own.
+  expect(warm.answered()).toBe(0);
+
+  await resolveFull(root, row.id, new AbortController().signal);
+  expect(warm.answered()).toBe(1);
+});

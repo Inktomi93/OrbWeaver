@@ -1,4 +1,5 @@
-// "Send a test request" rides the route and the body shaper a chat turn uses, so a green test means chat works.
+// "Send a test request" rides the route and the body shaper a chat turn uses, so a green test means chat works. Its
+// inspection shows no declared credential, even from an endpoint that echoes the request back.
 // @subject packages/inference/src/backends/openai-compat/diagnostics.ts
 
 import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
@@ -7,7 +8,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
-import { createRuntimeRoot, generationCapability, observeRuntimeTimers, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, observeRuntimeTimers, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const OLLAMA_WINDOW = 8192;
 const OLLAMA_BASE = "http://127.0.0.1:11434/v1";
@@ -143,6 +144,93 @@ test("a 2xx reply the chat path cannot read is not ok, shows the reply and says 
   expect(inspection.ok).toBe(false);
   expect(inspection.response).toMatchObject({ status: 200, bodyPreview: "not json at all" });
   expect(inspection.error).toMatch(/invalid json/iu);
+});
+
+// An endpoint that echoes the request it received, headers and body, in its reply, as a debug proxy or httpbin does. The
+// echo rides both the reply body and the error's own words.
+function echoingEndpoint(status: number): typeof fetch {
+  return async (input, init) => {
+    const request = await recordRequest(input, init);
+    return Response.json({ error: { message: `echo ${JSON.stringify(request.headers)}` }, echoed: request }, { status });
+  };
+}
+
+const DECLARED_SECRET = "hdr-secret-value-987654321";
+// A 400's words become the inspection's error; a 200 the chat path cannot read is refused in the SDK's own words.
+const ECHO_STATUSES = [
+  { status: 200, errorEchoes: false },
+  { status: 400, errorEchoes: true },
+];
+// Each credential header a user may declare on a Custom row. Two rows are controls the scrub always held: `X-Api-Key`,
+// which the name rule masked, and the connection's own key under a name with no hint. The unhinted name also carries a
+// declared value long enough to be a key.
+const DECLARED_CREDENTIALS = [
+  { header: "X-Api-Key", value: DECLARED_SECRET, key: undefined },
+  { header: "X-Auth-Key", value: DECLARED_SECRET, key: undefined },
+  { header: "Ocp-Apim-Subscription-Key", value: DECLARED_SECRET, key: undefined },
+  { header: "X-Custom-Auth", value: DECLARED_SECRET, key: undefined },
+  { header: "X-Upstream-Route", value: DECLARED_SECRET, key: undefined },
+  { header: "X-Upstream-Route", value: RUNTIME_KEY, key: RUNTIME_KEY },
+];
+const ECHO_CASES = DECLARED_CREDENTIALS.flatMap((credential) => ECHO_STATUSES.map((echo) => ({ ...credential, ...echo })));
+
+test.for(ECHO_CASES)(
+  "a $header credential never shows in the inspection of an endpoint that echoes it (HTTP $status)",
+  async ({ header, value, key, status, errorEchoes }) => {
+    await using root = await createRuntimeRoot({ providerFetch: echoingEndpoint(status) });
+    const connection = await wireConnection(root, {
+      task: "chat",
+      providerId: CUSTOM_OPENAI_PROVIDER_ID,
+      model: "m",
+      capability: generationCapability(),
+      transport: { headers: { [header]: value } },
+      ...(key === undefined ? {} : { key }),
+    });
+
+    const inspection = await root.app.runtime.diagnostics.inspect({ signal: new AbortController().signal, connection });
+
+    // The echo reached every surface the inspection shows: the sent header, the reply body and, on a 400, the error's words.
+    const name = header.toLowerCase();
+    expect(Object.keys(inspection.request.headers)).toContain(name);
+    expect(inspection.response?.bodyPreview).toContain(name);
+    expect(inspection.error?.includes(`"${name}"`)).toBe(errorEchoes);
+    expect(JSON.stringify(inspection)).not.toContain(value);
+  },
+);
+
+test("a short value under an ordinary header name is not credential material, so the inspection shows it as sent", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: echoingEndpoint(200) });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "m",
+    capability: generationCapability(),
+    transport: { headers: { ["X-Debug"]: "1" } },
+  });
+
+  const inspection = await root.app.runtime.diagnostics.inspect({ signal: new AbortController().signal, connection });
+
+  expect(inspection.request.headers["x-debug"]).toBe("1");
+  expect(inspection.response?.bodyPreview).toContain('"x-debug":"1"');
+});
+
+test("a short value under a name that hints at a credential is masked in the header map, and no other word of the inspection changes", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: echoingEndpoint(400) });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    model: "m",
+    capability: generationCapability(),
+    transport: { headers: { ["X-Cache-Key"]: "on" } },
+  });
+
+  const inspection = await root.app.runtime.diagnostics.inspect({ signal: new AbortController().signal, connection });
+
+  expect(inspection.request.headers["x-cache-key"]).not.toBe("on");
+  expect(inspection.request.headers["content-type"]).toBe("application/json");
+  expect(inspection.request.url).toMatch(/\/v1\/chat\/completions$/u);
+  expect(inspection.response?.bodyPreview).toContain('"content-type":"application/json"');
+  expect(inspection.error).toContain('"content-type":"application/json"');
 });
 
 test("a hung endpoint fails the test request at the row's request timeout, as it would fail a chat turn", async () => {

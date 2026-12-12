@@ -12,7 +12,7 @@ import { NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { ChatEvent, ChatResult, ChatToolDefinition } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import type { JsonValue } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectToolInput } from "@orb/kit/json-schema";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
@@ -35,7 +35,7 @@ const DRAW: ChatToolDefinition = {
   type: "function",
   name: "deck_draw",
   description: "Draw cards from the oracle deck.",
-  inputSchema: projectJsonSchema(z.object({ count: z.int() })),
+  inputSchema: projectToolInput(z.object({ count: z.int() })),
   inputShape: { count: z.int() },
 };
 const DRAW_CALL = { id: "call-1", name: DRAW.name, arguments: '{"count":1}' };

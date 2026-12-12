@@ -5,7 +5,7 @@
 // setting outlives the mode it was chosen under.
 
 import type { AuthMode, IpCertificateRefusal, IpCertificateSetting } from "@orb/contracts/identity";
-import { parseIp } from "@orb/kit/ip";
+import { parseIp, unbracketHost } from "@orb/kit/ip";
 import { isPublicUnicast } from "#infra/network";
 import type { CertificateCheckResult, CertificateFacts, IpCertificateRefusalNotice, ShareFacts } from "../contract/service.ts";
 
@@ -32,7 +32,7 @@ function canonicalAddress(raw: string): string | null {
   if (parsed.bits === IPV4_BITS) {
     return null;
   }
-  return new URL(`http://[${trimmed}]`).hostname.slice(1, -1);
+  return unbracketHost(new URL(`http://[${trimmed}]`).hostname);
 }
 
 function notice(code: IpCertificateRefusal, message: string): { readonly refusal: IpCertificateRefusalNotice } {

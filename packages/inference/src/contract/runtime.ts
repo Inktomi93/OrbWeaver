@@ -107,7 +107,13 @@ export interface LocalLightModelCache {
   /** Every pair is cut to `serving.maxInputTokens` real tokens; `serving.onnx` picks the head, file and dtype. */
   readonly scorePairs: (modelId: ModelId, query: string, documents: readonly string[], serving: LocalLightRerankServing) => Promise<number[]>;
   readonly embedImages: (modelId: ModelId, images: readonly ImageInput[]) => Promise<Float32Array[]>;
-  readonly embedClipTexts: (modelId: ModelId, texts: readonly string[], encoding?: LocalTextEncoding) => Promise<Float32Array[]>;
+  /** `inputType` marks a person's query, which the scheduler runs ahead of queued indexing, as for {@link LocalLightModelCache.embedTexts}. */
+  readonly embedClipTexts: (
+    modelId: ModelId,
+    texts: readonly string[],
+    inputType?: EmbedRequest["inputType"],
+    encoding?: LocalTextEncoding,
+  ) => Promise<Float32Array[]>;
   /** Warm a slot's memos WITHOUT running inference — the prefetch's whole surface. `onnx` as in `scorePairs`. */
   readonly preload: (slot: LocalLightModelSlot, modelId: ModelId, onnx?: RerankOnnx) => Promise<void>;
   /** Whether the latest load of any part of this model (weights, tokenizer, processor) failed and no later

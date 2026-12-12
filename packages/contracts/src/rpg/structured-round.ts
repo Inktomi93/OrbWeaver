@@ -3,6 +3,7 @@
 // optional and union-typed properties). Either reply decodes to the SAME `RpgToolCall`s a tool round returns.
 
 import type { JsonObject } from "@orb/kit/json";
+import type { ObjectRootSchema } from "@orb/kit/json-schema";
 import type { RpgRecordedToolCall, RpgToolCall } from "./extraction.ts";
 
 /** The two structured shapes: the round's tools verbatim, and the flat field list for a grammar that caps optional
@@ -22,7 +23,7 @@ export interface RpgStateRoundTool {
   readonly type: "function";
   readonly name: string;
   readonly description: string;
-  readonly inputSchema: Record<string, unknown>;
+  readonly inputSchema: ObjectRootSchema;
   /** Worked inputs the Anthropic wire shows beside the schema; every example must validate against `inputSchema`. */
   readonly inputExamples?: { readonly input: JsonObject }[];
 }

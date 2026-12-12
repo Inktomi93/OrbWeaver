@@ -199,7 +199,7 @@ export function gameTrackers(defs: readonly RpgTrackerDef[]): readonly RpgTracke
 // The mechanism is a GROUPED schema, not one branch per actor: actors whose writable-tracker sets are
 // IDENTICAL (the overwhelmingly common case — one `everyone` class) collapse into ONE group, so a plain game
 // projects to a flat schema, and only a game with genuinely divergent carrier sets
-// pays for a `oneOf` branch per distinct set. Grammar cost tracks real divergence, never headcount.
+// pays for an `anyOf` branch per distinct set. Grammar cost tracks real divergence, never headcount.
 
 /** One write-surface group: the actor NAMES that share a writable-tracker set, plus that set split by the
  *  `write` axis (delta arms take `{key, delta}`, set arms take `{key, value}`). A group with BOTH lists empty

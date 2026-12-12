@@ -56,7 +56,7 @@ test.for(CASES)("$name, parked while the key is replaced: $replaced", async ({ v
     (await root.services.credentials.list({ principal })).find((key) => key.id === credentialId)?.revokedReason;
 
   const write = statements.hold(KEY_WRITE);
-  const outcome = root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: false, result: verdict.result });
+  const outcome = root.services.credentials.recordProbeOutcome({ principal, credential, localEndpoint: () => Promise.resolve(false), result: verdict.result });
   try {
     await write.reached;
     write.disarm();

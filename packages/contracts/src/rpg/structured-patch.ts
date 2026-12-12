@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import type { RpgRecordedToolCall, RpgToolCall, RpgUnassembledValue } from "./extraction.ts";
-import { RPG_NO_CHANGES_TOOL, recordUnassembledCall } from "./extraction.ts";
+import { partyBatchEntrySchema, RPG_NO_CHANGES_TOOL, recordUnassembledCall } from "./extraction.ts";
 import type { RpgStateRoundTool, RpgStructuredChanges } from "./structured-round.ts";
 import { RPG_STATE_CHANGES_FIELD } from "./structured-round.ts";
 
@@ -102,13 +102,15 @@ const CHILD_HANDLERS: Readonly<Record<ChildKind, (visit: ChildVisit) => void>> =
   "tools-only": () => undefined,
 };
 
-/** A tool's parameter branches (one, or one per `oneOf` arm — the per-actor tracker split), each with its leaves
- *  keyed by field path. Map-keyed, so a model-sent `constructor` or `toString` finds nothing. */
+/** A tool's parameter branches (one, or one per union arm — the per-actor tracker split), each with its leaves
+ *  keyed by field path. Map-keyed, so a model-sent `constructor` or `toString` finds nothing. An `update_party` batch
+ *  is read through to its entry: a patch call is one entry, and the fold reads it as the flat call it is. */
 function toolBranches(tool: Pick<RpgStateRoundTool, "inputSchema">): {
   readonly branches: readonly ReadonlyMap<string, PatchLeaf>[];
 } {
-  const arms = unionArms(tool.inputSchema);
-  const roots = arms !== null && arms.length > 0 ? arms : [tool.inputSchema];
+  const entry = partyBatchEntrySchema(tool.inputSchema) ?? tool.inputSchema;
+  const arms = unionArms(entry);
+  const roots = arms !== null && arms.length > 0 ? arms : [entry];
   const branches = roots.map((root) => {
     const leaves: PatchLeaf[] = [];
     collectLeaves(root, { segments: [], arrayAt: null }, leaves);

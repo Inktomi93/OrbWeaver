@@ -272,10 +272,16 @@ async function embedImageSide(
   return raw.map((vec) => completion.finalize(vec));
 }
 
+// The texts of a clip text-tower embed, and the retrieval side they are for.
+interface TextSide {
+  readonly input: string | readonly string[];
+  readonly inputType: EmbedRequest["inputType"];
+}
+
 async function embedTextSide(
   cache: LocalLightModelCache,
   modelId: ModelId,
-  input: string | readonly string[],
+  { input, inputType }: TextSide,
   completion: LocalEmbeddingCompletion,
 ): Promise<(Float32Array<ArrayBuffer> | null)[]> {
   const texts: readonly string[] = typeof input === "string" ? [input] : input;
@@ -286,6 +292,7 @@ async function embedTextSide(
   const raw = await cache.embedClipTexts(
     modelId,
     kept.map((k) => k.text),
+    inputType,
     textEncoding(completion.capability),
   );
   await observeLocal(completion.accounting, kept.length, false);
@@ -301,17 +308,13 @@ function embedByKind(
   switch (input.kind) {
     case "image":
       return embedImageSide(cache, modelId, input.input, completion);
+    // The text arm is the query side of a text-to-image search, as every other wire reads it; a caption is indexing.
     case "text":
-      return embedTextSide(cache, modelId, input.input, completion);
+      return embedTextSide(cache, modelId, { input: input.input, inputType: "query" }, completion);
     case "multimodal": {
       if (input.allowTextFallback === true) {
         const pairs = Array.isArray(input.input) ? input.input : [input.input];
-        return embedTextSide(
-          cache,
-          modelId,
-          pairs.map((pair) => pair.text),
-          completion,
-        );
+        return embedTextSide(cache, modelId, { input: pairs.map((pair) => pair.text), inputType: "document" }, completion);
       }
       return Promise.reject(
         new ProviderError({
@@ -336,7 +339,7 @@ export function createLocalLightImageEmbedSole(
       throwIfAborted(req.signal);
       const modelId = req.connection.model;
       const raw = await abortableWait(
-        cache.embedClipTexts(modelId, [req.input.input], textEncoding(req.connection.capability)),
+        cache.embedClipTexts(modelId, [req.input.input], "query", textEncoding(req.connection.capability)),
         req.signal,
         LOCAL_LIGHT_ABORTED_MESSAGE,
       );

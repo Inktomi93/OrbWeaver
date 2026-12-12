@@ -1,9 +1,10 @@
 import { lookup as dnsLookup } from "node:dns";
 import type { LookupFunction } from "node:net";
+import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import { errnoCode } from "@orb/kit/guards";
 import { effectiveHttpPort, parseTcpPort } from "@orb/kit/http-endpoint";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
-import { parseIp } from "@orb/kit/ip";
+import { parseIp, unbracketHost } from "@orb/kit/ip";
 import { Agent, buildConnector, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import type { Env } from "#foundation/env/record";
 import { parseTrustedPrivateRanges } from "#foundation/env/record";
@@ -98,13 +99,6 @@ const ZONE_MARK = "%";
 const SOCKET_FAMILY_V4 = 4;
 const SOCKET_FAMILY_V6 = 6;
 
-/** Strip the `[...]` an IPv6 authority is spelled with. `new URL("http://[::1]:8080").hostname` KEEPS the
- *  brackets while undici's connector hands the connect wrapper the bare form, so both sides of a host:port
- *  key must be unbracketed or an IPv6 endpoint could never match its own key. */
-function unbracket(hostname: string): string {
-  return hostname.length > 1 && hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
-}
-
 function privateEgressRanges(record: Pick<Env, "TRUSTED_PRIVATE_RANGES">): readonly string[] {
   const extra = parseTrustedPrivateRanges(record.TRUSTED_PRIVATE_RANGES);
   return extra.length > 0 ? [...DEFAULT_TRUSTED_RANGES, ...extra] : DEFAULT_TRUSTED_RANGES;
@@ -112,15 +106,17 @@ function privateEgressRanges(record: Pick<Env, "TRUSTED_PRIVATE_RANGES">): reado
 
 // A literal target skips undici's DNS lookup, so the connector must recognize and gate it directly.
 function literalHost(hostname: string): string | null {
-  const bare = unbracket(hostname);
+  const bare = unbracketHost(hostname);
   return parseIp(bare) === null ? null : bare;
 }
 
 /** The env belt: exact host keys a private address is admitted for. `null` admits every port; a set admits only its ports. */
 type EnvAllowlist = ReadonlyMap<string, ReadonlySet<number> | null>;
 
+// A URL's hostname keeps the brackets of an IPv6 literal while undici's connector hands the connect wrapper the bare
+// form, so every host key is read unbracketed, or an IPv6 endpoint could never match its own key.
 function envBeltAdmits(allowlist: EnvAllowlist, hostname: string, port: number | null): boolean {
-  const ports = allowlist.get(unbracket(hostname).toLowerCase());
+  const ports = allowlist.get(unbracketHost(hostname).toLowerCase());
   return ports === null || (ports !== undefined && port !== null && ports.has(port));
 }
 
@@ -497,7 +493,7 @@ function endpointAdmissionFor(context: EgressContext, baseUrl: string): (typeof 
   // The port the browser/server would actually dial — an explicit one, else the scheme's default, so an
   // entry written `ollama.lan:80` matches the `http://ollama.lan` a user types.
   const port = effectiveHttpPort(url.protocol, url.port);
-  const host = unbracket(url.hostname).toLowerCase();
+  const host = unbracketHost(url.hostname).toLowerCase();
   const literal = host === "localhost" ? "127.0.0.1" : host;
   if (parseIp(literal) === null) {
     return admittedByAllowlistFor(context, host, port) ? "admitted" : "public";
@@ -520,7 +516,7 @@ function endpointAdmissionFor(context: EgressContext, baseUrl: string): (typeof 
 async function resolvedEndpointAdmissionFor(context: EgressContext, baseUrl: string): Promise<(typeof ENDPOINT_ADMISSIONS)[number]> {
   const verdict = endpointAdmissionFor(context, baseUrl);
   const url = URL.parse(baseUrl);
-  const host = url === null ? "" : unbracket(url.hostname).toLowerCase();
+  const host = url === null ? "" : unbracketHost(url.hostname).toLowerCase();
   if (verdict !== "public" || parseIp(host) !== null) {
     return verdict;
   }
@@ -568,6 +564,37 @@ function lookupAllFor(context: EgressContext, hostname: string): Promise<readonl
   });
 }
 
+/** Whether the server a base URL names sits on this machine or its own network: a loopback host, a literal inside this
+ *  egress's private set (`TRUSTED_PRIVATE_RANGES` included), a name the private-endpoint allowlist or the env belt
+ *  admits by name at this port, or a name the resolver answers with an address in the private set. The read decides
+ *  nothing about admission; it only tells a failed dial to the owner's own box from one to a stranger's.
+ *
+ *  A name admitted by name reads local before any lookup, because the box behind it is often the one that answers for
+ *  it: an mDNS `.local` name or a lapsed DHCP name stops resolving exactly while the box is off. Both lists are written
+ *  by the operator (Governance settings, env), never by a member, so a name reads local only where the operator vouched
+ *  for it. The env belt also carries the OIDC issuer and JWKS hosts, which are not boxes; reading them local only keeps
+ *  a caller's own key from auto-revocation, which is all this read ever decides. A name admitted only through a CIDR
+ *  entry that does not resolve reads not local: with no address in hand nothing ties it to the admitted range, and the
+ *  same reading is what lets a dead public vendor name strike out. */
+async function localEndpointFor(context: EgressContext, baseUrl: string): Promise<boolean> {
+  const url = URL.parse(baseUrl);
+  if (url === null) {
+    return false;
+  }
+  const host = unbracketHost(url.hostname).toLowerCase();
+  if (isLoopbackHost(host)) {
+    return true;
+  }
+  if (parseIp(host) !== null) {
+    return isInRanges(host, context.privateRanges);
+  }
+  const port = effectiveHttpPort(url.protocol, url.port);
+  if (admittedByAllowlistFor(context, host, port) || envBeltAdmits(context.envAllowlist, host, port)) {
+    return true;
+  }
+  return (await lookupAllFor(context, host)).some((address) => isInRanges(address, context.privateRanges));
+}
+
 /** Is this RESOLVED or literal address inside an admitted range? `NEVER_ADMISSIBLE_RANGES` is subtracted
  *  HERE, not only at publish: the publish-time check sees the ENTRY, so a broad operator CIDR
  *  (`0.0.0.0/0`, `128.0.0.0/1`) would otherwise swallow the link-local metadata class it can never state
@@ -593,7 +620,7 @@ function firstRefusedAddress(addresses: readonly string[], refused: (address: st
  *  what keeps it from re-widening a port-scoped host. `port` is `null` when this belt cannot read the
  *  target's port, which a port-scoped entry can never admit. */
 function admittedByAllowlistFor(context: EgressContext, hostname: string, port: number | null): boolean {
-  const host = unbracket(hostname).toLowerCase();
+  const host = unbracketHost(hostname).toLowerCase();
   const ports = context.privateEndpointAllowlist.hostPorts.get(host);
   if (ports !== undefined) {
     return port !== null && ports.has(port);
@@ -637,7 +664,7 @@ function envEgressAllowlist(record: Pick<Env, "EGRESS_ALLOWLIST" | "FORWARD_AUTH
   // SECURITY: an identity URL admits its own host at its own port only. A member's endpoint write is judged against
   // this belt, so admitting the host at every port would hand any member every port on the identity provider's box.
   for (const url of identityUrls(record)) {
-    const host = unbracket(url.hostname).toLowerCase();
+    const host = unbracketHost(url.hostname).toLowerCase();
     const port = effectiveHttpPort(url.protocol, url.port);
     const held = allowlist.get(host);
     // An operator's bare entry for this host keeps every port; the identity URL never narrows it.
@@ -843,7 +870,7 @@ function refusedResolvedEndpoint(context: EgressContext, address: string, judgme
   if (!shouldBlockEgress(address, judgment)) {
     return false;
   }
-  const ports = context.privateEndpointAllowlist.hostPorts.get(unbracket(judgment.hostname).toLowerCase());
+  const ports = context.privateEndpointAllowlist.hostPorts.get(unbracketHost(judgment.hostname).toLowerCase());
   if (ports !== undefined && (judgment.port === null || !ports.has(judgment.port))) {
     return true;
   }
@@ -855,7 +882,7 @@ async function configuredEndpointPin(context: EgressContext, url: URL): Promise<
   if (!context.firewall) {
     return;
   }
-  const host = unbracket(url.hostname).toLowerCase();
+  const host = unbracketHost(url.hostname).toLowerCase();
   const literal = literalHost(host);
   const port = effectiveHttpPort(url.protocol, url.port);
   const allowlist = context.envAllowlist;
@@ -1270,8 +1297,7 @@ function normalizeHost(hostname: string): string {
 }
 
 function isIpLiteralHost(hostname: string): boolean {
-  const bare = hostname.length > 1 && hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
-  return parseIp(bare) !== null;
+  return parseIp(unbracketHost(hostname)) !== null;
 }
 
 /** Membership of `host` (already `normalizeHost`ed by the caller) in an allowlist. Two entry shapes: an EXACT
@@ -1635,6 +1661,7 @@ export function createScopedEgress(options: ScopedEgressOptions): ScopedEgress {
     cancel,
     publishPrivateEndpointAllowlist: (entries) => publishPrivateEndpointAllowlistFor(context, entries),
     resolvedEndpointAdmission: (baseUrl) => resolvedEndpointAdmissionFor(context, baseUrl),
+    localEndpoint: (baseUrl) => localEndpointFor(context, baseUrl),
     safeFetch: (url, fetchOptions) => safeFetchFor(context, url, fetchOptions),
     fetchImageBytes: (url, signal, maxBytes) => fetchImageBytesFor(context, url, signal, maxBytes),
     fetchWebDocument: (url, signal) => fetchWebDocumentFor(context, url, signal),
