@@ -257,6 +257,10 @@ function PackListRow({ item, edit }: { readonly item: RpgInventoryItem; readonly
   return <ListRow {...row} expand={{ open, onOpenChange: setOpen, panel: <PackTileEditor item={item} edit={edit} /> }} />;
 }
 
+const PACK_VIEWS = ["grid", "list"] as const;
+/** How the pack lays its items out: as a grid of cells or as a list of rows. */
+export type PackView = (typeof PACK_VIEWS)[number];
+
 /** The pack body — the OSRS grid or the list view (the host's EDIT lens).
  *
  *  NO GHOST SOCKET. An empty dashed cell has no word and nothing to click, and to a member who cannot author it
@@ -267,7 +271,7 @@ export function PackBody({
   items,
   edit,
 }: {
-  readonly view: "grid" | "list";
+  readonly view: PackView;
   readonly items: readonly RpgInventoryItem[];
   readonly edit?: PackEdit;
 }): ReactElement {

@@ -11,13 +11,17 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@orb/ui/tooltip";
 import type { ReactElement, Ref } from "react";
 import { panelEdgeName } from "#lib";
 
+const PANEL_EDGE_SIDES = ["start", "end"] as const;
+/** Which edge of the screen a panel sits against. */
+export type PanelEdgeSide = (typeof PANEL_EDGE_SIDES)[number];
+
 export interface PanelEdgeControlProps {
   /** Whether the panel is showing. */
   readonly expanded: boolean;
   /** What the panel is, in the words of its verbs: "sidecar panels" reads "Hide sidecar panels". */
   readonly noun: string;
   /** Which edge of the screen the panel sits against. The glyph's bar is that edge: hide points into it, show out of it. */
-  readonly edge: "start" | "end";
+  readonly edge: PanelEdgeSide;
   /** What the panel holds, drawn beside the arrow so this control reads apart from another edge control on the same side. */
   readonly mark?: LucideIcon;
   /** The panel element this control shows and hides. */

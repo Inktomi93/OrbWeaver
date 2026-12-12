@@ -290,6 +290,8 @@ export const NO_IMAGE_MODEL_NOTE = "You have no image model set up yet. This plu
 /** The capabilities whose spend runs on a model role the person has to set up, and that role's routable task. A
  *  capability absent here either runs on a model the app always has or has no single role to name. */
 export const SPEND_ROLE_TASKS = { "imagery.generate": "generateImage" } as const satisfies Partial<Record<PluginCapability, RoutableTask>>;
+/** The capabilities {@link SPEND_ROLE_TASKS} names. */
+export type SpendRoleCapability = keyof typeof SPEND_ROLE_TASKS;
 
 /** The disclosure that holds a long host list: its count is what the person sees before opening it. */
 export function hostsDisclosureLabel(count: number): string {

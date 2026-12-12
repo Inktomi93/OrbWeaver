@@ -10,6 +10,7 @@ import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
+import type { StackProps } from "@orb/ui/layout";
 import { Grid, Row, Section, Stack } from "@orb/ui/layout";
 import { usePrefersReducedMotion } from "@orb/ui/lib";
 import { Meter } from "@orb/ui/meter";
@@ -87,7 +88,7 @@ function useCompanion(): Companion {
 // A familiar fresh out of its cocoon fades in once per hatch: the first perch to mount after it plays the fade and ends
 // it for the hatch, so a remount (a new session, a Den remounted around a build) stands there at once. Reduced motion
 // never arms the fade.
-function useHatchArrival(): "from" | "settle" | undefined {
+function useHatchArrival(): StackProps["arrival"] {
   const reduced = usePrefersReducedMotion();
   const [arrives] = useState(useHatchArrivalPending() && !reduced);
   const [settled, setSettled] = useState(false);

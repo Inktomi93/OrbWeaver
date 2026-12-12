@@ -37,6 +37,9 @@ export type CorpusDestination =
   | { readonly kind: "keyword"; readonly keyword: string; readonly frequency: number | null; readonly frequencyScope: string }
   | { readonly kind: "modelroute"; readonly route: ModelRoutingRow };
 
+/** The destinations that open a chat moment: a scene or a digest. */
+export type CorpusMomentDestination = Extract<CorpusDestination, { readonly kind: "scene" | "digest" }>;
+
 /** Identity keys remount reading surfaces when the evidence subject changes. */
 export function corpusDestinationIdentity(destination: CorpusDestination): string {
   switch (destination.kind) {

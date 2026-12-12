@@ -18,7 +18,7 @@
 // survives a mode switch. Landing a document CLOSES the modal and opens that document in the Databank section, from
 // wherever the ceremony was started.
 
-import type { DocumentDestination, DocumentScopeSource, IngestOutcome, ScraperKind } from "@orb/contracts/databank";
+import type { DocumentDestination, DocumentScopeSource, IngestOutcome, ScraperKind, UploadResult } from "@orb/contracts/databank";
 import { DOCUMENT_SCOPE_SOURCES } from "@orb/contracts/databank";
 import { DOC_UPLOAD_ACCEPT, docUploadMime } from "@orb/contracts/extraction";
 import type { DocumentId } from "@orb/kit/ids";
@@ -200,7 +200,7 @@ export function useAddDocumentCommit(): ModalCommit {
  *  hear about (the document is real, and searchable only after a Reindex). */
 type OnLanded = (landing: {
   readonly id: DocumentId;
-  readonly outcome: "created" | "duplicate";
+  readonly outcome: UploadResult["outcome"];
   readonly ingest: IngestOutcome;
   readonly warning?: "empty-extraction";
 }) => void;
@@ -377,7 +377,7 @@ function useLinkArm({ onLanded, destination, active }: ArmProps & { readonly act
       ScraperKind,
       () => Promise<{
         readonly document: { readonly id: DocumentId };
-        readonly outcome: "created" | "duplicate";
+        readonly outcome: UploadResult["outcome"];
         readonly ingest: IngestOutcome;
       }>
     > = {

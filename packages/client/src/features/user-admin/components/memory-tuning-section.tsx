@@ -101,14 +101,19 @@ const MODE_GUIDANCE: Record<MemoryRetrievalMode, { readonly label: string; reado
 
 const MODE_ITEMS: SelectItems<MemoryRetrievalMode> = MEMORY_RETRIEVAL_MODES.map((mode) => ({ value: mode, ...MODE_GUIDANCE[mode] }));
 
-type NumericDraft = Record<string, string>;
+type NumericDraft = Record<MemoryDefaultsBoundKey, string>;
 
 function toNumericDraft(effective: ResolvedMemoryDefaults): NumericDraft {
-  const out: NumericDraft = {};
-  for (const { key } of NUMERIC_KNOBS) {
-    out[key] = String(effective[key]);
-  }
-  return out;
+  return {
+    blockSize: String(effective.blockSize),
+    verbatimWindow: String(effective.verbatimWindow),
+    queryWindow: String(effective.queryWindow),
+    fanOut: String(effective.fanOut),
+    maxTier: String(effective.maxTier),
+    retrieveK: String(effective.retrieveK),
+    rerankTo: String(effective.rerankTo),
+    minScore: String(effective.minScore),
+  };
 }
 
 /** The only-moved memoryDefaults numeric delta: each draft value CLAMPED to its schema bounds (so an
@@ -117,7 +122,7 @@ function toNumericDraft(effective: ResolvedMemoryDefaults): NumericDraft {
 function diffNumeric(effective: ResolvedMemoryDefaults, draft: NumericDraft): MemoryDefaults {
   const patch: Record<string, number> = {};
   for (const { key } of NUMERIC_KNOBS) {
-    const clamped = clampMemoryDefault(key, draftNumber(draft[key] ?? ""));
+    const clamped = clampMemoryDefault(key, draftNumber(draft[key]));
     if (clamped !== null && clamped !== effective[key]) {
       patch[key] = clamped;
     }
@@ -156,7 +161,7 @@ function MemoryTuningBody({ anchorId, sectionId }: { readonly anchorId: string; 
   const patch = diffNumeric(effective, draft);
   const dirty = Object.keys(patch).length > 0;
   const anyDefaultsOverridden = anyFieldOverridden(stored);
-  const invalid = NUMERIC_KNOBS.some(({ key }) => clampMemoryDefault(key, draftNumber(draft[key] ?? "")) === null);
+  const invalid = NUMERIC_KNOBS.some(({ key }) => clampMemoryDefault(key, draftNumber(draft[key])) === null);
   useReportSaveStatus(sectionId, saveStateOf(save.isPending, save.error !== null, { dirty, invalid }));
 
   // memoryDefaults writes MERGE over the currently-stored overrides so untouched knobs survive; the enum +
@@ -201,7 +206,7 @@ function MemoryTuningBody({ anchorId, sectionId }: { readonly anchorId: string; 
               key={key}
               label={label}
               hint={hint}
-              value={draft[key] ?? ""}
+              value={draft[key]}
               onChange={(next): void => setDraft((d) => ({ ...d, [key]: next }))}
               overridden={isOverridden(stored?.[key])}
               floorValue={DEFAULT_MEMORY_DEFAULTS[key]}

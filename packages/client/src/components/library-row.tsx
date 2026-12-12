@@ -80,7 +80,7 @@ export interface LibraryRowProps {
    *  a library row's qualifier is a name (the plugin a page belongs to), never a code. */
   readonly titleQualifier?: string;
   readonly subtitle?: string;
-  readonly subtitleStep?: "default" | "label";
+  readonly subtitleStep?: NonNullable<ListRowProps["subtitleStep"]>;
   readonly selected: boolean;
   readonly onSelect: () => void;
   /**

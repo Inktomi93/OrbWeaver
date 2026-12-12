@@ -43,6 +43,10 @@ type WaystoneOverlayKind = (typeof WAYSTONE_OVERLAY_KINDS)[number];
 const WAYSTONE_CLOUD_DRIFTS = ["slow", "mid", "fast"] as const;
 type WaystoneCloudDrift = (typeof WAYSTONE_CLOUD_DRIFTS)[number];
 
+/** The shade a cloud deck is drawn in; its own axis, not the scene surface's polarity. */
+const WAYSTONE_CLOUD_TONES = ["light", "dark"] as const;
+type WaystoneCloudTone = (typeof WAYSTONE_CLOUD_TONES)[number];
+
 /** The particle field's fall-speed tiers; `FALL_SPEED_CLASS` keys its CSS on them. */
 const WAYSTONE_FALL_SPEEDS = ["slow", "mid", "fast"] as const;
 type WaystoneFallSpeed = (typeof WAYSTONE_FALL_SPEEDS)[number];
@@ -76,7 +80,7 @@ export interface WaystoneCloudLayer {
   readonly count: number;
   readonly opacity: number;
   readonly drift: WaystoneCloudDrift;
-  readonly tone: "light" | "dark";
+  readonly tone: WaystoneCloudTone;
 }
 
 /** The falling-particle field. `pitch` is the lattice spacing the fall animation translates by (exactly one

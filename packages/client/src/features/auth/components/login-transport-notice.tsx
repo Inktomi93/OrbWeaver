@@ -4,12 +4,13 @@
 
 import type { ClientScope, RequestTransport } from "@orb/contracts/identity";
 import { Text } from "@orb/ui/text";
+import type { Tone } from "@orb/ui/tokens";
 import type { ReactElement } from "react";
 import { testId } from "#lib";
 
 // A loopback client's password crosses no network, so it gets no notice. The notice speaks to the person signing in:
 // what is at risk for them and what they can do, never a server setting only the operator can change.
-const NOTICE: Record<ClientScope, { readonly tone: "warning" | "destructive"; readonly copy: string } | null> = {
+const NOTICE: Record<ClientScope, { readonly tone: Extract<Tone, "warning" | "destructive">; readonly copy: string } | null> = {
   loopback: null,
   private: {
     tone: "warning",

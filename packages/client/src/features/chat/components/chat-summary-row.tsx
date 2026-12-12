@@ -23,6 +23,7 @@ import { AvatarStack, avatarStackInlineSize } from "@orb/ui/avatar-stack";
 import { Badge } from "@orb/ui/badge";
 import { Icon, Star, Swords } from "@orb/ui/icons";
 import { Row } from "@orb/ui/layout";
+import type { ListRowProps } from "@orb/ui/list-row";
 import { ListRow } from "@orb/ui/list-row";
 import type { ReactElement, ReactNode } from "react";
 import { RowToggleAction } from "#components";
@@ -57,7 +58,7 @@ interface ChatSummaryRowProps {
   /** Forwarded to `ListRow` — `"promoted"` takes the room name to the ramp's `title` step, for the ONE
    *  list where the rooms are a surface's content rather than a directory of it (home's also-open block).
    *  Every dense pane leaves it at the tier default. @defaultValue "default" */
-  readonly titleStep?: "default" | "promoted";
+  readonly titleStep?: NonNullable<ListRowProps["titleStep"]>;
   /** Set by a list whose rooms share this row's title (`chatTitleQualifiers`): it joins the row's name and takes the stamp's place on
    *  the row, so two rooms called "Hikari" are two names. Omitted for a room with a title of its own. */
   readonly titleQualifier?: string | undefined;

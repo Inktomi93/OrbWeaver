@@ -286,7 +286,7 @@ const JOURNAL = [
 ];
 
 /** The player's per-attribute scores (d20 vocabulary). Freeform seeds NO attributes (no vocabulary). */
-const D20_ATTRIBUTES: Readonly<Record<string, number>> = { str: 15, dex: 13, con: 14, int: 12, wis: 11, cha: 16 };
+const D20_ATTRIBUTES = { str: 15, dex: 13, con: 14, int: 12, wis: 11, cha: 16 } satisfies Readonly<Record<string, number>>;
 const PLAYER_LEVEL = 4;
 
 /** The player's TRACKER readings (volatile) — keyed by tracker `key`, one `setTracker` op each (the server

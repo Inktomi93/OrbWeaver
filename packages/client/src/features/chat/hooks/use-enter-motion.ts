@@ -18,11 +18,12 @@
 // The two states are the `Stack arrival` prop (`ARRIVAL` in `@orb/ui`): compositor properties only, on the house
 // programmatic-motion pair.
 
+import type { StackProps } from "@orb/ui/layout";
 import { usePrefersReducedMotion } from "@orb/ui/lib";
 import { useEffect, useState } from "react";
 
 /** The row's `arrival` state — absent unless this mount is a genuine arrival. */
-export function useEnterMotion(enter: boolean): "from" | "settle" | undefined {
+export function useEnterMotion(enter: boolean): StackProps["arrival"] {
   const reducedMotion = usePrefersReducedMotion();
   // Mount-latched: only the FIRST render's verdict counts (see the header note).
   const [animate] = useState(enter && !reducedMotion);

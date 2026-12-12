@@ -37,4 +37,4 @@ function ThematicBreak({ node: _node, className, ...rest }: RuleProps): ReactEle
 /** The seal's always-on `components` override for the thematic break. A module-level constant, and that
  *  is load-bearing: Streamdown's Block memo reference-compares the `components` map key by key, so a fresh
  *  object per render would re-render every settled block on every commit. */
-export const MARKDOWN_RULE_COMPONENTS: NonNullable<StreamdownProps["components"]> = { hr: ThematicBreak };
+export const MARKDOWN_RULE_COMPONENTS = { hr: ThematicBreak } satisfies NonNullable<StreamdownProps["components"]>;

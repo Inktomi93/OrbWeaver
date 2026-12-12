@@ -47,7 +47,7 @@ function RuleConnectionsBody({ ruleId, tasks }: RuleConnectionsProps): ReactElem
           invalidation={invalidation}
           row={row}
           trpc={trpc}
-          unsetEffect={RULE_UNSET_EFFECTS[row.task]}
+          unsetEffect={RULE_UNSET_EFFECTS[row.task] ?? undefined}
           unsetLabel={ruleSlotFollowsRoleLabel(row.label)}
           view={bindings.find((view) => view.task === row.task) ?? null}
         />

@@ -3,6 +3,7 @@
 // that lays out ONE row's text column lives here. Internal to the primitive — `index.ts` exports neither.
 
 import type { ReactElement, ReactNode } from "react";
+import type { VariantProps } from "tailwind-variants";
 import { HOVER_SWAP } from "#lib";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "#primitives/tooltip";
 import { TitleQualifier } from "./title-qualifier.tsx";
@@ -10,7 +11,14 @@ import type { listRowVariants } from "./variants.ts";
 
 export type Slots = ReturnType<typeof listRowVariants>;
 
-function subtitleStepAttribute(step: "default" | "label"): "label" | undefined {
+/** The row title's type step, as the `titleStep` variant declares it. */
+export type ListRowTitleStep = NonNullable<VariantProps<typeof listRowVariants>["titleStep"]>;
+
+/** The subtitle's type step: the tier's own, or the ratified label step. */
+const SUBTITLE_STEPS = ["default", "label"] as const;
+export type ListRowSubtitleStep = (typeof SUBTITLE_STEPS)[number];
+
+function subtitleStepAttribute(step: ListRowSubtitleStep): "label" | undefined {
   return step === "label" ? "label" : undefined;
 }
 
@@ -47,7 +55,7 @@ function ListRowTitleLine({
   clickable: boolean;
   title: string;
   fullTitle: string | undefined;
-  titleStep: "default" | "promoted";
+  titleStep: ListRowTitleStep;
   titleQualifier: string | undefined;
   inlineSubtitle: ReactNode;
   markers: ReactNode;
@@ -133,14 +141,14 @@ export function ListRowContent({
   clickable: boolean;
   leading: ReactNode;
   title: string;
-  titleStep: "default" | "promoted";
+  titleStep: ListRowTitleStep;
   titleQualifier: string | undefined;
   fullTitle: string | undefined;
   subtitle: string | undefined;
   subtitleLead: ReactNode;
   subtitleReveal: string | undefined;
   subtitleInline: boolean;
-  subtitleStep: "default" | "label";
+  subtitleStep: ListRowSubtitleStep;
   meta: string | undefined;
   markers: ReactNode;
   detail: ReactNode;

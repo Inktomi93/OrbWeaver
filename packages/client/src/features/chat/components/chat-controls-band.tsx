@@ -38,7 +38,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { Fragment, useId, useState } from "react";
 import { Tip } from "#components";
-import type { ChatControl, ChatControlAction, ChatControlKind, ChatControlMode, ChatControlSource, ContributorRegistry } from "#lib";
+import type { ChatControl, ChatControlAction, ChatControlKind, ChatControlMode, ChatControlSource, ContributorRegistry, ControlOverflowNoun } from "#lib";
 import { CHAT_CONTROL_KINDS, CONTROL_CHIPS_COLLAPSE, CONTROL_MODE_CONSEQUENCE, CONTROL_MODE_WORD, controlOverflowNotice, controlStripNotice } from "#lib";
 import { requestComposerFocus, setComposerDraft, useTurnPhase } from "#state";
 import { useChatControls } from "../hooks/use-chat-controls.tsx";
@@ -241,7 +241,7 @@ function ControlActionButton({ action, consumer, as, onInvoked }: ControlActionB
 }
 
 /** The undisclosed remainder, in the mono voice both stacks share. */
-function OverflowCount({ hidden, noun, slot }: { readonly hidden: number; readonly noun: "pending" | "more"; readonly slot: string }): ReactElement | null {
+function OverflowCount({ hidden, noun, slot }: { readonly hidden: number; readonly noun: ControlOverflowNoun; readonly slot: string }): ReactElement | null {
   if (hidden <= 0) {
     return null;
   }

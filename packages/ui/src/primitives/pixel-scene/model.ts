@@ -2,6 +2,10 @@
 export const PIXEL_SCENE_DEPTHS = ["back", "mid", "floor", "fore"] as const;
 export type PixelSceneDepth = (typeof PIXEL_SCENE_DEPTHS)[number];
 
+/** The edge a slot's art rests on: standing on the box's bottom, or hanging from its top. */
+const PIXEL_SCENE_RESTS = ["bottom", "top"] as const;
+export type PixelSceneRest = (typeof PIXEL_SCENE_RESTS)[number];
+
 /** A slot's box on the stage, in whole art pixels from the stage's top-left corner. */
 export interface PixelSceneBox {
   readonly x: number;

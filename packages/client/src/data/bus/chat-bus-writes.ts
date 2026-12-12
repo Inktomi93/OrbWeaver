@@ -8,6 +8,7 @@
 import type { ChatId, MessageId } from "@orb/kit/ids";
 import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import type { StoppablePhase } from "#state";
 import { chatStream, heldGhostMessageId } from "#state";
 import { useTRPC } from "../trpc.ts";
 import { useInvalidation } from "../use-invalidation.ts";
@@ -22,13 +23,13 @@ export function useChatBusDeps(): ChatBusDeps {
 
 /** The Stop button's instant "stopping" feedback, fired before the abort round-trip starts (see
  *  chat-stream.ts's `markStopping` doc). Not a hook — called inside an event handler. */
-export function markTurnStopping(chatId: ChatId): "pending" | "streaming" | null {
+export function markTurnStopping(chatId: ChatId): StoppablePhase | null {
   return chatStream.markStopping(chatId);
 }
 
 /** Roll back only the client-owned stopping transition after chat.abort rejects. A server terminal that
  *  already won leaves a non-stopping slot and therefore wins this race. */
-export function recoverTurnAfterStopFailure(chatId: ChatId, previousPhase: "pending" | "streaming"): void {
+export function recoverTurnAfterStopFailure(chatId: ChatId, previousPhase: StoppablePhase): void {
   chatStream.recoverAfterStopFailure(chatId, previousPhase);
 }
 

@@ -33,8 +33,8 @@ export function renderRowAvatar(args: {
   readonly showInChatAvatars: boolean;
   readonly avatarSize: AppearanceSettings["avatarSize"];
   readonly avatarShape: AppearanceSettings["avatarShape"];
-  readonly avatarAspect: "square" | "portrait";
-  readonly avatarRing: "none" | "accent";
+  readonly avatarAspect: AppearanceSettings["avatarAspect"];
+  readonly avatarRing: AppearanceSettings["avatarRing"];
   /** #288 — the gutter chip aligns with the SPEAKER'S NAME, and since the header moved inside the
    *  container that line starts one `--spacing-row` below the container's top edge. Without this the chip
    *  top-aligned with the box instead of the name and sat 8px high of it (measured; the "chip top-aligns

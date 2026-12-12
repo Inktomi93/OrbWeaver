@@ -37,9 +37,11 @@ export const RUNNABLE_WORKLOAD_KINDS: readonly WireWorkloadKind[] = WORKLOAD_KIN
 // Owner-only maintenance kinds: built, bulk-capable, not singular (a deployment-wide sweep, no per-user target).
 //
 
-const MAINTENANCE_WORKLOAD_KINDS: readonly WorkloadKind[] = WORKLOAD_KINDS.filter(
-  (kind) => WORKLOAD_KIND_MODES[kind].bulk && !WORKLOAD_KIND_MODES[kind].singular && !WORKLOAD_KIND_MODES[kind].stub,
+const MAINTENANCE_WORKLOAD_KINDS: readonly WireWorkloadKind[] = WORKLOAD_KINDS.filter(
+  (kind): kind is WireWorkloadKind => WORKLOAD_KIND_MODES[kind].bulk && !WORKLOAD_KIND_MODES[kind].singular && !WORKLOAD_KIND_MODES[kind].stub,
 );
+
+const STARTABLE_WORKLOAD_KINDS: readonly WireWorkloadKind[] = [...RUNNABLE_WORKLOAD_KINDS, ...MAINTENANCE_WORKLOAD_KINDS];
 
 /** Whether a kind is an owner-only maintenance (bulk-only built) kind. */
 export function isMaintenanceWorkloadKind(value: string): boolean {
@@ -269,7 +271,7 @@ export function isRunnableWorkloadKind(value: string): value is WireWorkloadKind
 
 /** Narrow a form-string kind to any kind the dialog can start — runnable OR owner-only maintenance. */
 export function isStartableWorkloadKind(value: string): value is WireWorkloadKind {
-  return isRunnableWorkloadKind(value) || isMaintenanceWorkloadKind(value);
+  return STARTABLE_WORKLOAD_KINDS.some((kind) => kind === value);
 }
 
 /** Whether a bulk run of this kind must designate a mint target. */
