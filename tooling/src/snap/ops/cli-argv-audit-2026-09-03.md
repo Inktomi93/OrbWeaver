@@ -16,14 +16,14 @@ This is an analysis-only review. No implementation or test files were changed. O
 
 ### P1 — scenario argv partitioning silently drops call work and permits browser-lifetime drift
 
-`tooling/src/snap/ops/scenario-prepare.ts:51` and `tooling/src/snap/lib/session-plan.ts:181` — scenario preparation does not implement the declared boot/call partition: legal outer call flags disappear, most boot-only checkpoint flags are overwritten rather than refused, and load fields can vary between checkpoint plans although the browser is launched once from checkpoint zero.
+`tooling/src/snap/ops/scenario-prepare.ts` and `tooling/src/snap/lib/session-plan.ts` — scenario preparation does not implement the declared boot/call partition: legal outer call flags disappear, most boot-only checkpoint flags are overwritten rather than refused, and load fields can vary between checkpoint plans although the browser is launched once from checkpoint zero.
 
 Failure scenarios:
 
 - `--scenario <file> --cpu-throttle 4 --network slow-4g --pages 2 --eval ... --watch --every 250` parses with no outer error, but the checkpoint gets default/preset call values rather than the operator's outer work. The command therefore succeeds while silently not doing requested work.
-- A later raw checkpoint can carry a different `cpuThrottle`, `network`, or `scale`; the result plan records the later value, while `scenario.ts:262`/`scenario-host.ts:17` launch the browser only from the first checkpoint and `session.ts:252` applies browser setup once. Reported checkpoint intent can therefore disagree with the environment actually exercised.
+- A later raw checkpoint can carry a different `cpuThrottle`, `network`, or `scale`; the result plan records the later value, while `scenario.ts`/`scenario-host.ts` launch the browser only from the first checkpoint and `session.ts` applies browser setup once. Reported checkpoint intent can therefore disagree with the environment actually exercised.
 - Boot-only checkpoint fields other than the small explicit appearance/theme refusal set are inherited/overwritten without an error, so malformed scenarios look valid.
-- Matrix cells call the same scenario runner (`tooling/src/snap/ops/matrix.ts:124`), so matrix composition multiplies rather than repairs the ambiguity.
+- Matrix cells call the same scenario runner (`tooling/src/snap/ops/matrix.ts`), so matrix composition multiplies rather than repairs the ambiguity.
 
 Output of the review's scratch probe, which is not kept in the tree:
 
@@ -38,7 +38,7 @@ The governing contract explicitly says scenario checkpoints are session calls an
 
 ### P1 — a later stateful-session call silently ignores `--no-failure-evidence`
 
-`tooling/src/snap/lib/session-plan.ts:106` — `--no-failure-evidence` is declared boot-only by the substrate design but is omitted from the session-only refusal set, then overwritten by the boot plan during inheritance.
+`tooling/src/snap/lib/session-plan.ts` — `--no-failure-evidence` is declared boot-only by the substrate design but is omitted from the session-only refusal set, then overwritten by the boot plan during inheritance.
 
 Failure scenario: a session is booted with failure evidence enabled; a later `--session <name> --no-failure-evidence ...` parses cleanly, but failure evidence remains enabled. An operator can request reduced evidence retention and receive the opposite policy without an error.
 
@@ -49,19 +49,19 @@ session.noFailureEvidence.refused []
 session.noFailureEvidence.inherited true
 ```
 
-The design lists `--no-failure-evidence` among boot-only settings; the inheritance path is `tooling/src/snap/lib/session-plan.ts:184`. Verdict: **KEEP**, but reject it on later session calls just like the other boot-only flags.
+The design lists `--no-failure-evidence` among boot-only settings; the inheritance path is `tooling/src/snap/lib/session-plan.ts`. Verdict: **KEEP**, but reject it on later session calls just like the other boot-only flags.
 
 ### P2 — `--session-export <name> --out <base>` is documented but `--out` never reaches the exporter
 
-`tooling/src/snap/contract/help.ts:156` — help promises an export destination override that the session protocol and evidence exporter do not consume.
+`tooling/src/snap/contract/help.ts` — help promises an export destination override that the session protocol and evidence exporter do not consume.
 
 Failure scenario: `pnpm snap --session-export p-demo --out reports/custom` parses successfully, but the daemon exports to its fixed session-derived path. The user-visible destination contract is false.
 
-Evidence: parser inspection showed both spellings are accepted; `tooling/src/snap/ops/session-client.ts:246` forwards the raw argv to the daemon request, but `tooling/src/snap/ops/session-daemon-request.ts:248` calls the export path without an `out` field, the export source type has no such field (`tooling/src/snap/ops/session-evidence.ts:102`), and the destination is constructed unconditionally from `${source.name}/${kind}` (`tooling/src/snap/ops/session-evidence.ts:202`). Verdict: **KEEP** `--session-export`; either implement the documented `--out` input end to end or delete/refuse that combination. Until then, the combination is **DELETE-REFUSE**.
+Evidence: parser inspection showed both spellings are accepted; `tooling/src/snap/ops/session-client.ts` forwards the raw argv to the daemon request, but `tooling/src/snap/ops/session-daemon-request.ts` calls the export path without an `out` field, the export source type has no such field (`tooling/src/snap/ops/session-evidence.ts`), and the destination is constructed unconditionally from `${source.name}/${kind}` (`tooling/src/snap/ops/session-evidence.ts`). Verdict: **KEEP** `--session-export`; either implement the documented `--out` input end to end or delete/refuse that combination. Until then, the combination is **DELETE-REFUSE**.
 
 ### P2 — early-exit/admin modes accept unrelated drive flags and discard them
 
-`tooling/src/snap/cli.ts:77` and `tooling/src/snap/cli.ts:129` — materialization, session-admin, and stage-admin dispatch branches preempt normal execution without proving that the rest of argv belongs to the selected mode.
+`tooling/src/snap/cli.ts` and `tooling/src/snap/cli.ts` — materialization, session-admin, and stage-admin dispatch branches preempt normal execution without proving that the rest of argv belongs to the selected mode.
 
 Failure scenarios:
 
@@ -85,7 +85,7 @@ The ambiguity exists because the shared registry accepts all spellings before `c
 
 ### P2 — report-reader string filters consume a following flag as their value
 
-`tooling/src/snap/lib/run-report-query.ts:19` — string filters validate only that a next token exists, not that it is a value, so a missing value steals the following flag.
+`tooling/src/snap/lib/run-report-query.ts` — string filters validate only that a next token exists, not that it is a value, so a missing value steals the following flag.
 
 Failure scenarios:
 
@@ -101,21 +101,21 @@ report ["--report","latest","--channel","--problems"] {...channel:"--problems",e
 report ["--report","latest","--text","--page","2"] {...text:"--page",errors:["unknown report flag 2"]}
 ```
 
-The consuming loop is `tooling/src/snap/lib/run-report-query.ts:53` and `:137`. Verdict: all reader filters **KEEP**, but flag-looking tokens must be refused as missing values.
+The consuming loop is `tooling/src/snap/lib/run-report-query.ts`. Verdict: all reader filters **KEEP**, but flag-looking tokens must be refused as missing values.
 
 ### P2 — `--upload` cannot drive the real folder-picker trigger its implementation claims to cover
 
-`tooling/src/floor/browser/upload.ts:42` — upload resolution recognizes only a selected file input or a descendant file input, yet the production folder-picker button and its hidden `webkitdirectory` input are siblings.
+`tooling/src/floor/browser/upload.ts` — upload resolution recognizes only a selected file input or a descendant file input, yet the production folder-picker button and its hidden `webkitdirectory` input are siblings.
 
-Failure scenario: selecting the visible `Import a folder…` button in `ImportLibrarySection` leaves the locator on the button; `drive.ts:150` calls Playwright `setInputFiles` on that button and fails instead of triggering the chooser and supplying the directory tree. This is the concrete Orb Backup/Restore target the flag is expected to operate.
+Failure scenario: selecting the visible `Import a folder…` button in `ImportLibrarySection` leaves the locator on the button; `drive.ts` calls Playwright `setInputFiles` on that button and fails instead of triggering the chooser and supplying the directory tree. This is the concrete Orb Backup/Restore target the flag is expected to operate.
 
-Evidence: `packages/client/src/features/workloads/components/import-library-section.tsx:103` renders `FileDropzone` and a sibling `FolderPicker` at `:115`; `packages/ui/src/primitives/file-dropzone/folder-picker.tsx:20` renders the hidden directory input outside the button; the resolver searches only the selected node and its descendants (`tooling/src/floor/browser/upload.ts:42`–`:71`). The same source comment claims every `FolderPicker` is reachable, which this DOM shape directly refutes.
+Evidence: `packages/client/src/features/workloads/components/import-library-section.tsx` renders `FileDropzone` and a sibling `FolderPicker`; `packages/ui/src/primitives/file-dropzone/folder-picker.tsx` renders the hidden directory input outside the button; the resolver searches only the selected node and its descendants (`tooling/src/floor/browser/upload.ts`). The same source comment claims every `FolderPicker` is reachable, which this DOM shape directly refutes.
 
 Verdict: **KEEP** and widen `--upload <trigger-or-input-selector>=<path[,path...]>` to support either a real input or a chooser-trigger element via Playwright's `filechooser` event. Do not add synonymous `--choose-files`, `--pick-files`, `--upload-directory`, or `--native-dialog` flags.
 
 ### P3 — ownerless modifiers are accepted as successful no-ops
 
-`tooling/src/snap/ops/flags-handlers.ts:33` — several modifiers are accepted independently although their consumers exist only under a parent operation.
+`tooling/src/snap/ops/flags-handlers.ts` — several modifiers are accepted independently although their consumers exist only under a parent operation.
 
 Failure scenarios: `--summary` outside a scenario, `--every 250` without `--watch`, `--motion-window 10` or `--motion-no-throttle` without `--motion`, `--force` without a destructive admin action, and `--fixture-server/--fixture-base` without `--contexts` or `--as` all parse successfully and do nothing.
 
@@ -135,11 +135,11 @@ Consumer sweeps covered all 153 Snap/tooling TypeScript files with zero skipped 
 
 ### P3 — the help completeness test accepts incidental mentions as documentation
 
-`tests/tooling/snap/ops/parse.test.ts:26` — help coverage is asserted with token-regex presence, so a flag can pass merely because another flag's prose mentions it.
+`tests/tooling/snap/ops/parse.test.ts` — help coverage is asserted with token-regex presence, so a flag can pass merely because another flag's prose mentions it.
 
 Failure scenario: an operator asks for `--wide`, `--desktop`, `--dark`, `--light`, or `--reduced-motion` grammar and finds only compatibility/comparison prose; `--base`, `--viewport`, and `--mobile` are only incidentally mentioned in session prose; the only `--out` text is the currently broken session-export promise; `--file` appears in Usage/session prose. The test is green despite missing authoritative flag rows.
 
-Evidence: `pnpm snap --help` exited 0 and emitted 266 lines. A per-token search of the output found no owned definition rows for those flags; inspection of `tooling/src/snap/contract/help.ts:18`–`:192` matched the rendered output. The registry/help test at `tests/tooling/snap/ops/parse.test.ts:66`–`:80` checks lexical presence rather than descriptor ownership or grammar. Verdict: **KEEP** the flags, but give each accepted public flag an owned help descriptor and test the descriptor registry rather than prose substrings.
+Evidence: `pnpm snap --help` exited 0 and emitted 266 lines. A per-token search of the output found no owned definition rows for those flags; inspection of `tooling/src/snap/contract/help.ts` matched the rendered output. The registry/help test at `tests/tooling/snap/ops/parse.test.ts` checks lexical presence rather than descriptor ownership or grammar. Verdict: **KEEP** the flags, but give each accepted public flag an owned help descriptor and test the descriptor registry rather than prose substrings.
 
 ## Complete post-repair accepted-flag inventory
 
@@ -151,7 +151,9 @@ Evidence: `pnpm snap --help` exited 0 and emitted 266 lines. A per-token search 
 - Help: `owned` means a direct description/grammar; `incidental` means only prose or another option mentions the spelling; `internal` is intentionally hidden; `broken` means documented behavior diverges.
 - Verdicts use the requested vocabulary. “DELETE-REFUSE combination” does not mean delete the useful flag; it means reject it outside its owner.
 
-The normal roster was derived from `tooling/src/snap/ops/parse.ts`, `flags-classes.ts`, `flags-handlers.ts`, `flags-stage.ts`, `flags-session.ts`, and all executable arm declarations registered by `tooling/src/snap/ops/arms/registry.ts`, not from help prose. Parsing grammar is centralized in `tooling/src/floor/instrument/argv.ts:147`. Behavior owners were cross-checked against the consumers listed below.
+The normal roster was derived from `tooling/src/snap/ops/parse.ts`, `flags-classes.ts`, `flags-handlers.ts`, `flags-stage.ts`, `flags-session.ts`, and all executable arm declarations registered by `tooling/src/snap/ops/arms/registry.ts`, not from help prose. Parsing grammar is centralized in `tooling/src/floor/instrument/argv.ts`. Behavior owners were cross-checked against the consumers listed below.
+
+### Accepted flags
 
 | Flag | Grammar / repetition | Lifecycle and actual owner/behavior | Scenario / matrix | Overlap | Help | Verdict |
 | - | - | - | - | - | - | - |
@@ -304,7 +306,7 @@ The normal roster was derived from `tooling/src/snap/ops/parse.ts`, `flags-class
 
 ### Report-reader flags handled before normal parsing
 
-The dispatcher recognizes these only when `--report` or `--reports` occupies argv position zero (`tooling/src/snap/cli.ts:77`; `tooling/src/snap/ops/run-report.ts`; `tooling/src/snap/lib/run-report-query.ts:100`). They are not part of the normal 116-flag registry.
+The dispatcher recognizes these only when `--report` or `--reports` occupies argv position zero (`tooling/src/snap/cli.ts`; `tooling/src/snap/ops/run-report.ts`; `tooling/src/snap/lib/run-report-query.ts`). They are not part of the normal 116-flag registry.
 
 | Flag | Grammar / repetition | Lifecycle and behavior | Scenario / matrix | Overlap | Help | Verdict |
 | - | - | - | - | - | - | - |

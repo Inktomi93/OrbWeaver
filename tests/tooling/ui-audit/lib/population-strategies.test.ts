@@ -13,7 +13,7 @@
 // PLANTED CONTROL, BOTH DIRECTIONS: each builder is asserted with a census that HAS a route and with one
 // that has none — deleting any single `...carriedOf(census)` spread turns exactly one of the three
 // "carries" cases red, and the absent-route cases prove the fix does not mint an empty `carried()` on
-// every row (the report prints the token only where a census has a route, ops/report.ts).
+// every row (the report prints the token only where a census has a route, `tooling/src/ui-audit/ops/report.ts`).
 
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";

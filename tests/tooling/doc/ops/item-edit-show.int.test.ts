@@ -148,12 +148,23 @@ test("a four-backtick block holding a fence and a ## line is text, in the new bo
 
 test("edit refuses an item whose unclosed fence hides its other sections, rather than deleting them", async ({ plantedTree }) => {
   const root = await rootWithItem(plantedTree);
-  writeFileSync(join(root, ITEM), read(root, ITEM).replace("Old what.", "```foo``` is inline."));
+  writeFileSync(join(root, ITEM), read(root, ITEM).replace("Old what.", "```ts\nconst x = 1;"));
   const before = read(root, ITEM);
   const outcome = editItem(1, { what: "New." }, root, LATER);
   expect(outcome.written).toEqual([]);
   expect(outcome.refusals.join("\n")).toContain("## Why");
   expect(read(root, ITEM)).toBe(before);
+});
+
+// A triple-backtick run that closes on its own line is an inline code span, so no fence opens and every
+// section is still a section; a line-shape scan reads it as an unclosed fence and refuses a sound item.
+test("an inline span written with three backticks opens no fence, so edit still reaches the item's sections", async ({ plantedTree }) => {
+  const root = await rootWithItem(plantedTree);
+  writeFileSync(join(root, ITEM), read(root, ITEM).replace("Old what.", "```foo``` is inline."));
+  const outcome = editItem(1, { what: "New." }, root, LATER);
+  expect(outcome.refusals).toEqual([]);
+  expect(outcome.written).toEqual([ITEM]);
+  expect(sectionsOf(splitDocument(read(root, ITEM)).body)).toEqual(["What", "Why", "Done when", "Evidence"]);
 });
 
 test.for(["New.\n\n  # Other title\n\nI.", "New.\n\nOther title\n===\n\nI.", "New.\n\n#\tOther title\n\nI."])(

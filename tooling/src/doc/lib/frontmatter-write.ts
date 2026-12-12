@@ -2,6 +2,7 @@
 // Every structural edit the tool makes to a document is a whole-block rewrite here: split the file into
 // its block and its body, patch the fields, render the block in one canonical key order. Prose is never
 // touched, which is the whole contract ("agents write prose; the tool writes structure").
+import { markdownHeadings } from "../../floor/prose/markdown-structure.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
 
 const FENCE = "---";
@@ -24,7 +25,6 @@ const KEY_ORDER: readonly string[] = [
   "evidence",
   "reviewed",
 ];
-const HEADING_RE = /^# (.+?)\s*$/mu;
 
 export interface SplitDocument {
   /** `null` when the file has no frontmatter block at all. */
@@ -70,86 +70,50 @@ export function withFields(source: string, patch: Readonly<Record<string, string
 
 /** The document with its first `# ` heading replaced; a body with no heading is returned as given. */
 export function withTitle(source: string, title: string): string {
-  const { body } = splitDocument(source);
-  if (!HEADING_RE.test(body)) {
+  const heading = markdownHeadings(source).find((candidate) => candidate.depth === 1);
+  if (heading === undefined) {
     return source;
   }
-  return `${source.slice(0, source.length - body.length)}${body.replace(HEADING_RE, () => `# ${title}`)}`;
+  const lines = source.split("\n");
+  const eol = lines[heading.startLine]?.endsWith("\r") === true ? "\r" : "";
+  lines.splice(heading.startLine, heading.endLine - heading.startLine + 1, `# ${title}${eol}`);
+  return lines.join("\n");
 }
 
 /** The first `# ` heading of a body, or null. */
 export function titleOf(body: string): string | null {
-  return HEADING_RE.exec(body)?.[1] ?? null;
-}
-
-/** One ATX heading outside a code fence: its line index, level (1 to 6) and text. */
-interface Heading {
-  readonly line: number;
-  readonly level: number;
-  readonly text: string;
-}
-
-const FENCE_LINE_RE = /^\s*(`{3,}|~{3,})(.*)$/u;
-const HEADING_LINE_RE = /^(#{1,6}) (.+?)\s*$/u;
-
-/** THE heading scanner: every ATX heading outside a code fence. A fence closes only on the same character,
- *  at least as long as its opener, with nothing after it, so a four-backtick block can hold three-backtick
- *  lines and a `## ` line. An unclosed fence swallows the rest of the text. */
-function scanHeadings(lines: readonly string[]): readonly Heading[] {
-  const found: Heading[] = [];
-  let opener: string | null = null;
-  for (const [index, line] of lines.entries()) {
-    const [, marker = "", rest = ""] = FENCE_LINE_RE.exec(line) ?? [];
-    if (opener !== null) {
-      if (marker !== "" && marker.startsWith(opener.charAt(0)) && marker.length >= opener.length && rest.trim() === "") {
-        opener = null;
-      }
-    } else if (marker !== "") {
-      opener = marker;
-    } else {
-      const [, hashes = "", text = ""] = HEADING_LINE_RE.exec(line) ?? [];
-      if (hashes !== "") {
-        found.push({ line: index, level: hashes.length, text });
-      }
-    }
-  }
-  return found;
+  return markdownHeadings(body).find((heading) => heading.depth === 1)?.text ?? null;
 }
 
 /** The H1 and H2 headings of a text, in order: the ones that would restructure an item if they landed in
  *  a section body. */
 export function structuralHeadings(text: string): readonly string[] {
-  return scanHeadings(text.split(/\r?\n/u))
-    .filter((heading) => heading.level <= 2)
-    .map((heading) => `${"#".repeat(heading.level)} ${heading.text}`);
+  return markdownHeadings(text)
+    .filter((heading) => heading.depth <= 2)
+    .map((heading) => `${"#".repeat(heading.depth)} ${heading.text}`);
 }
 
 /** The `## ` headings of a body, in order. */
 export function sectionsOf(body: string): readonly string[] {
-  return scanHeadings(body.split(/\r?\n/u))
-    .filter((heading) => heading.level === 2)
+  return markdownHeadings(body)
+    .filter((heading) => heading.depth === 2)
     .map((heading) => heading.text);
 }
 
-/** The line range of one `## ` section: its heading line up to the next `## ` heading (or the end). Null
- *  when the lines have no such section. */
-function sectionRange(lines: readonly string[], name: string): { readonly start: number; readonly end: number } | null {
-  const sections = scanHeadings(lines).filter((heading) => heading.level === 2);
-  const at = sections.findIndex((heading) => heading.text === name);
-  const start = sections[at]?.line;
-  return start === undefined ? null : { start, end: sections[at + 1]?.line ?? lines.length };
+/** The line range of one `## ` section's body: the line after its heading up to the next `## ` heading (or the
+ *  end). Null when the text has no such section. */
+function sectionRange(text: string, lineCount: number, name: string): { readonly bodyStart: number; readonly end: number } | null {
+  const sections = markdownHeadings(text).filter((candidate) => candidate.depth === 2);
+  const at = sections.findIndex((candidate) => candidate.text === name);
+  const found = sections[at];
+  return found === undefined ? null : { bodyStart: found.endLine + 1, end: sections[at + 1]?.startLine ?? lineCount };
 }
 
 /** The text under one `## ` heading of a body, trimmed; empty when the section is absent. */
 export function sectionText(body: string, name: string): string {
   const lines = body.split(/\r?\n/u);
-  const range = sectionRange(lines, name);
-  return range === null
-    ? ""
-    : lines
-        .slice(range.start + 1, range.end)
-        .join("\n")
-        .trim();
+  const range = sectionRange(body, lines.length, name);
+  return range === null ? "" : lines.slice(range.bodyStart, range.end).join("\n").trim();
 }
 
 /** The document with the body of one `## ` section replaced by `text`; its heading and the other sections
@@ -157,9 +121,9 @@ export function sectionText(body: string, name: string): string {
  *  Null when the document has no such section. */
 export function withSectionText(source: string, name: string, text: string): string | null {
   const lines = source.split("\n");
-  const range = sectionRange(lines, name);
+  const range = sectionRange(source, lines.length, name);
   if (range === null) {
     return null;
   }
-  return [...lines.slice(0, range.start + 1), "", ...text.trim().split("\n"), "", ...lines.slice(range.end)].join("\n");
+  return [...lines.slice(0, range.bodyStart), "", ...text.trim().split("\n"), "", ...lines.slice(range.end)].join("\n");
 }

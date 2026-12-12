@@ -269,7 +269,7 @@ export class RequestRing {
       return;
     }
     // the catch writes the reason to entry.failed (RequestRing.#recordSizes in request-ring.ts),
-    // which publicEntry exports and request-log.ts renders on the request row. Ends if the write or the render goes.
+    // which publicEntry exports and `requestLine` in `tooling/src/snap/lib/request-log.ts` renders on the request row. Ends if the write or the render goes.
     try {
       entry.sizes = await entry.request.sizes();
     } catch (error) {

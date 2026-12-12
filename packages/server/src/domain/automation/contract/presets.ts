@@ -305,7 +305,7 @@ const SCENE_BACKGROUND_COOLDOWN_SECONDS = 300;
  *  prompt-VERBATIM mode, and `generatePicture` refuses it outright when none is supplied
  *  (`orchestratorPrompt` in `domain/imagery/verbs/generate-picture.ts`, `'imagery: "free" mode requires a prompt'`), so a
  *  host who picked it minted a rule that raised an `action_error` on every single fire. Adding a prompt
- *  knob is not the fix either: a present `prompt` SKIPS extraction (`contract/params.ts`), which is
+ *  knob is not the fix either: a present `prompt` SKIPS extraction (`packages/contracts/src/imagery/index.ts`), which is
  *  precisely what the two scene modes exist to do. An option that cannot work is worse than an option that
  *  is merely unlabelled, so it is gone rather than captioned. */
 const ILLUSTRATE_MODES = ["scenario", "background"] as const satisfies readonly PromptTemplateMode[];

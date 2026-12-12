@@ -8,7 +8,7 @@ updated: 2026-09-23
 
 ## Context
 
-Presets is a `SectionDefinition` in `packages/client/src/features/preset/lib/presets-section.tsx`, a peer of `config` in `SECTION_IDS` (`packages/client/src/state/section-ids.ts`). The Configuration workspace takes libraries through `CollectionContribution` (`packages/client/src/lib/collection-contracts.ts`). Moving presets there looks like one array member. It is not.
+Presets is a `SectionDefinition` in `packages/client/src/state/section-registry.ts`, declared in `packages/client/src/features/preset/lib/presets-section.tsx`, a peer of `config` in `SECTION_IDS` (`packages/client/src/state/section-ids.ts`). The Configuration workspace takes libraries through `CollectionContribution` (`packages/client/src/lib/collection-contracts.ts`). Moving presets there looks like one array member. It is not.
 
 ## Decision
 
