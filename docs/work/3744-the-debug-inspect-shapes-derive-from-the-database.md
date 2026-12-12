@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-12
 priority: P3
 challenge: C
 scores: 2,1,1,0,1
@@ -14,6 +14,8 @@ plan: typed-enforcers
 ## What
 
 inspectedChatSchema, inspectedMessageSchema and the character detail row in packages/contracts/src/debug/index.ts restate chats and messages columns by hand, because contracts cannot import db. Only the debug route and tooling read them.
+
+Design correction: a zod schema cannot be derived from a row type, and the debug shapes are cross-boundary wire shapes read by tests and the server, so they stay in `packages/contracts/src/debug/index.ts`. Link each to its row projection with a `.test-d.ts` equality test in a package that sees both (`Pick` of `chats.$inferSelect` and the messages row), the package-wall link 3748 states. This item follows 3748's rule.
 
 ## Why
 

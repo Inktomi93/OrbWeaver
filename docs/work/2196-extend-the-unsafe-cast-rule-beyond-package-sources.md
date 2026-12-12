@@ -17,6 +17,8 @@ Mount `orb/no-unsafe-cast` on tests, tooling and scripts. Add the globs beside t
 
 Codemod: partial, as a mass migration under `.claude/skills/codemod/SKILL.md`. The census is the mounted rule's findings. The plan maps each `JSON.parse(x) as T` site to the schema that owns `T`; the rewrite turns a mapped site into a parse through that schema, copied from `tooling/src/codemods/strict-object-sites` (a JSON plan of site keys). A site whose `T` has no schema, and every `as unknown as T`, goes to review, since the owner must exist before a codemod moves a site to it. Close with the rule on at zero.
 
+Design corrections: when a `T` has no schema, pick the source by law 2 (3748): a documented contract keeps `T` and its new schema is linked with `toZod<T>()`; an internal `T` is replaced by the new schema's `z.infer`. Every new schema in tooling declares its object mode (3119), so land 3119's mount first. A script schema lives beside the function that reads it (D331), since `scripts/` has no type home.
+
 ## Why
 
 A cast in a test or a tool asserts a shape nothing checks. A fixture can drift from the contract it claims to build, and a tool can read a malformed file as a typed value. The gate reaches package sources only, so these trees pass it.

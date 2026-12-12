@@ -17,6 +17,8 @@ plan: typed-enforcers
 
 Codemod: yes. The sites are one shape: an inline role literal in a drizzle `eq` on a role column. Run `tooling/src/codemods/literal-to-binding`, which rewrites exact string literals to a production binding in the files a plan lists and imports the binding once; the binding is the role constant from the identity contracts. Add that owner first if it does not exist. Close with the rule this item adds, on at zero.
 
+Wording correction: the one owner is the identity contracts' role predicate (`isHostRole` and `userRoleSatisfies`); the codemod rewrites each site to that owner, and the What and Done when name the same owner.
+
 ## Why
 
 Each inline SQL spelling is a second place that decides which role holds room authority or owns the box, and the rule stays green on it.

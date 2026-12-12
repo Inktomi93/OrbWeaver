@@ -19,6 +19,8 @@ Open point: Behaviour change, default stated. An entry with a wrong-typed `value
 
 Codemod: none. One contracts file and its tests; hand-edit.
 
+Design corrections: no `satisfies` on the entry schema; if the builder's inferred type is too wide, state the entry type through `toZod<T>()` or fix the builder. The members are built from a runtime tool list, so `z.infer` of the entry schema has a string plane; state that inferred type in the item's done line. Map refusals from named zod issue codes (`invalid_union_discriminator`, `invalid_enum_value`, `too_big`, `invalid_type`), not from issue path shape. The strict object follows the 3121 ruling on model-authored data.
+
 ## Why
 
 A reader that restates the grammar's shape by hand drifts from it, and nothing links the two. The grammar and the reader should be the same schema, so a field added to one is read by the other and every refusal has a name.
