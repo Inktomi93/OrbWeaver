@@ -3,12 +3,13 @@
 // `generateContent` calls with the operator key; its capture is banked in `docs/law/google-gemini-api-surface.md`.
 
 import { WIRE } from "@orb/contracts/inference";
+import { GOOGLE_SPELLING, googleIdsOf } from "../models/google.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const measuredGoogleRows = [
   {
     // The list states outputTokenLimit 32768 for Carbon, below what the vendor serves.
-    match: { provider: "google", wire: WIRE.googleGenerativeAi, model: "^(models/)?gemini-4-carbon$" },
+    match: { provider: "google", wire: WIRE.googleGenerativeAi, ids: googleIdsOf(["gemini-4-carbon"], GOOGLE_SPELLING.native) },
     generation: { output: { maxTokens: { min: 1, max: 65_536 } } },
     evidence: {
       dated: "2026-12-06",

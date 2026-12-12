@@ -1,8 +1,9 @@
 // Curated capability rows — embedders. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
-// composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+// composition order (a later row refines an earlier one). A vendor's embedding ids read its model table (`../models/`).
 
 import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENAI_SPELLING, openAiIds } from "../models/openai.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const embeddersRows = [
@@ -56,7 +57,7 @@ export const embeddersRows = [
   },
   {
     match: {
-      model: "^(openai/)?text-embedding-3-large$",
+      ids: openAiIds(({ embedding }) => embedding === "3-large", OPENAI_SPELLING.either),
     },
     kind: "embedding",
     embedding: {
@@ -74,7 +75,7 @@ export const embeddersRows = [
   },
   {
     match: {
-      model: "^(openai/)?text-embedding-3-small$",
+      ids: openAiIds(({ embedding }) => embedding === "3-small", OPENAI_SPELLING.either),
     },
     kind: "embedding",
     embedding: {
@@ -92,7 +93,7 @@ export const embeddersRows = [
   },
   {
     match: {
-      model: "^(openai/)?text-embedding-ada-002$",
+      ids: openAiIds(({ embedding }) => embedding === "ada-002", OPENAI_SPELLING.either),
     },
     kind: "embedding",
     embedding: {

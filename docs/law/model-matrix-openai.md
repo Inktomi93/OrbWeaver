@@ -8,6 +8,8 @@ updated: 2026-12-06
 
 One table per axis group for every model the direct OpenAI API lists that serves a chat, reasoning or embedding turn. Each cell names the vendor value, its source tag, and our resolved state on that route. The vendor-level surface (fields, errors, cache table, prices) lives in `docs/law/openai-api-surface.md`; this doc does not restate it. The probe request ids are in `docs/law/model-matrix-openai-2.md`. Our cells report the rows under `packages/inference/src/capability/sources/`. Those rows are the truth, and no checker compares this doc with them.
 
+A field such as `window` or `implicitCache` is a field of `OpenAiModelFacts` in `packages/inference/src/capability/sources/models/openai.ts`.
+
 ## Tags and states
 
 | Tag | Source |
@@ -69,9 +71,9 @@ Window, max input, max output. The GPT-5 class states input as window less outpu
 | G13 `gpt-5.4-pro`, `gpt-5.5-pro` | 1,050,000; none; 128,000 (DOCS) | the `gpt-5.4-pro` and `gpt-5.5-pro` window row | MATCH |
 | G13 `gpt-5.2-pro` | 400,000; none; 128,000 (DOCS) | the `gpt-5.2-pro` window row | MATCH |
 | G13 `gpt-5-pro` | 400,000; none; 272,000 (DOCS) | the `gpt-5-pro` window row | MATCH |
-| G15 | 400,000; 272,000; 128,000 (DOCS) | the `CHAT_LATEST_IDS` row | MATCH |
+| G15 | 400,000; 272,000; 128,000 (DOCS) | the `window` `chat-latest` row | MATCH |
 | G16 | `gpt-4.1*` 1,047,576; 32,768. `gpt-4o*` 128,000; 16,384 (DOCS) | `openaiRows`, `openaiRows` | MATCH |
-| G17 | the base model's limits (DOCS `/pricing`) | `GPT5_WINDOW_IDS` takes `-healthcare` | MATCH |
+| G17 | the base model's limits (DOCS `/pricing`) | the `window` `gpt-5-long` row takes each `healthcare` model's `-healthcare` id | MATCH |
 
 - Responses `max_output_tokens` takes no value under 16 (`docs/law/openai-api-surface.md`, Probe). Every row states `min: 1`.
 - No beta or header raises a limit on OpenAI.
@@ -81,7 +83,7 @@ Window, max input, max output. The GPT-5 class states input as window less outpu
 | Group | Input (tag) | Output | Ours | State |
 | - | - | - | - | - |
 | G1-G16 | text, image (DOCS); PDF file parts on both routes (DOCS `/guides/file-inputs`, PROBE `chat-pdf-file-gpt-6-luna`) | text | text, image; `file` on the direct row only (`openai.ts`, the direct PDF row) | MATCH. `tests/inference/backends/openai-compat/openai-pdf-input.int.test.ts` reads the PDF part in the Chat and Responses bodies. OpenRouter states no `file`: its PDF input runs through its own parser, unmeasured. |
-| G15 | text, image (DOCS) | text | the `CHAT_LATEST_IDS` row | MATCH |
+| G15 | text, image (DOCS) | text | the `window` `chat-latest` row | MATCH |
 | G18 | text, audio (DOCS) | text, audio | no row | MATCH: closed, out of chat scope until an audio turn exists |
 | G19 | text, 8,192 tokens (DOCS) | vector | `packages/inference/src/capability/sources/curated/embedders.ts` per model: `-3-large` 3072 dims, `mrl: true`; `-3-small` 1536, `mrl: true`; `ada-002` 1536, `mrl: false` | MATCH |
 
@@ -98,10 +100,10 @@ Every current GPT id takes `auto`, `none`, `required` and a named function, `par
 | G4, G5 | only at effort `none` (DOCS, PROBE) | yes with reasoning (PROBE) | `requiresReasoningOff` `openaiRows` | family | MATCH |
 | G6, G7, G8 | only at effort `none`, the default effort included (PROBE `chat-tools-low-gpt-5.4-nano`, `-gpt-5.4-mini`, `-gpt-5.5`, `-gpt-5.6-luna`, `chat-tools-default-gpt-5.6-luna`; SDK `sdk:762-1028`) | yes with reasoning (PROBE `resp-tools-low-gpt-5.4-nano`) | `requiresReasoningOff` | family | MATCH |
 | G9, G10, G11, G12 | yes with reasoning (PROBE `chat-tools-low-gpt-5.2`, `-gpt-5.1`, `-gpt-5-nano`) | yes | family | family | MATCH |
-| G13, G14 | route refused (404) | yes (DOCS) | `RESPONSES_ONLY_IDS`: no Chat output | family | MATCH |
-| G15 | yes, `required` honoured (PROBE `chat-tools-chat-latest`) | yes (DOCS) | the `CHAT_LATEST_IDS` row | same | MATCH |
+| G13, G14 | route refused (404) | yes (DOCS) | `RESPONSES_ONLY_FAMILIES`: no Chat output | family | MATCH |
+| G15 | yes, `required` honoured (PROBE `chat-tools-chat-latest`) | yes (DOCS) | the `window` `chat-latest` row | same | MATCH |
 | G16 | yes | yes | `openaiRows`, `maxToolDefinitions: 128` `openaiRows` | same | MATCH |
-| G17 | route refused | yes (DOCS) | `RESPONSES_ONLY_IDS`: no Chat output | family | MATCH |
+| G17 | route refused | yes (DOCS) | `RESPONSES_ONLY_FAMILIES`: no Chat output | family | MATCH |
 
 - Every direct chat model states `maxToolDefinitions: 128` (PROBE `chat-tools-129-gpt-5.4-nano`, `chat-tools-129-gpt-6-luna`: 400 `array_above_max_length`). MATCH.
 - Through an aggregator the ceiling differs. NanoGPT holds the 128-tool ceiling on every probed OpenAI id, so its rows state `maxToolDefinitions: 128` (PROBE `nanogpt-chat-tools-129-gpt-4o`, `nanogpt-chat-tools-129-gpt-4.1`: 400 `too_many_tools`; the 128-tool controls answer 200). LiteRouter serves 129 tools on gpt-4o and the gpt-4o-mini variants and does not serve gpt-4.1, so its rows state no ceiling (PROBE `literouter-chat-tools-129-gpt-4o`, `literouter-chat-tools-129-gpt-4o-mini-payg`).
@@ -114,7 +116,7 @@ Every current GPT id takes `auto`, `none`, `required` and a named function, `par
 | Group | Chat (tag) | Responses (tag) | Ours | State |
 | - | - | - | - | - |
 | G1-G14, G16 | `json_schema` strict and `json_object` (DOCS, PROBE `chat-json-object-low-gpt-6.2-sol`) | `text.format` `json_schema` and `json_object` (DOCS, PROBE `resp-schema-low-gpt-6.2-sol`) | `structured: ["schema"]`, `structuredLimitsFrom: "strict-compatible"` | MATCH. `json-object` closed: the structured planner picks `schema` wherever it is stated, so a `json-object` cell changes no request. |
-| G15 | `json_schema` (DOCS) | same | the `CHAT_LATEST_IDS` row | MATCH |
+| G15 | `json_schema` (DOCS) | same | the `window` `chat-latest` row | MATCH |
 
 The schema subset and ceilings are the Structured Outputs subset in `docs/law/openai-api-surface.md`; `strict-compatible` carries them.
 
@@ -201,8 +203,8 @@ The per-generation cache behaviour, minimum and lifetimes are in the "Prompt cac
 | G1-G6 | explicit breakpoints, 1,024 tokens, `30m` on Chat, `30m` or `12h` on Responses | `EXPLICIT_CACHE` | the same rows, every api; `longCacheRetentionSeconds` 12h | MATCH |
 | G7 | implicit, `24h` only | the `24h` row | the same row | MATCH |
 | G8 `gpt-5.4`, G9-G12, G16 | implicit, `in_memory` or `24h` per the extended list | the implicit rows | the same rows | MATCH |
-| G8 `-mini`, `-nano` | implicit (DOCS cached-input price) | `NATIVE_IMPLICIT_CACHE_IDS` | the same row | MATCH |
-| G15 | implicit; usage omits `cache_write_tokens` | `NATIVE_IMPLICIT_CACHE_IDS` | the same row | MATCH |
+| G8 `-mini`, `-nano` | implicit (DOCS cached-input price) | `implicitCache` `direct-and-router` | the same row | MATCH |
+| G15 | implicit; usage omits `cache_write_tokens` | `implicitCache` `direct-and-router` | the same row | MATCH |
 
 ## Other refused fields
 

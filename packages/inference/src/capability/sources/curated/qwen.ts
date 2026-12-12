@@ -2,6 +2,7 @@
 // File order is composition order: a later row refines an earlier one.
 
 import { OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import { QWEN_SPELLING, qwenIds } from "../models/qwen.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const qwenRows = [
@@ -10,7 +11,7 @@ export const qwenRows = [
       provider: OPENROUTER_PROVIDER_ID,
       wire: WIRE.openaiCompat,
       api: "chat-completions",
-      model: "^qwen/(qwen4-max|qwen3-max|qwen3\\.7-plus|qwen-plus|qwen3\\.6-plus|qwen3\\.8-flash|qwen3-coder-plus|qwen3-coder-flash)$",
+      ids: qwenIds(({ openRouterExplicitCache }) => openRouterExplicitCache, QWEN_SPELLING.routed),
     },
     generation: {
       turns: { explicitPromptCache: true, promptCacheFormat: "cache-control", fixedCacheTtl: "5m", promptCacheDefaultEnabled: false },

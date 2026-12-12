@@ -3,7 +3,9 @@
 // unpriced and names the row on the catalog warn line, the resolve folds no route price from it, and a turn on it
 // records cost `unrecorded` and never a negative figure. A stored snapshot that still carries a negative price is
 // refused, so the next warm fetches the list again.
+
 import { modelCatalogEntrySchema, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiServer, RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -11,8 +13,11 @@ import { z } from "zod";
 import { noPriceMarkersLine } from "#inference/backends/wire/list-copy.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
+
+const CLOCK = createFrozenClock();
 
 const BASE_URL = "https://catalog.test/api/v1";
 const LIST_LABEL = "OpenRouter models";
@@ -43,9 +48,9 @@ function hostWithChat(rows: readonly Record<string, unknown>[], chat: OpenAiServ
 test("a row stating -1 reads as unpriced and is named on the warn line, and a priced row beside it keeps its price", async () => {
   const warnings: string[] = [];
   const catalog = await fetchOpenRouterCatalog({
-    fetch: host([AUTO_ROW, PRICED_ROW]),
+    now: CLOCK.now,
+    dial: mintCatalogDial(host([AUTO_ROW, PRICED_ROW]), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: (message) => warnings.push(message),
   });
   if (!("complete" in catalog)) {
@@ -99,6 +104,7 @@ test("a stored snapshot carrying a negative price is refused and the list is fet
     key: "catalog:openrouter",
     schema: z.array(modelCatalogEntrySchema),
     deps: {
+      fetch: host([PRICED_ROW]),
       now: () => 1000,
       snapshotStore: {
         read: (key) => Promise.resolve(store.get(key) ?? null),
@@ -114,9 +120,14 @@ test("a stored snapshot carrying a negative price is refused and the list is fet
   });
   const warmed = await mirror.warm(
     new AbortController().signal,
-    () => {
+    (dial) => {
       dials += 1;
-      return fetchOpenRouterCatalog({ fetch: host([PRICED_ROW]), baseUrl: BASE_URL, signal: new AbortController().signal, warn: () => undefined });
+      return fetchOpenRouterCatalog({
+        now: CLOCK.now,
+        dial,
+        baseUrl: BASE_URL,
+        warn: () => undefined,
+      });
     },
     NO_PROVIDER_SECRETS,
   );

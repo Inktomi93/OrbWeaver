@@ -20,6 +20,7 @@ import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf, wordStatusOf }
 import { builtinCatalog, refreshOutcomeOf, whileLoaded } from "#catalog";
 import { ownText } from "#contract";
 import { NoServerUrlError } from "#resolve";
+import { sharedCatalogDial } from "#src/contract/catalog-dial.ts";
 import type { CapabilityAnswer, InferenceRuntime } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
@@ -40,7 +41,6 @@ import {
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
-import { sharedWarmSignal } from "./catalog-warms.ts";
 import { BREAKERS_AS_WRITTEN, chatTurnAsk } from "./turn-ask.ts";
 import { turnRouteOf } from "./turn-route.ts";
 import { wordedIntent } from "./words.ts";
@@ -202,16 +202,17 @@ export function tokenReads(
                 ? deps.sdkFetch
                 : whileLoaded(
                     {
-                      fetch: deps.sdkFetch,
+                      dial: sharedCatalogDial(deps.sdkFetch),
                       baseUrl: resolved.baseUrl,
                       secret: resolved.credential.secret,
                       headers: resolved.transport?.headers,
                       scheduleTimeout: deps.scheduleTimeout,
-                      signal: sharedWarmSignal(),
+                      now: deps.now,
                     },
                     resolved.model,
-                  ),
+                  ).fetch,
             scheduleTimeout: deps.scheduleTimeout,
+            now: deps.now,
           },
           resolved,
         ),

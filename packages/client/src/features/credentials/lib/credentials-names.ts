@@ -13,10 +13,11 @@ import type {
   StructuredShape,
 } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { groupThousands } from "@orb/kit/strings";
 import { MAX_CONTEXT_NAME } from "#src/lib/context-names.ts";
 import { CHAT_API_LABELS, PROVIDER_DIALECT_LABELS } from "#src/lib/provider-labels.ts";
 import type { FactScope } from "./connection-route-scope.ts";
-import { BACKGROUND_WORK_NAME, backgroundStateLabel, CONNECTION_PROVIDER_FIELD_NAME, TRANSPORT_SHAPING_NAME } from "./connections-copy.ts";
+import { BACKGROUND_WORK_NAME, backgroundStateLabel, CONNECTION_PROVIDER_FIELD_NAME, switchStateLabel, TRANSPORT_SHAPING_NAME } from "./connections-copy.ts";
 
 /** The Connections config group's label: its rail entry and its heading. */
 export const CONNECTIONS_GROUP_LABEL = "Connections";
@@ -474,6 +475,11 @@ export function connectionLimitTrainedLabel(trained: string): string {
 /** The one switch for image input, in the limits step and the connection editor. It states the same stored fact as the
  *  Advanced `takes` row, so its gloss says where the answer comes from in that row's own words. */
 export const IMAGE_SWITCH_NAME = "Takes images";
+
+/** The image switch's edit, as a refusal or a dropped notice names it: "Takes images on". */
+export function imageSwitchEditName(on: boolean): string {
+  return switchStateLabel(IMAGE_SWITCH_NAME, on);
+}
 export const IMAGE_SWITCH_ASSUMED_GLOSS =
   "Our guess: yes, because the server doesn't report what this model takes. Turn it off if the model can't read images.";
 /** A hosted provider that reports nothing keeps images off until the user says the model reads them. */
@@ -623,6 +629,15 @@ export const GUARDED_FIELD_NAMES = {
   credentialId: SAVED_KEY_FIELD_NAME,
   allowBackground: BACKGROUND_WORK_NAME,
 } as const satisfies Record<SpacePatchField, string>;
+
+/** A fact row's edit in the user's words: the row's name, then the value it sets when that value reads as a number or a
+ *  word ("vector width 512"); a reset names the row alone. */
+export function factEditName(row: string, value?: unknown): string {
+  if (typeof value === "number") {
+    return `${row} ${groupThousands(value)}`;
+  }
+  return typeof value === "string" ? `${row} ${value}` : row;
+}
 
 /** A guarded edit in the user's words: the field it sets, and the value where the value reads as words. */
 export function guardedEditName(

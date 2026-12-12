@@ -7,7 +7,9 @@
 import type { Capability } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, RERANK_REQUEST } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -447,4 +449,48 @@ test.for(noImageReplies)("$name answering with no image is a final server error,
     root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake" }),
   );
   expect(error).toMatchObject({ kind: "server", retryable: false });
+});
+
+const RETRY_AFTER_SECONDS = 30;
+
+/** A 429 body that sends its opening, then breaks off as a dropped connection does. */
+function cutRateLimitBody(): ReadableStream<Uint8Array> {
+  let sent = false;
+  return new ReadableStream<Uint8Array>({
+    pull: (controller): void => {
+      if (sent) {
+        controller.error(new TypeError("terminated"));
+        return;
+      }
+      sent = true;
+      controller.enqueue(new TextEncoder().encode('{"error":{"message":"slow'));
+    },
+  });
+}
+
+// A plain-fetch path reads a rate limit's reset on the clock the root was given, whether its body arrived whole or cut.
+test.for([
+  { answer: "whole", body: (): ConstructorParameters<typeof Response>[0] => JSON.stringify({ error: { message: "slow down" } }) },
+  { answer: "cut off", body: (): ConstructorParameters<typeof Response>[0] => cutRateLimitBody() },
+])("a rerank rate limit answered $answer resets when its retry-after says, on the root's clock", async ({ body }) => {
+  const clock = createFrozenClock();
+  const providerFetch: typeof fetch = (input, init) =>
+    Promise.resolve(
+      new Request(input, init).method === "POST"
+        ? new Response(body(), { status: 429, headers: { "content-type": "application/json", "retry-after": String(RETRY_AFTER_SECONDS) } })
+        : Response.json({ object: "list", data: [] }),
+    );
+  await using root = await createRuntimeRoot({ providerFetch, clock });
+  const connection = await wireConnection(root, {
+    task: "rerank",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    baseUrl: LOCAL_URL,
+    model: "vendor/reranker",
+    capability: RERANK,
+    declaredFeatures: { rerankPath: "/rerank", rerankRequest: RERANK_REQUEST.scoreParams },
+  });
+  const { error } = await settledProviderError(() =>
+    root.app.runtime.executor.rerank({ signal: new AbortController().signal, connection, query: "lake", documents: [{ id: "a", text: "a lake" }] }),
+  );
+  expect(error).toMatchObject({ kind: "rate_limit", apiErrorStatus: 429, resetsAt: clock.now() + RETRY_AFTER_SECONDS * MS_PER_SECOND });
 });

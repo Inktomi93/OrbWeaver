@@ -1,6 +1,7 @@
 // Curated capability rows — deepseek. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
-// composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+// composition order (a later row refines an earlier one). The direct API's ids read the model table
+// (`../models/deepseek.ts`), where a new model is one key that states every fact.
 //
 // The direct API's rows split by what a fact belongs to: a MODEL row (window, output, reasoning levels, modalities)
 // matches the model alone, and a ROUTE row (tool choice, structured vehicles, turns, sampling ranges) matches the route
@@ -8,16 +9,15 @@
 
 import type { PriceWeekday } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
+import type { DeepSeekServingModel } from "../models/deepseek.ts";
+import { DEEPSEEK_SERVING_MODELS, DEEPSEEK_SPELLING, deepSeekIds } from "../models/deepseek.ts";
 import { OPENAI_TEMPERATURE } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
-// The direct API's Flash ids. `deepseek-chat` and `deepseek-reasoner` are documented as retired but still answer, served
-// by the Flash model, so they take the Flash rows.
-const FLASH_IDS = ["deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-chat", "deepseek-reasoner"];
-const PRO_ID = "deepseek-v4-pro";
-// Every id the direct API serves, as one regex for the rows that state a fact for all of them. Built from the id lists, so
-// an id added to one list is in every row that reads them.
-const DIRECT_MODELS = `^(${[...FLASH_IDS, PRO_ID].join("|")})$`;
+// Every id the direct API serves, for the rows that state a fact for all of them, and the ids each model answers.
+const DIRECT_IDS = deepSeekIds(() => true, DEEPSEEK_SPELLING.direct);
+const servedBy = (model: DeepSeekServingModel): ReturnType<typeof deepSeekIds> =>
+  deepSeekIds(({ servedBy: served }) => served === model, DEEPSEEK_SPELLING.direct);
 
 // `top_p` is `(0, 1]` on the chat and responses routes: 0 answers 400 on both. 0.01 is the least the clamp sends.
 const TOP_P = { min: 0.01, max: 1 } as const;
@@ -47,19 +47,23 @@ const PEAK_WINDOWS = [
   { startMinute: 360, endMinute: 600, days: [...WEEKDAYS] },
 ];
 
+interface PeakRates {
+  readonly inputPerMTok: number;
+  readonly outputPerMTok: number;
+  readonly cacheReadPerMTok: number;
+}
+
 // Each model's off-peak and peak rates per 1M tokens: the cache hit is the cache read, the cache miss the input.
-const DIRECT_PRICES = [
-  {
-    match: { ids: FLASH_IDS },
+const DIRECT_PRICES = {
+  flash: {
     offPeak: { inputPerMTok: 0.15, outputPerMTok: 0.6, cacheReadPerMTok: 0.003 },
     peak: { inputPerMTok: 0.3, outputPerMTok: 1.2, cacheReadPerMTok: 0.006 },
   },
-  {
-    match: { model: `^${PRO_ID}$` },
+  pro: {
     offPeak: { inputPerMTok: 0.66, outputPerMTok: 1.98, cacheReadPerMTok: 0.022 },
     peak: { inputPerMTok: 1.32, outputPerMTok: 3.96, cacheReadPerMTok: 0.044 },
   },
-] as const;
+} as const satisfies Record<DeepSeekServingModel, { readonly offPeak: PeakRates; readonly peak: PeakRates }>;
 
 export const deepseekRows = [
   {
@@ -82,7 +86,7 @@ export const deepseekRows = [
   // restates every figure per model from the live list; the pricing page's "1M"/"384K" are these figures rounded.
   {
     match: {
-      model: DIRECT_MODELS,
+      ids: DIRECT_IDS,
     },
     generation: {
       context: {
@@ -101,7 +105,7 @@ export const deepseekRows = [
   {
     match: {
       provider: "deepseek",
-      model: DIRECT_MODELS,
+      ids: DIRECT_IDS,
     },
     generation: {
       reasoning: {
@@ -123,7 +127,7 @@ export const deepseekRows = [
   {
     match: {
       provider: "deepseek",
-      ids: FLASH_IDS,
+      ids: servedBy("flash"),
     },
     generation: {
       input: ["text", "image", "file"],
@@ -136,7 +140,7 @@ export const deepseekRows = [
   {
     match: {
       provider: "deepseek",
-      ids: [PRO_ID],
+      ids: servedBy("pro"),
     },
     generation: {
       input: ["text"],
@@ -161,7 +165,7 @@ export const deepseekRows = [
   {
     match: {
       provider: "deepseek",
-      model: DIRECT_MODELS,
+      ids: DIRECT_IDS,
       wire: WIRE.openaiCompat,
       api: "chat-completions",
     },
@@ -200,7 +204,7 @@ export const deepseekRows = [
   {
     match: {
       provider: "deepseek",
-      model: DIRECT_MODELS,
+      ids: DIRECT_IDS,
       wire: WIRE.openaiCompat,
       api: "responses",
     },
@@ -233,7 +237,7 @@ export const deepseekRows = [
   {
     match: {
       provider: "deepseek",
-      model: DIRECT_MODELS,
+      ids: DIRECT_IDS,
       wire: WIRE.anthropicMessages,
       api: "anthropic-messages",
     },
@@ -266,17 +270,17 @@ export const deepseekRows = [
   },
   // ROUTE: token logprobs on the OpenAI-shaped routes, thinking on or off. The Messages route has no such field.
   {
-    match: { provider: "deepseek", model: DIRECT_MODELS, wire: WIRE.openaiCompat },
+    match: { provider: "deepseek", ids: DIRECT_IDS, wire: WIRE.openaiCompat },
     generation: { logprobs: { maxDepth: 20 } },
     evidence: {
       dated: "2026-12-06",
       cite: "/api/create-chat-completion and /api/create-response: logprobs and top_logprobs 0 to 20; live 2026-12-06: deepseek-flash and deepseek-v4-pro chat 200 with alternatives streamed and not, thinking on and off; deepseek-flash /v1/responses 200 with output_text logprobs; top_logprobs 21 answers 400 'the valid range of top_logprobs is [0, 20]'",
     },
   },
-  ...DIRECT_PRICES.map(
-    ({ match, offPeak, peak }): ShippedRowInput => ({
-      match: { provider: "deepseek", ...match },
-      features: { pricing: { ...offPeak, windows: PEAK_WINDOWS.map((window) => ({ ...window, ...peak })) } },
+  ...DEEPSEEK_SERVING_MODELS.map(
+    (model): ShippedRowInput => ({
+      match: { provider: "deepseek", ids: servedBy(model) },
+      features: { pricing: { ...DIRECT_PRICES[model].offPeak, windows: PEAK_WINDOWS.map((window) => ({ ...window, ...DIRECT_PRICES[model].peak })) } },
       evidence: {
         dated: "2026-12-05",
         cite: "https://api-docs.deepseek.com/quick_start/pricing per 1M tokens: off-peak is half the peak price, peak 01:00-04:00 and 06:00-10:00 UTC Monday to Friday except Chinese public holidays. The holidays are not computed, so a holiday turn in those hours is estimated at the peak price.",

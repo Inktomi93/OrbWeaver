@@ -38,7 +38,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { WordListView } from "@orb/contracts/word-lists";
-import type { IdSource, ModelId, PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { IdSource, ModelId, PluginId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
@@ -128,13 +128,19 @@ export interface LocalLightModelCache {
 
 const REACHABILITY_STATES = ["up", "down", "asleep"] as const;
 export type Reachability = (typeof REACHABILITY_STATES)[number];
-export type ReachabilityProbe = (args: {
+/** The server an endpoint reachability read dials, and the connection whose verdict it is. */
+export interface ReachabilityTarget {
+  /** The connection the verdict is held for: a probe under a new credential replaces that connection's old entry. */
+  readonly connectionId: UserConnectionId;
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers: Readonly<Record<string, string>> | undefined;
+  /** The connection's credential literals: each read carries the key, and a server may echo it back in its refusal. */
   readonly secrets: ProviderScrubSet;
+  /** The row's declared sleep pair, which names the path to read and the key the reply states it under. */
   readonly sleep: ResolvedRouteFeatures["sleep"];
-}) => Promise<Reachability>;
+}
+export type ReachabilityProbe = (target: ReachabilityTarget) => Promise<Reachability>;
 
 /** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */
 export const listedIdSchema = z.string().regex(/\S/u, "the id is blank");

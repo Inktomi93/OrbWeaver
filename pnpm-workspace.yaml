@@ -363,6 +363,9 @@ catalog:
   eslint-plugin-playwright: 2.12.1
   "@vitest/eslint-plugin": 1.6.27
   eslint-plugin-regexp: 3.3.1
+  # The regex parser eslint-plugin-regexp runs on, pinned to the version it resolves: orb/closed-model-ids parses a
+  # capability row's model pattern with it.
+  "@eslint-community/regexpp": 4.12.2
   eslint-plugin-drizzle: 0.2.3
   vite: ^8.3.5
   vite-plugin-checker: ^0.14.5

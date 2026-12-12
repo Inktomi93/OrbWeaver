@@ -115,25 +115,29 @@ export interface EmbedSpaceScope {
  *  generation identity of the tasks it names; the rest say how much a call may carry, so a cold catalogue flips them
  *  without moving a vector. A new leaf fails `tsc` until it states its role and reason. */
 const EMBED_LEAF_DEFINES_SPACE = {
-  dims: { label: "vector width", via: "every-task", reason: "the width every vector is written at, and the dimensions a request asks for" },
-  mrl: { label: "width cutting", via: "every-task", reason: "whether a longer vector is cut to the width or the width is refused" },
-  maxInputTokens: { label: "input limit", via: [], reason: "how much text one call may carry; no input it admits changes its vector" },
-  maxBatchInputs: { label: "batch size", via: [], reason: "how many inputs one request carries; a split batch changes no vector" },
-  input: { label: "input kinds", via: "every-task", reason: "the modalities the encoder reads; a joint encoder lands text and image in one space" },
-  output: { label: "reply kind", via: "every-task", reason: "the kind of reply the encoder returns" },
-  instructionAware: { label: "task instructions", via: "every-task", reason: "whether each input carries the per-task instruction prefix the encoder reads" },
-  dtype: { label: "precision", via: "every-task", reason: "the served precision; a re-quantised encoder answers the same input with another vector" },
-  localTextEncoding: { label: "local text encoding", via: "every-task", reason: "the local encoder's window and pooling recipe over a text" },
-  promptScaffold: { label: "input wrapping", via: "every-task", reason: "the conversation text wrapped around an input before the encoder reads it" },
-  retrievalTaskType: { label: "retrieval task type", via: "every-task", reason: "the retrieval task type a native call is asked for, which steers the vector" },
-  takesInputType: { label: "input type field", via: "every-task", reason: "whether the request names an input type, which steers the vector" },
-  inputTypes: { label: "input type words", via: "every-task", reason: "the words the request's input type takes for each side of a retrieval" },
+  dims: { label: "vector width", via: "every-task", reason: "every vector is written at this width, and a request asks for it" },
+  mrl: { label: "width cutting", via: "every-task", reason: "it decides whether a longer vector is cut to the width or the width is refused" },
+  maxInputTokens: { label: "input limit", via: [], reason: "it limits how much text one call may carry, and no input it admits changes its vector" },
+  maxBatchInputs: { label: "batch size", via: [], reason: "it limits how many inputs one request carries, and a split batch changes no vector" },
+  input: { label: "input kinds", via: "every-task", reason: "a joint encoder lands text and images in one space, so the kinds it reads shape every vector" },
+  output: { label: "reply kind", via: "every-task", reason: "another kind of reply from the encoder is another kind of vector" },
+  instructionAware: { label: "task instructions", via: "every-task", reason: "the encoder reads the per-task instruction prefix an input carries" },
+  dtype: { label: "precision", via: "every-task", reason: "an encoder served at another precision answers the same input with another vector" },
+  localTextEncoding: {
+    label: "local text encoding",
+    via: "every-task",
+    reason: "the local encoder's window and pooling recipe shape the vector of every text",
+  },
+  promptScaffold: { label: "input wrapping", via: "every-task", reason: "the encoder reads the conversation text wrapped around an input" },
+  retrievalTaskType: { label: "retrieval task type", via: "every-task", reason: "the retrieval task type a native call asks for steers the vector" },
+  takesInputType: { label: "input type field", via: "every-task", reason: "an input type named in the request steers the vector" },
+  inputTypes: { label: "input type words", via: "every-task", reason: "the input type words a request sends for each side of a retrieval steer the vector" },
   imageItem: {
     label: "image item form",
     via: ["imageEmbed"],
     imageRoute: "embedding-items",
     reason:
-      "the form of an image item in the embeddings input array, which the encoder reads; a text embed sends none and a chat-message image route sends a chat body",
+      "the encoder reads the form of an image item in the embeddings input array, which a text embed never sends and a chat-message image route sends as a chat body",
   },
 } as const satisfies { readonly [Leaf in keyof EmbeddingCapability]-?: LeafSpaceRole };
 

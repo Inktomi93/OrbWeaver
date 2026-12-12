@@ -12,7 +12,7 @@ import type { PlannedChatBody } from "#src/contract/compose.ts";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
 import type { CallApi, WitnessLog } from "#src/contract/http.ts";
 import type { ConnectionTransport, ResolvedOn } from "#src/contract/resolved.ts";
-import type { AddSpanEvent, InferenceDeps, InferenceLog, Reachability } from "#src/contract/runtime.ts";
+import type { AddSpanEvent, InferenceDeps, InferenceLog, ReachabilityProbe, ReachabilityTarget } from "#src/contract/runtime.ts";
 import type { RunSideGen } from "#src/contract/side-gen.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 
@@ -77,6 +77,7 @@ export interface ImageEmbedDeps {
 
 export interface ImagesDeps {
   readonly scheduleTimeout: ScheduleOp;
+  readonly now: Clock;
   readonly transport: TransportDeps;
   readonly normalize: NormalizeImageBytes;
 }
@@ -160,7 +161,7 @@ export interface ReachabilityDeps {
 }
 
 export interface ReachabilityProber {
-  readonly probe: (target: ProbeTarget) => Promise<Reachability>;
+  readonly probe: ReachabilityProbe;
   /** Whether the server says it is asleep right now. Never cached: a server is put to sleep from outside the app at
    *  any moment, and a sleeping vLLM queues a request without answering, so only a fresh read may send to it. A read
    *  that fails is `false` (the task then meets the server's own answer); a `signal` abort rejects. */
@@ -214,15 +215,8 @@ export interface TokenLexicon {
   readonly forget: (baseUrl: string | undefined) => Promise<void>;
 }
 
-export interface ProbeTarget {
-  readonly baseUrl: string;
-  readonly secret: string | null;
-  readonly headers: Readonly<Record<string, string>> | undefined;
-  /** The connection's credential literals: each read carries the key, and a server may echo it back in its refusal. */
-  readonly secrets: ProviderScrubSet;
-  /** The row's declared sleep pair, which names the path to read and the key the reply states it under. */
-  readonly sleep: ResolvedRouteFeatures["sleep"];
-}
+/** The reachability read's target, under the backend's own name. */
+export type ProbeTarget = ReachabilityTarget;
 
 /** A row whose folded features name the sleep pair. */
 export interface SleepTarget extends ProbeTarget {

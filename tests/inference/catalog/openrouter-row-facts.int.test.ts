@@ -1,9 +1,13 @@
 // @subject packages/inference/src/catalog/readers/openrouter.ts
 // What the OpenRouter reader keeps of a row. A modality word the closed tuple lacks is named on the catalog's warn
 // line with its row, and the row's known words still apply. A vendor flag no reader consumes is not parsed into the entry.
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { refusedLimitsLine, unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
+
+const CLOCK = createFrozenClock();
 
 const BASE_URL = "https://catalog.test/api/v1";
 const LIST_LABEL = "OpenRouter models";
@@ -21,9 +25,9 @@ async function read(
 ): Promise<{ readonly entries: readonly Record<string, unknown>[]; readonly warnings: readonly string[] }> {
   const warnings: string[] = [];
   const catalog = await fetchOpenRouterCatalog({
-    fetch: host(rows),
+    now: CLOCK.now,
+    dial: mintCatalogDial(host(rows), new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: (message) => warnings.push(message),
   });
   if (!("complete" in catalog)) {

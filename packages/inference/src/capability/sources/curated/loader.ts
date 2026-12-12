@@ -5,7 +5,8 @@
 // by provider / wire / api, because a live cell can be a function of (id × wire-shape), not of id alone. ALL matching
 // rows apply, in file order — a later row refines an earlier one — so a family row followed by a version row composes.
 //
-// Adding a model is a row edit + the table test. A malformed row is a boot failure, never a runtime one.
+// A closed set of model ids is a key per model in its vendor's table under `../models/`; a family is a row edit. A
+// malformed row is a boot failure, never a runtime one.
 
 import type { CapabilityOverride, CatalogUnlisted, Modality, ProviderId, TokenPricing } from "@orb/contracts/inference";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";

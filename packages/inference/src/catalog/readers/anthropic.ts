@@ -102,10 +102,9 @@ function endpointModelOf(row: RawRow): EndpointModel {
 }
 
 /** Every model the key lists, with the facts each row states, across every page the list names. */
-export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch): Promise<EndpointModel[]> {
+export async function fetchAnthropicModels(dial: ModelsDial): Promise<EndpointModel[]> {
   const listed = await readPagedList({
     dial,
-    fetch: fetchImpl,
     wire: WIRE.anthropicMessages,
     headers: headersOf(dial),
     envelope: listSchema,
@@ -128,9 +127,9 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
 
 /** The model list for one dial, a saved row's or a draft's (`packages/inference/src/catalog/listing.ts`): each row's id, name, window, output
  *  ceiling, input and retirement as the picker reads them. */
-export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ScrubbedListing> {
+export async function listAnthropicModels(dial: ModelsDial, provider: ProviderId): Promise<ScrubbedListing> {
   try {
-    const rows = await fetchAnthropicModels(dial, fetchImpl);
+    const rows = await fetchAnthropicModels(dial);
     const models = rows.map((row) => ({
       ...bareCatalogEntry({ id: row.id, name: row.name, contextLength: row.contextLength }),
       maxCompletionTokens: row.maxCompletionTokens ?? null,

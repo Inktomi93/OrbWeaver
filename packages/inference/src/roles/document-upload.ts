@@ -48,6 +48,7 @@ export interface DocumentUploadDeps {
   readonly store: DocumentUploadStore;
   readonly fetch: typeof fetch;
   readonly scheduleTimeout: ScheduleOp;
+  readonly now: InferenceDeps["now"];
   readonly superviseDetached: InferenceDeps["superviseDetached"];
 }
 
@@ -124,6 +125,7 @@ async function uploadOnce({ req, upload, part, bytes }: UploadArgs, deps: Docume
   try {
     const result = await fetchJson({
       fetch: deps.fetch,
+      now: deps.now,
       url: new URL(upload.path, connection.baseUrl).toString(),
       method: "POST",
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
@@ -176,6 +178,7 @@ async function serverKnows(req: ChatRequest, stored: ReusedUpload, deps: Documen
   try {
     await fetchJson({
       fetch: deps.fetch,
+      now: deps.now,
       url: new URL(`${stored.path}/${encodeURIComponent(stored.fileId)}`, stored.baseUrl).toString(),
       headers: authHeaders(connection.credential.secret, connection.transport?.headers),
       secrets: resolvedScrubSet(connection),

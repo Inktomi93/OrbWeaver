@@ -5,6 +5,7 @@
 // is an honoured field. The capture, with every request id, is banked in `docs/law/anthropic-api-surface.md`.
 
 import { WIRE } from "@orb/contracts/inference";
+import { ANTHROPIC_SPELLING, anthropicIds } from "../models/anthropic.ts";
 import { PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
@@ -12,7 +13,11 @@ const PROBE = "docs/law/anthropic-api-surface.md, sampler probe";
 
 export const measuredAnthropicRows = [
   {
-    match: { provider: "anthropic", wire: WIRE.anthropicMessages, model: "^claude-(sonnet-4[-.]6|opus-4[-.][56]|haiku-4[-.]5)$" },
+    match: {
+      provider: "anthropic",
+      wire: WIRE.anthropicMessages,
+      ids: anthropicIds(({ samplers }) => samplers === "full-measured", ANTHROPIC_SPELLING.direct),
+    },
     generation: {
       sampling: {
         temperature: { min: 0, max: 1 },
@@ -36,7 +41,7 @@ export const measuredAnthropicRows = [
     match: {
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
-      model: "^claude-(opus-4[-.][78]|opus-5([-.]5)?|sonnet-5([-.]5)?|fable-5([-.][12])?|haiku-5[-.]5)$",
+      ids: anthropicIds(({ samplers }) => samplers === "stop-measured", ANTHROPIC_SPELLING.direct),
     },
     generation: {
       sampling: {

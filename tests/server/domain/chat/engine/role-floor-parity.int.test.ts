@@ -66,9 +66,9 @@ interface Row {
 
 /** The built-in rows whose curated cells decide where SHAPE delivers the note that ends the history. */
 const STATED_ROWS: readonly { readonly name: string; readonly row: Row; readonly tail: Exclude<MessageRole, "assistant"> }[] = [
-  // Slotted, a trailing system row obeyed (TAIL_SYSTEM_MODELS in the curated Anthropic rows).
+  // Slotted, a trailing system row obeyed (`obeys` in `AnthropicModelFacts.systemRow` in `packages/inference/src/capability/sources/models/anthropic.ts`).
   { name: "Claude Opus 5.5 on its own API", row: { provider: "anthropic", model: modelIdSchema.parse("claude-opus-5-5") }, tail: "system" },
-  // Slotted, but off TAIL_SYSTEM_MODELS: it ignores a trailing system row more often than not, so the row folds.
+  // Slotted, but `accepts` in `AnthropicModelFacts.systemRow` in `packages/inference/src/capability/sources/models/anthropic.ts`: it ignores a trailing system row more often than not, so the row folds.
   { name: "Claude Haiku 5.5 on its own API", row: { provider: "anthropic", model: modelIdSchema.parse("claude-haiku-5-5") }, tail: "user" },
   { name: "Claude Sonnet 5 on its own API", row: { provider: "anthropic", model: modelIdSchema.parse("claude-sonnet-5") }, tail: "user" },
   // The family floor: strict, and no system row anywhere (haiku-4-5 refuses any).

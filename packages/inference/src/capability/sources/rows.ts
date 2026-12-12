@@ -12,13 +12,18 @@ import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import { modelKeyOf, routeMatches } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
+import type { ModelTableId } from "./models/ids.ts";
 
 type WithBuiltinProvider<Match> = Match extends unknown ? Omit<Match, "provider"> & { readonly provider?: BuiltinProviderId } : never;
+type WithTableIds<Match> = Match extends { readonly ids: readonly string[] } ? Omit<Match, "ids"> & { readonly ids: readonly ModelTableId[] } : Match;
 
 /** The authoring shape of a curated or measured row: `CapabilityOverrideInput` with `match.provider` narrowed to a shipped
- *  row's id, so a misspelt provider fails `tsc` where a plain string would parse and match nothing. A connection's declared
- *  rows and a plugin's keep the open shape, because their providers are not shipped. */
-export type ShippedRowInput = Omit<CapabilityOverrideInput, "match"> & { readonly match?: WithBuiltinProvider<NonNullable<CapabilityOverrideInput["match"]>> };
+ *  row's id, so a misspelt provider fails `tsc` where a plain string would parse and match nothing, and `match.ids` narrowed
+ *  to ids read from a model table (`./models/ids.ts`). A connection's declared rows and a plugin's keep the open shape,
+ *  because their providers are not shipped. */
+export type ShippedRowInput = Omit<CapabilityOverrideInput, "match"> & {
+  readonly match?: WithTableIds<WithBuiltinProvider<NonNullable<CapabilityOverrideInput["match"]>>>;
+};
 
 const rowsSchema = z.array(capabilityOverrideSchema);
 

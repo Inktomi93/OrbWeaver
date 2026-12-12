@@ -9,6 +9,7 @@ import { createControlledTimers, createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { advertisedFromOpenRouter } from "#inference/capability/sources/advertised/openrouter.ts";
 import { fetchOpenRouterCatalog, fetchOpenRouterUpstreams } from "#inference/catalog/readers/openrouter.ts";
+import { mintCatalogDial } from "#inference/contract/catalog-dial.ts";
 import type { RecordedModel } from "../../../catalog/openrouter-upstreams.fixtures.ts";
 import {
   DEEPSEEK_V3_2,
@@ -21,6 +22,8 @@ import {
   SONNET_5_5,
 } from "../../../catalog/openrouter-upstreams.fixtures.ts";
 
+const CLOCK = createFrozenClock();
+
 const BASE_URL = "https://router.test/api/v1";
 
 type GenerationStatement = Extract<ReturnType<typeof advertisedFromOpenRouter>, { readonly kind: "generation" }>;
@@ -29,11 +32,11 @@ type GenerationStatement = Extract<ReturnType<typeof advertisedFromOpenRouter>, 
 async function entryOf(model: RecordedModel, withUpstreams: boolean): Promise<ModelCatalogEntry> {
   const warnings: string[] = [];
   const args = {
-    fetch: routerHost([model]).fetch,
+    dial: mintCatalogDial(routerHost([model]).fetch, new AbortController().signal),
     baseUrl: BASE_URL,
-    signal: new AbortController().signal,
     warn: (line: string): number => warnings.push(line),
     scheduleTimeout: createControlledTimers(createFrozenClock()).timeout,
+    now: CLOCK.now,
   };
   const catalog = await fetchOpenRouterCatalog(args);
   if (!("complete" in catalog) || catalog.complete[0] === undefined) {

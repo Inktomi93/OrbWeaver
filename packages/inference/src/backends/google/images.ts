@@ -81,7 +81,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
     });
     return { images: reply.images, model: connection.model, usage: imageUsageOf(result), warnings: [...warnings, ...reply.warnings] };
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   } finally {
     deadline.dispose();
   }

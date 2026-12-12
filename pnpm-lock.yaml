@@ -230,6 +230,9 @@ catalogs:
     '@electric-sql/pglite':
       specifier: 0.2.12
       version: 0.2.12
+    '@eslint-community/regexpp':
+      specifier: 4.12.2
+      version: 4.12.2
     '@eslint/core':
       specifier: 1.2.1
       version: 1.2.1
@@ -1602,6 +1605,9 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      '@eslint-community/regexpp':
+        specifier: 'catalog:'
+        version: 4.12.2
       '@eslint/core':
         specifier: 'catalog:'
         version: 1.2.1

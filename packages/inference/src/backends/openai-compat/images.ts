@@ -93,6 +93,7 @@ async function runRouterImages(
   const secrets = resolvedScrubSet(req.connection);
   const result = await fetchJson({
     fetch: taskPostFetch(call),
+    now: deps.now,
     url: openAiPath(baseUrl, ROUTER_IMAGES_PATH),
     method: "POST",
     headers: routerHeadersOf(call, false),
@@ -273,7 +274,7 @@ export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest<"op
   try {
     return await sendPlan(plan, { ...req, signal: deadline.signal }, deps, call);
   } catch (err) {
-    throw providerErrorOf(err, label, connection);
+    throw providerErrorOf(err, label, connection, deps.now);
   } finally {
     deadline.dispose();
   }

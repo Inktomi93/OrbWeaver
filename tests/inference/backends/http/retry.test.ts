@@ -4,9 +4,12 @@
 // Every decision lands on the request span, and an abort in the middle of a backoff ends the wait at once.
 
 import { ownText, ProviderError } from "@orb/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { runWithPreCommitRetry } from "#inference/backends/http/retry.ts";
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#inference/contract/sanitize.ts";
+
+const CLOCK = createFrozenClock();
 
 const MIDPOINT = (): number => 0.5;
 // The backoff every timed case states, so retuning the product's defaults moves no expectation here.
@@ -56,6 +59,7 @@ test("a turn that succeeds on its third try backs off 500 then 1000 ms, and name
   const { op } = failingThenDone([rateLimited(), rateLimited()]);
 
   const result = await runWithPreCommitRetry(op, classify, {
+    now: CLOCK.now,
     scheduleTimeout: timers.scheduleTimeout,
     signal: new AbortController().signal,
     random: MIDPOINT,
@@ -80,6 +84,7 @@ test("jitter spreads a backoff over 80 to 120 percent of it, and no sleep passes
   const delayWith = async (random: () => number, options: { readonly baseMs?: number; readonly maxMs?: number } = {}): Promise<number> => {
     const timers = instantTimers();
     await runWithPreCommitRetry(failingThenDone([rateLimited()]).op, classify, {
+      now: CLOCK.now,
       scheduleTimeout: timers.scheduleTimeout,
       signal: new AbortController().signal,
       random,
@@ -100,21 +105,27 @@ test("a backoff of zero retries at once and arms no timer", async () => {
   const { op, calls } = failingThenDone([rateLimited()]);
 
   expect(
-    await runWithPreCommitRetry(op, classify, { scheduleTimeout: timers.scheduleTimeout, signal: new AbortController().signal, random: MIDPOINT, baseMs: 0 }),
+    await runWithPreCommitRetry(op, classify, {
+      now: CLOCK.now,
+      scheduleTimeout: timers.scheduleTimeout,
+      signal: new AbortController().signal,
+      random: MIDPOINT,
+      baseMs: 0,
+    }),
   ).toBe("done");
   expect(calls()).toBe(2);
   expect(timers.delays).toStrictEqual([]);
 });
 
-test("a rate-limit reset that is near is waited out exactly, and one that is far, past or unclocked gets the exponential backoff", async () => {
-  const delayFor = async (resetsAt: number | undefined, now: (() => number) | undefined): Promise<number> => {
+test("a rate-limit reset that is near is waited out exactly, and one that is far or past gets the exponential backoff", async () => {
+  const delayFor = async (resetsAt: number | undefined, now: () => number): Promise<number> => {
     const timers = instantTimers();
     await runWithPreCommitRetry(failingThenDone([rateLimited(resetsAt)]).op, classify, {
       scheduleTimeout: timers.scheduleTimeout,
       signal: new AbortController().signal,
       random: MIDPOINT,
       ...BACKOFF,
-      ...(now === undefined ? {} : { now }),
+      now,
     });
     return timers.delays[0] ?? Number.NaN;
   };
@@ -125,7 +136,6 @@ test("a rate-limit reset that is near is waited out exactly, and one that is far
   expect(await delayFor(CLOCK_AT + 30_001, clock)).toBe(500);
   expect(await delayFor(CLOCK_AT - 1, clock)).toBe(500);
   expect(await delayFor(CLOCK_AT, clock)).toBe(500);
-  expect(await delayFor(CLOCK_AT + 3000, undefined)).toBe(500);
 });
 
 test("a failure after a delta streamed is thrown as it came with the committed reason, even with attempts left", async () => {
@@ -143,6 +153,7 @@ test("a failure after a delta streamed is thrown as it came with the committed r
       },
       classify,
       {
+        now: CLOCK.now,
         scheduleTimeout: timers.scheduleTimeout,
         signal: new AbortController().signal,
         random: MIDPOINT,
@@ -160,7 +171,7 @@ test("a non-retryable failure and the last attempt each stop the loop with their
   const events: SpanEvent[] = [];
   const addSpanEvent = (name: string, attrs: SpanEvent["attrs"]): number => events.push({ name, attrs });
   const timers = instantTimers();
-  const base = { scheduleTimeout: timers.scheduleTimeout, signal: new AbortController().signal, random: MIDPOINT, ...BACKOFF, addSpanEvent };
+  const base = { now: CLOCK.now, scheduleTimeout: timers.scheduleTimeout, signal: new AbortController().signal, random: MIDPOINT, ...BACKOFF, addSpanEvent };
 
   const invalid = new ProviderError({ kind: "invalid", retryable: false, message: ownText`bad request` });
   const refused = failingThenDone([invalid]);
@@ -184,6 +195,7 @@ test("a stop during a backoff cancels the timer and fails the turn as aborted wi
   let cancelled = 0;
   const { op, calls } = failingThenDone([rateLimited()]);
   const pending = runWithPreCommitRetry(op, classify, {
+    now: CLOCK.now,
     scheduleTimeout: () => {
       // The caller presses Stop while the sleep is armed; the timer itself never fires.
       queueMicrotask(() => controller.abort());
@@ -207,7 +219,7 @@ test("a stop that arrived before the backoff begins fails the turn as aborted wi
   const { op } = failingThenDone([rateLimited()]);
 
   await expect(
-    runWithPreCommitRetry(op, classify, { scheduleTimeout: timers.scheduleTimeout, signal: controller.signal, random: MIDPOINT }),
+    runWithPreCommitRetry(op, classify, { now: CLOCK.now, scheduleTimeout: timers.scheduleTimeout, signal: controller.signal, random: MIDPOINT }),
   ).rejects.toMatchObject({
     kind: "aborted",
     retryable: false,
@@ -223,6 +235,7 @@ test("a stop whose reason quotes a bearer token fails the turn as aborted with t
   const { op } = failingThenDone([rateLimited()]);
 
   const failure = await runWithPreCommitRetry(op, classify, {
+    now: CLOCK.now,
     scheduleTimeout: instantTimers().scheduleTimeout,
     signal: controller.signal,
     random: MIDPOINT,
