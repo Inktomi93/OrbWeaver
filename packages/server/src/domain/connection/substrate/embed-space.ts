@@ -9,8 +9,8 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
-import type { EmbedTargetRefusal, FactsReach, RoutableTask, UserConnection } from "@orb/contracts/inference";
-import { canFund, EMBED_SPACE_FIELDS, servesImageVectors } from "@orb/contracts/inference";
+import type { EmbedTargetRefusal, FactsReach, RoutableTask, SpaceIdentityField, UserConnection } from "@orb/contracts/inference";
+import { CONNECTION_RESOLUTION_EFFECT, canFund, servesImageVectors, spacePatchFieldsOf } from "@orb/contracts/inference";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { connectionFingerprint, isUnresolvableBinding } from "#primitives/embedding-generation";
 import { EmbedAuthError, EmbedUnreachableError, EmbedWidthUnmakeableError } from "../contract/errors.ts";
@@ -22,31 +22,11 @@ interface SpaceResolveCtx {
   readonly runtime: Pick<ConnectionContext["runtime"], "resolve">;
 }
 
-type SpaceIdentityField = (typeof EMBED_SPACE_FIELDS)[number];
-type ResolutionField = Exclude<keyof ConnectionFields, SpaceIdentityField>;
-
-// Every writable field outside a space's identity, by whether its patch can change which encoder a vector task resolves.
-// A changed credential can make an unresolvable encoder resolve, and background work switched on funds a paused
-// encoder again ({@link vectorResolutionOf}), so either can move a space the patch never named.
-// A field added to `ConnectionFields` fails `tsc` here until it is classified.
-const RESOLUTION_EFFECT = {
-  label: "inert",
-  credentialId: "resolves",
-  modelCheck: "inert",
-  allowBackground: "resolves",
-  promptCache: "inert",
-} as const satisfies Record<ResolutionField, "resolves" | "inert">;
-
-const isResolutionField = (key: string): key is ResolutionField => Object.hasOwn(RESOLUTION_EFFECT, key);
-
 /** The fields whose patch can move an owner's vector space: a write naming one runs in the owner's write queue and
- *  settles the space it may have moved. */
-export const SPACE_PATCH_FIELDS: readonly (SpaceIdentityField | ResolutionField)[] = [
-  ...EMBED_SPACE_FIELDS,
-  ...Object.keys(RESOLUTION_EFFECT)
-    .filter(isResolutionField)
-    .filter((field) => RESOLUTION_EFFECT[field] === "resolves"),
-];
+ *  settles the space it may have moved. Derived over the verb's own field type rather than the door's, so a field only
+ *  the verb writes fails `tsc` here until {@link CONNECTION_RESOLUTION_EFFECT} classifies it; background work switched
+ *  on moves a space because {@link vectorResolutionOf} folds a paused encoder to no space. */
+export const SPACE_PATCH_FIELDS = spacePatchFieldsOf<Exclude<keyof ConnectionFields, SpaceIdentityField>>(CONNECTION_RESOLUTION_EFFECT);
 
 /** The routable tasks whose binding defines a vector space. Both are `scope: "owner"` in `TASK_DEFS`. */
 export const VECTOR_TASKS: readonly RoutableTask[] = EMBEDDING_TASKS;
