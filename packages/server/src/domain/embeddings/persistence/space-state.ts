@@ -19,8 +19,16 @@ import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 
+// The image space is written by the image embedder; every text scope by the text one.
+const TASK_OF_SCOPE = {
+  cards: "embed",
+  memory: "embed",
+  documents: "embed",
+  images: "imageEmbed",
+} as const satisfies Readonly<Record<VectorScope, EmbeddingTask>>;
+
 function taskOf(scope: VectorScope): EmbeddingTask {
-  return scope === "images" ? "imageEmbed" : "embed";
+  return TASK_OF_SCOPE[scope];
 }
 
 function guard(ownerId: UserId, generation: GenerationReceipt): ReturnType<typeof sql> {

@@ -10,7 +10,7 @@
 // order. Empty/absent values are LOAD-BEARING designed states ("—" / "none listed"), never collapses.
 // Field keys are author- and model-chosen identifiers, so every payload and tone read is an own-key read.
 
-import type { RefineryVerdict } from "@orb/contracts/refinery";
+import type { RefineryVerdict, RenderHintTone } from "@orb/contracts/refinery";
 import { refineryVerdictSchema } from "@orb/contracts/refinery";
 import { isPrimitive } from "@orb/kit/guards";
 import { readOwnKey } from "@orb/kit/objects";
@@ -157,13 +157,22 @@ export function PayloadView({ plan, payload, pending = false, arrived = false }:
  *  and a row's member ink alike.
  *  It rides `data-hint-tone`, never `data-tone` (= chip fix, whose header holds the reasoning:
  *  `data-tone` is the recipe-arm channel the ui-audit walker reads as AUTHORED IDENTITY). */
-const HINT_TONE: Record<string, NonNullable<ComponentProps<typeof Card>["tone"]>> = {
+const HINT_TONE = {
   good: "success",
   warn: "warning",
   bad: "destructive",
   info: "info",
   neutral: "neutral",
-};
+} as const satisfies Readonly<Record<RenderHintTone, NonNullable<ComponentProps<typeof Card>["tone"]>>>;
+
+// A neutral verdict sits on the surface; a toned one on its soft tint.
+const HINT_VARIANT = {
+  good: "soft",
+  warn: "soft",
+  bad: "soft",
+  info: "soft",
+  neutral: "surface",
+} as const satisfies Readonly<Record<RenderHintTone, "surface" | "soft">>;
 
 const PINNED_VERDICTS: readonly string[] = refineryVerdictSchema.options;
 
@@ -191,12 +200,7 @@ function VerdictBanner({ field, payload, siblings }: { field: PlanField; payload
   const axisValue = typeof axisRaw === "number" ? axisRaw : null;
   const axisWidget = axis?.widget as GaugeWidget | undefined;
   return (
-    <Card
-      data-testid={testId("refineryVerdictBanner")}
-      data-hint-tone={tone}
-      tone={HINT_TONE[tone] ?? "neutral"}
-      variant={tone === "neutral" ? "surface" : "soft"}
-    >
+    <Card data-testid={testId("refineryVerdictBanner")} data-hint-tone={tone} tone={HINT_TONE[tone]} variant={HINT_VARIANT[tone]}>
       <Row align="center" gap="block" padding="block">
         <Stack gap="field">
           {/* A system verdict paints its display word; any other member is what the schema author wrote, an open

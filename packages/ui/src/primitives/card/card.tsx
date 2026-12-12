@@ -47,6 +47,12 @@ function activateOnKey(event: KeyboardEvent<HTMLDivElement>): void {
 // from three props any caller override can quietly break. The div arm stays: `interactive` is also used on
 // islands that carry their own `role` (a listbox option, a grid cell), where a `<button>` would be wrong.
 //
+const FRAME_FILL = {
+  surface: "card",
+  soft: "tint",
+  outline: "card",
+} as const satisfies Readonly<Record<NonNullable<CardOwnProps["variant"]>, Parameters<typeof pixelShapeAttrs>[1]>>;
+
 // Island padding is resolved from the surface's tier by tiers.css (D7); `padding="none"` delegates the inset
 // to the card's own content, which takes any step through a Row or Stack. `data-elevated`, `data-nested` and `data-padding` are the
 // attributes the tiers.css rules key on; the variant's utility alone would lose to the tier rule inside a Surface.
@@ -60,7 +66,7 @@ function cardMarks({ elevated, nested, padding, shape, tone, variant, frame }: C
     "data-padding": padding === undefined || padding === "tier" ? undefined : padding,
     "data-shape": shape === undefined || shape === "island" ? undefined : shape,
     ...variantAttrs(cardVariants, { tone, variant }, tone ?? "neutral"),
-    ...(frame === undefined || frame === "none" ? {} : pixelShapeAttrs(frame, variant === "soft" ? "tint" : "card", padding !== "none")),
+    ...(frame === undefined || frame === "none" ? {} : pixelShapeAttrs(frame, FRAME_FILL[variant ?? "surface"], padding !== "none")),
   };
 }
 

@@ -43,6 +43,14 @@ interface TextRows {
 }
 type UnifiedOver = Extract<ReturnType<typeof resolveSearchTarget>, { kind: "unified" }>["over"];
 
+// The embedder a unified search reads: the image space for pictures, the text space for everything else.
+const EMBEDDER_TASK = {
+  images: "imageEmbed",
+  characters: "embed",
+  discover: "embed",
+  digests: "embed",
+} as const satisfies Readonly<Record<UnifiedOver, "imageEmbed" | "embed">>;
+
 const SKELETON_ROW_COUNT = 5;
 
 const KEYWORD_FALLBACK_TEXT: Readonly<Record<SearchFallbackCause, string>> = CORPUS_KEYWORD_FALLBACK_TEXT;
@@ -244,7 +252,7 @@ function SearchPaused({
 }): ReactElement {
   const trpc = useTRPC();
   const building = cause === "indexing" || cause === "reindexing";
-  const rebuild = useEmbedderRebuild(trpc, cause === "reindexing", over === "images" ? "imageEmbed" : "embed");
+  const rebuild = useEmbedderRebuild(trpc, cause === "reindexing", EMBEDDER_TASK[over]);
   useEffect(() => {
     const timer = globalThis.setTimeout(retry, CORPUS_SEMANTIC_RETRY_MS);
     return (): void => globalThis.clearTimeout(timer);

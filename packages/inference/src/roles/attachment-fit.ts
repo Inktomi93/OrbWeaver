@@ -34,6 +34,23 @@ type MediaConverter = (typeof MEDIA_CONVERTERS)[number];
 const PLAIN_TEXT = "text/plain";
 const TEXT_TOP_LEVEL = "text/";
 
+// A part a converter does not carry as it is: a file is turned into a text part, which every converter takes, and any
+// other kind is withheld.
+const UNCARRIED_VERDICT = {
+  image: "withheld",
+  video: "withheld",
+  audio: "withheld",
+  file: "as-text",
+} as const satisfies Readonly<Record<HistoryMediaKind, AttachmentVerdict>>;
+
+// The agent runtime takes a picture as an image block and renders every other kind as its marker.
+const AGENT_RUNTIME_VERDICT = {
+  image: "carried",
+  video: "withheld",
+  audio: "withheld",
+  file: "withheld",
+} as const satisfies Readonly<Record<HistoryMediaKind, AttachmentVerdict>>;
+
 // The per-type verdict of each converter, from its own source (each cite names the package and its arm). A text file
 // rides `as-text` where the converter would refuse it: the executor turns it into a text part, which every one takes.
 const CONVERTER_TAKES = {
@@ -46,7 +63,7 @@ const CONVERTER_TAKES = {
     if (kind === "image" || type === PDF_MEDIA_TYPE || isCarriedAudio(type)) {
       return "carried";
     }
-    return kind === "file" ? "as-text" : "withheld";
+    return UNCARRIED_VERDICT[kind];
   },
   // `@ai-sdk/openai` dist `convertToOpenAIResponsesInput`, the user file arm: an `input_image`, or an
   // `input_file` that must be a PDF (`passThroughUnsupportedFiles` is never set here); any other type throws.
@@ -54,7 +71,7 @@ const CONVERTER_TAKES = {
     if (kind === "image" || type === PDF_MEDIA_TYPE) {
       return "carried";
     }
-    return kind === "file" ? "as-text" : "withheld";
+    return UNCARRIED_VERDICT[kind];
   },
   // The compatible converter first, then `ollama-native.ts` `contentOf`, which keeps only the text parts and the
   // `image_url` parts: a text file is a text part by then, and every other part would vanish without a word.
@@ -66,7 +83,7 @@ const CONVERTER_TAKES = {
     if (kind === "image" ? ANTH_IMAGE_MEDIA_TYPES.some((accepted) => accepted === type) : type === PDF_MEDIA_TYPE || type === PLAIN_TEXT) {
       return "carried";
     }
-    return kind === "file" ? "as-text" : "withheld";
+    return UNCARRIED_VERDICT[kind];
   },
   // `@ai-sdk/google` dist `convertToGoogleMessages`, the user file arm: every data part rides as `inlineData`
   // under its own media type.
@@ -74,7 +91,7 @@ const CONVERTER_TAKES = {
   // The runtime takes a user turn's pictures as image blocks, beside the prompt (`promptImages`) or in the session seed;
   // the projection renders any other file part as its marker and names its kind on `withheldAttachments`
   // (`agent-sdk/turn-input.ts`), so only a picture reaches the model.
-  "agent-runtime": (_type, kind) => (kind === "image" ? "carried" : "withheld"),
+  "agent-runtime": (_type, kind) => AGENT_RUNTIME_VERDICT[kind],
 } as const satisfies Readonly<Record<MediaConverter, (type: string, kind: HistoryMediaKind) => AttachmentVerdict>>;
 
 // The converter that reads a native chat route's parts after the compatible one; `null` leaves the transport's own.

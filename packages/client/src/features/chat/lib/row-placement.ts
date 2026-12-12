@@ -49,10 +49,17 @@ export function identitySlots<Node>(
   return mirrored ? { leading: null, trailing: avatar, header: null } : { leading: avatar, trailing: null, header: null };
 }
 
+// A user row sits at the trailing edge; every other speaker's at the leading edge.
+const ROLE_ALIGN = {
+  user: "end",
+  assistant: "start",
+  system: "start",
+} as const satisfies Readonly<Record<MessageRole, "start" | "end">>;
+
 /** Where the row body sits across the track: a user row at the trailing edge in a skin that aligns by role. */
 export function rowAlignFor(skin: RowSkin, role: MessageRole): Extract<NonNullable<StackProps["align"]>, "start" | "center" | "end"> {
   if (skin.rowAlign === "role") {
-    return role === "user" ? "end" : "start";
+    return ROLE_ALIGN[role];
   }
   return skin.rowAlign;
 }

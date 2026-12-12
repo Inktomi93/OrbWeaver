@@ -1121,6 +1121,15 @@ export interface RpgMergeLosses {
   readonly superseded: readonly string[];
 }
 
+// The verdict a contributing call takes when the merge lost some of it: a salvaged call stays salvaged, an applied one is
+// overridden. A dropped call contributed nothing and keeps its verdict.
+const MERGE_LOSS_VERDICT = {
+  applied: "overridden",
+  salvaged: "salvaged",
+  overridden: "overridden",
+  dropped: "dropped",
+} as const satisfies Readonly<Record<RpgToolCallVerdict, RpgToolCallVerdict>>;
+
 /** Mark a turn's recorded calls with the writes it lost at a merge: a hand LOCK suppressed them, or a later
  *  concurrent beat replaced them.
  *
@@ -1144,7 +1153,7 @@ export function markMergeLosses(calls: readonly RpgRecordedToolCall[], losses: R
     if (call.verdict === "dropped" || call.name === RPG_NO_CHANGES_TOOL) {
       return call;
     }
-    return { ...call, verdict: call.verdict === "salvaged" ? "salvaged" : "overridden", issues: [...call.issues, ...issues] };
+    return { ...call, verdict: MERGE_LOSS_VERDICT[call.verdict], issues: [...call.issues, ...issues] };
   });
 }
 

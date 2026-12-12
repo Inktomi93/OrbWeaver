@@ -612,9 +612,17 @@ interface Spelled<C extends ReasoningChannel> {
   readonly trait: ReasoningTrait;
 }
 
+// What an enabled reasoning mode tells the wire: a budget is the manual one, every other mode turns reasoning on.
+const ENABLED_TRAIT = {
+  none: "on",
+  effort: "on",
+  budget: "manual-budget",
+  adaptive: "on",
+} as const satisfies Readonly<Record<ResolvedReasoning["mode"], ReasoningTrait>>;
+
 function traitOf(resolved: ResolvedReasoning): ReasoningTrait {
   if (resolved.enabled) {
-    return resolved.mode === "budget" ? "manual-budget" : "on";
+    return ENABLED_TRAIT[resolved.mode];
   }
   return resolved.offChosen === true ? "off" : "unsent";
 }

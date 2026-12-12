@@ -117,6 +117,13 @@ export function applyArgDefaults(metadata: MacroMetadata | undefined, args: stri
   return padded.length > args.length ? padded : args;
 }
 
+const VIOLATION_CODE = {
+  "bad-type": "bad-arg-type",
+  "missing-required": "bad-arity",
+  "too-many-args": "bad-arity",
+  "list-bounds": "bad-arity",
+} as const satisfies Readonly<Record<MacroArgViolation["kind"], MacroDiagnostic["code"]>>;
+
 /** Map typed violations onto positional diagnostics — the ONE violation-kind→diagnostic-code fold
  *  ("bad-type" → "bad-arg-type"; the arity/list kinds → "bad-arity", keeping the diagnostic code union
  *  narrow so no consumer churns). Severity: `"error"` under strict, `"warning"` otherwise. */
@@ -124,7 +131,7 @@ export function macroArgDiagnostics(violations: readonly MacroArgViolation[], sp
   const severity = strict ? "error" : "warning";
   return violations.map((violation) => ({
     severity,
-    code: violation.kind === "bad-type" ? "bad-arg-type" : "bad-arity",
+    code: VIOLATION_CODE[violation.kind],
     message: violation.message,
     span,
   }));

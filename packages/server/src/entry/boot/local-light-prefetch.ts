@@ -84,7 +84,14 @@ export interface SearchModelReadinessDeps {
 
 type LoadReadiness = Awaited<ReturnType<InferenceRuntime["localLight"]["readiness"]["check"]>>;
 
-const readyUnlessDownloading = (state: LoadReadiness): "ready" | "downloading" => (state === "downloading" ? "downloading" : "ready");
+// A slot still downloading holds the search back; a loaded or a failed one does not, so a failure never blocks it.
+const PREFETCH_READINESS = {
+  ready: "ready",
+  downloading: "downloading",
+  failed: "ready",
+} as const satisfies Readonly<Record<LoadReadiness, "ready" | "downloading">>;
+
+const readyUnlessDownloading = (state: LoadReadiness): "ready" | "downloading" => PREFETCH_READINESS[state];
 
 /** A slot's load state, or `ready` for a route that loads nothing in process. */
 async function targetReadiness(deps: SearchModelReadinessDeps, target: LocalLightPrefetchTarget | null): Promise<"ready" | "downloading"> {

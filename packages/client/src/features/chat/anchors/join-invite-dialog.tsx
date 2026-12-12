@@ -29,6 +29,13 @@ import { JOIN_CHAT_NAME, JOIN_CHECKING_TEXT, JOIN_DIALOG_TITLE, JOIN_NOT_NOW_NAM
 
 type Preview = inferOutput<Trpc["invites"]["previewInvite"]>;
 
+// An invite that can be redeemed is put off; any other state's dialog only closes.
+const DISMISS_LABEL = {
+  ready: JOIN_NOT_NOW_NAME,
+  loading: DIALOG_VERBS.close,
+  invalid: DIALOG_VERBS.close,
+} as const satisfies Readonly<Record<PreviewState["kind"], typeof JOIN_NOT_NOW_NAME | typeof DIALOG_VERBS.close>>;
+
 type PreviewState = { readonly kind: "loading" } | { readonly kind: "invalid" } | { readonly kind: "ready"; readonly preview: Preview };
 
 export interface JoinInviteDialogProps {
@@ -97,7 +104,7 @@ export function JoinInviteDialog({ token, onDone }: JoinInviteDialogProps): Reac
     <FlowDialog
       dismiss={{
         at: "footer",
-        label: state.kind === "ready" ? JOIN_NOT_NOW_NAME : DIALOG_VERBS.close,
+        label: DISMISS_LABEL[state.kind],
         ...(state.kind === "invalid" ? { control: primaryRef } : {}),
       }}
       footer={

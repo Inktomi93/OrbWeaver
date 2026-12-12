@@ -87,8 +87,15 @@ export interface RegexRowStamps {
 
 /** The target a row's body takes. Reasoning text is always `REASONING` and is not mapped here. */
 export function messageTargetOf(row: Pick<RegexRowStamps, "role">): RegexPromptRowTarget {
-  return row.role === "user" ? "USER_INPUT" : "AI_OUTPUT";
+  return MESSAGE_TARGET[row.role];
 }
+
+// A user row's body is the user's input; every other row's is the model's output.
+const MESSAGE_TARGET = {
+  user: "USER_INPUT",
+  assistant: "AI_OUTPUT",
+  system: "AI_OUTPUT",
+} as const satisfies Readonly<Record<MessageRole, RegexPromptRowTarget>>;
 
 function selectorMatches(selector: RegexAuthorSelector, row: RegexRowStamps, room: RoomStanding): boolean {
   switch (selector.by) {

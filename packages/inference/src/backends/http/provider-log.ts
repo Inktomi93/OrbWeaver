@@ -4,11 +4,30 @@
 // the package never imports the server's logger).
 
 import type { ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { RateLimitSnapshot } from "#src/contract/events.ts";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 
 /** A warning a side-generation item's turn raised: side generation has no warnings channel, so the log is its witness. */
 export const PROVIDER_RESOLVE_WARNING_EVENT = "provider.resolve-warning";
+// A rate-limit snapshot logs quietly while the vendor allows the call, and as a warning once it warns or refuses. A
+// switch, because the statuses are snake_case and an object keyed by them fights `useNamingConvention`.
+function rateLimitLevel(status: RateLimitSnapshot["status"]): Parameters<ProviderLogger["emit"]>[0] {
+  switch (status) {
+    case "allowed":
+      return "debug";
+    case "allowed_warning":
+    case "rejected":
+      return "warn";
+    default:
+      return assertNeverStatus(status);
+  }
+}
+
+function assertNeverStatus(status: never): never {
+  throw new Error(`rateLimitLevel: unhandled rate-limit status ${JSON.stringify(status)}`);
+}
+
 /** The turn's two receipt events — the one spelling the emitters below and the suites that pin the receipts use. */
 export const PROVIDER_SAMPLING_EVENT = "provider.sampling";
 export const PROVIDER_CAPABILITY_EVENT = "provider.capability";
@@ -95,6 +114,6 @@ export function providerLogger(log: InferenceLog, wire: string, providerId: Prov
         hasResponseFormat: entry.hasResponseFormat,
         ...(entry.errorKind !== undefined ? { errorKind: entry.errorKind } : {}),
       }),
-    rateLimit: (turnId, snapshot) => emit(snapshot.status === "allowed" ? "debug" : "warn", PROVIDER_RATE_LIMIT_EVENT, { turnId, ...snapshot }),
+    rateLimit: (turnId, snapshot) => emit(rateLimitLevel(snapshot.status), PROVIDER_RATE_LIMIT_EVENT, { turnId, ...snapshot }),
   };
 }

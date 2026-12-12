@@ -34,6 +34,13 @@ const STATE_BADGE: Record<
 const OFFER_KINDS = ["new", "retry", "change"] as const;
 type OfferKind = (typeof OFFER_KINDS)[number];
 
+// A retry is the one offer the card leads with.
+const OFFER_VARIANT = {
+  new: "outline",
+  retry: "solid",
+  change: "outline",
+} as const satisfies Readonly<Record<OfferKind, "solid" | "outline">>;
+
 const OFFER_SUBMIT_LABEL: Record<OfferKind, string> = {
   new: "Get a certificate",
   retry: RETRY_NAME,
@@ -192,7 +199,7 @@ function Offer({ initial, changing = false }: { readonly initial: IpCertificateS
       <Row gap="field" align="center">
         <Button
           type="button"
-          variant={kind === "retry" ? "solid" : "outline"}
+          variant={OFFER_VARIANT[kind]}
           size="sm"
           loading={enable.isPending}
           onClick={(): void => {

@@ -172,7 +172,15 @@ export function mobileBarCuration(entries: readonly ChromeEntry[], activeSection
   return curation;
 }
 
+// On a phone a top-bar trail entry becomes a tab; a rail entry becomes a sheet.
+const ZONE_MOBILE_CURATION = {
+  "rail.nav": "sheet",
+  "rail.brand": "sheet",
+  "rail.end": "sheet",
+  "topbar.trail": "tab",
+} as const satisfies Readonly<Record<ChromeZone, MobileCuration>>;
+
 /** Modal derivation and the phone's final projection share the same zone defaults. */
 export function chromeMobileCuration(entry: Pick<ChromeEntry, "zone" | "mobile">): MobileCuration {
-  return entry.mobile ?? (entry.zone === "topbar.trail" ? "tab" : "sheet");
+  return entry.mobile ?? ZONE_MOBILE_CURATION[entry.zone];
 }

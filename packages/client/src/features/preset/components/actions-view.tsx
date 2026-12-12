@@ -70,6 +70,13 @@ type PresetForm = AppFormInstance<PresetEditorValues>;
 const MARKER_HEALTHS = ["healthy", "off", "absent"] as const;
 type MarkerHealth = (typeof MARKER_HEALTHS)[number];
 
+// A healthy marker reads as information; an off or absent one as a warning.
+const MARKER_HEALTH_TONE = {
+  healthy: "info",
+  off: "warning",
+  absent: "warning",
+} as const satisfies Readonly<Record<MarkerHealth, "info" | "warning">>;
+
 const MARKER_HEALTH_LABEL: Record<MarkerHealth, string> = {
   healthy: "Delivers via Guided instruction",
   off: "Guided instruction is off",
@@ -399,7 +406,7 @@ function MarkerCrossLink({
   // text-height wrapper so the pill IS the visible box, rather than a pill floating in a control box.
   return (
     <InlineAction self="start" disabled={health === "absent"} variant="ghost" onClick={onClick} step="label" type="button">
-      <Badge tone={health === "healthy" ? "info" : "warning"} size="sm">
+      <Badge tone={MARKER_HEALTH_TONE[health]} size="sm">
         {MARKER_HEALTH_LABEL[health]}
         <Icon icon={ExternalLink} size="xs" />
       </Badge>

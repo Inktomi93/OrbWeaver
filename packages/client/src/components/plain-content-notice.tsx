@@ -115,8 +115,14 @@ function holdLines(holds: readonly TrustHold[], action: TrustHold | undefined): 
 }
 
 // The install setting a "system-trust" control opens: the default step for styling and scripts, the media one for media.
+const SYSTEM_SETTING_OF_KIND = {
+  styling: DEFAULT_HTML_STEP_CONFIG_SETTING,
+  scripts: DEFAULT_HTML_STEP_CONFIG_SETTING,
+  media: FORBID_EXTERNAL_MEDIA_CONFIG_SETTING,
+} as const satisfies Readonly<Record<HeldKind, typeof DEFAULT_HTML_STEP_CONFIG_SETTING | typeof FORBID_EXTERNAL_MEDIA_CONFIG_SETTING>>;
+
 function systemSettingOf(kind: HeldKind): typeof DEFAULT_HTML_STEP_CONFIG_SETTING | typeof FORBID_EXTERNAL_MEDIA_CONFIG_SETTING {
-  return kind === "media" ? FORBID_EXTERNAL_MEDIA_CONFIG_SETTING : DEFAULT_HTML_STEP_CONFIG_SETTING;
+  return SYSTEM_SETTING_OF_KIND[kind];
 }
 
 // The one hold's control. A narrator row can be held by several characters at once; lifting it means lifting each, so
