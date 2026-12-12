@@ -7,7 +7,7 @@
 
 interface GeneratedFileRowBase {
   readonly name: string;
-  /** The files the command writes, as repository globs. */
+  /** The files the command writes, as repository globs without braces: git pathspecs, which carry them too, have none. */
   readonly outputs: readonly string[];
   /** Every file whose change can change an output's bytes, as repository globs. */
   readonly sources: readonly string[];
@@ -134,7 +134,7 @@ export const GENERATED_FILES: readonly GeneratedFileRow[] = [
   {
     name: "doc indexes",
     mechanism: "regenerate",
-    outputs: ["docs/{adr,law,plans,work}/README.md", "docs/plans/*/tasks.md"],
+    outputs: ["docs/adr/README.md", "docs/law/README.md", "docs/plans/README.md", "docs/work/README.md", "docs/plans/*/tasks.md"],
     sources: [
       "docs/{adr,law,work}/*.md",
       "docs/plans/**/*.md",

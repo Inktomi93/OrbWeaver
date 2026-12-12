@@ -8,7 +8,7 @@ import { execGit } from "@orb/tooling/floor/git/git";
 import { cruise } from "dependency-cruiser";
 import { z } from "zod";
 import dependencyCruiser from "../../../.dependency-cruiser.ts";
-import { matching } from "../../../tooling/src/generated-files/match.ts";
+import { matching, pathspecs } from "../../../tooling/src/generated-files/match.ts";
 import type { GeneratedFileRow } from "../../../tooling/src/generated-files/table.ts";
 import { GENERATED_FILES, GENERATOR_PLUMBING } from "../../../tooling/src/generated-files/table.ts";
 
@@ -96,6 +96,14 @@ test("every output glob names a tracked file, and every freshness entry a tracke
   const tracked = execGit(repoRoot, ["ls-files", "-z"]).split("\0");
   const outputless = GENERATED_FILES.flatMap((row) => row.outputs).filter((glob) => matching(tracked, [glob]).length === 0);
   expect(outputless).toEqual([]);
+  // The hook stages outputs through git pathspecs, so git must read each output glob as the matcher does.
+  const disagreeing = GENERATED_FILES.flatMap((row) => row.outputs).filter((glob) => {
+    const listed = execGit(repoRoot, ["ls-files", "-z", "--", ...pathspecs([glob])])
+      .split("\0")
+      .filter((path) => path !== "");
+    return listed.join("\n") !== matching(tracked, [glob]).join("\n");
+  });
+  expect(disagreeing).toEqual([]);
   const unresolved = GENERATED_FILES.flatMap((row) => {
     if (row.freshness === null) {
       return [];
