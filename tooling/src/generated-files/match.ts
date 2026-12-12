@@ -1,5 +1,4 @@
-// Path matching for ./table.ts globs. Imports nothing but `node:path`, because the commit hook's fast path loads it on
-// every commit before it knows whether any row applies.
+// Path matching for ./table.ts globs, and the git listing helpers the hook passes share.
 import { matchesGlob } from "node:path";
 
 const GLOB_SYNTAX = /[*?[{]/u;
@@ -21,6 +20,3 @@ export const pathspecs = (globs: readonly string[]): string[] => globs.map((glob
 
 /** The paths in a `-z` git listing. */
 export const nulList = (text: string): string[] => text.split("\0").filter((path) => path !== "");
-
-/** The `git diff` arguments that list the paths a commit stages, both sides of a rename included. */
-export const STAGED_PATHS_ARGS: readonly string[] = ["diff", "--cached", "--name-only", "--no-renames", "-z"];

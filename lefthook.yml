@@ -5,10 +5,12 @@ output: [summary, failure, execution_out]
 pre-commit:
   commands:
     # Regenerates and stages each generated file whose sources the commit stages, or refuses with the next step;
-    # tooling/src/generated-files/table.ts lists the files. It runs first, so Biome checks the restaged outputs.
+    # tooling/src/generated-files/table.ts lists the files. It runs first, so Biome checks the restaged outputs. The
+    # list keeps deletions and both sides of a rename, which {staged_files} drops; a deleted source changes an output too.
     generated-files:
       priority: 1
-      run: node tooling/src/generated-files/cli.ts pre-commit
+      files: git diff --cached --name-only --no-renames
+      run: node tooling/src/generated-files/cli.ts pre-commit {files}
     biome:
       run: pnpm exec biome check --staged --error-on-warnings --no-errors-on-unmatched
     stylelint:
@@ -41,9 +43,11 @@ post-commit:
         for f in $(git diff --cached --name-only -- 'docs/adr/*.md' 'docs/plans/*.md' 'docs/work/*.md' 'docs/law/*.md'); do
           if git diff --quiet HEAD -- "$f"; then git reset -q HEAD -- "$f"; fi
         done
-    # The same reset for the outputs the pre-commit generated-files job restaged.
+    # The same reset for the outputs the pre-commit generated-files job restaged. Lefthook skips the job when the index
+    # holds nothing apart from HEAD, which is every commit without pathspecs.
     restage-generated:
-      run: node tooling/src/generated-files/cli.ts post-commit
+      files: git diff --cached --name-only
+      run: node tooling/src/generated-files/cli.ts post-commit {files}
 
 pre-merge-commit:
   commands:

@@ -8,8 +8,25 @@ import { basename, join } from "node:path";
 import { execGit, runGit } from "../floor/git/git.ts";
 import { runNicedSync } from "../floor/process/proc.ts";
 import { inheritedProcessEnv } from "../floor/process/process-env.ts";
-import { matching, nulList, pathspecs, STAGED_PATHS_ARGS } from "./match.ts";
+import { matching, nulList, pathspecs } from "./match.ts";
 import type { GeneratedFileRow } from "./table.ts";
+import { GENERATED_FILES } from "./table.ts";
+
+/** The git hooks the generated-files job runs in. */
+export const GENERATED_FILE_HOOKS = ["pre-commit", "post-commit"] as const;
+export type GeneratedFileHook = (typeof GENERATED_FILE_HOOKS)[number];
+
+// What each hook's paths must match for a row to apply: a staged source or output before a commit, an output the
+// index still holds after one.
+const HOOK_GLOBS: Readonly<Record<GeneratedFileHook, (row: GeneratedFileRow) => readonly string[]>> = {
+  "pre-commit": (row) => [...row.sources, ...row.outputs],
+  "post-commit": (row) => row.outputs,
+};
+
+/** Whether any row applies to the paths a hook lists, decided without spawning git or a generator. */
+export function rowsApply(hook: GeneratedFileHook, paths: readonly string[], rows: readonly GeneratedFileRow[] = GENERATED_FILES): boolean {
+  return rows.some((row) => matching(paths, HOOK_GLOBS[hook](row)).length > 0);
+}
 
 /** The index a git hook names: a commit with pathspecs runs its hooks over a temporary index. */
 interface HookIndex {
@@ -45,6 +62,8 @@ type RowOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "regenerated"; readonly files: readonly string[]; readonly drift: readonly string[] };
 
+// The paths a commit stages, both sides of a rename included.
+const STAGED_PATHS_ARGS: readonly string[] = ["diff", "--cached", "--name-only", "--no-renames", "-z"];
 const MARKDOWN_LINK = /\]\(([^)]+\.md)\)/gu;
 const DIFF_BODY_LINE = /^[+-](?![+-]{2} )/u;
 // The tail of a failed generator's output a refusal quotes.
@@ -116,7 +135,7 @@ function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "r
 }
 
 function syncRow(pass: Pass, row: GeneratedFileRow): RowOutcome {
-  const touched = matching(pass.staged, [...row.sources, ...row.outputs]);
+  const touched = matching(pass.staged, HOOK_GLOBS["pre-commit"](row));
   if (touched.length === 0) {
     return CURRENT;
   }
@@ -133,7 +152,7 @@ function syncRow(pass: Pass, row: GeneratedFileRow): RowOutcome {
 }
 
 /** Regenerate and stage every row the commit's staged paths reach, in table order; refuse what cannot be made current. */
-export function syncStagedGenerated(root: string, rows: readonly GeneratedFileRow[], index: HookIndex = {}): GeneratedSyncResult {
+export function syncStagedGenerated(root: string, index: HookIndex = {}, rows: readonly GeneratedFileRow[] = GENERATED_FILES): GeneratedSyncResult {
   const git = gitIn(root, index);
   let unsaved: readonly string[] | undefined;
   const pass: Pass = {
@@ -169,7 +188,7 @@ export function syncStagedGenerated(root: string, rows: readonly GeneratedFileRo
  * After a commit, reset each output the index still holds apart from HEAD when its working copy equals HEAD: a commit
  * with pathspecs restaged the output only in its temporary index, and the stale index entry would revert it next commit.
  */
-export function restageCommittedOutputs(root: string, rows: readonly GeneratedFileRow[], index: HookIndex = {}): string[] {
+export function restageCommittedOutputs(root: string, index: HookIndex = {}, rows: readonly GeneratedFileRow[] = GENERATED_FILES): string[] {
   const git = gitIn(root, index);
   const held = nulList(git.read(["diff", "--cached", "--name-only", "-z", "--", ...pathspecs(rows.flatMap((row) => row.outputs))]));
   const reset = held.filter((file) => git.status(["diff", "--quiet", "HEAD", "--", file]) === 0);

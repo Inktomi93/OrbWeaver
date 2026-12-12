@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, plantFile, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
-import { restageCommittedOutputs, syncStagedGenerated } from "../../../tooling/src/generated-files/index.ts";
+import { restageCommittedOutputs, rowsApply, syncStagedGenerated } from "../../../tooling/src/generated-files/index.ts";
 import type { GeneratedFileRow } from "../../../tooling/src/generated-files/table.ts";
 
 // Each generator copies its source upper-cased and leaves a marker that it ran.
@@ -70,7 +70,7 @@ test("a staged source regenerates and stages its outputs and the rows that read 
   // A stale unstaged copy of the tokens output: the tokens row rewrites it, so the surface row may read it.
   plantFile(repo, "gen/tokens.txt", "STALE\n");
 
-  const result = syncStagedGenerated(repo, [TOKENS, SURFACE]);
+  const result = syncStagedGenerated(repo, {}, [TOKENS, SURFACE]);
 
   expect(result).toEqual({
     regenerated: [
@@ -88,13 +88,13 @@ test("a commit that stages no source runs no generator, and a hand-edited output
   const repo = plantRepo(scratch);
   plantFile(repo, "notes.txt", "more notes\n");
   execFixtureGit(repo, ["add", "notes.txt"]);
-  expect(syncStagedGenerated(repo, [TOKENS, SURFACE])).toEqual({ regenerated: [], drift: [], refusals: [] });
+  expect(syncStagedGenerated(repo, {}, [TOKENS, SURFACE])).toEqual({ regenerated: [], drift: [], refusals: [] });
   expect(ran(repo, "gen/tokens.txt")).toBe(false);
 
   // The control: an output edited by hand is staged, so its row runs and puts the generated text back.
   plantFile(repo, "gen/tokens.txt", "HAND EDIT\n");
   execFixtureGit(repo, ["add", "gen/tokens.txt"]);
-  expect(syncStagedGenerated(repo, [TOKENS]).regenerated).toEqual([{ row: "tokens", files: ["gen/tokens.txt"] }]);
+  expect(syncStagedGenerated(repo, {}, [TOKENS]).regenerated).toEqual([{ row: "tokens", files: ["gen/tokens.txt"] }]);
   expect(stagedText(repo, "gen/tokens.txt")).toBe("RED\n");
 });
 
@@ -105,7 +105,7 @@ test("a source change the commit does not carry refuses the row before its gener
   plantFile(repo, "src/tokens/extra.txt", "untracked\n");
   plantFile(repo, "src/tokens/base.txt", "green\n");
 
-  const { regenerated, refusals } = syncStagedGenerated(repo, [TOKENS]);
+  const { regenerated, refusals } = syncStagedGenerated(repo, {}, [TOKENS]);
 
   expect(regenerated).toEqual([]);
   expect(refusals).toHaveLength(1);
@@ -121,7 +121,7 @@ test("a generator that fails refuses the commit with its command and its output"
   execFixtureGit(repo, ["add", "src/tokens/base.txt"]);
   const broken: GeneratedFileRow = { ...TOKENS, command: ["node", "copy.mjs", "src/tokens/missing.txt", "gen/tokens.txt"] };
 
-  const { regenerated, refusals } = syncStagedGenerated(repo, [broken]);
+  const { regenerated, refusals } = syncStagedGenerated(repo, {}, [broken]);
 
   expect(regenerated).toEqual([]);
   expect(refusals).toHaveLength(1);
@@ -134,13 +134,13 @@ test("a co-staged row refuses a staged source without its output and admits one 
   plantFile(repo, "src/network.txt", "v2\n");
   execFixtureGit(repo, ["add", "src/network.txt"]);
 
-  const refused = syncStagedGenerated(repo, [NETWORK]).refusals;
+  const refused = syncStagedGenerated(repo, {}, [NETWORK]).refusals;
   expect(refused).toHaveLength(1);
   expect(refused[0]).toContain("src/network.txt is staged without gen/network.txt. Run `node fetch.mjs`");
 
   plantFile(repo, "gen/network.txt", "V2\n");
   execFixtureGit(repo, ["add", "gen/network.txt"]);
-  expect(syncStagedGenerated(repo, [NETWORK])).toEqual({ regenerated: [], drift: [], refusals: [] });
+  expect(syncStagedGenerated(repo, {}, [NETWORK])).toEqual({ regenerated: [], drift: [], refusals: [] });
 });
 
 test("an index line the regeneration rewrites for a doc the commit does not stage is reported as drift", ({ scratch }) => {
@@ -170,7 +170,7 @@ writeFileSync("docs/README.md", lines.join("\\n") + "\\n");
   plantFile(repo, "docs/items/0001-a.md", "A renamed\n");
   execFixtureGit(repo, ["add", "docs/items/0001-a.md"]);
 
-  const result = syncStagedGenerated(repo, [index]);
+  const result = syncStagedGenerated(repo, {}, [index]);
 
   expect(result.refusals).toEqual([]);
   expect(result.drift).toEqual(["docs/README.md: -- [B](items/0002-b.md)", "docs/README.md: +- [B renamed](items/0002-b.md)"]);
@@ -189,8 +189,17 @@ test("after a pathspec commit, an output the real index holds stale is reset; on
   plantFile(repo, "gen/tokens.txt", "BLUE\n");
   plantFile(repo, "gen/surface.txt", "EDITING\n");
 
-  expect(restageCommittedOutputs(repo, [TOKENS, SURFACE])).toEqual(["gen/tokens.txt"]);
+  expect(restageCommittedOutputs(repo, {}, [TOKENS, SURFACE])).toEqual(["gen/tokens.txt"]);
   expect(stagedText(repo, "gen/tokens.txt")).toBe("BLUE\n");
   expect(stagedText(repo, "gen/surface.txt")).toBe("RED\n");
   expect(readFileSync(join(repo, "gen/surface.txt"), "utf8")).toBe("EDITING\n");
+});
+
+test("the hook's first decision reads only the listed paths: a source or output before a commit, an output after", () => {
+  const rows = [TOKENS, SURFACE];
+  expect(rowsApply("pre-commit", ["notes.txt"], rows)).toBe(false);
+  expect(rowsApply("pre-commit", ["notes.txt", "src/tokens/base.txt"], rows)).toBe(true);
+  expect(rowsApply("pre-commit", ["gen/surface.txt"], rows)).toBe(true);
+  expect(rowsApply("post-commit", ["src/tokens/base.txt"], rows)).toBe(false);
+  expect(rowsApply("post-commit", ["gen/tokens.txt"], rows)).toBe(true);
 });
