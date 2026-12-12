@@ -44,8 +44,8 @@ import {
   QUERY_INSTRUCTION,
   soleOf,
 } from "#backends/wire";
-import type { ImageEmbedRequest, SoleImageEmbedRequest } from "#contract";
-import { embedRequestTimeoutMs, ProviderError } from "#contract";
+import type { ImageEmbedRequest, ScrubbedText, SoleImageEmbedRequest } from "#contract";
+import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
 import { CHAT_BODY_KEY, CHAT_PART_TYPE, imageUrlPart } from "#src/contract/wire-vocabulary.ts";
@@ -139,7 +139,7 @@ interface PostArgs {
   readonly fetch: typeof fetch;
   readonly headers: Record<string, string>;
   readonly signal: AbortSignal;
-  readonly label: string;
+  readonly label: ScrubbedText;
   // The route's body for one input, without the model and the width.
   readonly body: Body;
   // The width to ask for, only for a model that honours `dimensions` (`mrl`).
@@ -194,7 +194,7 @@ function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: Embedd
 }
 
 interface ImageEmbedSetup {
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly route: NonNullable<ImageEmbedRequest<"openai-compat">["connection"]["features"]["imageEmbedApi"]>;
   readonly embedding: EmbeddingCapability;
   readonly imageItem: EmbeddingImageItem | undefined;
@@ -207,19 +207,19 @@ interface ImageEmbedSetup {
 // What both paths share: the capability and route checks, then the call whose send carries the user's body and the capture.
 function setupImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): ImageEmbedSetup {
   const { connection } = req;
-  const label = `${connection.providerId} imageEmbed (${connection.model})`;
+  const label = ownText`${connection.providerId} imageEmbed (${connection.model})`;
   if (connection.capability.kind !== "embedding" || !canEmbedImages(connection.capability.embedding)) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection's model does not embed images` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: the connection's model does not embed images` });
   }
   // The body is the server's route (`features.imageEmbedApi`); a server that states none is never sent a guessed shape.
   const route = connection.features.imageEmbedApi;
   if (route === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server states no image embedding route` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: this server states no image embedding route` });
   }
   const { embedding } = connection.capability;
   const { imageItem } = embedding;
   if (route === "embedding-items" && imageItem === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this model states no image item form for the embeddings route` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: this model states no image item form for the embeddings route` });
   }
   const call: ModelCall = {
     connection,
@@ -281,12 +281,12 @@ function clampOf(setup: ImageEmbedSetup, req: ImageEmbedRequest<"openai-compat">
   const { connection } = req;
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   return (text, index) =>
-    clampEmbedInput(text, setup.embedding, (clamp) => log.emit("warn", EMBED_CLAMPED_EVENT, { model: connection.model, index, ...clamp }));
+    clampEmbedInput(text, setup.embedding, (clamp) => log.emit("warn", ownText`${EMBED_CLAMPED_EVENT}`, { model: connection.model, index, ...clamp }));
 }
 
 export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {
   const { connection } = req;
-  const label = `${connection.providerId} imageEmbed (${connection.model})`;
+  const label = ownText`${connection.providerId} imageEmbed (${connection.model})`;
   try {
     const setup = setupImageEmbed(req, deps);
     const contents = await toContents(req.input, deps.normalize, clampOf(setup, req, deps));
@@ -308,7 +308,7 @@ export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-c
 /** One text that is not blank, embedded alone into the image space: its one POST answers its one vector or refuses. */
 export async function runOpenAiCompatImageEmbedSole(req: SoleImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<SoleImageEmbedResult> {
   const { connection } = req;
-  const label = `${connection.providerId} imageEmbed (${connection.model})`;
+  const label = ownText`${connection.providerId} imageEmbed (${connection.model})`;
   try {
     const setup = setupImageEmbed(req, deps);
     const vector = await sendBody({ req, setup, body: bodyOf(setup, req.input, clampOf(setup, req, deps)(req.input.input, 0)), now: deps.now });

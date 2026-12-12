@@ -341,8 +341,51 @@ const labelledValue = (labels: string, minLength: number): RegExp =>
 export const PASSWORD_VALUE_MIN = 4;
 /** The shortest value a key or token takes: a shorter one is a count or a word (`token: 4096`). */
 export const KEY_VALUE_MIN = 8;
-const LABELLED_PASSWORD = labelledValue("password|passwd", PASSWORD_VALUE_MIN);
-const LABELLED_KEY = labelledValue("secret|token|api[_-]?key", KEY_VALUE_MIN);
+
+// A word that names a credential, and the label that assigns one in free text: its spelling and the shortest value it
+// assigns, or `null` for a word that is ordinary prose (`key:` and `cookie:` open story text a shape scrub must keep).
+interface CredentialWord {
+  readonly word: string;
+  readonly label: { readonly spelling: string; readonly valueMin: number } | null;
+}
+
+// Every word that names a credential: the one vocabulary the header-name rule, the body-key rule and the free-text labels
+// below read, so a spelling added here reaches all three.
+const CREDENTIAL_WORDS = [
+  { word: "auth", label: null },
+  { word: "authorization", label: null },
+  { word: "bearer", label: null },
+  { word: "cookie", label: null },
+  { word: "credential", label: null },
+  { word: "key", label: { spelling: "api[_-]?key", valueMin: KEY_VALUE_MIN } },
+  { word: "passphrase", label: null },
+  { word: "passwd", label: { spelling: "passwd", valueMin: PASSWORD_VALUE_MIN } },
+  { word: "password", label: { spelling: "password", valueMin: PASSWORD_VALUE_MIN } },
+  { word: "pwd", label: null },
+  { word: "secret", label: { spelling: "secret", valueMin: KEY_VALUE_MIN } },
+  { word: "token", label: { spelling: "token", valueMin: KEY_VALUE_MIN } },
+] as const satisfies readonly CredentialWord[];
+
+const CREDENTIAL_HEADER = new RegExp(CREDENTIAL_WORDS.map(({ word }) => word).join("|"), "i");
+const KEY_SEPARATORS = /[-_. ]/g;
+
+/** Whether a header name holds a credential word anywhere: a header name is whatever the user's server reads
+ *  (`X-Custom-Auth`, `Ocp-Apim-Subscription-Key`). */
+export function namesCredentialHeader(name: string): boolean {
+  return CREDENTIAL_HEADER.test(name);
+}
+
+/** Whether a body key names a credential: its spelling, lowercased and without separators, ends with a credential word
+ *  (`api_key`, `client_secret`, `secret_access_key`). Only the end counts, because the sampling vocabulary holds the
+ *  words inside a name (`max_tokens`, `stop_token_ids`). */
+export function namesCredentialKey(key: string): boolean {
+  const normalized = key.toLowerCase().replace(KEY_SEPARATORS, "");
+  return CREDENTIAL_WORDS.some(({ word }) => normalized.endsWith(word));
+}
+
+const labelsAssigning = (valueMin: number): string => CREDENTIAL_WORDS.flatMap(({ label }) => (label?.valueMin === valueMin ? [label.spelling] : [])).join("|");
+const LABELLED_PASSWORD = labelledValue(labelsAssigning(PASSWORD_VALUE_MIN), PASSWORD_VALUE_MIN);
+const LABELLED_KEY = labelledValue(labelsAssigning(KEY_VALUE_MIN), KEY_VALUE_MIN);
 
 // The shapes, one alternation in one pass so no shape reads another's marker. Each named group is one shape; the
 // prefixes are the providers' published key formats.

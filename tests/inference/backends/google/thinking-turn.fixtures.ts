@@ -1,8 +1,7 @@
 // One native Gemini turn on a model's curated facts, the thinking half of its body and the reasoning planner's warnings.
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatResult } from "@orb/inference";
+import type { ChatResult, SentIntent } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -32,7 +31,7 @@ export interface SentTurn {
 }
 
 /** One native Gemini turn on `model`'s curated facts: the body the wire sent and the turn it produced. */
-export async function geminiTurn(model: string, params: UserIntent): Promise<SentTurn> {
+export async function geminiTurn(model: string, params: SentIntent): Promise<SentTurn> {
   const recorded: RecordedRequest[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {

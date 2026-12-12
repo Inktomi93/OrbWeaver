@@ -3,8 +3,7 @@
 // chat body (the vendor's own route, the permissive compatible route and the router's), but only for a model whose
 // capability lists that level; a level it does not list is dropped from the body with a warning on the turn.
 import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, SentIntent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -24,7 +23,7 @@ const ROUTES = [
 async function verbosityTurn(
   route: (typeof ROUTES)[number],
   levels: ("low" | "medium" | "high")[],
-  params: UserIntent,
+  params: SentIntent,
 ): Promise<{ readonly body: RecordedRequest["body"]; readonly events: readonly ChatEvent[] }> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));

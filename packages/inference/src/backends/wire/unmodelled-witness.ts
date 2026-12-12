@@ -11,10 +11,11 @@
 // `MAX_LOGGED_WITNESSES` logged ids. A wire reads a stream through `witnessBook`, then folds the turn through
 // `foldWitnesses`; no wire spells its own warning or its own backstop.
 
-import type { NormalizedFinishReason, ResolvedWarning, RouteKey } from "@orb/contracts/inference";
+import type { NormalizedFinishReason, RouteKey } from "@orb/contracts/inference";
 import { describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import { PROVIDER_UNMODELLED_EVENT } from "#backends/http";
-import { finishReasonOfV4, ProviderError } from "#contract";
+import { PROVIDER_UNMODELLED_EVENT, scrubbedText } from "#backends/http";
+import type { ProviderScrubSet, ScrubbedText, ScrubbedWarning } from "#contract";
+import { finishReasonOfV4, ownText, ProviderError } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { StreamDrain } from "./turn-report.ts";
 
@@ -118,24 +119,27 @@ interface FoldWitnessesArgs {
   // The turn gave the user something: content, a refusal (a refusal is an answer, so it never trips the backstop), or a
   // finish that explains why there is none (`hasOutcome`).
   readonly answered: boolean;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly route: RouteKey;
-  readonly warnings: ResolvedWarning[];
+  /** What the server-chosen names this fold reports are scrubbed of. */
+  readonly secrets: ProviderScrubSet;
+  readonly warnings: ScrubbedWarning[];
   readonly log: ProviderLogger;
   readonly logged: WitnessLog;
 }
 
 /** Each witnessed thing as its `unmodelled_wire_field` warning; the last one says when more arrived than were named. */
-export function unmodelledWarnings(report: WitnessReport, route: RouteKey): ResolvedWarning[] {
-  const named = describeRoute(route);
+export function unmodelledWarnings(report: WitnessReport, route: RouteKey, secrets: ProviderScrubSet): ScrubbedWarning[] {
+  const named = scrubbedText(describeRoute(route), secrets);
   const last = report.things.length - 1;
   return report.things.map((thing, index) => {
-    const more = report.truncated && index === last ? `; more unmodelled things arrived than the ${String(MAX_WITNESSES_PER_TURN)} named` : "";
+    const name = scrubbedText(thing.name, secrets);
+    const message = ownText`the ${named} route sent the ${thing.kind} "${name}", which the SDK does not read; the turn went on`;
     return {
       code: WARNING_CODE.unmodelledWireField,
-      key: thing.name,
+      key: name,
       route,
-      message: `the ${named} route sent the ${thing.kind} "${thing.name}", which the SDK does not read; the turn went on${more}`,
+      message: report.truncated && index === last ? ownText`${message}; more unmodelled things arrived than the ${MAX_WITNESSES_PER_TURN} named` : message,
     };
   });
 }
@@ -145,11 +149,12 @@ export function unmodelledWarnings(report: WitnessReport, route: RouteKey): Reso
  *  that thing may have been the answer. */
 export function foldWitnesses(args: FoldWitnessesArgs): void {
   const { report, route } = args;
-  const named = describeRoute(route);
-  args.warnings.push(...unmodelledWarnings(report, route));
+  // A declared route's path is the user's text, so the route's name is scrubbed like the server's names beside it.
+  const named = scrubbedText(describeRoute(route), args.secrets);
+  args.warnings.push(...unmodelledWarnings(report, route, args.secrets));
   for (const thing of report.things) {
     if (args.logged.firstSighting(`${named}|${thing.kind}|${thing.name}`)) {
-      args.log.emit("warn", PROVIDER_UNMODELLED_EVENT, { route: named, kind: thing.kind, name: thing.name });
+      args.log.emit("warn", PROVIDER_UNMODELLED_EVENT, { route: named, kind: thing.kind, name: scrubbedText(thing.name, args.secrets) });
     }
   }
   const [first] = report.things;
@@ -157,7 +162,7 @@ export function foldWitnesses(args: FoldWitnessesArgs): void {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${args.label}: the stream ended with no content after the ${first.kind} "${first.name}" arrived on the ${named} route, and the SDK does not read it`,
+      message: ownText`${args.label}: the stream ended with no content after the ${first.kind} "${scrubbedText(first.name, args.secrets)}" arrived on the ${named} route, and the SDK does not read it`,
     });
   }
 }
@@ -166,16 +171,20 @@ export function foldWitnesses(args: FoldWitnessesArgs): void {
  *  reports a plain truncation, which is retried; but when a withheld frame may have carried the answer, a redial meets
  *  the same frame and the turn is refused instead, naming every such thing, and is never retried. Any other error, and a
  *  truncation after only a frame that carried nothing, passes through as it was and keeps its retry. */
-export function refuseWitnessedCut(error: unknown, lost: WitnessBook, args: { readonly label: string; readonly route: RouteKey }): unknown {
+export function refuseWitnessedCut(
+  error: unknown,
+  lost: WitnessBook,
+  args: { readonly label: ScrubbedText; readonly route: RouteKey; readonly secrets: ProviderScrubSet },
+): unknown {
   const { things } = lost.report();
   if (!(error instanceof ProviderError) || error.kind !== "truncated" || things.length === 0) {
     return error;
   }
-  const named = things.map((thing) => `the ${thing.kind} "${thing.name}"`).join(", ");
+  const named = scrubbedText(things.map((thing) => `the ${thing.kind} "${thing.name}"`).join(", "), args.secrets);
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `${args.label}: the stream ended without its terminal after ${named} arrived on the ${describeRoute(args.route)} route, and the SDK does not read it`,
+    message: ownText`${args.label}: the stream ended without its terminal after ${named} arrived on the ${scrubbedText(describeRoute(args.route), args.secrets)} route, and the SDK does not read it`,
     cause: error,
   });
 }

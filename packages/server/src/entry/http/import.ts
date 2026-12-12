@@ -61,16 +61,12 @@ export async function stageCapped(body: ReadableStream<Uint8Array>, path: string
         await rm(path, { force: true });
       }
     });
-    const reader = body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        withinCap = true;
-        break;
-      }
+    // Leaving the loop past the cap cancels the upload, so the rest of it is never read.
+    withinCap = true;
+    for await (const value of body) {
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel();
+        withinCap = false;
         break;
       }
       hash.update(value);

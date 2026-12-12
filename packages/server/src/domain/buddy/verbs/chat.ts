@@ -19,9 +19,8 @@
 // NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
 
 import { reasoningReplayOf } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
-import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
+import type { ChatTurnInput, SentIntent, ToolCallInput } from "@orb/inference";
+import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, turnRouteOf, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -36,7 +35,7 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { throwIfCancelled } from "../substrate/cancellation.ts";
 import { companionVoice, voiceText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { loopConnection, usageOf } from "../substrate/connection.ts";
+import { loopTurnRoute, usageOf } from "../substrate/connection.ts";
 import { promptRoomOf, sendCopy, sendingTokens, transcriptOf } from "../substrate/context.ts";
 import { presetIntent } from "../substrate/preset-intent.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
@@ -92,7 +91,7 @@ interface ChatRound {
   readonly signal: AbortSignal;
   /** The turn's generation intent, folded from the familiar's preset once per turn — the same fold a build step
    *  runs, so one preset samples the familiar's chat and its builds alike. */
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   /** The buddy's voice, written once when the turn begins so every round of the turn sends the same bytes. */
   readonly voice: string;
 }
@@ -106,10 +105,13 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     estimateTokens(BUDDY_CHAT_PROMPT) +
     estimateTokens(round.voice) +
     (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))));
-  const generation = generationOf(round.resolved);
+  // The facts the round's copy is built for are the route this round is sent on: the turn's last round offers no tools,
+  // and a tool-less turn may go out on another route than a tool round.
+  const sentOn = turnRouteOf(round.resolved, { params: round.params, tools: definitions !== undefined, terminal: false, continues: false }).connection;
+  const generation = generationOf(sentOn);
   const entries = windowOf(
     await selectChatEntries(ctx.buddyDb, owner.ownerUserId),
-    promptRoomOf(round.size, generationReadOf(round.resolved), round.params.maxOutputTokens),
+    promptRoomOf(round.size, generationReadOf(sentOn), round.params.maxOutputTokens),
     prefix,
   );
   const copy = sendCopy(entries, round.size, resolveCarryReasoning(round.params, generation, []), reasoningReplayOf(generation));
@@ -189,12 +191,12 @@ export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick
       try {
         const agentUserId = await requireCallerAgent(ctx, principal.userId);
         const owner = { ownerUserId: principal.userId, agentUserId };
-        const resolved = await loopConnection(ctx, principal, signal);
+        const { resolved, intent } = await loopTurnRoute(ctx, principal, signal);
         const { size } = await contextViewOf(ctx.db, agentUserId, resolved);
         const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
         const companion = await selectCompanion(ctx.db, agentUserId);
         const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
-        const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), resolved, size);
+        const params = presetIntent(intent, resolved, size);
         const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice, params };
         const sentAt = ctx.now();
         await stampSeen(ctx.db, agentUserId, sentAt);

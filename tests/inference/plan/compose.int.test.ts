@@ -14,14 +14,14 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { cachePolicyContextOf, generationOf, ProviderError, prefillFitFor, presetCarriageOf, structuredFitFor } from "@orb/inference";
+import { cachePolicyContextOf, generationOf, ownText, ProviderError, presetCarriageOf, structuredFitFor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
-import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, rowMatches, rowsFor } from "#inference/plan/compose.ts";
+import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, prefillFitFor, rowMatches, rowsFor } from "#inference/plan/compose.ts";
 import { NATIVE_PREFILL_REFUSED } from "#inference/plan/turns.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";
@@ -270,7 +270,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
       collisions: [{ row: "reasoning-forbids-tools", axes: ["reasoning", "tools"], reason: "tool calls on this API route require reasoning off" }],
       violations: [{ kind: "no-vehicle", mode: route.connection.features.structuredMode, cause: "tools-with-reasoning" }],
     });
-    const error = composeRefusalError(refused, route.connection, ROUTE_LABEL);
+    const error = composeRefusalError(refused, route.connection, ownText`${ROUTE_LABEL}`);
     expect(error).toBeInstanceOf(ProviderError);
     expect(error).toMatchObject({ kind: "uncomposable", retryable: false, model: route.connection.model, detail: SCHEMA_REJECTED_DETAIL });
     expect(error.violations).toEqual(refused.violations);
@@ -286,7 +286,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
       collisions: [{ row: "reasoning-forbids-tool-carriers", axes: ["reasoning", "structured"] }],
       violations: [{ kind: "no-vehicle", cause: "tools-with-reasoning" }],
     });
-    expect(composeRefusalError(refused, route.connection, ROUTE_LABEL).detail).toBe(SCHEMA_REJECTED_DETAIL);
+    expect(composeRefusalError(refused, route.connection, ownText`${ROUTE_LABEL}`).detail).toBe(SCHEMA_REJECTED_DETAIL);
     // Control: with reasoning off the payload rides its forced tool.
     const off = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { params: OFF, formats: [ANSWER_FORMAT] })));
     expect(off.structured.responseFormat?.vehicle).toBe("forced-tool");
@@ -317,7 +317,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
         collisions: [{ row: "tools-uncarried-required", axes: ["tools"] }],
         violations: [{ kind: "no-vehicle", cause: "tools-unsupported" }],
       });
-      expect(composeRefusalError(refused, toolless.connection, ROUTE_LABEL).detail).toBe(SCHEMA_REJECTED_DETAIL);
+      expect(composeRefusalError(refused, toolless.connection, ownText`${ROUTE_LABEL}`).detail).toBe(SCHEMA_REJECTED_DETAIL);
     }
     // Control: the same terminal declarations on a route that carries tools compose, as required tools.
     const carrying = await vllm(root);
@@ -355,7 +355,7 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
   "forced-choice-beside-native-format": async (root) => {
     // Google's OpenAI-compatible layer answers 400 to a forced choice beside a JSON schema format, on its curated row.
     const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "gemini-3.5-flash-lite" });
-    const gemini: PlanRoute = { connection, generation: generationOf(connection, ROUTE_LABEL) };
+    const gemini: PlanRoute = { connection, generation: generationOf(connection, ownText`${ROUTE_LABEL}`) };
     const turn = composed(
       composeTurn(
         "chat-completions",
@@ -405,7 +405,7 @@ test("a route whose model takes no prefill refuses a trailing assistant row befo
     violations: [],
   });
   // A planner's own refusal carries its reasons and no schema detail: nothing about the payload was refused.
-  const error = composeRefusalError(refusal(refused), route.connection, ROUTE_LABEL);
+  const error = composeRefusalError(refusal(refused), route.connection, ownText`${ROUTE_LABEL}`);
   expect(error).toMatchObject({ kind: "uncomposable", retryable: false, model: route.connection.model, detail: undefined });
   expect(error.message).toContain(NATIVE_PREFILL_REFUSED);
 });
@@ -524,7 +524,7 @@ test("a custom row a user sets up composes from its route data alone: bare chat,
   const capability = generationCapability({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS });
   const routeOn = async (api?: ChatApi): Promise<PlanRoute> => {
     const connection = await wireConnection(root, { task: "chat", providerId: row.id, model: "box-model", capability, ...(api === undefined ? {} : { api }) });
-    return { connection, generation: generationOf(connection, ROUTE_LABEL) };
+    return { connection, generation: generationOf(connection, ownText`${ROUTE_LABEL}`) };
   };
 
   const auto = await routeOn();

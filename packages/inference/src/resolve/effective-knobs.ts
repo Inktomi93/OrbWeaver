@@ -11,6 +11,7 @@ import type { GenerationCapability } from "@orb/contracts/inference";
 import { SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EffectiveKnob, EffectiveKnobReading, EffectiveProvenance, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS, EFFECTIVE_KNOBS } from "@orb/contracts/preset";
+import { ownText } from "#contract";
 import { EFFORT_OFF } from "../contract/compose.ts";
 import { assertNever } from "../contract/errors.ts";
 import type { ResolvedChatKnobs, ResolvedSampling } from "../contract/resolve.ts";
@@ -123,7 +124,7 @@ function probeOf(knob: EffectiveKnob, params: UserIntent, capability: Generation
         resolved: resolved.replyImages ? REPLY_MEDIA_IMAGE : undefined,
       };
     default:
-      return assertNever(knob, "effective knob probe");
+      return assertNever(knob, ownText`effective knob probe`);
   }
 }
 

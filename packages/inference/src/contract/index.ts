@@ -29,7 +29,6 @@ export type {
   ChatWire,
   ChosenRoute,
   FinishedChatResult,
-  ForcedToolRoundInput,
   GenerationObservationCallback,
   GoogleChatRequest,
   HistoryMediaKind,
@@ -67,8 +66,8 @@ export {
 } from "./chat.ts";
 export type { ChatPosture } from "./chat-posture.ts";
 export { postureFactsOf, postureOfRequest, postureOfTask } from "./chat-posture.ts";
-export type { DiagnosticRequest, DiagnosticRequestCommon, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
-export type { ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, VectorWidthMismatch } from "./errors.ts";
+export type { DiagnosticRequest, DiagnosticRequestCommon, ListModelsRequest, ListReportSink, ModelsDial } from "./diagnostics.ts";
+export type { FailureCause, ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, VectorWidthMismatch } from "./errors.ts";
 export { ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL, STREAM_TRUNCATED_REASON } from "./errors.ts";
 export type { ChatEvent, ChatRunnerEvent, RateLimitSnapshot, RefusalEvent } from "./events.ts";
 export { compactionTriggerSchema, compactResultSchema, rateLimitStatusSchema, sdkActivityStatusSchema } from "./events.ts";
@@ -77,7 +76,7 @@ export type { AgentSdkSessionId } from "./identity.ts";
 export { agentSdkSessionIdSchema } from "./identity.ts";
 export type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./resolve.ts";
 export type { OwnServerRefusalCause, Resolved, ResolvedOn, ResponseMap } from "./resolved.ts";
-export { chatLabelOf, generationOf, generationReadOf, statedOnConnection, withPresetWindow } from "./resolved.ts";
+export { chatLabelOf, generationOf, generationReadOf, routesOf, statedOnConnection, withPresetWindow } from "./resolved.ts";
 export type {
   EmbeddingExecution,
   EmbedRequest,
@@ -105,5 +104,16 @@ export type {
   StoredConnectionRead,
 } from "./runtime.ts";
 export { LOCAL_LIGHT_MODEL_SLOTS } from "./runtime.ts";
+export type {
+  Scrubbed,
+  ScrubbedError,
+  ScrubbedHealth,
+  ScrubbedInspection,
+  ScrubbedListing,
+  ScrubbedText,
+  ScrubbedVerifyAuth,
+  ScrubbedWarning,
+} from "./scrubbed.ts";
+export { joinedText, ownText } from "./scrubbed.ts";
 export type { StructuredRetrySummary } from "./structured.ts";
 export { StructuredOutputError } from "./structured.ts";

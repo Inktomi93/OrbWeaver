@@ -2,10 +2,11 @@
 // every provider call obeys.
 //
 // THE TRAP: `AbortSignal.any([external, mine])` propagates the source signal's `reason`, and a signal handed to `fetch`
-// makes that reason the value the fetch promise rejects with. A caller's abort reason then becomes the error text the
-// transport classifier reads: `classifyTransportName` (`./error-classify.ts`) matches /timeout|connection|network|overload/
-// over an error's name and message, so a domain abort whose reason merely contains one of those words ("timeout waiting
-// for the user") classifies a deliberate cancellation as a retryable `server` fault. The pre-commit retry loop
+// makes that reason the value the fetch promise rejects with. A caller's abort reason then becomes the error the transport
+// classifier reads: `classifyTransport` (`./error-classify.ts`) takes only the platform's `DOMException` as an abort and
+// matches /timeout|connection|network|overload/ over any other error's message, so a domain abort whose reason merely
+// contains one of those words ("timeout waiting for the user") classifies a deliberate cancellation as a retryable
+// `server` fault. The pre-commit retry loop
 // (`./retry.ts`) then re-runs the cancelled call and bills for it again.
 //
 // THE RULE: never compose with `.any`. Re-abort this package's own controller with no argument, so every cause flattens to

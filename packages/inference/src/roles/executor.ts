@@ -7,7 +7,8 @@ import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingCallTask }
 import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult, SummarizeResult } from "@orb/contracts/providers";
-import { judgesTheKey } from "#backends/http";
+import { judgesTheKey, NO_PROVIDER_SECRETS, scrubbedCause } from "#backends/http";
+import { ownText } from "#contract";
 import { runTask } from "../backends/dispatch.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
 import type { ChatRequest, ChatResult } from "../contract/chat.ts";
@@ -23,7 +24,7 @@ import { routedChatRequest } from "../route/index.ts";
 import { fitAttachmentsToRoute } from "./attachment-fit.ts";
 import type { DocumentUploads } from "./document-upload.ts";
 import { unavailableRefusal } from "./role-clients.ts";
-import { chatTurnWithWords, sideGenWithWords } from "./words.ts";
+import { sideGenWithWords, wordWarningsOf } from "./words.ts";
 
 // The tool-count ceiling (`GenerationCapability.maxToolDefinitions`) a chat turn is refused past, naming both
 // counts. A vendor answers a 400 for the whole `tools` array, so the guard is the difference between a named refusal
@@ -42,7 +43,7 @@ function toolCeilingRefusal(req: ChatRequest): ProviderError | null {
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `this model accepts at most ${ceiling} tool definitions, and the turn carries ${carried}: offer fewer tools`,
+    message: ownText`this model accepts at most ${ceiling} tool definitions, and the turn carries ${carried}: offer fewer tools`,
   });
 }
 
@@ -151,7 +152,10 @@ export function createProviderExecutor(args: {
           errorMessage: failure.message,
         });
       } catch (strikeErr) {
-        args.log.warn({ task, err: strikeErr }, "inference: the credential strike-out failed (the call's own error is unaffected)");
+        args.log.warn(
+          { task, err: scrubbedCause(strikeErr, NO_PROVIDER_SECRETS) },
+          "inference: the credential strike-out failed (the call's own error is unaffected)",
+        );
       }
     }
     throw err;
@@ -172,7 +176,7 @@ export function createProviderExecutor(args: {
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: "the connection's credential authority changed before execution — resolve it again",
+        message: ownText`the connection's credential authority changed before execution — resolve it again`,
       });
     }
     const credential = await args.resolveCredential({
@@ -204,9 +208,9 @@ export function createProviderExecutor(args: {
       // ceiling from a 400. The attachments are fitted to the chosen route, which can take less than the leading route
       // the caller admitted them for. The declared parameters join the extras first, so whichever route is chosen
       // carries them.
-      // The word lists expand before the route is chosen, so the selector weighs the knobs they become.
-      const worded = await chatTurnWithWords(args.readWordLists, withServerParamsOf(asked));
-      const req = hidingReasoning(fitAttachmentsToRoute(routedChatRequest(worded.req)));
+      // The word lists expanded once, before the caller asked its turn route, so the selector weighs the knobs they
+      // became, as the door did; the turn sends the drops that expansion named.
+      const req = hidingReasoning(fitAttachmentsToRoute(routedChatRequest(withServerParamsOf(asked))));
       const refusal = toolCeilingRefusal(req);
       if (refusal !== null) {
         throw refusal;
@@ -243,7 +247,7 @@ export function createProviderExecutor(args: {
         }
       });
       const at = args.now();
-      const listed = worded.warnings.map((warning) => ({ kind: "warning" as const, at, ...warning }));
+      const listed = wordWarningsOf(asked.params).map((warning) => ({ kind: "warning" as const, at, ...warning }));
       return withoutReasoningText(req, listed.length === 0 ? result : { ...result, events: [...listed, ...result.events] });
     },
     embed: (req): Promise<EmbedResult> =>

@@ -7,9 +7,9 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
-import type { SummarizeResult, VerifyAuthResult } from "@orb/contracts/providers";
+import type { SummarizeResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
-import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
+import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, ScrubbedVerifyAuth, SpawnIdentity, StructuredRequest, SummarizeRequest } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { fetchAgentSdkModels, verifyAuth } from "./catalog.ts";
@@ -69,7 +69,7 @@ export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBacken
     runChatTurn: chatTurn,
     summarize: sideGen,
     structured: sideGen,
-    verifyAuth: (req): Promise<VerifyAuthResult> => verifyAuth(req, resolved),
+    verifyAuth: (req): Promise<ScrubbedVerifyAuth> => verifyAuth(req, resolved),
   };
   return {
     backend,

@@ -18,6 +18,8 @@
 // global-environment assumptions: this runs unchanged in a browser or Node.
 
 import { PNG_SIGNATURE } from "#image-sniff";
+import type { ItemSource } from "#stream-read";
+import { itemsOf } from "#stream-read";
 
 const SIGNATURE_LENGTH = PNG_SIGNATURE.length;
 const LENGTH_FIELD_BYTES = 4;
@@ -375,18 +377,15 @@ function stripSpecKeys(cardJson: string): string {
 
 // --- inflate (WHATWG DecompressionStream; no node, no deps) -----------------------------------------
 
-// kit's tsconfig carries no DOM/node lib, so the WHATWG stream globals are untyped here. These local
-// (non-exported) shapes describe the EXACT slice of the API used below — the alternative would be
-// pulling DOM types into an isomorphic package, which the kit-purity gates forbid.
-interface InflateReader {
-  readonly read: () => Promise<{ done: boolean; value?: Uint8Array }>;
-}
+// kit's tsconfig carries no DOM/node lib, so the WHATWG stream globals are untyped here. The readable side is kit's one
+// stream slice (`packages/kit/src/stream-read/index.ts`), which also owns its read; the writer's slice is declared here.
+// The alternative would be pulling DOM types into an isomorphic package, which the kit-purity gates forbid.
 interface InflateWriter {
   readonly write: (chunk: Uint8Array) => Promise<void>;
   readonly close: () => Promise<void>;
 }
 interface InflateStream {
-  readonly readable: { readonly getReader: () => InflateReader };
+  readonly readable: ItemSource<Uint8Array>;
   readonly writable: { readonly getWriter: () => InflateWriter };
 }
 type InflateStreamCtor = new (format: string) => InflateStream;
@@ -413,19 +412,12 @@ async function inflate(compressed: Uint8Array): Promise<Uint8Array | null> {
   // the awaited read below catches it. Ends if the read loop stops being awaited inside that try.
   void writer.close().catch(swallow);
 
-  const reader = stream.readable.getReader();
   const parts: Uint8Array[] = [];
   // the null is the typed "corrupt zlib payload" result; readCompressedTextValue maps it to
   // null and readCardChunk skips that candidate. Ends if readCompressedTextValue stops reading the null.
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      if (value !== undefined) {
-        parts.push(value);
-      }
+    for await (const value of itemsOf(stream.readable)) {
+      parts.push(value);
     }
   } catch (error) {
     // The Compression Streams standard rejects a corrupt or truncated zlib payload (Z_DATA_ERROR, Z_BUF_ERROR) with a

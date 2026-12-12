@@ -2,12 +2,12 @@
 // A failed reply's body is over-read, decoded, scrubbed whole and only then cut, by the one reader both callers share
 // (`fetchJson` here, `wrapFetch`, driven by `language-model/reply-body-guard.test.ts`). A credential a JSON body spells as `\u`
 // escapes and that straddles the cut leaves neither half in the message.
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit, readCappedStream, scrubbedWireText } from "#inference/backends/http/capped-body.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
-import { DEFAULT_SANITIZE_MAX_LEN, resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
 import { ERROR_BODY_LIMIT, PROBE_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
+import { DEFAULT_SANITIZE_MAX_LEN, resolvedScrubSet } from "#inference/contract/sanitize.ts";
 
 const SECRET = "straddle-secret-7f3a91c2d4e5";
 
@@ -25,7 +25,7 @@ test("a credential a JSON error body spells as escapes and that straddles the sa
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "credit read",
+    label: ownText`credit read`,
     wire: "openai-compat",
   }).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ProviderError);
@@ -63,7 +63,7 @@ test("a markup tag a JSON error body spells as escapes is read as the tag it is,
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "credit read",
+    label: ownText`credit read`,
     wire: "openai-compat",
   }).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ProviderError);
@@ -95,7 +95,7 @@ test("a probe that answers on any status reads a huge body to its cap and cancel
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "probe",
+    label: ownText`probe`,
     wire: "openai-compat",
     answerAnyStatus: true,
   });
@@ -126,7 +126,7 @@ test("a probe body that arrives in several chunks and ends under the cap is read
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
-    label: "probe",
+    label: ownText`probe`,
     wire: "openai-compat",
     answerAnyStatus: true,
   });

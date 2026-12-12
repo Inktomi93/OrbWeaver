@@ -1,15 +1,17 @@
-// @subject packages/inference/src/backends/http/sanitize.ts
+// @subject packages/inference/src/contract/sanitize.ts
 // An upstream error string is cleaned before anything shows it: controls (C0, DEL, C1) and bidi overrides drop, markup
 // becomes a space, whitespace collapses and a long text is cut with a marker. A resolved connection's scrub set holds
 // the secret, each declared header's credential value and the string leaves under credential-named keys of its custom
 // body, at any depth and inside arrays, and nothing under an ordinary key. A typed failure leaving a task is scrubbed of
 // that set down its cause chain.
 
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedProviderError } from "#inference/backends/http/sanitize.ts";
+import { z } from "zod";
+import type { FailureCause } from "#inference/contract/errors.ts";
+import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedProviderError } from "#inference/contract/sanitize.ts";
 
 // Built from code points: a literal bidi or C1 character in this file would be rewritten by tooling that unescapes it.
 const RIGHT_TO_LEFT_OVERRIDE = String.fromCodePoint(0x20_2e);
@@ -85,11 +87,43 @@ test("a declared header's value is credential material when its name hints at a 
   expect(set.toSorted()).toStrictEqual(["apim-1", "c00k", "route-secret-value", "short"]);
 });
 
+test("a header name and a body key read one credential vocabulary: a key that ends with a credential word counts, and a sampling key that holds one inside does not", () => {
+  const set = resolvedScrubSet({
+    credential: { secret: null },
+    transport: {
+      headers: { ["X-Passphrase"]: "phrase-1" },
+      includeBody: {
+        ["secret_access_key"]: "aws-secret-1",
+        ["api_token"]: "body-token-1",
+        ["client_passphrase"]: "body-phrase",
+        ["max_tokens"]: "not-a-credential",
+        ["stop_token_ids"]: "not-one-either",
+        // A credential-named key with a value too short to be a password stays out, as a header's does.
+        ["cache_key"]: "on",
+      },
+    },
+  });
+
+  expect(set.toSorted()).toStrictEqual(["aws-secret-1", "body-phrase", "body-token-1", "phrase-1"]);
+});
+
+// A cause typed code cannot build: the brand admits only scrubbed causes, so these cases hand the scrubber a raw one as an
+// untyped caller would.
+function untypedCause(raw: unknown): FailureCause {
+  return z.custom<FailureCause>().parse(raw);
+}
+
 test("a cause that is not an Error is rebuilt wherever it sits in the chain, because a logger reads any object with a string message", () => {
   const secrets = resolvedScrubSet({ credential: { secret: "sk-live-secret" }, transport: null });
+  // The brand keeps a raw cause out of typed code; the scrubber still rebuilds one that reaches it untyped.
   const frame = { message: "upstream rejected sk-live-secret", status: 503 };
-  const direct = new ProviderError({ kind: "server", retryable: true, message: "the stream failed", cause: frame });
-  const nested = new ProviderError({ kind: "server", retryable: true, message: "the stream failed", cause: new Error("socket hang up", { cause: frame }) });
+  const direct = new ProviderError({ kind: "server", retryable: true, message: ownText`the stream failed`, cause: untypedCause(frame) });
+  const nested = new ProviderError({
+    kind: "server",
+    retryable: true,
+    message: ownText`the stream failed`,
+    cause: untypedCause(new Error("socket hang up", { cause: frame })),
+  });
 
   for (const failure of [direct, nested]) {
     const links: unknown[] = [];
@@ -103,8 +137,13 @@ test("a cause that is not an Error is rebuilt wherever it sits in the chain, bec
 
 test("a typed failure is scrubbed down its cause chain with its fields kept, and one that spells no secret passes as the same object", () => {
   const secrets = resolvedScrubSet({ credential: { secret: "sk-live-secret" }, transport: null });
-  const echoed = new ProviderError({ kind: "invalid", retryable: false, message: "the frame echoed sk-live-secret", cause: new Error("raw: sk-live-secret") });
-  const wrapped = new ProviderError({ kind: "invalid", retryable: false, message: "item 2 failed", requestId: "req-1", cause: echoed });
+  const echoed = new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: ownText`the frame echoed sk-live-secret`,
+    cause: untypedCause(new Error("raw: sk-live-secret")),
+  });
+  const wrapped = new ProviderError({ kind: "invalid", retryable: false, message: ownText`item 2 failed`, requestId: ownText`req-1`, cause: echoed });
 
   const scrubbed = scrubbedProviderError(wrapped, secrets);
 
@@ -117,7 +156,7 @@ test("a typed failure is scrubbed down its cause chain with its fields kept, and
   expect(inner.message).toMatch(/^the frame echoed \S+$/u);
   expect(`${inner.message} ${inner.stack ?? ""} ${errorMessage(inner.cause)}`).not.toContain("sk-live-secret");
 
-  const clean = new ProviderError({ kind: "server", retryable: true, message: "overloaded", cause: new Error("socket hang up") });
+  const clean = new ProviderError({ kind: "server", retryable: true, message: ownText`overloaded`, cause: untypedCause(new Error("socket hang up")) });
   expect(scrubbedProviderError(clean, secrets)).toBe(clean);
 });
 

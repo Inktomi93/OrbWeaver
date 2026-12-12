@@ -8,7 +8,6 @@
 // Every degrade is a `warning` event (D41).
 
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { cachePolicyContextOf, providerLogger, refusalWords, resolvedScrubSet, responseReplaySupportedFor } from "#backends/http";
@@ -24,8 +23,8 @@ import {
   placeExplicitCacheMarkers,
   requestFieldWarnings,
 } from "#backends/wire";
-import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest } from "#contract";
-import { chatLabelOf, generationOf, generationReadOf } from "#contract";
+import type { ChatRequestOnApi, ChatResult, OpenAiCompatChatRequest, ScrubbedWarning } from "#contract";
+import { chatLabelOf, generationOf, generationReadOf, ownText } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
@@ -85,7 +84,7 @@ function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
 async function drainWithReplay(
   run: (includeReasoning: boolean) => Promise<StreamDrain>,
   replay: OpenRouterSpelling["replay"],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): Promise<StreamDrain> {
   try {
     return await run(true);
@@ -107,9 +106,9 @@ interface ChatCompletionsTurnPlan {
 }
 
 /** The drop both apis of this wire report for a history tool result marked as an error. */
-export const TOOL_RESULT_ERROR_DROPPED: ResolvedWarning = {
+export const TOOL_RESULT_ERROR_DROPPED: ScrubbedWarning = {
   code: WARNING_CODE.toolResultErrorDropped,
-  message: "tool-result isError ignored: this wire's tool results have no error field",
+  message: ownText`tool-result isError ignored: this wire's tool results have no error field`,
 };
 
 /** The cache policy a turn on this wire runs under, on either api: implicit caching and the response replay are gated
@@ -176,7 +175,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   const automaticCache = automaticCachePlan(policy.plan);
   const { knobs, structured } = composed;
   const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
-  const warnings: ResolvedWarning[] = [
+  const warnings: ScrubbedWarning[] = [
     ...composed.warnings,
     ...ownServerRefusals(connection),
     ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS[WIRE.openaiCompat]["chat-completions"]),
@@ -294,6 +293,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
     at: finishedAt,
     label,
     route: connection.route,
+    secrets,
     providerMetadataKey,
     metadataFields: transport.metadataFields,
     warnings,
@@ -306,8 +306,8 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
     throw notice;
   }
   // The SDK's own drops, folded into the same array as the funnel's before the result is built.
-  warnings.push(...sdkWarnings(drain.warnings), ...cutCallWarnings(drain, composed.chosen, label));
-  warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection));
+  warnings.push(...sdkWarnings(drain.warnings, secrets), ...cutCallWarnings(drain, composed.chosen, label, secrets));
+  warnings.push(...servicePricedStandard(attempt.tap?.serviceTier(), connection, secrets));
   const response = turn.response();
   const folded = toChatResult(drain, {
     model: connection.model,

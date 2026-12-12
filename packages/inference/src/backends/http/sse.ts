@@ -12,7 +12,7 @@
 // fail a complete turn; the SDK downstream frames those bytes itself.
 
 import { parseJsonText } from "@orb/kit/json";
-import { ProviderError } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import { SSE_DONE } from "./wire-literals.ts";
 
 const SSE_DATA_PREFIX = "data:";
@@ -39,7 +39,7 @@ function parseSseLine(line: string): SseLine {
   }
   const value = parseJsonText(payload);
   if (value === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: SSE_NOT_JSON_MESSAGE });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${SSE_NOT_JSON_MESSAGE}` });
   }
   return { kind: "data", value };
 }
@@ -71,11 +71,12 @@ function decodeSseChunk(buffer: string, value: Uint8Array, decoder: TextDecoder)
 
 /** Every `data:` JSON payload of an SSE body, in order; stops at `[DONE]`. A final line the server never
  *  newline-terminated (spec-sloppy endpoints) is flushed at EOF. */
-export async function* parseOpenAiSse(body: ReadableStream<Uint8Array>): AsyncGenerator {
+export async function* parseOpenAiSse(body: AsyncIterable<Uint8Array>): AsyncGenerator {
   const decoder = new TextDecoder();
   let buffer = "";
-  // Every early exit (`[DONE]`, a refused line, the consumer's own `return`) leaves this loop, and the body's iterator
-  // cancels the body on that exit, so the request ends with the read instead of holding its socket open.
+  // Every early exit (`[DONE]`, a refused line, the consumer's own `return`) leaves this loop, and a stream's iterator
+  // cancels the body on that exit, so the request ends with the read instead of holding its socket open. A source that
+  // is already a reader's iteration (`readingSource`'s) leaves the cancel to that reader.
   for await (const value of body) {
     const decoded = decodeSseChunk(buffer, value, decoder);
     buffer = decoded.buffer;

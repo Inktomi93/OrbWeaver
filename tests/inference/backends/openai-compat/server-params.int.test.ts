@@ -4,8 +4,7 @@
 // @subject packages/inference/src/plan/server-params.ts
 import type { DeclaredCapability, DeclaredParam } from "@orb/contracts/inference";
 import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeysOf, OPENROUTER_PROVIDER_ID, userConnectionSchema } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage } from "@orb/inference";
+import type { ChatHistoryMessage, SentIntent } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -41,7 +40,7 @@ function declaredOf(params: readonly DeclaredParam[], extras?: JsonObject): Decl
 }
 
 /** One chat turn on a Custom endpoint; the body the endpoint received. */
-async function bodyOf(declared: DeclaredCapability, params: UserIntent): Promise<RecordedRequest["body"]> {
+async function bodyOf(declared: DeclaredCapability, params: SentIntent): Promise<RecordedRequest["body"]> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });

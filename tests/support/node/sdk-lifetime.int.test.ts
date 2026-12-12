@@ -5,7 +5,7 @@ import { ANTHROPIC_API_KEY_ENV, CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/pr
 import type { VerifyAuthResult } from "@orb/contracts/providers";
 import type { LogLevel } from "@orb/contracts/settings";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, ChatResult, Resolved } from "@orb/inference";
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { sql } from "drizzle-orm";
 import { vi } from "vitest";
 import { z } from "zod";
@@ -579,7 +579,7 @@ test("default native root cancellation joins actual child and reaped descendant 
 });
 
 test("default native observer construction refusal retains original fault and joins the adopted child", async () => {
-  const failure = new ProviderError({ kind: "invalid", retryable: false, message: "controlled native observation refusal" });
+  const failure = new ProviderError({ kind: "invalid", retryable: false, message: ownText`controlled native observation refusal` });
   let child: ChildProcessWithoutNullStreams | undefined;
   let closed = false;
   await using harness = await createServerHarness({

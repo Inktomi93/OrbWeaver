@@ -4,8 +4,8 @@
 // the catalog's effort picker.
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import { statesKnob } from "@orb/contracts/preset";
+import type { SentIntent } from "@orb/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -127,7 +127,7 @@ type OpenRouterApi = "chat-completions" | "anthropic-messages";
 
 /** The request one chat turn sent on an OpenRouter connection whose capability is loaded from a catalog row, so the
  *  catalog's own spelling of the model competes with the curated facts. `answer` is the one scripted route. */
-async function sendOnRoute(model: string, api: OpenRouterApi, params: UserIntent, answer: (request: Request) => Promise<Response>): Promise<void> {
+async function sendOnRoute(model: string, api: OpenRouterApi, params: SentIntent, answer: (request: Request) => Promise<Response>): Promise<void> {
   const providerFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     if (request.method === "GET") {
@@ -156,7 +156,7 @@ async function sendOnRoute(model: string, api: OpenRouterApi, params: UserIntent
   });
 }
 
-async function sentOnChat(model: string, params: UserIntent): Promise<RecordedRequest> {
+async function sentOnChat(model: string, params: SentIntent): Promise<RecordedRequest> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ content: "Done." }));
   await sendOnRoute(model, "chat-completions", params, (request) => server.execute(request));
@@ -164,7 +164,7 @@ async function sentOnChat(model: string, params: UserIntent): Promise<RecordedRe
   return sent;
 }
 
-async function sentOnMessages(model: string, params: UserIntent): Promise<RecordedRequest> {
+async function sentOnMessages(model: string, params: SentIntent): Promise<RecordedRequest> {
   const recorded: RecordedRequest[] = [];
   await sendOnRoute(model, "anthropic-messages", params, async (request) => {
     recorded.push(await recordRequest(request));

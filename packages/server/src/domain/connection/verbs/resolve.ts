@@ -9,6 +9,7 @@ import type {
   CapabilityTarget,
   ResolveChatCapabilityParams,
   ResolvedConnectionView,
+  RoutableTask,
   TokenizeResult,
 } from "@orb/contracts/inference";
 import { requireGenerationRead } from "@orb/contracts/inference";
@@ -44,22 +45,31 @@ const CHAT_ROLE: CapabilityTarget = { kind: "role", task: "chat" };
 
 /** The caller's own connection a capability target names: a role through the caller's bindings, a connection
  *  id only after the owner check that every id-taking verb here runs first (see `createCapabilities`). */
+// The connection a role resolves to for its task.
+async function resolveRole<T extends RoutableTask>(
+  ctx: ConnectionContext,
+  task: T,
+  params: Pick<ResolveChatCapabilityParams, "principal"> & { readonly signal: AbortSignal },
+): Promise<Resolved<T>> {
+  try {
+    return (await ctx.runtime.resolve({ task, principal: params.principal, signal: params.signal, reach: "full" })).resolved;
+  } catch (error) {
+    // A role read names no row, so its only no-row outcomes are an unbound role or a binding to a row that is gone; both
+    // mean the role has no model, which the client says in its own words.
+    if (error instanceof NoConnectionError) {
+      throw new RoleModelUnsetError(task, { cause: error });
+    }
+    throw error;
+  }
+}
+
 async function resolveChatTarget(
   ctx: ConnectionContext,
   params: ResolveChatCapabilityParams & { readonly signal: AbortSignal },
 ): Promise<ResolveOutcome["resolved"]> {
   const target = params.target ?? CHAT_ROLE;
   if (target.kind === "role") {
-    try {
-      return (await ctx.runtime.resolve({ task: target.task, principal: params.principal, signal: params.signal, reach: "full" })).resolved;
-    } catch (error) {
-      // A role read names no row, so its only no-row outcomes are an unbound role or a binding to a row that is gone; both
-      // mean the role has no model, which the client says in its own words.
-      if (error instanceof NoConnectionError) {
-        throw new RoleModelUnsetError(target.task, { cause: error });
-      }
-      throw error;
-    }
+    return await resolveRole(ctx, target.task, params);
   }
   if ((await fetchOwnedConnection(ctx.db, params.principal.userId, target.connectionId)) === null) {
     throw new ConnectionNotFoundError(target.connectionId);
@@ -117,9 +127,9 @@ export function createTokenizeWords(ctx: ConnectionContext): ConnectionService["
  *  with no model answers with no connection and no entries, which the pane says in its own words. */
 export function createWordStatus(ctx: ConnectionContext): ConnectionService["wordStatus"] {
   return async (params): Promise<WordStatusResult> => {
-    let resolved: Resolved;
+    let resolved: Resolved<"chat">;
     try {
-      resolved = await resolveChatTarget(ctx, { principal: params.principal, signal: params.signal });
+      resolved = await resolveRole(ctx, "chat", params);
     } catch (error) {
       if (error instanceof RoleModelUnsetError) {
         return { connection: null, metered: false, antislop: false, entries: [] };
@@ -131,12 +141,15 @@ export function createWordStatus(ctx: ConnectionContext): ConnectionService["wor
     if (row === null) {
       throw new ConnectionNotFoundError(resolved.connectionId);
     }
-    const entries = await ctx.runtime.catalogs.wordStatus(resolved, params.entries, params.signal);
+    // Each entry is read on the route a turn carrying it is sent on: the owner's Chat-role preset with the entries beside
+    // its own words, through the same expansion and route choice a turn makes.
+    const preset = await ctx.resolveChatRolePresetParams(params.principal.userId);
+    const status = await ctx.runtime.catalogs.wordStatus(resolved, preset, params.entries, params.signal);
     return {
       connection: { label: row.label, model: row.model },
       metered: resolved.provider.metered,
-      antislop: resolved.features.antislop,
-      entries: [...entries],
+      antislop: status.antislop,
+      entries: [...status.entries],
     };
   };
 }

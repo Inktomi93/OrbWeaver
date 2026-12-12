@@ -4,10 +4,12 @@
 // over the members this build names, and a member it does not name still reaches them at run time.
 
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { ownText } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { sdkWarnings } from "#inference/backends/language-model/result.ts";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type SdkWarning = Parameters<typeof sdkWarnings>[0][number];
@@ -54,20 +56,20 @@ test("a stream part type the table does not name is witnessed and the reply arou
   const { book, names } = recordingBook();
   const drained = await drainStream(
     streamOf([{ type: "text-start", id: "0" }, { type: "text-delta", id: "0", delta: "kept" }, futurePart(), { type: "text-end", id: "0" }, FINISH]),
-    { label: "fixture" },
+    { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS },
     book,
   );
   expect(drained.reply).toBe("kept");
   expect(names).toEqual([FUTURE]);
   // The control: a part type the table does name, here an ignored one, is not witnessed.
   const quiet = recordingBook();
-  await drainStream(streamOf([{ type: "ping" }, FINISH]), { label: "fixture" }, quiet.book);
+  await drainStream(streamOf([{ type: "ping" }, FINISH]), { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS }, quiet.book);
   expect(quiet.names).toEqual([]);
 });
 
 test("an SDK warning type this build does not name becomes a compatibility warning that carries the type", () => {
   const future = z.custom<SdkWarning>().parse({ type: FUTURE });
-  const [warning] = sdkWarnings([future]);
+  const [warning] = sdkWarnings([future], NO_PROVIDER_SECRETS);
   expect(warning).toMatchObject({ code: WARNING_CODE.sdkCompatibility });
   expect(warning?.message).toContain(FUTURE);
 });

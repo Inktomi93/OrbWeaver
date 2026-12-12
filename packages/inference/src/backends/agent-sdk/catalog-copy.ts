@@ -9,7 +9,7 @@ export const INTERRUPT_TIMEOUT_MS = 2000;
 export const DISCOVERY_STEP = "model discovery";
 export const TEARDOWN_STEP = "discovery turn teardown";
 
-export function stepTimedOutMessage(step: string, ms: number): string {
+export function stepTimedOutMessage<const Step extends string, const Ms extends number>(step: Step, ms: Ms): `agent-sdk ${Step} timed out after ${Ms}ms` {
   return `agent-sdk ${step} timed out after ${ms}ms`;
 }
 

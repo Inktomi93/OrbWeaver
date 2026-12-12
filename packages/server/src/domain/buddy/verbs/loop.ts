@@ -46,11 +46,11 @@ import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, GenerationCapability, ModelDeltaSink } from "@orb/contracts/inference";
 import { contextLimitSource, reasoningReplayOf } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
-import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
+import type { CarryReasoning } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ResolvedReasoning, ToolCallInput } from "@orb/inference";
+import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ResolvedReasoning, SentIntent, ToolCallInput } from "@orb/inference";
 import {
   effectiveKnobReadings,
   generationOf,
@@ -59,7 +59,6 @@ import {
   replayableReasoningParts,
   resolveCarryReasoning,
   resolveChat,
-  resolveSideGenSampling,
   runStructuredTurn,
   StructuredOutputError,
   toChatRequest,
@@ -108,7 +107,7 @@ import { selectProposalAnswers, selectSession } from "../persistence/workspace.t
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { addUsage, loopConnection, NO_USAGE, usageOf } from "../substrate/connection.ts";
+import { addUsage, loopConnection, loopTurnRoute, NO_USAGE, usageOf } from "../substrate/connection.ts";
 import {
   compactionCopy,
   promptRoomOf,
@@ -121,7 +120,7 @@ import {
   visibleEntries,
 } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
-import { presetIntent } from "../substrate/preset-intent.ts";
+import { postureIntent, presetIntent } from "../substrate/preset-intent.ts";
 import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import { serialCalls } from "../substrate/serial-calls.ts";
@@ -195,7 +194,7 @@ interface LoopTurn {
   readonly resolved: BuddyConnection;
   /** The build's generation intent, folded from the familiar's preset once per build. A compaction reads its own
    *  posture instead. */
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly smallWindow: boolean;
   readonly signal: AbortSignal;
   /** The build's companion block, or empty outside a build. */
@@ -218,7 +217,7 @@ type CompactionCause = { readonly trigger: BuddyCompactionTrigger; readonly step
 // (`substrate/preset-intent.ts`); the wire reads the same intent, so a prefix-bound model gets `drop_block` exactly when
 // the copy carries reasoning.
 // A compaction turn carries no reasoning and no tool blocks (`compactionCopy`), at the familiar's structured-read posture.
-const COMPACTION_PARAMS = resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_compaction);
+const COMPACTION_PARAMS = postureIntent(SIDE_GEN_POSTURES.buddy_compaction);
 
 function stepCarry(turn: LoopTurn): CarryReasoning {
   return resolveCarryReasoning(turn.params, generationOf(turn.resolved), []);
@@ -228,7 +227,7 @@ function stepCarry(turn: LoopTurn): CarryReasoning {
 // the live arm only a STEP passes — a compaction's summary is model text with no stored entry for it to become, so
 // streaming it would flash words on the Den that then vanish.
 interface TurnContent {
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly history: ChatTurnInput["history"];
   readonly tools: ChatTurnInput["tools"];
   /** The depth this copy's history pins its prompt-cache breakpoint at; absent on a compaction turn, whose copy
@@ -601,6 +600,8 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // command's trace row and the request that asked for it are one step's.
   live.stepTrace = step;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+  // `turn.resolved` is addressed by the route a tool turn is sent on (`loopConnection`), so the step's window and replay
+  // facts are its route's. The copy is cut before it can know it restates without tools, so a restatement reads them too.
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
   const read = generationReadOf(turn.resolved);
   const generation = read.generation;
@@ -961,13 +962,13 @@ export function createRunBuild(
     }
     using ceiling = watchCeiling(ctx, owned.owner.agentUserId, queued.signal);
     const run: BuddyBuildRunParams = { ...queued, signal: ceiling.signal };
-    const resolved = await loopConnection(ctx, principal, run.signal);
+    const { resolved, intent } = await loopTurnRoute(ctx, principal, run.signal);
     const { metered } = resolved.provider;
     // The build's sampling intent: the familiar's preset through the one fold a chat turn uses, bound once per build
     // because the generation capability its gate reads is fixed for the run. The session it runs on sizes the
     // reply cap, so the cap the request sends and the reserve the fit holds back are one number.
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
-    const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), resolved, view.size);
+    const params = presetIntent(intent, resolved, view.size);
     const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
     const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
     const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
@@ -1089,7 +1090,7 @@ interface LoopRun {
   readonly live: LiveRun;
   readonly resolved: Resolved<typeof BUDDY_TASK>;
   /** The build's generation intent, folded from the familiar's preset once per build. */
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly metered: boolean;
   readonly smallWindow: boolean;
   readonly react: RecordHostEvent;

@@ -8,14 +8,16 @@
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
-import type { IMAGE_ARMS, ImageSizeTier, ImageSpelling, ResolvedWarning, TokenDetails, TokenUsage } from "@orb/contracts/inference";
+import type { IMAGE_ARMS, ImageSizeTier, ImageSpelling, TokenDetails, TokenUsage } from "@orb/contracts/inference";
 import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, reasoningUsageOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { sniffMime } from "@orb/kit/image-sniff";
 import { z } from "zod";
-import type { GeneratedImage, ImageGenerateRequest, Resolved } from "#contract";
+import type { GeneratedImage, ImageGenerateRequest, Resolved, ScrubbedText, ScrubbedWarning } from "#contract";
+import { joinedText, ownText } from "#contract";
 import type { ImageRefusalReason } from "#src/contract/errors.ts";
 import { assertNever, ProviderError } from "#src/contract/errors.ts";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import { cacheAxesOf } from "#src/contract/usage-frame.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
@@ -154,7 +156,7 @@ interface PlanCommon {
   readonly seed?: number | undefined;
   /** How many pictures the reply should hold. */
   readonly asked: number;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 const IMAGE_CONFIG_KEY = "image_config";
@@ -247,7 +249,7 @@ export const OPENAI_COMPAT_IMAGES: ImageBackend<OpenAiCompatImagePlan> = {
           ...(input.ratio === undefined ? {} : { extraBody: { [IMAGE_CONFIG_KEY]: { [ASPECT_RATIO_KEY]: input.ratio } } }),
         };
       default:
-        return assertNever(wire, "OPENAI_COMPAT_IMAGES.spell");
+        return assertNever(wire, ownText`OPENAI_COMPAT_IMAGES.spell`);
     }
   },
 };
@@ -266,17 +268,30 @@ function foldNegative(prompt: string, negativePrompt: string | undefined): strin
 
 // One warning per feature the request states on a wire that drops it. The pixel size, the count and the edit mask
 // have codes of their own; a ratio or seed names the field and what was asked.
-const DROP_WARNING: Readonly<Record<WireFeature, (req: ImageGenerateRequest, note: string, editing: boolean) => ResolvedWarning | undefined>> = {
-  n: (req, note) => (req.n !== undefined && req.n !== DEFAULT_N ? { code: WARNING_CODE.imageCountDropped, message: `${note}; n was ignored` } : undefined),
-  size: (req, note) => (req.size === undefined ? undefined : { code: WARNING_CODE.imageSizeDropped, message: `${note}; size was ignored` }),
+const DROP_WARNING: Readonly<Record<WireFeature, (req: ImageGenerateRequest, note: string, editing: boolean) => ScrubbedWarning | undefined>> = {
+  n: (req, note) =>
+    req.n !== undefined && req.n !== DEFAULT_N
+      ? { code: WARNING_CODE.imageCountDropped, message: quotedText(`${note}; n was ignored`, NO_PROVIDER_SECRETS) }
+      : undefined,
+  size: (req, note) =>
+    req.size === undefined ? undefined : { code: WARNING_CODE.imageSizeDropped, message: quotedText(`${note}; size was ignored`, NO_PROVIDER_SECRETS) },
   aspectRatio: (req, note) =>
     req.aspectRatio === undefined
       ? undefined
-      : { code: WARNING_CODE.imageFeatureDropped, message: `${note}; aspectRatio was ignored`, field: "aspectRatio", value: req.aspectRatio },
+      : {
+          code: WARNING_CODE.imageFeatureDropped,
+          message: quotedText(`${note}; aspectRatio was ignored`, NO_PROVIDER_SECRETS),
+          field: "aspectRatio",
+          value: req.aspectRatio,
+        },
   seed: (req, note) =>
-    req.seed === undefined ? undefined : { code: WARNING_CODE.imageFeatureDropped, message: `${note}; seed was ignored`, field: "seed", value: req.seed },
+    req.seed === undefined
+      ? undefined
+      : { code: WARNING_CODE.imageFeatureDropped, message: quotedText(`${note}; seed was ignored`, NO_PROVIDER_SECRETS), field: "seed", value: req.seed },
   mask: (req, note, editing) =>
-    req.edit?.mask !== undefined && editing ? { code: WARNING_CODE.imageEditDropped, message: `${note}; the mask was dropped` } : undefined,
+    req.edit?.mask !== undefined && editing
+      ? { code: WARNING_CODE.imageEditDropped, message: quotedText(`${note}; the mask was dropped`, NO_PROVIDER_SECRETS) }
+      : undefined,
 };
 
 function isWireFeature(key: string): key is WireFeature {
@@ -287,7 +302,7 @@ function isWireFeature(key: string): key is WireFeature {
 const WIRE_FEATURES: readonly WireFeature[] = Object.keys(DROP_WARNING).filter(isWireFeature);
 
 // The init image and its references, clamped, when the capability admits an edit; else nothing, with a warning.
-function editSources(req: ImageGenerateRequest, canEdit: boolean, warnings: ResolvedWarning[]): readonly ImageInput[] {
+function editSources(req: ImageGenerateRequest, canEdit: boolean, warnings: ScrubbedWarning[]): readonly ImageInput[] {
   const { edit } = req;
   if (edit === undefined) {
     return [];
@@ -296,13 +311,13 @@ function editSources(req: ImageGenerateRequest, canEdit: boolean, warnings: Reso
   if (!canEdit) {
     warnings.push({
       code: WARNING_CODE.imageEditDropped,
-      message: `${model} lacks image-edit capability; generated text→image without the edit/reference input`,
+      message: ownText`${model} lacks image-edit capability; generated text→image without the edit/reference input`,
     });
     return [];
   }
   const sources = [...(edit.image === undefined ? [] : [edit.image]), ...(edit.references ?? []).slice(0, IMAGE_EDIT_REFERENCES_MAX)];
   if (sources.length === 0) {
-    warnings.push({ code: WARNING_CODE.imageEditDropped, message: `${model}: the edit carried no image this wire can use; generated text→image` });
+    warnings.push({ code: WARNING_CODE.imageEditDropped, message: ownText`${model}: the edit carried no image this wire can use; generated text→image` });
   }
   return sources;
 }
@@ -326,7 +341,11 @@ function plannedRatio(req: ImageGenerateRequest, wire: ImageWire, listed: readon
   const ratio = stated ?? (RATIO_FROM_SIZE[wire] && size !== undefined ? aspectRatioOf(size.width, size.height) : undefined);
   if (ratio !== undefined && listed !== undefined && !listed.includes(ratio)) {
     const asked = stated !== undefined || size === undefined ? "" : ` (asked ${String(size.width)}x${String(size.height)})`;
-    refusals.push({ cause: "ratio-unlisted", message: `${req.connection.model} takes no ${ratio} aspect ratio${asked}; it takes ${listed.join(", ")}` });
+    // The ratio is the caller's, so the sentence is scrubbed rather than proven own words.
+    refusals.push({
+      cause: "ratio-unlisted",
+      message: quotedText(`${req.connection.model} takes no ${ratio} aspect ratio${asked}; it takes ${listed.join(", ")}`, NO_PROVIDER_SECRETS),
+    });
   }
   return ratio;
 }
@@ -344,21 +363,23 @@ function nearestTier(size: ImageGenerateRequest["size"], tiers: readonly ImageSi
 
 // What a route refuses before its wire is read: a model that makes no pictures. The resolver already refuses a row
 // whose kind cannot serve `generateImage`, so only a generation model reaches here.
-function modelRefusals(connection: Resolved, label: string): Refusals {
+function modelRefusals(connection: Resolved, label: ScrubbedText): Refusals {
   const { capability } = connection;
   return capability.kind === "generation" && capability.generation.output.modalities.includes("image")
     ? []
-    : [{ cause: "no-image-output", message: `${label}: the model does not produce images` }];
+    : [{ cause: "no-image-output", message: ownText`${label}: the model does not produce images` }];
 }
 
 // The mask, when the request names one and the wire refuses it; the witness type lets only the mask be refused.
 function maskRefusals(wire: ImageWire, req: ImageGenerateRequest): Refusals {
   const refused = verdictReason(IMAGE_WITNESS[wire].mask, REFUSED_PREFIX);
-  return refused !== undefined && req.edit?.mask !== undefined ? [{ cause: "feature-refused", message: `${req.connection.model}: ${refused}` }] : [];
+  return refused !== undefined && req.edit?.mask !== undefined
+    ? [{ cause: "feature-refused", message: ownText`${req.connection.model}: ${quotedText(refused, NO_PROVIDER_SECRETS)}` }]
+    : [];
 }
 
 // One warning per stated feature the wire drops.
-function dropWarnings(wire: ImageWire, req: ImageGenerateRequest, editing: boolean): ResolvedWarning[] {
+function dropWarnings(wire: ImageWire, req: ImageGenerateRequest, editing: boolean): ScrubbedWarning[] {
   return WIRE_FEATURES.flatMap((feature) => {
     const dropped = verdictReason(IMAGE_WITNESS[wire][feature], DROPPED_PREFIX);
     return (dropped === undefined ? undefined : DROP_WARNING[feature](req, `${req.connection.model}: ${dropped}`, editing)) ?? [];
@@ -372,14 +393,17 @@ function pixelSize(size: NonNullable<ImageGenerateRequest["size"]>): PixelSize {
 /** Plan one image request on `backend`'s wires: the one request the route's wire carries, or every reason it cannot. */
 export function planImageRequest<P extends ImagePlan>(req: ImageGenerateRequest, backend: ImageBackend<P>): P | ImageRefusal {
   const { connection } = req;
-  const label = `${connection.providerId} generateImage (${connection.model})`;
+  const label = ownText`${connection.providerId} generateImage (${connection.model})`;
   const refusals = modelRefusals(connection, label);
   const wire = backend.wireOf(connection);
   if (wire === null) {
-    return { ok: false, refusals: [...refusals, { cause: "no-image-wire", message: `${label}: the connection's route declares no image-generation arm` }] };
+    return {
+      ok: false,
+      refusals: [...refusals, { cause: "no-image-wire", message: ownText`${label}: the connection's route declares no image-generation arm` }],
+    };
   }
   const generation = connection.capability.kind === "generation" ? connection.capability.generation : undefined;
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const sources = editSources(req, generation !== undefined && acceptsImageEdit(generation), warnings);
   warnings.push(...dropWarnings(wire, req, sources.length > 0));
   refusals.push(...maskRefusals(wire, req));
@@ -413,14 +437,14 @@ function imagesSpelling({ req, ratio }: SpellingInput, editing: boolean): WireSp
 }
 
 // A ratio the SDK does not take is dropped with a warning: the SDK would refuse the whole request before it left.
-function googleSpelling({ req, ratio, tiers }: SpellingInput, warnings: readonly ResolvedWarning[]): WireSpellings["google"] & Pick<PlanCommon, "warnings"> {
+function googleSpelling({ req, ratio, tiers }: SpellingInput, warnings: readonly ScrubbedWarning[]): WireSpellings["google"] & Pick<PlanCommon, "warnings"> {
   if (ratio === undefined) {
     return { warnings };
   }
   if (!isGoogleAspectRatio(ratio)) {
-    const dropped: ResolvedWarning = {
+    const dropped: ScrubbedWarning = {
       code: WARNING_CODE.imageFeatureDropped,
-      message: `${req.connection.model}: Gemini takes no ${ratio} aspect ratio; aspectRatio was ignored`,
+      message: quotedText(`${req.connection.model}: Gemini takes no ${ratio} aspect ratio; aspectRatio was ignored`, NO_PROVIDER_SECRETS),
       field: "aspectRatio",
       value: ratio,
     };
@@ -438,7 +462,10 @@ export function requireImagePlan<P extends ImagePlan>(req: ImageGenerateRequest,
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: plan.refusals.map((refusal) => refusal.message).join("; "),
+      message: joinedText(
+        plan.refusals.map((refusal) => refusal.message),
+        "; ",
+      ),
       imageRefusals: plan.refusals,
     });
   }
@@ -555,16 +582,21 @@ export function imageReplyAccounting(reply: unknown, spelling: ImageUsageSpellin
 /** The pictures a reply returned, checked against the plan: none is a failed call, and fewer than asked is said. */
 export function imageReplyOf(
   plan: ImagePlan,
-  reply: { readonly images: readonly GeneratedImage[]; readonly label: string; readonly model: string },
-): { readonly images: readonly GeneratedImage[]; readonly warnings: readonly ResolvedWarning[] } {
+  reply: { readonly images: readonly GeneratedImage[]; readonly label: ScrubbedText; readonly model: string },
+): { readonly images: readonly GeneratedImage[]; readonly warnings: readonly ScrubbedWarning[] } {
   if (reply.images.length === 0) {
     // A reply that ran and made no image is not retried on any wire: a retry spends again for the same answer.
-    throw new ProviderError({ kind: "server", retryable: false, message: `${reply.label}: image generation returned no images` });
+    throw new ProviderError({ kind: "server", retryable: false, message: ownText`${reply.label}: image generation returned no images` });
   }
   // An endpoint may take `n` and still answer with fewer pictures; the room is told, same as a wire with no count channel.
   const short =
     reply.images.length < plan.asked
-      ? [{ code: WARNING_CODE.imageCountDropped, message: `${reply.model}: asked for ${plan.asked} images and the endpoint returned ${reply.images.length}` }]
+      ? [
+          {
+            code: WARNING_CODE.imageCountDropped,
+            message: quotedText(`${reply.model}: asked for ${plan.asked} images and the endpoint returned ${reply.images.length}`, NO_PROVIDER_SECRETS),
+          },
+        ]
       : [];
   return { images: reply.images, warnings: short };
 }

@@ -6,8 +6,7 @@
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
+import type { ChatRequest, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { mediaPart, textPart } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
@@ -73,7 +72,7 @@ async function heldGeneration(root: Root, model: string): Promise<GenerationCapa
 }
 
 /** One native Gemini turn on `model`'s curated facts. */
-async function turnOn(root: Root, model: string, params: UserIntent, history: ChatHistory): Promise<ChatResult> {
+async function turnOn(root: Root, model: string, params: SentIntent, history: ChatHistory): Promise<ChatResult> {
   return await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(await wireConnection(root, { task: "chat", providerId: "google", model })),

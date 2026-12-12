@@ -35,8 +35,8 @@
 import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
 import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, SSE_DONE, scrubbedText, sseDataPayload, sseFrameTransform } from "#backends/http";
-import type { ProviderScrubSet } from "#contract";
-import { ProviderError } from "#contract";
+import type { ProviderScrubSet, ScrubbedText } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { DroppedVerdict, ReadVerdict, RefusedVerdict } from "#src/contract/wire-vocabulary.ts";
 import { REFUSED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 
@@ -180,11 +180,11 @@ function frameHandlingOf(type: string, mode: ResponsesFrameMode): FrameHandling 
 
 // A frame this route cannot model. `invalid` is the contract's structurally-invalid RESPONSE arm and is
 // non-retryable: the vendor will send the same shape again, so a retry only re-buys the refusal.
-function refuseFrame(detail: string): never {
+function refuseFrame(detail: ScrubbedText): never {
   throw new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `${ROUTE} received ${detail}, and the SDK's chunk union would drop it silently`,
+    message: ownText`${ROUTE} received ${detail}, and the SDK's chunk union would drop it silently`,
   });
 }
 
@@ -235,18 +235,19 @@ function rewriteFrame(frame: string, mode: ResponsesFrameMode, secrets: Provider
   // The preview is scrubbed before it is bounded: a server may echo the request's key into a frame, and a key the bound
   // cut in half would leave no spelling for a later scrub to find.
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    refuseFrame(`a data frame that is not a JSON object (${scrubbedText(payload, secrets, PAYLOAD_PREVIEW)})`);
+    refuseFrame(ownText`a data frame that is not a JSON object (${scrubbedText(payload, secrets, PAYLOAD_PREVIEW)})`);
   }
   const type = data["type"];
   if (typeof type !== "string") {
-    refuseFrame(`a data frame with no string "type" (${scrubbedText(payload, secrets, PAYLOAD_PREVIEW)})`);
+    refuseFrame(ownText`a data frame with no string "type" (${scrubbedText(payload, secrets, PAYLOAD_PREVIEW)})`);
   }
   const handling = frameHandlingOf(type, mode);
   if (handling === undefined) {
     return undefined;
   }
   if (handling.startsWith(REFUSED_PREFIX)) {
-    refuseFrame(`the frame "${type}" ${handling.slice(REFUSED_PREFIX.length)}`);
+    // The frame type is the server's word, so the sentence is scrubbed whole: a type can echo the request's key.
+    refuseFrame(scrubbedText(`the frame "${type}" ${handling.slice(REFUSED_PREFIX.length)}`, secrets));
   }
   const fold = foldOf(data);
   if (fold === undefined) {

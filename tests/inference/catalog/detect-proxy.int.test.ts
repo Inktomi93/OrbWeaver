@@ -379,7 +379,9 @@ test("a connection's declared sampler envelope and antislop survive detection be
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
-    params: { minP: 0.05, topA: 0.2, bannedStrings: ["her spine"], slopList: "flashnext", slopStrength: 2 },
+    params: await root.app.runtime.wordedIntent(connection, { minP: 0.05, topA: 0.2, bannedStrings: ["her spine"], slopList: "flashnext", slopStrength: 2 }, [
+      "Nate",
+    ]),
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history,
     slopAllowNames: ["Nate"],

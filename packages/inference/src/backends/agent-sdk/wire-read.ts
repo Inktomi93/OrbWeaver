@@ -8,6 +8,7 @@ import {
   agentSdkSessionIdSchema,
   compactionTriggerSchema,
   compactResultSchema,
+  ownText,
   ProviderError,
   rateLimitStatusSchema,
   sdkActivityStatusSchema,
@@ -315,5 +316,5 @@ export function assertSdkMessageRead(message: unknown): void {
     }
   }
   // Schema issues contain untrusted property paths; a raw cause would expose those bytes through error serializers.
-  throw new ProviderError({ kind: "invalid", retryable: false, message: MALFORMED_EXTERNAL_MESSAGE });
+  throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${MALFORMED_EXTERNAL_MESSAGE}` });
 }

@@ -7,8 +7,9 @@
 import type { LocalTextEncoding } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
-import { ProviderError } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
 import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
 
@@ -68,7 +69,7 @@ async function settleTextBatch(cache: LocalLightModelCache, group: TextGroup, ba
       ? cache.embedTexts(group.modelId, texts, undefined, group.encoding)
       : cache.embedClipTexts(group.modelId, texts, undefined, group.encoding));
     if (vectors.length !== batch.length) {
-      throw new ProviderError({ kind: "server", retryable: false, message: "local-light: the text batch returned the wrong vector count" });
+      throw new ProviderError({ kind: "server", retryable: false, message: ownText`local-light: the text batch returned the wrong vector count` });
     }
     for (const [index, item] of batch.entries()) {
       const vector = vectors[index];
@@ -170,7 +171,10 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
         },
         (error: unknown) => {
           queryLoads.delete(modelId);
-          log.warn({ modelId, err: toError(error).message }, "local-light: the query worker could not load the encoder; queries run on the shared worker");
+          log.warn(
+            { modelId, err: scrubbedText(toError(error).message, NO_PROVIDER_SECRETS) },
+            "local-light: the query worker could not load the encoder; queries run on the shared worker",
+          );
         },
       ),
     );
@@ -178,7 +182,7 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
 
   function admit<T>(run: () => Promise<T>): Promise<T> {
     if (pending >= LOCAL_LIGHT_MAX_PENDING) {
-      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: INFERENCE_QUEUE_FULL_MESSAGE }));
+      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: ownText`${INFERENCE_QUEUE_FULL_MESSAGE}` }));
     }
     pending += 1;
     return run().finally(() => {

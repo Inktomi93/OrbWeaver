@@ -33,6 +33,7 @@ import {
   tokenPricingSchema,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { WordListView } from "@orb/contracts/word-lists";
@@ -43,10 +44,12 @@ import { z } from "zod";
 import type { SessionEntryWriter } from "./agent.ts";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, ReplaceableSessionStore } from "./agent-sdk-native.ts";
 import type { WireCaptureSink } from "./backend.ts";
-import type { ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
+import type { FailureCause, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { Resolved } from "./resolved.ts";
 import type { EmbedRequest, RoleClientsWithSignal } from "./roles.ts";
+import type { OwnWords, ScrubbedText } from "./scrubbed.ts";
 import type { ImageToPng } from "./wire.ts";
+import type { WordedIntent } from "./words.ts";
 
 export interface SpanAttrs {
   readonly [key: string]: string | number | boolean | undefined;
@@ -291,11 +294,22 @@ export interface CatalogDraft {
   readonly signal: AbortSignal;
 }
 
+// The fields a failure and a server's words ride in. Each takes only the scrubbed brands, so a raw provider error or string
+// in one fails `tsc`; every other field is one of the app's own facts (an id, a count, a literal, a local path).
+const LOG_TEXT_FIELDS = ["err", "error", "cause", "detail", "reason", "body", "message", "reported", "authError"] as const;
+type LogTextField = (typeof LOG_TEXT_FIELDS)[number];
+
+/** A log line's fields: its failure and text fields scrubbed (SECURITY: an operator log gets pasted into bug reports). */
+export type LogFields = Readonly<Record<string, unknown>> & { readonly [Field in LogTextField]?: ScrubbedText | FailureCause | null | undefined };
+
+/** One log level: fields, then a message the code names or the scrubber minted. */
+type LogLine = <const Message extends string>(fields: LogFields, message: Message & OwnWords<Message>) => void;
+
 export interface InferenceLog {
-  readonly debug: (fields: Readonly<Record<string, unknown>>, message: string) => void;
-  readonly info: (fields: Readonly<Record<string, unknown>>, message: string) => void;
-  readonly warn: (fields: Readonly<Record<string, unknown>>, message: string) => void;
-  readonly error: (fields: Readonly<Record<string, unknown>>, message: string) => void;
+  readonly debug: LogLine;
+  readonly info: LogLine;
+  readonly warn: LogLine;
+  readonly error: LogLine;
 }
 
 export interface SnapshotStore {
@@ -372,6 +386,12 @@ type InferenceSecurityEvent = "connection_owner_mismatch";
 
 /** Reads the owner's Word lists library lists by name, for a turn's expansion of a preset's attached lists. */
 export type ReadWordListsOp = (ownerId: UserId, names: readonly string[]) => Promise<readonly WordListView[]>;
+
+/** Expand `intent`'s word lists for a turn on `connection` that leaves `names` alone: the one read of the turn's lists.
+ *  The caller hands the result to the turn-route door and to the send.
+ *  @param names - the names the send states, or `null` only where no room stands behind the send and so none exist.
+ *  A slop list expands into bias only beside names, so a mint without the send's names can answer another route. */
+export type WordedIntentOp = (connection: Resolved, intent: UserIntent, names: readonly string[] | null) => Promise<WordedIntent>;
 
 export interface InferenceDeps {
   readonly scheduleTimeout: ScheduleOp;

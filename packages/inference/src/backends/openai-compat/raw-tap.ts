@@ -30,13 +30,15 @@
 // `reasoning_content` before the SDK parses. A key a route is seen to send that no table names becomes a table row once a
 // witness shows it.
 
-import type { ChatDeltaKey, ResolvedWarning, RouteKey, SamplerKnob } from "@orb/contracts/inference";
+import type { ChatDeltaKey, RouteKey, SamplerKnob } from "@orb/contracts/inference";
 import { CHAT_DELTA_KEY, CHAT_DELTA_KEYS, WARNING_CODE } from "@orb/contracts/inference";
 import { z } from "zod";
+import { scrubbedText } from "#backends/http";
 import { filteredFinish } from "#backends/language-model";
 import type { DrainCallbacks, MetadataTable, StreamDrain, WitnessBook } from "#backends/wire";
 import { foldUnnamedFields, foldWitnesses, hasOutcome, witnessBook, witnessUnnamedFields } from "#backends/wire";
-import type { RefusalEvent } from "#contract";
+import type { ProviderScrubSet, RefusalEvent, ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
 import type { ProviderLogger, WitnessLog } from "#src/contract/http.ts";
 import type { ReadVerdict } from "#src/contract/wire-vocabulary.ts";
 import { SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
@@ -71,7 +73,7 @@ export interface RawTap {
   /** The vendor's `system_fingerprint` when this tap reads it (a `raw-chunk` transport), else `undefined`. */
   readonly fingerprint?: () => string | undefined;
   /** One warning per sampler the server reported it left out or ran at another value. */
-  readonly samplerWarnings: () => readonly ResolvedWarning[];
+  readonly samplerWarnings: (secrets: ProviderScrubSet) => readonly ScrubbedWarning[];
   /** The service tier the stream last reported, which neither SDK's chat chunk schema keeps. */
   readonly serviceTier: () => string | undefined;
 }
@@ -320,23 +322,27 @@ function samplerWarningsOf(
   dropped: ReadonlySet<string>,
   changes: readonly SamplerChange[],
   knobOfKey: (key: string) => SamplerKnob | undefined,
-): ResolvedWarning[] {
+  secrets: ProviderScrubSet,
+): ScrubbedWarning[] {
   const left = new Set([...dropped, ...changes.filter((change) => change.effective === null).map((change) => change.parameter)]);
-  const leftOut = [...left].map((name): ResolvedWarning => {
+  const leftOut = [...left].map((name): ScrubbedWarning => {
     const sampler = knobOfKey(name);
     const knob = sampler === undefined ? undefined : adjustedKnobOf(sampler);
     return {
       code: WARNING_CODE.sdkUnsupportedSetting,
       ...(knob === undefined ? {} : { knob }),
-      message: `the server left out "${name}": no route it chose for this model takes it`,
+      message: ownText`the server left out "${scrubbedText(name, secrets)}": no route it chose for this model takes it`,
     };
   });
   const changed = changes
     .filter((change) => change.effective !== null && !left.has(change.parameter))
     .map(
-      (change): ResolvedWarning => ({
+      (change): ScrubbedWarning => ({
         code: WARNING_CODE.sdkCompatibility,
-        message: `the server ran "${change.parameter}" at ${jsonText(change.effective)} where ${jsonText(change.requested)} was asked${change.reason === undefined ? "" : ` (${change.reason})`}`,
+        message: scrubbedText(
+          `the server ran "${change.parameter}" at ${jsonText(change.effective)} where ${jsonText(change.requested)} was asked${change.reason === undefined ? "" : ` (${change.reason})`}`,
+          secrets,
+        ),
       }),
     );
   return [...leftOut, ...changed];
@@ -385,7 +391,7 @@ export function chatCompletionsTap(args: {
     book,
     serviceTier: (): string | undefined => serviceTier,
     ...(args.fingerprint === "raw-chunk" ? { fingerprint: (): string | undefined => fingerprint } : {}),
-    samplerWarnings: () => samplerWarningsOf(dropped, changes, args.samplerKnobOfKey),
+    samplerWarnings: (secrets) => samplerWarningsOf(dropped, changes, args.samplerKnobOfKey, secrets),
   };
 }
 
@@ -442,14 +448,16 @@ interface FoldTapArgs {
   readonly drained: StreamDrain;
   readonly model: string;
   readonly at: number;
-  readonly label: string;
+  readonly label: ScrubbedText;
   // The route the payload came from.
   readonly route: RouteKey;
+  // What the server-chosen names the witnesses report are scrubbed of.
+  readonly secrets: ProviderScrubSet;
   // The key the fold reads the vendor bag from, which a tap-read fingerprint is filed under.
   readonly providerMetadataKey: string;
   // The verdict table of the bag the transport's SDK files under that key.
   readonly metadataFields: MetadataTable;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
   readonly log: ProviderLogger;
   // The backend's record of what it has already logged.
   readonly logged: WitnessLog;
@@ -461,19 +469,27 @@ interface FoldTapArgs {
 export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; readonly events: readonly RefusalEvent[] } {
   const { tap, drained } = args;
   const refusal = tap?.eventOf(args.model, args.at) ?? null;
-  args.warnings.push(...(tap?.samplerWarnings() ?? []));
+  args.warnings.push(...(tap?.samplerWarnings(args.secrets) ?? []));
   foldWitnesses({
     report: tap?.book.report() ?? { things: [], truncated: false },
     answered: refusal !== null || hasOutcome(drained),
     label: args.label,
     route: args.route,
+    secrets: args.secrets,
     warnings: args.warnings,
     log: args.log,
     logged: args.logged,
   });
   const fields = witnessBook();
   witnessUnnamedFields(fields, args.metadataFields, drained.providerMetadata?.[args.providerMetadataKey]);
-  foldUnnamedFields(fields.report(), { label: args.label, route: args.route, warnings: args.warnings, log: args.log, logged: args.logged });
+  foldUnnamedFields(fields.report(), {
+    label: args.label,
+    route: args.route,
+    secrets: args.secrets,
+    warnings: args.warnings,
+    log: args.log,
+    logged: args.logged,
+  });
   const fingerprinted = withFingerprint(drained, tap?.fingerprint?.(), args.providerMetadataKey);
   return refusal === null ? { drain: fingerprinted, events: [] } : { drain: filteredFinish(fingerprinted), events: [refusal] };
 }

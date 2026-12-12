@@ -8,11 +8,11 @@ import { OPENROUTER_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/in
 import type { UserIntent } from "@orb/contracts/preset";
 import { statedOnRoutes, statesKnob } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
-import { attachmentVerdictOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, capabilityReadOf, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { ADAPTIVE_DEFAULT_EFFORT } from "#inference/contract/resolve.ts";
+import { attachmentVerdictOf } from "#inference/roles/attachment-fit.ts";
 import { routerHost, SONNET_5_5 } from "../../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 
@@ -92,7 +92,7 @@ async function requestSentOn(model: string, params: UserIntent = {}): Promise<Re
   await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
-    params,
+    params: await root.app.runtime.wordedIntent(connection, params, null),
     systemPrompt: { static: "You are terse.", dynamic: "" },
     history: [ASK],
   });

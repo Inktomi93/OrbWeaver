@@ -54,6 +54,7 @@ import type {
   HistoryMediaKind,
   Resolved,
   ResolvedWarning,
+  SentIntent,
   ToolCallInput,
 } from "@orb/inference";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageId, ModelId, PersonaId, UserConnectionId, UserId } from "@orb/kit/ids";
@@ -156,7 +157,10 @@ export interface TurnRequest {
   readonly prompt: AssembledPrompt;
   /** The SHAPE-shaped history (egocentric-scoped, spliced, squashed, name-stamped). */
   readonly history: readonly ChatHistoryMessage[];
+  /** The params the turn states and records on its reply. */
   readonly intent: UserIntent;
+  /** What the turn sends: `intent` with its word lists expanded once, the value its turn route was asked with. */
+  readonly sent: SentIntent;
   readonly kind: TurnKind;
   /** The rolling-pair cache breakpoint offset from the tail; null means no safe boundary this round. */
   readonly cacheBreakpointFromEnd: number | null;

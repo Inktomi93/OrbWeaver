@@ -10,7 +10,7 @@ import type { BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_STATS } from "@orb/contracts/buddy";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { ProviderError, resolveSideGenSampling, StructuredOutputError } from "@orb/inference";
+import { ProviderError, StructuredOutputError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { redactSecretShapes } from "@orb/kit/secret-redaction";
 import { z } from "zod";
@@ -18,6 +18,7 @@ import type { BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddyConnection } from "./connection.ts";
 import { usageOf } from "./connection.ts";
+import { postureIntent } from "./preset-intent.ts";
 import { runSideTurn } from "./side-turn.ts";
 
 /** A soul as the voice reads it: a name, and one personality line. */
@@ -97,7 +98,7 @@ export async function askSoul(
   const answer = await runSideTurn({ traceName: "buddy-soul", payloadSchema: soulSchema, prompt: soulRequest(input.companion) }, async (prompt) => {
     const result = await ctx.runChatTurn({
       connection: input.resolved,
-      params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_soul),
+      params: postureIntent(SIDE_GEN_POSTURES.buddy_soul),
       systemPrompt: { static: SOUL_PROMPT, dynamic: "" },
       signal: input.signal,
       history: [{ role: "user", content: [{ type: "text", text: prompt }] }],

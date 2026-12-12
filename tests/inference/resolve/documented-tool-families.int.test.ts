@@ -13,8 +13,7 @@
 
 import type { DeclaredCapability, GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved, SentIntent } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -54,7 +53,7 @@ interface Sent {
 /** The tool choice and intent a turn asks with. */
 interface TurnAsk {
   readonly toolChoice?: ToolChoice;
-  readonly params?: UserIntent;
+  readonly params?: SentIntent;
 }
 
 /** One tool turn on `connection` under `toolChoice`, through the real executor, and the body the endpoint received. */

@@ -3,6 +3,7 @@
 
 import type { ModelKind } from "@orb/contracts/inference";
 import { z } from "zod";
+import { quotedText } from "#backends/http";
 import { unpinnedWindowLine } from "#backends/wire";
 import {
   isProbeModel,
@@ -206,7 +207,7 @@ function ollamaWindow(
   const pinText = show?.parameters === undefined ? undefined : NUM_CTX_RE.exec(show.parameters)?.[1];
   const pinned = pinText === undefined ? undefined : Number.parseInt(pinText, 10);
   if (pinned === 0) {
-    args.warn?.(unpinnedWindowLine(model));
+    args.warn?.(quotedText(unpinnedWindowLine(model), args.secrets));
   }
   const window =
     pinned === undefined || pinned === 0

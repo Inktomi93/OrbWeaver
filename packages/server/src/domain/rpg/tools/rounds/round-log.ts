@@ -79,7 +79,7 @@ export function logExtractionOutcome(args: {
  *  report a loss differently). TWO classes, each with its own event and neither silent:
  *
  *   • DROPPED — the call's args were non-JSON or failed their schema; nothing of it applied
- *     (`malformedToolCalls`, mirroring the fold's silent `continue`s).
+ *     (`malformedToolCallDetails`, mirroring the fold's silent `continue`s).
  *   • STRIPPED — the call PARSED and applied, minus one or more keys the schema never declared
  *     (`strippedToolCallKeys`). zod `z.object` is strip-mode, so an invented key (`update_party.mana` where a
  *     `trackerDeltas` entry belonged) used to land as a SUCCESS record with its write silently gone — a quiet

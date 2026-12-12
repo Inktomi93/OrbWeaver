@@ -16,12 +16,15 @@
 // reply's body, directly or through a `pipeThrough`, a `tee`, a constant, or a destructured binding (`const { body } =
 // res`, `const [ours, theirs] = res.body.tee()`). A body handed to a function as a plain stream (the SSE and NDJSON line
 // readers) is that reader's to bound, by its own line limit; the rule cannot follow a parameter.
+//
+// The rule also refuses a raw stream reader outside its declared homes; that half lives in `./raw-stream-reader.ts`.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
+import { READER_HOMES_SCHEMA, READER_SHAPES_SCHEMA, rawReaderCheck, readerHomesOf, readerShapesOf } from "./raw-stream-reader.ts";
 import { STATIC_CONST_DEPTH, stableBinding, staticKeyName, staticMemberName, unwrapTsValue } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { alternation, restrictionRule } from "./syntax.ts";
@@ -30,7 +33,7 @@ import { alternation, restrictionRule } from "./syntax.ts";
 const WHOLE_BODY_READS: ReadonlySet<string> = new Set(["text", "json", "arrayBuffer", "blob", "bytes", "formData"]);
 
 const UNBOUNDED_READ_MESSAGE =
-  "Read a fetch reply through the capped reader in packages/inference/src/backends/http/capped-body.ts (readSuccessBody, readCapped), or drain its body through readBounded in packages/kit/src/bounded-read/index.ts: a read with no bound lets a hostile or broken server grow the process without limit.";
+  "Read a fetch reply through the capped reader in packages/inference/src/backends/http/capped-body.ts (readSuccessBody, readCapped), or drain its body through readBounded in packages/kit/src/stream-read/index.ts: a read with no bound lets a hostile or broken server grow the process without limit.";
 const RAW_SEND_MESSAGE =
   "Send through the shared door in packages/inference/src/backends/http/ (fetchJson, or a vendor SDK given wrapFetch's fetch): a direct call of an injected fetch skips the host pin, the capped and scrubbed error read, the classification and the error wrapping.";
 
@@ -112,12 +115,28 @@ const STREAM_DRAINS: ReadonlySet<string> = new Set(["getReader", "pipeTo"]);
 const BODY = "body";
 const ARRAY_FROM_ASYNC = { object: "Array", method: "fromAsync" } as const;
 
+const READ_RULE_OPTIONS_SCHEMA = {
+  type: "object",
+  properties: { replyBodies: { type: "boolean" }, readerShapes: READER_SHAPES_SCHEMA, readerHomes: READER_HOMES_SCHEMA },
+  additionalProperties: false,
+} as const;
+
+// The rule's one option object, which the schema has validated.
+const ruleOption = (options: readonly unknown[]): unknown => options[0];
+
 /** Refuses a whole-body read (`.text()`, `.json()`, `.arrayBuffer()`, `.blob()`, `.bytes()`, `.formData()`) of a fetch
  *  `Response`, and a drain of its body stream (`getReader()`, `pipeTo()`, `for await`, `Array.fromAsync`), directly or
- *  through a `pipeThrough`, a `tee`, a constant that holds one or a binding destructured from one. */
+ *  through a `pipeThrough`, a `tee`, a constant that holds one or a binding destructured from one. With
+ *  `replyBodies: false` only the raw reader check runs: outside a declared `readerHomes` file, every reference to a raw
+ *  stream reader, and with `readerShapes` every reader shape declared outside the homes (`./raw-stream-reader.ts`). */
 export const unboundedReplyReadRule: OrbRule = {
-  meta: { type: "problem", schema: [] },
+  meta: { type: "problem", schema: [READ_RULE_OPTIONS_SCHEMA] },
   create(context: OrbRuleContext): RuleVisitor {
+    const option = ruleOption(context.options);
+    const rawReaders = rawReaderCheck(context, readerHomesOf(option), readerShapesOf(option));
+    if (typeof option === "object" && option !== null && Reflect.get(option, "replyBodies") === false) {
+      return rawReaders.visitor;
+    }
     const { checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const types = doorTypes(checker);
     const isReply = (value: TSESTree.Node): boolean => isResponse(types, checker.getTypeAtLocation(toTs.get(value)));
@@ -168,9 +187,11 @@ export const unboundedReplyReadRule: OrbRule = {
       return from !== undefined && isReplyBody(from, depth + 1);
     };
     const report = (node: TSESTree.Node): void => {
+      rawReaders.claim(node);
       context.report({ node, message: UNBOUNDED_READ_MESSAGE });
     };
     return {
+      ...rawReaders.visitor,
       "CallExpression > MemberExpression.callee"(member: TSESTree.MemberExpression): void {
         const name = staticMemberName(member);
         if (typeof name === "string" && WHOLE_BODY_READS.has(name) && isResponse(types, checker.getTypeAtLocation(toTs.get(member.object)))) {
@@ -250,7 +271,7 @@ const SCRUB_CALLS = alternation(SCRUB_NAMES);
 const SCRUBBED_TEXT = `:matches([callee.name=${SCRUB_CALLS}], [callee.property.name='${SAFE_MESSAGE}'])`;
 const BUILT_IN_ERRORS = alternation(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "EvalError", "URIError"]);
 const SCRUB_MESSAGE =
-  "Scrub provider text with scrubbedText and keep a cause with scrubbedCause or scrubbedError (packages/inference/src/backends/http/sanitize.ts): a hand-built scrub can run in the leaking order, and a cause rebuilt from text drops the error class and the system code the probe health reader needs.";
+  "Scrub provider text with scrubbedText and keep a cause with scrubbedCause or scrubbedError (packages/inference/src/contract/sanitize.ts): a hand-built scrub can run in the leaking order, and a cause rebuilt from text drops the error class and the system code the probe health reader needs.";
 
 // The hand-built scrubs the selectors see in place, the shapes the shared helpers replace.
 const HAND_BUILT_SCRUB_SELECTORS = [

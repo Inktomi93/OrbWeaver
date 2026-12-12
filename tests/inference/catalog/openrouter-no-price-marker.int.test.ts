@@ -8,10 +8,10 @@ import { expect, test } from "@orb/testkit/node";
 import type { OpenAiServer, RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { noPriceMarkersLine } from "#inference/backends/wire/list-copy.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const BASE_URL = "https://catalog.test/api/v1";

@@ -186,3 +186,58 @@ test("disposing the actual root revokes a held public response and its execution
   expect(calls).toEqual([PUBLIC_URL]);
   expect(root.timers.pending()).toBe(0);
 });
+
+// A public body that serves nothing and holds its first read open, recording when that read starts and when the body is
+// cancelled: only a cancel of the held reader can reach it, since the scripted fetch never ties the body to a signal.
+function heldPublicBody(): { readonly body: ReadableStream<Uint8Array>; readonly readStarted: Promise<void>; readonly cancelled: () => boolean } {
+  const readStarted = Promise.withResolvers<void>();
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull: (): Promise<void> => {
+        readStarted.resolve();
+        return new Promise<void>(() => undefined);
+      },
+      cancel: (): void => {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { body, readStarted: readStarted.promise, cancelled: () => cancelled };
+}
+
+test("a caller abort while the owned byte reader waits on a read cancels the public body", async () => {
+  const held = heldPublicBody();
+  await using root = await createServerHarness({
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]), fetch: () => Promise.resolve(new Response(held.body)) },
+  });
+  const stop = new AbortController();
+  const response = await root.app.egress.safeFetch(PUBLIC_URL, { signal: stop.signal, allowedHosts: [PUBLIC_HOST], maxBytes: 1024 });
+  const reading = response.bytes().then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await held.readStarted;
+  expect(held.cancelled()).toBe(false);
+  stop.abort();
+  expect(await reading).toMatchObject({ name: "AbortError" });
+  await expect.poll(held.cancelled).toBe(true);
+});
+
+test("disposing the root while the owned byte reader waits on a read cancels the public body", async () => {
+  const held = heldPublicBody();
+  await using root = await createServerHarness({
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]), fetch: () => Promise.resolve(new Response(held.body)) },
+  });
+  const response = await root.app.egress.safeFetch(PUBLIC_URL, { signal: new AbortController().signal, allowedHosts: [PUBLIC_HOST], maxBytes: 1024 });
+  const reading = response.bytes().then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await held.readStarted;
+  expect(held.cancelled()).toBe(false);
+  await root[Symbol.asyncDispose]();
+  expect(await reading).toMatchObject({ name: "AbortError" });
+  expect(held.cancelled()).toBe(true);
+});

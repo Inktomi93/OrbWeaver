@@ -2,7 +2,7 @@
 // chat-internal `loadParticipantViews` once, then calls the verb/engine factories and assembles the typed
 // `ChatService` (so a missing/renamed verb fails tsc). Every verb body lives in its `verbs/*` factory.
 
-import type { ClaimChatOp, RequestTurnOp } from "@orb/contracts/chat";
+import type { ClaimChatOp, RequestTurnOp, ResolveNextTurnSpeakerNamesOp } from "@orb/contracts/chat";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatId } from "@orb/kit/ids";
 import { createChatContext } from "./context.ts";
@@ -61,7 +61,13 @@ export function createVisibleExtractQuiet(deps: DbAssemblyInput<VisibleExtractQu
 export function createChatService(
   input: ChatAssemblyContext,
   deps: ChatServiceDeps,
-): { readonly service: ChatService; readonly requestTurn: RequestTurnOp; readonly signupInvites: SignupInviteOps; readonly claimChat: ClaimChatOp } {
+): {
+  readonly service: ChatService;
+  readonly requestTurn: RequestTurnOp;
+  readonly signupInvites: SignupInviteOps;
+  readonly claimChat: ClaimChatOp;
+  readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp;
+} {
   const admission = createHandoffBarrier();
   const ctx = createChatContext({
     ...input,
@@ -72,7 +78,11 @@ export function createChatService(
   });
   // The quiet-generation seam: a non-canon generation through the chat's OWN resolved connection (the marker
   // build's model access — never the summarizer rail). Standalone factory, the ExtractQuiet precedent.
-  const quietGenerate = createQuietGenerate({ runChatTurn: ctx.runChatTurn, resolveChatPresetParams: ctx.resolveChatPresetParams });
+  const quietGenerate = createQuietGenerate({
+    runChatTurn: ctx.runChatTurn,
+    wordedIntent: ctx.wordedIntent,
+    resolveChatPresetParams: ctx.resolveChatPresetParams,
+  });
   // THE ONE husk→real transition (R0). Built here and injected into every verb bundle that can be the first
   // real activity in a room, so no verb owns the column, the stats timing or the list fan.
   const claimChat = createClaimChat(ctx);
@@ -99,6 +109,7 @@ export function createChatService(
       prng: ctx.prng,
       passageCounter: ctx.passageCounter,
       runChatTurn: ctx.runChatTurn,
+      wordedIntent: ctx.wordedIntent,
       tools: ctx.tools,
       resolveImageUrl: ctx.resolveImageUrl,
       storeInlineReplyImage: ctx.storeInlineReplyImage,
@@ -170,7 +181,7 @@ export function createChatService(
   const assemblePreview = createInvitePreview(ctx, { loadParticipantViews });
   const invites = createInvites(ctx, { emit: deps.emit, loadParticipantViews, claimChat, assemblePreview });
   const signupInvites = createSignupInvite(ctx, { ...deps.signup, assemblePreview, emit: deps.emit });
-  const read = createRead(ctx, {
+  const { resolveNextTurnSpeakerNames, ...read } = createRead(ctx, {
     openTurns: deps.openTurns,
     loadParticipantViews,
     loadParticipantViewsBatch,
@@ -217,5 +228,6 @@ export function createChatService(
     // Returned so the compose root hands the SAME instance to the ops built outside this bundle: the in-flight
     // map is what stops two concurrent first claims from replaying the creation stats twice.
     claimChat,
+    resolveNextTurnSpeakerNames,
   };
 }

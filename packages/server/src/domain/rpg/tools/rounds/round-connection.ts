@@ -3,11 +3,15 @@
 // refuses a disabled host) or for a host who asked in person (populate, resync, promote), so none spends a disabled
 // account.
 
+import type { NextTurnVoice } from "@orb/contracts/chat";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { Resolved } from "@orb/inference";
-import { isResolveRefusal, runStructuredChat, withPresetWindow } from "@orb/inference";
+import type { Resolved, WordFreeIntent } from "@orb/inference";
+import { generationOf, isResolveRefusal, runStructuredChat, turnRouteOf, withPresetWindow } from "@orb/inference";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
+import type { WireReady } from "@orb/kit/json-schema";
+import type { RpgStateParams } from "#src/domain/rpg/contract/params.ts";
 import type { ExtractCtx, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
+import { toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 
 /** The structured-output schema NAME the structured extraction passes as `responseFormat.name` (OpenAI
  *  `json_schema.name`; Anthropic tool name). One home — no scattered magic string. */
@@ -16,13 +20,45 @@ const EXTRACTION_SCHEMA_NAME = "rpg_state_extraction";
 /** The params every state round sends: the room preset's reasoning, and the output cap that thinking is paid from, so
  *  an admin turns a round's thinking down, or off, where every other turn of the room is dialed. The rest of the
  *  preset is the narrator's voice, which a tool round must not inherit. */
-export async function stateRoundIntent(deps: RpgRoundsDeps, chatId: ChatId): Promise<UserIntent> {
-  const { effort, thinkingBudgetTokens, maxOutputTokens } = await deps.rpgChatOps.resolveChatPresetParams(chatId);
+export async function stateRoundIntent(deps: RpgRoundsDeps, chatId: ChatId): Promise<WordFreeIntent> {
+  return roundIntentOf(await deps.rpgChatOps.resolveChatPresetParams(chatId));
+}
+
+function roundIntentOf({ effort, thinkingBudgetTokens, maxOutputTokens }: UserIntent): WordFreeIntent {
   return {
     ...(effort === undefined ? {} : { effort }),
     ...(thinkingBudgetTokens === undefined ? {} : { thinkingBudgetTokens }),
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
   };
+}
+
+/** The params a state round and the room's next character turn send on `conn`, from one read of the room preset: the
+ *  route each is sent on is asked with them. The turn's word lists expand with the names that turn states, as chat
+ *  answers them, so a slop list moves this read's route exactly as it moves the turn's. */
+export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId, conn: Resolved<"chat">, voice: NextTurnVoice): Promise<RpgStateParams> {
+  const turn = await deps.rpgChatOps.resolveChatPresetParams(chatId);
+  const names = await deps.rpgChatOps.resolveNextTurnSpeakerNames(chatId, voice);
+  return { round: roundIntentOf(turn), turn: await deps.wordedIntent(conn, turn, names) };
+}
+
+/** The window of the route a state round is sent on, which can differ from the connection's first offered route: a
+ *  forced tool round's, or the structured extraction's under its schema, a side generation as `extractStructured`
+ *  sends it. The round is priced against it. */
+export function stateRoundWindowOf(
+  conn: Resolved<"chat">,
+  round: { readonly toolRound: boolean; readonly params: WordFreeIntent; readonly extractionSchema: WireReady },
+): number {
+  const sentOn = round.toolRound
+    ? toolRoundRoute(conn, round.params)
+    : turnRouteOf(conn, {
+        params: round.params,
+        posture: "side-gen",
+        tools: false,
+        terminal: false,
+        continues: false,
+        structured: { format: { name: EXTRACTION_SCHEMA_NAME, schema: round.extractionSchema } },
+      });
+  return generationOf(sentOn.connection).context.window;
 }
 
 /** Emit the extraction JSON TEXT: a READ-ONLY structured emission (no tools mounted — extraction never mutates

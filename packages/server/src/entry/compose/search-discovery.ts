@@ -5,8 +5,7 @@ import type { DomainEvent } from "@orb/contracts/events";
 import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { findSeedEmbedding } from "@orb/default-content";
-import type { RoleClientsWithSignal } from "@orb/inference";
-import type { IdSource, UserId } from "@orb/kit/ids";
+import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { PubSub } from "@orb/kit/pubsub";
 import type { Clock } from "@orb/kit/time";
@@ -93,7 +92,7 @@ export interface SearchDiscoveryComposeDeps {
   readonly audit: AuditWiring["log"];
   /** The per-FUNDER role-client binder (§8.5b): embeddings/search/discovery resolve the entity OWNER's rows
    *  (vector tasks are owner-scoped, §7.5) and the workload's acting user for the summarize passes. */
-  readonly roleClientsFor: (funderUserId: UserId) => Promise<RoleClientsWithSignal>;
+  readonly roleClientsFor: EmbeddingsAssemblyContext["roleClientsFor"];
   readonly resolveEmbeddingConnection: ResolveEmbeddingConnection;
   readonly searchModelReadiness: SearchModelReadiness;
   readonly withStableEmbeddingBinding: EmbeddingsAssemblyContext["withStableEmbeddingBinding"];
@@ -101,6 +100,7 @@ export interface SearchDiscoveryComposeDeps {
   readonly attachCardTagByName: TagService["attachCardTagByName"];
   /** The card owner's Utility-role preset params (D304) — distill + analyze. */
   readonly resolveUtilityPresetParams: DiscoveryAssemblyContext["resolveUtilityPresetParams"];
+  readonly wordedIntent: EmbeddingsAssemblyContext["wordedIntent"];
   readonly character: Pick<CharacterService, "listEmbeddableCharacterIds" | "loadCardText">;
   readonly assets: Pick<AssetsService, "listImageAssetIds" | "loadAssetBytes" | "assetCasRefById">;
   readonly settings: Pick<SettingsService, "loadUserSettings" | "updateUserSettingsSection">;
@@ -182,6 +182,7 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     db,
     roleClientsFor,
     resolveUtilityPresetParams: deps.resolveUtilityPresetParams,
+    wordedIntent: deps.wordedIntent,
     resolveEmbeddingConnection: deps.resolveEmbeddingConnection,
     withStableEmbeddingBinding: deps.withStableEmbeddingBinding,
     now,

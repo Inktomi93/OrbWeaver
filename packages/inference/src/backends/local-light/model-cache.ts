@@ -14,15 +14,18 @@ import type { DataType, DeviceType, Tensor } from "@huggingface/transformers";
 import type { LocalLightDevice, LocalTextEncoding, RerankOnnx } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_DEVICES, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
-import { readBounded } from "@orb/kit/bounded-read";
 import { toError } from "@orb/kit/error-message";
 import { everyMember, isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
+import { readBounded } from "@orb/kit/stream-read";
 import { isDataType, resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
 import { EMBED_WINDOWED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
+import { NO_PROVIDER_SECRETS, scrubbedCause, scrubbedError, scrubbedText } from "#src/contract/sanitize.ts";
+import type { ScrubbedText } from "#src/contract/scrubbed.ts";
+import { ownText } from "#src/contract/scrubbed.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
 import { localLightCpuThreads, readsUnder } from "./cpu-budget.ts";
 import { CACHE_DIR_NOT_CREATABLE_MESSAGE, HEAD_FILE_LIMIT_BYTES, LOCAL_LIGHT_ABORTED_MESSAGE, TRANSFORMERS_LOADER_FRAMES } from "./local-light-copy.ts";
@@ -54,7 +57,7 @@ async function loadExecutionKernel(module: string | undefined): Promise<Transfor
   // eslint-disable-next-line no-restricted-syntax -- Only the testkit sets this provider seam; production boot passes none. The import evaluates the module before the shape check runs, so the check refuses using a wrong module, not loading one.
   const execution: unknown = await import(module);
   if (!isKernelModule(execution)) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light: kernel execution module has no library loader" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`local-light: kernel execution module has no library loader` });
   }
   const kernel = await execution.loadTransformers(loadTransformers);
   kernel.env.fetch = execution.fetch;
@@ -74,7 +77,7 @@ function resolveDevice(configured: LocalLightDevice | undefined): DeviceType {
 }
 
 function abortedError(): ProviderError {
-  return new ProviderError({ kind: "aborted", retryable: false, message: LOCAL_LIGHT_ABORTED_MESSAGE });
+  return new ProviderError({ kind: "aborted", retryable: false, message: ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}` });
 }
 
 // In-process ONNX work can't be interrupted mid-run, so a request checks at task boundaries and stops WAITING on
@@ -98,7 +101,7 @@ function tensorRows(t: Tensor): Float32Array[] {
     throw new ProviderError({
       kind: "server",
       retryable: false,
-      message: "local-light: a model produced an integer tensor where float embeddings/logits were expected",
+      message: ownText`local-light: a model produced an integer tensor where float embeddings/logits were expected`,
     });
   }
   const rows: Float32Array[] = [];
@@ -115,17 +118,22 @@ function tensorRows(t: Tensor): Float32Array[] {
 }
 
 // The lib's processor and model calls are typed `any`; the named output map is checked here, where it enters.
-function outputMap(value: unknown, modelId: ModelId, stage: string): Record<string, unknown> {
+function outputMap(value: unknown, modelId: ModelId, stage: "processor" | "model"): Record<string, unknown> {
   if (!isPlainObject(value)) {
-    throw new ProviderError({ kind: "server", retryable: false, message: `local-light model "${modelId}" ${stage} returned no output map` });
+    throw new ProviderError({ kind: "server", retryable: false, message: ownText`local-light model "${modelId}" ${stage} returned no output map` });
   }
   return value;
 }
 
-function requireTensor(out: Record<string, unknown>, key: string, modelId: ModelId, TensorCtor: TransformersModule["Tensor"]): Tensor {
+function requireTensor(
+  out: Record<string, unknown>,
+  key: "logits" | "last_hidden_state" | "input_ids" | "text_embeddings" | "image_embeddings",
+  modelId: ModelId,
+  TensorCtor: TransformersModule["Tensor"],
+): Tensor {
   const value = out[key];
   if (!(value instanceof TensorCtor)) {
-    throw new ProviderError({ kind: "server", retryable: false, message: `local-light model "${modelId}" produced no "${key}" output tensor` });
+    throw new ProviderError({ kind: "server", retryable: false, message: ownText`local-light model "${modelId}" produced no "${key}" output tensor` });
   }
   return value;
 }
@@ -217,7 +225,7 @@ async function loadWithCpuFallback<T>(own: OwnModelLoad, device: DeviceType, log
     if (device === CPU_DEVICE) {
       throw err;
     }
-    log.warn({ err: String(err), device }, "local-light: model load failed on device; retrying on cpu");
+    log.warn({ err: scrubbedText(String(err), NO_PROVIDER_SECRETS), device }, "local-light: model load failed on device; retrying on cpu");
     return await own(() => build(CPU_DEVICE));
   }
 }
@@ -327,8 +335,8 @@ function cacheDirError(cause: unknown): ProviderError {
   return new ProviderError({
     kind: "server",
     retryable: false,
-    message: CACHE_DIR_NOT_CREATABLE_MESSAGE,
-    cause,
+    message: ownText`${CACHE_DIR_NOT_CREATABLE_MESSAGE}`,
+    cause: scrubbedError(cause, NO_PROVIDER_SECRETS),
   });
 }
 
@@ -336,7 +344,7 @@ function cacheDirError(cause: unknown): ProviderError {
 // is operator-only and is logged here rather than carried on the error — see cacheDirError.
 async function ensureCacheDir(dir: string, log: InferenceLog): Promise<void> {
   await mkdir(dir, { recursive: true }).catch((err: unknown) => {
-    log.error({ err, cacheDir: dir }, "local-light: the model cache directory is not creatable");
+    log.error({ err: scrubbedCause(err, NO_PROVIDER_SECRETS), cacheDir: dir }, "local-light: the model cache directory is not creatable");
     throw cacheDirError(err);
   });
 }
@@ -362,7 +370,12 @@ function fitPairToWindow(tok: PairTokenizer, query: string, document: string, ma
 }
 
 function tokenizerError(modelId: ModelId, cause: unknown): ProviderError {
-  return new ProviderError({ kind: "server", retryable: false, message: `local-light reranker "${modelId}": tokenizing the pairs failed`, cause });
+  return new ProviderError({
+    kind: "server",
+    retryable: false,
+    message: ownText`local-light reranker "${modelId}": tokenizing the pairs failed`,
+    cause: scrubbedError(cause, NO_PROVIDER_SECRETS),
+  });
 }
 
 // Run tokenizer work, surfacing a failure as a typed provider error naming the model.
@@ -374,8 +387,13 @@ function tokenizeBatch<T>(modelId: ModelId, run: () => T): T {
   }
 }
 
+// The detail can quote a repo's file names and a preset's dtype, so it is scrubbed rather than proven own words.
 function rerankLoadError(modelId: ModelId, detail: string): ProviderError {
-  return new ProviderError({ kind: "invalid", retryable: false, message: `local-light reranker "${modelId}": ${detail}` });
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: ownText`local-light reranker "${modelId}": ${scrubbedText(detail, NO_PROVIDER_SECRETS)}`,
+  });
 }
 
 // The lib options a reranker's ONNX serving selects. An architecture the row names no file for is refused: serving
@@ -399,7 +417,7 @@ function rerankFileOptions(modelId: ModelId, onnx: RerankOnnx): { dtype: DataTyp
 // A head file's downloaded body, bounded at `HEAD_FILE_LIMIT_BYTES`. One past the bound is refused, never cut, because a
 // cut weight file parses as a different file. It drains through kit's bounded reader, not the HTTP door's capped text
 // reader: the worker's import graph may reach no module door (policy `local-light-worker-no-door`).
-async function readHeadFileBody(res: Response, label: string): Promise<Uint8Array<ArrayBuffer>> {
+async function readHeadFileBody(res: Response, label: ScrubbedText): Promise<Uint8Array<ArrayBuffer>> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   if (res.body === null) {
@@ -414,7 +432,7 @@ async function readHeadFileBody(res: Response, label: string): Promise<Uint8Arra
     throw read.tearDown.error;
   }
   if (!read.whole) {
-    throw new ProviderError({ kind: "server", retryable: false, message: `${label}: the download ran past ${HEAD_FILE_LIMIT_BYTES} bytes` });
+    throw new ProviderError({ kind: "server", retryable: false, message: ownText`${label}: the download ran past ${HEAD_FILE_LIMIT_BYTES} bytes` });
   }
   const bytes = new Uint8Array(size);
   let offset = 0;
@@ -452,10 +470,10 @@ async function readRepoFile(
     throw new ProviderError({
       kind: "server",
       retryable: true,
-      message: `local-light reranker "${modelId}": ${file} download failed (HTTP ${String(res.status)})`,
+      message: ownText`local-light reranker "${modelId}": ${scrubbedText(file, NO_PROVIDER_SECRETS)} download failed (HTTP ${res.status})`,
     });
   }
-  const bytes = await readHeadFileBody(res, `local-light reranker "${modelId}": ${file}`);
+  const bytes = await readHeadFileBody(res, ownText`local-light reranker "${modelId}": ${scrubbedText(file, NO_PROVIDER_SECRETS)}`);
   if (cached !== null) {
     // Write beside the target and rename over it, as the lib's own file cache does, so a crash mid-write can never
     // leave a half file that reads as cached.
@@ -487,7 +505,10 @@ async function loadHeadRepairing(
     if (cachedFiles.size === 0 || !mod.env.allowRemoteModels) {
       throw err;
     }
-    log.warn({ modelId: repo.modelId, err: String(err) }, "local-light: a cached reranker head did not load; fetching its files again");
+    log.warn(
+      { modelId: repo.modelId, err: scrubbedText(String(err), NO_PROVIDER_SECRETS) },
+      "local-light: a cached reranker head did not load; fetching its files again",
+    );
     await Promise.all([...cachedFiles].map((path) => rm(path, { force: true })));
     return await loadStHead((file) => readRepoFile(mod, repo, file, () => undefined));
   }
@@ -503,7 +524,7 @@ type LoadedReranker =
 // is the encoder's last owner. The caller needs the load's failure; a failed release is the operator's to read.
 async function refuseEncoder(model: RerankModel, failure: unknown, modelId: ModelId, log: InferenceLog): Promise<never> {
   await model.dispose().catch((err: unknown) => {
-    log.warn({ modelId, err: String(err) }, "local-light: a refused reranker encoder did not dispose");
+    log.warn({ modelId, err: scrubbedText(String(err), NO_PROVIDER_SECRETS) }, "local-light: a refused reranker encoder did not dispose");
   });
   throw failure;
 }
@@ -515,7 +536,7 @@ function readScores(loaded: LoadedReranker, out: Record<string, unknown>, modelI
   }
   const hidden = requireTensor(out, "last_hidden_state", modelId, TensorCtor);
   if (!(hidden.data instanceof Float32Array)) {
-    throw new ProviderError({ kind: "server", retryable: false, message: `local-light model "${modelId}" produced non-f32 hidden states` });
+    throw new ProviderError({ kind: "server", retryable: false, message: ownText`local-light model "${modelId}" produced non-f32 hidden states` });
   }
   return scoreHiddenStates(loaded.scorer, hidden.data, hidden.dims);
 }
@@ -524,7 +545,7 @@ function scoreCountError(modelId: ModelId, scored: number, pairs: number): Provi
   return new ProviderError({
     kind: "server",
     retryable: false,
-    message: `local-light model "${modelId}" scored ${String(scored)} of ${String(pairs)} pairs in one pass`,
+    message: ownText`local-light model "${modelId}" scored ${scored} of ${pairs} pairs in one pass`,
   });
 }
 
@@ -620,7 +641,7 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
   const servingFor = (key: string): RerankServingKey => {
     const serving = servings.get(key);
     if (serving === undefined) {
-      throw new ProviderError({ kind: "server", retryable: false, message: "local-light: a reranker load ran for an unregistered serving" });
+      throw new ProviderError({ kind: "server", retryable: false, message: ownText`local-light: a reranker load ran for an unregistered serving` });
     }
     return serving;
   };
@@ -701,7 +722,11 @@ export function createModelCache(config: ModelCacheConfig): LocalLightModelCache
               const rows = tensorRows(requireTensor(out, "text_embeddings", modelId, TensorCtor));
               const vector = rows[0];
               if (rows.length !== 1 || vector === undefined) {
-                throw new ProviderError({ kind: "server", retryable: false, message: "local-light: a singleton text pass returned the wrong vector count" });
+                throw new ProviderError({
+                  kind: "server",
+                  retryable: false,
+                  message: ownText`local-light: a singleton text pass returned the wrong vector count`,
+                });
               }
               return vector;
             },

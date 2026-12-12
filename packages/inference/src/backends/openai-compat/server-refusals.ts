@@ -13,8 +13,8 @@ import { DEFAULT_SAMPLER_KEYS, refusedFieldFact, roleLevelFor, stricterRoleHandl
 import { errorMessage } from "@orb/kit/error-message";
 import type { Clock } from "@orb/kit/time";
 import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS, refusedRequestFieldOf, scrubbedText, typedTurnFailure } from "#backends/http";
-import type { ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
-import { generationReadOf, ProviderError } from "#contract";
+import type { ProviderErrorKind, ProviderScrubSet, Resolved, ScrubbedText } from "#contract";
+import { generationReadOf, ownText, ProviderError } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 
 // The server's own text for a refusal this file re-voices, so a reader can still see what it said.
@@ -38,7 +38,7 @@ interface ErrorWordsRefusal {
   // The server's words for this refusal.
   readonly words: RegExp;
   // The fix, in the reader's words.
-  readonly message: string;
+  readonly message: ScrubbedText;
   // Whether the turn could have drawn it: the jinja refusal answers only a turn that carries tools.
   readonly applies: (turn: { readonly carriesTools: boolean }) => boolean;
   // The connection fact the refusal names, which a stricter statement on the connection fixes.
@@ -50,7 +50,7 @@ interface ReplyNoticeRefusal {
   // The notice's fixed opening, matched against the start of the whole reply.
   readonly prefix: string;
   // What happened, in the reader's words; the notice itself follows as the server's words.
-  readonly message: string;
+  readonly message: ScrubbedText;
 }
 
 type SpelledRefusal = ErrorWordsRefusal | ReplyNoticeRefusal;
@@ -62,7 +62,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     on: "error",
     kind: "invalid",
     words: /requires --jinja flag/iu,
-    message: "this llama.cpp server runs without --jinja, so tool calls are off; start it with --jinja",
+    message: ownText`this llama.cpp server runs without --jinja, so tool calls are off; start it with --jinja`,
     applies: ({ carriesTools }) => carriesTools,
     fact: "tools-off",
   },
@@ -73,7 +73,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     on: "error",
     kind: "invalid",
     words: /system message must be at the beginning|roles must alternate|unexpected message role|system role (?:is )?not supported/iu,
-    message: CHAT_TEMPLATE_ROLES_REFUSAL,
+    message: ownText`${CHAT_TEMPLATE_ROLES_REFUSAL}`,
     applies: () => true,
     fact: "roles",
   },
@@ -82,7 +82,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
   "literouter-memory-notice": {
     on: "reply",
     prefix: LITEROUTER_MEMORY_NOTICE_PREFIX,
-    message: "LiteRouter sent its chat-memory setup notice instead of a reply, so nothing was saved",
+    message: ownText`LiteRouter sent its chat-memory setup notice instead of a reply, so nothing was saved`,
   },
   // LiteRouter wraps a reply whose reasoning used up the output cap as a 502 after its own provider attempts. The same
   // turn under the same cap fails the same way, so it is the cap, never a retry.
@@ -90,7 +90,7 @@ const SPELLED_REFUSALS: Readonly<Record<ErrorSpelling, SpelledRefusal>> = {
     on: "error",
     kind: "max_output",
     words: /output token limit was exhausted by model reasoning/iu,
-    message: "the model spent the whole output cap reasoning and wrote no answer",
+    message: ownText`the model spent the whole output cap reasoning and wrote no answer`,
     applies: () => true,
   },
 };
@@ -104,7 +104,8 @@ interface SpelledRefusalArgs {
   readonly connection: Pick<Resolved, "features">;
   readonly error: unknown;
   readonly classified: ProviderError;
-  readonly label: string;
+  readonly label: ScrubbedText;
+  readonly secrets: ProviderScrubSet;
   readonly carriesTools: boolean;
   // The message-handling level the turn ran at, which a roles fix tightens past.
   readonly roleLevel: () => RoleHandling;
@@ -143,8 +144,9 @@ function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | null {
         ...args.classified.carried(),
         kind: refusal.kind,
         retryable: false,
-        detail: spelling,
-        message: `${args.label}: ${refusal.message} (the server said: ${match[0].slice(0, SERVER_DETAIL_LIMIT)})`,
+        detail: ownText`${spelling}`,
+        // Scrubbed whole, then bounded: a bound first could cut a key the scrub then cannot spell.
+        message: ownText`${args.label}: ${refusal.message} (the server said: ${scrubbedText(match[0], args.secrets, SERVER_DETAIL_LIMIT)})`,
         serverFact,
         cause: args.classified,
       });
@@ -155,7 +157,7 @@ function spelledServerRefusal(args: SpelledRefusalArgs): ProviderError | null {
 
 interface TurnFailureContext {
   readonly connection: Pick<Resolved, "features" | "model" | "wire" | "capability" | "facts" | "connectionId">;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly secrets: ProviderScrubSet;
   readonly log: ProviderLogger;
   // The structured plan's schema mode, read when the vendor refuses the schema.
@@ -190,7 +192,7 @@ export function turnFailureClassifier(ctx: TurnFailureContext): (err: unknown) =
     }
     const classified = typedTurnFailure(err, { label, secrets, wire: connection.wire, now: ctx.now, log: ctx.log, model: connection.model, mode: ctx.mode });
     return (
-      spelledServerRefusal({ connection, error: err, classified, label, carriesTools: ctx.carriesTools, roleLevel }) ??
+      spelledServerRefusal({ connection, error: err, classified, label, secrets, carriesTools: ctx.carriesTools, roleLevel }) ??
       withRefusedField(classified, err, connection)
     );
   };
@@ -205,7 +207,7 @@ interface ReplyRefusalArgs {
   readonly connection: Pick<Resolved, "features">;
   readonly reply: string;
   readonly usage: LanguageModelV4Usage | undefined;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly secrets: ProviderScrubSet;
 }
 
@@ -226,8 +228,8 @@ export function spelledReplyRefusal(args: ReplyRefusalArgs): ProviderError | nul
       return new ProviderError({
         kind: "invalid",
         retryable: false,
-        detail: spelling,
-        message: `${args.label}: ${refusal.message} (the server said: ${words})`,
+        detail: ownText`${spelling}`,
+        message: ownText`${args.label}: ${refusal.message} (the server said: ${words})`,
       });
     }
   }

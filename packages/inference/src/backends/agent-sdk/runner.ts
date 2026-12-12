@@ -4,7 +4,6 @@
 
 import type { HookCallback, Options, SDKMessage, SDKUserMessage, SessionStore } from "@anthropic-ai/claude-agent-sdk";
 import { HOOK_EVENTS } from "@anthropic-ai/claude-agent-sdk";
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf, WIRE } from "@orb/contracts/inference";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -20,8 +19,10 @@ import type {
   ChatResult,
   FinishedChatResult,
   Resolved,
+  ScrubbedText,
+  ScrubbedWarning,
 } from "#contract";
-import { generationReadOf, ProviderError, postureFactsOf, postureOfRequest } from "#contract";
+import { generationReadOf, ownText, ProviderError, postureFactsOf, postureOfRequest } from "#contract";
 import type { IdleAbort, WitnessLog } from "#src/contract/http.ts";
 import type { StructuredPlan } from "#src/contract/structured.ts";
 import type { AnthropicCacheDirective, NormalizeImageBytes } from "#src/contract/wire.ts";
@@ -44,7 +45,7 @@ import { consumeTurnStream } from "./turn-stream.ts";
 function sdkStructuredPlanOf(
   connection: Resolved,
   req: Pick<AgentSdkChatRequest, "responseFormat" | "terminalTools">,
-  label: string,
+  label: ScrubbedText,
 ): { readonly options: { outputFormat?: { type: "json_schema"; schema: Record<string, unknown> } }; readonly plan: StructuredPlan | undefined } {
   const formats = req.responseFormat === undefined ? [] : [req.responseFormat];
   const tools = req.terminalTools ?? [];
@@ -54,7 +55,7 @@ function sdkStructuredPlanOf(
   const plan = requireStructuredPlan(connection, { formats, tools }, label);
   const planned = plan.responseFormat;
   if (formats.length > 0 && planned === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the structured plan carried no payload`, model: connection.model });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: the structured plan carried no payload`, model: connection.model });
   }
   return { options: planned === undefined ? {} : { outputFormat: { type: "json_schema", schema: planned.schema } }, plan };
 }
@@ -183,7 +184,7 @@ export interface AgentSdkTurnState {
 
 // What the request gives up before the spawn: the translator's drops, the server's own refusals, the tool, field and
 // role-floor drops, and the plan's downgrades.
-function requestWarnings(req: AgentSdkChatRequest, generationWarnings: readonly ResolvedWarning[], plan: StructuredPlan | undefined): ResolvedWarning[] {
+function requestWarnings(req: AgentSdkChatRequest, generationWarnings: readonly ScrubbedWarning[], plan: StructuredPlan | undefined): ScrubbedWarning[] {
   return [
     ...generationWarnings,
     ...ownServerRefusals(req.connection),
@@ -198,12 +199,16 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   const { connection } = req;
   const { sessions, logged } = state;
   if (connection.capability.kind !== "generation") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `agent-sdk chat: the connection's model is a ${connection.capability.kind} model` });
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`agent-sdk chat: the connection's model is a ${connection.capability.kind} model`,
+    });
   }
   const generation = connection.capability.generation;
   const turnId = deps.ids.typeId(ID_PREFIX.inferenceTurn);
   const startedAt = deps.now();
-  const label = `agent-sdk chat (${connection.model})`;
+  const label = ownText`agent-sdk chat (${connection.model})`;
   const structured = sdkStructuredPlanOf(connection, req, label);
   const gen = toSdkGeneration(connection, generation, {
     params: req.params,
@@ -282,11 +287,12 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   // The observer saw the turn as the runtime answered it; the caller receives it folded against the plan, as every wire's.
   const result = foldedAgainst(consumed, structured.plan);
   // A runtime frame no table names rides as a warning; the answer comes by other frames, so it never fails the turn.
-  foldUnnamedFields(witnessed.report(), { label, route: connection.route, warnings, log: log.base, logged });
+  foldUnnamedFields(witnessed.report(), { label, route: connection.route, secrets: resolvedScrubSet(connection), warnings, log: log.base, logged });
   // The warnings array is final HERE (the funnel's drops, the translator's second gate, the tool and prefill drops,
   // the witnessed frames), so the emit waits only for `result.usage`; a turn that throws before its result emits nothing.
   emitTurnReceipts({
     log: log.base,
+    secrets: resolvedScrubSet(connection),
     turnId,
     knobs: gen.knobs,
     generation,
@@ -379,8 +385,8 @@ async function* idleBounded(stream: AsyncIterable<SDKMessage>, idle: IdleAbort, 
       () =>
         reject(
           isIdleTrip(idle.signal.reason)
-            ? new ProviderError({ kind: "server", retryable: true, message: "agent-sdk: no frame within the idle ceiling; the turn was aborted", model })
-            : new ProviderError({ kind: "aborted", retryable: false, message: TURN_CANCELLED_MESSAGE, model }),
+            ? new ProviderError({ kind: "server", retryable: true, message: ownText`agent-sdk: no frame within the idle ceiling; the turn was aborted`, model })
+            : new ProviderError({ kind: "aborted", retryable: false, message: ownText`${TURN_CANCELLED_MESSAGE}`, model }),
         ),
       { once: true },
     );
@@ -402,7 +408,7 @@ async function* idleBounded(stream: AsyncIterable<SDKMessage>, idle: IdleAbort, 
 
 // The warning a preset's `advanced.parallelToolCalls` earns on this wire (`plan/tools.ts` owns it). Asked only on a turn
 // that carries tools: without tools the setting governs nothing on any wire.
-function parallelToolWarnings(req: AgentSdkChatRequest): readonly ResolvedWarning[] {
+function parallelToolWarnings(req: AgentSdkChatRequest): readonly ScrubbedWarning[] {
   const carriesTools = req.toolServer !== undefined || (req.terminalTools?.length ?? 0) > 0;
   return carriesTools ? planParallelControl(req.connection, req.params).warnings : [];
 }
@@ -503,7 +509,7 @@ function logSessionDecision(
   log.session({ chatId, sessionId: resume ?? null, disposition });
 }
 
-function appendWarnings(result: ChatResult, warnings: readonly ResolvedWarning[], at: number, onEvent: ((event: ChatEvent) => void) | undefined): ChatResult {
+function appendWarnings(result: ChatResult, warnings: readonly ScrubbedWarning[], at: number, onEvent: ((event: ChatEvent) => void) | undefined): ChatResult {
   if (warnings.length === 0) {
     return result;
   }

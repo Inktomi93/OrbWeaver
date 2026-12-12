@@ -13,7 +13,6 @@ import type {
   NestedUsage,
   ProviderId,
   ReasoningItemOrigin,
-  ResolvedWarning,
   ResponseCache,
 } from "@orb/contracts/inference";
 import {
@@ -29,11 +28,20 @@ import {
 import { isPlainObject } from "@orb/kit/guards";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { z } from "zod";
-import { cacheHitRatioOf } from "#backends/http";
+import { cacheHitRatioOf, scrubbedText } from "#backends/http";
 import type { MeasuredCost, StreamDrain } from "#backends/wire";
 import { systemFingerprintOf, variantProviderMetadataOf } from "#backends/wire";
-import type { ChatEvent, ChatResult, FinishedChatResult, ResolvedChatKnobs, ResolvedSampling } from "#contract";
-import { finishReasonOfV4, ProviderError } from "#contract";
+import type {
+  ChatEvent,
+  ChatResult,
+  FinishedChatResult,
+  ProviderScrubSet,
+  ResolvedChatKnobs,
+  ResolvedSampling,
+  ScrubbedText,
+  ScrubbedWarning,
+} from "#contract";
+import { finishReasonOfV4, ownText, ProviderError } from "#contract";
 import type { ChosenAxes } from "#src/contract/compose.ts";
 import type { CallApi, ProviderLogger } from "#src/contract/http.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
@@ -178,10 +186,14 @@ function detailSuffix(details: string | undefined): string {
 // Map ONE `SharedV4Warning` onto our vocabulary. The SDK's four arms fold onto three codes: `unsupported`
 // splits by whether the feature is a tool, and `compatibility`/`deprecated`/`other` are all "it ran, but
 // not as spelled" — the class an operator fixes in OUR configuration.
-function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
+// The SDK words these from what the provider sent, so every message is scrubbed of the connection's secrets.
+function resolvedWarningOf(warning: SharedV4Warning, secrets: ProviderScrubSet): ScrubbedWarning {
   switch (warning.type) {
     case "unsupported": {
-      const message = `the provider does not support "${warning.feature}" on this model: it was not sent${detailSuffix(warning.details)}`;
+      const message = scrubbedText(
+        `the provider does not support "${warning.feature}" on this model: it was not sent${detailSuffix(warning.details)}`,
+        secrets,
+      );
       if (isToolFeature(warning.feature)) {
         return { code: WARNING_CODE.sdkUnsupportedTool, message };
       }
@@ -190,30 +202,39 @@ function resolvedWarningOf(warning: SharedV4Warning): ResolvedWarning {
       return { code: WARNING_CODE.sdkUnsupportedSetting, ...(knob !== undefined ? { knob } : {}), message };
     }
     case "compatibility":
-      return { code: WARNING_CODE.sdkCompatibility, message: `the provider ran "${warning.feature}" in a compatibility mode${detailSuffix(warning.details)}` };
+      return {
+        code: WARNING_CODE.sdkCompatibility,
+        message: scrubbedText(`the provider ran "${warning.feature}" in a compatibility mode${detailSuffix(warning.details)}`, secrets),
+      };
     case "deprecated":
-      return { code: WARNING_CODE.sdkCompatibility, message: `the provider reports "${warning.setting}" as deprecated: ${warning.message}` };
+      return {
+        code: WARNING_CODE.sdkCompatibility,
+        message: scrubbedText(`the provider reports "${warning.setting}" as deprecated: ${warning.message}`, secrets),
+      };
     case "other":
-      return { code: WARNING_CODE.sdkCompatibility, message: warning.message };
+      return { code: WARNING_CODE.sdkCompatibility, message: scrubbedText(warning.message, secrets) };
     default: {
       // Exhaustive over the SDK's known warning types; a type a newer SDK adds still reaches here at run time.
       const unmodelled: never = warning;
-      return unmodelledWarningOf(unmodelled);
+      return unmodelledWarningOf(unmodelled, secrets);
     }
   }
 }
 
 // A warning of a type this build does not model: it is said, with the type, and the turn goes on.
-function unmodelledWarningOf(warning: unknown): ResolvedWarning {
+function unmodelledWarningOf(warning: unknown, secrets: ProviderScrubSet): ScrubbedWarning {
   const type = isPlainObject(warning) ? warning["type"] : undefined;
-  return { code: WARNING_CODE.sdkCompatibility, message: `the provider sent a warning of type "${String(type)}", which this build does not read` };
+  return {
+    code: WARNING_CODE.sdkCompatibility,
+    message: scrubbedText(`the provider sent a warning of type "${String(type)}", which this build does not read`, secrets),
+  };
 }
 
-/** Every SDK warning the drain collected → our `ResolvedWarning`s. The caller folds these into the turn's
+/** Every SDK warning the drain collected → our `ScrubbedWarning`s. The caller folds these into the turn's
  *  warning array BEFORE the result is built, so they reach the bus events AND the sampling receipt
  *  from one place. */
-export function sdkWarnings(warnings: readonly SharedV4Warning[]): ResolvedWarning[] {
-  return warnings.map(resolvedWarningOf);
+export function sdkWarnings(warnings: readonly SharedV4Warning[], secrets: ProviderScrubSet): ScrubbedWarning[] {
+  return warnings.map((warning) => resolvedWarningOf(warning, secrets));
 }
 
 // A turn whose chosen plan states its result through a call: a forced choice, terminal declarations, or a
@@ -231,25 +252,25 @@ function needsCall(chosen: ChosenAxes): boolean {
  *  call cannot end as prose, so there the first cut call is a `max_output` refusal naming it instead: the cap is the
  *  user's lever, and a resend at the same cap re-buys the same cut, so it is not retried.
  *  @throws {@link ProviderError} `max_output` when the chosen plan needs a call and the cap cut one. */
-export function cutCallWarnings(drain: StreamDrain, chosen: ChosenAxes, label: string): ResolvedWarning[] {
+export function cutCallWarnings(drain: StreamDrain, chosen: ChosenAxes, label: ScrubbedText, secrets: ProviderScrubSet): ScrubbedWarning[] {
   const [first] = drain.cutToolCalls;
   if (first !== undefined && needsCall(chosen)) {
     throw new ProviderError({
       kind: "max_output",
       retryable: false,
-      message: `${label}: the output cap ended the reply inside the call to ${cutCallLabel(first)}, which this turn needs`,
+      message: ownText`${label}: the output cap ended the reply inside the call to ${cutCallLabel(first, secrets)}, which this turn needs`,
     });
   }
   return drain.cutToolCalls.map((call) => ({
     code: WARNING_CODE.toolCallCutByOutputCap,
-    message: `the output cap ended the reply inside the call to ${cutCallLabel(call)}, so the call was dropped`,
-    ...(call.name === undefined ? {} : { key: call.name }),
+    message: ownText`the output cap ended the reply inside the call to ${cutCallLabel(call, secrets)}, so the call was dropped`,
+    ...(call.name === undefined ? {} : { key: scrubbedText(call.name, secrets) }),
   }));
 }
 
 // Which warning codes a `provider.sampling` receipt lists under `dropped`: the funnel's own drops plus the SDK's second
 // gate. One home for every hosted wire.
-const DROPPED_SAMPLING_CODES: ReadonlySet<ResolvedWarning["code"]> = new Set<ResolvedWarning["code"]>([
+const DROPPED_SAMPLING_CODES: ReadonlySet<ScrubbedWarning["code"]> = new Set<ScrubbedWarning["code"]>([
   WARNING_CODE.samplingKnobDropped,
   WARNING_CODE.verbosityDropped,
   WARNING_CODE.sdkUnsupportedSetting,
@@ -259,7 +280,7 @@ const DROPPED_SAMPLING_CODES: ReadonlySet<ResolvedWarning["code"]> = new Set<Res
 // refused (`sdk_unsupported_setting`) or the wire's own translator announced as ignored (`sampling_knob_dropped` after
 // the funnel, the agent-sdk's second gate) is removed here and rides `dropped` instead. Without this the receipt says
 // "temperature applied" for a model whose provider never sent it.
-function appliedSampling(sampling: ResolvedSampling, warnings: readonly ResolvedWarning[]): Record<string, unknown> {
+function appliedSampling(sampling: ResolvedSampling, warnings: readonly ScrubbedWarning[]): Record<string, unknown> {
   const dropped = new Set<string>();
   for (const warning of warnings) {
     if ((warning.code === WARNING_CODE.sdkUnsupportedSetting || warning.code === WARNING_CODE.samplingKnobDropped) && warning.knob !== undefined) {
@@ -287,7 +308,9 @@ export interface TurnReceiptArgs {
   readonly requestedModel: ModelId;
   readonly requestedParams: Record<string, unknown>;
   readonly usage: ChatResult["usage"];
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
+  /** The literals the served model the server names is scrubbed of before the log line carries it. */
+  readonly secrets: ProviderScrubSet;
   /** The verbosity a wire actually sends (openai-compat chat's `extraBody`, responses' `text:`). A wire that drops it
    *  with a `verbosity_dropped` warning must not claim it in `applied`, so the fold is caller-passed, not canonical. On a
    *  plain compatible route this is what the body carried, not what the server did with it: OpenAI parses the top-level
@@ -322,7 +345,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
     api: args.api,
     providerId: args.providerId,
     requestedModel: args.requestedModel,
-    ...(usage.servedModel === null ? {} : { servedModel: usage.servedModel }),
+    ...(usage.servedModel === null ? {} : { servedModel: scrubbedText(usage.servedModel, args.secrets) }),
     turns: { ...generation.turns },
     droppedWarnings: warnings.map((warning) => ({ code: warning.code, message: warning.message })),
   });
@@ -347,7 +370,7 @@ function costOf(core: Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenanc
 }
 
 /** A turn's warnings as the events its result carries, each stamped `at`. */
-export function warningEvents(warnings: readonly ResolvedWarning[], at: number): ChatEvent[] {
+export function warningEvents(warnings: readonly ScrubbedWarning[], at: number): ChatEvent[] {
   return warnings.map((warning) => ({ kind: "warning", at, ...warning }));
 }
 

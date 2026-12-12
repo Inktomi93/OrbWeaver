@@ -3,7 +3,7 @@
 // counts a turn's own failure and moves past it, and never counts an abort.
 // @subject packages/inference/src/roles/structured-turn.ts
 // @subject packages/inference/src/plan/json.ts
-import { isStructuredTurnFailure, ProviderError, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { isStructuredTurnFailure, ownText, ProviderError, runStructuredTurn, StructuredOutputError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 
@@ -121,7 +121,7 @@ test("a second reply that fails too throws the typed error carrying its issues a
 
 test("a batch counts a turn's own failures and never an abort or a stray throw", () => {
   expect(isStructuredTurnFailure(new StructuredOutputError("score: bad", "{}"))).toBe(true);
-  expect(isStructuredTurnFailure(new ProviderError({ kind: "server", retryable: false, message: "x" }))).toBe(true);
-  expect(isStructuredTurnFailure(new ProviderError({ kind: "aborted", retryable: false, message: "x" }))).toBe(false);
+  expect(isStructuredTurnFailure(new ProviderError({ kind: "server", retryable: false, message: ownText`x` }))).toBe(true);
+  expect(isStructuredTurnFailure(new ProviderError({ kind: "aborted", retryable: false, message: ownText`x` }))).toBe(false);
   expect(isStructuredTurnFailure(new Error("disk full"))).toBe(false);
 });

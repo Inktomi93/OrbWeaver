@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import process from "node:process";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { RPG_NO_CHANGES_TOOL, RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
+import { ROLL_DICE_TOOL_NAME, RPG_LITE_TOOL_NAMES } from "@orb/contracts/rpg";
 import { isPlainObject } from "@orb/kit/guards";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
@@ -73,7 +73,8 @@ function toolCallNames(step: ProviderTapeStep): readonly string[] {
   });
 }
 
-const STATE_WRITING_TOOLS: readonly string[] = RPG_TOOL_ROUND_TOOL_NAMES.filter((name) => name !== RPG_NO_CHANGES_TOOL);
+// `roll_dice` is the one lite tool that writes no state.
+const STATE_WRITING_TOOLS: readonly string[] = RPG_LITE_TOOL_NAMES.filter((name) => name !== ROLL_DICE_TOOL_NAME);
 
 forEachNonEmpty(TAPE_NAMES, "committed provider tapes", (name) => {
   test(`provider tape ${name} parses and holds no secret or foreign host`, () => {
