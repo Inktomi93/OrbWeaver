@@ -56,7 +56,7 @@ import type {
   WiresServing,
 } from "@orb/contracts/inference";
 import { carriesTranscript, ROLE_MERGE_SEPARATOR, reasoningItemOriginSchema, routeOriginSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
+import type { IntentEffortLevel, ReasoningTagPair, ResponseCacheControl } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { WordCut } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
@@ -74,6 +74,7 @@ import { NO_PROVIDER_SECRETS, quotedText } from "./sanitize.ts";
 import type { ScrubbedWarning } from "./scrubbed.ts";
 import { ownText } from "./scrubbed.ts";
 import { dataUrlOf, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, parseDataUrl, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
+import type { SentIntent } from "./words.ts";
 
 /** `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
  *  ONE exception is a capability-kept mid-conversation system row (`turns.midConversationSystem`), delivered over each
@@ -566,7 +567,8 @@ export interface ChatRequestBase {
   /** The buddy build step this turn runs for; absent on a chat turn, which has a `chatId` instead. Every backend stamps
    *  it on the wire capture, so a build's request carries the same ref its own trace record does. */
   readonly buddyStep?: BuddyStepRef | undefined;
-  readonly params: UserIntent;
+  /** The turn's params with its word lists expanded once, before its route is chosen ({@link SentIntent}). */
+  readonly params: SentIntent;
   /** How the turn's reasoning resolves ({@link ChatPosture}); absent is a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;
   /** Split system prompt: a stable static prefix + a volatile dynamic tail (cache placement). */
@@ -593,7 +595,7 @@ interface HistoryArm {
   readonly tools?: readonly ChatTool[] | undefined;
   readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   readonly responseFormat?: ResponseFormat | undefined;
-  /** The structured vehicles the caller will not let `responseFormat` ride, the same set its `carriesStructured` gate
+  /** The structured vehicles the caller will not let `responseFormat` ride, the same set its turn-route gate
    *  judged, so the turn sends exactly the vehicle the gate allowed. Absent withholds none. */
   readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The attachment kinds the executor took out of the history because the chosen route's converter has no part for
@@ -735,7 +737,7 @@ export type ChatTurnInput = ChatRequestCommon & {
  */
 export interface StructuredChatInput {
   readonly connection: Resolved<"chat">;
-  /** The vehicles the caller withholds, the same set it asked `carriesStructured` with. */
+  /** The vehicles the caller withholds, the same set it asked its turn route with. */
   readonly withheld?: readonly StructuredVehicle[] | undefined;
   /** The wire-capture correlation key; only the backends whose request carries a chat id stamp it. */
   readonly chatId: ChatId;
@@ -744,25 +746,7 @@ export interface StructuredChatInput {
   readonly responseFormat: ResponseFormat;
   /** The caller's generation params. The call runs under the side-generation posture: an effort left unset runs
    *  reasoning off, and a level or budget the caller states stands. `{}` states nothing. */
-  readonly params: UserIntent;
-  readonly signal: AbortSignal;
-}
-
-/**
- * A state-only TOOL ROUND on a CHAT connection: one request whose model MUST answer with tool calls
- * (`toolChoice: required`), no prose expected. `toForcedToolRoundRequest` (`roles/chat-rounds.ts`) projects it; a
- * backend with no wire `tools[]` cannot carry it, which `carriesForcedToolRound` answers before the caller builds one.
- */
-export interface ForcedToolRoundInput {
-  readonly onObservedResult?: GenerationObservationCallback | undefined;
-  readonly connection: Resolved<"chat">;
-  readonly chatId: ChatId;
-  readonly systemPrompt: string;
-  readonly history: readonly ChatHistoryMessage[];
-  readonly tools: readonly ChatTool[];
-  /** The caller's generation params. The round runs under the chat posture: an effort left unset rides the model's
-   *  default, so a caller that must not think states `effort: "none"`. `{}` states nothing. */
-  readonly params: UserIntent;
+  readonly params: SentIntent;
   readonly signal: AbortSignal;
 }
 

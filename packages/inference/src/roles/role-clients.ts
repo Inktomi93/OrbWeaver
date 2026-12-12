@@ -109,6 +109,7 @@ export function createRoleClientsFor(args: {
           inputs,
           onObservedResult: opts.onObservedResult,
           slopAllowNames: opts.slopAllowNames,
+          words: opts.words,
           signal: opts.signal,
           ...samplerFields(opts),
         });
@@ -121,11 +122,12 @@ export function createRoleClientsFor(args: {
           responseFormat: opts.responseFormat,
           onObservedResult: opts.onObservedResult,
           slopAllowNames: opts.slopAllowNames,
+          words: opts.words,
           signal: opts.signal,
           ...samplerFields(opts),
         });
       },
-      resolved: async (task: RoleClientTask, signal: AbortSignal): Promise<Resolved | null> => {
+      resolved: async <T extends RoleClientTask>(task: T, signal: AbortSignal): Promise<Resolved<T> | null> => {
         try {
           return await live(task, signal);
         } catch (err) {

@@ -9,11 +9,11 @@ import { PLAIN_TEXT_MIME } from "@orb/contracts/assets";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { Capability, EffortLevel, PromptCacheSettings, ProviderDef, RouteBodyTransport } from "@orb/contracts/inference";
 import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
-import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
+import type { ResponseCacheControl } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { mediaPart, ProviderError, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
@@ -87,7 +87,7 @@ type ToolChoice = NonNullable<HistoryRequest["toolChoice"]>;
 interface Drive {
   readonly model: string;
   readonly reply: (model: string) => AnthropicStreamEvent[];
-  readonly params?: UserIntent;
+  readonly params?: SentIntent;
   readonly history?: readonly ChatHistoryMessage[];
   readonly tools?: readonly ChatTool[];
   readonly toolChoice?: ToolChoice;
@@ -664,7 +664,7 @@ test("an unmeasured Claude release with the carry on fails closed under the bind
 test("a thinking block the API dropped for a prefix mismatch is counted on the record and raised as an operator alarm, and a clean turn raises none", async () => {
   const paths = ["messages.1.content.0", "messages.3.content.0"];
   const transformations = paths.map((path) => ({ type: "thinking_dropped", path, reason: "prefix_binding_mismatch" }));
-  const params = { effort: "high", carryReasoning: "conversation" } satisfies UserIntent;
+  const params = { effort: "high", carryReasoning: "conversation" } satisfies SentIntent;
 
   const dropped = await drive({ model: "claude-fable-5-2", reply: (model) => textReply(model, "ok", transformations), params });
   expect(dropped.turn.providerMetadata).toMatchObject({ wire: "anthropic-messages", thinkingDropped: 2 });

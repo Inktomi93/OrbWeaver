@@ -18,6 +18,7 @@ import type {
   ClaimChatOp,
   GetMembership,
   GetPendingUserText,
+  NextTurnVoice,
   ReadChatUserMacrosOp,
   ResolveRpgCardCorpus,
   ResolveRpgParticipants,
@@ -62,7 +63,7 @@ import type {
 } from "@orb/contracts/rpg";
 import type { Db, rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots, rpgTurnToolCalls } from "@orb/db";
 import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
-import type { ChatTool } from "@orb/inference";
+import type { ChatTool, SentIntent } from "@orb/inference";
 import type {
   CharacterHandle,
   CharacterId,
@@ -105,6 +106,7 @@ import type {
   RestoreCheckpointParams,
   ResyncFromStoryParams,
   RollDiceParams,
+  RpgStateParams,
   StagedJournalEntry,
   StagedTurnFlush,
   TurnSnapshotTarget,
@@ -402,16 +404,16 @@ export type RpgPostNarratorMessage = (
  *  room host whoever sends (`resolveTurnIdentity`). The gather passes its turn's frozen funder; a read passes
  *  {@link RpgContext.resolveRoomFunder}'s answer, never the reader, because a member's own connection runs nothing
  *  in this room. `null` (a hostless room, or a host outside the consent set) is the closed verdict: no turn can run. */
-export type RpgResolveStateDelivery = (chatId: ChatId, funderUserId: ConsentingHostId | null) => Promise<RpgStateDeliveryVerdict>;
+export type RpgResolveStateDelivery = (chatId: ChatId, funderUserId: ConsentingHostId | null, voice: NextTurnVoice) => Promise<RpgStateDeliveryVerdict>;
 
 /** What the resolved connection can do for THIS game's state delivery. Both fields are CAPABILITY-derived (the
  *  composition root reads the descriptor; rpg never sees a credential/source — D112's ban on a `credential.source`
  *  branch in `domain/**`).
  *  Non-exported: reachable only through `RpgResolveStateDelivery`'s signature — no consumer names it (knip). */
 interface RpgStateDeliveryVerdict {
-  /** Manual-steering: the connection has NO model write path for this game's mode (`cheap`/`folded` need a route
-   *  that carries offered tools; the host resync needs a structured writer, `carriesStructured`). The host hand-edits
-   *  every plane. */
+  /** Manual-steering: the connection has NO model write path for this game's mode (`cheap`/`folded` need the route a
+   *  tool round is sent on to carry its tools; the host resync needs a structured writer, `hasStructuredWriter`). The
+   *  host hand-edits every plane. */
   readonly trackersReadOnly: boolean;
   /** The FOLD GUARD (D112 as amended, owner ruling): this wire SILENCES the model's prose when tools ride it
    *  (`coEmitsProseWithTools` is false — the local vLLM engine), so a `folded` game must NOT mount its terminal
@@ -703,6 +705,9 @@ export interface RpgContext {
    *  one the next turn rides; a disabled host stands as a departed one, so no read resolves its connection. */
   readonly resolveRoomFunder: (chatId: ChatId) => Promise<ConsentingHostId | null>;
   readonly resolveStateDelivery: RpgResolveStateDelivery;
+  /** The params a state round sends beside the params `turn` sent, which the flush's write-path and fold verdicts ask
+   *  the route with. Wired at compose, which owns the room preset read. */
+  readonly resolveStateParams: (chatId: ChatId, turn: SentIntent) => Promise<RpgStateParams>;
   /** Does the post-commit state round fit the funder's chat connection window, over `baseState`? Wired at compose,
    *  which owns the round's prompt builders; `null` when it fits or the connection does not resolve. Kept off
    *  `resolveStateDelivery` because the gather calls that one every turn and this prices a whole request. */

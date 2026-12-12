@@ -1098,7 +1098,11 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/contract/compose.ts":
     "ANTHROPIC_EFFORTS, ComposeRefusal, ComposedTurn, ConflictRow, ToolsOption, ToolsProposal and REPLAY_DROP_FIELD: the conflict row and the composed turn's shape the compose suites walk, and the history field an item-replay drop warning names, which no inference door forwards because only the backends compose a turn",
   "packages/inference/src/plan/compose.ts":
-    "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
+    "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn; prefillFitFor: the stamp-beside-tools fact one route answers, which the door asks through turnRouteOf only",
+  "packages/inference/src/roles/attachment-fit.ts":
+    "attachmentVerdictOf and attachableTypesOf: what one route does with each attachment type, which the attachment suites drive per route and which no door forwards, because a caller asks them of the route its turn is sent on through turnRouteOf",
+  "packages/inference/src/roles/chat-rounds.ts":
+    "carriesOfferedTools: whether one route carries offered tools, which the round and turn-route suites read per route and which no door forwards, because a caller asks it of the route its turn is sent on through turnRouteOf",
   "packages/inference/src/route/select.ts":
     "chooseRoute, routedChatRequest, routeRefusalError and RouteChoice: the route selector its completeness property and mutation target drive over each offered route, which no inference door forwards because only the executor chooses a route",
   "packages/inference/src/contract/resolved.ts":

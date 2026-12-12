@@ -886,7 +886,7 @@ export async function buildWireHistory(
     /** What the route's model takes back of its own thinking (`reasoningReplayOf`): the gate every carried part passes,
      *  so plain thinking stored on one route never reaches a route that replays only signed thinking. */
     readonly reasoningReplay: ReasoningReplayMode;
-    /** The route's verdict on an attachment's media type (`attachmentVerdictOf`): which attachments resolve into parts. */
+    /** The route's verdict on an attachment's media type (`turnAttachmentVerdict`, asked of the route the turn is sent on): which attachments resolve into parts. */
     readonly attachmentVerdict: (mediaType: string) => AttachmentVerdict;
     /** The most tokens the fit can give the history (`historyRoomTokens`): an attachment that alone costs more drops. */
     readonly attachmentRoomTokens: number;

@@ -37,6 +37,8 @@ import type { JsonObject } from "@orb/kit/json";
 import { ProviderError } from "./errors.ts";
 import type { ScrubbedText } from "./scrubbed.ts";
 import { ownText } from "./scrubbed.ts";
+import type { SentIntent } from "./words.ts";
+import { isWorded, reshapedIntent } from "./words.ts";
 
 // Why the fold drops a stated own-server feature: the row is a metered service, or the route's runner writes no
 // sampler body for the envelope to ride.
@@ -164,9 +166,13 @@ export function routesOf<T extends Task>(connection: Resolved<T>): readonly [Res
 /** The params a turn on `connection` carries: `intent` minus every value no offered route's model takes (D68). The
  *  selector weighs the rest per route, and the route the turn is sent on drops what its model does not take, with a
  *  warning. */
+export function statedOnConnection(intent: SentIntent, connection: Resolved): SentIntent;
+export function statedOnConnection(intent: UserIntent, connection: Resolved): UserIntent;
 export function statedOnConnection(intent: UserIntent, connection: Resolved): UserIntent {
   const [first, ...rest] = routesOf(connection);
-  return statedOnRoutes(intent, [generationOf(first), ...rest.map((route) => generationOf(route))]);
+  const stated = statedOnRoutes(intent, [generationOf(first), ...rest.map((route) => generationOf(route))]);
+  // Stating only removes values, so an expanded intent stays expanded, and one not yet expanded keeps its lists.
+  return isWorded(intent) ? reshapedIntent(intent, stated) : stated;
 }
 
 /** The name a chat turn's errors and log lines give its connection: `<provider> chat (<model>)`, with `responses` in

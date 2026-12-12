@@ -1,6 +1,7 @@
 // Compose service and workload authority separately; both share live bindings and one prose resolver.
 
 import type { DatabaseHandle } from "@orb/db/wiring";
+import type { WordedIntentOp } from "@orb/inference";
 import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
@@ -30,6 +31,7 @@ export interface RefineryComposeDeps {
   readonly now: Clock;
   readonly roleClientsFor: RefineryAssemblyContext["roleClientsFor"];
   readonly resolveStructuredBinding: ResolveStructuredBinding;
+  readonly wordedIntent: WordedIntentOp;
   readonly character: Pick<CharacterService, "snapshot" | "update" | "get" | "duplicate">;
   readonly resolveUtilityPresetParams: RefineryAssemblyContext["resolveUtilityPresetParams"];
   readonly loadUserSettings: SettingsService["loadUserSettings"];
@@ -56,7 +58,11 @@ export function buildRefinery(deps: RefineryComposeDeps): RefineryCompose {
     resolveStructuredBinding: deps.resolveStructuredBinding,
     resolveUtilityPresetParams: deps.resolveUtilityPresetParams,
     resolveUserProse,
-    planSchema: createPlanSchema({ resolveStructuredBinding: deps.resolveStructuredBinding, resolveUtilityPresetParams: deps.resolveUtilityPresetParams }),
+    planSchema: createPlanSchema({
+      resolveStructuredBinding: deps.resolveStructuredBinding,
+      resolveUtilityPresetParams: deps.resolveUtilityPresetParams,
+      wordedIntent: deps.wordedIntent,
+    }),
     emitUserEvent: deps.emitUserEvent,
     loadOwnedCard: createLoadOwnedCard({ db: deps.db }),
     stampRefinerySignals,

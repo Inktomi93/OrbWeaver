@@ -14,14 +14,14 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { cachePolicyContextOf, generationOf, ownText, ProviderError, prefillFitFor, presetCarriageOf, structuredFitFor } from "@orb/inference";
+import { cachePolicyContextOf, generationOf, ownText, ProviderError, presetCarriageOf, structuredFitFor } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
 import { onRoute } from "#inference/contract/resolved.ts";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
-import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, rowMatches, rowsFor } from "#inference/plan/compose.ts";
+import { CONFLICT_ROWS, composeRefusalError, composeTurn, fallbackWarning, prefillFitFor, rowMatches, rowsFor } from "#inference/plan/compose.ts";
 import { NATIVE_PREFILL_REFUSED } from "#inference/plan/turns.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 import type { PlanRoute } from "./plan.fixtures.ts";

@@ -7,8 +7,7 @@
 // ride either route's body. A turn through each, over one gated capability, must send the same controls.
 import type { ProviderId } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage } from "@orb/inference";
+import type { ChatHistoryMessage, SentIntent } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -30,7 +29,7 @@ const PROMPT_CACHE = { enabled: true, cacheSystem: false, historyDepth: null, tt
 async function chatBody(
   providerId: ProviderId,
   chatId: ChatId,
-  turn: { readonly model?: string; readonly capability?: ReturnType<typeof retentionStatingCapability>; readonly params?: UserIntent } = {},
+  turn: { readonly model?: string; readonly capability?: ReturnType<typeof retentionStatingCapability>; readonly params?: SentIntent } = {},
 ): Promise<RecordedRequest["body"]> {
   const row: Partial<Connection> = {
     capability: turn.capability ?? retentionStatingCapability(),

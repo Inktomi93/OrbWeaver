@@ -15,8 +15,7 @@ import {
   VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, Resolved } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, Resolved, SentIntent } from "@orb/inference";
 import { ownText, statedOnConnection } from "@orb/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -37,13 +36,13 @@ const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 const VLLM: ProviderId = providerIdSchema.parse(VLLM_PROVIDER_ID);
 
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Say hello." }] };
-const DISPLAY: UserIntent = { thinkingDisplay: "summarized" };
-const SEED: UserIntent = { seed: 4 };
-const EFFORT_MAX: UserIntent = { effort: "max" };
+const DISPLAY: SentIntent = { thinkingDisplay: "summarized" };
+const SEED: SentIntent = { seed: 4 };
+const EFFORT_MAX: SentIntent = { effort: "max" };
 
 /** The route a turn with `intent` is sent on, as the executor's selector chooses it: addressed by the api the resolve
  *  put first, which on a pin is the pinned api. */
-function routed(connection: Resolved<"chat">, intent: UserIntent = {}): ChatRequest {
+function routed(connection: Resolved<"chat">, intent: SentIntent = {}): ChatRequest {
   return routedChatRequest({
     connection: transcriptConnection(connection),
     signal: new AbortController().signal,
@@ -128,7 +127,7 @@ test("OpenRouter codex: an effort above the model's top level is clamped on ever
   // Control: a level the model lists is carried whole by the routes, so the native Responses route wins.
   expect(routed(codex, { effort: "high" }).connection.api).toBe("responses");
   // Every route sends xhigh as the model's top level, high, naming the clamp: none gives it up less than another.
-  const xhigh: UserIntent = { effort: "xhigh" };
+  const xhigh: SentIntent = { effort: "xhigh" };
   const clamps = (codex.routes ?? []).map((route) => {
     const request: TranscriptChatRequest = {
       connection: transcriptConnection(onRoute(codex, route)),
@@ -146,7 +145,7 @@ test("OpenRouter codex: an effort above the model's top level is clamped on ever
 });
 
 /** The levels a route's composed turn sends for a stated effort the model clamps. */
-function clampedLevels(connection: Resolved<"chat">, route: NonNullable<Resolved<"chat">["routes"]>[number], params: UserIntent): unknown[] {
+function clampedLevels(connection: Resolved<"chat">, route: NonNullable<Resolved<"chat">["routes"]>[number], params: SentIntent): unknown[] {
   const composed = composedTurnOf({
     connection: transcriptConnection(onRoute(connection, route)),
     signal: new AbortController().signal,
@@ -352,7 +351,7 @@ test("auto and a pin's offer both rank a whole native route ahead of an earlier 
       api,
       capability: generationCapability(nativeApi === undefined ? {} : { nativeApi }),
     });
-  const effort: UserIntent = { effort: "high" };
+  const effort: SentIntent = { effort: "high" };
   // Chat completions drops the stated effort; Responses and Messages carry it whole, and Messages is the native api.
   expect(routed(await on("auto", "anthropic-messages"), effort).connection.api).toBe("anthropic-messages");
   expect(routed(await on("chat-completions", "anthropic-messages"), effort).routeOffer).toBe("anthropic-messages");

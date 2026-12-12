@@ -34,7 +34,6 @@
 import type { KnobDropCause } from "@orb/contracts/chat";
 import type { ModelDelta, PrefillMode } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, projectGenerationUsage, TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { WordCut, WordEntry, WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
 import { isBanEffect, NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { PhraseBanEntry, PhraseBanLimits, PhraseCut, PhraseKeepReason } from "@orb/kit/phrase-ban";
@@ -46,6 +45,8 @@ import { EFFORT_OFF } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
 import { generationOf, generationReadOf } from "#src/contract/resolved.ts";
 import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
+import type { SentIntent } from "#src/contract/words.ts";
+import { reshapedIntent } from "#src/contract/words.ts";
 import { prefillFitFor } from "#src/plan/compose.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
@@ -117,7 +118,7 @@ function attemptRequest(req: ChatCompletionsRequest, first: boolean, accepted: s
 }
 
 // The turn's phrases the native ban takes, and the params left for the server: the bans, and each pushed-down word.
-function nativeEntriesOf(params: UserIntent): { readonly entries: readonly NativeEntry[]; readonly params: UserIntent } {
+function nativeEntriesOf(params: SentIntent): { readonly entries: readonly NativeEntry[]; readonly params: SentIntent } {
   const entries: NativeEntry[] = (params.bannedStrings ?? []).map((phrase) => ({ phrase, soft: false, bias: WORD_EFFECT_BAN }));
   const bias: Record<string, number> = {};
   for (const [key, value] of Object.entries(params.logitBias ?? {})) {
@@ -128,7 +129,7 @@ function nativeEntriesOf(params: UserIntent): { readonly entries: readonly Nativ
     }
   }
   const { bannedStrings: _banned, logitBias: _bias, ...rest } = params;
-  return { entries, params: Object.keys(bias).length > 0 ? { ...rest, logitBias: bias } : rest };
+  return { entries, params: reshapedIntent(params, Object.keys(bias).length > 0 ? { ...rest, logitBias: bias } : rest) };
 }
 
 // The history the next attempt continues: the accepted reply rides as the trailing assistant row, joined onto one the
@@ -468,17 +469,17 @@ function biasAtPosition(
 }
 
 // The params of the next attempt: a step asks for one token under the cut's bias; a free attempt asks for what is left.
-function attemptParams(params: UserIntent, step: Readonly<Record<string, number>> | null, remaining: number | undefined): UserIntent {
+function attemptParams(params: SentIntent, step: Readonly<Record<string, number>> | null, remaining: number | undefined): SentIntent {
   if (step !== null) {
-    return { ...params, maxOutputTokens: STEP_TOKENS, logitBias: { ...params.logitBias, ...step } };
+    return reshapedIntent(params, { ...params, maxOutputTokens: STEP_TOKENS, logitBias: { ...params.logitBias, ...step } });
   }
-  return remaining === undefined ? params : { ...params, maxOutputTokens: Math.max(remaining, STEP_TOKENS) };
+  return remaining === undefined ? params : reshapedIntent(params, { ...params, maxOutputTokens: Math.max(remaining, STEP_TOKENS) });
 }
 
 // An attempt after the first asks with reasoning off: its reasoning is never shown or kept.
-function unthinking(params: UserIntent): UserIntent {
+function unthinking(params: SentIntent): SentIntent {
   const { thinkingBudgetTokens: _budget, ...rest } = params;
-  return { ...rest, effort: EFFORT_OFF };
+  return reshapedIntent(params, { ...rest, effort: EFFORT_OFF });
 }
 
 // What one finished attempt means for the reply: a one-token step that ran out goes on from its token; an attempt that

@@ -12,7 +12,6 @@ import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import { BUDDY_MEMORY_KINDS, BUDDY_MEMORY_TEXT_MAX } from "@orb/contracts/buddy";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { resolveSideGenSampling } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { redactSecretShapes, SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
@@ -22,6 +21,7 @@ import type { BuddyLoopEntry, BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddyConnection } from "./connection.ts";
 import { usageOf } from "./connection.ts";
+import { postureIntent } from "./preset-intent.ts";
 import { runSideTurn } from "./side-turn.ts";
 
 /** How long a session waits after its last build ends before its facts are drawn: past an ordinary pause between a
@@ -137,7 +137,7 @@ export async function extractFacts(
   const answer = await runSideTurn({ traceName: "buddy-memory", payloadSchema: factsPayloadSchema, prompt: input.source }, async (prompt) => {
     const result = await ctx.runChatTurn({
       connection: input.resolved,
-      params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_memory),
+      params: postureIntent(SIDE_GEN_POSTURES.buddy_memory),
       systemPrompt: { static: EXTRACTION_INSTRUCTION, dynamic: "" },
       signal: input.signal,
       history: [{ role: "user", content: [{ type: "text", text: prompt }] }],

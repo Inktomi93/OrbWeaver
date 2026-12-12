@@ -25,6 +25,7 @@ import type { GeneratedImage } from "./generation.ts";
 
 import type { Resolved, ResolvedOn } from "./resolved.ts";
 import type { ScrubbedWarning } from "./scrubbed.ts";
+import type { WordedIntent } from "./words.ts";
 
 // The base deadline of one remote embed request when its row states none.
 const DEFAULT_EMBED_REQUEST_TIMEOUT_MS = 120_000;
@@ -116,6 +117,8 @@ export interface SummarizeRequest<W extends WiresServing<"summarize"> = WiresSer
   /** The names, with their words, that a server's slop list must leave alone. Absent ⇒ the call states none, so it
    *  sends no slop list. */
   readonly slopAllowNames?: readonly string[] | undefined;
+  /** {@link SummarizeCallOptions.words}. */
+  readonly words?: WordedIntent | undefined;
 }
 
 /** The one-shot schema-constrained primitive: the batch shape of summarize, with a required `responseFormat`. */
@@ -124,6 +127,8 @@ export interface StructuredRequest<W extends WiresServing<"structured"> = WiresS
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   /** {@link SummarizeRequest.slopAllowNames}. */
   readonly slopAllowNames?: readonly string[] | undefined;
+  /** {@link SummarizeCallOptions.words}. */
+  readonly words?: WordedIntent | undefined;
   readonly responseFormat: ResponseFormat;
 }
 
@@ -159,6 +164,10 @@ export interface SummarizeCallOptions extends RolePresetParams {
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   /** {@link SummarizeRequest.slopAllowNames}. */
   readonly slopAllowNames?: readonly string[] | undefined;
+  /** The one expansion of these params' word lists, minted with these names for the route probe that sized this call.
+   *  The call reads no list again and takes its word knobs from it, so the probe and the send weigh one value. Absent,
+   *  the call expands its own. */
+  readonly words?: WordedIntent | undefined;
   readonly signal: AbortSignal;
 }
 
@@ -172,5 +181,5 @@ export interface RoleClientsWithSignal extends Omit<RoleClients<AbortSignal>, "r
   readonly rerank: (query: RerankQuery, documents: RerankDocument[], opts: RerankCallOptions<AbortSignal>) => Promise<RerankResult>;
   readonly summarize: (inputs: readonly SummarizeInput[], opts: SummarizeCallOptions) => Promise<SummarizeResult>;
   readonly structured: (inputs: readonly SummarizeInput[], opts: StructuredCallOptions) => Promise<SummarizeResult>;
-  readonly resolved: (task: RoleClientTask, signal: AbortSignal) => Promise<Resolved | null>;
+  readonly resolved: <T extends RoleClientTask>(task: T, signal: AbortSignal) => Promise<Resolved<T> | null>;
 }

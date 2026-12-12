@@ -7,8 +7,7 @@
 
 import type { ProviderId, TokenizeResult } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, primaryRoute, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { Resolved } from "@orb/inference";
+import type { Resolved, SentIntent } from "@orb/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -129,7 +128,7 @@ async function proxied(stack: AsyncDisposableStack, turns: number): Promise<Prox
 }
 
 /** One turn on a model the proxy has stopped since the connection named its server; the body it sent. */
-async function turnOnStoppedModel(params: UserIntent): Promise<{ readonly body: RecordedRequest["body"] | undefined; readonly asked: readonly string[] }> {
+async function turnOnStoppedModel(params: SentIntent): Promise<{ readonly body: RecordedRequest["body"] | undefined; readonly asked: readonly string[] }> {
   await using stack = new AsyncDisposableStack();
   const subject = await proxied(stack, 1);
   subject.stop();

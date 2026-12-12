@@ -44,7 +44,7 @@ test("unbound and background refusal precede preset reads, while a funded vehicl
   });
   const params = vi.fn<Parameters<typeof createPlanSchema>[0]["resolveUtilityPresetParams"]>().mockResolvedValue(undefined);
   const resolveStructuredBinding = vi.fn<Parameters<typeof createPlanSchema>[0]["resolveStructuredBinding"]>().mockResolvedValue(null);
-  const plan = createPlanSchema({ resolveStructuredBinding, resolveUtilityPresetParams: params });
+  const plan = createPlanSchema({ resolveStructuredBinding, resolveUtilityPresetParams: params, wordedIntent: harness.app.runtime.wordedIntent });
   expect(await plan(TEST_OWNER_ID, SCHEMA, new AbortController().signal)).toEqual({ outcome: "unbound" });
   const connection = makeResolved({ task: "structured", allowBackground: false, credential });
   resolveStructuredBinding.mockResolvedValue(connection);

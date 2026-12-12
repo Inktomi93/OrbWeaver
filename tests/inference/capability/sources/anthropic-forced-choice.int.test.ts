@@ -5,12 +5,12 @@
 import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
-import { forcesToolRound, generationOf } from "@orb/inference";
+import { generationOf } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { composeTurn } from "#inference/plan/compose.ts";
 import type { PlanRoute } from "../../plan/plan.fixtures.ts";
-import { ANSWER_FORMAT, askOf, FORCED, LOOKUP_TOOL } from "../../plan/plan.fixtures.ts";
+import { ANSWER_FORMAT, askOf, FORCED, forcedRoundOn, LOOKUP_TOOL } from "../../plan/plan.fixtures.ts";
 import { createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const ANTHROPIC: ProviderId = providerIdSchema.parse("anthropic");
@@ -39,7 +39,7 @@ test.for(REFUSING)("%s resolves both forced choices as refused and plans the doc
   const terminal = composeTurn("anthropic-messages", refusing.connection, refusing.generation, askOf(refusing, TERMINAL_ROUND));
   expect(terminal).toMatchObject({ ok: true, structured: { toolChoice: { type: "auto" } } });
   expect(terminal.ok ? terminal.warnings : []).toContainEqual(expect.objectContaining({ code: WARNING_CODE.toolChoiceDowngraded }));
-  expect(forcesToolRound(refusing.connection, [LOOKUP_TOOL], {})).toBe(false);
+  expect(forcedRoundOn(refusing.connection)).toBe(false);
 
   // A structured payload with the response format withheld rides a tool: an offered one, never a forced one.
   const structured = composeTurn("anthropic-messages", refusing.connection, refusing.generation, askOf(refusing, TOOL_VEHICLE));
@@ -49,7 +49,7 @@ test.for(REFUSING)("%s resolves both forced choices as refused and plans the doc
   const honouring = await route(root, HONOURING);
   const kept = composeTurn("anthropic-messages", honouring.connection, honouring.generation, askOf(honouring, TERMINAL_ROUND));
   expect(kept).toMatchObject({ ok: true, structured: { toolChoice: FORCED }, warnings: [] });
-  expect(forcesToolRound(honouring.connection, [LOOKUP_TOOL], {})).toBe(true);
+  expect(forcedRoundOn(honouring.connection)).toBe(true);
   const forced = composeTurn("anthropic-messages", honouring.connection, honouring.generation, askOf(honouring, TOOL_VEHICLE));
   expect(forced).toMatchObject({ ok: true, structured: { responseFormat: { vehicle: "forced-tool" } } });
 });

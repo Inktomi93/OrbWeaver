@@ -680,8 +680,26 @@ const ASYNC_SAFETY_RULES: Linter.RulesRecord = {
 // because a later block's options replace the earlier ones for its files; its files sit in no home.
 type ServerImportRow = (typeof SERVER_IMPORT_HOMES)[number];
 const serverImportGlob = (home: string): string => (home.endsWith("/") ? `${home}**/*.{ts,tsx}` : home);
+// The per-route chat facts a server caller would read off a connection's first offered route. Each is a field of the
+// turn route inference's `turnRouteOf` answers for the route the turn is sent on. No server source is a home.
+const TURN_VERDICT_RESTRICTION = {
+  regex: "^@orb/contracts/inference(?:/|$)",
+  importNames: [
+    "acceptsAssistantPrefill",
+    "coEmitsProseWithTools",
+    "acceptsImageInput",
+    "bindsThinkingToPrefix",
+    "acceptsTurnScopedSystem",
+    "acceptsMidConversationSystem",
+    "acceptsHistorySystemRows",
+  ],
+  message: "Ask inference's turnRouteOf for the route the turn is sent on, and read its prefill, coEmitsProse, imageInput or systemRows.",
+};
 const serverImportRules = (lifted: ServerImportRow | null, ...added: readonly object[]): Linter.RulesRecord => ({
-  "no-restricted-imports": ["error", { patterns: [...SERVER_IMPORT_HOMES.filter((row) => row !== lifted).map(({ restriction }) => restriction), ...added] }],
+  "no-restricted-imports": [
+    "error",
+    { patterns: [...SERVER_IMPORT_HOMES.filter((row) => row !== lifted).map(({ restriction }) => restriction), TURN_VERDICT_RESTRICTION, ...added] },
+  ],
 });
 const SERVER_IMPORT_BLOCKS: FlatConfig.Config[] = [
   {

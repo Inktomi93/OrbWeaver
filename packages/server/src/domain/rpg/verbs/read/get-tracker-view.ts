@@ -15,6 +15,7 @@
 // per-turn archive — there is no pre-floor row in it to withhold. `listJournal` is the rpg read that keeps
 // per-turn rows, and that is where the D16 floor lands.
 
+import { NEXT_TURN_PREVIEW } from "@orb/contracts/chat";
 import type { RpgTrackerView } from "@orb/contracts/rpg";
 import { buildTrackerView } from "#src/domain/rpg/chat-ops/tracker-view.ts";
 import type { ReadGameParams } from "#src/domain/rpg/contract/params.ts";
@@ -27,7 +28,7 @@ export function createGetTrackerView(ctx: RpgContext): Pick<RpgService, "getTrac
     const { game } = await resolveMember(ctx, params.principal, params.chatId);
     const funderUserId = await ctx.resolveRoomFunder(params.chatId);
     const [{ trackersReadOnly }, visibility] = await Promise.all([
-      ctx.resolveStateDelivery(params.chatId, funderUserId),
+      ctx.resolveStateDelivery(params.chatId, funderUserId, NEXT_TURN_PREVIEW),
       ctx.resolveViewerVisibility(params.chatId, params.principal.userId),
     ]);
     const view = await buildTrackerView(ctx, game, trackersReadOnly);

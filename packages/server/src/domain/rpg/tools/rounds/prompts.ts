@@ -13,7 +13,7 @@ import {
   rpgGameConfigSchema,
   withStateToolExamples,
 } from "@orb/contracts/rpg";
-import type { Resolved } from "@orb/inference";
+import type { TurnRoute } from "@orb/inference";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { PromptInputs, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
 import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
@@ -170,9 +170,10 @@ export function toolRoundUserPrompt(userPrompt: string, prose: ProseOverrides): 
   return `${userPrompt}\n\n${resolveProseText("rpg.extract.toolRoundUserLine", prose)}`;
 }
 
-/** Price and send the same tool examples on qualified connections. Folded turns and resync use the plain tool list. */
-export function cheapRoundTools(conn: Resolved<"chat">, tools: RpgStateRoundTool[]): RpgStateRoundTool[] {
-  return conn.features.toolInputExamples ? withStateToolExamples(tools) : tools;
+/** Price and send the same tool examples where the route the round is sent on takes them. Folded turns and resync use
+ *  the plain tool list. */
+export function cheapRoundTools(route: TurnRoute, tools: RpgStateRoundTool[]): RpgStateRoundTool[] {
+  return route.connection.features.toolInputExamples ? withStateToolExamples(tools) : tools;
 }
 
 /** The SEMANTIC self-ref the human player's actor always answers to — a STABLE token independent of the
@@ -349,9 +350,9 @@ function refEnumerationLines(inputs: PromptInputs): string {
 // ref-enum-constrained args (R1) + `tool_choice:"required"` (LIVE-VERIFIED: vLLM hermes/Qwen3 + OpenRouter
 // both emit PARALLEL calls on a change beat + a single `no_changes` on a quiet one). No prose expected. The
 // parsed calls fold to the SAME `RpgStateDelta` the structured arm produces (the shared-plane proof). Portable across
-// the connections that carry a forced tool round (`carriesForcedToolRound`); any other connection routes through
+// the connections whose round route carries a forced tool round (`toolRoundRoute`); any other connection routes through
 // the SAME structured-output extraction (identical delta by the shared-plane proof — the
-// honest degrade, route-keyed: cheap needs a route that carries offered tools (`carriesOfferedTools`), none ⇒
+// honest degrade, route-keyed: cheap needs a route whose tools ride (`hasToolWriter`), none ⇒
 // readonly upstream).
 
 /** The tool-round system prompt — state-focused, aggressive about tool use (no prose to lose). Composes the

@@ -14,8 +14,7 @@ import {
   WARNING_CODE,
   WHOLE_CONTEXT_WINDOW,
 } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatEvent } from "@orb/inference";
+import type { ChatEvent, SentIntent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -40,7 +39,7 @@ function warningsOf(events: readonly ChatEvent[]): ResolvedWarning[] {
 }
 
 /** One chat turn on a connection to `providerId`'s server; the body the server received and the turn's warnings. */
-async function send(providerId: ProviderId, params: UserIntent, declared?: DeclaredCapability): Promise<Sent> {
+async function send(providerId: ProviderId, params: SentIntent, declared?: DeclaredCapability): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
@@ -76,7 +75,7 @@ const OLLAMA_DONE = JSON.stringify({ model: OLLAMA_MODEL, message: { role: "assi
 /** One chat turn on an Ollama connection, whose turn goes out on the native `/api/chat` route with its samplers in
  *  `options`; the options the server received and the turn's warnings. */
 async function sendToOllama(
-  params: UserIntent,
+  params: SentIntent,
   declared?: DeclaredCapability,
 ): Promise<{ readonly options: unknown; readonly warnings: readonly ResolvedWarning[] }> {
   const recorded: RecordedRequest[] = [];
@@ -182,7 +181,7 @@ test("an off the server runs by default is left out, where its stated default is
 });
 
 test("a whole-context penalty window reaches each server in its own spelling, and a server with none drops it by name", async () => {
-  const params = { repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW, dryPenaltyLastN: WHOLE_CONTEXT_WINDOW } satisfies UserIntent;
+  const params = { repetitionPenaltyRange: WHOLE_CONTEXT_WINDOW, dryPenaltyLastN: WHOLE_CONTEXT_WINDOW } satisfies SentIntent;
   const kobold = await send(KOBOLDCPP, params);
   // KoboldCpp clamps the repetition window to the context, so its largest count is the whole context, and it reads a DRY
   // window of 0 as the whole context.
@@ -270,7 +269,7 @@ const IMPORTED_PRESET = {
   typicalP: 1,
   topA: 0,
   repetitionPenaltyRange: 0,
-} satisfies UserIntent;
+} satisfies SentIntent;
 
 /** A hosted router's model that lists the parameters it takes, as a real NanoGPT model does: the OpenAI standard's. */
 const LISTED_STANDARD_SET = declaredCapabilitySchema.parse({

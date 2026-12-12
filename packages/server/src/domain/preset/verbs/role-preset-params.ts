@@ -1,8 +1,9 @@
-// Which preset a non-chat role reads (D304, 4483), for the user who funds it. It returns generation params, projected
+// Which preset a role reads (D304, 4483), for the user who funds it. A non-chat role gets generation params, projected
 // through `ROLE_PRESET_FIELDS`, and the preset's inline reasoning tag pair: never other prompt structure (templates,
-// macros, message handling, regex, guided actions) and never chat-only intent.
+// macros, message handling, regex, guided actions) and never chat-only intent. The Chat role gets its preset's whole
+// intent, as a chat turn sends it.
 
-import type { PromptConfig, ResolveBuddyPresetParams, ResolveUtilityPresetParams, RolePresetParams } from "@orb/contracts/preset";
+import type { PromptConfig, ResolveBuddyPresetParams, ResolveChatRolePresetParams, ResolveUtilityPresetParams, RolePresetParams } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, rolePresetParamsOf } from "@orb/contracts/preset";
 import type { RolePresetChoice } from "@orb/contracts/settings";
 import { ROLE_PRESET_CHOICE_KINDS } from "@orb/contracts/settings";
@@ -45,5 +46,11 @@ export function buildRolePresetParams(deps: RolePresetParamsDeps): RolePresetPar
     return buddy.preset === null ? undefined : fromChoice(userId, buddy.preset, seeds.defaultPresetId);
   };
 
-  return { resolveUtilityPresetParams, resolveBuddyPresetParams };
+  const resolveChatRolePresetParams: ResolveChatRolePresetParams = async (userId) => {
+    const { seeds } = await deps.loadUserSettings(userId);
+    const active = seeds.defaultPresetId === null ? null : await loadOptional(userId, seeds.defaultPresetId);
+    return (active?.config ?? DEFAULT_PROMPT_CONFIG).params;
+  };
+
+  return { resolveUtilityPresetParams, resolveBuddyPresetParams, resolveChatRolePresetParams };
 }
