@@ -4,6 +4,7 @@
 // so one such row never fails a readout that lists every task, while a binding reader keeps it a fault.
 // @subject packages/inference/src/resolve/resolve-task.ts
 import type { Capability } from "@orb/contracts/inference";
+import { LOCAL_LIGHT_EMBED_DTYPE_DEFAULT } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -11,7 +12,7 @@ import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts"
 
 const ENCODER = "jinaai/jina-clip-v2";
 // The deployment default when no dtype is configured.
-const SERVED_DTYPE = "q8";
+const SERVED_DTYPE = LOCAL_LIGHT_EMBED_DTYPE_DEFAULT;
 
 function encoder(dtype: string | undefined): Capability {
   return {

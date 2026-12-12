@@ -5,7 +5,7 @@
 // runtime's captured query input) for each marker. A carried field must show its marker; a dropped one must not, and
 // the turn must say so by name. A third walk does the same for each kind of attachment a history row carries.
 
-import { PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
+import { CARRIED_ONLY_ATTACHMENT_TYPES, MP3_MIME, PDF_MIME, PLAIN_TEXT_MIME, WAV_MIME } from "@orb/contracts/assets";
 import type { ChatApi, Dialect, EndpointFeatures, ProviderDef, Wire } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
@@ -42,7 +42,7 @@ import {
   HISTORY_MESSAGE_WITNESS,
   ownDropCode,
 } from "#inference/backends/wire/chat-request-witness.ts";
-import { attachmentVerdictOf } from "#inference/roles/attachment-fit.ts";
+import { attachmentVerdictOf, fileReferenceKeyOf } from "#inference/roles/attachment-fit.ts";
 import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
 import { chatCapability, driveRouteTurn, modelForWire } from "../../conformance/runtime.fixtures.ts";
 import { OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -514,8 +514,13 @@ const ATTACHMENTS = [
   { kind: "audio", type: WAV_MIME, url: `data:${WAV_MIME};base64,d2l0bmVzcy1hdWRpbw==`, seen: ["d2l0bmVzcy1hdWRpbw=="] },
   { kind: "file", type: PDF_MIME, url: `data:${PDF_MIME};base64,d2l0bmVzcy1wZGY=`, seen: ["d2l0bmVzcy1wZGY="] },
   { kind: "file", type: PLAIN_TEXT_MIME, url: `data:${PLAIN_TEXT_MIME};base64,d2l0bmVzcy10ZXh0`, seen: ["witness-text", "d2l0bmVzcy10ZXh0"] },
+  { kind: "audio", type: MP3_MIME, url: `data:${MP3_MIME};base64,d2l0bmVzcy1tcDM=`, seen: ["d2l0bmVzcy1tcDM="] },
 ] as const satisfies readonly { readonly kind: HistoryMediaKind; readonly type: string; readonly url: string; readonly seen: readonly string[] }[];
 type Attachment = (typeof ATTACHMENTS)[number];
+// Every type the composer offers only where the route carries it is walked, so a converter's verdict on one is read off a real turn.
+test("the attachment walk covers every type the composer offers beside pictures and video", () => {
+  expect(CARRIED_ONLY_ATTACHMENT_TYPES.filter((type) => !ATTACHMENTS.some((attachment) => attachment.type === type))).toStrictEqual([]);
+});
 const TAKES_EVERY_KIND = chatCapability({ reasoning: { mode: "none", enabled: false }, input: ["text", ...new Set(ATTACHMENTS.map(({ kind }) => kind))] });
 const DROP_CODE_OF = {
   image: WARNING_CODE.imageWithheld,
@@ -629,3 +634,42 @@ for (const role of ["user", "assistant"] as const) {
     expect(await observeAttachment(route, PDF_FILE, options)).toMatchObject({ seen: false, dropped: 1 });
   });
 }
+
+// A file reference rides under the key the route's converter reads it by (`fileReferenceKeyOf`, the table that restates the
+// SDK factories' provider names). A key the converter does not read leaves the file out of the body, or fails the turn.
+const REFERENCE_ID = "file-witness-reference";
+
+async function observeReference(route: MediaRoute): Promise<{ readonly key: string | null; readonly seen: boolean }> {
+  let key: string | null = null;
+  const observed = await driveRouteTurn(
+    { wire: route.wire, api: route.api },
+    { deltas: [REPLY], stop: route.wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
+    async (root, chatId) => {
+      const connection = await wireConnection(root, {
+        task: "chat",
+        providerId: route.providerId,
+        model: modelForWire(route.wire),
+        api: route.api,
+        capability: TAKES_EVERY_KIND,
+      });
+      key = fileReferenceKeyOf(connection, route.api);
+      const part = { type: "file", mediaType: PDF_MIME, data: { type: "reference", reference: { [key ?? "none"]: REFERENCE_ID } } } as const;
+      return toChatRequest({
+        connection,
+        params: {},
+        systemPrompt: { static: SYSTEM_MARK, dynamic: "" },
+        history: [{ role: "user", content: [{ type: "text", text: PROMPT_MARK }, part] }],
+        chatId,
+        signal: new AbortController().signal,
+      });
+    },
+  );
+  return { key, seen: JSON.stringify(observed.sent.map((request) => request.body)).includes(REFERENCE_ID) };
+}
+
+forEachNonEmpty(MEDIA_ROUTES, "file reference routes", (route) => {
+  test(`${route.wire}/${route.api} (${route.dialect ?? "row default"}, ${route.providerId}): a file reference under the route's key reaches the provider body, and a route with no key reads none`, async () => {
+    const turn = await observeReference(route);
+    expect(turn.seen).toBe(turn.key !== null);
+  });
+});

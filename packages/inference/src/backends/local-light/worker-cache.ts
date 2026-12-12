@@ -20,8 +20,8 @@ import type { InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from
 import { NO_PROVIDER_SECRETS, quotedFields, quotedText, scrubbedText } from "#src/contract/sanitize.ts";
 import { ownText } from "#src/contract/scrubbed.ts";
 import type { LocalLightBackendDeps, LocalLightWorkerRole, WorkerModelCache } from "./contract.ts";
-import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
-import { IMAGE_NOT_BYTES_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
+import { LOCAL_LIGHT_MAX_PENDING, QueueFullRefusal } from "./contract.ts";
+import { IMAGE_NOT_BYTES_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
 import type {
   LocalLightHostMessage,
   LocalLightWorkerCall,
@@ -197,7 +197,7 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
     }
     const running = live.get(role);
     if (running !== undefined && running.pending.size >= maxPending) {
-      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: ownText`${INFERENCE_QUEUE_FULL_MESSAGE}` }));
+      return Promise.reject(new QueueFullRefusal());
     }
     const state = running ?? start(role);
     live.set(role, state);

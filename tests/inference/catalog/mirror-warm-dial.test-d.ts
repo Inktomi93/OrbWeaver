@@ -2,7 +2,9 @@
 // @subject packages/inference/src/catalog/mirror.ts
 // A warm's read dials only through the dial the mirror hands it, minted on the warm's own cancel: the readers take a
 // dial, never a bare signal or fetch; a dial is nominal, so a read cannot pair its fetch with a cancel it was not handed;
-// and only the dial's own module can construct one, so a read cannot mint a fresh dial on another cancel.
+// and only the dial's own module can construct one, so a read cannot mint a fresh dial on another cancel. A read shared
+// by every caller dials on a cancel no caller holds; the verbs that run it hand out no dial, and the mirrors a warm is
+// built over hold none.
 import type { ModelCatalogEntry, ModelKind } from "@orb/contracts/inference";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { expectTypeOf, test } from "vitest";
@@ -11,6 +13,8 @@ import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts
 import type { DetectArgs, Mirror } from "#inference/contract/catalog.ts";
 import { CatalogDial } from "#inference/contract/catalog-dial.ts";
 import type { DetectedServer } from "#inference/contract/runtime.ts";
+import type { CatalogMirrors } from "#inference/roles/catalog-mirrors.ts";
+import type { SharedCatalogReads } from "#inference/roles/shared-catalog-reads.ts";
 
 declare const detected: Mirror<DetectedServer>;
 declare const catalog: Mirror<ModelCatalogEntry[], ModelKind>;
@@ -70,4 +74,11 @@ test("a dial's cancel is read, never replaced", () => {
   };
   expectTypeOf(swap).toBeFunction();
   expectTypeOf<CatalogDial["signal"]>().toEqualTypeOf<AbortSignal>();
+});
+
+test("a warm cannot reach the shared dial: neither the mirrors nor the shared reads hand one out", () => {
+  expectTypeOf<CatalogMirrors>().not.toHaveProperty("sharedDial");
+  type SharedVerbReturn = { [K in keyof SharedCatalogReads]: ReturnType<SharedCatalogReads[K]> }[keyof SharedCatalogReads];
+  expectTypeOf<SharedVerbReturn>().not.toExtend<CatalogDial>();
+  expectTypeOf<SharedCatalogReads>().not.toHaveProperty("sharedDial");
 });

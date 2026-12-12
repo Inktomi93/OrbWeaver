@@ -120,11 +120,15 @@ function scatter(
   return vectors;
 }
 
+/** The model cache for one call: the calls it makes are dropped from the queue, unrun, once `signal` is aborted. */
+export type LocalLightCacheFor = (signal: AbortSignal) => LocalLightModelCache;
+
 /** `spaceTag` maps the loaded repo id to the vector-space identity reported as `result.model`, dtype folded in. */
-export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (modelId: ModelId) => string): (req: EmbedRequest) => Promise<EmbedResult> {
+export function createLocalLightEmbed(cacheFor: LocalLightCacheFor, spaceTag: (modelId: ModelId) => string): (req: EmbedRequest) => Promise<EmbedResult> {
   return async (req) =>
     await atBoundary("embed", async () => {
       requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
+      const cache = cacheFor(req.signal);
       const modelId = req.connection.model;
       const inputs: readonly string[] = typeof req.input === "string" ? [req.input] : req.input;
       const kept = selectInputs(inputs, req.instruction);
@@ -153,12 +157,13 @@ export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (mo
 
 /** One text that is not blank, embedded alone: the one vector its model answers, or a refusal. */
 export function createLocalLightEmbedSole(
-  cache: LocalLightModelCache,
+  cacheFor: LocalLightCacheFor,
   spaceTag: (modelId: ModelId) => string,
 ): (req: SoleEmbedRequest) => Promise<SoleEmbedResult> {
   return async (req) =>
     await atBoundary("embed", async () => {
       requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
+      const cache = cacheFor(req.signal);
       const modelId = req.connection.model;
       const raw = await abortableWait(
         cache.embedTexts(modelId, [withInstruction(req.input, req.instruction)], req.inputType, textEncoding(req.connection.capability)),
@@ -198,8 +203,8 @@ function pretrimmerOf(req: RerankRequest, log: InferenceLog, budget: number): (t
   };
 }
 
-export function createLocalLightRerank(cache: LocalLightModelCache, log: InferenceLog): (req: RerankRequest) => Promise<RerankResult> {
-  return async (req) => await atBoundary("rerank", () => rerankDocuments(cache, log, req));
+export function createLocalLightRerank(cacheFor: LocalLightCacheFor, log: InferenceLog): (req: RerankRequest) => Promise<RerankResult> {
+  return async (req) => await atBoundary("rerank", () => rerankDocuments(cacheFor(req.signal), log, req));
 }
 
 async function rerankDocuments(cache: LocalLightModelCache, log: InferenceLog, req: RerankRequest): Promise<RerankResult> {
@@ -343,12 +348,13 @@ function embedByKind(
 
 /** One text that is not blank, embedded alone into the image space through the clip text tower. */
 export function createLocalLightImageEmbedSole(
-  cache: LocalLightModelCache,
+  cacheFor: LocalLightCacheFor,
   spaceTag: (modelId: ModelId) => string,
 ): (req: SoleImageEmbedRequest) => Promise<SoleImageEmbedResult> {
   return async (req) =>
     await atBoundary("imageEmbed", async () => {
       requireActiveSignal(req.signal, LOCAL_LIGHT_ABORTED);
+      const cache = cacheFor(req.signal);
       const modelId = req.connection.model;
       const raw = await abortableWait(
         cache.embedClipTexts(modelId, [req.input.input], "query", textEncoding(req.connection.capability)),
@@ -367,7 +373,7 @@ export function createLocalLightImageEmbedSole(
 }
 
 export function createLocalLightImageEmbed(
-  cache: LocalLightModelCache,
+  cacheFor: LocalLightCacheFor,
   spaceTag: (modelId: ModelId) => string,
 ): (req: ImageEmbedRequest) => Promise<ImageEmbedResult> {
   return async (req) =>
@@ -378,7 +384,7 @@ export function createLocalLightImageEmbed(
       const fit = vectorFit(req.connection.capability, undefined);
       const finalize: Finalize = (vec) => fitToDim(vec, fit, ownText`local-light imageEmbed (${modelId})`);
       const vectors = await abortableWait(
-        embedByKind(cache, modelId, req.input, { finalize, accounting: req.embeddingAccounting, capability: req.connection.capability }),
+        embedByKind(cacheFor(req.signal), modelId, req.input, { finalize, accounting: req.embeddingAccounting, capability: req.connection.capability }),
         req.signal,
         LOCAL_LIGHT_ABORTED,
       );

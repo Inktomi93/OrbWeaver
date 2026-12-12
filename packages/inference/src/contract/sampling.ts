@@ -22,6 +22,12 @@ interface SamplerBody {
   readonly features: SamplerFeatures;
 }
 
+/** A sampler the route withholds beside another one the turn states. */
+interface SamplerInterlock {
+  readonly withheld: SamplerKnob;
+  readonly beside: SamplerKnob;
+}
+
 /** How the route's server spells each knob's values, and the value it runs each knob at when a request leaves it unset,
  *  where something states that default: what turns a preset's one meaning into the server's own value. */
 export interface SamplerValueSpelling {
@@ -33,7 +39,14 @@ export interface SamplerValueSpelling {
  *  a sampler, why each stated sampler the options do not carry is named in a drop warning instead. `unsent` names the
  *  samplers the route's SDK sends nothing for on this model (`generation.unsentSamplers`), which ride nowhere and are
  *  named in a drop warning whichever carriage the route has. `values` is how the server spells what rides. */
-export type SamplingPlan = { readonly options: SamplerOptionSet; readonly unsent?: readonly SamplerKnob[]; readonly values?: SamplerValueSpelling } & (
+export type SamplingPlan = {
+  readonly options: SamplerOptionSet;
+  readonly unsent?: readonly SamplerKnob[];
+  /** Samplers the route's SDK drops when another is stated beside them: `withheld` never rides beside `beside`, and a
+   *  drop warning names it. */
+  readonly interlocks?: readonly SamplerInterlock[];
+  readonly values?: SamplerValueSpelling;
+} & (
   | { readonly body: SamplerBody; readonly dropped?: never }
   /** A route with no body field for most samplers: the envelope it states may still carry some (`body`), and every other
    *  stated sampler outside the options is dropped with this reason. */

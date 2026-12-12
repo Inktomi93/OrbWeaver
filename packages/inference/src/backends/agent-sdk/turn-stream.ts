@@ -9,7 +9,7 @@
 // does not fails the turn, and the reducer returns the text the calls wrote (none, when the cap went to thinking) as a
 // truncated reply, like every other wire. Either way the turn carries `outputCapReached`, because the reply ran past the requested cap.
 
-import type { SDKAssistantMessageError, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKAssistantMessageError, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { ChatUsage } from "@orb/contracts/inference";
 import { reasoningUsageOf, unpricedCost } from "@orb/contracts/inference";
@@ -201,7 +201,7 @@ class TurnAccumulator {
   // `lastCall` against the window the runtime states for its model; null when either is missing.
   contextFill: ReportedContextFill | null = null;
   // The result frame's usage, whole: what no typed field reads rides the sidecar's `raw`.
-  resultUsage: object | null = null;
+  resultUsage: SDKResultMessage["usage"] | null = null;
   lastRetryError: SDKAssistantMessageError | undefined;
   // The code on the runtime's synthetic API-error assistant frame, and the upstream request id it names.
   assistantError: SDKAssistantMessageError | undefined;

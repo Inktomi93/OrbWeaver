@@ -2,7 +2,7 @@
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
 // composition order (a later row refines an earlier one). Each row reads its model's id from `../models/local-light.ts`.
 
-import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_MODELS, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_EMBED_DTYPE_DEFAULT, LOCAL_LIGHT_MODELS, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
 import { localLightIdsOf } from "../models/local-light.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
@@ -31,7 +31,7 @@ export const localLightRows = [
       input: ["text", "image"],
       output: ["vector"],
       instructionAware: false,
-      dtype: "q8",
+      dtype: LOCAL_LIGHT_EMBED_DTYPE_DEFAULT,
     },
     evidence: {
       dated: "2026-10-10",

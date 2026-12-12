@@ -44,6 +44,7 @@ import type {
 import { finishReasonOfV4, ownText, ProviderError } from "#contract";
 import type { ChosenAxes } from "#src/contract/compose.ts";
 import type { CallApi, ProviderLogger } from "#src/contract/http.ts";
+import type { SentIntent } from "#src/contract/words.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
 import type { ResultContext } from "./contract.ts";
 import { cutCallLabel } from "./stream.ts";
@@ -281,7 +282,7 @@ const DROPPED_SAMPLING_CODES: ReadonlySet<ScrubbedWarning["code"]> = new Set<Scr
 // refused (`sdk_unsupported_setting`) or the wire's own translator announced as ignored (`sampling_knob_dropped` after
 // the funnel, the agent-sdk's second gate) is removed here and rides `dropped` instead. Without this the receipt says
 // "temperature applied" for a model whose provider never sent it.
-function appliedSampling(sampling: ResolvedSampling, warnings: readonly ScrubbedWarning[]): Record<string, unknown> {
+function appliedSampling(sampling: ResolvedSampling, warnings: readonly ScrubbedWarning[]): { readonly [Knob in keyof ResolvedSampling]?: unknown } {
   const dropped = new Set<string>();
   for (const warning of warnings) {
     if (DROPPED_SAMPLING_CODES.has(warning.code) && warning.knob !== undefined) {
@@ -307,7 +308,7 @@ export interface TurnReceiptArgs {
   readonly api: CallApi | null;
   readonly providerId: ProviderId;
   readonly requestedModel: ModelId;
-  readonly requestedParams: Record<string, unknown>;
+  readonly requestedParams: SentIntent;
   readonly usage: ChatResult["usage"];
   readonly warnings: readonly ScrubbedWarning[];
   /** The literals the served model the server names is scrubbed of before the log line carries it. */
@@ -353,7 +354,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
   // The knobs are the caller's own values in bags no type names per key, so each text leaf is quoted for the log.
   log.sampling({
     turnId,
-    requested: quotedFields(args.requestedParams, args.secrets),
+    requested: quotedFields({ ...args.requestedParams }, args.secrets),
     applied: quotedFields(
       { ...appliedSampling(knobs.sampling, warnings), ...(args.sentVerbosity !== undefined ? { verbosity: args.sentVerbosity } : {}) },
       args.secrets,

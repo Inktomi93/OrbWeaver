@@ -1,14 +1,12 @@
 // The runtime's catalog warms: each HTTP or daemon read is one flight per mirror key, shared by its waiters and ended
 // by the last waiter's abort (`catalog/joined-warm.ts`). A read shared across turns (the late probe, a proxy's
-// readiness, the stated-lane fill) runs under its own signal, so no one caller's abort ends it.
+// readiness, the stated-lane fill) runs under its own signal in `roles/shared-catalog-reads.ts`, which hands out no dial,
+// so no one caller's abort ends it and no warm callback here can dial on that cancel.
 
 import type { AgentSdkModel, CatalogSource, ModelCatalogEntry, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { catalogSourceOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
-import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
-import { NO_PROVIDER_SECRETS, quotedText, resolvedScrubSet, scrubbedText } from "#backends/http";
-import type { ProxyReadiness } from "#backends/openai-compat";
-import { proxySilentLine } from "#backends/openai-compat";
+import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
 import { modelsDialOf, scrubbedReason } from "#backends/wire";
 import {
   detectServer,
@@ -16,12 +14,8 @@ import {
   fetchEndpointModels,
   fetchGoogleModels,
   fetchOpenRouterCatalog,
-  fetchOpenRouterUpstreams,
-  fetchProxyLane,
   joinedWarms,
   ProxyModelNotLoaded,
-  probeListedModel,
-  proxyModelReady,
   proxyUpstreamBase,
   whileLoaded,
 } from "#catalog";
@@ -32,23 +26,14 @@ import { abortableWait } from "#src/contract/abort-wait.ts";
 import type { CatalogDial } from "#src/contract/catalog-dial.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
-import { ProviderError } from "../contract/errors.ts";
 import type { ProviderRegistry } from "../contract/registry.ts";
 import type { DetectedServer, EndpointModel, InferenceDeps, MirrorWarm, SpawnIdentity } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { endpointMirrorTenant, modelInfoApiOf, modelServerUrl, serverDetectUrl } from "../resolve/index.ts";
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
-
-/** The warn line for a model whose per-upstream list names no upstream. */
-export function upstreamListEmptyLine(model: string): string {
-  return `${model}: the per-upstream list names no upstream, so its model-level facts stand`;
-}
-
-/** The start of the warn line for a model whose per-upstream list did not answer; the failure's reason follows it. */
-export function upstreamListUnansweredLine(model: string): string {
-  return `${model}: the per-upstream list did not answer, so its model-level facts stand`;
-}
+import type { SharedCatalogReads, UpstreamReadiness } from "./shared-catalog-reads.ts";
+import { createSharedCatalogReads, openRouterBaseUrlOf } from "./shared-catalog-reads.ts";
 
 // What a caller that stops waiting on the daemon catalog is told.
 const AGENT_SDK_WARM_CANCELLED = ownText`the Claude runtime model listing was cancelled`;
@@ -74,15 +59,6 @@ interface WarmSource {
   readonly probesModels: boolean;
 }
 
-// What the proxy at `baseUrl` says about one model. A proxy that does not answer is reported through `warn`, and the
-// caller reads it as not loaded, so the connection keeps working on what it already holds.
-type UpstreamReadiness = (
-  target: { readonly model: string; readonly headers: Readonly<Record<string, string>> | undefined },
-  baseUrl: string,
-  secret: string | null,
-  warn: (message: ScrubbedText) => void,
-) => Promise<ProxyReadiness>;
-
 // Whether the warmed list already states this model's window.
 function statesWindow(rows: readonly EndpointModel[], model: ModelId): boolean {
   return typeof findModel(rows, model)?.contextLength === "number";
@@ -102,7 +78,8 @@ function withStatedLane(rows: readonly EndpointModel[], lane: EndpointModel, mod
 async function fillStatedLane(args: {
   readonly warm: MirrorWarm<EndpointModel[]>;
   readonly detected: DetectedServer | null;
-  readonly probe: DetectArgs;
+  readonly proxyLane: SharedCatalogReads["proxyLane"];
+  readonly probe: Omit<DetectArgs, "dial">;
   readonly model: ModelId;
   readonly mirror: Mirror<EndpointModel[]>;
   readonly secrets: ProviderScrubSet;
@@ -113,7 +90,7 @@ async function fillStatedLane(args: {
   }
   let lane: EndpointModel | undefined;
   try {
-    lane = await fetchProxyLane({ ...args.probe, model: args.model });
+    lane = await args.proxyLane(args.probe, args.model);
   } catch (error) {
     args.warn(ownText`the engine's lane list did not answer: ${scrubbedReason(error, args.secrets)}`);
     return;
@@ -125,13 +102,8 @@ async function fillStatedLane(args: {
 
 export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegistry, built: BuiltBackends, mirrors: CatalogMirrors): CatalogWarms {
   const { openRouterCatalog, detectedServer, endpointModels, agentSdkCatalog, mirrorDeps } = mirrors;
-  const openRouterBaseUrl = (): string => {
-    const row = registry.deploymentRow(OPENROUTER_PROVIDER_ID);
-    if (row?.baseUrl === undefined) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`the openrouter provider row carries no baseUrl` });
-    }
-    return row.baseUrl;
-  };
+  const { readUpstreams, upstreamReadiness, proxyLane, probeModel } = createSharedCatalogReads(deps, registry, mirrors);
+  const openRouterBaseUrl = (): string => openRouterBaseUrlOf(registry);
   const joinAgentSdkWarm = joinedWarms<MirrorWarm<AgentSdkModel[]>>(AGENT_SDK_WARM_CANCELLED);
   const joinEndpointWarm = joinedWarms<MirrorWarm<EndpointModel[]>>(ENDPOINT_WARM_CANCELLED);
   const joinDetectWarm = joinedWarms<MirrorWarm<DetectedServer>>(DETECT_WARM_CANCELLED);
@@ -154,85 +126,10 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
         NO_PROVIDER_SECRETS,
       ),
     );
-  // One upstream read per catalog row, kept after a failure too: a model whose list will not answer is not asked again
-  // on every turn. A refreshed catalog has new rows, so it reads each model's upstreams afresh.
-  const upstreamReads = new WeakMap<ModelCatalogEntry, Promise<void>>();
-  const readUpstreams = (model: ModelId): Promise<void> => {
-    const row = openRouterCatalog.get()?.find((entry) => entry.id === model);
-    if (row === undefined || row.upstreams !== undefined) {
-      return Promise.resolve();
-    }
-    const pending = upstreamReads.get(row);
-    if (pending !== undefined) {
-      return pending;
-    }
-    const warn = (message: ScrubbedText): void => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message);
-    // The read is shared by every caller of this row, so it runs under its own deadline, never one caller's abort.
-    const args = {
-      dial: mirrors.sharedDial(),
-      baseUrl: openRouterBaseUrl(),
-      warn,
-      scheduleTimeout: deps.scheduleTimeout,
-      now: deps.now,
-    };
-    const run = fetchOpenRouterUpstreams(args, model).then(
-      async (upstreams) => {
-        if (upstreams.endpoints.length === 0) {
-          warn(quotedText(upstreamListEmptyLine(model), NO_PROVIDER_SECRETS));
-        }
-        await openRouterCatalog.amend((rows) => rows.map((candidate) => (candidate === row ? { ...row, upstreams } : candidate)));
-      },
-      (error: unknown) => {
-        warn(scrubbedText(`${upstreamListUnansweredLine(model)}: ${errorMessage(error)}`, NO_PROVIDER_SECRETS));
-      },
-    );
-    upstreamReads.set(row, run);
-    return run;
-  };
   const warmOpenRouter: ResolverContext["warmOpenRouter"] = async (signal, upstreamsOf) => {
     const warm = await warmOpenRouterCatalog(signal);
     if (warm.ok && upstreamsOf !== undefined) {
       await abortableWait(readUpstreams(upstreamsOf), signal, OPENROUTER_WARM_CANCELLED);
-    }
-  };
-  // One late probe per listed row: a burst of turns on a newly bound model shares one. Keyed by the row object, so a
-  // refreshed list (new rows) never joins, or is overwritten by, a probe that started on the list it replaced.
-  const modelProbes = new WeakMap<EndpointModel, Promise<void>>();
-  const probeUnprobedModel = (mirror: Mirror<EndpointModel[]>, args: EndpointFetchArgs, model: ModelId): Promise<void> => {
-    const listed = mirror.get();
-    const row = listed === null ? undefined : findModel(listed, model);
-    if (row === undefined || row.probed === true) {
-      return Promise.resolve();
-    }
-    const pending = modelProbes.get(row);
-    if (pending !== undefined) {
-      return pending;
-    }
-    const run = probeListedModel(args, row)
-      .then((probed) => mirror.amend((rows) => rows.map((candidate) => (candidate === row ? probed : candidate))))
-      .finally(() => modelProbes.delete(row));
-    modelProbes.set(row, run);
-    return run;
-  };
-  const upstreamReadiness: UpstreamReadiness = async ({ model, headers }, baseUrl, secret, warn) => {
-    const args = {
-      dial: mirrors.sharedDial(),
-      baseUrl,
-      secret,
-      headers,
-      scheduleTimeout: deps.scheduleTimeout,
-      now: deps.now,
-    };
-    try {
-      return (await proxyModelReady(args, model)) ? "ready" : "stopped";
-    } catch (error) {
-      warn(
-        scrubbedText(
-          `${proxySilentLine(model)}: ${errorMessage(error)}`,
-          resolvedScrubSet({ credential: { secret }, transport: headers === undefined ? null : { headers } }),
-        ),
-      );
-      return "silent";
     }
   };
   // The dial that reaches a model's own server. Behind a proxy each request (the list, each probe) asks first whether the
@@ -296,9 +193,10 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
           fetchAnthropicModels(modelsDialOf({ baseUrl, secret, transport: connection.transport, label: ownText`Anthropic models`, dial, now: deps.now, warn })),
         probesModels: false,
       },
-      // The resolver warms no endpoint list for these sources (`listsEndpointMirror` in `READER_FACTS`); a call reads the generic list,
-      // over the wire each one's list is read on.
-      openrouter: { ...endpointRows, probesModels: true },
+      // The resolver reaches no endpoint warm for the router and the daemon (`warmFor` in `resolve/fact-warm.ts` answers
+      // both from their own catalogs, by `router` and `daemonCatalog` in `READER_FACTS`), so these entries exist for the
+      // table's totality over `CatalogSource`; a source that is no OpenAI-shape server probes nothing.
+      openrouter: endpointRows,
       "agent-sdk": endpointRows,
       "local-light": endpointRows,
     };
@@ -324,8 +222,8 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     await fillStatedLane({
       warm,
       detected: detectedServer(baseUrl).get(),
+      proxyLane,
       probe: {
-        dial: mirrors.sharedDial(),
         now: deps.now,
         baseUrl,
         secret,
@@ -339,7 +237,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     });
     // A list warmed for another model on this server, or without probes, carries none of this model's own.
     if (warm.ok && probing && source.probesModels) {
-      await probeUnprobedModel(mirror, argsUnder(mirrors.sharedDial()), connection.model);
+      await probeModel(mirror, argsUnder, connection.model);
     }
   };
   // The daemon runs under the USER's token (`identity.credential`, re-read by id through the credentials door,

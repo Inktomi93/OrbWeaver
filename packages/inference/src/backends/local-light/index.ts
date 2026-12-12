@@ -33,15 +33,16 @@ const loadPriorityOf = (inputType: Parameters<LocalLightModelCache["embedTexts"]
 // Every model call waits for its model's load through the readiness door before it runs, so a load a background job
 // starts is the same one a search's check reports as downloading, never a second load the door cannot see. A text embed
 // and a rerank hand the scheduler their wait, so a query's call can queue behind its load before the load ends.
-function throughReadiness(cache: ReturnType<typeof createScheduledCache>, readiness: LocalLightReadinessHandle): LocalLightModelCache {
+// A call made for a caller's `signal` is dropped from the queue, unrun, when that caller stopped waiting before its turn.
+function throughReadiness(cache: ReturnType<typeof createScheduledCache>, readiness: LocalLightReadinessHandle, signal: AbortSignal): LocalLightModelCache {
   return {
     embedTexts: (modelId, texts, inputType, encoding): Promise<Float32Array[]> =>
-      cache.embedTexts({ modelId, texts, inputType, encoding, loaded: readiness.ready({ slot: "embed", modelId }, loadPriorityOf(inputType)) }),
+      cache.embedTexts({ modelId, texts, inputType, encoding, signal, loaded: readiness.ready({ slot: "embed", modelId }, loadPriorityOf(inputType)) }),
     embedClipTexts: (modelId, texts, inputType, encoding): Promise<Float32Array[]> =>
-      cache.embedClipTexts({ modelId, texts, inputType, encoding, loaded: readiness.ready({ slot: "embed", modelId }, loadPriorityOf(inputType)) }),
+      cache.embedClipTexts({ modelId, texts, inputType, encoding, signal, loaded: readiness.ready({ slot: "embed", modelId }, loadPriorityOf(inputType)) }),
     embedImages: async (modelId, images): Promise<Float32Array[]> => {
       await readiness.ready({ slot: "embed", modelId }, LOCAL_LIGHT_LOAD_PRIORITY.background);
-      return await cache.embedImages(modelId, images);
+      return await cache.embedImages(modelId, images, signal);
     },
     scorePairs: (modelId, query, documents, serving): Promise<number[]> =>
       cache.scorePairs({
@@ -49,6 +50,7 @@ function throughReadiness(cache: ReturnType<typeof createScheduledCache>, readin
         query,
         documents,
         serving,
+        signal,
         loaded: readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx }, LOCAL_LIGHT_LOAD_PRIORITY.query),
       }),
     preload: (slot, modelId, onnx): Promise<void> => readiness.ready({ slot, modelId, onnx }, LOCAL_LIGHT_LOAD_PRIORITY.background),
@@ -98,17 +100,18 @@ export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLight
     copies: ({ slot, modelId }) => scheduled.copies(slot, modelId),
     log: deps.log,
   });
-  const ready = throughReadiness(scheduled, readiness);
-  const prefetch = createLocalLightPrefetch({ cache: () => ready, log: deps.log, detach });
+  const readyFor = (signal: AbortSignal): LocalLightModelCache => throughReadiness(scheduled, readiness, signal);
+  // The boot prefetch preloads models for no caller, so nothing can stop waiting on its calls.
+  const prefetch = createLocalLightPrefetch({ cache: () => readyFor(new AbortController().signal), log: deps.log, detach });
   // The served space tag goes through the one shared derivation the read side also uses, so the two cannot drift.
   const embedSpace = (modelId: ModelId): string => embedSpaceOf(modelId, resolveEmbedDtype(config.embedDtype));
   return {
     backend: {
-      embed: createLocalLightEmbed(ready, embedSpace),
-      rerank: createLocalLightRerank(ready, deps.log),
-      imageEmbed: createLocalLightImageEmbed(ready, embedSpace),
-      embedSole: createLocalLightEmbedSole(ready, embedSpace),
-      imageEmbedSole: createLocalLightImageEmbedSole(ready, embedSpace),
+      embed: createLocalLightEmbed(readyFor, embedSpace),
+      rerank: createLocalLightRerank(readyFor, deps.log),
+      imageEmbed: createLocalLightImageEmbed(readyFor, embedSpace),
+      embedSole: createLocalLightEmbedSole(readyFor, embedSpace),
+      imageEmbedSole: createLocalLightImageEmbedSole(readyFor, embedSpace),
     },
     prefetch,
     readiness,

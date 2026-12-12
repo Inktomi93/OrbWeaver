@@ -1,4 +1,5 @@
 import type { JSONObject, JSONValue } from "@ai-sdk/provider";
+import type { SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { PromptCacheTtl } from "@orb/contracts/inference";
 import type { HistoryRole } from "./chat.ts";
@@ -60,7 +61,7 @@ export interface AgentSdkTurnFacts {
   /** The runtime's context-usage probe answer, or null when it answered nothing. */
   readonly contextFill: ReportedContextFill | null;
   /** The result frame's usage as the runtime sent it, kept whole in the arm's `raw`; null before a result frame. */
-  readonly resultUsage: object | null;
+  readonly resultUsage: SDKResultMessage["usage"] | null;
 }
 
 export interface AnthropicCacheDirective {

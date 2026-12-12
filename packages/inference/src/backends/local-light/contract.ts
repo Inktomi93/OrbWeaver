@@ -1,10 +1,21 @@
 import type { Backend } from "#src/contract/backend.ts";
 import type { LocalLightLifetime, LocalLightLoadPriority, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
+import { ProviderError } from "#src/contract/errors.ts";
 import type { LoadTransformersKernel } from "#src/contract/local-light-kernel.ts";
 import type { InferenceDeps, InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
+import { ownText } from "#src/contract/scrubbed.ts";
+import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
 
 /** Calls the scheduler and the worker each hold, queued or running, before new ones are refused: room for overlapping seeds, a stop for a flood. */
 export const LOCAL_LIGHT_MAX_PENDING = 64;
+
+/** The refusal of a call the pending bound turned away. Nothing is wrong with the model, so a load it refused is not a
+ *  failed load: the readiness door forgets it and the next call starts afresh. */
+export class QueueFullRefusal extends ProviderError {
+  constructor() {
+    super({ kind: "server", retryable: true, message: ownText`${INFERENCE_QUEUE_FULL_MESSAGE}` });
+  }
+}
 
 /** The worker pool's roles: `shared` runs every call, `query` runs only interactive query embeds when the host keeps one. */
 const LOCAL_LIGHT_WORKER_ROLES = ["shared", "query"] as const;
