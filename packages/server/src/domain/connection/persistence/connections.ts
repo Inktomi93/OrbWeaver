@@ -87,10 +87,11 @@ export async function updateOwnedConnection(
 
 type ConnectionPatch = Partial<Omit<ConnectionInsert, "id" | "ownerId" | "createdAt">>;
 
-/** Write `prior` back, only while the row still holds every column `written` set. The owner's writes are queued, so
- *  this guards the writers outside that queue (a boot seed): an undo never overwrites a column one of them changed.
- *  It compares the written columns only, never `updatedAt`, which any writer bumps without touching them. One
- *  conditional UPDATE; each value binds through its column's own encoding, so a JSON column compares as stored text. */
+/** Put each column `written` set back to its `prior` value, only while that column still holds what was written. The
+ *  owner's embedder edits are queued, but a label or cache edit is written at once and the boot seed writes outside the
+ *  queue, so a newer write can land before the undo: a column it changed keeps its value, and the columns it left alone
+ *  go back. One UPDATE with a guard per column, so the checks and the writes cannot interleave; each value binds
+ *  through its column's own encoding, so a JSON column compares as stored text. */
 export async function restoreOwnedConnectionIf(
   db: Db,
   ownerId: UserId,
@@ -98,14 +99,18 @@ export async function restoreOwnedConnectionIf(
   args: { readonly written: ConnectionPatch; readonly prior: ConnectionPatch },
 ): Promise<void> {
   const columns = getTableColumns(userConnections);
-  const holdsWritten = Object.entries(args.written).map(([name, value]) => {
-    const column = columns[name as keyof typeof columns];
-    return value === null || value === undefined ? isNull(column) : eq(column, value);
-  });
+  const guarded = Object.fromEntries(
+    Object.entries(args.written).map(([name, written]) => {
+      const column = columns[name as keyof typeof columns];
+      const holdsWritten = written === null || written === undefined ? isNull(column) : eq(column, written);
+      const prior = args.prior[name as keyof ConnectionPatch];
+      return [name, sql`case when ${holdsWritten} then ${sql.param(prior ?? null, column)} else ${column} end`];
+    }),
+  );
   await db
     .update(userConnections)
-    .set(args.prior)
-    .where(and(eq(userConnections.id, connectionId), eq(userConnections.ownerId, ownerId), ...holdsWritten));
+    .set(guarded)
+    .where(and(eq(userConnections.id, connectionId), eq(userConnections.ownerId, ownerId)));
 }
 
 /** Owner-scoped delete without JSON decoding, so an owner can remove an unreadable row. FK actions remain in SQL. */
