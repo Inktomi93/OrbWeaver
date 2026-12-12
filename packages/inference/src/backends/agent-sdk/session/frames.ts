@@ -1,6 +1,11 @@
 // Seed-frame synthesis + the reseed-when-stale comparator. Synthesizes SDK SessionStore frames from plain
-// canon (role + text) so a fresh session resumes coherently; bare frames get SDK-rejected, the full
-// metadata bundle resumes. Ids + timestamps derive from sessionId + frame index (never randomUUID/Date.now).
+// canon (role + text) so a fresh session resumes coherently. Ids + timestamps derive from sessionId + frame index
+// (never randomUUID/Date.now).
+//
+// Every frame carries the envelope the runtime writes on its own main-chain entries (`isSidechain`, `userType`, `cwd`,
+// `version`, `sessionId`), so a seeded transcript reads as one the runtime wrote. Of these the runtime's resume reads
+// only `isSidechain`: a frame marked as a sidechain leaves the main chain, and a seed of such frames fails its turn with
+// "No conversation found". The others are written for that likeness alone; the runtime resumes a seed without them.
 
 import { createHash } from "node:crypto";
 import type { SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";

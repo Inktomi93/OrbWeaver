@@ -15,13 +15,14 @@ import type { EnvFile } from "../../floor/process/operator-keys.ts";
 import { operatorKey, readMainEnv } from "../../floor/process/operator-keys.ts";
 import { printVerdict } from "../../floor/verdict/evidence.ts";
 import type { RoomRun } from "../contract/plan.ts";
-import type { CacheCase, CacheRoute, CaseOutcome, RouteRefusal, RouteSpec } from "../contract/types.ts";
+import type { CacheCase, CacheCheckOptions, CacheRoute, CaseOutcome, RouteRefusal, RouteSpec } from "../contract/types.ts";
 import { parseCacheCheckArgs } from "../lib/argv.ts";
 import { REPLY_MAX_TOKENS, roomRuns, routeTurnRequests } from "../lib/fixture.ts";
 import { missingCredential, ROUTE_SPECS } from "../lib/routes.ts";
 import { CACHE_READ_FLOOR, formatOutcome, formatSpend, judgeCase, runVerdict } from "../lib/verdict.ts";
 import type { ProbeRows, StopHost } from "./drive.ts";
 import { PROBE_PREFIX, ProbeRun, runRoom } from "./drive.ts";
+import type { CacheCheckStage } from "./stage.ts";
 import { bootStage, CACHE_CHECK_TOOL as TOOL } from "./stage.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm cache:check");
@@ -171,12 +172,30 @@ async function raiseTurnCap(api: OrbApi, turns: number, rows: ProbeRows): Promis
   });
 }
 
+/** The box-facing half of a run: the main checkout's env, the stage, and the process a stop arrives through. Every
+ *  caller but a test takes {@link LIVE_RUN_SEAMS}. */
+export interface CacheCheckSeams {
+  readonly mainEnv: () => EnvFile;
+  readonly bootStage: (options: CacheCheckOptions, mainEnv: EnvFile) => Promise<CacheCheckStage>;
+  readonly host: StopHost;
+}
+
+const LIVE_RUN_SEAMS: CacheCheckSeams = {
+  mainEnv: readMainEnv,
+  bootStage,
+  host: {
+    on: (signal, listener) => process.on(signal, listener),
+    off: (signal, listener) => process.off(signal, listener),
+    exit: (code) => process.exit(code),
+  },
+};
+
 /** The whole check. Returns the house exit: 0 every judged case passed, 1 a case failed, 2 a case or the stage
  *  could not measure (or probe rows were left behind), 3 misuse. */
-export async function runCacheCheck(argv: readonly string[]): Promise<number> {
+export async function runCacheCheck(argv: readonly string[], seams: CacheCheckSeams = LIVE_RUN_SEAMS): Promise<number> {
   const options = parseCacheCheckArgs(argv);
-  const mainEnv = readMainEnv();
-  const stage = await bootStage(options, mainEnv);
+  const mainEnv = seams.mainEnv();
+  const stage = await seams.bootStage(options, mainEnv);
   // Two runs on one band would rebind each other's chat connection and default preset and restore each other's raise
   // as the original cap, so a second run is refused while the first holds the band.
   let runLock: Disposable;
@@ -191,12 +210,11 @@ export async function runCacheCheck(argv: readonly string[]): Promise<number> {
   }
   using _runLock = runLock;
   const host: StopHost = {
-    on: (signal, listener) => process.on(signal, listener),
-    off: (signal, listener) => process.off(signal, listener),
-    // process.exit skips every `using` disposal, so the stop path frees the band itself.
+    ...seams.host,
+    // An exit skips every `using` disposal, so the stop path frees the band itself.
     exit: (code) => {
       runLock[Symbol.dispose]();
-      process.exit(code);
+      seams.host.exit(code);
     },
   };
   using probes = new ProbeRun(host, warnLeftover);
