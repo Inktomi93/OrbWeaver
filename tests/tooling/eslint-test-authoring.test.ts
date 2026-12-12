@@ -6,6 +6,7 @@ import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
+import { INFERENCE_QUEUE_FULL_MESSAGE, LOADED_MARKER_PREFIX } from "#inference/backends/local-light/local-light-copy.ts";
 import { exportedLabels, exportedProductionValues } from "../../tooling/src/eslint/test-labels.ts";
 import { exportedRosters } from "../../tooling/src/eslint/test-rosters.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
@@ -171,6 +172,7 @@ test.for([
 });
 
 const SERVER_TEST = "tests/server/domain/probe/probe.int.test.ts";
+const SCRIPT = "scripts/probe.ts";
 
 test.for([
   ["multi-item equality", "expect(actual).not.toEqual(expect.arrayContaining([a, b]));", 1],
@@ -207,6 +209,15 @@ test.for([
   ["a code used as an object key", "const byCode = { rpg_state_corrupt: 1 };", SERVER_TEST, 0, ""],
   ["a code in a type", `type Code = "rpg_state_corrupt";`, SERVER_TEST, 0, ""],
   ["a one-word code stays prose", `expect(reason).toBe("locked");`, SERVER_TEST, 0, ""],
+  [
+    "a copy module's refusal words in an assertion",
+    `expect(error.message).toBe("${INFERENCE_QUEUE_FULL_MESSAGE}");`,
+    SERVER_TEST,
+    1,
+    "INFERENCE_QUEUE_FULL_MESSAGE",
+  ],
+  ["a copy module's marker prefix in a script", `const prefix = "${LOADED_MARKER_PREFIX}";`, SCRIPT, 1, "LOADED_MARKER_PREFIX"],
+  ["a copy module's value read from its home", "expect(error.message).toBe(INFERENCE_QUEUE_FULL_MESSAGE);", SERVER_TEST, 0, ""],
   ["a route in a request", `await root.http.request("/api/import/bundle");`, SERVER_TEST, 1, "PORTABILITY_ROUTES.importBundle"],
   ["the longer of two routes", `await root.http.request("/api/import/tree/review");`, SERVER_TEST, 1, "PORTABILITY_ROUTES.importTreeReview"],
   ["a route with a query", `await root.http.request("/api/export/library?kinds=tag");`, SERVER_TEST, 1, "PORTABILITY_ROUTES.exportLibrary"],
@@ -385,8 +396,8 @@ test("the extended index reads label functions, zero-import copy modules, codes,
     const found = held.get(value);
     return found === undefined ? undefined : `${found.kind}:${found.exportName}`;
   };
-  expect(owner("Nothing here yet")).toBe("copy:EMPTY_STATE");
-  expect(owner("Try a search")).toBe("copy:HINTS.first");
+  expect(owner("Nothing here yet")).toBe("home:EMPTY_STATE");
+  expect(owner("Try a search")).toBe("home:HINTS.first");
   expect(owner("Nothing to see")).toBeUndefined();
   expect(owner("Close drawer")).toBe("function:toggleLabel");
   expect(owner("Open drawer")).toBe("function:toggleLabel");

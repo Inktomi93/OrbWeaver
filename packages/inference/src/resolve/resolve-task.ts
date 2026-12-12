@@ -33,6 +33,7 @@ import {
   CONNECTION_API_AUTO,
   canFund,
   catalogReaderOf,
+  connectionNotFoundMessage,
   connectionPromptCache,
   connectionTasks,
   DEFAULT_MODEL_KIND,
@@ -71,17 +72,6 @@ export class NoConnectionError extends ProviderError {
  *  (`forbidden`). Any other failure of a resolve is a fault, not an answer. */
 export function isResolveRefusal(error: unknown): error is ProviderError {
   return error instanceof NoConnectionError || error instanceof NoServerUrlError || (error instanceof ProviderError && error.kind === "forbidden");
-}
-
-/** The one refusal text every id-taking read in this package answers a foreign or absent connection id with: the
- *  owner check in `connectionFor` below and {@link ownedConnectionRead}. The two facts it stands for ("that row is
- *  someone else's" and "there is no such row") must be one indistinguishable answer, or the pair is an existence oracle
- *  for any id a caller can type. The error kind is already collapsed, but `invalid` is the one kind the transport lets
- *  carry its own message to the caller (`packages/server/src/transport/trpc/error-mapping.ts`), so the words are half
- *  of the answer. The distinction survives inward, in the `securityEvent` the owner-mismatch arm records. The domain
- *  door this backs words it the same way (`packages/server/src/domain/connection/contract/errors.ts`). */
-export function connectionNotFoundMessage(connectionId: UserConnection["id"]): string {
-  return `connection ${connectionId} not found`;
 }
 
 // Which kind this row's model is — never guessed from the task alone when any evidence states one.

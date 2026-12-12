@@ -66,9 +66,19 @@ const TASK_METHOD = {
   rerank: "rerank",
 } as const satisfies Readonly<Record<Task, BackendMethod>>;
 
-// The method that answers one non-blank text for a task that embeds, which no task of its own names.
-const SOLE_METHOD = { embed: "embedSole", imageEmbed: "imageEmbedSole" } as const satisfies Readonly<Partial<Record<Task, BackendMethod>>>;
-type SoleMethodOf<T extends Task> = T extends keyof typeof SOLE_METHOD ? (typeof SOLE_METHOD)[T] : never;
+// The method that answers one non-blank text for a task that embeds, which no task of its own names; `null` for a task
+// with no such method. Total over `Task`, so a new task fails `tsc` here until it says.
+const SOLE_METHOD = {
+  chat: null,
+  buddy: null,
+  summarize: null,
+  structured: null,
+  generateImage: null,
+  embed: "embedSole",
+  imageEmbed: "imageEmbedSole",
+  rerank: null,
+} as const satisfies Readonly<Record<Task, BackendMethod | null>>;
+type SoleMethodOf<T extends Task> = Exclude<(typeof SOLE_METHOD)[T], null>;
 
 /** A server's checks that are no task: its key check, credit read, test request, sign-in check and model list. */
 export type Diagnostic = Exclude<BackendMethod, (typeof TASK_METHOD)[Task] | SoleMethodOf<Task>>;

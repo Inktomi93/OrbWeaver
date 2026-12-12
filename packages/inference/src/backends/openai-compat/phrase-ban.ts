@@ -174,18 +174,20 @@ async function stepAfter(
 }
 
 // A cap that kept a phrase: the cause the room reads and the server log's words. A match kept for any other reason was
-// never this file's to cut, so it raises nothing.
-const CAP_REASONS: Partial<Readonly<Record<PhraseKeepReason, { readonly cause: KnobDropCause; readonly why: string }>>> = {
+// never this file's to cut, so it raises nothing (`null`).
+const CAP_REASONS: Readonly<Record<PhraseKeepReason, { readonly cause: KnobDropCause; readonly why: string } | null>> = {
+  released: null,
   "reply-cap": { cause: "reply-out-of-retries", why: `the reply ran out of retries (${String(PHRASE_BAN_LIMITS.maxCuts)})` },
   "position-cap": {
     cause: "kept-after-retries",
     why: `the model wrote it again after ${String(PHRASE_BAN_LIMITS.maxCutsPerPosition)} retries at one place`,
   },
+  "soft-once": null,
 };
 
 function keptWarning(entry: NativeEntry, reason: PhraseKeepReason): ResolvedWarning | null {
   const cap = CAP_REASONS[reason];
-  if (cap === undefined) {
+  if (cap === null) {
     return null;
   }
   return {

@@ -1,6 +1,7 @@
 // `orb/vocabulary-literal` through the repository's resolved config and the real inference program: a literal that
-// spells a registered vocabulary member where its slot is typed by that vocabulary is refused outside the member map's
-// home; the imported member, the home file and the same text in a slot of another concept pass.
+// spells a registered vocabulary member where its slot is typed by that vocabulary, or a key that spells one in an
+// object a string-keyed type reads, is refused outside the member map's home; the imported member, the home file and
+// the same text in a slot of another concept pass.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { WARNING_CODE } from "@orb/contracts/inference";
@@ -153,6 +154,18 @@ test.for([
     "WIRE.localLight",
     "local-light",
   ],
+  [
+    "a wire body key spelled as a key of a string-keyed bag",
+    'export const body: Record<string, unknown> = { reasoning_content: "" };',
+    "CHAT_WIRE_KEY.reasoningContent",
+    "reasoning_content",
+  ],
+  [
+    "a wire spelled as a quoted key of a string-keyed table",
+    'export const byWire: Readonly<Record<string, number>> = { "agent-sdk": 1 };',
+    "WIRE.agentSdk",
+    "agent-sdk",
+  ],
 ] as const)("refuses %s", async ([, body, member, literal]) => {
   expect(await findings(PROBE, body)).toEqual([refusal(member, literal)]);
 });
@@ -181,6 +194,8 @@ test.for([
     'export const t: Readonly<Record<Wire, number>> = { "openai-compat": 1, "anthropic-messages": 2, "google-generative-ai": 3, "agent-sdk": 4, "local-light": 5 };',
   ],
   ["a type position", 'export type Hosted = Exclude<Wire, "agent-sdk">;'],
+  ["a body key in an object no type reads", 'export const local = { reasoning_content: "" };'],
+  ["a body key computed from the member map in a bag", 'export const body: Record<string, unknown> = { [CHAT_WIRE_KEY.reasoningContent]: "" };'],
   ["a body key in an untyped body", 'export const body: Record<string, unknown> = { ["reasoning_content"]: "" };'],
   ["the same text probed in a set of strings", 'declare const names: ReadonlySet<string>;\nexport const b = names.has("agent-sdk");'],
   ["the same text as the key of a string-keyed table", 'declare const byName: Readonly<Record<string, number>>;\nexport const n = byName["agent-sdk"];'],

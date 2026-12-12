@@ -28,8 +28,8 @@ const MIN_ROUTE_SEGMENTS = 2;
 const ENV_EXPORT = /(?:_ENV|_KEY)S?$/u;
 const ENV_VALUE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/u;
 
-/** What an extended entry is. A label-kind entry is located by a spec; the others are values that test code asserts or sends. */
-const EXTENDED_KINDS = ["function", "copy", "code", "route", "env"] as const;
+/** What an extended entry is. A function or catalog (`copy`) entry is located by a spec; the others are values that test code asserts or sends. */
+const EXTENDED_KINDS = ["function", "copy", "home", "code", "route", "env"] as const;
 type ExtendedKind = (typeof EXTENDED_KINDS)[number];
 
 /** One exported string: the module that owns it and the path to it, such as `IMMERSIVE_CARD_LABELS.rawSource`. */
@@ -197,7 +197,7 @@ function extendedStrings(module: string, source: ts.SourceFile): [string, string
   const found: [string, string, ExtendedKind][] = [];
   const copyModule = COPY_MODULE.test(module) && !hasValueImport(source);
   if (copyModule) {
-    found.push(...stringConstants(source, () => true, "copy"));
+    found.push(...stringConstants(source, () => true, "home"));
   }
   for (const { name, body } of exportedFunctions(source)) {
     if (copyModule || LABEL_FUNCTION.test(name)) {
@@ -392,7 +392,9 @@ interface HelperNameTracker {
   readonly finish: () => void;
 }
 
-const VALUE_KINDS: ReadonlySet<ExtendedKind | undefined> = new Set<ExtendedKind>(["code", "route", "env"]);
+// A string a copy or names module exports is that module's to own wherever a test or script spells it: copy, a frame
+// name, a marker prefix, a refusal's words.
+const VALUE_KINDS: ReadonlySet<ExtendedKind | undefined> = new Set<ExtendedKind>(["home", "code", "route", "env"]);
 
 // A route is matched whole, or as the head of a longer path: a query, or the id after a `:param` segment.
 function routeHead(route: string): string {
@@ -498,7 +500,9 @@ export function handCopiedLabelRule(labelIndex: () => ReadonlyMap<string, Export
         for (const arm of nameArms(name)) {
           const value = staticTextValue(context, arm);
           const owner = typeof value === "string" ? locatorOwner(value) : undefined;
-          if (typeof value === "string" && owner !== undefined) {
+          // A value the string-site check owns is reported there once.
+          const judgedAsValue = all && arm.type === AST_NODE_TYPES.Literal && typeof value === "string" && values.has(value);
+          if (typeof value === "string" && owner !== undefined && !judgedAsValue) {
             report(arm, value, owner);
           }
         }

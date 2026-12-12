@@ -1,5 +1,6 @@
-// The words a caller reads when the local-light backend refuses an input or cannot create its model cache, and the bound
-// on a downloaded head file. Zero imports, so a test reads the same copy and bound production applies.
+// The words a caller reads when the local-light backend refuses an input or cannot create its model cache, the bound on a
+// downloaded head file, and the names the backend matches in the library's stack and on disk. Zero imports, so a test or
+// script reads the same value production applies.
 
 export const NOT_HUB_MODEL_ID_MESSAGE = 'local-light: a model id must be a Hugging Face "owner/repo" id, never a path or a URL';
 
@@ -18,3 +19,9 @@ export const HEAD_FILE_LIMIT_BYTES = 67_108_864;
 
 /** The aborted words of a request the caller cancelled while the model ran: the work cannot be stopped, only the wait. */
 export const LOCAL_LIGHT_ABORTED_MESSAGE = "local-light request aborted";
+
+/** The `@huggingface/transformers` loader frames whose detached rejection the load guard converts into a failed load. */
+export const TRANSFORMERS_LOADER_FRAMES = ["getModelFile", "getCoreModelFile", "loadResourceFile"] as const;
+
+/** The file-name prefix of the record a finished model load leaves in its model directory. */
+export const LOADED_MARKER_PREFIX = ".orb-loaded-";

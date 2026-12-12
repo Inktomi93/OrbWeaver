@@ -12,7 +12,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { catalogReaderOf, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
+import { catalogReaderOf, connectionNotFoundMessage, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
 import type { WordStatus } from "@orb/contracts/word-lists";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
@@ -27,7 +27,6 @@ import type { ResolveOutcome, ResolverContext } from "../contract/task-resolutio
 import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
 import {
   behavedRow,
-  connectionNotFoundMessage,
   connectionRow,
   discoveredKind,
   modelTasks,

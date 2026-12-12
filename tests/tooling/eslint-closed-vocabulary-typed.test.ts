@@ -1,5 +1,7 @@
 // `orb/closed-vocabulary` through the repository's resolved config: a kind, status or role projection that copies a
-// closed string-literal union into a plain `string` slot is refused; a slot typed by the source vocabulary passes.
+// closed string-literal union into a plain `string` slot is refused; a slot typed by the source vocabulary passes. The
+// lookup-table, loose-read, absorbing-branch and hand-predicate shapes are refused beside the forms that keep the
+// vocabulary.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
@@ -14,19 +16,22 @@ import { LINKS, lintLinked, plantLinked } from "./_library-link.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const RULE = "orb/closed-vocabulary";
-const FILE = "packages/server/src/domain/probe/verbs/probe.ts";
-const CONTRACT = "packages/server/src/domain/probe/contract/vocab.ts";
+const SERVER_ROOT = "packages/server/src/domain/probe";
+const FILE = "verbs/probe.ts";
+const CONTRACT = "contract/vocab.ts";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
 
 // The first config calculation loads the whole repo config; it must not bill to a test's timeout.
 beforeAll(async () => {
-  await eslint.calculateConfigForFile(join(ROOT, FILE));
+  await eslint.calculateConfigForFile(join(ROOT, SERVER_ROOT, FILE));
 }, 120_000);
 
 const CONTRACT_SOURCE = [
   'export const PROBE_KINDS = ["draft", "sent"] as const;',
   "export type ProbeKind = (typeof PROBE_KINDS)[number];",
   'export type ProbeStatus = "open" | "closed";',
+  'export const PROBE_MODES = ["draft", "sent", "held"] as const;',
+  "export type ProbeMode = (typeof PROBE_MODES)[number];",
   "export interface ProbeRow {",
   "  readonly kind: ProbeKind;",
   "  readonly status: ProbeStatus;",
@@ -38,17 +43,21 @@ const CONTRACT_SOURCE = [
 ].join("\n");
 
 const PREAMBLE = [
-  'import type { ProbeKind, ProbeRow, ProbeStatus } from "../contract/vocab.ts";',
+  'import type { ProbeKind, ProbeMode, ProbeRow, ProbeStatus } from "../contract/vocab.ts";',
+  'import { PROBE_MODES } from "../contract/vocab.ts";',
+  "declare const mode: ProbeMode;",
+  "declare const bag: Readonly<Record<string, number>>;",
+  "export const keepModes = PROBE_MODES;",
   "declare const row: ProbeRow;",
   "declare const maybe: ProbeRow | undefined;",
-  "export type Keep = ProbeKind | ProbeStatus;",
+  "export type Keep = ProbeKind | ProbeStatus | ProbeMode;",
 ].join("\n");
 
-async function findings(scratch: string, source: string): Promise<readonly string[]> {
+async function findings(scratch: string, source: string, root = SERVER_ROOT): Promise<readonly string[]> {
   const text = `${PREAMBLE}\n${source}\n`;
   for (const [path, body] of [
-    [CONTRACT, CONTRACT_SOURCE],
-    [FILE, text],
+    [join(root, CONTRACT), CONTRACT_SOURCE],
+    [join(root, FILE), text],
   ] as const) {
     mkdirSync(dirname(join(scratch, path)), { recursive: true });
     writeFileSync(join(scratch, path), body);
@@ -63,11 +72,11 @@ async function findings(scratch: string, source: string): Promise<readonly strin
     noEmit: true,
     types: [],
   };
-  const program = ts.createProgram({ rootNames: [CONTRACT, FILE].map((path) => join(scratch, path)), options });
-  const file = program.getSourceFile(join(scratch, FILE));
+  const program = ts.createProgram({ rootNames: [CONTRACT, FILE].map((path) => join(scratch, root, path)), options });
+  const file = program.getSourceFile(join(scratch, root, FILE));
   expect(file).toBeDefined();
   expect(program.getSemanticDiagnostics(file)).toEqual([]);
-  const config = await resolvedConfig(eslint, join(ROOT, FILE));
+  const config = await resolvedConfig(eslint, join(ROOT, root, FILE));
   const found = new Linter({ cwd: scratch }).verify(
     text,
     {
@@ -76,7 +85,7 @@ async function findings(scratch: string, source: string): Promise<readonly strin
       languageOptions: { parser: tseslint.parser, parserOptions: { programs: [program], project: false, projectService: false } },
       rules: { [RULE]: config.rules[RULE] ?? "off" },
     },
-    { filename: join(scratch, FILE) },
+    { filename: join(scratch, root, FILE) },
   );
   expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
   return found.filter(({ ruleId }) => ruleId === RULE).map(({ message }) => message);
@@ -133,6 +142,101 @@ test.for([
     source: "interface Wide { readonly kind: string }\ndeclare const loose: { readonly kind: string };\nexport const out: Wide = { kind: loose.kind };",
   },
   { name: "an object with no declared slot", source: "export const out = { kind: row.kind };" },
+])("passes $name", async ({ source }, { scratch }) => {
+  expect(await findings(scratch, source)).toEqual([]);
+});
+
+const PARTIAL = "This lookup table is Partial over a closed union of 3 members";
+const STRING_TABLE = "This lookup table spells every key but is typed to take any string key.";
+const LOOSE_READ = "`bag` takes any string key, but it is read by";
+const BRANCH = "This branch on `mode` tests";
+const PREDICATE = "This predicate narrows to 2 string literals by hand";
+
+test.for([
+  { name: "a Partial table over the union", source: "export const T: Partial<Record<ProbeMode, number>> = { draft: 1 };", prefix: PARTIAL },
+  {
+    name: "a Partial table under Readonly in a satisfies",
+    source: "export const T = { draft: 1 } as const satisfies Readonly<Partial<Record<ProbeMode, number>>>;",
+    prefix: PARTIAL,
+  },
+  { name: "an optional mapped table over the union", source: "export const T: { readonly [K in ProbeMode]?: number } = { draft: 1 };", prefix: PARTIAL },
+  {
+    name: "a Partial table through a local alias",
+    source: "type Partly = Partial<Record<ProbeMode, number>>;\nexport const T: Partly = { sent: 2 };",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a string-keyed table that spells its keys",
+    source: "export const T: Readonly<Record<string, number>> = { draft: 1, sent: 2 };",
+    prefix: STRING_TABLE,
+  },
+  { name: "a string-keyed record read by a union key", source: "export const n = bag[mode];", prefix: LOOSE_READ },
+  { name: "a string-keyed record read by a constant key", source: 'const KEY = "draft";\nexport const n = bag[KEY];', prefix: LOOSE_READ },
+  {
+    name: "an else that absorbs two members",
+    source: 'export function f(): number {\n  if (mode === "draft") {\n    return 1;\n  } else {\n    return 2;\n  }\n}',
+    prefix: BRANCH,
+  },
+  { name: "a ternary whose alternate absorbs two members", source: 'export const v = mode === "draft" ? 1 : 2;', prefix: BRANCH },
+  { name: "a negated ternary whose consequent absorbs two members", source: 'export const v = mode !== "draft" ? 1 : 2;', prefix: BRANCH },
+  {
+    name: "a hand-written predicate",
+    source: 'export function isOpen(m: string): m is "draft" | "sent" {\n  return m === "draft" || m === "sent";\n}',
+    prefix: PREDICATE,
+  },
+  {
+    name: "a predicate that adds a member by hand beside a tuple read",
+    source:
+      'const OPEN = ["sent"] as const;\nexport function isOpen(m: ProbeMode): m is "draft" | "sent" {\n  return m === "draft" || OPEN.some((open) => open === m);\n}',
+    prefix: PREDICATE,
+  },
+])("refuses $name", async ({ source, prefix }, { scratch }) => {
+  expect(await findings(scratch, source)).toEqual([expect.stringContaining(prefix)]);
+});
+
+test.for([
+  { name: "a total table over the union", source: "export const T: Readonly<Record<ProbeMode, number>> = { draft: 1, sent: 2, held: 3 };" },
+  { name: "an empty Partial accumulator", source: "export const acc: Partial<Record<ProbeMode, number>> = {};" },
+  { name: "a total table read by a union key", source: "declare const t: Readonly<Record<ProbeMode, number>>;\nexport const n = t[mode];" },
+  { name: "a string-keyed record read by literal text", source: 'export const n = bag["draft"];' },
+  { name: "a string-keyed record read by an open string", source: "declare const key: string;\nexport const n = bag[key];" },
+  { name: "a write into a string-keyed record", source: "declare const out: Record<string, number>;\nout[mode] = 1;" },
+  { name: "a branch on a two-member union", source: 'declare const side: "a" | "b";\nexport const v = side === "a" ? 1 : 2;' },
+  { name: "a branch whose untested arm is one member", source: 'export const v = mode === "draft" || mode === "sent" ? 1 : 2;' },
+  { name: "a dispatch chain of two tests", source: 'export const v = mode === "draft" ? 1 : mode === "sent" ? 2 : 3;' },
+  { name: "a branch on a runtime type", source: 'declare const value: unknown;\nexport const v = typeof value === "string" ? 1 : 2;' },
+  {
+    name: "a membership question whose other arm yields nothing",
+    source: 'declare const counts: Readonly<Record<ProbeMode, number>>;\nexport const v = mode === "draft" ? counts.draft : undefined;',
+  },
+  {
+    name: "an if whose else returns nothing",
+    source: 'export function f(): number | null {\n  if (mode === "held") {\n    return 1;\n  } else {\n    return null;\n  }\n}',
+  },
+  {
+    name: "a predicate built from a tuple",
+    source:
+      'const OPEN = ["draft", "sent"] as const;\nexport function isOpen(m: string): m is (typeof OPEN)[number] {\n  return (OPEN as readonly string[]).includes(m);\n}',
+  },
+  {
+    name: "a predicate built from a set of the tuple",
+    source:
+      'const OPEN = ["draft", "sent"] as const;\nconst OPEN_SET: ReadonlySet<string> = new Set<string>(OPEN);\nexport function isOpen(m: string): m is (typeof OPEN)[number] {\n  return OPEN_SET.has(m);\n}',
+  },
+  {
+    name: "a predicate built from a table's own keys",
+    source:
+      'const RANK = { draft: 1, sent: 2 } as const;\nexport function isRanked(m: string): m is keyof typeof RANK {\n  return typeof m === "string" && Object.hasOwn(RANK, m);\n}',
+  },
+  {
+    name: "a predicate that rules members out",
+    source: 'export function isMoving(m: ProbeMode): m is Exclude<ProbeMode, "held"> {\n  return m !== "held";\n}',
+  },
+  {
+    name: "a predicate read from a total table",
+    source:
+      'const MOVES = { draft: true, sent: true, held: false } as const satisfies Record<ProbeMode, boolean>;\nexport function isMoving(m: ProbeMode): m is Exclude<ProbeMode, "held"> {\n  return MOVES[m];\n}',
+  },
 ])("passes $name", async ({ source }, { scratch }) => {
   expect(await findings(scratch, source)).toEqual([]);
 });

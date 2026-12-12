@@ -11,6 +11,7 @@ import type { LocalLightPrefetchTarget, LocalLightReadinessHandle } from "#src/c
 import { resolveEmbedDtype } from "#src/contract/embed-dtype.ts";
 import type { LocalLightModelCache } from "#src/contract/runtime.ts";
 import type { LocalLightBackend, LocalLightBackendDeps } from "./contract.ts";
+import { LOADED_MARKER_PREFIX } from "./local-light-copy.ts";
 import { createLocalLightPrefetch } from "./prefetch.ts";
 import { createLocalLightReadiness } from "./readiness.ts";
 import { createScheduledCache } from "./scheduled-cache.ts";
@@ -22,8 +23,6 @@ import {
   createLocalLightRerank,
 } from "./tasks.ts";
 import { createWorkerModelCache } from "./worker-cache.ts";
-
-const LOADED_MARKER_PREFIX = ".orb-loaded-";
 
 // Every model call waits for its model's load through the readiness door before it runs, so a load a background job
 // starts is the same one a search's check reports as downloading, never a second load the door cannot see.
