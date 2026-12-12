@@ -17,7 +17,7 @@ import type { ModelId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
-import { NO_PROVIDER_SECRETS, quotedText, scrubbedText } from "#src/contract/sanitize.ts";
+import { NO_PROVIDER_SECRETS, quotedFields, quotedText, scrubbedText } from "#src/contract/sanitize.ts";
 import { ownText } from "#src/contract/scrubbed.ts";
 import type { LocalLightBackendDeps, LocalLightWorkerRole, WorkerModelCache } from "./contract.ts";
 import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
@@ -131,7 +131,7 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
   const onMessage = (state: Live, message: LocalLightWorkerMessage): void => {
     if (message.type === "log") {
       // The worker's own log line, typed at its source; a structured clone carries no brand, so the host mints it again.
-      log[message.level](message.fields, quotedText(message.message, NO_PROVIDER_SECRETS));
+      log[message.level](quotedFields(message.fields, NO_PROVIDER_SECRETS), quotedText(message.message, NO_PROVIDER_SECRETS));
       return;
     }
     const pending = state.pending.get(message.id);

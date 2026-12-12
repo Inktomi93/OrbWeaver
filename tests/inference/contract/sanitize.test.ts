@@ -3,7 +3,7 @@
 // becomes a space, whitespace collapses and a long text is cut with a marker. A resolved connection's scrub set holds
 // the secret, each declared header's credential value and the string leaves under credential-named keys of its custom
 // body, at any depth and inside arrays, and nothing under an ordinary key. A typed failure leaving a task is scrubbed of
-// that set down its cause chain.
+// that set down its cause chain. A log line's untyped fields lose a credential at any depth and keep the rest as it was.
 
 import { ownText, ProviderError } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
@@ -11,7 +11,7 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import type { FailureCause } from "#inference/contract/errors.ts";
-import { decodedJsonText, NO_PROVIDER_SECRETS, resolvedScrubSet, sanitizeApiError, scrubbedProviderError } from "#inference/contract/sanitize.ts";
+import { decodedJsonText, NO_PROVIDER_SECRETS, quotedFields, resolvedScrubSet, sanitizeApiError, scrubbedProviderError } from "#inference/contract/sanitize.ts";
 
 // Built from code points: a literal bidi or C1 character in this file would be rewritten by tooling that unescapes it.
 const RIGHT_TO_LEFT_OVERRIDE = String.fromCodePoint(0x20_2e);
@@ -158,6 +158,32 @@ test("a typed failure is scrubbed down its cause chain with its fields kept, and
 
   const clean = new ProviderError({ kind: "server", retryable: true, message: ownText`overloaded`, cause: untypedCause(new Error("socket hang up")) });
   expect(scrubbedProviderError(clean, secrets)).toBe(clean);
+});
+
+// A secret no credential shape matches, so only the by-value scrub of the connection's set can remove it.
+const SHAPELESS_SECRET = "orchard-lantern-quill";
+
+test("a log line's untyped fields keep the app's own values byte for byte and lose a credential at any depth", () => {
+  const secrets = resolvedScrubSet({ credential: { secret: SHAPELESS_SECRET }, transport: null });
+  const own = { temperature: 0.7, seed: 42, banEos: false, gone: null, stop: ["\n\nUser:", "</s>"], logitBias: { ["50256"]: -100 }, samplerOrder: [[1, 2]] };
+  expect(JSON.stringify(quotedFields(own, secrets))).toBe(JSON.stringify(own));
+
+  const echoed = quotedFields({ stop: ["keep-me", `then ${SHAPELESS_SECRET}`], nested: { note: { deep: SHAPELESS_SECRET } }, drop: () => undefined }, secrets);
+  const printed = JSON.stringify(echoed);
+  expect(printed).toContain("keep-me");
+  expect(printed).not.toContain(SHAPELESS_SECRET);
+  expect(Object.keys(echoed)).toStrictEqual(["stop", "nested", "drop"]);
+  expect(echoed["drop"]).toBeUndefined();
+});
+
+test("a thrown value in a log line's untyped fields is rebuilt with its class kept and its message scrubbed", () => {
+  const secrets = resolvedScrubSet({ credential: { secret: SHAPELESS_SECRET }, transport: null });
+  const { err } = quotedFields({ err: new TypeError(`the cache rejected ${SHAPELESS_SECRET}`) }, secrets);
+  if (!(err instanceof TypeError)) {
+    throw new Error("the rebuilt failure lost its class");
+  }
+  expect(err.message).toMatch(/^the cache rejected \S+$/u);
+  expect(err.message).not.toContain(SHAPELESS_SECRET);
 });
 
 test("a keyless connection and one with an empty key and no body yield an empty set, and the no-credential constant is empty too", () => {
