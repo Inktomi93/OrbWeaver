@@ -25,7 +25,6 @@ import type {
   ConflictRowId,
   GenerationCapability,
   ReasoningTrait,
-  ResolvedWarning,
   SamplingTrait,
   StructuredTrait,
   StructuredVehicle,
@@ -38,7 +37,10 @@ import type {
 import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ChatTool, ReplayCensus, TranscriptChatRequest } from "../contract/chat.ts";
 import { replayCensusOf } from "../contract/chat.ts";
 import type { ChatPosture } from "../contract/chat-posture.ts";
@@ -380,7 +382,7 @@ export interface ComposeAsk {
    *  pinned route gives something up on ({@link givenUpOf}) names it. */
   readonly routeOffer?: ChatApi | undefined;
   /** What the role-floor step changed in the history the backend lays out ({@link roleFloorTurnOf}). */
-  readonly roleFloor?: readonly ResolvedWarning[] | undefined;
+  readonly roleFloor?: readonly ScrubbedWarning[] | undefined;
 }
 
 /** The ask a transcript turn makes: every field read off the request, beside the end its prompt layout found and the
@@ -650,9 +652,12 @@ export function composeTurn<A extends ChatApi>(
   if (ask.routeOffer === undefined || givenUp.length === 0) {
     return turn;
   }
-  const offer: ResolvedWarning = {
+  const offer: ScrubbedWarning = {
     code: WARNING_CODE.pinnedRouteFellBack,
-    message: `the pinned route gave up ${givenUp.join(", ")}; auto would send this turn on ${ask.routeOffer} with nothing given up`,
+    message: quotedText(
+      `the pinned route gave up ${givenUp.join(", ")}; auto would send this turn on ${ask.routeOffer} with nothing given up`,
+      NO_PROVIDER_SECRETS,
+    ),
     autoApi: ask.routeOffer,
   };
   return { ...turn, warnings: [...turn.warnings, offer] };
@@ -770,7 +775,10 @@ function at<C extends readonly [unknown, ...unknown[]]>(list: C, index: number):
 export function fallbackWarning(fallback: Fallback): ComposedTurn<ChatApi>["warnings"][number] {
   return {
     code: fallback.warning,
-    message: `${fallback.axis} ran as ${fallback.chosen} instead of ${fallback.demanded}: ${CONFLICT_TABLE[fallback.row].reason}`,
+    message: quotedText(
+      `${fallback.axis} ran as ${fallback.chosen} instead of ${fallback.demanded}: ${CONFLICT_TABLE[fallback.row].reason}`,
+      NO_PROVIDER_SECRETS,
+    ),
   };
 }
 
@@ -791,15 +799,21 @@ export function plannedChatBody(turn: ComposedTurn<"chat-completions">): Planned
 
 /** The refusal as the one error class every backend throws: a connection with one route has no pin and no other route
  *  to offer, so its turn names neither. */
-export function composeRefusalError(refusal: ComposeRefusal, connection: Pick<Resolved, "model">, label: string): ProviderError {
-  return uncomposableError({ message: `${label}: ${composeRefusalReason(refusal)}`, model: connection.model, refusals: [refusal], pinned: null, auto: null });
+export function composeRefusalError(refusal: ComposeRefusal, connection: Pick<Resolved, "model">, label: ScrubbedText): ProviderError {
+  return uncomposableError({
+    message: ownText`${label}: ${composeRefusalReason(refusal)}`,
+    model: connection.model,
+    refusals: [refusal],
+    pinned: null,
+    auto: null,
+  });
 }
 
 /** A turn no route composes, as kind `uncomposable`: deterministic, so never retried, and the user's to fix on the
  *  connection or the preset. The routes and the collided rows ride as data, so a client words them itself; `message`
  *  is operator copy for the log. */
 export function uncomposableError(args: {
-  readonly message: string;
+  readonly message: ScrubbedText;
   readonly model: Resolved["model"];
   readonly refusals: readonly ComposeRefusal[];
   readonly pinned: UncomposableTurn["pinned"];
@@ -812,29 +826,31 @@ export function uncomposableError(args: {
     retryable: false,
     message: args.message,
     model: args.model,
-    ...(violations.length > 0 ? { detail: SCHEMA_REJECTED_DETAIL, violations } : {}),
+    ...(violations.length > 0 ? { detail: ownText`${SCHEMA_REJECTED_DETAIL}`, violations } : {}),
     uncomposable: { pinned: args.pinned, auto: args.auto, conflicts: CONFLICT_ROW_IDS.filter((row) => conflicts.has(row)) },
   });
 }
 
 /** Why one route refused the turn: a planner's own reasons, the axes that collided, or the structured violations. */
-export function composeRefusalReason(refusal: ComposeRefusal): string {
+// The planner's reasons quote what the caller asked (a schema path, a knob value), so the reason is scrubbed, not
+// proven own words.
+export function composeRefusalReason(refusal: ComposeRefusal): ScrubbedText {
   const refused = refusal.refused.flatMap((entry) => entry.reasons);
   if (refused.length > 0 && refusal.violations.length === 0) {
-    return refused.join("; ");
+    return quotedText(refused.join("; "), NO_PROVIDER_SECRETS);
   }
   const collided = refusal.collisions.map((collision) => `${collision.axes.join(" × ")}: ${collision.reason}`);
   if (collided.length > 0) {
-    return `this turn's axes collide on this route — ${collided.join("; ")}`;
+    return quotedText(`this turn's axes collide on this route — ${collided.join("; ")}`, NO_PROVIDER_SECRETS);
   }
-  return `the structured request does not fit this model — ${refusal.violations.map(describeWireSchemaViolation).join("; ")}`;
+  return quotedText(`the structured request does not fit this model — ${refusal.violations.map(describeWireSchemaViolation).join("; ")}`, NO_PROVIDER_SECRETS);
 }
 
 /** Whether a continued trailing row keeps its stamp beside the caller's tools on this route. */
 export interface PrefillFit {
   readonly honored: boolean;
   /** The drop the turn reports where the route refuses the stamp beside tools. */
-  readonly warning?: ResolvedWarning | undefined;
+  readonly warning?: ScrubbedWarning | undefined;
 }
 
 /** Does this route keep a prefill stamp beside the caller's tools? Read from the route's folded
@@ -845,7 +861,7 @@ export function prefillFitFor(connection: Pick<Resolved, "features">, { tools }:
     return { honored: true };
   }
   const row = CONFLICT_TABLE["prefill-stamp-with-tools"];
-  return { honored: false, warning: { code: WARNING_CODE.prefillSuppressedByTools, message: row.reason } };
+  return { honored: false, warning: { code: WARNING_CODE.prefillSuppressedByTools, message: quotedText(row.reason, NO_PROVIDER_SECRETS) } };
 }
 
 /** A one-format preview of the structured plan under the turn's reasoning posture, through the same conflict rows a

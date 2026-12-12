@@ -4,10 +4,11 @@
 
 import type { EffortLevel, HookJSONOutput, Options, ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
-import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
+import type { GenerationCapability } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatPosture, Resolved, ResolvedChatKnobs } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import type { ChatPosture, Resolved, ResolvedChatKnobs, ScrubbedWarning } from "#contract";
 import { generationReadOf } from "#contract";
 import type { AgentSdkReasoningSpelling } from "#src/contract/compose.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
@@ -115,13 +116,16 @@ function buildGenerationOptions(spelling: AgentSdkReasoningSpelling): SdkGenerat
 
 // The window native compaction runs at: the preset's Max context when it fits the resolved window, else the window,
 // with a warning naming the figure that ran.
-function compactionWindowOf(asked: number | undefined, window: number, warnings: ResolvedWarning[]): number {
+function compactionWindowOf(asked: number | undefined, window: number, warnings: ScrubbedWarning[]): number {
   if (asked === undefined || asked <= window) {
     return asked ?? window;
   }
   warnings.push({
     code: WARNING_CODE.contextWindowClamped,
-    message: `A context size of ${String(asked)} tokens exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
+    message: quotedText(
+      `A context size of ${String(asked)} tokens exceeds this model's ${String(window)}-token window: native compaction runs at the window`,
+      NO_PROVIDER_SECRETS,
+    ),
     askedWindow: asked,
     appliedWindow: window,
   });
@@ -171,7 +175,7 @@ export function toSdkGeneration(
 ): {
   envOverrides: ClaudeRuntimeOverrides;
   options: SdkGenerationOptions;
-  warnings: readonly ResolvedWarning[];
+  warnings: readonly ScrubbedWarning[];
   knobs: ResolvedChatKnobs;
 } {
   const resolved = resolveChat(
@@ -186,13 +190,13 @@ export function toSdkGeneration(
     knobs: resolved,
   });
   const [turn] = agentSdkTurn(connection, ask);
-  const clamps: ResolvedWarning[] = [];
+  const clamps: ScrubbedWarning[] = [];
   const compactionWindow =
     ask.params.compaction?.mode === "auto" ? compactionWindowOf(ask.params.maxContextTokens, capability.context.window, clamps) : undefined;
   const { spelling } = reasoning.option;
   // The runtime takes no sampler, so the plan carries none and names each stated one.
   const [sampling] = planSampling(connection, resolved.sampling);
-  const dropped: ResolvedWarning[] = [];
+  const dropped: ScrubbedWarning[] = [];
   spellSampling(sampling.option, { sampling: resolved.sampling, thinking: reasoning.option.resolved.enabled }, dropped);
   return {
     envOverrides: buildEnvOverrides(ask.params, resolved, spelling, compactionWindow),

@@ -6,7 +6,6 @@
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type {
   EndpointFeatures,
-  ResolvedWarning,
   StructuredSchemaTarget,
   StructuredTrait,
   StructuredVehicle,
@@ -16,6 +15,7 @@ import type {
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { z } from "zod";
 import type { ChatTool } from "./chat.ts";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 
 /** What a caller needs. A plan with `formats` produces one structured payload; `tools` alone is a tool turn. */
 export interface StructuredAsk {
@@ -79,7 +79,7 @@ interface StructuredPlanBase {
   readonly toolChoice?: LanguageModelV4ToolChoice | undefined;
   /** A tool vehicle rides one call: parallel calls are off. */
   readonly parallelToolCalls?: false | undefined;
-  readonly downgrades: readonly ResolvedWarning[];
+  readonly downgrades: readonly ScrubbedWarning[];
 }
 
 export type StructuredPlan = StructuredPlanBase &

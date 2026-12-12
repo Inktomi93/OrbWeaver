@@ -987,8 +987,10 @@ const TEST_CONSTANT_HOMES = {
     "PROVIDER_CACHE_EVENT, PROVIDER_CAPABILITY_EVENT, PROVIDER_SAMPLING_EVENT and PROVIDER_UNMODELLED_EVENT: the log events the backends emit, which the suites read back from the log ring by event name",
   "packages/inference/src/contract/provider-events.ts":
     "EMBED_CLAMPED_EVENT and RERANK_CLAMPED_EVENT: the log events of a text cut to a model's window, which the embed and rerank suites read back from the log ring by event name",
-  "packages/inference/src/backends/http/sanitize.ts":
-    "NO_PROVIDER_SECRETS and resolvedScrubSet: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
+  "packages/inference/src/contract/sanitize.ts":
+    "NO_PROVIDER_SECRETS, resolvedScrubSet, scrubbedText and scrubbedError: the empty credential scrub set and the one the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted, and the scrubber's mints, which a suite driving a seam that takes only scrubbed words or a scrubbed cause mints its fixture through",
+  "packages/inference/src/contract/scrubbed.ts":
+    "ScrubbedText, ScrubbedWarning and the other scrubbed shapes, ownText and joinedText: the brand a failure's words, a warning and a diagnostics read accept, which the type suite pins field by field and the warning suites type their sinks with",
   "packages/inference/src/backends/local-light/local-light-copy.ts":
     "NOT_HUB_MODEL_ID_MESSAGE, IMAGE_NOT_BYTES_MESSAGE, CACHE_DIR_NOT_CREATABLE_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE and HEAD_FILE_LIMIT_BYTES: the words the local-light worker host throws for a path-shaped model id or a string image, the model cache throws for a directory it cannot create and the scheduler throws for a full queue, which the input-guard, cache-directory and kernel suites assert, and the head-file download bound the download-cap suite serves one byte past",
   "packages/inference/src/backends/openai-compat/tokenize-copy.ts":
@@ -1804,9 +1806,6 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/preset/components/template-drill-in-kind.ct.tsx": {
     "packages/client/src/features/preset/lib/template-rows.ts": "TEMPLATE_KIND_LABEL: the display word a template's kind chip and its list kicker print",
-  },
-  "tests/client/features/preset/components/preset-advanced-reach.ct.tsx": {
-    "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the Word bias group's accessible name",
   },
   "tests/client/features/preset/components/sampler-order-grip-pairing.ct.tsx": {
     "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the sampler order list's accessible name",

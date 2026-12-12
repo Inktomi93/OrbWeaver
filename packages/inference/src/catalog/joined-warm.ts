@@ -2,6 +2,7 @@
 // A caller stops waiting on its own abort. The warm itself is aborted only when the last waiter leaves by abort, so a
 // spawned daemon child never outlives everyone who asked for it, and a warm another caller still waits on keeps running.
 
+import type { ScrubbedText } from "#contract";
 import { abortableWait } from "#src/contract/abort-wait.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 
@@ -15,7 +16,7 @@ interface Flight<T> {
 export type JoinWarm<T> = (key: string, signal: AbortSignal, run: (warmSignal: AbortSignal) => Promise<T>) => Promise<T>;
 
 /** A keyed set of shared warms; `cancelled` is the text a waiter's own abort rejects with. */
-export function joinedWarms<T>(cancelled: string): JoinWarm<T> {
+export function joinedWarms<T>(cancelled: ScrubbedText): JoinWarm<T> {
   const flights = new Map<string, Flight<T>>();
   const start = (key: string, run: (warmSignal: AbortSignal) => Promise<T>): Flight<T> => {
     const controller = new AbortController();

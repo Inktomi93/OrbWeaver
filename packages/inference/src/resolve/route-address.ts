@@ -5,6 +5,7 @@
 
 import type { ChatApi, Dialect, ProviderId, Task, Wire, WireOfApi, WiresServing } from "@orb/contracts/inference";
 import { TASK_DEFS, WIRE_DEFS } from "@orb/contracts/inference";
+import { ownText } from "#contract";
 import { ProviderError } from "../contract/errors.ts";
 import type { AddressOn, WireAddress } from "../contract/resolved.ts";
 
@@ -20,7 +21,7 @@ export interface FoldedAddress {
  *  state, and a reader of many rows reports it unavailable rather than failing the list. */
 export class NoServerUrlError extends ProviderError {
   constructor(providerId: ProviderId) {
-    super({ kind: "invalid", retryable: false, message: `the ${providerId} route has no server URL` });
+    super({ kind: "invalid", retryable: false, message: ownText`the ${providerId} route has no server URL` });
     this.name = "NoServerUrlError";
   }
 }
@@ -82,10 +83,11 @@ function carriesTask<T extends Task>(address: AddressOn<Wire, Task>, task: T): a
 export function routeAddress<T extends Task>(folded: FoldedAddress, task: T, providerId: ProviderId): AddressOn<WiresServing<T>, T> {
   const address = folded.api === null ? WIRE_ADDRESS[folded.wire](folded, providerId) : API_ADDRESS[folded.api](folded, providerId);
   if (!carriesTask(address, task)) {
+    const named: Task = task;
     throw new ProviderError({
       kind: "forbidden",
       retryable: false,
-      message: `the ${providerId} route on ${address.wire} cannot carry "${task}"`,
+      message: ownText`the ${providerId} route on ${address.wire} cannot carry "${named}"`,
     });
   }
   return address;

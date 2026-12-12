@@ -1,7 +1,17 @@
-import type { ChatApi, ResolvedWarning, RouteKey, WarningCode, Wire, WireOfApi } from "@orb/contracts/inference";
+import type { ChatApi, RouteKey, WarningCode, Wire, WireOfApi } from "@orb/contracts/inference";
 import { describeRoute, WARNING_CODE } from "@orb/contracts/inference";
-import type { AgentSeedBlock, ChatHistoryMessage, ChatRequest, ChatRequestOn, ChatWire, HistoryMediaKind, TranscriptChatRequest } from "#contract";
-import { carriesHistory, historyCarriesImage } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import type {
+  AgentSeedBlock,
+  ChatHistoryMessage,
+  ChatRequest,
+  ChatRequestOn,
+  ChatWire,
+  HistoryMediaKind,
+  ScrubbedWarning,
+  TranscriptChatRequest,
+} from "#contract";
+import { carriesHistory, historyCarriesImage, ownText } from "#contract";
 import type { RefusedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { DROPPED_PREFIX } from "#src/contract/wire-vocabulary.ts";
 import { flooredRowsOf } from "#src/plan/role-floor.ts";
@@ -250,7 +260,7 @@ const HISTORY_STATES: Readonly<Record<HistoryMessageField, (row: ChatHistoryMess
 
 // One `request_field_dropped` warning per history row field the request states on any row and the route has no
 // channel for, as `history.<field>`.
-function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): ResolvedWarning[] {
+function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): ScrubbedWarning[] {
   const rows: Readonly<Partial<Record<ChatApi, HistoryWitness>>> = HISTORY_MESSAGE_WITNESS[req.connection.wire];
   const witness = rows[req.connection.api];
   if (witness === undefined) {
@@ -260,7 +270,7 @@ function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): Reso
   const history = flooredRowsOf(req).rows;
   return HISTORY_MESSAGE_FIELDS.flatMap((field) => {
     const verdict = witness[field];
-    const label = `history.${field}`;
+    const label = ownText`history.${field}`;
     return verdict === "carried" || !history.some(HISTORY_STATES[field])
       ? []
       : [
@@ -268,7 +278,7 @@ function historyFieldWarnings(req: TranscriptChatRequest, route: RouteKey): Reso
             code: WARNING_CODE.requestFieldDropped,
             field: label,
             route,
-            message: `${describeRoute(route)}: ${label} was not sent: ${verdict.slice(DROPPED_PREFIX.length)}`,
+            message: quotedText(`${describeRoute(route)}: ${label} was not sent: ${verdict.slice(DROPPED_PREFIX.length)}`, NO_PROVIDER_SECRETS),
           },
         ];
   });
@@ -352,13 +362,20 @@ export function droppedReason(witness: Readonly<Partial<Record<ChatRequestField,
 /** One `request_field_dropped` warning per field the request states and the route has no channel for, naming the field
  *  and the route, then one per history row field the same way (`history.<field>`). A field with a drop code of its own
  *  is left to its runner. */
-export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial<Record<ChatRequestField, FieldWitness>>>): ResolvedWarning[] {
+export function requestFieldWarnings(req: ChatRequest, witness: Readonly<Partial<Record<ChatRequestField, FieldWitness>>>): ScrubbedWarning[] {
   const { route } = req.connection;
   const fields = CHAT_REQUEST_FIELDS.flatMap((field) => {
     const reason = droppedReason(witness, field);
     return reason === undefined || ownDropCode(field, req.connection.api) !== undefined || !STATES[field](req)
       ? []
-      : [{ code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${reason}` }];
+      : [
+          {
+            code: WARNING_CODE.requestFieldDropped,
+            field: ownText`${field}`,
+            route,
+            message: quotedText(`${describeRoute(route)}: ${field} was not sent: ${reason}`, NO_PROVIDER_SECRETS),
+          },
+        ];
   });
   return carriesHistory(req)
     ? [...fields, ...historyFieldWarnings(req, route), ...attachmentWarnings(req), ...documentWarnings(req)]
@@ -375,17 +392,22 @@ const ATTACHMENT_DROP_CODES = {
 
 // One warning per attachment kind the route has no part for: the executor withheld it from a history, or the session
 // projection left it as its marker.
-function attachmentWarnings(req: ChatRequest): ResolvedWarning[] {
+function attachmentWarnings(req: ChatRequest): ScrubbedWarning[] {
   const route = describeRoute(req.connection.route);
   return (req.withheldAttachments ?? []).map((kind) => ({
     code: ATTACHMENT_DROP_CODES[kind],
-    message: `${route}: the ${kind} attachment was left out: ${NO_PART_REASON}`,
+    message: quotedText(`${route}: the ${kind} attachment was left out: ${NO_PART_REASON}`, NO_PROVIDER_SECRETS),
   }));
 }
 
 // The document no saved key could upload.
-function documentWarnings(req: TranscriptChatRequest): ResolvedWarning[] {
+function documentWarnings(req: TranscriptChatRequest): ScrubbedWarning[] {
   return req.documentsNeedKey === true
-    ? [{ code: WARNING_CODE.documentNeedsKey, message: `${describeRoute(req.connection.route)}: the document was left out: ${DOCUMENT_NEEDS_KEY_REASON}` }]
+    ? [
+        {
+          code: WARNING_CODE.documentNeedsKey,
+          message: quotedText(`${describeRoute(req.connection.route)}: the document was left out: ${DOCUMENT_NEEDS_KEY_REASON}`, NO_PROVIDER_SECRETS),
+        },
+      ]
     : [];
 }

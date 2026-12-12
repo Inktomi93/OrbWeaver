@@ -6,7 +6,8 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import type { MessagePort, Transferable } from "node:worker_threads";
 import { parentPort, workerData } from "node:worker_threads";
-import type { InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
+import type { InferenceLog, LocalLightModelCache, LocalLightWorkerOptions, LogFields } from "#src/contract/runtime.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import { toWorkerFailure } from "./worker-cache.ts";
 import type { LocalLightHostMessage, LocalLightLogLevel, LocalLightWorkerCall, LocalLightWorkerMessage, LocalLightWorkerValue } from "./worker-contract.ts";
 
@@ -65,7 +66,7 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
   };
   const logAt =
     (level: LocalLightLogLevel) =>
-    (fields: Readonly<Record<string, unknown>>, message: string): void => {
+    (fields: LogFields, message: string): void => {
       post({ type: "log", level, fields: { ...fields }, message });
     };
   const log: InferenceLog = { debug: logAt("debug"), info: logAt("info"), warn: logAt("warn"), error: logAt("error") };
@@ -75,7 +76,7 @@ async function main(port: MessagePort, options: LocalLightWorkerOptions): Promis
     log,
     detach: (name, fn) => {
       fn().catch((err: unknown) => {
-        log.warn({ name, err: String(err) }, "local-light: a detached model task failed");
+        log.warn({ name, err: scrubbedText(String(err), NO_PROVIDER_SECRETS) }, "local-light: a detached model task failed");
       });
     },
   });

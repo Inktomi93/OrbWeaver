@@ -16,7 +16,7 @@ import { foldAbortInto } from "./abort-flatten.ts";
 const IDLE_TIMEOUT_MS = 180_000;
 
 // The reason an idle trip aborts with: a stalled server, not a cancel, so every wire classifies it as a retryable
-// `server` failure ahead of the abort-name rule. The caller's own cancel still flattens to a plain `AbortError`.
+// `server` failure ahead of the transport classes. The caller's own cancel still flattens to a plain `AbortError`.
 class IdleTripError extends Error {
   constructor(idleMs: number) {
     super(`no data within the ${idleMs} ms idle ceiling`);

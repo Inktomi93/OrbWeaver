@@ -6,9 +6,10 @@
 // Deliberately NOT inside the `provider.*` span: a probe or a list read is not inference, and folding it into
 // `providerDurationMs` would make "time spent generating" mean something else.
 
-import type { ModelListing, ProviderDef, ServerDiagnostics, Wire } from "@orb/contracts/inference";
+import type { ProviderDef, ServerDiagnostics, Wire } from "@orb/contracts/inference";
 import { DIAGNOSTICS_ROUTES, diagnosticsOf, diagnosticsOnRoutes, inspectsOnRoute } from "@orb/contracts/inference";
-import type { EndpointInspection } from "@orb/contracts/providers";
+import type { ScrubbedInspection, ScrubbedListing } from "#contract";
+import { joinedText, ownText } from "#contract";
 import { backendMethod } from "../backends/dispatch.ts";
 import type { BackendRegistry, Diagnostic, WiresAnswering } from "../contract/backend.ts";
 import { WIRE_DIAGNOSTICS } from "../contract/backend.ts";
@@ -19,18 +20,21 @@ import { onRoute } from "../contract/resolved.ts";
 
 type DiagnosticTarget = NonNullable<(typeof DIAGNOSTICS_ROUTES)[ServerDiagnostics]>;
 
-function targetOf(provider: ProviderDef, stated: ServerDiagnostics | undefined, task: string): DiagnosticTarget {
+function targetOf(provider: ProviderDef, stated: ServerDiagnostics | undefined, task: Diagnostic): DiagnosticTarget {
   const protocol = diagnosticsOf(provider, stated);
   if (protocol === undefined) {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${task}: the ${provider.id} server speaks ${diagnosticsOnRoutes(provider.routes).join(" and ")} diagnostics and states none; set its diagnostics feature`,
+      message: ownText`${task}: the ${provider.id} server speaks ${joinedText(
+        diagnosticsOnRoutes(provider.routes).map((spoken) => ownText`${spoken}`),
+        " and ",
+      )} diagnostics and states none; set its diagnostics feature`,
     });
   }
   const target = DIAGNOSTICS_ROUTES[protocol];
   if (target === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${task}: the ${provider.id} server states no diagnostics` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${task}: the ${provider.id} server states no diagnostics` });
   }
   return target;
 }
@@ -42,14 +46,14 @@ function foldedRoutes(connection: Resolved): readonly Resolved[] {
 
 // The connection addressed by its server's route of `target`: the route of that api, else (a task no chat api
 // carries) a route on that wire. Every route the resolve folded is a candidate, the pinned api's and the others alike.
-function onDiagnosticRoute(connection: Resolved, target: DiagnosticTarget, task: string): Resolved {
+function onDiagnosticRoute(connection: Resolved, target: DiagnosticTarget, task: Diagnostic): Resolved {
   const onWire = foldedRoutes(connection).filter((candidate) => candidate.wire === target.wire);
   const chosen = onWire.find((candidate) => candidate.api === target.api) ?? onWire.find((candidate) => candidate.api === null);
   if (chosen === undefined) {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${task}: the ${connection.providerId} server is probed through its ${target.api} route, which this connection does not offer`,
+      message: ownText`${task}: the ${connection.providerId} server is probed through its ${target.api} route, which this connection does not offer`,
     });
   }
   return chosen;
@@ -64,7 +68,8 @@ function answers<C extends { readonly wire: Wire }, D extends Diagnostic>(candid
 // `candidate`, on a wire whose backend answers `diagnostic`; refused otherwise, since the server states the protocol.
 function answering<C extends { readonly wire: Wire }, D extends Diagnostic>(candidate: C, diagnostic: D): C & { readonly wire: WiresAnswering<D> } {
   if (!answers(candidate, diagnostic)) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `the "${candidate.wire}" backend does not implement "${diagnostic}"` });
+    const named: Diagnostic = diagnostic;
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`the "${candidate.wire}" backend does not implement "${named}"` });
   }
   return candidate;
 }
@@ -79,12 +84,16 @@ function diagnosticRoute<D extends Diagnostic>(req: DiagnosticRequestCommon, dia
 // The test request runs on the first route of the connection whose wire inspects (`WIRE_INSPECT_API`), so the
 // leading protocol's diagnostics never decide it: a Messages-first server that also answers chat completions is tested
 // through chat.
-async function inspectOnRoute(registry: BackendRegistry, req: DiagnosticRequestCommon): Promise<EndpointInspection> {
+async function inspectOnRoute(registry: BackendRegistry, req: DiagnosticRequestCommon): Promise<ScrubbedInspection> {
   const task = "inspect";
   const { connection } = req;
   const route = foldedRoutes(connection).find((candidate) => inspectsOnRoute(candidate.wire, candidate.api));
   if (route === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${task}: no route of the ${connection.providerId} connection implements it` });
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`${task}: no route of the ${connection.providerId} connection implements it`,
+    });
   }
   const inspected = answering(route, task);
   return await backendMethod(registry, inspected.wire, task)({ ...req, connection: inspected });
@@ -107,7 +116,7 @@ export function createProviderDiagnostics(registry: BackendRegistry): ProviderDi
     },
     // A list read names a row, not a resolved route: its one caller is a draft (`CatalogDraft`), which has no route and
     // states no diagnostics of its own, so the row's statement is the whole fold.
-    listModels: async (req: ListModelsRequest): Promise<ModelListing> => {
+    listModels: async (req: ListModelsRequest): Promise<ScrubbedListing> => {
       const task = "listModels";
       const target = targetOf(req.connection.provider, undefined, task);
       const connection = answering({ ...req.connection, wire: target.wire }, task);

@@ -4,6 +4,7 @@
 
 import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
+import { NO_PROVIDER_SECRETS, scrubbedCause } from "#backends/http";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedTurn, SessionEntryWriter } from "#contract";
 import type { ReplaceableSessionStore } from "#src/contract/agent-sdk-native.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
@@ -57,7 +58,7 @@ async function persistInsert(
   try {
     return await writer.insert(entry);
   } catch (err) {
-    log.warn({ err, op: "insert", sdkSessionId: entry.sdkSessionId }, SESSION_PERSIST_FAILED_MESSAGE);
+    log.warn({ err: scrubbedCause(err, NO_PROVIDER_SECRETS), op: "insert", sdkSessionId: entry.sdkSessionId }, SESSION_PERSIST_FAILED_MESSAGE);
     return [];
   }
 }
@@ -71,7 +72,7 @@ async function persistUpdate(writer: SessionEntryWriter | undefined, log: Infere
   try {
     await writer.update(entry);
   } catch (err) {
-    log.warn({ err, op: "update", sdkSessionId: entry.sdkSessionId }, SESSION_PERSIST_FAILED_MESSAGE);
+    log.warn({ err: scrubbedCause(err, NO_PROVIDER_SECRETS), op: "update", sdkSessionId: entry.sdkSessionId }, SESSION_PERSIST_FAILED_MESSAGE);
   }
 }
 

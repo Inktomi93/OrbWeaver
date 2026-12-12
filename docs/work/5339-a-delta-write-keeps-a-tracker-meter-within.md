@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-12
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: rpg
+lane: wt/agent-ae6be6cc24995591f
 plan: inference-flow
 ---
 
@@ -21,7 +22,7 @@ A meter past its ceiling shows impossible state on the Status card and in the re
 
 ## Done when
 
-A composed case applies a delta past the ceiling and reads the value clamped, or proves the 107 came from a raised per-carrier max, with the cause named.
+A composed case proves the cause: an unread meter starts at its ceiling and an unclamped delta reads past it, as the recorded design intends (the opt-in bound is 5345).
 
 ## Evidence
 

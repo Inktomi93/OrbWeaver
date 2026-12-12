@@ -5,7 +5,7 @@
 // stamp the user's body already decides is no candidate at all. The planner also owns the provider-owned items a turn sends
 // back (`planItemReplay`): what the route's replay features take rides, and every drop is a named warning.
 
-import type { PrefillMode, ResolvedRouteFeatures, ResolvedWarning, RouteOrigin, TurnTrait } from "@orb/contracts/inference";
+import type { PrefillMode, ResolvedRouteFeatures, RouteOrigin, TurnTrait } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
   describeRoute,
@@ -18,6 +18,8 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import type { ScrubbedWarning } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ReplayCensus } from "../contract/chat.ts";
 import { NO_STAMP_SEED_DROP, prefillSeedDrop } from "../contract/chat.ts";
 import type { Candidate, Candidates, ItemReplayPlan, PlannedChatBody, Proposal, TurnOption } from "../contract/compose.ts";
@@ -87,19 +89,19 @@ export const NO_CHAT_BODY: PlannedChatBody = {
   nativeThink: undefined,
 };
 
-function only(trait: TurnTrait, warnings: readonly ResolvedWarning[]): Proposal<TurnOption, TurnTrait> {
+function only(trait: TurnTrait, warnings: readonly ScrubbedWarning[]): Proposal<TurnOption, TurnTrait> {
   return { ok: true, candidates: [{ tag: "demanded", option: NO_STAMP, trait, warnings }] };
 }
 
 // The drop of a stated seed on a turn whose route carries none, in the route's own words.
-function seedDrops(args: TurnsArgs, channel: string): readonly ResolvedWarning[] {
+function seedDrops(args: TurnsArgs, channel: string): readonly ScrubbedWarning[] {
   return args.prefillReasoning === undefined ? [] : [prefillSeedDrop(channel, args.connection.model)];
 }
 
 // A trailing assistant row on a route that cannot continue it. The continuation is the demanded candidate and the plain
 // row its fallback, so the `continue-uncarried` row makes the loss a visible fallback the route selector can weigh
 // against a route that does continue the row.
-function continueUncarried(warnings: readonly ResolvedWarning[]): Proposal<TurnOption, TurnTrait> {
+function continueUncarried(warnings: readonly ScrubbedWarning[]): Proposal<TurnOption, TurnTrait> {
   return {
     ok: true,
     candidates: [
@@ -113,7 +115,7 @@ function continueUncarried(warnings: readonly ResolvedWarning[]): Proposal<TurnO
 // stated seed's drop, and the plain row that is every stamp's fallback.
 interface StampArgs extends TurnsArgs {
   readonly owned: ReadonlySet<string>;
-  readonly seedDrop: readonly ResolvedWarning[];
+  readonly seedDrop: readonly ScrubbedWarning[];
   readonly plain: TurnCandidate & { readonly tag: "fallback" };
 }
 
@@ -211,8 +213,13 @@ export function agentSdkTurn(connection: Pick<Resolved, "model">, ask: TurnsAsk)
 }
 
 /** The `request_field_dropped` witness of a provider-owned history item that was not sent, with the reason. */
-export function replayDrop(route: Resolved["route"], field: string, detail: string): ResolvedWarning {
-  return { code: WARNING_CODE.requestFieldDropped, field, route, message: `${describeRoute(route)}: ${field} was not sent: ${detail}` };
+export function replayDrop(route: Resolved["route"], field: string, detail: string): ScrubbedWarning {
+  return {
+    code: WARNING_CODE.requestFieldDropped,
+    field: quotedText(field, NO_PROVIDER_SECRETS),
+    route,
+    message: quotedText(`${describeRoute(route)}: ${field} was not sent: ${detail}`, NO_PROVIDER_SECRETS),
+  };
 }
 
 // Why each dropped item of one kind stayed home, one clause per reason with its count: the route takes none back, the
@@ -242,7 +249,7 @@ function dropReasons<O extends RouteOrigin>(
   return [...counts].map(([reason, count]) => `${count} ${reason}`);
 }
 
-function dropWarnings(route: Resolved["route"], field: string, noun: string, reasons: readonly string[]): readonly ResolvedWarning[] {
+function dropWarnings(route: Resolved["route"], field: string, noun: string, reasons: readonly string[]): readonly ScrubbedWarning[] {
   return reasons.length === 0 ? [] : [replayDrop(route, field, `${noun}: ${reasons.join("; ")}`)];
 }
 
@@ -257,7 +264,7 @@ export function planItemReplay(
   connection: Pick<Resolved, "route" | "features" | "connectionId">,
   census: ReplayCensus,
   reasoningOn: boolean,
-): { readonly plan: ItemReplayPlan; readonly warnings: readonly ResolvedWarning[] } {
+): { readonly plan: ItemReplayPlan; readonly warnings: readonly ScrubbedWarning[] } {
   const { route } = connection;
   const encrypted = connection.features.reasoningItemReplay === "encrypted-content" ? reasoningItemOriginOf(route, connection.connectionId) : null;
   const verbatim = connection.features.providerItemReplay === "verbatim" ? routeOriginOf(route) : null;

@@ -35,6 +35,8 @@ import { statedOnRoutes } from "@orb/contracts/preset";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { ProviderError } from "./errors.ts";
+import type { ScrubbedText } from "./scrubbed.ts";
+import { ownText } from "./scrubbed.ts";
 
 // Why the fold drops a stated own-server feature: the row is a metered service, or the route's runner writes no
 // sampler body for the envelope to ride.
@@ -169,19 +171,22 @@ export function statedOnConnection(intent: UserIntent, connection: Resolved): Us
 
 /** The name a chat turn's errors and log lines give its connection: `<provider> chat (<model>)`, with `responses` in
  *  place of `chat` on the Responses route. */
-export function chatLabelOf(connection: Pick<Resolved, "providerId" | "model">, noun: "chat" | "responses" = "chat"): string {
-  return `${connection.providerId} ${noun} (${connection.model})`;
+export function chatLabelOf(connection: Pick<Resolved, "providerId" | "model">, noun: "chat" | "responses" = "chat"): ScrubbedText {
+  return ownText`${connection.providerId} ${noun} (${connection.model})`;
 }
 
 /** The GENERATION half of a chat-shaped resolve. The resolver only hands a chat/summarize/structured task a
  *  generation-kind row (`connectionTasks` refuses the others), so the miss is a program error, not a user one.
  *  A runner passes its {@link chatLabelOf} label so the refusal reads like the turn's other errors. */
-export function generationOf(resolved: Pick<Resolved, "capability" | "connectionId">, label = `connection ${resolved.connectionId}`): GenerationCapability {
+export function generationOf(
+  resolved: Pick<Resolved, "capability" | "connectionId">,
+  label = ownText`connection ${resolved.connectionId}`,
+): GenerationCapability {
   if (resolved.capability.kind !== "generation") {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${label}: the connection's model is a ${resolved.capability.kind} model, not a generation model`,
+      message: ownText`${label}: the connection's model is a ${resolved.capability.kind} model, not a generation model`,
     });
   }
   return resolved.capability.generation;
@@ -224,7 +229,7 @@ function windowedRoute<R extends OfferedRoute>(route: R, maxContextTokens: numbe
 }
 
 /** The generation capability of a chat-shaped resolve beside its facts, as {@link generationOf} reads it. */
-export function generationReadOf(resolved: Pick<Resolved, "capability" | "facts" | "connectionId">, label?: string): GenerationRead {
+export function generationReadOf(resolved: Pick<Resolved, "capability" | "facts" | "connectionId">, label?: ScrubbedText): GenerationRead {
   generationOf(resolved, label);
   return requireGenerationRead(resolved);
 }

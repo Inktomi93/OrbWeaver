@@ -5,10 +5,11 @@
 // explain it) is `truncated`, so the loop
 // retries it and records the cut, where `server` blamed the provider and ended the build `provider-failed`.
 
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
 import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 
@@ -50,7 +51,7 @@ function drain(parts: readonly StreamPart[]): ReturnType<typeof drainStream> {
       controller.close();
     },
   });
-  return drainStream(stream, { label: "fixture" }, witnessBook());
+  return drainStream(stream, { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS }, witnessBook());
 }
 
 test("a tool-input triple with no terminal tool-call fails loudly", async () => {

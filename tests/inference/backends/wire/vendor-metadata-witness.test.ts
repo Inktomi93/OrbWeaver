@@ -11,6 +11,7 @@
 // only source. Red: the fold or the drain ignoring the table, or the fold refusing an unanswered turn.
 import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, DIALECTS, WARNING_CODE } from "@orb/contracts/inference";
+import { ownText } from "@orb/inference";
 import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { reasoningFieldsWitness } from "#inference/backends/anthropic-messages/chat.ts";
@@ -21,6 +22,8 @@ import { foldTap } from "#inference/backends/openai-compat/raw-tap.ts";
 import { createWitnessLog, witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
 import { foldUnnamedFields, VENDOR_METADATA_WITNESS, witnessUnnamedFields } from "#inference/backends/wire/vendor-metadata-witness.ts";
 import type { InferenceLog } from "#inference/contract/runtime.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
+import type { ScrubbedWarning } from "#inference/contract/scrubbed.ts";
 import { PROVIDER_OPTIONS_KEY } from "#inference/contract/wire-vocabulary.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
@@ -51,14 +54,19 @@ function streamOf(parts: readonly StreamPart[]): ReadableStream<StreamPart> {
  *  reply keeps the backstop in play: a bag field must still never refuse the turn. */
 async function foldedWarnings(dialect: Dialect, bag: Record<string, number | null>): Promise<readonly ResolvedWarning[]> {
   const key = sdkKeyOf({ providerId: PROVIDER, dialect });
-  const drained = await drainStream(streamOf([{ ...FINISH, providerMetadata: { [key]: bag } }]), { label: "fixture" }, witnessBook());
-  const warnings: ResolvedWarning[] = [];
+  const drained = await drainStream(
+    streamOf([{ ...FINISH, providerMetadata: { [key]: bag } }]),
+    { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS },
+    witnessBook(),
+  );
+  const warnings: ScrubbedWarning[] = [];
   foldTap({
     tap: undefined,
     drained,
     model: "scripted-model",
     at: 1,
-    label: "fixture",
+    label: ownText`fixture`,
+    secrets: NO_PROVIDER_SECRETS,
     route: ROUTE,
     providerMetadataKey: key,
     metadataFields: transportFactsOf({ dialect }).metadataFields,
@@ -100,7 +108,7 @@ test("a reasoning part's Messages metadata field the reasoning table names nothi
       { type: "reasoning-end", id: "r1" },
       FINISH,
     ]),
-    { label: "fixture", onReasoningMetadata: reasoningFieldsWitness(book) },
+    { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS, onReasoningMetadata: reasoningFieldsWitness(book) },
     witnessBook(),
   );
   expect(book.report().things).toEqual([{ kind: "provider metadata field", name: FUTURE_FIELD }]);
@@ -109,10 +117,11 @@ test("a reasoning part's Messages metadata field the reasoning table names nothi
 test("a witnessed bag field on a turn that gave the user nothing is warned, and never refuses the turn", () => {
   const book = witnessBook();
   witnessUnnamedFields(book, VENDOR_METADATA_WITNESS.anthropicReasoning, { signature: "sig", [FUTURE_FIELD]: "x" });
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const fold = (): void =>
     foldUnnamedFields(book.report(), {
-      label: "fixture",
+      label: ownText`fixture`,
+      secrets: NO_PROVIDER_SECRETS,
       route: ROUTE,
       warnings,
       log: providerLogger(SILENT_LOG, "anthropic-messages", PROVIDER),

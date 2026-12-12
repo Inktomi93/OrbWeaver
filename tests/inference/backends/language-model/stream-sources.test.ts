@@ -13,12 +13,14 @@
 //     (`@ai-sdk/anthropic@4.0.115`), so the fold keeps the block-associated copy and skips the bare one.
 
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { ownText } from "@orb/inference";
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeResolvedView } from "@orb/testkit/node/helpers";
 import { toChatResult } from "#inference/backends/language-model/result.ts";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
 import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type ResultContext = Parameters<typeof toChatResult>[1];
@@ -39,7 +41,7 @@ function drain(parts: readonly StreamPart[]): ReturnType<typeof drainStream> {
       controller.close();
     },
   });
-  return drainStream(stream, { label: "fixture" }, witnessBook());
+  return drainStream(stream, { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS }, witnessBook());
 }
 
 function resultContext(): ResultContext {

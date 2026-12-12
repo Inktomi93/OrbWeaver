@@ -1,19 +1,18 @@
-// The ONE spelling of a model-list answer (`ModelListing`): a non-empty list is `listed`; an empty list and a
+// The ONE spelling of a model-list answer (`ScrubbedListing`): a non-empty list is `listed`; an empty list and a
 // failed dial are both `listed: false`, each with its own reason, so the pane can tell "the provider has no
 // models" from "the provider did not answer". Also the one home of the bare catalog row every non-OpenRouter
 // list yields (an id, maybe a display name and a window, nothing else). Shared by every backend's `listModels`
 // and the runtime's catalog read.
 
-import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { ModelCatalogEntry, ModelKind, ModelListing, RouteKey } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ModelKind, RouteKey } from "@orb/contracts/inference";
 import { keyNeedOf } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ZodType } from "zod";
 import { z } from "zod";
 import { judgesTheKey, resolvedScrubSet, scrubbedText } from "#backends/http";
 import { curatedUnlisted } from "#capability";
-import type { DiagnosticRequestCommon, ModelsDial, ProviderScrubSet } from "#contract";
-import { ProviderError } from "#contract";
+import type { DiagnosticRequestCommon, ModelsDial, ProviderScrubSet, ScrubbedHealth, ScrubbedListing, ScrubbedText } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { RouteScope } from "#src/contract/identity.ts";
 import { reportUnlisted } from "./list-rows.ts";
 
@@ -45,7 +44,7 @@ export function bareCatalogEntry(
 }
 
 /** Where one list was read: the route its models' curated rows match, the label its warn line names, and that line. */
-export interface ListingDoor extends Pick<ModelsDial, "label" | "warn"> {
+export interface ListingDoor extends Pick<ModelsDial, "label" | "warn" | "secrets"> {
   readonly route: RouteKey | RouteScope;
 }
 
@@ -53,7 +52,7 @@ export interface ListingDoor extends Pick<ModelsDial, "label" | "warn"> {
  *  because the picker keys its rows by id and a model has one row. A model a curated row marks unlisted for this route
  *  is left off and named on the warn line. `missingKinds` names the kinds a catalog that lists them apart answered
  *  without. */
-export function listingOf(models: readonly ModelCatalogEntry[], door: ListingDoor, missingKinds: readonly ModelKind[] = []): ModelListing {
+export function listingOf(models: readonly ModelCatalogEntry[], door: ListingDoor, missingKinds: readonly ModelKind[] = []): ScrubbedListing {
   const byId = new Map<string, ModelCatalogEntry>();
   const unlisted: string[] = [];
   for (const model of models) {
@@ -64,16 +63,16 @@ export function listingOf(models: readonly ModelCatalogEntry[], door: ListingDoo
       byId.set(model.id, model);
     }
   }
-  reportUnlisted(door.warn, door.label, models.length, unlisted);
+  reportUnlisted(door, door.label, models.length, unlisted);
   if (byId.size === 0) {
-    return { listed: false, reason: NO_MODELS_LISTED };
+    return { listed: false, reason: ownText`${NO_MODELS_LISTED}` };
   }
   return { listed: true, models: [...byId.values()], ...(missingKinds.length === 0 ? {} : { missingKinds: [...missingKinds] }) };
 }
 
 /** A model list's envelope read through `schema`. An answer of another shape is a refusal in one plain sentence; the
  *  schema's own issues ride `detail` for the log, never the reason a user reads. */
-export function listEnvelopeOf<T>(schema: ZodType<T>, json: unknown, label: string): T {
+export function listEnvelopeOf<T>(schema: ZodType<T>, json: unknown, label: ScrubbedText, secrets: ProviderScrubSet): T {
   const parsed = schema.safeParse(json);
   if (parsed.success) {
     return parsed.data;
@@ -81,22 +80,23 @@ export function listEnvelopeOf<T>(schema: ZodType<T>, json: unknown, label: stri
   throw new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `${label}: the server's answer is not a model list`,
-    detail: z.prettifyError(parsed.error),
-    cause: parsed.error,
+    message: ownText`${label}: the server's answer is not a model list`,
+    // The issues quote the server's own keys, so they are scrubbed; the parse error itself is no cause, because a log
+    // serializer prints its message, which holds the same keys unscrubbed.
+    detail: scrubbedText(z.prettifyError(parsed.error), secrets),
   });
 }
 
 /** A failed dial as the text a caller may see. The by-value scrub reads the intact text before
  *  `sanitizeApiError` can cut a secret in half (the order `fetch-json.ts` states), so a reflected key
  *  never reaches the pane. */
-export function scrubbedReason(err: unknown, secrets: ProviderScrubSet): string {
+export function scrubbedReason(err: unknown, secrets: ProviderScrubSet): ScrubbedText {
   return scrubbedText(errorMessage(err), secrets);
 }
 
 /** A failed dial as a listing. A refusal that judges the key ({@link judgesTheKey}, under the row's
  *  `forbiddenIsNotCredentialVerdict`) says so, so the pane states it and offers no retry under the same key. */
-export function failedListing(err: unknown, secrets: ProviderScrubSet, forbiddenIsNotCredentialVerdict = false): ModelListing {
+export function failedListing(err: unknown, secrets: ProviderScrubSet, forbiddenIsNotCredentialVerdict = false): ScrubbedListing {
   const keyRefused = err instanceof ProviderError && judgesTheKey(err, forbiddenIsNotCredentialVerdict);
   return { listed: false, reason: scrubbedReason(err, secrets), ...(keyRefused ? { keyRefused } : {}) };
 }
@@ -129,12 +129,12 @@ function brokenBeforeTheWire(error: unknown): boolean {
  *  failure, never the error's prose: a 5xx body may quote another request's invalid key. A hosted row that requires a
  *  key and holds none has no key to judge, so it is `unchecked` and nothing is dialed; a user's own server, whose key is
  *  optional, is dialed keyless, so a dead engine still reads `unreachable`. */
-export async function credentialHealthOfList(req: DiagnosticRequestCommon, read: () => Promise<unknown>, now: () => number): Promise<CredentialHealth> {
+export async function credentialHealthOfList(req: DiagnosticRequestCommon, read: () => Promise<unknown>, now: () => number): Promise<ScrubbedHealth> {
   const checkedAt = now();
   const { connection } = req;
   const keyless = connection.credential.secret === null || connection.credential.secret === "";
   if (keyless && keyNeedOf(connection.provider) === "required") {
-    return { status: "unchecked", checkedAt, reason: NO_KEY_TO_CHECK };
+    return { status: "unchecked", checkedAt, reason: ownText`${NO_KEY_TO_CHECK}` };
   }
   try {
     await read();

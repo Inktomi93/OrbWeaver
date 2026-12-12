@@ -9,11 +9,11 @@
 import { createHash } from "node:crypto";
 import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import type { JSONObject } from "@ai-sdk/provider";
-import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
+import type { GenerationCapability } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { customParameterIgnored } from "#backends/wire";
-import type { Resolved } from "#contract";
+import type { Resolved, ScrubbedWarning } from "#contract";
 
 // The keys a connection's `extras` may carry on this wire. Each schema's output is bound to the SDK's own option type,
 // so a key the SDK renames or a value it narrows fails `tsc`.
@@ -71,7 +71,7 @@ function anthropicUserIdDigest(ownerId: UserId): string {
 
 /** The connection's SDK-modelled `extras` keys as the `providerOptions.anthropic` slice, beside the abuse-attribution
  *  id. A modelled key whose value does not parse drops with `custom_parameters_ignored`; every other key rides the body. */
-export function anthropicExtras(connection: Resolved, warnings: ResolvedWarning[]): JSONObject {
+export function anthropicExtras(connection: Resolved, warnings: ScrubbedWarning[]): JSONObject {
   const out: JSONObject = { metadata: { userId: anthropicUserIdDigest(connection.ownerId) } };
   for (const [key, value] of Object.entries(connection.extras ?? {})) {
     const schema = isExtrasKey(key) ? ANTHROPIC_EXTRAS_SCHEMAS[key] : undefined;

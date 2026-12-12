@@ -14,10 +14,11 @@
 //     plan and the converted array agree by construction.
 
 import type { JSONObject, LanguageModelV4Message, LanguageModelV4Prompt, LanguageModelV4ReasoningPart, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { ReasoningItemOrigin, ResolvedWarning, RouteOrigin } from "@orb/contracts/inference";
+import type { ReasoningItemOrigin, RouteOrigin } from "@orb/contracts/inference";
 import { sameReasoningItemOrigin, sameRouteOrigin, WARNING_CODE } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, HistoryRow, OutboundMedia } from "#contract";
-import { historyRowText, mediaKindOf, mediaKindOfType, mediaUrlOf } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import type { ChatHistoryMessage, HistoryRow, OutboundMedia, ScrubbedWarning } from "#contract";
+import { historyRowText, mediaKindOf, mediaKindOfType, mediaUrlOf, ownText } from "#contract";
 import { isProviderExecutedPart, replayOriginOf, replayReasoningOriginOf, responsesReasoningItemOf } from "#src/contract/chat.ts";
 import type { ItemReplayPlan } from "#src/contract/compose.ts";
 import { assertNever } from "#src/contract/errors.ts";
@@ -141,7 +142,7 @@ function pushHistoryRow(builder: PlanBuilder, row: ChatHistoryMessage, options: 
       return;
     }
     default:
-      assertNever(row, "buildWirePlan");
+      assertNever(row, ownText`buildWirePlan`);
   }
 }
 
@@ -185,11 +186,16 @@ export function buildWirePlan(args: BuildPromptArgs): WirePlan {
 /** The drop a wire reports for the prior reply media its plan lifted out and it cannot re-send, with the wire's own
  *  `reason`; none when no prior reply carried media. Its own code, not the attachment one: the model can see this kind
  *  of input, it is the reply's output the wire cannot carry back. */
-export function priorReplyMediaWithheld(plan: WirePlan, reason: string): readonly ResolvedWarning[] {
+export function priorReplyMediaWithheld(plan: WirePlan, reason: string): readonly ScrubbedWarning[] {
   const kinds = [...new Set([...plan.assistantMedia.values()].flat().map((media) => media.kind))];
   return kinds.length === 0
     ? []
-    : [{ code: WARNING_CODE.priorReplyMediaWithheld, message: `a prior reply's ${kinds.join(" and ")} was not re-sent: ${reason}` }];
+    : [
+        {
+          code: WARNING_CODE.priorReplyMediaWithheld,
+          message: quotedText(`a prior reply's ${kinds.join(" and ")} was not re-sent: ${reason}`, NO_PROVIDER_SECRETS),
+        },
+      ];
 }
 
 /** Stamp a per-message `providerOptions[key]` field onto the plan's prompt at the given wire indices — the

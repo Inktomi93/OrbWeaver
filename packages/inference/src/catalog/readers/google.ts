@@ -1,11 +1,13 @@
 // Native discovery contributes API-advertised limits and methods; curated rows own model capabilities. Each row
 // of the list decodes alone: one the schema cannot read is skipped and reported, never fatal to the page.
-import type { ModelCatalogEntry, ModelListing, ProviderId } from "@orb/contracts/inference";
+import type { ModelCatalogEntry, ProviderId } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { googleBaseUrl } from "#backends/google";
 import { bareCatalogEntry, decodeRows, failedListing, listBaseUrl, listHeaders, listingOf, readPagedList, reportSkipped } from "#backends/wire";
 import { curatedOutputModalities } from "#capability";
+import type { ScrubbedListing } from "#contract";
+import { ownText } from "#contract";
 import type { LimitField } from "#src/catalog/rows.ts";
 import { refusedLimits, reportRefusedLimits, STATED_FLAG, STATED_LIMIT, STATED_NUMBER, STATED_TEXT } from "#src/catalog/rows.ts";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
@@ -67,7 +69,7 @@ const KEY_HEADER = "x-goog-api-key";
 
 export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelCatalogEntry[]> {
   if (dial.secret === null || dial.secret.length === 0) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google model discovery requires an API key" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google model discovery requires an API key` });
   }
   const listed = await readPagedList({
     dial,
@@ -86,18 +88,19 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
     cursorOf: (page) => page.nextPageToken,
   });
   const { rows, skipped } = decodeRows(listed, modelRowSchema);
-  reportSkipped(dial.warn, dial.label, listed.length, skipped);
-  reportRefusedLimits(dial.warn, dial.label, refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]));
+  reportSkipped(dial, dial.label, listed.length, skipped);
+  reportRefusedLimits(dial, dial.label, refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]));
   return rows.flatMap((row) => catalogEntry(row, provider));
 }
 
-export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
+export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ScrubbedListing> {
   // Discovery is optional: a failure is `{ listed: false, reason }` with the scrubbed reason, and an explicit model id still runs.
   try {
     return listingOf(await fetchGoogleModels(dial, fetchImpl, provider), {
       route: { provider, wire: WIRE.googleGenerativeAi },
       label: dial.label,
       warn: dial.warn,
+      secrets: dial.secrets,
     });
   } catch (err) {
     return failedListing(err, dial.secrets);
