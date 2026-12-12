@@ -42,7 +42,20 @@ const NUMBER_RANGE_KEYWORDS: ReadonlySet<string> = new Set<BoundKeyword>(["minim
 const LENGTH_BOUNDS = ["minLength", "maxLength"] as const satisfies readonly BoundKeyword[];
 
 // `z.number().int()` stamps ±MAX_SAFE_INTEGER on every integer node: stripped like any bound, never noted.
-const ARTIFACT_BOUNDS: Readonly<Record<string, number>> = { minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER };
+const ARTIFACT_BOUNDS = {
+  minimum: -Number.MAX_SAFE_INTEGER,
+  maximum: Number.MAX_SAFE_INTEGER,
+  minItems: null,
+  maxItems: null,
+  minLength: null,
+  maxLength: null,
+  exclusiveMinimum: null,
+  exclusiveMaximum: null,
+  minProperties: null,
+  maxProperties: null,
+  multipleOf: null,
+  pattern: null,
+} as const satisfies Readonly<Record<BoundKeyword, number | null>>;
 
 function constraintNoteOf(stripped: ReadonlyMap<string, unknown>): string | null {
   const pairs: string[] = [];

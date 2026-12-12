@@ -16,7 +16,7 @@
 //   stored fingerprint to the narrowed one, so a later feature change cannot strand it.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
-import type { Capability, EmbedSpaceFacts, EmbedSpaceScope, EndpointFeatures } from "@orb/contracts/inference";
+import type { Capability, EmbedIdentityFact, EmbedSpaceFacts, EmbedSpaceScope, EndpointFeatures } from "@orb/contracts/inference";
 import { EMBED_LEAF_FACT_PREFIX, embedDimsOf, embedSpaceFactsOf } from "@orb/contracts/inference";
 import type { EmbedGenerationId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
@@ -35,7 +35,7 @@ interface EmbeddingConnectionIdentity {
   readonly wire: unknown;
   readonly baseUrl: unknown;
   readonly capability: Capability;
-  readonly features: Readonly<Record<string, unknown>>;
+  readonly features: Readonly<Partial<EndpointFeatures>>;
   readonly extras: unknown;
   readonly transport: unknown;
 }
@@ -46,7 +46,7 @@ interface SpaceFeature {
   readonly reason: string;
 }
 
-const IMAGE_ROUTE = "imageEmbedApi";
+const IMAGE_ROUTE = "imageEmbedApi" satisfies keyof EndpointFeatures;
 
 /** The resolved features that define a vector space. */
 const SPACE_FEATURES = {
@@ -57,7 +57,7 @@ const SPACE_FEATURES = {
 
 const SPACE_FEATURE_ENTRIES: readonly (readonly [string, SpaceFeature])[] = Object.entries(SPACE_FEATURES);
 
-function spaceFeaturesOf(features: Readonly<Record<string, unknown>>, via: EmbeddingTask): Readonly<Record<string, unknown>> {
+function spaceFeaturesOf(features: Readonly<Partial<EndpointFeatures>>, via: EmbeddingTask): Readonly<Record<string, unknown>> {
   const keys = new Set(SPACE_FEATURE_ENTRIES.filter(([, feature]) => feature.via.includes(via)).map(([key]) => key));
   return Object.fromEntries(Object.entries(features).filter(([key]) => keys.has(key)));
 }
@@ -121,7 +121,7 @@ const endpointOrigin = (baseUrl: unknown): string | undefined => {
  *  generation at mint so a later move can name what changed. */
 export function spaceFactsRecordOf(connection: EmbeddingConnectionIdentity, via: EmbeddingTask): EmbedSpaceFacts {
   const text = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
-  const identity: Readonly<Record<string, unknown>> = {
+  const identity: Readonly<Record<EmbedIdentityFact, unknown>> = {
     model: connection.model,
     provider: connection.providerId,
     api: connection.api,
@@ -147,7 +147,7 @@ export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity, 
   return vectorSpaceFingerprintOver(connection, spaceFeaturesOf(connection.features, via), spaceFactsOf(connection.capability, scopeOf(connection, via)));
 }
 
-const PRICING = "pricing";
+const PRICING = "pricing" satisfies keyof EndpointFeatures;
 // The one route whose requests send the image item form: naming it reads the form in whatever the connection's route.
 const FORM_ROUTE = "embedding-items";
 

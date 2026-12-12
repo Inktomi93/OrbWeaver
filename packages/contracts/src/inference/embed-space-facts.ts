@@ -10,14 +10,21 @@ import { embedLeafLabel, embedLeafReason } from "./capability/embedding.ts";
 export const embedSpaceFactsSchema = z.record(z.string(), z.string());
 export type EmbedSpaceFacts = z.infer<typeof embedSpaceFactsSchema>;
 
-/** The connection members recorded beside the embedding leaves, each with what a change of it does to a vector. */
+/** The connection members recorded beside the embedding leaves. */
+export const EMBED_IDENTITY_FACT_NAMES = ["model", "provider", "api", "wire", "endpoint"] as const;
+export type EmbedIdentityFact = (typeof EMBED_IDENTITY_FACT_NAMES)[number];
+
+/** The identity fact a route with no chat protocol records as {@link ENCODER_IDENTITY_NO_API}. */
+export const EMBED_API_FACT = "api" satisfies EmbedIdentityFact;
+
+// What a change of each identity fact does to a vector.
 const EMBED_IDENTITY_FACTS = {
   model: { label: "model", reason: "another model answers the same input with another vector" },
   provider: { label: "provider", reason: "another provider's serving of a model can differ in precision and preprocessing" },
   api: { label: "API", reason: "another API can wrap the input differently before the encoder reads it" },
   wire: { label: "protocol", reason: "another protocol can wrap the input differently before the encoder reads it" },
   endpoint: { label: "server", reason: "another server can serve a different build of the encoder" },
-} as const satisfies Record<string, { readonly label: string; readonly reason: string }>;
+} as const satisfies Record<EmbedIdentityFact, { readonly label: string; readonly reason: string }>;
 
 /** The prefix an embedding leaf's fact name carries, so it cannot collide with an identity member. */
 export const EMBED_LEAF_FACT_PREFIX = "embedding.";
@@ -36,6 +43,8 @@ export type MovedSpaceFact = z.infer<typeof movedSpaceFactSchema>;
 export const spaceMoveSchema = z.strictObject({ recorded: z.boolean(), moved: z.array(movedSpaceFactSchema) });
 export type SpaceMove = z.infer<typeof spaceMoveSchema>;
 
+const isEmbedIdentityFact = (fact: string): fact is EmbedIdentityFact => EMBED_IDENTITY_FACT_NAMES.includes(fact);
+
 const UNLISTED_REASON = "it is part of the encoder's configuration";
 
 function describeFact(fact: string): { readonly name: string; readonly reason: string } {
@@ -43,14 +52,14 @@ function describeFact(fact: string): { readonly name: string; readonly reason: s
     const leaf = fact.slice(EMBED_LEAF_FACT_PREFIX.length);
     return { name: embedLeafLabel(leaf) ?? leaf, reason: embedLeafReason(leaf) ?? UNLISTED_REASON };
   }
-  const identity = Object.entries(EMBED_IDENTITY_FACTS).find(([key]) => key === fact)?.[1];
+  const identity = isEmbedIdentityFact(fact) ? EMBED_IDENTITY_FACTS[fact] : undefined;
   return identity === undefined ? { name: fact, reason: UNLISTED_REASON } : { name: identity.label, reason: identity.reason };
 }
 
 // A route with no chat protocol is recorded as the sentinel, and a generation that recorded no protocol holds no value: one
 // state, so neither reads as a change to the other.
 function comparable(fact: string, value: string | null): string | null {
-  return fact === "api" && value === ENCODER_IDENTITY_NO_API ? null : value;
+  return fact === EMBED_API_FACT && value === ENCODER_IDENTITY_NO_API ? null : value;
 }
 
 /** The facts that differ between the earlier generation's and the proposed one's, in the proposed order then the dropped. */
