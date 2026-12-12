@@ -214,6 +214,57 @@ test.for([
     prefix: STRING_TABLE,
   },
   { name: "a string-keyed record read by a union key", source: "export const n = bag[mode];", prefix: LOOSE_READ },
+  {
+    name: "a string-keyed record a call returns, read by a union key",
+    source: "declare function bagOf(): Readonly<Record<string, number>>;\nexport const n = bagOf()[mode];",
+    prefix: "`bagOf()` takes any string key, but it is read by",
+  },
+  { name: "a computed destructuring key on a string-keyed record", source: "const { [mode]: n } = bag;\nexport const out = n;", prefix: LOOSE_READ },
+  {
+    name: "a Partial table under an as cast",
+    source: "export const T = { draft: 1 } as Partial<Record<ProbeMode, number>>;",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Partial table in a let",
+    source: "let T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nT = { sent: 2 };\nexport const n = T[mode];",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Partial table nested in a declared literal",
+    source: "export const C: { readonly rows: Partial<Record<ProbeMode, number>> } = { rows: { draft: 1 } };",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Partial table whose keyof typeof is all of the union",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const read = (k: keyof typeof T): number => T[k] ?? 0;",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Partial table under satisfies whose typeof no keyof reads",
+    source: "const T = { draft: 1 } as const satisfies Partial<Record<ProbeMode, number>>;\nexport type Row = typeof T;\nexport const n = T.draft;",
+    prefix: PARTIAL,
+  },
+  {
+    name: "a Partial table enumerated and exported",
+    source: "export const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const rows = Object.entries(T);",
+    prefix: PARTIAL,
+  },
+  {
+    name: "an if that returns, followed by a return that absorbs two members",
+    source: 'export function f(): ProbeStatus {\n  if (mode === "draft") {\n    return "open";\n  }\n  return "closed";\n}',
+    prefix: BRANCH,
+  },
+  {
+    name: "arms that assign one target",
+    source: 'let t: ProbeStatus = "open";\nif (mode === "draft") {\n  t = "open";\n} else {\n  t = "closed";\n}\nexport const out = t;',
+    prefix: BRANCH,
+  },
+  {
+    name: "a ternary returned by an unannotated arrow",
+    source: 'export const f = () => (mode === "draft" ? "open" : "closed");',
+    prefix: BRANCH,
+  },
   { name: "a string-keyed record read by a constant key", source: 'const KEY = "draft";\nexport const n = bag[KEY];', prefix: LOOSE_READ },
   {
     name: "an else that absorbs two members",
@@ -248,6 +299,32 @@ test.for([
 test.for([
   { name: "a total table over the union", source: "export const T: Readonly<Record<ProbeMode, number>> = { draft: 1, sent: 2, held: 3 };" },
   { name: "an empty Partial accumulator", source: "export const acc: Partial<Record<ProbeMode, number>> = {};" },
+  {
+    name: "a string-keyed accumulator the file fills after seeding it",
+    source: 'const acc: Record<string, string> = { seed: "x", start: "y" };\ndeclare const key: string;\nacc[key] = "z";\nexport const out = acc;',
+  },
+  {
+    name: "a Partial accumulator the file fills after seeding it",
+    source: "const acc: Partial<Record<ProbeMode, number>> = { draft: 1 };\nacc[mode] = 2;\nexport const out = acc;",
+  },
+  {
+    name: "a file-local Partial table the file only enumerates",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const rows = Object.entries(T);",
+  },
+  {
+    name: "a branch whose early-return arm yields prose",
+    source: 'export function f(): string {\n  if (mode === "draft") {\n    return "Draft it";\n  }\n  return "Send it";\n}',
+  },
+  {
+    name: "early returns that test the subject twice, a dispatch chain",
+    source:
+      'export function f(): ProbeStatus {\n  if (mode === "draft") {\n    return "open";\n  }\n  if (mode === "sent") {\n    return "closed";\n  }\n  return "open";\n}',
+  },
+  {
+    name: "arms that assign different targets",
+    source:
+      'let a: ProbeStatus = "open";\nlet b: ProbeStatus = "open";\nif (mode === "draft") {\n  a = "closed";\n} else {\n  b = "closed";\n}\nexport const out = [a, b];',
+  },
   { name: "a table that keeps its keys under satisfies", source: "export const T = { draft: 1, sent: 2 } satisfies Readonly<Record<string, number>>;" },
   {
     name: "a Partial table whose keys a type declares",
@@ -307,18 +384,30 @@ test.for([
 test.for([
   {
     name: "a Partial table gains a null row per missing member",
-    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const n = T[mode];",
-    after: "const T: Record<ProbeMode, number | null> = { draft: 1, sent: null, held: null };\nexport const n = T[mode];",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const n = T[mode] ?? 0;",
+    after: "const T: Record<ProbeMode, number | null> = { draft: 1, sent: null, held: null };\nexport const n = T[mode] ?? 0;",
   },
   {
     name: "a Partial satisfies under Readonly keeps Readonly",
-    source: "const T = { sent: 2 } as const satisfies Readonly<Partial<Record<ProbeMode, number>>>;\nexport const n = T.sent;",
-    after: "const T = { sent: 2, draft: null, held: null } as const satisfies Readonly<Record<ProbeMode, number | null>>;\nexport const n = T.sent;",
+    source: "const T = { sent: 2 } as const satisfies Readonly<Partial<Record<ProbeMode, number>>>;\nexport const n = T.sent === 2;",
+    after: "const T = { sent: 2, draft: null, held: null } as const satisfies Readonly<Record<ProbeMode, number | null>>;\nexport const n = T.sent === 2;",
   },
   {
     name: "an optional mapped table loses its question mark",
-    source: "const T: { readonly [K in ProbeMode]?: number } = { draft: 1, };\nexport const n = T[mode];",
-    after: "const T: { readonly [K in ProbeMode]: number | null } = { draft: 1, sent: null, held: null, };\nexport const n = T[mode];",
+    source: "const T: { readonly [K in ProbeMode]?: number } = { draft: 1, };\nexport const n = T[mode] ?? 0;",
+    after: "const T: { readonly [K in ProbeMode]: number | null } = { draft: 1, sent: null, held: null, };\nexport const n = T[mode] ?? 0;",
+  },
+  {
+    name: "a `+?` mapped table loses both marks",
+    source: "const T: { readonly [K in ProbeMode]+?: number } = { draft: 1 };\nexport const n = T[mode] ?? 0;",
+    after: "const T: { readonly [K in ProbeMode]: number | null } = { draft: 1, sent: null, held: null };\nexport const n = T[mode] ?? 0;",
+  },
+  {
+    name: "a reader's undefined test through a helper that returns the row becomes a null test",
+    source:
+      "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nconst rowOf = (k: ProbeMode) => T[k];\nexport const has = (k: ProbeMode): boolean => rowOf(k) !== undefined;",
+    after:
+      "const T: Record<ProbeMode, number | null> = { draft: 1, sent: null, held: null };\nconst rowOf = (k: ProbeMode) => T[k];\nexport const has = (k: ProbeMode): boolean => rowOf(k) !== null;",
   },
   {
     name: "a hand predicate reads the tuple its type derives from, by `some` where `includes` takes only members",
@@ -330,9 +419,9 @@ test.for([
   {
     name: "a reader's undefined test on the row and on the const it is read into becomes a null test",
     source:
-      "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nconst cell = T[mode];\nexport const n = cell === undefined ? 0 : cell;\nexport const has = T[mode] !== undefined;",
+      "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nconst cell = T[mode];\nexport const n = cell === undefined ? 0 : 1;\nexport const has = T[mode] !== undefined;",
     after:
-      "const T: Record<ProbeMode, number | null> = { draft: 1, sent: null, held: null };\nconst cell = T[mode];\nexport const n = cell === null ? 0 : cell;\nexport const has = T[mode] !== null;",
+      "const T: Record<ProbeMode, number | null> = { draft: 1, sent: null, held: null };\nconst cell = T[mode];\nexport const n = cell === null ? 0 : 1;\nexport const has = T[mode] !== null;",
   },
 ])("fixes $name", async ({ source, after }, { scratch }) => {
   expect(await fixedSource(scratch, source)).toBe(after);
@@ -341,8 +430,21 @@ test.for([
 test.for([
   { name: "an exported Partial table another file may read", source: "export const T: Partial<Record<ProbeMode, number>> = { draft: 1 };" },
   {
-    name: "a Partial table the file enumerates, where a null row would be a new entry",
-    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const rows = Object.entries(T);",
+    name: "a Partial table read inside typeof, whose answer a null row flips",
+    source: 'const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const has = (k: ProbeMode): boolean => typeof T[k] !== "undefined";',
+  },
+  {
+    name: "a Partial table whose row is passed to a call",
+    source:
+      "declare function shown(n: number | null | undefined): string;\nconst T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const s = shown(T[mode]);",
+  },
+  {
+    name: "a Partial table whose row an exported const hands on",
+    source: "const T: Partial<Record<ProbeMode, number>> = { draft: 1 };\nexport const n = T[mode];",
+  },
+  {
+    name: "a Partial table nested in a declared literal",
+    source: "export const C: { readonly rows: Partial<Record<ProbeMode, number>> } = { rows: { draft: 1 } };",
   },
   {
     name: "a hand predicate that asks more than membership",
@@ -379,5 +481,30 @@ test.for(LINKS)("a projection into a slot that a %s declares", async (link, { pl
   const found = lintLinked(root, LINKED_PROBE, { "closed-vocabulary": closedVocabularyRule });
   expect(found.map(({ ruleId, fatal }) => ({ ruleId, fatal }))).toEqual(
     Array.from({ length: LINKED_FINDINGS[link] }, () => ({ ruleId: RULE, fatal: undefined })),
+  );
+});
+
+// A string-keyed table typed by a dependency's own type is the dependency's contract; one a workspace package types is
+// the tree's.
+const LIBRARY_TABLE_FINDINGS: Readonly<Record<Link, number>> = { workspace: 1, dependency: 0 };
+
+test.for(LINKS)("a string-keyed table typed by a type that a %s declares", async (link, { plantedTree }) => {
+  const root = await plantLinked(
+    plantedTree,
+    link,
+    {
+      name: "@w/markdown",
+      files: { "index.d.ts": "export interface MarkdownProps {\n  readonly components?: { readonly [tag: string]: string } | undefined;\n}" },
+    },
+    {
+      [LINKED_PROBE]: [
+        'import type { MarkdownProps } from "@w/markdown";',
+        'export const components: NonNullable<MarkdownProps["components"]> = { h1: "title", p: "body" };',
+      ].join("\n"),
+    },
+  );
+  const found = lintLinked(root, LINKED_PROBE, { "closed-vocabulary": closedVocabularyRule });
+  expect(found.map(({ ruleId, fatal }) => ({ ruleId, fatal }))).toEqual(
+    Array.from({ length: LIBRARY_TABLE_FINDINGS[link] }, () => ({ ruleId: RULE, fatal: undefined })),
   );
 });

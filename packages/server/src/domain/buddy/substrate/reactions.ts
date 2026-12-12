@@ -84,7 +84,7 @@ export function reactionPool(args: {
   if (args.mood !== BUDDY_EVENT_DEFS[args.event].mood) {
     return HELD_LINES[args.mood];
   }
-  return [...REACTION_LINES[args.event][dominantStat(args.stats)], ...(buddyPackLines(args.pet)[args.event] ?? [])];
+  return [...REACTION_LINES[args.event][dominantStat(args.stats)], ...buddyPackLines(args.pet)[args.event]];
 }
 
 /** The story a return past the idle timer tells: a warm one for the familiar's strongest stat, the same for the same

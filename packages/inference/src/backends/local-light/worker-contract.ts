@@ -8,11 +8,15 @@ import type { InferenceLog, LocalLightModelSlot, LocalLightRerankServing } from 
 
 export type LocalLightLogLevel = keyof InferenceLog;
 
+const LOCAL_LIGHT_TEXT_EMBED_OPS = ["embedTexts", "embedClipTexts"] as const;
+/** The model-cache members that embed text: a text encoder, or a CLIP text tower. */
+export type LocalLightTextEmbedOp = (typeof LOCAL_LIGHT_TEXT_EMBED_OPS)[number];
+
 /** One model-cache call, named by the cache member it runs. Images cross as bytes only: a string image is a URL
  *  or path the worker would fetch or read outside the server thread's egress firewall. */
 export type LocalLightWorkerCall =
   | {
-      readonly op: "embedTexts" | "embedClipTexts";
+      readonly op: LocalLightTextEmbedOp;
       readonly modelId: ModelId;
       readonly texts: readonly string[];
       readonly encoding: LocalTextEncoding | undefined;

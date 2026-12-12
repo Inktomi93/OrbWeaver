@@ -29,7 +29,7 @@ import { EPHEMERAL } from "#src/contract/wire.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { requireStructuredPlan } from "#src/plan/structured.ts";
 import { planParallelControl } from "#src/plan/tools.ts";
-import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision } from "./contract.ts";
+import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision, UnseededDisposition } from "./contract.ts";
 import type { SessionCache } from "./session/index.ts";
 import { NO_SAVED_TOTALS } from "./session/index.ts";
 import { terminalToolOptions } from "./terminal-tools.ts";
@@ -465,8 +465,8 @@ function systemChannels(req: AgentSdkChatRequest): { systemPrompt: string | unde
 }
 
 type ResumeTarget =
-  | { readonly resume: AgentSdkSessionId; readonly disposition: Exclude<SeededSessionDecision["disposition"], "fresh" | "cleared"> }
-  | { readonly resume: undefined; readonly disposition: "fresh" | "cleared" };
+  | { readonly resume: AgentSdkSessionId; readonly disposition: Exclude<SeededSessionDecision["disposition"], UnseededDisposition> }
+  | { readonly resume: undefined; readonly disposition: UnseededDisposition };
 
 type ResumeDecision = ResumeTarget & { readonly savedTotals: AgentSdkSessionTotals | null };
 

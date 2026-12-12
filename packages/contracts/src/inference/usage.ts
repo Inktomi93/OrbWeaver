@@ -229,7 +229,11 @@ interface RatedShare {
   readonly dollars: number;
 }
 
-type CachedPromptUsage = PricedUsage & Readonly<Record<"cacheReadTokens" | "cacheWriteTokens", number>>;
+const CACHE_TOKEN_FIELDS = ["cacheReadTokens", "cacheWriteTokens"] as const;
+/** The usage fields that count prompt-cache tokens: read from the cache, and written to it. */
+export type CacheTokenField = (typeof CACHE_TOKEN_FIELDS)[number];
+
+type CachedPromptUsage = PricedUsage & Readonly<Record<CacheTokenField, number>>;
 
 // One rated modality's share of the prompt. A provider's input split counts the modality's cached tokens with the rest, so
 // its cache split says how many of them pay the modality's cache rate.

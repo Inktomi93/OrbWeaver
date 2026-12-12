@@ -8,6 +8,7 @@ import type { CallerInChatOp, ResolveRoomRunAsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type {
   ExtractedPrompt,
+  ExtractedPromptSource,
   ExtractionMode,
   GeneratedPicture,
   GeneratePicture,
@@ -47,7 +48,7 @@ export type CaptionAvatar = (args: CaptionAvatarArgs) => Promise<CaptionResult |
 /** The resolved prompt + which lane produced it + that lane's side-LLM spend. */
 interface ResolvedPrompt {
   readonly prompt: string;
-  readonly source: "extracted" | "captioned";
+  readonly source: ExtractedPromptSource;
   readonly costUsd: number | null;
 }
 interface ResolvePromptArgs {

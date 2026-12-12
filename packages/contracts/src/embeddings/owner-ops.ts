@@ -141,13 +141,17 @@ export type CountDocumentChunksByOwnerOp = (params: OwnerChunkCountsParams) => P
 /** Bring the owner's stored targets in line with what their vector bindings resolve to now. */
 export type SyncTargetGenerationsOp = (ownerId: UserId) => Promise<EmbedTargetRefusal | null>;
 
+const UNMOVED_TARGET_KINDS = ["skip", "unresolved"] as const;
+/** A target move preview that moves nothing: the target is skipped, or its binding does not resolve yet. */
+export type UnmovedTargetKind = (typeof UNMOVED_TARGET_KINDS)[number];
+
 /** Prove the prospective move without publishing a target or writing the proposed connection. The proof resolves the
  *  proposed encoder, so it takes the caller's `Signal`; an `at-write` width probe answers the move without probing. */
 export type PreviewTargetMoveOp<Signal> = (
   args: PreviewTargetMoveArgs & { readonly signal: Signal },
 ) => Promise<
   | { readonly kind: "move"; readonly spaceMove: SpaceMove }
-  | { readonly kind: "skip" | "unresolved" }
+  | { readonly kind: UnmovedTargetKind }
   | { readonly kind: "refused"; readonly refusal: EmbedTargetRefusal }
 >;
 

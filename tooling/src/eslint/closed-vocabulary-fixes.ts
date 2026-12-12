@@ -1,7 +1,8 @@
 // The autofixes `orb/closed-vocabulary` offers where the fix is mechanical: a Partial lookup table made total with
 // explicit `null` rows, and a hand-written predicate rewritten as one membership read on the tuple its narrowed type is
 // derived from. Each fix returns undefined when the site needs a decision: a table another file can read by `keyof`,
-// a key union reached through a shared alias, or a predicate whose type names no tuple in scope.
+// a key union reached through a shared alias, a row value that reaches a use whose answer a `null` row could change
+// (`typeof`, a call argument, an exported helper), or a predicate whose type names no tuple in scope. The finding stays.
 import type { RuleFixer, RuleTextEdit } from "@eslint/core";
 import ts from "typescript";
 import { targetOf } from "./literal-types.ts";
@@ -16,6 +17,7 @@ const PARTIAL = "Partial";
 const READONLY = "Readonly";
 const RECORD = "Record";
 const INCLUDES = "includes";
+const OPTIONAL_MARK = "?";
 // A key spelled bare in an object literal; anything else is quoted.
 const BARE_KEY = /^[a-z][A-Za-z0-9]*$/u;
 
@@ -46,7 +48,12 @@ function totalRecord(checker: ts.TypeChecker, program: ts.Program, node: ts.Type
 function totalAnnotation(checker: ts.TypeChecker, program: ts.Program, node: ts.TypeNode): readonly TextEdit[] | undefined {
   if (ts.isMappedTypeNode(node) && node.questionToken !== undefined) {
     const rest = totalRecord(checker, program, node);
-    return rest === undefined ? undefined : [{ range: [node.questionToken.getStart(), node.questionToken.getEnd()], text: "" }, ...rest];
+    // A `+?` modifier is a `+` token whose `?` follows it; both go.
+    const { questionToken } = node;
+    const start = questionToken.getStart();
+    const end =
+      questionToken.kind === ts.SyntaxKind.PlusToken ? node.getSourceFile().text.indexOf(OPTIONAL_MARK, questionToken.getEnd()) + 1 : questionToken.getEnd();
+    return rest === undefined ? undefined : [{ range: [start, end], text: "" }, ...rest];
   }
   if (!ts.isTypeReferenceNode(node)) {
     return undefined;
@@ -69,7 +76,8 @@ function readsOwnType(source: ts.SourceFile, name: string): boolean {
   return visit(source);
 }
 
-const isExported = (declaration: ts.VariableDeclaration): boolean => {
+/** Whether a variable's statement is exported. */
+export const isExported = (declaration: ts.VariableDeclaration): boolean => {
   const statement = declaration.parent.parent;
   return ts.isVariableStatement(statement) && (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
 };
@@ -83,8 +91,8 @@ const EQUALITY = new Set([
   ts.SyntaxKind.ExclamationEqualsToken,
 ]);
 
-// Every identifier in the file that resolves to `symbol`, the declaring name excluded.
-function referencesTo(checker: ts.TypeChecker, source: ts.SourceFile, symbol: ts.Symbol, declared: ts.Node): readonly ts.Identifier[] {
+/** Every identifier in the file that resolves to `symbol`, the declaring name excluded. */
+export function referencesTo(checker: ts.TypeChecker, source: ts.SourceFile, symbol: ts.Symbol, declared: ts.Node): readonly ts.Identifier[] {
   const found: ts.Identifier[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && node !== declared && checker.getSymbolAtLocation(node) === symbol) {
@@ -96,44 +104,161 @@ function referencesTo(checker: ts.TypeChecker, source: ts.SourceFile, symbol: ts
   return found;
 }
 
-// The `undefined` a comparison of `value` names, as the edit that makes it `null`.
-function undefinedOperand(value: ts.Expression): TextEdit | undefined {
+// What a row value meets where it is used. A missing row read `undefined` and now reads `null`; a use either answers the
+// same for both, has an edit that makes it answer the same, or is refused, which refuses the whole fix.
+const REFUSED = "refused";
+type UseEdits = readonly TextEdit[] | typeof REFUSED;
+
+const isNullish = (expression: ts.Expression): boolean =>
+  (ts.isIdentifier(expression) && expression.text === UNDEFINED) || expression.kind === ts.SyntaxKind.NullKeyword;
+
+/** The function a value is returned from: the `return` it is the operand of, or the arrow it is the expression body of. */
+export function returnedFrom(value: ts.Expression): ts.SignatureDeclaration | undefined {
   const { parent } = value;
-  if (!(ts.isBinaryExpression(parent) && EQUALITY.has(parent.operatorToken.kind))) {
-    return undefined;
+  if (ts.isArrowFunction(parent) && parent.body === value) {
+    return parent;
   }
-  const other = parent.left === value ? parent.right : parent.left;
-  return ts.isIdentifier(other) && other.text === UNDEFINED ? { range: [other.getStart(), other.getEnd()], text: NULL } : undefined;
+  return ts.isReturnStatement(parent) ? ts.findAncestor(parent, ts.isFunctionLike) : undefined;
 }
 
-// The edits that move each reader's "no row" test from `undefined` to `null`: a test on the row read itself, or on the
-// const the row is read into. Undefined when the table is used other than by a row read (enumerated, passed, `in`), whose
-// meaning a null row changes.
+// The name a function is reachable by in its file: a declaration's own name, or the const it is the initializer of.
+function functionName(fn: ts.SignatureDeclaration): ts.Identifier | undefined {
+  if (ts.isFunctionDeclaration(fn)) {
+    return fn.name;
+  }
+  const holder = fn.parent;
+  return ts.isVariableDeclaration(holder) && holder.initializer === fn && ts.isIdentifier(holder.name) ? holder.name : undefined;
+}
+
+const isConstDeclaration = (declaration: ts.VariableDeclaration): boolean =>
+  ts.isVariableDeclarationList(declaration.parent) && declaration.parent.getFirstToken()?.kind === ts.SyntaxKind.ConstKeyword;
+
+interface UseWalk {
+  readonly checker: ts.TypeChecker;
+  readonly source: ts.SourceFile;
+  // The helper functions already followed, so a recursive helper ends the walk.
+  readonly followed: Set<ts.Node>;
+}
+
+// The edits every reference of a held name needs, or refused.
+function heldUses(walk: UseWalk, name: ts.Identifier): UseEdits {
+  const held = walk.checker.getSymbolAtLocation(name);
+  if (held === undefined) {
+    return REFUSED;
+  }
+  return joinUses(referencesTo(walk.checker, walk.source, held, name).map((reference) => valueUses(walk, reference)));
+}
+
+const joinUses = (uses: readonly UseEdits[]): UseEdits => (uses.some((use) => use === REFUSED) ? REFUSED : uses.flatMap((use) => (use === REFUSED ? [] : use)));
+
+// The edits a function's callers need when it returns a row value: each reference is a call, classified as a value.
+function returnedUses(walk: UseWalk, fn: ts.SignatureDeclaration): UseEdits {
+  const name = functionName(fn);
+  const declaration = name?.parent;
+  const exported = declaration !== undefined && ts.isVariableDeclaration(declaration) ? isExported(declaration) : isExportedFunction(fn);
+  if (name === undefined || fn.type !== undefined || exported) {
+    return REFUSED;
+  }
+  if (walk.followed.has(fn)) {
+    return [];
+  }
+  walk.followed.add(fn);
+  const symbol = walk.checker.getSymbolAtLocation(name);
+  if (symbol === undefined) {
+    return REFUSED;
+  }
+  return joinUses(
+    referencesTo(walk.checker, walk.source, symbol, name).map((reference) => {
+      const call = reference.parent;
+      return ts.isCallExpression(call) && call.expression === reference ? valueUses(walk, call) : REFUSED;
+    }),
+  );
+}
+
+const isExportedFunction = (fn: ts.SignatureDeclaration): boolean =>
+  ts.isFunctionDeclaration(fn) && (ts.getModifiers(fn) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+
+// A test position, where `null` and `undefined` are both falsy.
+const isTested = (parent: ts.Node, value: ts.Expression): boolean =>
+  ((ts.isIfStatement(parent) || ts.isWhileStatement(parent)) && parent.expression === value) ||
+  (ts.isConditionalExpression(parent) && parent.condition === value) ||
+  (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken);
+
+// A chained read of the value: an optional chain answers `undefined` for both, a plain one cannot compile on a Partial row.
+const isChainedOn = (parent: ts.Node, value: ts.Expression): parent is ts.PropertyAccessExpression | ts.ElementAccessExpression | ts.CallExpression =>
+  (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent) || ts.isCallExpression(parent)) && parent.expression === value;
+
+const isConstHolder = (parent: ts.Node, value: ts.Expression): parent is ts.VariableDeclaration & { readonly name: ts.Identifier } =>
+  ts.isVariableDeclaration(parent) && parent.initializer === value && ts.isIdentifier(parent.name) && isConstDeclaration(parent);
+
+// The edits that keep one use of a row value answering as it did when a missing row read `undefined`.
+function valueUses(walk: UseWalk, value: ts.Expression): UseEdits {
+  const { parent } = value;
+  if (isTested(parent, value)) {
+    return [];
+  }
+  if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent) || ts.isConditionalExpression(parent)) {
+    return valueUses(walk, parent);
+  }
+  if (isChainedOn(parent, value)) {
+    return parent.questionDotToken === undefined ? REFUSED : [];
+  }
+  if (ts.isBinaryExpression(parent)) {
+    return binaryUses(walk, parent, value);
+  }
+  // An exported const hands the value to readers in other files.
+  if (isConstHolder(parent, value)) {
+    return isExported(parent) ? REFUSED : heldUses(walk, parent.name);
+  }
+  const fn = returnedFrom(value);
+  return fn === undefined ? REFUSED : returnedUses(walk, fn);
+}
+
+const LOOSE_EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
+// `??` and `||` replace a missing value with their right side; `&&` passes it on.
+const REPLACING = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken]);
+
+// A comparison of the value with `other`: a loose one answers the same for both nullish values, a strict one with
+// `undefined` moves to `null`, and one with a value that may be nullish itself is refused.
+function comparedUses(walk: UseWalk, loose: boolean, other: ts.Expression): UseEdits {
+  if (!isNullish(other)) {
+    const type = walk.checker.getTypeAtLocation(other);
+    return loose || type === walk.checker.getNonNullableType(type) ? [] : REFUSED;
+  }
+  if (loose) {
+    return [];
+  }
+  return ts.isIdentifier(other) ? [{ range: [other.getStart(), other.getEnd()], text: NULL }] : REFUSED;
+}
+
+function binaryUses(walk: UseWalk, parent: ts.BinaryExpression, value: ts.Expression): UseEdits {
+  const operator = parent.operatorToken.kind;
+  if (EQUALITY.has(operator)) {
+    return comparedUses(walk, LOOSE_EQUALITY.has(operator), parent.left === value ? parent.right : parent.left);
+  }
+  if (REPLACING.has(operator) && parent.left === value) {
+    return [];
+  }
+  return REPLACING.has(operator) || operator === ts.SyntaxKind.AmpersandAmpersandToken ? valueUses(walk, parent) : REFUSED;
+}
+
+// The edits that move each reader's "no row" test from `undefined` to `null`, following the row value through consts,
+// ternaries and the helpers that return it. Undefined when any reference is not a row read (enumerated, passed, `in`), or
+// a row value reaches a use the walk cannot prove unchanged (`typeof`, a call argument, an exported helper).
 function readerEdits(checker: ts.TypeChecker, name: ts.Identifier): readonly TextEdit[] | undefined {
   const source = name.getSourceFile();
   const symbol = checker.getSymbolAtLocation(name);
   if (symbol === undefined) {
     return undefined;
   }
-  const edits: TextEdit[] = [];
-  for (const reference of referencesTo(checker, source, symbol, name)) {
+  const walk: UseWalk = { checker, source, followed: new Set() };
+  const uses = referencesTo(checker, source, symbol, name).map((reference): UseEdits => {
     const read = reference.parent;
     const isRowRead = (ts.isElementAccessExpression(read) || ts.isPropertyAccessExpression(read)) && read.expression === reference;
-    if (!isRowRead) {
-      return undefined;
-    }
-    const direct = undefinedOperand(read);
-    if (direct !== undefined) {
-      edits.push(direct);
-    }
-    const holder = read.parent;
-    if (ts.isVariableDeclaration(holder) && holder.initializer === read && ts.isIdentifier(holder.name)) {
-      const held = checker.getSymbolAtLocation(holder.name);
-      const tests = held === undefined ? [] : referencesTo(checker, source, held, holder.name).map(undefinedOperand);
-      edits.push(...tests.flatMap((edit) => (edit === undefined ? [] : [edit])));
-    }
-  }
-  return edits;
+    return isRowRead ? valueUses(walk, read) : REFUSED;
+  });
+  const joined = joinUses(uses);
+  return joined === REFUSED ? undefined : joined;
 }
 
 /** The edits that make a Partial table total, or undefined when another reader could depend on its keys. */

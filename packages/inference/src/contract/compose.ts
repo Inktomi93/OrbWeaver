@@ -307,7 +307,8 @@ type NoVehicleCause = Extract<WireSchemaViolation, { kind: "no-vehicle" }>["caus
  *  refused. */
 export type ConflictRowBody = {
   readonly fact: RouteFact;
-  readonly when: { readonly [A in ComposeAxis]?: readonly AxisTraits[A][] };
+  /** Per axis, the traits the row covers, or `null` where it covers every trait. */
+  readonly when: { readonly [A in ComposeAxis]: readonly AxisTraits[A][] | null };
   /** Why the two cannot ride together; the refusal and the fallback warning both say it. */
   readonly reason: string;
   /** The structured violation a refusal from this row carries, where the client maps one. */

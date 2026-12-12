@@ -413,11 +413,15 @@ export interface GenerationProvenance {
   readonly createdAt: number;
 }
 
+const EXTRACTED_PROMPT_SOURCES = ["extracted", "captioned"] as const;
+/** Which lane produced a picture prompt: the side model extracted it from the reply, or it captioned the avatar. */
+export type ExtractedPromptSource = (typeof EXTRACTED_PROMPT_SOURCES)[number];
+
 /** `extractPrompt`'s result — the post-processReply keyword prompt + its source + the side-LLM spend. The
  *  caller reviews it, then calls `generatePicture` with it as `prompt` (which bypasses re-extraction). */
 export interface ExtractedPrompt {
   readonly prompt: string;
-  readonly source: "extracted" | "captioned";
+  readonly source: ExtractedPromptSource;
   readonly costUsd: number | null;
 }
 

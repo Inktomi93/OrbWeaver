@@ -243,6 +243,7 @@ export type {
   ResolveEmbeddingConnectionOp,
   ResolveMemoryEmbedSpaceOp,
   SyncTargetGenerationsOp,
+  UnmovedTargetKind,
   WidthProbe,
 } from "./owner-ops.ts";
 export { INITIAL_TARGET_EPOCH } from "./owner-ops.ts";

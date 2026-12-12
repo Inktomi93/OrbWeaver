@@ -31,7 +31,7 @@ import {
 } from "#backends/http";
 import { reportedCostOf } from "#backends/language-model";
 import { embeddingCostOf } from "#backends/wire";
-import type { RerankRequest } from "#contract";
+import type { RerankRequest, RerankSide } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
@@ -81,7 +81,7 @@ interface ClampedSides {
 }
 
 interface ClampLog {
-  readonly side: "query" | "document";
+  readonly side: RerankSide;
   readonly index: number;
   readonly chars: number;
   readonly clampedToChars: number;
@@ -90,7 +90,7 @@ interface ClampLog {
 
 function clampToWindow(req: RerankRequest, docs: readonly RerankDocument[], maxInputTokens: number, warn: (entry: ClampLog) => void): ClampedSides {
   const budget = safeTokenWindow(maxInputTokens) - RERANK_SCAFFOLD_RESERVE_TOKENS;
-  const clampSide = (text: string, sideBudget: number, side: "query" | "document", index: number): string => {
+  const clampSide = (text: string, sideBudget: number, side: RerankSide, index: number): string => {
     const clamped = clampToTokenBudget(text, sideBudget);
     if (clamped.length !== text.length) {
       warn({ side, index, chars: text.length, clampedToChars: clamped.length, budget: sideBudget });

@@ -9,6 +9,7 @@ test("an aliased type reads its one stored spelling", () => {
   expect(canonicalMimeOf("audio/x-mp3")).not.toBe("audio/x-mp3");
 });
 
-test.for(["constructor", "toString", "hasOwnProperty"])("a type named %s stays as reported", (type) => {
+// Each name lowercases to an inherited member of a plain object: `__proto__` reads the prototype itself.
+test.for(["constructor", "__proto__", "CONSTRUCTOR"])("a type named %s stays as reported", (type) => {
   expect(canonicalMimeOf(type)).toBe(type);
 });

@@ -2,7 +2,7 @@
 // stored target, not the previous binding, is what a re-point is measured against: re-binding the encoder the
 // target already names moves nothing, and a move queues its rebuild through the resolver's own trigger.
 
-import type { EmbeddingTask, PreviewTargetMoveOp, WidthProbe } from "@orb/contracts/embeddings";
+import type { EmbeddingTask, PreviewTargetMoveOp, UnmovedTargetKind, WidthProbe } from "@orb/contracts/embeddings";
 import type { EmbedTargetRefusal, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { isGuessed, leafAt } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
@@ -21,7 +21,7 @@ interface SyncTarget {
 
 type Proof =
   | { readonly kind: "move"; readonly generationId: EmbedGenerationId; readonly spaceMove: SpaceMove }
-  | { readonly kind: "skip" | "unresolved" }
+  | { readonly kind: UnmovedTargetKind }
   | { readonly kind: "refused"; readonly refusal: EmbedTargetRefusal };
 
 /**

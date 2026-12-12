@@ -78,6 +78,10 @@ export interface SoleEmbedRequest<W extends WiresServing<"embed"> = WiresServing
  *  base64 string of packed little-endian float32s. `backends/wire/embedding-decode` is the one reader. */
 export type WireEmbedding = number[] | string;
 
+const RERANK_SIDES = ["query", "document"] as const;
+/** The side of a rerank request a text sits on: the one query, or one of the documents. */
+export type RerankSide = (typeof RERANK_SIDES)[number];
+
 export interface RerankRequest<W extends WiresServing<"rerank"> = WiresServing<"rerank">> extends TaskRequestCommon<"rerank", W> {
   readonly embeddingAccounting?: EmbeddingAccounting | undefined;
   readonly query: RerankQuery;
