@@ -9,11 +9,9 @@ import { GOOGLE_SPELLING, googleIds, googleIdsOf } from "../models/google.ts";
 import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
-// The current Gemini text model ids after `gemini-`, with the ids that serve one of them: the `-latest` aliases,
-// `3.1-flash-lite-preview`, `3.1-pro-preview-customtools`, and 3.5 and 3.7 Flash, which 3.6 and 3.8 Flash serve
-// (docs/law/model-matrix-google-gemini.md, Models in scope).
-const GEMINI_TEXT_IDS =
-  "2[-.]5-(flash|flash-lite|pro)|3-flash-preview|3[-.]1-(flash-lite(-preview)?|pro-preview(-customtools)?)|3[-.]5-flash(-lite)?|3[-.][678]-flash|4-(?!live)[a-z]+|(flash|flash-lite|pro)-latest";
+// The Gemini 4 line after `gemini-`, a family that takes an unlisted generation; the current text ids before it are the
+// table's `implicitCacheText` models.
+const GEMINI_4_LINE = "4-(?!live)[a-z]+";
 
 interface FlatPrice {
   readonly model: GoogleModelKey;
@@ -59,16 +57,18 @@ const COMPAT_SCOPES = [
   { match: { provider: CUSTOM_OPENAI_PROVIDER_ID }, bareIds: false },
 ] as const;
 
-// `row` on both compat scopes. `onGoogle` replaces the model pattern on the scope whose catalog stores bare ids: a Gemma
+// `row` on both compat scopes. `onGoogle` replaces the row's match on the scope whose catalog stores bare ids: a Gemma
 // pattern that needs the `models/` prefix to tell Google's Gemma from a user's own server has no such clash there.
 function onCompat(
-  row: ShippedRowInput & { readonly match: { readonly model: string } },
-  onGoogle: { readonly model?: string } = {},
+  row: ShippedRowInput & { readonly match: NonNullable<ShippedRowInput["match"]> },
+  onGoogle?: { readonly model: string },
 ): readonly ShippedRowInput[] {
-  return COMPAT_SCOPES.map((scope) => ({
-    ...row,
-    match: { ...row.match, ...(scope.bareIds && onGoogle.model !== undefined ? { model: onGoogle.model } : {}), ...scope.match },
-  }));
+  return COMPAT_SCOPES.map(
+    (scope): ShippedRowInput => ({
+      ...row,
+      match: scope.bareIds && onGoogle !== undefined ? { ...onGoogle, ...scope.match } : { ...row.match, ...scope.match },
+    }),
+  );
 }
 
 // Any `gemini-` model but an embedder, and a Gemma 4 id.
@@ -92,7 +92,15 @@ export const googleRows = [
     },
   },
   {
-    match: { model: `^(google/|models/)?(gemini-(${GEMINI_TEXT_IDS})|${GEMMA_4_ID})$`, provider: "google", wire: WIRE.googleGenerativeAi },
+    match: { ids: googleIds(({ implicitCacheText }) => implicitCacheText, GOOGLE_SPELLING.any), provider: "google", wire: WIRE.googleGenerativeAi },
+    generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
+    evidence: {
+      dated: "2026-12-06",
+      cite: "https://aistudio.google.com/docs/caching?generate-content=true: implicit caching automatically enabled on Gemini 2.5 and newer, no hit/savings guarantee and no request opt-in; Gemini 4 takes no explicit cache; an alias caches as the model serving it. This row covers current native text models only; managed cachedContents resource creation is owner-parked, not an app marker control. docs/law/google-gemini-api-surface.md probe: gemini-4-hydrogen read 14,721 of 16,770 prompt tokens from cache on the second call",
+    },
+  },
+  {
+    match: { model: `^(google/|models/)?(gemini-${GEMINI_4_LINE}|${GEMMA_4_ID})$`, provider: "google", wire: WIRE.googleGenerativeAi },
     generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
     evidence: {
       dated: "2026-12-06",
@@ -101,16 +109,24 @@ export const googleRows = [
   },
   // Google's OpenAI-compatible layer lists every id with a `models/` prefix, so the prefix is required on a `custom-openai`
   // row: a bare Gemma id on a user's own server is that server's model, not Google's.
+  ...onCompat({
+    match: { ids: googleIds(({ implicitCacheText }) => implicitCacheText, GOOGLE_SPELLING.native) },
+    generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
+    evidence: {
+      dated: "2026-12-06",
+      cite: "https://aistudio.google.com/docs/caching: implicit caching is on for every request to these models, whichever API surface carries it, with no request opt-in; https://aistudio.google.com/docs/openai serves the same models through the OpenAI-compatible layer",
+    },
+  }),
   ...onCompat(
     {
-      match: { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|models/${GEMMA_4_ID})$` },
+      match: { model: `^((models/)?gemini-${GEMINI_4_LINE}|models/${GEMMA_4_ID})$` },
       generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
       evidence: {
         dated: "2026-12-06",
         cite: "https://aistudio.google.com/docs/caching: implicit caching is on for every request to these models, whichever API surface carries it, with no request opt-in; https://aistudio.google.com/docs/openai serves the same models through the OpenAI-compatible layer",
       },
     },
-    { model: `^((models/)?gemini-(${GEMINI_TEXT_IDS})|${GOOGLE_GEMMA_IDS})$` },
+    { model: `^((models/)?gemini-${GEMINI_4_LINE}|${GOOGLE_GEMMA_IDS})$` },
   ),
   {
     match: {
@@ -658,8 +674,18 @@ export const googleRows = [
   // an unlisted one outside 2.5 (`gemini-3.1-flash-lite`, Gemma 4) send them.
   {
     match: {
-      model:
-        "^(models/)?gemini-(2[.]5([.-].*)?|3[.]1-(pro-preview|flash-image-preview|flash-lite-preview)|3-(flash-preview|pro-image-preview)|3[.]5-flash(-lite)?|3[.][678]-flash|4-(argon|carbon|hydrogen|neon)|nano-banana-2[.]1)$",
+      ids: googleIds(({ vertexOnlyPenalties }) => vertexOnlyPenalties, GOOGLE_SPELLING.native),
+      wire: WIRE.googleGenerativeAi,
+    },
+    generation: { unsentSamplers: ["frequencyPenalty", "presencePenalty"] },
+    evidence: {
+      dated: "2026-12-07",
+      cite: "@ai-sdk/google@4.0.133 (dist/index.js, read 2026-12-07): prepareRequest warns `unsupported` and sends neither penalty unless `isVertexProvider || sampling.penalties === true`; the listed rows for these ids state `penalties: vertexOnly`, and resolveUnlistedLanguageModelRow states it for `gemini-2.5` ids",
+    },
+  },
+  {
+    match: {
+      model: "^(models/)?gemini-2[.]5([.-].*)?$",
       wire: WIRE.googleGenerativeAi,
     },
     generation: { unsentSamplers: ["frequencyPenalty", "presencePenalty"] },
@@ -671,7 +697,15 @@ export const googleRows = [
   // These models ignore temperature, top-p and top-k on every route, so a knob for them would only mislead. The ids
   // 3.5 and 3.7 Flash are served by 3.6 and 3.8 Flash.
   {
-    match: { model: "^(google/|models/)?gemini-(4-(?!live)[a-z]+|3[-.][5-8]-flash|flash-latest)$" },
+    match: { ids: googleIds(({ ignoresSamplers }) => ignoresSamplers, GOOGLE_SPELLING.any) },
+    generation: { sampling: { seed: true, stop: true } },
+    evidence: {
+      dated: "2026-12-06",
+      cite: "https://aistudio.google.com/docs/troubleshooting: Gemini 4 and Gemini 3.6 Flash and newer ignore custom temperature, topP and topK; gemini-flash-latest is served by 3.8 Flash. docs/law/google-gemini-api-surface.md probe: temperature 0 with topK 1 gave four different replies in four calls on gemini-3.6-flash and gemini-4-hydrogen, each 200; penalties answer 400",
+    },
+  },
+  {
+    match: { model: `^(google/|models/)?gemini-${GEMINI_4_LINE}$` },
     generation: { sampling: { seed: true, stop: true } },
     evidence: {
       dated: "2026-12-06",
@@ -679,7 +713,15 @@ export const googleRows = [
     },
   },
   ...onCompat({
-    match: { model: "^(models/)?gemini-(4-(?!live)[a-z]+|3[-.][5-8]-flash|flash-latest)$" },
+    match: { ids: googleIds(({ ignoresSamplers }) => ignoresSamplers, GOOGLE_SPELLING.native) },
+    generation: { sampling: { stop: true } },
+    evidence: {
+      dated: "2026-12-06",
+      cite: "The set above without seed, which the OpenAI-compatible layer answers 400 'Unknown name' (docs/law/model-matrix-google-gemini.md, probe C23)",
+    },
+  }),
+  ...onCompat({
+    match: { model: `^(models/)?gemini-${GEMINI_4_LINE}$` },
     generation: { sampling: { stop: true } },
     evidence: {
       dated: "2026-12-06",
@@ -794,7 +836,15 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-(3[-.]5-flash-lite|3[-.][5-8]-flash|4-(?!live)[a-z]+|flash-latest|flash-lite-latest)$" },
+    match: { ids: googleIds(({ prefill }) => prefill === "refused", GOOGLE_SPELLING.any) },
+    generation: { turns: { assistantPrefill: false } },
+    evidence: {
+      dated: "2026-12-06",
+      cite: "the hosted-families probe sweep, case c5: 400 'Requests ending with a model turn are not supported.' on gemini-3.5-flash-lite, 3.6-flash, 3.7-flash and 3.8-flash through native generateContent, the OpenAI-compatible layer and OpenRouter. docs/law/google-gemini-api-surface.md probe: the same 400 on gemini-4-hydrogen and on gemini-3.5-flash, whose replies report modelVersion gemini-3.6-flash",
+    },
+  },
+  {
+    match: { model: `^(google/|models/)?gemini-${GEMINI_4_LINE}$` },
     generation: { turns: { assistantPrefill: false } },
     evidence: {
       dated: "2026-12-06",

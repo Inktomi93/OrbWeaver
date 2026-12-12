@@ -1,7 +1,7 @@
 // Mistral's ids as the routers serve them, keyed by model key, with each fact a measured row's id set reads. A dotted
 // `.0` release spelling is its own key.
 
-import type { IdPrefixes } from "./ids.ts";
+import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsWhere } from "./ids.ts";
 
 const MISTRAL_MODEL_KEYS = ["mistral-large-4", "mistral-large-4.0"] as const;
@@ -24,6 +24,6 @@ export const MISTRAL_SPELLING = {
 } as const satisfies Record<string, IdPrefixes>;
 
 /** The Mistral ids whose facts `keep` accepts, under each of `prefixes`. */
-export function mistralIds(keep: (facts: MistralModelFacts) => boolean, prefixes: IdPrefixes): string[] {
+export function mistralIds(keep: (facts: MistralModelFacts) => boolean, prefixes: IdPrefixes): ModelTableId[] {
   return idsWhere({ keys: MISTRAL_MODEL_KEYS, facts: MISTRAL_MODELS }, keep, prefixes);
 }

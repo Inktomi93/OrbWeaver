@@ -100,10 +100,10 @@ Every current GPT id takes `auto`, `none`, `required` and a named function, `par
 | G4, G5 | only at effort `none` (DOCS, PROBE) | yes with reasoning (PROBE) | `requiresReasoningOff` `openaiRows` | family | MATCH |
 | G6, G7, G8 | only at effort `none`, the default effort included (PROBE `chat-tools-low-gpt-5.4-nano`, `-gpt-5.4-mini`, `-gpt-5.5`, `-gpt-5.6-luna`, `chat-tools-default-gpt-5.6-luna`; SDK `sdk:762-1028`) | yes with reasoning (PROBE `resp-tools-low-gpt-5.4-nano`) | `requiresReasoningOff` | family | MATCH |
 | G9, G10, G11, G12 | yes with reasoning (PROBE `chat-tools-low-gpt-5.2`, `-gpt-5.1`, `-gpt-5-nano`) | yes | family | family | MATCH |
-| G13, G14 | route refused (404) | yes (DOCS) | `RESPONSES_ONLY_IDS`: no Chat output | family | MATCH |
+| G13, G14 | route refused (404) | yes (DOCS) | `RESPONSES_ONLY_FAMILIES`: no Chat output | family | MATCH |
 | G15 | yes, `required` honoured (PROBE `chat-tools-chat-latest`) | yes (DOCS) | the `window` `chat-latest` row | same | MATCH |
 | G16 | yes | yes | `openaiRows`, `maxToolDefinitions: 128` `openaiRows` | same | MATCH |
-| G17 | route refused | yes (DOCS) | `RESPONSES_ONLY_IDS`: no Chat output | family | MATCH |
+| G17 | route refused | yes (DOCS) | `RESPONSES_ONLY_FAMILIES`: no Chat output | family | MATCH |
 
 - Every direct chat model states `maxToolDefinitions: 128` (PROBE `chat-tools-129-gpt-5.4-nano`, `chat-tools-129-gpt-6-luna`: 400 `array_above_max_length`). MATCH.
 - Through an aggregator the ceiling differs. NanoGPT holds the 128-tool ceiling on every probed OpenAI id, so its rows state `maxToolDefinitions: 128` (PROBE `nanogpt-chat-tools-129-gpt-4o`, `nanogpt-chat-tools-129-gpt-4.1`: 400 `too_many_tools`; the 128-tool controls answer 200). LiteRouter serves 129 tools on gpt-4o and the gpt-4o-mini variants and does not serve gpt-4.1, so its rows state no ceiling (PROBE `literouter-chat-tools-129-gpt-4o`, `literouter-chat-tools-129-gpt-4o-mini-payg`).

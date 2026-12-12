@@ -16,7 +16,8 @@ import type { ShippedRowInput } from "../rows.ts";
 
 // Every id the direct API serves, for the rows that state a fact for all of them, and the ids each model answers.
 const DIRECT_IDS = deepSeekIds(() => true, DEEPSEEK_SPELLING.direct);
-const servedBy = (model: DeepSeekServingModel): string[] => deepSeekIds(({ servedBy: served }) => served === model, DEEPSEEK_SPELLING.direct);
+const servedBy = (model: DeepSeekServingModel): ReturnType<typeof deepSeekIds> =>
+  deepSeekIds(({ servedBy: served }) => served === model, DEEPSEEK_SPELLING.direct);
 
 // `top_p` is `(0, 1]` on the chat and responses routes: 0 answers 400 on both. 0.01 is the least the clamp sends.
 const TOP_P = { min: 0.01, max: 1 } as const;

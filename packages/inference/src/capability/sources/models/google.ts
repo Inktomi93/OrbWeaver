@@ -2,8 +2,8 @@
 // ids from this table through `googleIds`; a family pattern row (`gemini-3`, the Gemini 4 line, the media families)
 // stays in the row file.
 
-import type { IdPrefixes } from "./ids.ts";
-import { idsWhere } from "./ids.ts";
+import type { IdPrefixes, ModelTableId } from "./ids.ts";
+import { idsOfKeys, idsWhere } from "./ids.ts";
 
 const GOOGLE_MODEL_KEYS = [
   "gemini-2.5-flash",
@@ -69,13 +69,22 @@ const EFFORTS = [
 ] as const;
 // The level the model thinks at when the request names none.
 const DEFAULT_EFFORT = ["medium", "minimal", "high", "unstated"] as const;
-// The routes that continue a trailing assistant row: every route, the Gemini API and OpenRouter, one of them, or none.
-const PREFILL = ["any-route", "native-and-router", "native", "router", "none"] as const;
+// The routes that continue a trailing assistant row: every route, the Gemini API and OpenRouter, or one of them; or a
+// 400 for a request that ends on a model turn; or no measurement.
+const PREFILL = ["any-route", "native-and-router", "native", "router", "refused", "none"] as const;
 
 /** What one Gemini model states, each fact one row reads. */
 export interface GoogleModelFacts {
+  /** A current text model or an id that serves one, which takes Google's implicit cache on every route; the Gemini 4
+   *  line and Gemma 4 take it through a family row. */
+  readonly implicitCacheText: boolean;
   /** The Gemini API no longer serves it. */
   readonly retired: boolean;
+  /** `@ai-sdk/google`'s model table marks its penalties Vertex-only, so the SDK sends neither on the Gemini API; Gemini
+   *  2.5 is a family row. */
+  readonly vertexOnlyPenalties: boolean;
+  /** Ignores temperature, top-p and top-k on every route; the Gemini 4 line is a family row. */
+  readonly ignoresSamplers: boolean;
   readonly imageGen: (typeof IMAGE_GEN)[number];
   readonly imageSizes: (typeof IMAGE_SIZES)[number];
   readonly window: (typeof WINDOW)[number];
@@ -92,7 +101,10 @@ export interface GoogleModelFacts {
 
 const GOOGLE_MODELS = {
   "gemini-2.5-flash": {
+    implicitCacheText: true,
     retired: true,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -105,7 +117,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-2.5-flash-lite": {
+    implicitCacheText: true,
     retired: true,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -118,7 +133,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-2.5-pro": {
+    implicitCacheText: true,
     retired: true,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -131,7 +149,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-2.5-flash-image": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "standard-ratios",
     imageSizes: "none",
     window: "65k",
@@ -144,7 +165,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-2.5-flash-image-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "standard-ratios",
     imageSizes: "none",
     window: "65k",
@@ -157,7 +181,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3-flash-preview": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -170,7 +197,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3-pro-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",
@@ -183,7 +213,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3-pro-image": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "standard-ratios",
     imageSizes: "1k-to-4k",
     window: "65k",
@@ -196,7 +229,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3-pro-image-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "standard-ratios",
     imageSizes: "1k-to-4k",
     window: "65k",
@@ -209,7 +245,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.1-flash-lite": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -222,7 +261,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.1-flash-lite-preview": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -235,7 +277,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.1-pro-preview": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -248,7 +293,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: true,
   },
   "gemini-3.1-pro-preview-customtools": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -261,7 +309,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.1-flash-image": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "extended-ratios",
     imageSizes: "512-to-4k",
     window: "131k",
@@ -274,7 +325,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.1-flash-image-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "extended-ratios",
     imageSizes: "512-to-4k",
     window: "131k",
@@ -287,7 +341,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.1-flash-lite-image": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "extended-ratios",
     imageSizes: "1k",
     window: "65k-4k-output",
@@ -300,7 +357,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.1-flash-lite-image-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "extended-ratios",
     imageSizes: "1k",
     window: "65k-4k-output",
@@ -313,7 +373,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-3.5-flash": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: true,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -322,11 +385,14 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "minimal-to-high",
     defaultEffort: "medium",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-3.5-flash-lite": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -335,11 +401,14 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "minimal-to-high",
     defaultEffort: "minimal",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-3.6-flash": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: true,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -348,11 +417,14 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "minimal-to-high",
     defaultEffort: "medium",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-3.7-flash": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: true,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -361,11 +433,14 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "low-to-high",
     defaultEffort: "medium",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-3.8-flash": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: true,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -374,11 +449,14 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "low-to-high",
     defaultEffort: "medium",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: true,
   },
   "gemini-4-argon": {
+    implicitCacheText: false,
     retired: true,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -391,7 +469,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-4-carbon": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -404,7 +485,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-4-hydrogen": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -417,7 +501,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-4-neon": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -430,7 +517,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-nano-banana-2.1": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: true,
+    ignoresSamplers: false,
     imageGen: "extended-ratios",
     imageSizes: "1k-to-4k",
     window: "131k",
@@ -443,7 +533,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-nano-banana-2.1-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "extended-ratios",
     imageSizes: "1k-to-4k",
     window: "131k",
@@ -456,7 +549,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-flash-latest": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: true,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -465,11 +561,14 @@ const GOOGLE_MODELS = {
     latestAlias: "flash",
     efforts: "unstated",
     defaultEffort: "medium",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-flash-lite-latest": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -478,11 +577,14 @@ const GOOGLE_MODELS = {
     latestAlias: "flash-lite",
     efforts: "unstated",
     defaultEffort: "minimal",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-pro-latest": {
+    implicitCacheText: true,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -495,7 +597,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-robotics-er-2": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "131k-input",
@@ -508,7 +613,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-robotics-er-2-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "131k-input",
@@ -521,7 +629,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-embedding-001": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",
@@ -534,7 +645,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-embedding-2": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",
@@ -547,7 +661,10 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: false,
   },
   "gemini-embedding-2-preview": {
+    implicitCacheText: false,
     retired: false,
+    vertexOnlyPenalties: false,
+    ignoresSamplers: false,
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",
@@ -571,16 +688,11 @@ export const GOOGLE_SPELLING = {
 const GOOGLE_TABLE = { keys: GOOGLE_MODEL_KEYS, facts: GOOGLE_MODELS };
 
 /** The Gemini ids whose facts `keep` accepts, under each of `prefixes`. */
-export function googleIds(keep: (facts: GoogleModelFacts) => boolean, prefixes: IdPrefixes): string[] {
+export function googleIds(keep: (facts: GoogleModelFacts) => boolean, prefixes: IdPrefixes): ModelTableId[] {
   return idsWhere(GOOGLE_TABLE, keep, prefixes);
 }
 
 /** The ids of `keys`, under each of `prefixes`: the rows that state one model's own value, such as its price. */
-export function googleIdsOf(keys: readonly GoogleModelKey[], prefixes: IdPrefixes): string[] {
-  return idsWhere(
-    GOOGLE_TABLE,
-    () => true,
-    prefixes,
-    (key) => (keys.includes(key) ? [key] : []),
-  );
+export function googleIdsOf(keys: readonly GoogleModelKey[], prefixes: IdPrefixes): ModelTableId[] {
+  return idsOfKeys(GOOGLE_MODEL_KEYS, keys, prefixes);
 }

@@ -2,8 +2,8 @@
 // from this table through `anthropicIds`; a family pattern row (`claude-opus-5`, a generation and its point releases)
 // stays in the row file.
 
-import type { IdPrefixes } from "./ids.ts";
-import { idsWhere } from "./ids.ts";
+import type { IdPrefixes, ModelTableId } from "./ids.ts";
+import { idsOfKeys, idsWhere } from "./ids.ts";
 
 const ANTHROPIC_MODEL_KEYS = [
   "claude-haiku-4.5",
@@ -142,8 +142,13 @@ export const ANTHROPIC_SPELLING = {
 const CLAUDE_DASH = "claude-";
 
 /** The Anthropic ids whose facts `keep` accepts, in `spelling`. */
-export function anthropicIds(keep: (facts: AnthropicModelFacts) => boolean, spelling: AnthropicSpelling): string[] {
+export function anthropicIds(keep: (facts: AnthropicModelFacts) => boolean, spelling: AnthropicSpelling): ModelTableId[] {
   return idsWhere({ keys: ANTHROPIC_MODEL_KEYS, facts: ANTHROPIC_MODELS }, keep, spelling.prefixes, (key) =>
     spelling.routerSlash ? [key, `claude/${key.slice(CLAUDE_DASH.length)}`] : [key],
   );
+}
+
+/** The bare ids of `keys`: the rows that state one model's own value, such as its price. */
+export function anthropicIdsOf(keys: readonly AnthropicModelKey[]): ModelTableId[] {
+  return idsOfKeys(ANTHROPIC_MODEL_KEYS, keys, [""]);
 }

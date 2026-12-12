@@ -1,8 +1,9 @@
 // Curated capability rows — local-light. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
 // `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
-// composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+// composition order (a later row refines an earlier one). Each row reads its model's id from `../models/local-light.ts`.
 
 import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_MODELS, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";
+import { localLightIdsOf } from "../models/local-light.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 export const localLightExecutionRows = [
@@ -19,7 +20,7 @@ export const localLightExecutionRows = [
 export const localLightRows = [
   {
     match: {
-      ids: [LOCAL_LIGHT_MODELS.encoder],
+      ids: localLightIdsOf([LOCAL_LIGHT_MODELS.encoder]),
       wire: WIRE.localLight,
     },
     kind: "embedding",
@@ -38,13 +39,13 @@ export const localLightRows = [
     },
   },
   {
-    match: { ids: [LOCAL_LIGHT_MODELS.encoder], provider: "local-light" },
+    match: { ids: localLightIdsOf([LOCAL_LIGHT_MODELS.encoder]), provider: "local-light" },
     catalog: { name: "Jina CLIP v2", description: "Default. Embeds text and images in one space." },
     kind: "embedding",
   },
   {
     match: {
-      ids: [LOCAL_LIGHT_MODELS.reranker],
+      ids: localLightIdsOf([LOCAL_LIGHT_MODELS.reranker]),
       provider: "local-light",
     },
     catalog: { name: "Ettin reranker 32M", description: "Default. Best ranking; reads up to 2,048 tokens." },
@@ -71,7 +72,7 @@ export const localLightRows = [
   },
   {
     match: {
-      ids: [LOCAL_LIGHT_MODELS.lightReranker],
+      ids: localLightIdsOf([LOCAL_LIGHT_MODELS.lightReranker]),
       provider: "local-light",
     },
     catalog: { name: "Ettin reranker 17M", description: "Lighter and faster, for small machines. Reads up to 2,048 tokens." },
@@ -90,7 +91,7 @@ export const localLightRows = [
   },
   {
     match: {
-      ids: [LOCAL_LIGHT_MODELS.earlierReranker],
+      ids: localLightIdsOf([LOCAL_LIGHT_MODELS.earlierReranker]),
       provider: "local-light",
     },
     catalog: { name: "MiniLM reranker", description: "The earlier default. Fastest, but reads only 512 tokens." },

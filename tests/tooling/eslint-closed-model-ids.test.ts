@@ -1,7 +1,9 @@
 // `orb/closed-model-ids` through the repository's resolved config (tooling/src/eslint/closed-model-ids.ts): in a curated or
-// measured row file, a `match.model` pattern whose id set is finite is refused in each anchored form, as is an `ids`
-// list written as text and a pattern whose text cannot be read. A family pattern passes, and so do a table read and a
-// typed key. Outside the row files the rule does not run.
+// measured row file, a `model` pattern that names a model id one by one is refused in each anchored form, wherever the
+// object holding it is written (a held match, a spread source, a conditional branch, a helper's argument or body), and
+// so is one literal branch beside an open one; a pattern whose text cannot be read is refused too. A family pattern
+// passes, including its root (`([.-]|$)`) and a `:variant` tail. Outside the row files the rule does not run. The `ids`
+// half of a closed set is a type: tests/inference/capability/sources/rows.test-d.ts.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -17,7 +19,7 @@ const CURATED = "packages/inference/src/capability/sources/curated/probe.ts";
 const MEASURED = "packages/inference/src/capability/sources/measured/probe.ts";
 const TABLE = "packages/inference/src/capability/sources/models/probe.ts";
 
-const DECLARATIONS = 'declare function vendorIds(keep: (facts: { readonly fact: boolean }) => boolean): string[]; declare const key: "model-a";';
+const DECLARATIONS = "declare const flag: boolean; declare function onCompat(row: object, onBareIds?: object): object[];";
 const row = (match: string): string => `export const rows = [{ match: ${match}, generation: {} }];`;
 // A template placeholder in the probe's source text.
 const hole = (name: string): string => `$\{${name}}`;
@@ -36,6 +38,15 @@ const CLOSED = [
   `const PATTERN = "^model-a$"; ${row("{ model: PATTERN }")}`,
   row('{ model: "^model-" + "a$" }'),
   row('{ model: "^model-a$", provider: "openrouter" }'),
+  row('{ model: "^model-a(-1|-2$|$)" }'),
+  row('{ model: "^(model-5\\.5|model-5\\.4|model-x-.+)$" }'),
+  row('{ model: "^(model-(?!x)[a-z]+|model-5\\.5)$" }'),
+  // A match written outside the row's own `match` property.
+  `const MATCH = { model: "^model-a$" }; ${row("MATCH")}`,
+  `const BASE = { model: "^model-a$" }; ${row('{ ...BASE, provider: "openrouter" }')}`,
+  row('flag ? { model: "^model-a$" } : { model: "^model-" }'),
+  `const onVendor = (id: string) => ({ model: \`^${hole("id")}-(a|b)$\` }); ${row('onVendor("model")')}`,
+  'export const rows = onCompat({ match: { model: "^model-" } }, { model: "^model-a$" });',
 ] as const;
 
 // A family that must catch an unlisted generation: an open end, an unbounded quantifier, or an open branch.
@@ -44,17 +55,15 @@ const FAMILIES = [
   row('{ model: "^model-[0-9]+$" }'),
   row('{ model: "^model-.*-preview$" }'),
   row('{ model: "^model-a([.-]|$)" }'),
-  row('{ model: "^model-a(-1|-2$|$)" }'),
+  row('{ model: "^model-a(-1|$)" }'),
+  row('{ model: "^model-(5|6)([.-]|$)" }'),
   row('{ model: "^model-(a|b)(:[a-z-]+)?$" }'),
+  row('{ model: "^model-(?!x)[a-z]+$" }'),
   row('{ model: "^model-(?!c).*" }'),
   row('{ model: "model-a$" }'),
   row('{ model: ".*" }'),
   `const HOSTS = { a: "vendor/" } as const; ${row(`{ model: \`^${hole('HOSTS["a"]')}model-\` }`)}`,
 ] as const;
-
-const TEXT_IDS = [row('{ ids: ["model-a", "model-b"] }'), `const IDS = ["model-a"]; ${row("{ ids: IDS }")}`, row("{ ids: [`model-a`] }")] as const;
-
-const TABLE_READS = [row("{ ids: vendorIds(({ fact }) => fact) }"), row("{ ids: [key] }"), row("{ ids: [...vendorIds(({ fact }) => fact)] }")] as const;
 
 const UNREAD = [row('{ model: ["model-a"].join("|") }'), `declare function built(): string; ${row("{ model: built() }")}`] as const;
 
@@ -86,21 +95,10 @@ test.for([CURATED, MEASURED])("%s refuses each anchored closed set and passes ea
   for (const closed of CLOSED) {
     const found = await findings(path, closed);
     expect(found, closed).toHaveLength(1);
-    expect(found[0]?.message, closed).toContain("closed set of model ids");
+    expect(found[0]?.message, closed).toContain("names model ids one by one");
   }
   for (const family of FAMILIES) {
     expect(await findings(path, family), family).toEqual([]);
-  }
-});
-
-test("an ids list written as text is refused, and a table read or a typed key passes", async () => {
-  for (const text of TEXT_IDS) {
-    const found = await findings(CURATED, text);
-    expect(found, text).toHaveLength(1);
-    expect(found[0]?.message, text).toContain("written as text");
-  }
-  for (const read of TABLE_READS) {
-    expect(await findings(CURATED, read), read).toEqual([]);
   }
 });
 

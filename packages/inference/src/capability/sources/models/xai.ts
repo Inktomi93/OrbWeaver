@@ -1,7 +1,7 @@
 // xAI's Grok ids, keyed by model key, with each fact a curated row's id set reads. An alias such as `grok-4.5-latest` is
 // its own key with the facts of the model it names. The Grok family and the `grok-4.20-*` line stay pattern rows.
 
-import type { IdPrefixes } from "./ids.ts";
+import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsWhere } from "./ids.ts";
 
 const XAI_MODEL_KEYS = [
@@ -23,26 +23,28 @@ type XaiModelKey = (typeof XAI_MODEL_KEYS)[number];
 // switch, or no control.
 const REASONING = ["mandatory-low-to-xhigh", "low-to-xhigh", "none"] as const;
 // The model data's `maxPromptLength` row the id takes.
-const WINDOW = ["500k", "256k", "unstated"] as const;
+const WINDOW = ["1m", "500k", "256k", "unstated"] as const;
 
 /** What one xAI model states, each fact one row reads. */
 export interface XaiModelFacts {
   readonly reasoning: (typeof REASONING)[number];
   readonly window: (typeof WINDOW)[number];
+  /** Takes tools, with parallel calls on by default. */
+  readonly parallelTools: boolean;
 }
 
 const XAI_MODELS = {
-  "grok-4.7": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
-  "grok-4.6": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
-  "grok-4.5": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
-  "grok-4.5-latest": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
-  "grok-build-latest": { reasoning: "mandatory-low-to-xhigh", window: "500k" },
-  "grok-4.3": { reasoning: "low-to-xhigh", window: "unstated" },
-  "grok-4.3-latest": { reasoning: "low-to-xhigh", window: "unstated" },
-  "grok-build-0.1": { reasoning: "none", window: "256k" },
-  "grok-code-fast": { reasoning: "none", window: "256k" },
-  "grok-code-fast-1": { reasoning: "none", window: "256k" },
-  "grok-code-fast-1-0825": { reasoning: "none", window: "256k" },
+  "grok-4.7": { reasoning: "mandatory-low-to-xhigh", window: "500k", parallelTools: true },
+  "grok-4.6": { reasoning: "mandatory-low-to-xhigh", window: "500k", parallelTools: true },
+  "grok-4.5": { reasoning: "mandatory-low-to-xhigh", window: "500k", parallelTools: true },
+  "grok-4.5-latest": { reasoning: "mandatory-low-to-xhigh", window: "500k", parallelTools: true },
+  "grok-build-latest": { reasoning: "mandatory-low-to-xhigh", window: "500k", parallelTools: true },
+  "grok-4.3": { reasoning: "low-to-xhigh", window: "1m", parallelTools: true },
+  "grok-4.3-latest": { reasoning: "low-to-xhigh", window: "1m", parallelTools: true },
+  "grok-build-0.1": { reasoning: "none", window: "256k", parallelTools: false },
+  "grok-code-fast": { reasoning: "none", window: "256k", parallelTools: false },
+  "grok-code-fast-1": { reasoning: "none", window: "256k", parallelTools: false },
+  "grok-code-fast-1-0825": { reasoning: "none", window: "256k", parallelTools: false },
 } as const satisfies Record<XaiModelKey, XaiModelFacts>;
 
 /** xAI's own ids, with or without OpenRouter's `x-ai/` namespace. */
@@ -51,6 +53,6 @@ export const XAI_SPELLING = {
 } as const satisfies Record<string, IdPrefixes>;
 
 /** The xAI ids whose facts `keep` accepts, under each of `prefixes`. */
-export function xaiIds(keep: (facts: XaiModelFacts) => boolean, prefixes: IdPrefixes): string[] {
+export function xaiIds(keep: (facts: XaiModelFacts) => boolean, prefixes: IdPrefixes): ModelTableId[] {
   return idsWhere({ keys: XAI_MODEL_KEYS, facts: XAI_MODELS }, keep, prefixes);
 }

@@ -2,7 +2,7 @@
 // direct API serves; a row that states a fact for all of them reads the whole table. The `deepseek/` router family stays
 // a pattern row in the row file.
 
-import type { IdPrefixes } from "./ids.ts";
+import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsWhere } from "./ids.ts";
 
 const DEEPSEEK_MODEL_KEYS = [
@@ -41,6 +41,6 @@ export const DEEPSEEK_SPELLING = {
 } as const satisfies Record<string, IdPrefixes>;
 
 /** The DeepSeek ids whose facts `keep` accepts, under each of `prefixes`. */
-export function deepSeekIds(keep: (facts: DeepSeekModelFacts) => boolean, prefixes: IdPrefixes): string[] {
+export function deepSeekIds(keep: (facts: DeepSeekModelFacts) => boolean, prefixes: IdPrefixes): ModelTableId[] {
   return idsWhere({ keys: DEEPSEEK_MODEL_KEYS, facts: DEEPSEEK_MODELS }, keep, prefixes);
 }

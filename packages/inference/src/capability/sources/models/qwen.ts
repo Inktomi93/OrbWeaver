@@ -1,6 +1,6 @@
 // Qwen's ids as the routers serve them, keyed by model key, with each fact a curated or measured row's id set reads.
 
-import type { IdPrefixes } from "./ids.ts";
+import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsWhere } from "./ids.ts";
 
 const QWEN_MODEL_KEYS = [
@@ -44,6 +44,6 @@ export const QWEN_SPELLING = {
 } as const satisfies Record<string, IdPrefixes>;
 
 /** The Qwen ids whose facts `keep` accepts, under each of `prefixes`. */
-export function qwenIds(keep: (facts: QwenModelFacts) => boolean, prefixes: IdPrefixes): string[] {
+export function qwenIds(keep: (facts: QwenModelFacts) => boolean, prefixes: IdPrefixes): ModelTableId[] {
   return idsWhere({ keys: QWEN_MODEL_KEYS, facts: QWEN_MODELS }, keep, prefixes);
 }

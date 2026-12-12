@@ -3,7 +3,7 @@
 
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { OpenAiModelKey } from "../models/openai.ts";
-import { OPENAI_SPELLING, openAiIds } from "../models/openai.ts";
+import { OPENAI_SPELLING, openAiIds, openAiIdsOf } from "../models/openai.ts";
 import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
@@ -36,8 +36,9 @@ const NO_CHAT_FAMILIES = `${REALTIME_IDS}|${TRANSCRIBE_IDS}|${SPEECH_IDS}`;
 // The o-series generations, as the family rows match their prefix. Every family row reads this one spelling, so a new
 // generation cannot join one row and miss another.
 const O_SERIES_FAMILY = "o[134]";
-// The ids the vendor serves on Responses only: the `-pro`, codex and healthcare ids.
-const RESPONSES_ONLY_IDS = "^((gpt-5(\\.[0-9]+)?|o[13])-pro|gpt-5(\\.[0-9]+)?-codex(-max|-mini)?|gpt-[0-9.]+-[a-z]+-healthcare)$";
+// The families the vendor serves on Responses only: the GPT-5 `-pro` and codex lines and the healthcare ids. The o-series
+// `-pro` ids are the table's `responsesOnly` models.
+const RESPONSES_ONLY_FAMILIES = "^(gpt-5(\\.[0-9]+)?-pro|gpt-5(\\.[0-9]+)?-codex(-max|-mini)?|gpt-[0-9.]+-[a-z]+-healthcare)$";
 // The probe that read a `-pro`, realtime and transcription id on Chat.
 const NOT_A_CHAT_MODEL_PROBE =
   "docs/law/openai-api-surface-replies.md probe record (2026-12-06): Chat answers 404 'This is not a chat model and thus not supported in the v1/chat/completions endpoint' for gpt-5.5-pro (req_5b2f2d7801f14ecd89a594c42887a4ba), gpt-realtime-2 and gpt-transcribe";
@@ -381,7 +382,20 @@ export const openaiRows = [
   // A Responses-only id answers nothing on Chat, so that route never carries a chat turn for it and the row's Responses
   // route does. Stated as no output on this api, which the task requirement reads.
   {
-    match: { provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: RESPONSES_ONLY_IDS },
+    match: {
+      provider: OPENAI_PROVIDER_ID,
+      wire: WIRE.openaiCompat,
+      api: "chat-completions",
+      ids: openAiIds(({ responsesOnly }) => responsesOnly, OPENAI_SPELLING.direct),
+    },
+    generation: { output: { modalities: [] } },
+    evidence: {
+      dated: "2026-12-06",
+      cite: `https://developers.openai.com/api/docs/models/gpt-5.5-pro: endpoints table 'Chat Completions … Not supported', 'Responses … Supported'; ${NOT_A_CHAT_MODEL_PROBE}; docs/law/model-matrix-openai-2.md probe chat-effort-bogus-gpt-5.3-codex (404 'Use the v1/responses endpoint instead'); https://developers.openai.com/api/docs/changelog: the healthcare models are served on Responses`,
+    },
+  },
+  {
+    match: { provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat, api: "chat-completions", model: RESPONSES_ONLY_FAMILIES },
     generation: { output: { modalities: [] } },
     evidence: {
       dated: "2026-12-06",
@@ -987,7 +1001,7 @@ export const openaiRows = [
   },
   ...OPENAI_LONG_CONTEXT_PRICES.map(
     ({ model, short, long }): ShippedRowInput => ({
-      match: { ids: [model], provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
+      match: { ids: openAiIdsOf([model]), provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
       features: {
         pricing: {
           inputPerMTok: short.input,
@@ -1015,7 +1029,7 @@ export const openaiRows = [
   ),
   ...OPENAI_FLAT_PRICES.map(
     ({ model, price }): ShippedRowInput => ({
-      match: { ids: [model], provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
+      match: { ids: openAiIdsOf([model]), provider: OPENAI_PROVIDER_ID, wire: WIRE.openaiCompat },
       features: {
         pricing: {
           inputPerMTok: price.input,

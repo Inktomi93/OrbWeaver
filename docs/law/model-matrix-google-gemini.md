@@ -39,7 +39,7 @@ Each cite is an entry of `googleRows`, found by its `match.model` head and the l
 | Cite | Entry |
 | - | - |
 | `G.family` | every route, `gemini-(?!embedding)`: `input` text, image and video; `sampling`; `reasoning.mode: "none"`; `maxStopSequences`; the evidence cite names the absent tool ceiling |
-| `G.cacheNative`, `G.cacheCompat` | `providerImplicitPromptCache` and `explicitPromptCache` for the ids `GEMINI_TEXT_IDS` names and Gemma, on the native wire and on the compat scopes |
+| `G.cacheNative`, `G.cacheCompat` | `providerImplicitPromptCache` and `explicitPromptCache` for the `implicitCacheText` models of `packages/inference/src/capability/sources/models/google.ts`, the Gemini 4 line and Gemma 4, on the native wire and on the compat scopes |
 | `G.inputNative`, `G.inputCompat` | `input` with audio, and with `file` on the native wire only, for `gemini-(?!embedding)(?!.*(image\|nano-banana\|transcribe\|tts\|live\|computer-use))` |
 | `G.systemAll`, `G.systemCompat` | `midConversationSystem` and `historySystemRows`: `false` on every route, then `true` on the compat scopes |
 | `G.toolsAll` | every route, `gemini-(?!embedding)(?!.*(image\|nano-banana\|transcribe\|tts\|live))`: `tools.parallel` and `output.structured: ["schema"]` |
@@ -205,7 +205,7 @@ Two axes on one turn. Native rows are the raw API; the Ours column says what our
 | - | - | - | - |
 | Gemini 4 | implicit only, `4,096`-token minimum, best-effort TTL up to `24` h; no `createCachedContent` (DOCS, LIST; PROBE hits on Hydrogen) | MATCH, `G.cacheNative` | MATCH, `G.cacheCompat` |
 | Gemini 3.x and 2.5 | implicit on; minimum `4,096` on 3.8, 3.6 and 3.1 Pro, none stated on the rest; explicit `cachedContents` served (DOCS, LIST) | implicit MATCH, `G.cacheNative`; explicit `false` MATCH (owner-parked); the minimum is the floor value `4,096`, `CACHE_MIN_FLOOR` in `packages/contracts/src/inference/capability/generation.ts` | MATCH, `G.cacheCompat` |
-| Aliases, `gemini-3.1-flash-lite-preview`, `-customtools`, Gemma | implicit on per the served model (DOCS) | MATCH, `G.cacheNative`: `GEMINI_TEXT_IDS` lists the aliases and the preview ids | MATCH, `G.cacheCompat` |
+| Aliases, `gemini-3.1-flash-lite-preview`, `-customtools`, Gemma | implicit on per the served model (DOCS) | MATCH, `G.cacheNative`: `implicitCacheText` holds the aliases and the preview ids | MATCH, `G.cacheCompat` |
 
 ## Request fields that answer 400
 

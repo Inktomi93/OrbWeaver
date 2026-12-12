@@ -5,7 +5,7 @@
 
 import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES, WIRE } from "@orb/contracts/inference";
 import type { AnthropicModelKey } from "../models/anthropic.ts";
-import { ANTHROPIC_SPELLING, anthropicIds } from "../models/anthropic.ts";
+import { ANTHROPIC_SPELLING, anthropicIds, anthropicIdsOf } from "../models/anthropic.ts";
 import { PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
@@ -1122,7 +1122,7 @@ export const anthropicRows = [
   },
   ...FLAT_PRICES.map(
     ({ model, ...rates }): ShippedRowInput => ({
-      match: { ids: [model], provider: "anthropic", wire: WIRE.anthropicMessages },
+      match: { ids: anthropicIdsOf([model]), provider: "anthropic", wire: WIRE.anthropicMessages },
       features: { pricing: rates },
       evidence: {
         dated: "2026-12-06",

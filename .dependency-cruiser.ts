@@ -1076,6 +1076,10 @@ const TEST_CONSTANT_HOMES = {
     "curatedRows: the curated rows a route and model read, whose winning cite the authored-row sampler suite compares with the fold's and which no inference door forwards apart from the folded capability",
   "packages/inference/src/capability/sources/measured/loader.ts":
     "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, which no inference door forwards",
+  "packages/inference/src/capability/sources/rows.ts":
+    "ShippedRowInput: the authoring type of a shipped row, whose table-id `ids` the type suite holds every spelling of an id list against, which no inference door forwards",
+  "packages/inference/src/capability/sources/models/openai.ts":
+    "OPENAI_SPELLING, openAiIds and openAiIdsOf: the table reads the shipped-row type suite passes as its controls, which no inference door forwards",
   "packages/inference/src/identity/model-key.ts":
     "modelKeyOf, sameModel, findModel and findSiblingModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
   "packages/inference/src/capability/sources/sibling-route/openrouter.ts":
@@ -2808,6 +2812,14 @@ const EXECUTOR_BOUNDARIES = [
       path: INFERENCE,
       pathNot: [`${INFERENCE}(${INFERENCE_TIERS.map(({ area }) => area).join("|")})/`, `${INFERENCE}index\\.ts$`],
     },
+  },
+  {
+    name: "model-table-ids-minted-in-tables",
+    comment:
+      "A shipped row's `ids` takes only a ModelTableId, minted in capability/sources/models/ids.ts; a curated or measured row file that imported the mint could brand an id list it wrote itself.",
+    severity: "error",
+    from: { path: `${INFERENCE}capability/sources/(curated|measured)/` },
+    to: { path: `${INFERENCE}capability/sources/models/ids\\.ts$` },
   },
   {
     name: "inference-no-own-door",

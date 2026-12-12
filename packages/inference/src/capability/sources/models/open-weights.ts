@@ -1,7 +1,7 @@
 // The open-weight vendors' ids as OpenRouter serves them, keyed by the full router id, with each fact a measured row's
 // id set reads. A vendor with its own table (Qwen, Mistral, Meta, DeepSeek) is not here.
 
-import type { IdPrefixes } from "./ids.ts";
+import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsWhere } from "./ids.ts";
 
 const OPEN_WEIGHT_MODEL_KEYS = ["nousresearch/hermes-4-405b", "minimax/minimax-m4", "xiaomi/mimo-v2.6-flash"] as const;
@@ -27,6 +27,6 @@ export const OPEN_WEIGHT_SPELLING = {
 } as const satisfies Record<string, IdPrefixes>;
 
 /** The open-weight ids whose facts `keep` accepts, under each of `prefixes`. */
-export function openWeightIds(keep: (facts: OpenWeightModelFacts) => boolean, prefixes: IdPrefixes): string[] {
+export function openWeightIds(keep: (facts: OpenWeightModelFacts) => boolean, prefixes: IdPrefixes): ModelTableId[] {
   return idsWhere({ keys: OPEN_WEIGHT_MODEL_KEYS, facts: OPEN_WEIGHT_MODELS }, keep, prefixes);
 }
