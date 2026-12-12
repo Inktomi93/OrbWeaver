@@ -2,12 +2,16 @@
 // A failed reply's body is over-read, decoded, scrubbed whole and only then cut, by the one reader both callers share
 // (`fetchJson` here, `wrapFetch`, driven by `language-model/reply-body-guard.test.ts`). A credential a JSON body spells as `\u`
 // escapes and that straddles the cut leaves neither half in the message.
+
 import { ownText, ProviderError } from "@orb/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit, readCappedStream, scrubbedWireText } from "#inference/backends/http/capped-body.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
 import { ERROR_BODY_LIMIT, PROBE_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
 import { DEFAULT_SANITIZE_MAX_LEN, resolvedScrubSet } from "#inference/contract/sanitize.ts";
+
+const CLOCK = createFrozenClock();
 
 const SECRET = "straddle-secret-7f3a91c2d4e5";
 
@@ -21,6 +25,7 @@ test("a credential a JSON error body spells as escapes and that straddles the sa
   // The thrown message is cut at the sanitizer's 500 units, well inside the read bound, so that is the cut that shows.
   const body = `${opening}${"x".repeat(DEFAULT_SANITIZE_MAX_LEN - SECRET.length / 2 - opening.length)}${escaped(SECRET)}${"y".repeat(64)}"}}`;
   const failure = await fetchJson({
+    now: CLOCK.now,
     fetch: () => Promise.resolve(new Response(body, { status: 500, headers: { "content-type": "application/json" } })),
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
@@ -53,6 +58,7 @@ test("a read the cap cut leaves no half of a credential behind, and a body that 
 
 test("a markup tag a JSON error body spells as escapes is read as the tag it is, so the sanitizer strips it from the thrown message", async () => {
   const failure = await fetchJson({
+    now: CLOCK.now,
     fetch: () =>
       Promise.resolve(
         new Response(`{"error":{"message":"${escaped("<script>")}alert(1)${escaped("</script>")}"}}`, {
@@ -91,6 +97,7 @@ test("a probe that answers on any status reads a huge body to its cap and cancel
     },
   });
   const answer = await fetchJson({
+    now: CLOCK.now,
     fetch: () => Promise.resolve(new Response(endless, { status: 501 })),
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
@@ -109,6 +116,7 @@ test("a probe body that arrives in several chunks and ends under the cap is read
   const encoder = new TextEncoder();
   const chunks = ['{"first":', '"one","second":', '"two"}'].map((text) => encoder.encode(text));
   const answer = await fetchJson({
+    now: CLOCK.now,
     fetch: () =>
       Promise.resolve(
         new Response(

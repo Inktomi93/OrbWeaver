@@ -93,6 +93,7 @@ async function runRouterImages(
   const secrets = resolvedScrubSet(req.connection);
   const result = await fetchJson({
     fetch: taskPostFetch(call),
+    now: deps.now,
     url: openAiPath(baseUrl, ROUTER_IMAGES_PATH),
     method: "POST",
     headers: routerHeadersOf(call, false),

@@ -5,11 +5,13 @@
 import { APICallError } from "@ai-sdk/provider";
 import type { ProviderError } from "@orb/inference";
 import { ownText, ProviderError as ProviderErrorClass } from "@orb/inference";
-import { errorChainMessages } from "@orb/testkit/iso";
+import { createFrozenClock, errorChainMessages } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
 import { resolvedScrubSet } from "#inference/contract/sanitize.ts";
+
+const CLOCK = createFrozenClock();
 
 const SECRET = "sk-test-1234";
 const SECRETS = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
@@ -17,6 +19,7 @@ const REQUEST_ID = "req_0123456789";
 
 async function failureOf(reply: () => Response, signal: AbortSignal = new AbortController().signal): Promise<ProviderError> {
   const failure = await fetchJson({
+    now: CLOCK.now,
     fetch: () => Promise.resolve(reply()),
     url: "http://models.example.test/v1/rerank",
     method: "POST",
@@ -81,6 +84,7 @@ test("a 2xx reply that is not JSON is final, keeps no raw parse error that quote
 test("a 2xx reply that opens with a long key keeps no fragment of it down the chain, only the typed not-JSON refusal", async () => {
   const key = "synthetic-long-connection-key-0123456789";
   const failure = await fetchJson({
+    now: CLOCK.now,
     fetch: () => Promise.resolve(new Response(`${key} is not a valid key`, { status: 200 })),
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
@@ -99,6 +103,7 @@ test("a 2xx reply that opens with a long key keeps no fragment of it down the ch
 test("a keyed transport failure keeps its error class and system code down the cause chain, and drops the key and every other field", async () => {
   const refused = Object.assign(new Error(`connect ECONNREFUSED for ${SECRET}`), { code: "ECONNREFUSED", responseBody: SECRET });
   const failure = await fetchJson({
+    now: CLOCK.now,
     fetch: () => Promise.reject(new TypeError(`fetch failed with ${SECRET}`, { cause: refused })),
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
@@ -172,6 +177,7 @@ test.each([
   expect(failure).toMatchObject({ ...expected, apiErrorStatus: status, message: expect.stringContaining("cut off") });
   // The control: the same answer, whole, is no cut-off failure.
   const whole = await fetchJson({
+    now: CLOCK.now,
     fetch: () => Promise.resolve(Response.json({ data: [] }, { status })),
     url: "http://models.example.test/v1/rerank",
     signal: new AbortController().signal,
@@ -187,6 +193,7 @@ test.each([
 
 test("a probe whose body tears keeps its status rather than throwing the raw tear", async () => {
   const failure = await fetchJson({
+    now: CLOCK.now,
     fetch: () => Promise.resolve(new Response(tornBody('{"id":', RESET), { status: 200 })),
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,

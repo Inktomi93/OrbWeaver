@@ -5,13 +5,16 @@
 // The listing and a forced refresh both name the kinds a partial answer lacks.
 import type { ModelKind, ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, leafAt, providerDialect, TASK_DEFS, winnerOf } from "@orb/contracts/inference";
-import { nonEmpty } from "@orb/testkit/iso";
+import { createFrozenClock, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { refusedLimitsLine, skippedRowsLine, unservedRowsLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { CatalogDial } from "#inference/contract/catalog-dial.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+
+const CLOCK = createFrozenClock();
 
 const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
 const CHAT_MODEL = "vendor/chat-model";
@@ -101,7 +104,12 @@ test("a chat row the schema cannot read is skipped and reported, and never costs
 
   // The same read names the skip on the catalog's warn line: the count, and the field that could not be read.
   const warnings: string[] = [];
-  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  await fetchOpenRouterCatalog({
+    now: CLOCK.now,
+    dial: new CatalogDial(host, new AbortController().signal),
+    baseUrl: openRouterBaseUrl(),
+    warn: (message) => warnings.push(message),
+  });
   // The line ends in the schema's own words for the field, so the case pins everything before them.
   expect(warnings).toEqual([expect.stringContaining(skippedRowsLine(LIST_LABEL, 1, 2, "row 1: id: "))]);
 });
@@ -118,7 +126,12 @@ test("a chat row stating a window of zero lists with its window assumed, and the
   expect(listing.listed ? listing.models.find((model) => model.id === zeroWindowRow.id)?.contextLength : undefined).toBeNull();
 
   const warnings: string[] = [];
-  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  await fetchOpenRouterCatalog({
+    now: CLOCK.now,
+    dial: new CatalogDial(host, new AbortController().signal),
+    baseUrl: openRouterBaseUrl(),
+    warn: (message) => warnings.push(message),
+  });
   expect(warnings).toEqual([refusedLimitsLine(LIST_LABEL, 1, "vendor/zero-window-model: context_length")]);
 });
 
@@ -226,7 +239,12 @@ test("a row served on no route the provider dials is left out of the list, and t
   expect(listedIds(await draftList(root))).toEqual([SERVED_CHAT_ROW.id, EMBEDDING_MODEL, RERANK_MODEL]);
 
   const warnings: string[] = [];
-  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  await fetchOpenRouterCatalog({
+    now: CLOCK.now,
+    dial: new CatalogDial(host, new AbortController().signal),
+    baseUrl: openRouterBaseUrl(),
+    warn: (message) => warnings.push(message),
+  });
   expect(warnings).toEqual([unservedRowsLine(LIST_LABEL, 1, "openai/gpt-oss-20b:batch")]);
 });
 
@@ -237,7 +255,12 @@ test("a warn line names the first three rows it reports and counts the rest", as
     return Promise.resolve(Response.json({ data: list === "chat" ? zeroWindowRows : [ROWS[list]] }));
   };
   const warnings: string[] = [];
-  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  await fetchOpenRouterCatalog({
+    now: CLOCK.now,
+    dial: new CatalogDial(host, new AbortController().signal),
+    baseUrl: openRouterBaseUrl(),
+    warn: (message) => warnings.push(message),
+  });
   expect(warnings).toHaveLength(1);
   const [line] = warnings;
   expect(line).toContain("5 stated limits");

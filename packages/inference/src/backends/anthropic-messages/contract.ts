@@ -31,8 +31,8 @@ type RoutePricing = (query: RowQuery) => TokenPricing | undefined;
 export interface AnthropicBackendDeps {
   /** The catalog's Anthropic list, injected for the same reason as the side-gen loop: the wire composes, it does not
    *  reach up. */
-  readonly fetchAnthropicModels: (dial: ModelsDial, fetchImpl: typeof fetch) => Promise<EndpointModel[]>;
-  readonly listAnthropicModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ScrubbedListing>;
+  readonly fetchAnthropicModels: (dial: ModelsDial) => Promise<EndpointModel[]>;
+  readonly listAnthropicModels: (dial: ModelsDial, provider: ProviderId) => Promise<ScrubbedListing>;
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
   readonly routePricing: RoutePricing;

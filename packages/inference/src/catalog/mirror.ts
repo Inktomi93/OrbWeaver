@@ -17,6 +17,7 @@ import { z } from "zod";
 import { quotedText, scrubbedCause } from "#backends/http";
 import { scrubbedReason } from "#backends/wire";
 import type { Mirror, MirrorDeps } from "../contract/catalog.ts";
+import { CatalogDial } from "../contract/catalog-dial.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import type { MirrorFetch, MirrorWarm } from "../contract/runtime.ts";
 import type { ScrubbedText } from "../contract/scrubbed.ts";
@@ -151,7 +152,7 @@ export function createMirror<T, Missing = unknown>(args: {
 
   const warmOnce = async (
     signal: AbortSignal,
-    fetch: (signal: AbortSignal) => Promise<MirrorFetch<T, Missing>>,
+    fetch: (dial: CatalogDial) => Promise<MirrorFetch<T, Missing>>,
     secrets: ProviderScrubSet,
     current: (() => Promise<boolean>) | undefined,
   ): Promise<MirrorWarm<T, Missing>> => {
@@ -166,7 +167,7 @@ export function createMirror<T, Missing = unknown>(args: {
         deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.snapshot });
         return { ok: true, value: snapshot };
       }
-      const fetched = await fetch(signal);
+      const fetched = await fetch(new CatalogDial(deps.fetch, signal));
       if ("complete" in fetched) {
         return await publish(fetched.complete, startedAt, current);
       }

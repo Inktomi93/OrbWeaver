@@ -17,7 +17,8 @@ export function modelsDialOf(args: {
   readonly secret: string | null;
   readonly transport: ScrubSource["transport"];
   readonly label: ScrubbedText;
-  readonly signal: AbortSignal;
+  readonly dial: ModelsDial["dial"];
+  readonly now: ModelsDial["now"];
   readonly warn?: ModelsDial["warn"];
 }): ModelsDial {
   const { transport, ...rest } = args;
@@ -40,7 +41,6 @@ export function listHeaders(dial: ModelsDial, vendor: Readonly<Record<string, st
 
 interface PagedListRead<Page> {
   readonly dial: ModelsDial;
-  readonly fetch: typeof fetch;
   readonly wire: Wire;
   readonly headers: Readonly<Record<string, string>>;
   readonly envelope: ZodType<Page>;
@@ -60,13 +60,14 @@ export async function readPagedList<Page>(read: PagedListRead<Page>): Promise<un
   let cursor: string | undefined;
   do {
     const result = await fetchJson({
-      fetch: read.fetch,
+      fetch: dial.dial.fetch,
+      now: dial.now,
       url: read.urlOf(cursor),
       headers: read.headers,
       secrets: dial.secrets,
       label: dial.label,
       wire: read.wire,
-      signal: dial.signal,
+      signal: dial.dial.signal,
     });
     const page = listEnvelopeOf(read.envelope, result.json, dial.label, dial.secrets);
     listed.push(...read.rowsOf(page));

@@ -6,12 +6,14 @@
 // A model load is queued at its caller's priority and can be moved ahead while it still waits, and a query's call queues
 // behind its load at once and waits for it there, so a query's first load and its call both run ahead of queued indexing.
 // Background text waits for its load before it queues, so a long download holds no slot under the pending bound.
+// A rerank always serves a live read (a search, a turn's retrieval), so it queues as a query. An image's own pixels are
+// embedded only to index it, so `embedImages` stays background; an image search embeds its text through the clip tower.
 
 import type { LocalTextEncoding } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { ownText, ProviderError } from "#contract";
-import type { LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
+import type { LocalLightLoadPriority, LocalLightPrefetchTarget } from "#src/contract/backend-lifetimes.ts";
 import { LOCAL_LIGHT_LOAD_PRIORITY } from "#src/contract/backend-lifetimes.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
 import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
@@ -154,9 +156,9 @@ function schedule<T>(
   };
 }
 
-function enqueue<T>(lane: Lane, run: (cache: LocalLightModelCache) => Promise<T>): Promise<T> {
+function enqueue<T>(lane: Lane, run: (cache: LocalLightModelCache) => Promise<T>, priority: LocalLightLoadPriority): Promise<T> {
   const result = Promise.withResolvers<T>();
-  schedule(lane, run, false, result);
+  schedule(lane, run, priority === LOCAL_LIGHT_LOAD_PRIORITY.query, result);
   return result.promise;
 }
 
@@ -207,7 +209,7 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
     }
     queryLoads.set(
       modelId,
-      enqueue(lane, (target) => target.preload("embed", modelId)).then(
+      enqueue(lane, (target) => target.preload("embed", modelId), LOCAL_LIGHT_LOAD_PRIORITY.background).then(
         () => {
           queryHolds.add(modelId);
         },
@@ -284,8 +286,9 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
     embedTexts: ({ modelId, texts, inputType, encoding, loaded }) => text("embedTexts", modelId, texts, { isQuery: inputType === "query", encoding, loaded }),
     embedClipTexts: ({ modelId, texts, inputType, encoding, loaded }) =>
       text("embedClipTexts", modelId, texts, { isQuery: inputType === "query", encoding, loaded }),
-    embedImages: (modelId, images) => admit(() => enqueue(shared, (target) => target.embedImages(modelId, images))),
-    scorePairs: (modelId, queryText, documents, serving) => admit(() => enqueue(shared, (target) => target.scorePairs(modelId, queryText, documents, serving))),
+    embedImages: (modelId, images) => admit(() => enqueue(shared, (target) => target.embedImages(modelId, images), LOCAL_LIGHT_LOAD_PRIORITY.background)),
+    scorePairs: (modelId, queryText, documents, serving) =>
+      admit(() => enqueue(shared, (target) => target.scorePairs(modelId, queryText, documents, serving), LOCAL_LIGHT_LOAD_PRIORITY.query)),
     // The query worker runs only text embeds, so only the encoder loads there too, and only after the shared worker's load
     // has the files on disk: two loads at once would download the same weights twice.
     load: (target, priority) =>

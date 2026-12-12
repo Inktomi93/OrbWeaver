@@ -25,7 +25,8 @@ import {
 } from "./tasks.ts";
 import { createWorkerModelCache } from "./worker-cache.ts";
 
-// A text embed marked as a person's query loads its model at the priority its call runs at; every other call is background.
+// A text embed marked as a person's query, and every rerank, loads its model at the priority its call runs at
+// (`scheduled-cache.ts`); every other call is background.
 const loadPriorityOf = (inputType: Parameters<LocalLightModelCache["embedTexts"]>[2]): LocalLightLoadPriority =>
   inputType === "query" ? LOCAL_LIGHT_LOAD_PRIORITY.query : LOCAL_LIGHT_LOAD_PRIORITY.background;
 
@@ -43,7 +44,7 @@ function throughReadiness(cache: ReturnType<typeof createScheduledCache>, readin
       return await cache.embedImages(modelId, images);
     },
     scorePairs: async (modelId, query, documents, serving): Promise<number[]> => {
-      await readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx }, LOCAL_LIGHT_LOAD_PRIORITY.background);
+      await readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx }, LOCAL_LIGHT_LOAD_PRIORITY.query);
       return await cache.scorePairs(modelId, query, documents, serving);
     },
     preload: (slot, modelId, onnx): Promise<void> => readiness.ready({ slot, modelId, onnx }, LOCAL_LIGHT_LOAD_PRIORITY.background),

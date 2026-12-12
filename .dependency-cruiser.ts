@@ -1134,6 +1134,10 @@ const TEST_CONSTANT_HOMES = {
     "planTurns, planItemReplay, userOwnedBodyKeys, userDecidesTemplateKwarg, agentSdkTurn, NATIVE_PREFILL_REFUSED and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan and the refusal it writes, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference/src/contract/resolve.ts":
     "ADAPTIVE_DEFAULT_EFFORT: the effort an adaptive model runs at when a turn states none, which the Claude matrix suite reads off the request a turn sends",
+  "packages/inference/src/contract/catalog-dial.ts":
+    "CatalogDial: the dial every catalog reader takes in place of a fetch and a signal, which a reader suite mints over its scripted host and the warm-dial type suite holds nominal; no inference door forwards it",
+  "packages/inference/src/contract/catalog.ts":
+    "DetectArgs and Mirror: the reader arguments and the warm signature the warm-dial type suite holds to the handed dial, which the inference door does not re-export",
   "packages/inference/src/contract/runtime.ts":
     "DetectedServer, EndpointModel and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",

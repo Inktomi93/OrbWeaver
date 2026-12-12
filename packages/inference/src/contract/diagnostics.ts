@@ -5,6 +5,8 @@
 
 import type { Dialect, Task, Wire } from "@orb/contracts/inference";
 import type { AccountCredits } from "@orb/contracts/providers";
+import type { Clock } from "@orb/kit/time";
+import type { CatalogDial } from "./catalog-dial.ts";
 import type { ProviderScrubSet } from "./errors.ts";
 import type { ResolvedBase, ResolvedOn } from "./resolved.ts";
 import type { ScrubbedHealth, ScrubbedInspection, ScrubbedListing, ScrubbedText, ScrubbedVerifyAuth } from "./scrubbed.ts";
@@ -50,9 +52,11 @@ export interface ListReportSink {
 
 export interface ModelsDial extends ListReportSink {
   readonly baseUrl: string | null;
+  /** The clock a rate limit's `retry-after` reset is read against. */
+  readonly now: Clock;
   readonly secret: string | null;
   readonly label: ScrubbedText;
-  readonly signal: AbortSignal;
+  readonly dial: CatalogDial;
   /** The row's own headers, sent on the list as on every chat request (an org key's `anthropic-workspace-id`). */
   readonly headers?: Readonly<Record<string, string>> | undefined;
 }

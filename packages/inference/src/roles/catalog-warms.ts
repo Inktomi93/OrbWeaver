@@ -29,6 +29,7 @@ import type { ScrubbedText } from "#contract";
 import { ownText } from "#contract";
 import { findModel } from "#identity";
 import { abortableWait } from "#src/contract/abort-wait.ts";
+import { CatalogDial } from "#src/contract/catalog-dial.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -69,7 +70,7 @@ export interface CatalogWarms {
 
 // One catalog source's endpoint warm: its list read, and whether a listed model is probed on its own server.
 interface WarmSource {
-  readonly fetch: (warmSignal: AbortSignal) => Promise<EndpointModel[]>;
+  readonly fetch: (dial: CatalogDial) => Promise<EndpointModel[]>;
   readonly probesModels: boolean;
 }
 
@@ -152,9 +153,9 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
         warmSignal,
         (dial) =>
           fetchOpenRouterCatalog({
-            fetch: fetchImpl,
+            dial,
+            now: deps.now,
             baseUrl: openRouterBaseUrl(),
-            signal: dial,
             warn: (message) => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message),
           }),
         NO_PROVIDER_SECRETS,
@@ -174,7 +175,13 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     }
     const warn = (message: ScrubbedText): void => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message);
     // The read is shared by every caller of this row, so it runs under its own deadline, never one caller's abort.
-    const args = { fetch: fetchImpl, baseUrl: openRouterBaseUrl(), signal: sharedWarmSignal(), warn, scheduleTimeout: deps.scheduleTimeout };
+    const args = {
+      dial: new CatalogDial(fetchImpl, sharedWarmSignal()),
+      baseUrl: openRouterBaseUrl(),
+      warn,
+      scheduleTimeout: deps.scheduleTimeout,
+      now: deps.now,
+    };
     const run = fetchOpenRouterUpstreams(args, model).then(
       async (upstreams) => {
         if (upstreams.endpoints.length === 0) {
@@ -216,12 +223,12 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
   };
   const upstreamReadiness: UpstreamReadiness = async ({ model, headers }, baseUrl, secret, warn) => {
     const args = {
-      fetch: fetchImpl,
+      dial: new CatalogDial(fetchImpl, sharedWarmSignal()),
       baseUrl,
       secret,
       headers,
       scheduleTimeout: deps.scheduleTimeout,
-      signal: sharedWarmSignal(),
+      now: deps.now,
     };
     try {
       return (await proxyModelReady(args, model)) ? "ready" : "stopped";
@@ -235,14 +242,14 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       return "silent";
     }
   };
-  // The fetch that reaches a model's own server. Behind a proxy each request (the list, each probe) asks first whether the
+  // The dial that reaches a model's own server. Behind a proxy each request (the list, each probe) asks first whether the
   // model is still loaded: the model can stop between two requests, and the pass-through would start it again.
-  const modelServerFetch = (
+  const modelServerDial = (
     behindProxy: boolean,
     proxy: { readonly baseUrl: string; readonly secret: string | null; readonly headers: Readonly<Record<string, string>> | undefined },
     model: string,
-    signal: AbortSignal,
-  ): typeof fetch => (behindProxy ? whileLoaded({ ...proxy, fetch: fetchImpl, scheduleTimeout: deps.scheduleTimeout, signal }, model) : fetchImpl);
+    dial: CatalogDial,
+  ): CatalogDial => (behindProxy ? whileLoaded({ ...proxy, dial, scheduleTimeout: deps.scheduleTimeout, now: deps.now }, model) : dial);
   // An authenticated list is its key's: a warm that listed with a secret the key no longer holds publishes nothing, so a
   // replace's release is not re-seeded by a warm already in flight. The key is re-read and compared in memory, so no stamp
   // or hash of it is held. A list no key signs in to has no secret to go stale.
@@ -266,38 +273,34 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       deps.log.warn({ providerId: provider.id }, message);
     };
     const behindProxy = listUrl !== baseUrl;
-    const argsUnder = (dialSignal: AbortSignal): EndpointFetchArgs => ({
+    const argsUnder = (dial: CatalogDial): EndpointFetchArgs => ({
       scheduleTimeout: deps.scheduleTimeout,
-      fetch: modelServerFetch(behindProxy, { baseUrl, secret, headers: connection.transport?.headers }, connection.model, dialSignal),
+      now: deps.now,
+      dial: modelServerDial(behindProxy, { baseUrl, secret, headers: connection.transport?.headers }, connection.model, dial),
       baseUrl: listUrl,
       secret,
       headers: connection.transport?.headers,
       secrets,
-      signal: dialSignal,
       modelInfoApi,
       ...(probing ? { probeModel: connection.model } : {}),
       warn,
     });
-    const endpointRows: WarmSource = { fetch: (warmSignal) => fetchEndpointModels(argsUnder(warmSignal)), probesModels: false };
+    const endpointRows: WarmSource = { fetch: (dial) => fetchEndpointModels(argsUnder(dial)), probesModels: false };
     // Each source's list read, and whether a listed model is probed on its own server. Only an OpenAI-shape server
     // answers a model's probes; the Anthropic list needs its `anthropic-version` header, which only its own lister sends.
     const sources: Readonly<Record<CatalogSource, WarmSource>> = {
       "openai-compat": { ...endpointRows, probesModels: true },
       "google-generative-ai": {
-        fetch: (warmSignal) =>
+        fetch: (dial) =>
           fetchGoogleModels(
-            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: ownText`Google models`, signal: warmSignal, warn }),
-            fetchImpl,
+            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: ownText`Google models`, dial, now: deps.now, warn }),
             provider.id,
           ),
         probesModels: false,
       },
       "anthropic-messages": {
-        fetch: (warmSignal) =>
-          fetchAnthropicModels(
-            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: ownText`Anthropic models`, signal: warmSignal, warn }),
-            fetchImpl,
-          ),
+        fetch: (dial) =>
+          fetchAnthropicModels(modelsDialOf({ baseUrl, secret, transport: connection.transport, label: ownText`Anthropic models`, dial, now: deps.now, warn })),
         probesModels: false,
       },
       // The resolver warms no endpoint list for these sources (`listsEndpointMirror` in `READER_FACTS`); a call reads the generic list,
@@ -329,12 +332,12 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       warm,
       detected: detectedServer(baseUrl).get(),
       probe: {
-        fetch: fetchImpl,
+        dial: new CatalogDial(fetchImpl, sharedWarmSignal()),
+        now: deps.now,
         baseUrl,
         secret,
         headers: connection.transport?.headers,
         scheduleTimeout: deps.scheduleTimeout,
-        signal: sharedWarmSignal(),
       },
       model: connection.model,
       mirror,
@@ -343,7 +346,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     });
     // A list warmed for another model on this server, or without probes, carries none of this model's own.
     if (warm.ok && probing && source.probesModels) {
-      await probeUnprobedModel(mirror, argsUnder(sharedWarmSignal()), connection.model);
+      await probeUnprobedModel(mirror, argsUnder(new CatalogDial(fetchImpl, sharedWarmSignal())), connection.model);
     }
   };
   // The daemon runs under the USER's token (`identity.credential`, re-read by id through the credentials door,
@@ -364,7 +367,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       const listedWithCurrentSecret = async (): Promise<boolean> =>
         (await deps.resolveCredential({ credentialId, ownerId: identity.ownerId, providerId: identity.provider.id })).secret === identity.credential.secret;
       return await joinAgentSdkWarm(mirror.key, signal, (warmSignal) =>
-        mirror.warm(warmSignal, async (dial) => ({ complete: await listModels(dial) }), secrets, listedWithCurrentSecret),
+        mirror.warm(warmSignal, async (dial) => ({ complete: await listModels(dial.signal) }), secrets, listedWithCurrentSecret),
       );
     }
     // No sign-in scope: no key, or a sign-in the wire refuses. The spawn states that refusal, and nothing is held for it
@@ -390,10 +393,10 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
   };
   const warmDetect: ResolverContext["warmDetect"] = async (connection, provider, { baseUrl, secret }, signal) => {
     const secrets = resolvedScrubSet({ credential: { secret }, transport: connection.transport });
-    const args = { fetch: fetchImpl, secret, headers: connection.transport?.headers, scheduleTimeout: deps.scheduleTimeout };
+    const args = { secret, headers: connection.transport?.headers, scheduleTimeout: deps.scheduleTimeout, now: deps.now };
     const own = detectedServer(baseUrl);
     const warmed = await joinDetectWarm(own.key, signal, (warmSignal) =>
-      own.warm(warmSignal, async (dial) => ({ complete: await detectServer({ ...args, baseUrl, signal: dial }) }), secrets),
+      own.warm(warmSignal, async (dial) => ({ complete: await detectServer({ ...args, baseUrl, dial }) }), secrets),
     );
     const upstream = serverDetectUrl({ detectedServer }, provider, connection);
     // Behind a proxy the model's server is asked only while the proxy reports that model loaded, before every probe:
@@ -405,9 +408,9 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
         behind.warm(
           warmSignal,
           async (dial) => {
-            const proxied = { ...args, fetch: whileLoaded({ ...args, baseUrl, signal: dial }, connection.model) };
+            const proxied = whileLoaded({ ...args, baseUrl, dial }, connection.model);
             try {
-              return { complete: await detectServer({ ...proxied, baseUrl: proxyUpstreamBase(upstream), signal: dial }) };
+              return { complete: await detectServer({ ...args, dial: proxied, baseUrl: proxyUpstreamBase(upstream) }) };
             } catch (error) {
               if (!(error instanceof ProxyModelNotLoaded)) {
                 throw error;

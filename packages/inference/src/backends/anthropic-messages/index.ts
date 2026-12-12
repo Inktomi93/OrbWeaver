@@ -8,6 +8,7 @@ import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { AnthropicChatRequest, Backend, ChatResult, ListModelsRequest, ModelsDial, StructuredRequest, SummarizeRequest } from "#contract";
 import { ownText } from "#contract";
+import { CatalogDial } from "#src/contract/catalog-dial.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
@@ -15,14 +16,15 @@ import type { AnthropicBackendDeps, AnthropicTransportDeps } from "./contract.ts
 
 export { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "./model.ts";
 
-function dialOf(req: ListModelsRequest): ModelsDial {
+function dialOf(req: ListModelsRequest, fetch: typeof globalThis.fetch, now: ModelsDial["now"]): ModelsDial {
   const { connection } = req;
   return modelsDialOf({
     baseUrl: connection.baseUrl,
     secret: connection.credential.secret,
     transport: connection.transport,
     label: ownText`${connection.providerId} models`,
-    signal: req.signal,
+    dial: new CatalogDial(fetch, req.signal),
+    now,
   });
 }
 
@@ -53,8 +55,8 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): Backend<type
     runChatTurn,
     summarize: sideGen,
     structured: sideGen,
-    probe: (req) => credentialHealthOfList(req, () => deps.fetchAnthropicModels(dialOf(req), deps.fetch), deps.now),
-    listModels: (req) => deps.listAnthropicModels(dialOf(req), deps.fetch, req.connection.providerId),
+    probe: (req) => credentialHealthOfList(req, () => deps.fetchAnthropicModels(dialOf(req, deps.fetch, deps.now)), deps.now),
+    listModels: (req) => deps.listAnthropicModels(dialOf(req, deps.fetch, deps.now), req.connection.providerId),
   };
 }
 export { planAnthropicTurn } from "./chat.ts";

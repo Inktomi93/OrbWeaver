@@ -96,6 +96,7 @@ export function createCatalogMirrors(deps: InferenceDeps, registry: ProviderRegi
   // surfaces as an unmapped 500.
   const mirrorDeps: MirrorDeps = {
     now: deps.now,
+    fetch: deps.sdkFetch,
     snapshotStore: deps.snapshotStore,
     addSpanEvent: deps.addSpanEvent,
     warn: (fields, message) => {

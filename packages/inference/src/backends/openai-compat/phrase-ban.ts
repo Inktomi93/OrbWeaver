@@ -339,7 +339,7 @@ class BannedTurn {
       return 0;
     }
     try {
-      return await countTokens({ fetch: deps.transport.fetch, scheduleTimeout: deps.scheduleTimeout }, this.#target, counted, signal);
+      return await countTokens({ fetch: deps.transport.fetch, scheduleTimeout: deps.scheduleTimeout, now: deps.now }, this.#target, counted, signal);
     } catch (err) {
       if (signal.aborted) {
         throw err;
@@ -450,7 +450,7 @@ class BannedTurn {
   // several tokens in one.
   async #countCut(text: string, deltas: number, deps: OpenAiCompatChatDeps, signal: AbortSignal): Promise<number> {
     try {
-      return await countTokens({ fetch: deps.transport.fetch, scheduleTimeout: deps.scheduleTimeout }, this.#target, text, signal);
+      return await countTokens({ fetch: deps.transport.fetch, scheduleTimeout: deps.scheduleTimeout, now: deps.now }, this.#target, text, signal);
     } catch (err) {
       if (signal.aborted) {
         throw err;

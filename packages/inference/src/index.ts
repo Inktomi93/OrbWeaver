@@ -186,6 +186,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       store: deps.documentUploads,
       fetch: deps.sdkFetch,
       scheduleTimeout: deps.scheduleTimeout,
+      now: deps.now,
       superviseDetached: deps.superviseDetached,
     }),
   });
@@ -193,6 +194,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   const probe = built.openAiCompat.reachability.probe;
   const catalogModels = createCatalogListing({
     scheduleTimeout: deps.scheduleTimeout,
+    now: deps.now,
     resolveCredential: deps.resolveCredential,
     fetch: deps.sdkFetch,
     warn: (fields, message) => {

@@ -30,6 +30,7 @@ import { scrubbedCause, scrubbedText } from "#src/contract/sanitize.ts";
 import { cutOffReading, overreadLimit, readCapped, readSuccessBody, scrubbedBodyText } from "./capped-body.ts";
 import { classifyFailedAnswer, classifyHttpStatus, credentialDetail, refusalWords } from "./error-classify.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
+import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { requestIdOf } from "./request-ids.ts";
 import { CONTENT_TYPE, JSON_CONTENT_TYPE, PROBE_BODY_LIMIT, TRAILING_SLASH_RE } from "./wire-literals.ts";
@@ -129,11 +130,13 @@ async function failedAnswer(args: FetchJsonArgs, res: Response): Promise<Provide
   const classified = classifyFailedAnswer({ status: res.status, bodyText: raw, headers }, args.wire);
   const words = refusalWords(parseJsonText(raw), args.secrets) ?? text;
   const requestId = requestIdOf(headers, args.secrets);
+  const resetsAt = classified.kind === "rate_limit" ? retryAfterResetsAt(headers, args.now()) : undefined;
   return new ProviderError({
     ...classified,
     message: words.length > 0 ? ownText`${args.label}: HTTP ${res.status} — ${words}` : ownText`${args.label}: HTTP ${res.status}`,
     apiErrorStatus: res.status,
     ...(requestId === undefined ? {} : { requestId }),
+    ...(resetsAt === undefined ? {} : { resetsAt }),
     ...credentialDetail(classified.kind, parseJsonText(raw), args.wire),
   });
 }
@@ -153,6 +156,11 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
       signal: args.signal,
     })
     .catch((cause: unknown) => {
+      // A wrapped fetch that read the answer (a reply cut off after its status) throws the typed verdict it built from
+      // that status; recasting it as a transport failure would lose the kind, the status and the reset.
+      if (cause instanceof ProviderError) {
+        throw cause;
+      }
       // A keyed boundary never keeps the raw thrown object: a transport error is the injected fetch's own text.
       throw transportError(args, scrubbedCause(cause, args.secrets));
     });

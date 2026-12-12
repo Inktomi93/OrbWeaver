@@ -11,8 +11,8 @@ import type { RunSideGen } from "#src/contract/side-gen.ts";
 export interface GoogleBackendDeps {
   /** The catalog's Google listing, injected for the same reason as the side-gen loop: the wire composes, it does not
    *  reach up. */
-  readonly fetchGoogleModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ModelCatalogEntry[]>;
-  readonly listGoogleModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ScrubbedListing>;
+  readonly fetchGoogleModels: (dial: ModelsDial, provider: ProviderId) => Promise<ModelCatalogEntry[]>;
+  readonly listGoogleModels: (dial: ModelsDial, provider: ProviderId) => Promise<ScrubbedListing>;
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
   readonly now: InferenceDeps["now"];

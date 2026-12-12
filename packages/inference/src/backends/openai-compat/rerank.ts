@@ -245,6 +245,7 @@ async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, lab
   try {
     const result = await fetchJson({
       fetch: taskPostFetch(call),
+      now: deps.now,
       url: `${connection.baseUrl.replace(TRAILING_SLASH_RE, "")}${path}`,
       method: "POST",
       headers: taskHeadersOf(call),

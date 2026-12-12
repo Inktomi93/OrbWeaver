@@ -2,11 +2,16 @@
 // A hosted or llama.cpp row that states a modality word the closed tuple lacks has the word dropped from what the model
 // carries. Each reader names the row and the word on the catalog warn line, as the OpenRouter reader does, and the row's
 // known words still apply. A row with only known words reports nothing.
+
 import type { ModelInfoApi } from "@orb/contracts/inference";
+import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { unknownModalitiesLine } from "#inference/backends/wire/list-copy.ts";
 import { fetchEndpointModels } from "#inference/catalog/endpoint.ts";
+import { CatalogDial } from "#inference/contract/catalog-dial.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
+
+const CLOCK = createFrozenClock();
 
 const BASE_URL = "http://8.8.8.8:9999/v1";
 const UNKNOWN_WORD = "hologram";
@@ -65,12 +70,15 @@ test.for(READERS)(
   async ({ modelInfoApi, label, row }) => {
     const warnings: string[] = [];
     const models = await fetchEndpointModels({
+      now: CLOCK.now,
       scheduleTimeout: () => () => undefined,
-      fetch: server([row("vendor/plain", ["text", "image"]), row("vendor/holo", ["text", UNKNOWN_WORD, "image"])]),
+      dial: new CatalogDial(
+        server([row("vendor/plain", ["text", "image"]), row("vendor/holo", ["text", UNKNOWN_WORD, "image"])]),
+        new AbortController().signal,
+      ),
       baseUrl: BASE_URL,
       secret: null,
       secrets: NO_PROVIDER_SECRETS,
-      signal: new AbortController().signal,
       modelInfoApi,
       warn: (message) => warnings.push(message),
     });

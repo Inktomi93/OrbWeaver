@@ -66,6 +66,8 @@ export interface FetchJsonArgs {
   readonly answerAnyStatus?: boolean | undefined;
   /** The most of a 2xx body read whole; `SUCCESS_BODY_LIMIT` when unset. */
   readonly successLimit?: number | undefined;
+  /** The clock a rate limit's `retry-after` reset is read against, whole or cut off. */
+  readonly now: Clock;
 }
 
 export interface FetchJsonResult {

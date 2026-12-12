@@ -32,6 +32,7 @@ const WAKE_POLL_MS = 1000;
 const WAKE_TIMEOUT_MS = 120_000;
 
 interface CacheEntry {
+  readonly credential: string;
   readonly at: number;
   readonly state: Reachability;
 }
@@ -67,6 +68,7 @@ async function readJson(
   try {
     const answer = await fetchJson({
       fetch: deps.fetch,
+      now: deps.now,
       url,
       headers: authHeaders(target.secret, target.headers),
       secrets: target.secrets,
@@ -163,22 +165,38 @@ function joinWake(flight: WakeFlight, signal: AbortSignal): Promise<boolean> {
 }
 
 export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityProber {
-  // Base URL, then credential: a wake invalidates every credential's verdict for its server at once.
-  const cache = new Map<string, Map<string, CacheEntry>>();
+  // Base URL, then connection: a wake invalidates every connection's verdict for its server at once, and a connection
+  // holds one entry, so a rotated key's verdict (and the key it was read under) leaves memory at its next probe.
+  const cache = new Map<string, Map<ProbeTarget["connectionId"], CacheEntry>>();
   const inFlight = new Map<string, Promise<Reachability>>();
-  const remember = (target: ProbeTarget, state: Reachability): void => {
-    const byCredential = cache.get(target.baseUrl) ?? new Map<string, CacheEntry>();
-    byCredential.set(credentialOf(target), { at: deps.now(), state });
-    cache.set(target.baseUrl, byCredential);
+  // Bumped by each invalidate of a base URL. A probe writes only under the generation it started in, so a verdict read
+  // before a wake never lands after it, and a probe started after a wake never joins one started before it.
+  const generations = new Map<string, number>();
+  const generationOf = (baseUrl: string): number => generations.get(baseUrl) ?? 0;
+  const hold = (target: ProbeTarget, entry: CacheEntry): void => {
+    const byConnection = cache.get(target.baseUrl) ?? new Map<ProbeTarget["connectionId"], CacheEntry>();
+    byConnection.set(target.connectionId, entry);
+    cache.set(target.baseUrl, byConnection);
   };
+  const remember = (target: ProbeTarget, state: Reachability, generation: number): void => {
+    if (generationOf(target.baseUrl) === generation) {
+      hold(target, { credential: credentialOf(target), at: deps.now(), state });
+    }
+  };
+  // A fresh verdict read under this credential, by any connection on the server: a burst of reads shares one probe.
+  const freshEntry = (baseUrl: string, credential: string): CacheEntry | undefined =>
+    [...(cache.get(baseUrl)?.values() ?? [])].find((entry) => entry.credential === credential && deps.now() - entry.at < PROBE_TTL_MS);
 
   const probe = async (target: ProbeTarget): Promise<Reachability> => {
     const credential = credentialOf(target);
-    const hit = cache.get(target.baseUrl)?.get(credential);
-    if (hit !== undefined && deps.now() - hit.at < PROBE_TTL_MS) {
+    const hit = freshEntry(target.baseUrl, credential);
+    if (hit !== undefined) {
+      // Held for this connection too, at the time it was read, so its entry under an earlier key is replaced now.
+      hold(target, hit);
       return hit.state;
     }
-    const flight = JSON.stringify([target.baseUrl, credential]);
+    const generation = generationOf(target.baseUrl);
+    const flight = JSON.stringify([target.baseUrl, generation, credential]);
     const pending = inFlight.get(flight);
     if (pending !== undefined) {
       return await pending;
@@ -187,7 +205,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
     // each read keeps its own deadline (`SERVER_READ_TIMEOUT_MS`).
     const run = probeOnce(deps, target, new AbortController().signal)
       .then((state) => {
-        remember(target, state);
+        remember(target, state, generation);
         return state;
       })
       .finally(() => inFlight.delete(flight));
@@ -197,12 +215,14 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
 
   const invalidate = (baseUrl: string): void => {
     cache.delete(baseUrl);
+    generations.set(baseUrl, generationOf(baseUrl) + 1);
   };
 
   const asleep = (target: SleepTarget, signal: AbortSignal): Promise<boolean> => readsSleeping(deps, target, target.sleep, signal);
 
   const wakeOnce = async (target: SleepTarget, signal: AbortSignal): Promise<boolean> => {
     invalidate(target.baseUrl);
+    const generation = generationOf(target.baseUrl);
     const post = deadlineSignal(signal, SERVER_READ_TIMEOUT_MS, deps.scheduleTimeout);
     // The poll below decides whether the server woke, so the POST's answer is never read for meaning: `answerAnyStatus`
     // keeps any status, the host pin still refuses to follow a redirect, and the reply body is read capped and dropped. A
@@ -211,6 +231,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
     // throw a retryable `model_unavailable` ProviderError. A cancel of this task's own signal throws `wakeAborted` at once.
     const refused = await fetchJson({
       fetch: deps.fetch,
+      now: deps.now,
       url: sleepUrl(target.baseUrl, target.sleep.wakePath),
       method: "POST",
       headers: authHeaders(target.secret, target.headers),
@@ -234,7 +255,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
       if (signal.aborted) {
         throw wakeAborted();
       }
-      remember(target, state);
+      remember(target, state, generation);
       if (state === "up") {
         return true;
       }

@@ -83,8 +83,8 @@ export async function readSuccessBody(res: Response, label: ScrubbedText, limit:
 export interface BodyReadContext {
   readonly label: ScrubbedText;
   readonly secrets: ProviderScrubSet;
-  /** The clock a cut rate limit's `retry-after` is read against; absent leaves the reset unstated. */
-  readonly now?: Clock | undefined;
+  /** The clock a cut rate limit's `retry-after` is read against. */
+  readonly now: Clock;
 }
 
 /**
@@ -104,7 +104,7 @@ export function cutOffReading(cut: unknown, res: Response, read: BodyReadContext
   // still say what they would on a whole answer.
   const headers = Object.fromEntries(res.headers);
   const classified = classifyCutAnswer(res.status, headers);
-  const resetsAt = classified.kind === "rate_limit" && read.now !== undefined ? retryAfterResetsAt(headers, read.now()) : undefined;
+  const resetsAt = classified.kind === "rate_limit" ? retryAfterResetsAt(headers, read.now()) : undefined;
   const requestId = requestIdOf(headers, read.secrets);
   return new ProviderError({
     ...classified,

@@ -1,17 +1,19 @@
 import type { AgentSdkModel, ModelCatalogEntry, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
+import type { CatalogDial } from "./catalog-dial.ts";
 import type { ListReportSink, ProviderDiagnostics } from "./diagnostics.ts";
 import type { ProviderScrubSet } from "./errors.ts";
 import type { EndpointModel, InferenceDeps, InferenceLog, MirrorFetch, MirrorWarm, SnapshotStore, SpawnIdentity } from "./runtime.ts";
 
 export interface DetectArgs {
   readonly scheduleTimeout: ScheduleOp;
-  readonly fetch: typeof fetch;
+  /** The clock a rate limit's `retry-after` reset is read against. */
+  readonly now: Clock;
+  readonly dial: CatalogDial;
   readonly baseUrl: string;
   readonly secret: string | null;
   readonly headers?: Readonly<Record<string, string>> | undefined;
-  readonly signal: AbortSignal;
 }
 
 export interface EndpointFetchArgs extends DetectArgs, ListReportSink {
@@ -41,6 +43,7 @@ export type ModelInfoReader = (
 
 export interface CatalogListingDeps {
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
+  readonly now: InferenceDeps["now"];
   readonly resolveCredential: InferenceDeps["resolveCredential"];
   readonly fetch: typeof fetch;
   /** Where a failed native model-info read is reported; it never fails the list. */
@@ -54,6 +57,8 @@ export interface CatalogListingDeps {
 
 export interface MirrorDeps {
   readonly now: Clock;
+  /** The fetch a warm's dial is minted on. */
+  readonly fetch: typeof fetch;
   readonly snapshotStore: SnapshotStore;
   readonly addSpanEvent?: InferenceDeps["addSpanEvent"];
   readonly warn: InferenceLog["warn"];
@@ -73,12 +78,12 @@ export interface Mirror<T, Missing = unknown> {
    *  `fetch` dials with). Never a throw: the resolve path degrades on `ok: false`, and the model-list read reports
    *  the reason. A warm that coalesces onto one in flight shares that warm's answer, reason included. `current` says
    *  whether the credential `fetch` dialed with is still the one its key holds; a complete fetch it denies is handed to
-   *  the read that asked and never held or stored. `signal` is the warm's own cancel, and the mirror hands it to `fetch`
-   *  to dial under, so the cancel it judges is the one the dial obeys: a failure it caused is handed back and never held,
-   *  and the next warm dials again on a cold mirror. */
+   *  the read that asked and never held or stored. `signal` is the warm's own cancel: the mirror mints `fetch`'s
+   *  {@link CatalogDial} on it, and the readers dial only through a dial, so the cancel it judges is the one the dial
+   *  obeys: a failure it caused is handed back and never held, and the next warm dials again on a cold mirror. */
   readonly warm: (
     signal: AbortSignal,
-    fetch: (signal: AbortSignal) => Promise<MirrorFetch<T, Missing>>,
+    fetch: (dial: CatalogDial) => Promise<MirrorFetch<T, Missing>>,
     secrets: ProviderScrubSet,
     current?: () => Promise<boolean>,
   ) => Promise<MirrorWarm<T, Missing>>;

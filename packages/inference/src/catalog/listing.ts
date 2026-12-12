@@ -40,6 +40,7 @@ import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import type { CatalogListingDeps, DetectArgs } from "../contract/catalog.ts";
+import { CatalogDial } from "../contract/catalog-dial.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
@@ -146,6 +147,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         label: ownText`${target.provider.id} key check`,
         wire: catalogWire(target.provider),
         signal: read.signal,
+        now: deps.now,
       });
       return listing;
     } catch (err) {
@@ -205,10 +207,11 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
           secret: key,
           transport: draft.headers === undefined ? null : { headers: draft.headers },
           label: ownText`${provider.id} models`,
-          signal: draft.signal,
+          dial: new CatalogDial(deps.fetch, draft.signal),
+          now: deps.now,
           warn: warnOf(provider),
         });
-        return await listTyped(dial, deps.fetch, provider.id);
+        return await listTyped(dial, provider.id);
       }
       const credential = await credentialFor(draft, provider, draft.secret.credentialId);
       return deps.listModels({
@@ -230,7 +233,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
   // would start a stopped one. A model that is not loaded names no server yet, and the answer says so.
   const behindProxy = async (args: DetectArgs, model: string): Promise<Detection> => {
     try {
-      const behind = await detectServer({ ...args, fetch: whileLoaded(args, model), baseUrl: proxyUpstreamBase(proxyUpstreamUrl(args.baseUrl, model)) });
+      const behind = await detectServer({ ...args, dial: whileLoaded(args, model), baseUrl: proxyUpstreamBase(proxyUpstreamUrl(args.baseUrl, model)) });
       const server = behind.server === null ? undefined : serverTypeRowOf(behind.server)?.id;
       return { proxy: true, ...(server === undefined ? {} : { server }) };
     } catch (err) {
@@ -252,11 +255,11 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     try {
       const args = {
         scheduleTimeout: deps.scheduleTimeout,
-        fetch: deps.fetch,
+        now: deps.now,
+        dial: new CatalogDial(deps.fetch, draft.signal),
         baseUrl: target.baseUrl,
         secret: target.secret,
         headers: draft.headers,
-        signal: draft.signal,
       };
       const { server, proxy } = await detectServer(args);
       if (proxy !== undefined) {
@@ -281,12 +284,12 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       // A draft has no declaration yet, so the row is its whole server fold: an Ollama embedder lists as one.
       const rows = await fetchEndpointModels({
         scheduleTimeout: deps.scheduleTimeout,
-        fetch: deps.fetch,
+        now: deps.now,
+        dial: new CatalogDial(deps.fetch, draft.signal),
         baseUrl,
         secret,
         headers: draft.headers,
         secrets,
-        signal: draft.signal,
         modelInfoApi: serverFeaturesOf(provider).modelInfoApi,
         warn: warnOf(provider),
       });
