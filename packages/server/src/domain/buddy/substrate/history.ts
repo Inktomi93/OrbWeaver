@@ -9,7 +9,7 @@ import type { BuddySnapshotId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { GitAnswer, WorkbenchGit } from "@orb/workbench";
 import type { BuddyContext } from "../contract/service.ts";
-import type { BuddySession, BuddySessionStore } from "../contract/workspace.ts";
+import type { BuddyBranchStart, BuddySession, BuddySessionStore } from "../contract/workspace.ts";
 import { blobHash, sameFiles, workspaceFullRefusal } from "./workspace.ts";
 
 /** The most entries `git log` prints. */
@@ -92,7 +92,7 @@ export function createSessionHistory(
     if (name === "" || name.length > BUDDY_SESSION_NAME_MAX) {
       return refused(`a session name is 1 to ${String(BUDDY_SESSION_NAME_MAX)} characters`);
     }
-    let started: "started" | "taken";
+    let started: BuddyBranchStart;
     try {
       started = await store.startBranch({ id: ctx.idSource.typeId(ID_PREFIX.buddyBranch), name, headSnapshotId: head.id, at: ctx.now() });
     } catch (error) {

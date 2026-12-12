@@ -4,23 +4,25 @@
 // and a second copy could reintroduce it in the half nobody was looking at.
 
 import { parseJsonText } from "@orb/kit/json";
+import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 
-const LOG_LEVEL_VALUES: Record<string, number> = {
+const LOG_LEVEL_VALUES = {
   trace: 10,
   debug: 20,
   info: 30,
   warn: 40,
   error: 50,
   fatal: 60,
-};
+} satisfies Readonly<Record<string, number>>;
 
 /** pino's numeric level for "error" — the floor `/api/_debug/errors` and the bug-report capture both use. */
 export const ERROR_LEVEL = 50;
 
-/** A level NAME's numeric severity; an unknown or absent name is 0 (i.e. never filtered out by a `>=` floor). */
+/** A level NAME's numeric severity; an unknown or absent name is 0 (i.e. never filtered out by a `>=` floor). The name
+ *  is a query value or a ring line's label, so it is read by own key: `constructor` is no level. */
 export function levelValue(name: string | undefined): number {
-  return name === undefined ? 0 : (LOG_LEVEL_VALUES[name] ?? 0);
+  return name === undefined ? 0 : (readOwnKey(LOG_LEVEL_VALUES, name) ?? 0);
 }
 
 /**

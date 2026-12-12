@@ -59,6 +59,7 @@ import {
   storedPluginManifestSchema,
 } from "@orb/contracts/plugin";
 import { SNIFFED_IMAGE_MIMES, sniffMime } from "@orb/kit/image-sniff";
+import { readOwnKey } from "@orb/kit/objects";
 import { compareSemver } from "@orb/kit/semver";
 import type { UnzipFileInfo } from "fflate";
 import { unzipSync } from "fflate";
@@ -238,9 +239,10 @@ function unzipHardened(bundle: Uint8Array): {
     const rest = extras.length > EXTRA_ENTRIES_REPORTED ? ` (+${extras.length - EXTRA_ENTRIES_REPORTED} more)` : "";
     throw new ManifestInvalidError(`bundle contains unexpected entries: ${listed}${rest}`);
   }
-  const manifestBytes = files[MANIFEST_ENTRY];
-  const mainBytes = files[MAIN_ENTRY];
-  const uiBytes = files[UI_ENTRY];
+  // The zip's entry names are the untrusted bundle's own, so the record is open and each named entry is read by own key.
+  const manifestBytes = readOwnKey(files, MANIFEST_ENTRY);
+  const mainBytes = readOwnKey(files, MAIN_ENTRY);
+  const uiBytes = readOwnKey(files, UI_ENTRY);
   if (manifestBytes === undefined || mainBytes === undefined) {
     throw new ManifestInvalidError(`bundle must contain ${MANIFEST_ENTRY} + ${MAIN_ENTRY}`);
   }

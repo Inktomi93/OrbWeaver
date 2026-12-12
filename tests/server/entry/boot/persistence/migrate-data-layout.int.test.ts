@@ -8,6 +8,7 @@ import { basename, join, relative } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createDb, listBackupFiles } from "@orb/db";
+import { readOwnKey } from "@orb/kit/objects";
 import { migrateDataLayout } from "@orb/server/entry/boot";
 import { DATA_LAYOUT_DIRS, DATA_LAYOUT_SKIP_KEY, DB_FILE_NAME, LEGACY_ENTRIES } from "@orb/server/foundation/data-layout";
 import { forEachNonEmpty } from "@orb/testkit/iso";
@@ -65,14 +66,14 @@ const CRASHED_PID = 4242;
 const LEGACY_BACKUPS = [`${DB_FILE_NAME}.backup-1`, `${DB_FILE_NAME}.backup-1.keep`, `${DB_FILE_NAME}.backup-2`] as const;
 
 const ENTRY_NAMES = Object.keys(LEGACY_ENTRIES);
-const FILE_ENTRIES = ENTRY_NAMES.filter((name) => LEGACY_ENTRIES[name]?.requireBytes === true && name !== DB_FILE_NAME);
-const DIR_ENTRIES = ENTRY_NAMES.filter((name) => LEGACY_ENTRIES[name]?.requireBytes === false);
+const FILE_ENTRIES = ENTRY_NAMES.filter((name) => readOwnKey(LEGACY_ENTRIES, name)?.requireBytes === true && name !== DB_FILE_NAME);
+const DIR_ENTRIES = ENTRY_NAMES.filter((name) => readOwnKey(LEGACY_ENTRIES, name)?.requireBytes === false);
 const KEYED = ENTRY_NAMES.flatMap((name) => {
-  const keptBy = LEGACY_ENTRIES[name]?.keptBy;
+  const keptBy = readOwnKey(LEGACY_ENTRIES, name)?.keptBy;
   return keptBy === null || keptBy === undefined ? [] : [{ name, keptBy }];
 });
 
-const targetOf = (name: string): string => LEGACY_ENTRIES[name]?.to ?? "missing-entry";
+const targetOf = (name: string): string => readOwnKey(LEGACY_ENTRIES, name)?.to ?? "missing-entry";
 
 async function expectRefusal(attempt: Promise<unknown>, reason: DataLayoutRefusal["reason"]): Promise<void> {
   await expect(attempt).rejects.toBeInstanceOf(DataLayoutRefusal);
@@ -344,7 +345,7 @@ test("an empty mount point at a target refuses before any write; the keyed entry
   const root = freshRoot(importStagingDir);
   await plantLegacyTree(root, importStagingDir);
   const keyedName = KEYED.find(({ name }) => DIR_ENTRIES.includes(name));
-  const keylessName = DIR_ENTRIES.find((name) => LEGACY_ENTRIES[name]?.keptBy === null);
+  const keylessName = DIR_ENTRIES.find((name) => readOwnKey(LEGACY_ENTRIES, name)?.keptBy === null);
   if (keyedName === undefined || keylessName === undefined) {
     throw new Error("the layout has no keyed and keyless directory entry to mount over");
   }

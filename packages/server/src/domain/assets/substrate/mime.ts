@@ -18,7 +18,9 @@
 
 import type { AssetKind, AssetMedia, AssetUploadRefusalCode } from "@orb/contracts/assets";
 import { ASSET_KIND_MEDIA, ASSET_UPLOAD_REFUSAL_CODES, MP3_MIME, MP4_MIME, PDF_MIME, STORED_AUDIO_MIMES, WAV_MIME, WEBM_MIME } from "@orb/contracts/assets";
+import type { SNIFFED_IMAGE_MIMES } from "@orb/kit/image-sniff";
 import { APNG_MIME, sniffMime } from "@orb/kit/image-sniff";
+import { readOwnKey } from "@orb/kit/objects";
 import { AssetContentRejectedError } from "../contract/errors.ts";
 
 const OCTET_STREAM = "application/octet-stream";
@@ -77,10 +79,14 @@ function baseMime(mime: string): string {
 }
 
 /** The upload-facing names of the image types the sniff accepts, for a refusal the person can act on. */
-const IMAGE_NAMES: Readonly<Record<string, string>> = { "image/png": "PNG", "image/jpeg": "JPEG", "image/gif": "GIF", "image/webp": "WebP" };
+const IMAGE_NAMES = { "image/png": "PNG", "image/jpeg": "JPEG", "image/gif": "GIF", "image/webp": "WebP" } as const satisfies Record<
+  (typeof SNIFFED_IMAGE_MIMES)[number],
+  string
+>;
 
+// A claim is any string, so the read is by own key: a claimed type that is not one the sniff accepts names itself.
 function imageName(mime: string): string {
-  return IMAGE_NAMES[mime] ?? mime;
+  return readOwnKey(IMAGE_NAMES, mime) ?? mime;
 }
 
 /** The one refusal for bytes the store will not keep; `detail` is the operator's `message`. */

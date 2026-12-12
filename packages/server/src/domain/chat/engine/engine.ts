@@ -2696,13 +2696,19 @@ const MEDIA_DROPPED_CODE = {
   file: "file_dropped",
 } as const satisfies Readonly<Record<HistoryMediaKind, PlainChatWarningCode>>;
 const HISTORY_MEDIA_KINDS = Object.keys(MEDIA_DROPPED_CODE) as readonly HistoryMediaKind[];
+/** The runner warnings that say the chosen route withheld an attachment kind. */
+type RouteWithheldWarningCode =
+  | typeof WARNING_CODE.imageWithheld
+  | typeof WARNING_CODE.videoWithheld
+  | typeof WARNING_CODE.audioWithheld
+  | typeof WARNING_CODE.fileWithheld;
 /** The room notice each attachment kind the chosen route withheld raises: the pipeline's own drop notice. */
 const ROUTE_WITHHELD_CODE = {
   [WARNING_CODE.imageWithheld]: MEDIA_DROPPED_CODE.image,
   [WARNING_CODE.videoWithheld]: MEDIA_DROPPED_CODE.video,
   [WARNING_CODE.audioWithheld]: MEDIA_DROPPED_CODE.audio,
   [WARNING_CODE.fileWithheld]: MEDIA_DROPPED_CODE.file,
-} as const satisfies Partial<Readonly<Record<WarningCode, PlainChatWarningCode>>>;
+} as const satisfies Readonly<Record<RouteWithheldWarningCode, PlainChatWarningCode>>;
 
 /** Emit the domain `warning` events for the capability drops the pipeline flagged this turn (image parts,
  *  tools) PLUS the INFRA-originated runner warnings it carried up (resolve/wire drops the

@@ -52,7 +52,7 @@ test("every native owner_id table has one non-stale portability disposition", ()
   const tables = nativeTables();
   const names = new Set(tables.values());
   const carried = PORTABLE_KINDS.flatMap((kind) => PORTABLE_CANON_TABLES[kind].map((table) => ({ kind, table })));
-  const classified = Object.keys(NON_PORTABLE_CANON);
+  const classified = NON_PORTABLE_CANON.map(({ table }) => table);
   const answered = [...carried.map(({ table }) => table), ...classified];
   expect(answered.filter((name) => !names.has(name))).toEqual([]);
   expect(answered.filter((name, index) => answered.indexOf(name) !== index)).toEqual([]);
@@ -61,12 +61,12 @@ test("every native owner_id table has one non-stale portability disposition", ()
     .map(([, name]) => name)
     .filter((name) => !answered.includes(name));
   expect(uncovered.toSorted()).toEqual([]);
-  for (const row of Object.values(NON_PORTABLE_CANON)) {
+  for (const row of NON_PORTABLE_CANON) {
     expect(NON_PORTABLE_CLASSES).toContain(row.classification);
     expect(row.why).toMatch(/\S/u);
     expect(row.why).toContain("Ends");
   }
-  expect(NON_PORTABLE_CANON.userCredentials.classification).toBe("RULED-OUT");
+  expect(NON_PORTABLE_CANON.find(({ table }) => table === "userCredentials")?.classification).toBe("RULED-OUT");
   expect(carried.map(({ table }) => table)).not.toContain("userCredentials");
 });
 

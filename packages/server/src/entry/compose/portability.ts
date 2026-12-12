@@ -32,7 +32,7 @@ import type { WordListsService } from "#domain/word-lists";
 import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
 import { createExportWorldBook, createImportWorldBook, createListOwnedBookIds } from "#domain/world-info";
 import { NEVER_ABORTED, soleResult } from "#primitives/abort";
-import type { LifecycleDoors, NonPortableCanon } from "../contract/portability.ts";
+import type { LifecycleDoors, NonPortableCanonRow } from "../contract/portability.ts";
 
 /** What the registry builder needs from the composition root to compose each descriptor. */
 export interface PortabilityDeps {
@@ -210,28 +210,34 @@ export const PORTABLE_CANON_TABLES = {
 } as const satisfies Record<PortableKind, readonly SchemaTableName[]>;
 
 /** Explicit omissions retain their portability reason and end condition. */
-export const NON_PORTABLE_CANON = {
-  userConnections: {
+export const NON_PORTABLE_CANON = [
+  {
+    table: "userConnections",
     classification: "DEFERRED",
     why: "a connection is provider + model + a `credentialId` into RULED-OUT `user_credentials` + a box-local `baseUrl` (inference program §5.3); the credential half can never travel and the URL half is per-box, so today the restore posture is re-create from the picker (the local-light floor re-seeds at boot, §7.2). Ends when the Connections pane ships an export arm that carries the credential-FREE half (provider, model, declared, transport, bindings) and the import re-links keys.",
   },
-  userCredentials: {
+  {
+    table: "userCredentials",
     classification: "RULED-OUT",
     why: "spec R10 — secrets never leave the box; the restore posture is re-enter your keys. Ends never (a portable credential IS the defect).",
   },
-  plugins: {
+  {
+    table: "plugins",
     classification: "RULED-OUT",
     why: "O-4: installed CODE is not user data. Ends if plugins ever become declarative config rather than executables.",
   },
-  pluginProviderClaims: {
+  {
+    table: "pluginProviderClaims",
     classification: "RULED-OUT",
     why: "D265 — each claim binds a provider id to the definition a RULED-OUT `plugins` install shipped on this box; the owner's next activation re-creates it. Ends with the `plugins` row.",
   },
-  pluginKv: {
+  {
+    table: "pluginKv",
     classification: "RULED-OUT",
     why: "the KV store of RULED-OUT `plugins` — restoring a plugin's state without the plugin is worse than not restoring it. Ends with the `plugins` row.",
   },
-  rosterPresets: {
+  {
+    table: "rosterPresets",
     classification: "DEFERRED",
     why:
       "#26 (D61 B6) — saved parties are owner-authored library artifacts (the tag/theme class, so PORTABLE in spirit), but v1 shipped " +
@@ -240,7 +246,8 @@ export const NON_PORTABLE_CANON = {
       "resolve members by the characters the bundle also carries. Ends when `roster-preset` registers a PORTABLE_KINDS member " +
       "(serde + verbs + descriptor + import-order slot AFTER characters + round-trip pin).",
   },
-  refinerySchemas: {
+  {
+    table: "refinerySchemas",
     classification: "DEFERRED",
     why:
       "R3/SF0 — owner-authored custom payload schemas (the tag/theme artifact class, so PORTABLE in spirit). Whether schema rows ride " +
@@ -248,7 +255,8 @@ export const NON_PORTABLE_CANON = {
       "question flagged for prose overrides — one lane, same answer for both). Ends when that fork is ruled: portable ⇒ register the kind " +
       "(serde + verbs + descriptor + order slot + round-trip pin); not ⇒ reclassify RULED-OUT with the ruling cite.",
   },
-  automationRules: {
+  {
+    table: "automationRules",
     classification: "DEFERRED",
     why:
       "O-4 RULED these portable (owner-authored artifacts, the tag/theme class). TRUTH-REPAIRED 2026-08-07 (R6): this row used to " +
@@ -256,7 +264,8 @@ export const NON_PORTABLE_CANON = {
       "automation rules are not chat-anchored. They need their OWN portable family (serde + verbs + descriptor + import-order " +
       "slot + doors), which is a separate wave. Ends when `automation` registers a PORTABLE_KINDS member.",
   },
-  automationOwnerBudgets: {
+  {
+    table: "automationOwnerBudgets",
     classification: "RULED-OUT",
     why:
       "C5's owner-GLOBAL fire-rate ceiling — a LOOP-SAFETY BELT, not user data. An ABSENT row is dispatched " +
@@ -266,29 +275,35 @@ export const NON_PORTABLE_CANON = {
       "was tuned against a library the restore may not reproduce. Ends if the ceiling ever becomes an " +
       "AUTHORED artifact (a per-rule schedule, a spend plan) rather than a single defaulted belt.",
   },
-  globalVariables: {
+  {
+    table: "globalVariables",
     classification: "DEFERRED",
     why: "O-4 RULED these portable, same wave and same corrected end condition as `automationRules` (NOT R6 — see that row). Ends when the automation descriptor lands.",
   },
-  workloads: {
+  {
+    table: "workloads",
     classification: "RUNTIME",
     why: "queue rows — a job that ran on the old box has no meaning on the new one. Ends never.",
   },
-  workloadSchedules: {
+  {
+    table: "workloadSchedules",
     classification: "RUNTIME",
     why: "recurring-job wiring bound to workload rows + this box's clock. Ends if schedules become user-authored artifacts in their own right.",
   },
-  characterSummaries: {
+  {
+    table: "characterSummaries",
     classification: "DERIVED",
     why: "re-computed from the character canon that DOES travel. Carrying it would ship a cache that a restore immediately invalidates. Ends never.",
   },
-  dailyStats: {
+  {
+    table: "dailyStats",
     classification: "DERIVED",
     why: "turn economics rolled up from messages. Re-derivable by the stats reconcile the import already runs. Ends never.",
   },
-  modelStats: { classification: "DERIVED", why: "same rollup plane as `dailyStats`. Ends never." },
-  ownerStats: { classification: "DERIVED", why: "same rollup plane as `dailyStats`. Ends never." },
-  embeddingCalls: {
+  { table: "modelStats", classification: "DERIVED", why: "same rollup plane as `dailyStats`. Ends never." },
+  { table: "ownerStats", classification: "DERIVED", why: "same rollup plane as `dailyStats`. Ends never." },
+  {
+    table: "embeddingCalls",
     classification: "DEFERRED",
     why:
       "Physical embedding execution history is canon, retained locally independently of vector lifetime; the alpha backup does not carry it, " +
@@ -296,25 +311,29 @@ export const NON_PORTABLE_CANON = {
       "The broader portability work remains parked under 0488. Ends when a portable physical-embedding descriptor carries the complete observed facts " +
       "and restores importer-scoped attribution with live/rebuild parity. This classification neither permits local deletion nor calls the history derived.",
   },
-  statsCanonVersions: {
+  {
+    table: "statsCanonVersions",
     classification: "DERIVED",
     why: "monotonic coordination token for rebuilding the stats rollup plane; restore rebuilds the rollups and starts a fresh token. Ends never.",
   },
-  embedGenerations: {
+  {
+    table: "embedGenerations",
     classification: "DERIVED",
     why:
       "immutable provenance for vector rows, derived from the owner's box-local connection configuration and rebuilt with the vector substrate. " +
       "A restore must re-index against its own connections rather than carry another box's generation identities. Ends never.",
   },
-  embedGenerationTargets: {
+  {
+    table: "embedGenerationTargets",
     classification: "RUNTIME",
     why:
       "the in-flight per-owner generation and epoch that coordinate local re-index workers. It has no portable meaning without this box's connections, " +
       "candidate rows, and workload state; restore starts a fresh target. Ends never.",
   },
-  keywordCooccurrence: { classification: "DERIVED", why: "a discovery analytics index over library canon; rebuilt by reindex. Ends never." },
-  themeClusters: { classification: "DERIVED", why: "discovery clustering over embeddings, themselves derived. Ends never." },
-  embedSpaceState: {
+  { table: "keywordCooccurrence", classification: "DERIVED", why: "a discovery analytics index over library canon; rebuilt by reindex. Ends never." },
+  { table: "themeClusters", classification: "DERIVED", why: "discovery clustering over embeddings, themselves derived. Ends never." },
+  {
+    table: "embedSpaceState",
     classification: "DERIVED",
     why:
       "the last COMPLETE embed space per (owner, vector scope) — a statement ABOUT the vector substrate, which is " +
@@ -323,7 +342,7 @@ export const NON_PORTABLE_CANON = {
       "state the table exists to prevent. Absent, the restored box reads as `unrecorded` and serves its live space " +
       "until its first sweep records one. Ends never.",
   },
-} as const satisfies Partial<Record<SchemaTableName, NonPortableCanon>>;
+] as const satisfies readonly NonPortableCanonRow[];
 
 /** Single-entity doors or the explicit decision that the family has none. */
 export const LIFECYCLE_DOORS = {

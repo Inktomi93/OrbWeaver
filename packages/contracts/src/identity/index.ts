@@ -170,6 +170,10 @@ export const FORWARD_AUTH_TRUSTED_PROXIES_KEY = "FORWARD_AUTH_TRUSTED_PROXIES";
  *  credential. */
 export const OWNER_FALLBACK = "owner";
 
+/** Every {@link AUTH_FALLBACK_KEY} value: the owner fallback, or none. */
+export const AUTH_FALLBACKS = [OWNER_FALLBACK, "deny"] as const;
+export type AuthFallback = (typeof AUTH_FALLBACKS)[number];
+
 /** The marker `pnpm start` sets beside the {@link AUTH_FALLBACK_KEY} it fills on a single-user child; it holds the value
  *  it filled. An `AUTH_FALLBACK=owner` the marker does not name came from the shell that ran the launcher, so it outlives
  *  a switch to password sign-in, and the restarted server refuses to boot beside it. */

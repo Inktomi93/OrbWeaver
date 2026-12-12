@@ -54,6 +54,9 @@ export interface BuddySnapshotSummary {
   readonly message: string;
 }
 
+/** What starting a branch answers: it started, or the owner already has a session by that name. */
+export type BuddyBranchStart = "started" | "taken";
+
 /** One session's history rows, every read and write scoped to the session's owner. */
 export interface BuddySessionStore {
   /** Write the snapshot on its parent, the head the run last saw, and move this session's branch head to it, in one
@@ -68,7 +71,7 @@ export interface BuddySessionStore {
     readonly name: string;
     readonly headSnapshotId: BuddySnapshotId;
     readonly at: number;
-  }) => Promise<"started" | "taken">;
+  }) => Promise<BuddyBranchStart>;
 }
 
 /** One node of the owner's snapshot graph, as a merge walks it. */

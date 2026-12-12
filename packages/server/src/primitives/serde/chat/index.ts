@@ -271,21 +271,6 @@ function asTyped<T>(v: unknown, schema: z.ZodType<T>): T | null {
 
 const ST_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
 
-const MONTHS: Record<string, number> = {
-  january: 1,
-  february: 2,
-  march: 3,
-  april: 4,
-  may: 5,
-  june: 6,
-  july: 7,
-  august: 8,
-  september: 9,
-  october: 10,
-  november: 11,
-  december: 12,
-};
-
 // Guard a numeric-string epoch to ≥10 digits so a bare "2025" isn't misread as 2025 epoch-seconds.
 const NUMERIC_EPOCH = /^\d{10,}$/;
 // ST humanized timestamps accept one- or two-digit month/day and space-tolerant separators, with an
@@ -335,12 +320,15 @@ const MONTH_PATTERNS: {
   readonly mo: number;
   readonly withTime: RegExp;
   readonly dateOnly: RegExp;
-}[] = Object.entries(MONTHS).map(([name, mo]) => ({
-  name,
-  mo,
-  withTime: new RegExp(`${name}\\s+(\\d{1,2}),?\\s+(\\d{4})\\s+(\\d{1,2}):(\\d{2})(am|pm)`),
-  dateOnly: new RegExp(`${name}\\s+(\\d{1,2}),?\\s+(\\d{4})`),
-}));
+}[] = ST_MONTHS.map((month, index) => {
+  const name = month.toLowerCase();
+  return {
+    name,
+    mo: index + 1,
+    withTime: new RegExp(`${name}\\s+(\\d{1,2}),?\\s+(\\d{4})\\s+(\\d{1,2}):(\\d{2})(am|pm)`),
+    dateOnly: new RegExp(`${name}\\s+(\\d{1,2}),?\\s+(\\d{4})`),
+  };
+});
 
 /** Parse "<Month> D, YYYY H:MMam/pm" → ms (the wall clock read as {@link ST_WALL_CLOCK_ZONE}), else null. */
 function parseMonthWithTime(lower: string, pat: (typeof MONTH_PATTERNS)[number]): number | null {

@@ -2,7 +2,7 @@
 // headers into a pre-row ResolvedIdentity — it does NOT resolve a userId, derive a role, upsert, or mint
 // a Principal (those are domain/sessions + entry/auth/seam.ts). Reaches down only — never @orb/db, never a domain.
 
-import type { AuthMode, ResolvedIdentity } from "@orb/contracts/identity";
+import type { AuthFallback, AuthMode, ResolvedIdentity } from "@orb/contracts/identity";
 import type { createLocalJWKSet, createRemoteJWKSet } from "jose";
 // `authorizationCodeGrant` is imported TYPE-ONLY (it is named solely in a `typeof` position for
 // {@link OidcCodeGrant}) so this contract module stays value-free and pulls no library code into a type import.
@@ -13,7 +13,7 @@ import type { Logger } from "#foundation/observability";
 /** Parsed auth config, passed explicitly so unit tests can vary mode/fallback without re-parsing env. */
 export interface AuthConfig {
   mode: AuthMode;
-  fallback: "owner" | "deny";
+  fallback: AuthFallback;
   defaultHandle: string;
   verifyForwardJwt: boolean;
   forwardUserHeader?: string;

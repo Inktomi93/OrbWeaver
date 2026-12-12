@@ -2,11 +2,12 @@
 // from a parsed record. Nothing here reads the process or the machine; the parse takes the machine's facts and its
 // file reader as inputs (dep-cruiser `env-record-reads-no-host`), so every tier may take a record from this module.
 
-import type { AUTH_MODES, InstallKind } from "@orb/contracts/identity";
+import type { AUTH_MODES, AuthFallback, InstallKind } from "@orb/contracts/identity";
 import {
   AUTH_FALLBACK_FILL_KEY,
   AUTH_FALLBACK_KEY,
   AUTH_FALLBACK_TRUSTED_PEERS_KEY,
+  AUTH_FALLBACKS,
   authModeSchema,
   MIN_PASSWORD_LENGTH,
   OIDC_CLIENT_ID_KEY,
@@ -26,6 +27,7 @@ import { ALLOWED_HOSTS_KEY, parseAllowedHosts } from "@orb/kit/allowed-hosts";
 import { envNameKey, secretFileEnvName } from "@orb/kit/env-file";
 import { handleKey } from "@orb/kit/handle-key";
 import type { Handle } from "@orb/kit/ids";
+import { readOwnKey } from "@orb/kit/objects";
 import { trimEndWhile } from "@orb/kit/strings";
 import { SUPERVISOR_ENV_KEY } from "@orb/kit/supervisor";
 import { z } from "zod";
@@ -209,7 +211,7 @@ export const AUTH_MODE_DEFAULT_FALLBACK = {
   local: "deny",
   oidc: "deny",
   "forward-header": "deny",
-} as const satisfies Record<(typeof AUTH_MODES)[number], "owner" | "deny">;
+} as const satisfies Record<(typeof AUTH_MODES)[number], AuthFallback>;
 
 /** Whether the launch environment `source` sets `AUTH_FALLBACK=owner` itself, rather than through the launcher's
  *  single-user fill that {@link AUTH_FALLBACK_FILL_KEY} marks. `.env` cannot hold the key (`LAUNCH_ONLY_ENV_KEYS`), so
@@ -224,7 +226,7 @@ export function exportsOwnerFallback(source: Readonly<Record<string, string | un
  *  default above. Called TWICE — once inside the superRefine (the break-glass × widened-peers refusal
  *  judges the EFFECTIVE value, not the declared one) and once in the schema's `.transform`, so the frozen
  *  `env` carries the resolved literal and no consumer has to re-derive it. */
-function resolveAuthFallback(mode: (typeof AUTH_MODES)[number], declared: "owner" | "deny" | undefined): "owner" | "deny" {
+function resolveAuthFallback(mode: (typeof AUTH_MODES)[number], declared: AuthFallback | undefined): AuthFallback {
   return declared ?? AUTH_MODE_DEFAULT_FALLBACK[mode];
 }
 
@@ -412,7 +414,7 @@ const envObjectSchema = z
     // mode with an explicit `owner` is BOOT-FATAL unless AUTH_BREAK_GLASS=true (see the superRefine): behind
     // a same-host reverse proxy every request arrives on a loopback socket, which would mint owner for
     // everyone and bypass SSO. READ AFTER THE PARSE, `env.AUTH_FALLBACK` is always the RESOLVED literal.
-    AUTH_FALLBACK: z.enum(["owner", "deny"]).optional(),
+    AUTH_FALLBACK: z.enum(AUTH_FALLBACKS).optional(),
     // BREAK-GLASS: deliberately permit the loopback-owner fallback in an otherwise-fatal prod SSO deploy (see
     // AUTH_FALLBACK). Default false (accepts only `true`/`false`, the house envBool vocabulary — `1`/`on` are
     // a loud boot refusal). `true` is the operator's acknowledgment for an on-box recovery session (SSH +
@@ -838,7 +840,7 @@ export function parseEnv({ source, envFileKeys, host, readFile }: EnvParseInput)
   for (const key of APP_SECRET_ENV_KEYS) {
     const fileKey = secretFileEnvName(key);
     const file = input[fileKey];
-    const current = input[key];
+    const current = readOwnKey(input, key);
     if ((current !== undefined && current.length > 0) || file === undefined || file.length === 0) {
       continue;
     }
