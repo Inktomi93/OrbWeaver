@@ -17,8 +17,11 @@
 // Two leaves are derived after the fold, each an attempt from its derivation stage: the input cap a row derives
 // (`derive: ["input-limit"]`, window − output from two stated halves), and a reranker's minimum pair window.
 
-import type { CapabilityBlockName, CapabilityOverride, EvidenceTier, GenerationCapability, ModelKind, ResolvedWarning } from "@orb/contracts/inference";
+import type { CapabilityBlockName, CapabilityOverride, EvidenceTier, GenerationCapability, ModelKind } from "@orb/contracts/inference";
 import { EMBEDDING_FLOOR, EVIDENCE_TIERS, GENERATION_FLOOR, RERANK_FLOOR, RERANK_MIN_WINDOW_TOKENS, sameKeys } from "@orb/contracts/inference";
+import type { ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { Evidence, GenerationPatch, LeafPick, Stated } from "../contract/capability.ts";
 import { LEAF_PICKS } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
@@ -46,7 +49,7 @@ const NO_SIBLING: readonly never[] = [];
 /** What the fold hands the resolver: the record, and the warnings the fold raised. */
 export interface SynthesizedRecord {
   readonly record: CapabilityRecord;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 // One patch, with the cite of the evidence row it came from and the leaves its source states only as a guess. A
@@ -97,7 +100,7 @@ function declaredOverridesMeasured(
   block: CapabilityBlockName,
   declared: readonly (object | undefined)[],
   measured: readonly object[],
-): readonly ResolvedWarning[] {
+): readonly ScrubbedWarning[] {
   if (measured.length === 0) {
     return [];
   }
@@ -106,7 +109,11 @@ function declaredOverridesMeasured(
   return declaredLeaves
     .filter((leaf, index) => declaredLeaves.findIndex((other) => sameKeys(other, leaf)) === index)
     .filter((leaf) => measuredLeaves.some((other) => sameKeys(other, leaf)))
-    .map((leaf) => ({ code: "declared_overrides_measured", leaf, message: `declared ${leaf.join(" ")} overrides a dated measurement on this model` }));
+    .map((leaf) => ({
+      code: "declared_overrides_measured",
+      leaf: leaf.map((key) => quotedText(key, NO_PROVIDER_SECRETS)),
+      message: quotedText(`declared ${leaf.join(" ")} overrides a dated measurement on this model`, NO_PROVIDER_SECRETS),
+    }));
 }
 
 // A catalog that only guesses a model's reasoning mode cannot unseat a lower tier's adaptive or budget mode, and no
@@ -222,6 +229,6 @@ export function synthesizeCapability(kind: ModelKind, evidence: Evidence): Synth
     case "rerank":
       return synthesizeRerank(evidence);
     default:
-      return assertNever(kind, "synthesizeCapability");
+      return assertNever(kind, ownText`synthesizeCapability`);
   }
 }

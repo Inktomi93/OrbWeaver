@@ -3,7 +3,6 @@
 // A recovered turn keeps the runner's verdicts from BOTH passes: a refusal the provider raised on the first pass, whose terminal
 // tool calls the turn keeps, still tells the room when the second pass is the one that wrote the prose.
 import { builtinProvider, SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
-import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -16,6 +15,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { anthropicSse, anthropicTextReply, messageEnd, messageStart, toolUseBlock } from "@orb/testkit/node/helpers";
+import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
 import { MESSAGES_PATH } from "../scenario-physical.ts";
 
 const MODEL = "claude-opus-5-5";

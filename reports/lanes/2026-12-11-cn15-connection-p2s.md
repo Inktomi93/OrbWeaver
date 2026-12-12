@@ -91,3 +91,113 @@ Outcome: both P2s fixed red-first through the composed root; the hostname judgem
 ## Lessons
 
 - A brief's mechanism (here "the space reads null") can be wrong while its symptom holds. A temporary before/after print of the two snapshots settled it in one run.
+
+# Leg 3 (5332, 5333)
+
+Fast-forwarded to main 5beccd10a3 first.
+
+## Survey
+
+- 5332: `codegraph_impact SPACE_PATCH_FIELDS` (8 symbols: `proposedRow`, `proposedTargets`, `createUpdate`, `createConnections`). `codegraph_callers EMBED_SPACE_FIELDS` (`connection-editor.tsx` `patch`, `embed-space.ts`). `codegraph_explore` on `useReindexConfirm guard previewTargetMove previewEmbedSpaceChange`, then on `pendingTargetMove previewConnection resolveEmbeddingConnection`, then on `createResolveEmbeddingConnection`. ast-grep `EMBED_SPACE_FIELDS`: ts 4 hits in 2 files, tsx 2 hits in 1 file. `SPACE_PATCH_FIELDS`: ts 6 hits in 3 files, tsx 0. Corpus: 8936 ts and 2403 tsx tracked files.
+- 5333: ast-grep over `packages/` for each judge. `parseIp` ts 19 hits in 7 files; `isInRanges` 19 in 6; `isPrivateOrLoopback` 3 in 2; `isPublicUnicast` 1 in 1; `parseCidr` 2 in 2; tsx 0 for every judge.
+
+## 5332: what changed and why
+
+- The brief's mechanism was incomplete, so the editor gate alone was not enough. The editor's switch now asks the preview. But the preview still answered `reindex: false`: its width probe runs on the STORED row, and the executor re-reads that row before it spends (`packages/inference/src/roles/executor.ts:167-170`). It refuses `background-refused`, which `prove` folds to `unresolved`, which counts no scope for the bound row. A temporary composed-root probe showed the refusal; it was deleted.
+- Fix, with the paused-key control untouched. `PreviewTargetMoveArgs.widthProbe: "now" | "at-write"` (`packages/contracts/src/embeddings/owner-ops.ts`). The preview picks `at-write` only when the stored row cannot fund the probe and the edited row can (`widthProbeOf` in `preview-embed-space-change.ts`). `prove` skips the probe for `at-write`; the landing sync always passes `now`. The write that switches background back on probes inside the owner's write queue and undoes itself on a refusal.
+- One classification home: `CONNECTION_RESOLUTION_EFFECT`, `spacePatchFieldsOf` and `SPACE_PATCH_FIELDS` now live in `packages/contracts/src/inference/connection-draft.ts`, beside the writable-fields schema. The table is total over the door's fields. The server derives its list through `spacePatchFieldsOf<Exclude<keyof ConnectionFields, SpaceIdentityField>>`, so a field that only the verb writes also fails `tsc`. The server's private copy is deleted.
+- Editor: it guards on `SPACE_PATCH_FIELDS` instead of `EMBED_SPACE_FIELDS`.
+- Race this change opened, now fixed. The model field's catalog check correction committed `{ model, modelCheck }` with the model unchanged. That now goes through the same latest-wins guard, so a switch pressed while the correction's preview was in flight was dropped (seen in a CT run: the switch never checked). A same-model commit now writes `{ modelCheck }` alone, which is inert and skips the guard.
+
+## UX note: what the confirm looks like
+
+- Flipping "Allow background work" on for the bound embedder, after its model changed while it was off, opens the existing rebuild confirm (`useReindexConfirm` and `ConfirmDialog`). No new UI.
+- The alertdialog's title is "Rebuild your search index?". The body names the moved fact ("model changed from corpus-embed-v2 to corpus-embed-v2-alternate: another model answers the same input with another vector"), what pauses (search, memory recall), the re-summarize line, and the counts. The confirm button is "Rebuild index".
+- The switch stays off while the confirm asks; it turns on only after Rebuild index. Cancel leaves it off.
+- A flip that moves nothing (no model change while paused) writes at once with no dialog. Flipping off never confirms, because losing a space never counts.
+- Every background flip now waits one preview round trip before it writes. A non-embedder row's preview answers "no move" immediately.
+- Not run: a rendered `pnpm snap`. The CT drives the real editor and dialog in Chromium.
+
+## 5333: what changed and why
+
+- No brand. A brand that only `unbracketHost` mints cannot close the class by type. The judges take about 40 inputs that are never URL hosts (socket peers, X-Forwarded-For hops, resolver answers, CIDR entries; ast-grep counts above), and each would need a second mint or a cast. So the rule was extended, which was the brief's fallback.
+- `orb/unbracketed-host-judgement` (`tooling/src/eslint/unbracketed-host.ts`) now follows an identifier through:
+  - every definition and every write of its variable (`let`, `var` and later assignments; `const` initializers as before);
+  - a destructured `hostname`: shorthand, renamed or defaulted, at any depth of a declaration or parameter pattern;
+  - a parameter, to each argument that the file's own calls of its function pass at that position. Both a function declaration and a function bound to a `const` are followed.
+- Still not followed, and stated in the header: a function called only from another file (an export) or never called by name (an inline callback); a class method; an array element.
+
+## Red proofs (leg 3)
+
+| Clause | Test | Red against |
+| - | - | - |
+| 5332: the flip previews and confirms when it moves the space | `tests/client/features/credentials/components/connection-editor-background-rebuild.ct.tsx` case 1 | Unfixed editor: no alertdialog. Plant A (`connection-editor.tsx` guard skips `allowBackground`): case 1 red at `toBeVisible`. |
+| 5332: a flip that moves nothing shows no confirm | same file, case 2 | Plant B (`reindex-confirm.tsx` confirms a `reindex: false` preview): case 2 red at `toBeChecked`. |
+| 5332: the preview names the move | `tests/server/domain/connection/verbs/background-resume-rebuild.int.test.ts` "the preview of background work switched back on…" | Plant `widthProbeOf` returns `now` always (`preview-embed-space-change.ts:78`): red. |
+| 5332: an unproven move is still checked by the write | same file, "a width set while background work was off…" | Same plant: red at the preview step. Plant the landing sync's probe to `at-write` (`sync-target-generations.ts:103`): red; the bad width landed. |
+| 5332: an unclassified field fails `tsc` | none (a type plant) | Leg-1 proof stands; the table moved but stays `satisfies Record<ResolutionField, SpaceEffect>`, and the server's derivation checks the verb's own fields. |
+| 5333: helper parameter, destructured and `let` shapes are refused | `tests/tooling/eslint-unbracketed-host.test.ts`, 7 new refuse cases | The leg-1 rule from HEAD: all 7 red. Per-arm plants: destructure arm off, 3 red; parameter arm off, 2 red; writes limited to the initializer, 1 red ("assigned after"). All restored (`cmp` clean). |
+| 5333: the real tree stays at zero | `pnpm lint:eslint` on all 11 files holding a judge call | exit 0. The rule reports only at a judge call, so these files are the whole population. |
+
+## Commands (leg 3)
+
+- `pnpm test:ct` on the new CT: 2 passed after the fix; the red runs and plants are as above.
+- `pnpm test:ct` on the editor family (the new CT plus 21 existing: every `connection-editor-*`, `connection-fact-*`, `connection-prompt-cache`, `embed-width-preview`, `model-recent-focus`): 90 passed. That run's exit 1 came only from the working-tree guard, which caught my own 5333 edits landing mid-run.
+- `pnpm test tests/server/domain/connection tests/server/domain/embeddings tests/server/domain/credentials tests/server/infra/network tests/contracts/inference tests/contracts/embeddings`: 689 passed, 1 skipped.
+- `pnpm test:tools tests/tooling/eslint-unbracketed-host.test.ts tests/tooling/eslint-rule-scope.test.ts tests/tooling/law-rule-citations.test.ts`: 170 passed.
+- `pnpm typecheck packages/kit/tsconfig.json packages/contracts/tsconfig.json packages/server/tsconfig.json packages/client/tsconfig.json tooling/tsconfig.json tsconfig.node.json tsconfig.tests-dom.json`: one TS2345 in the rule (a def name can be a string literal). Fixed; tooling and node reran at exit 0.
+
+- `pnpm lint:eslint:changed`: 11 files. One finding (`@typescript-eslint/no-unnecessary-condition`, an optional chain in the rule) was fixed; the rule file relinted at exit 0, and its suite reran 21/21.
+- Biome on every changed file: exit 0. `pnpm depcruise`: no violations (11464 modules).
+
+## Security assumptions (leg 3)
+
+- `at-write` spends nothing and admits nothing. It only skips a probe that the executor would refuse anyway. The landing sync always probes (`now`), and the executor still re-reads the stored row before any spend. A paused key is never spent by a preview.
+- The confirm can now promise a rebuild whose width later fails. That write is refused and undone in the owner's queue, and the editor shows the width refusal; the "unresolved" preview arm already accepted the same unproven-cost risk.
+- The lint rule is a syntactic in-file trace, not a type proof; the gaps are listed above.
+
+## Draft board items (leg 3)
+
+1. Title: The rebuild guard drops a second guarded edit made while the first asks.
+   - What: `useReindexConfirm.guard` keeps only the latest request (`reindex-confirm.tsx` `latest`). In the connection editor, two different guarded fields edited within one preview round trip lose the first write silently. The model-check correction case is fixed here; a user editing two identity fields fast is not.
+   - Why: a pressed control that silently does nothing.
+   - Done: a guarded write is queued or refused visibly, never dropped; a CT edits two guarded fields back to back.
+
+## Lessons (leg 3)
+
+- Read where a probe spends before trusting a preview that reuses it: the executor's re-read of the stored row made every preview of a "switch it back on" edit read as nothing.
+
+# Leg 4 (merge-floor CT, review P3s)
+
+## The failing suite
+
+- `tests/client/features/credentials/components/connections-background-control.ct.tsx`, case "the Utility repair shows the state and opens the editor, whose switch is the one control". Leg 3 makes the switch ask `connection.embedSpaceChangePreview`, which this suite's route plan did not serve. The suite now serves the real procedure through `serveCorpusProcedures`, as the other editor CTs do. No stubbed payload.
+- The expectation still holds, unchanged. The target is the corpus's Utility-capable text row, not the bound embedder, so it sits in no vector space. The preview answers "no move", and the switch writes straight through with no confirm. The case's `aria-checked="true"` after the press now also proves that a flip which moves nothing is not held for a confirm.
+- I missed this suite in leg 3 because I ran the 22-file editor family rather than the whole directory. The brief's directory-wide run is the right floor for an editor-wide guard change.
+
+## Review P3s (`reports/code-reviewer/2026-12-11-cn15-leg3-review.md`)
+
+- F1 fixed. The rule now reads a destructuring assignment's write (`({ hostname: host } = url)`): a write reference whose identifier is a `hostname` pattern property carries the host. A destructuring write's `writeExpr` is the whole source object, so the old trace stopped at `url`. New cases: one refuse and one pass (`({ port: host } = url)`).
+- F2 fixed. A third case in `connection-editor-background-rebuild.ct.tsx` stages the race deterministically with `holdServed`, and every answer still comes from the server:
+  1. The model is left unchecked, so the editor corrects the check when the list answers.
+  2. The editor's catalog request is held, and the switch's own preview is held.
+  3. The switch is pressed, then the catalog is released.
+  4. The test waits for the correction to arrive: either a second preview (the old shape) or an update of the check alone (the fixed shape). Then it releases the switch's preview.
+  5. The switch must end checked, with no dialog.
+  With the fix reverted (`connection-editor.tsx` back to `patch({ model: next, modelCheck: check })`), the case goes red at `toBeChecked`.
+
+## Red proofs (leg 4)
+
+| Clause | Test | Red against |
+| - | - | - |
+| The suite answers the switch's preview | `connections-background-control.ct.tsx` | main at 29b3a335d8: `routeTrpc: unhandled procedures: connection.embedSpaceChangePreview` (the coordinator's merge floor, 293 passed and 1 failed) |
+| The destructuring assignment is refused | `tests/tooling/eslint-unbracketed-host.test.ts` "a let host destructured after its declaration" | The new arm planted out: that case red, 22 passed. Restored (`cmp` clean). |
+| A switch pressed while the list answers is written | `connection-editor-background-rebuild.ct.tsx` case 3 | The race fix reverted: red at `toBeChecked`, 2 passed. Restored (`cmp` clean). |
+
+## Commands (leg 4)
+
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 295 passed, exit 0.
+- `pnpm test:tools tests/tooling/eslint-unbracketed-host.test.ts`: 23 passed.
+- `pnpm typecheck tsconfig.tests-dom.json tooling/tsconfig.json tsconfig.node.json`: exit 0.
+- `pnpm lint:eslint` on the 4 changed files: exit 0. On the 11 judge files with the widened rule: exit 0, so the real tree stays at zero.
+- Biome on the changed files: exit 0 after `--write`. A Biome strip of `return undefined` broke `noImplicitReturns` once; the intercept is now typed `: undefined`, with no return.

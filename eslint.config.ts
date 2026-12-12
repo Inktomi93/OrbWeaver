@@ -2501,7 +2501,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     },
     {
       files: ["packages/inference/src/**/*.{ts,tsx}"],
-      ignores: homes("packages/inference/src/backends/http/sanitize.ts"),
+      ignores: homes("packages/inference/src/contract/sanitize.ts"),
       rules: { "orb/no-hand-built-scrub": "error" },
     },
     // The inference contracts own the protocol tables, so they read tables and total switches freely (the `inference`

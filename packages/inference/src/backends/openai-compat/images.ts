@@ -8,7 +8,7 @@
 //     pictures on the reply's `file` parts (the arm for image-output chat models with no images-API listing).
 
 import type { ImageModelV4File } from "@ai-sdk/provider";
-import type { ImageGenerationUsage, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import type { ImageGenerationUsage, ResponseCache } from "@orb/contracts/inference";
 import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { parseJsonText } from "@orb/kit/json";
@@ -22,12 +22,13 @@ import {
   requestDeadline,
   resolvedScrubSet,
   responseCacheOf,
+  scrubbedText,
   speaksResponseReplay,
 } from "#backends/http";
 import { generatedImageOf, generationUsageOf, replyBodyLimitOf, replyPriceOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { MeasuredCost } from "#backends/wire";
-import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult } from "#contract";
-import { imageRequestTimeoutMs, ProviderError } from "#contract";
+import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult, ScrubbedWarning } from "#contract";
+import { imageRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { BASE64, CONTENT_FILTER_FINISH, imageUrlPart, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
@@ -68,7 +69,7 @@ async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): P
     if (parsed !== null) {
       return { type: "file", mediaType: parsed.mime, data: parsed.data };
     }
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "the images API takes image BYTES or a data URL, not a remote URL" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`the images API takes image BYTES or a data URL, not a remote URL` });
   }
   const { bytes, mediaType } = await normalize(image);
   return { type: "file", mediaType, data: bytes };
@@ -85,7 +86,7 @@ async function runRouterImages(
   call: ModelCall,
 ): Promise<ImageGenerateResult> {
   if (plan.mask !== undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${call.label}: the router's image route takes no mask` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${call.label}: the router's image route takes no mask` });
   }
   const { connection } = call;
   const { baseUrl } = connection;
@@ -176,7 +177,7 @@ async function runImagesApi(
     images: reply.images,
     model: req.connection.model,
     usage,
-    warnings: [...plan.warnings, ...call.warnings, ...sdkWarnings(result.warnings), ...reply.warnings],
+    warnings: [...plan.warnings, ...call.warnings, ...sdkWarnings(result.warnings, resolvedScrubSet(call.connection)), ...reply.warnings],
   };
 }
 
@@ -210,7 +211,7 @@ async function runChatModalities(
     throw new ProviderError({
       kind: "refused",
       retryable: false,
-      message: `${call.label}: the model refused image generation (${result.finishReason.raw ?? result.finishReason.unified})`,
+      message: ownText`${call.label}: the model refused image generation (${scrubbedText(result.finishReason.raw ?? result.finishReason.unified, resolvedScrubSet(call.connection))})`,
     });
   }
   const reply = imageReplyOf(plan, {
@@ -224,7 +225,7 @@ async function runChatModalities(
     images: reply.images,
     model: req.connection.model,
     usage: { ...usage, servedModel: result.response?.modelId ?? null },
-    warnings: [...plan.warnings, ...call.warnings, ...sdkWarnings(result.warnings), ...reply.warnings],
+    warnings: [...plan.warnings, ...call.warnings, ...sdkWarnings(result.warnings, resolvedScrubSet(call.connection)), ...reply.warnings],
   };
 }
 
@@ -248,15 +249,15 @@ function sendPlan(plan: OpenAiCompatImagePlan, req: ImageGenerateRequest, deps: 
     case "openrouter-chat-modalities":
       return runChatModalities(plan, req, deps, call);
     default:
-      return assertNever(plan, "openai-compat sendPlan");
+      return assertNever(plan, ownText`openai-compat sendPlan`);
   }
 }
 
 export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest<"openai-compat">, deps: ImagesDeps): Promise<ImageGenerateResult> {
   const { connection } = req;
-  const label = `${connection.providerId} generateImage (${connection.model})`;
+  const label = ownText`${connection.providerId} generateImage (${connection.model})`;
   const plan = requireImagePlan(req, OPENAI_COMPAT_IMAGES);
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const call: ModelCall = {
     connection: imageConnection(connection),
     deps: deps.transport,

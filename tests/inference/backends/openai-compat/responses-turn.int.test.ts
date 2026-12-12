@@ -19,8 +19,8 @@ import type { ChatEvent, ChatHistoryMessage, ChatResult, ChatTool, Resolved } fr
 import { mediaPart, ProviderError, providerItemPart, reasoningPart } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema, jsonValueSchema } from "@orb/kit/json";
-import { projectJsonSchema } from "@orb/kit/json-schema";
-import { nonEmpty } from "@orb/testkit/iso";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -30,6 +30,7 @@ import {
   PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT,
   PROVIDER_CAPABILITY_EVENT,
   PROVIDER_SAMPLING_EVENT,
+  PROVIDER_UNMODELLED_EVENT,
 } from "#inference/backends/http/provider-log.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
 import { INVALID_ENCRYPTED_CONTENT_CODE } from "#inference/contract/wire-vocabulary.ts";
@@ -398,7 +399,7 @@ test("a tool round sends the tool and returns the call with the vendor's own cal
           type: "function",
           name: "get_weather",
           description: "Weather for a city.",
-          inputSchema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+          inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } }, required: ["city"] })),
         },
       ],
       reply: { kind: "tool-call", name: "get_weather", arguments: '{"city":"Oslo"}' },
@@ -741,6 +742,23 @@ test("a turn error never carries the key, even inside a frame type the route doe
 
   expect(refused.message).toMatch(/after the frame type "response\..+\.delta" arrived on the deepseek responses route/u);
   expect(refused.message).not.toContain(RUNTIME_KEY);
+});
+
+// A turn that still has content completes, and the witness reports the unknown frame type as a warning event and a log
+// line, beside the error path above.
+test("a frame type named after the key is witnessed by a warning and a log line that do not carry the key", async () => {
+  if (CREATED_FRAME === undefined) {
+    throw new Error("the raw reasoning tape opens with its created frame");
+  }
+  const keyed = { type: `response.${RUNTIME_KEY}.delta`, ["item_id"]: "new-1", delta: "something new" };
+
+  const sent = await send({}, { fetch: frameTape([CREATED_FRAME, keyed, ...MESSAGE_FRAMES]) });
+
+  const witnessed = sent.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField);
+  expect(witnessed).toMatchObject([{ key: expect.stringMatching(/^response\..+\.delta$/u), route: { provider: "deepseek", api: "responses" } }]);
+  expect(nonEmpty(sent.receipts.filter((line) => line.includes(PROVIDER_UNMODELLED_EVENT))).join("\n")).toMatch(/response\..+\.delta/u);
+  expect(JSON.stringify(sent.events)).not.toContain(RUNTIME_KEY);
+  expect(sent.receipts.join("\n")).not.toContain(RUNTIME_KEY);
 });
 
 test("a tape made only of table frames folds the turn, so the witness above is the unknown name", async () => {

@@ -12,7 +12,7 @@ import { createGoogle } from "@ai-sdk/google";
 import { resolvedScrubSet, TRAILING_SLASH_RE } from "#backends/http";
 import { captureOf, replyBodyLimitOf, wrapFetch } from "#backends/language-model";
 import { upstreamEchoOf, userBodyOf, withGoogleLogprobs } from "#backends/wire";
-import { ProviderError } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { GoogleCall } from "./contract.ts";
 import { GOOGLE_PLACED_EXTRAS } from "./extras.ts";
 
@@ -25,7 +25,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
   // The Gemini API answers no request without a key, so a keyless row is refused here by name rather than sent to fail.
   // Messages and chat completions let a keyless row through because a user's own server on those wires may need none.
   if (connection.credential.secret === null || connection.credential.secret.length === 0) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection requires an API key" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google connection requires an API key` });
   }
   return createGoogle({
     apiKey: connection.credential.secret,

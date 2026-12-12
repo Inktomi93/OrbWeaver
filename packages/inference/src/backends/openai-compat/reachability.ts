@@ -10,9 +10,19 @@ import { DEFAULT_SLEEPING_KEY, WIRE } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { isPlainObject } from "@orb/kit/guards";
-import { abortableSleep, authHeaders, deadlineSignal, fetchJson, MODELS_PATH, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
-import type { Reachability } from "#contract";
-import { ProviderError } from "#contract";
+import {
+  abortableSleep,
+  authHeaders,
+  deadlineSignal,
+  fetchJson,
+  MODELS_PATH,
+  openAiPath,
+  SERVER_READ_TIMEOUT_MS,
+  scrubbedCause,
+  serverRootOf,
+} from "#backends/http";
+import type { FailureCause, Reachability, ScrubbedText } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { ProbeTarget, ReachabilityDeps, ReachabilityProber, SleepTarget } from "./contract.ts";
 
 const PROBE_TTL_MS = 10_000;
@@ -35,15 +45,15 @@ function readsAsleep(json: unknown, sleep: NonNullable<ProbeTarget["sleep"]>): b
   return isPlainObject(json) && json[sleep.sleepingKey ?? DEFAULT_SLEEPING_KEY] === true;
 }
 
-function wakeAborted(cause?: unknown): ProviderError {
-  return new ProviderError({ kind: "aborted", retryable: false, message: "the wake was cancelled", cause });
+function wakeAborted(cause?: FailureCause): ProviderError {
+  return new ProviderError({ kind: "aborted", retryable: false, message: ownText`the wake was cancelled`, cause });
 }
 
 // One bounded GET's JSON body; throws when the server does not answer in time or `signal` aborts.
 async function readJson(
   deps: ReachabilityDeps,
   target: ProbeTarget,
-  { url, label }: { readonly url: string; readonly label: string },
+  { url, label }: { readonly url: string; readonly label: ScrubbedText },
   signal: AbortSignal,
 ): Promise<unknown> {
   const read = deadlineSignal(signal, SERVER_READ_TIMEOUT_MS, deps.scheduleTimeout);
@@ -70,10 +80,10 @@ async function readsSleeping(deps: ReachabilityDeps, target: ProbeTarget, sleep:
   // openai-compat/index.ts lets the task run, where it meets the same server and rejects with its own classified
   // ProviderError. A cancel is rethrown here as `wakeAborted`, and any fault that is not an unanswered read rejects.
   try {
-    return readsAsleep(await readJson(deps, target, { url: sleepUrl(target.baseUrl, sleep.isSleepingPath), label: "sleep probe" }, signal), sleep);
+    return readsAsleep(await readJson(deps, target, { url: sleepUrl(target.baseUrl, sleep.isSleepingPath), label: ownText`sleep probe` }, signal), sleep);
   } catch (err) {
     if (signal.aborted) {
-      throw wakeAborted(err);
+      throw wakeAborted(scrubbedCause(err, target.secrets));
     }
     if (!(err instanceof ProviderError || isFetchFailure(err))) {
       throw err;
@@ -87,7 +97,7 @@ async function probeOnce(deps: ReachabilityDeps, target: ProbeTarget, signal: Ab
     if (target.sleep !== undefined && (await readsSleeping(deps, target, target.sleep, signal))) {
       return "asleep";
     }
-    await readJson(deps, target, { url: openAiPath(target.baseUrl, MODELS_PATH), label: "reachability probe" }, signal);
+    await readJson(deps, target, { url: openAiPath(target.baseUrl, MODELS_PATH), label: ownText`reachability probe` }, signal);
     return "up";
   } catch (error) {
     // A model list that does not answer (a classified ProviderError, or a body read that fails on the network or the
@@ -190,7 +200,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
       method: "POST",
       headers: authHeaders(target.secret, target.headers),
       secrets: target.secrets,
-      label: "wake",
+      label: ownText`wake`,
       wire: WIRE.openaiCompat,
       signal: post.signal,
       answerAnyStatus: true,
@@ -201,7 +211,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
       )
       .finally(post.dispose);
     if (refused !== null && signal.aborted) {
-      throw wakeAborted(refused.error);
+      throw wakeAborted(scrubbedCause(refused.error, target.secrets));
     }
     const deadline = deps.now() + WAKE_TIMEOUT_MS;
     while (deps.now() < deadline) {
@@ -214,7 +224,7 @@ export function createReachabilityProber(deps: ReachabilityDeps): ReachabilityPr
         return true;
       }
       await abortableSleep(WAKE_POLL_MS, signal, deps.scheduleTimeout).catch((err: unknown) => {
-        throw wakeAborted(err);
+        throw wakeAborted(scrubbedCause(err, target.secrets));
       });
     }
     return false;

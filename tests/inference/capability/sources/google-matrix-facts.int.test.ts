@@ -13,7 +13,7 @@ import { THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/prese
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatRequest, ChatResult, ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { appendedBy, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -28,7 +28,12 @@ type Route = "google" | typeof CUSTOM_OPENAI_PROVIDER_ID;
 
 const NATIVE_FRAME = { candidates: [{ content: { role: "model", parts: [{ text: "Hi!" }] }, finishReason: "STOP" }] };
 const ASKED: ChatHistory = [{ role: "user", content: [textPart("Say hi.")] }];
-const LOOKUP: ChatTool = { type: "function", name: "lookup", description: "Look up a fact.", inputSchema: { type: "object", properties: {} } };
+const LOOKUP: ChatTool = {
+  type: "function",
+  name: "lookup",
+  description: "Look up a fact.",
+  inputSchema: present(toolInputOf({ type: "object", properties: {} })),
+};
 const ANSWER: ResponseFormat = {
   name: "answer",
   schema: projectJsonSchema(z.object({ answer: z.string() })),

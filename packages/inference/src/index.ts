@@ -81,6 +81,7 @@ export {
   generationReadOf,
   LOCAL_LIGHT_MODEL_SLOTS,
   mediaPart,
+  ownText,
   ProviderError,
   postureOfTask,
   providerItemPart,

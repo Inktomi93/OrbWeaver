@@ -5,8 +5,8 @@
 import { MS_PER_WEEK } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { CACHE_EVENT, CACHE_WARM_OUTCOME, createMirror } from "#inference/catalog/mirror.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const KEY = "catalog:races";
 const START = 1_000_000;

@@ -9,14 +9,14 @@ import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { readingSource } from "@orb/kit/stream-read";
 import { CONTENT_TYPE, EVENT_STREAM, encodeSseData, JSON_CONTENT_TYPE, notJsonReply, parseOpenAiSse, readSuccessBody, SSE_DONE_LINE } from "#backends/http";
-import type { ResponseMap } from "#contract";
+import type { ResponseMap, ScrubbedText } from "#contract";
 import { CHAT_WIRE_KEY, SYSTEM_FINGERPRINT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
 
 /** What one reshape reads: the row's map and reasoning spellings, and the label a refusal names. */
 interface ReshapeArgs {
   readonly responseMap: ResponseMap | undefined;
   readonly reasoningKeys: readonly string[] | undefined;
-  readonly label: string;
+  readonly label: ScrubbedText;
 }
 
 const REFUSAL_KEY = "refusal";

@@ -15,6 +15,8 @@ import type { DeclaredCapability, GenerationCapability, ProviderId } from "@orb/
 import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -33,7 +35,7 @@ const LOOKUP: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
 };
 
 type ToolChoice = NonNullable<Extract<ChatRequest, { readonly history: unknown }>["toolChoice"]>;

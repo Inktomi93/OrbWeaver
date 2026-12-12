@@ -28,6 +28,8 @@ import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { deadlineSignal, fetchJson, MODELS_PATH, NO_PROVIDER_SECRETS, SERVER_READ_TIMEOUT_MS, TRAILING_SLASH_RE } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import type { ScrubbedText } from "#contract";
+import { ownText } from "#contract";
 import { plausiblePerMillion } from "#src/catalog/endpoint-hosted.ts";
 import type { LimitField, UnknownModalities } from "#src/catalog/rows.ts";
 import {
@@ -371,7 +373,7 @@ function toEntry(row: RawRow): ModelCatalogEntry {
 // the list, never the request path or query.
 interface CatalogList {
   readonly query: string;
-  readonly label: string;
+  readonly label: ScrubbedText;
 }
 
 // A list apart from the chat list, and the kind of every model on it.
@@ -380,10 +382,10 @@ interface KindList extends CatalogList {
 }
 
 // The three lists that together are the catalog: chat (bare) first, then embeddings and rerank.
-const CHAT_LIST: CatalogList = { query: "", label: "OpenRouter models" };
+const CHAT_LIST: CatalogList = { query: "", label: ownText`OpenRouter models` };
 const KIND_LISTS: readonly KindList[] = NON_CHAT_OUTPUTS.map(({ word, kind }) => ({
   query: `?output_modalities=${word}`,
-  label: `OpenRouter ${kind} models`,
+  label: ownText`OpenRouter ${kind} models`,
   kind,
 }));
 
@@ -392,7 +394,7 @@ interface CatalogFetchArgs {
   readonly baseUrl: string;
   readonly signal: AbortSignal;
   /** Where a row this reader cannot read is reported; it never fails the list. */
-  readonly warn: (message: string) => void;
+  readonly warn: (message: ScrubbedText) => void;
 }
 
 async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<ModelCatalogEntry[]> {
@@ -404,17 +406,19 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     wire: WIRE.openaiCompat,
     signal: args.signal,
   });
-  const listed = listEnvelopeOf(catalogSchema, result.json, list.label).data;
+  const listed = listEnvelopeOf(catalogSchema, result.json, list.label, NO_PROVIDER_SECRETS).data;
   const { rows: decoded, skipped } = decodeRows(listed, rowSchema);
-  reportSkipped(args.warn, list.label, listed.length, skipped);
+  // The router's list is read keyless, so its report lines are scrubbed of credential shapes alone.
+  const sink = { warn: args.warn, secrets: NO_PROVIDER_SECRETS };
+  reportSkipped(sink, list.label, listed.length, skipped);
   const served = servedPaths(openRouterRow(), args.baseUrl);
   const rows = decoded.filter((row) => isServed(row, served));
   reportUnservedRows(
-    args.warn,
+    sink,
     list.label,
     decoded.filter((row) => !isServed(row, served)).map((row) => row.id),
   );
-  reportRefusedLimits(args.warn, list.label, [
+  reportRefusedLimits(sink, list.label, [
     ...refusedLimits(listed, LIMIT_FIELDS),
     ...rows.flatMap((row) => {
       const cap = row.top_provider?.max_completion_tokens;
@@ -423,14 +427,14 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
         : [];
     }),
   ]);
-  reportUnknownModalities(args.warn, list.label, rows.flatMap(unknownModalitiesOf));
+  reportUnknownModalities(sink, list.label, rows.flatMap(unknownModalitiesOf));
   reportNoPriceMarkers(
-    args.warn,
+    sink,
     list.label,
     rows.filter((row) => statesNoPriceMarker(row.pricing)).map((row) => row.id),
   );
   reportUnreadPriceOverrides(
-    args.warn,
+    sink,
     list.label,
     rows.flatMap((row) => {
       const { unread } = priceOverridesOf(row.pricing, discountScale(row.pricing));
@@ -474,7 +478,7 @@ const upstreamSchema = z.looseObject({
 
 const upstreamListSchema = z.looseObject({ data: z.looseObject({ endpoints: z.array(upstreamSchema) }) });
 
-const UPSTREAMS_LABEL = "OpenRouter model endpoints";
+const UPSTREAMS_LABEL = ownText`OpenRouter model endpoints`;
 const UPSTREAMS_SEGMENT = "endpoints";
 
 type UpstreamList = NonNullable<ModelCatalogEntry["upstreams"]>;

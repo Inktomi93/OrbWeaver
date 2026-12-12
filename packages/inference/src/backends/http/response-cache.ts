@@ -5,8 +5,8 @@ import { PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inf
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
 import type { ProviderScrubSet, Resolved } from "#contract";
+import { redactSecretsFromText } from "#src/contract/secret-scrub.ts";
 import { CHAT_WIRE_KEY } from "#src/contract/wire-vocabulary.ts";
-import { redactSecretsFromText } from "./secret-scrub.ts";
 
 const CACHE_ENABLED_HEADER = "x-openrouter-cache";
 const CACHE_TTL_HEADER = "x-openrouter-cache-ttl";

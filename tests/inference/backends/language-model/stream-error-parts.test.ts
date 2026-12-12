@@ -6,10 +6,13 @@
 // that names a stream that ended with no finish.
 // A provider-executed call and its final result are kept verbatim for the next turn while a progress result is skipped
 // and a result that errored says so, and a drain the vendor refused keeps its raw finish word under the normalised one.
-import { ProviderError } from "@orb/inference";
+
+import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { drainStream, filteredFinish } from "#inference/backends/language-model/stream.ts";
 import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#inference/contract/sanitize.ts";
+import type { ScrubbedText } from "#inference/contract/scrubbed.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 type Callbacks = Parameters<typeof drainStream>[1];
@@ -29,7 +32,7 @@ function drain(parts: readonly StreamPart[], callbacks: Partial<Callbacks> = {})
       controller.close();
     },
   });
-  return drainStream(stream, { label: "fixture", ...callbacks }, witnessBook());
+  return drainStream(stream, { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS, ...callbacks }, witnessBook());
 }
 
 async function failureOf(parts: readonly StreamPart[], callbacks: Partial<Callbacks> = {}): Promise<unknown> {
@@ -63,7 +66,8 @@ test.for(FRAME_STATUS_TABLE)(
 test("an error frame with no usable status is a retryable server fault, carries the words the wire reads from it, and a stream that ended cleanly is the control", async () => {
   const words = "upstream is overloaded";
   const callbacks = {
-    errorWords: (error: unknown): string | undefined => (typeof error === "object" && error !== null && "message" in error ? String(error.message) : undefined),
+    errorWords: (error: unknown): ScrubbedText | undefined =>
+      typeof error === "object" && error !== null && "message" in error ? scrubbedText(String(error.message), NO_PROVIDER_SECRETS) : undefined,
   };
   const bare = await failureOf([{ type: "error", error: { message: words } }], callbacks);
   expect(bare).toMatchObject({ kind: "server", retryable: true, message: expect.stringContaining(words) });
@@ -78,18 +82,20 @@ test("an error frame with no usable status is a retryable server fault, carries 
 
 test("an error frame's payload is not kept as the failure's cause, so only the words the wire scrubbed leave the drain", async () => {
   const payload = { status: 503, message: "upstream echoed sk-live-secret" };
-  const failure = await failureOf([{ type: "error", error: payload }], { errorWords: () => "upstream echoed █" });
+  const failure = await failureOf([{ type: "error", error: payload }], { errorWords: () => ownText`upstream echoed █` });
 
   expect(failure).toMatchObject({ kind: "server", message: "fixture: the stream failed: upstream echoed █" });
   expect(failure instanceof ProviderError ? failure.cause : "not a provider error").toBeUndefined();
 });
 
-test("an SDK Error part is rethrown as it is, and the SDK's missing-finish sentinel is a retryable truncation", async () => {
+test("an SDK Error part is rethrown as it is, and the SDK's missing-finish sentinel is a retryable truncation caused by its scrubbed rebuild", async () => {
   const sdk = new Error("socket closed");
   expect(await failureOf([{ type: "error", error: sdk }])).toBe(sdk);
 
   const sentinel = Object.assign(new Error("Response stream ended without a finish reason."), { name: "AI_InvalidResponseDataError" });
-  expect(await failureOf([{ type: "error", error: sentinel }])).toMatchObject({ kind: "truncated", retryable: true, cause: sentinel });
+  const truncated = await failureOf([{ type: "error", error: sentinel }]);
+  expect(truncated).toMatchObject({ kind: "truncated", retryable: true, cause: expect.objectContaining({ message: sentinel.message }) });
+  expect(truncated instanceof ProviderError ? truncated.cause : "not a provider error").not.toBe(sentinel);
   // The same sentence under another name is not the sentinel.
   const lookalike = new Error("Response stream ended without a finish reason.");
   expect(await failureOf([{ type: "error", error: lookalike }])).toBe(lookalike);
@@ -138,6 +144,6 @@ test("a fold that throws cancels the parts stream it was draining", async () => 
       cancelled = true;
     },
   });
-  await expect(drainStream(stream, { label: "fixture" }, witnessBook())).rejects.toBeInstanceOf(ProviderError);
+  await expect(drainStream(stream, { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS }, witnessBook())).rejects.toBeInstanceOf(ProviderError);
   expect(cancelled).toBe(true);
 });

@@ -1,11 +1,11 @@
-import type { ChatApi, ProviderId, ResolvedWarning, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { ChatApi, ProviderId, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderError, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { RateLimitSnapshot } from "./events.ts";
-import type { ConnectionTransport } from "./resolved.ts";
-import type { AddSpanEvent, InferenceLog } from "./runtime.ts";
+import type { AddSpanEvent, InferenceLog, LogFields } from "./runtime.ts";
+import type { ScrubbedText, ScrubbedWarning } from "./scrubbed.ts";
 
 /** A caller signal flattened onto a signal we own — hand `signal` to the provider call, `dispose()` on
  *  settle so a long-lived caller signal doesn't accumulate listeners across calls. */
@@ -27,9 +27,9 @@ export interface HttpAnswerContext {
 /** Structured diagnostic peeled off an HTTP-error chain — safe to put on a log record (sanitized). */
 export interface HttpErrorDiagnostic {
   /** Raw upstream response body, sanitized + length-capped. Absent when the chain carries no `body`. */
-  readonly body?: string;
+  readonly body?: ScrubbedText;
   /** Summary of the immediate `.cause` (typically the SDK's zod parse failure), sanitized. */
-  readonly cause?: string;
+  readonly cause?: ScrubbedText;
 }
 
 /** What a structured call's failure says about its schema, for {@link withSchemaRejection}. */
@@ -52,7 +52,7 @@ export interface FetchJsonArgs {
   /** The literals to scrub from any error text (the bearer, secret-valued headers, key-in-body values). */
   readonly secrets: ProviderScrubSet;
   /** Names the call in error messages (`openrouter credits`, `endpoint models`). */
-  readonly label: string;
+  readonly label: ScrubbedText;
   /** The wire whose answer this is: a refusal body is read for the structured key codes that wire speaks. */
   readonly wire: Wire;
   /** The status is the answer (a probe's 501 refusal, a 400 naming a missing field): a redirect, a non-2xx and a
@@ -97,13 +97,14 @@ interface ProviderCapabilityLog {
   readonly api: CallApi | null;
   readonly providerId: ProviderId;
   readonly requestedModel: ModelId;
-  readonly servedModel?: string;
+  readonly servedModel?: ScrubbedText;
   readonly turns: Record<string, unknown>;
   readonly droppedWarnings: readonly ProviderCapabilityDrop[];
 }
 
 export interface ProviderLogger {
-  readonly emit: (level: ProviderLogLevel, event: string, fields?: Readonly<Record<string, unknown>>) => void;
+  /** One line under an event name the provider log names (minted once beside its constant), with scrubbed text fields. */
+  readonly emit: (level: ProviderLogLevel, event: ScrubbedText, fields?: LogFields) => void;
   readonly cache: (entry: ProviderCacheLog) => void;
   readonly sampling: (entry: ProviderSamplingLog) => void;
   readonly capability: (entry: ProviderCapabilityLog) => void;
@@ -151,13 +152,6 @@ export interface RetryOptions {
   readonly now?: Clock;
 }
 
-/** The credential-bearing half of a resolved connection the scrub reads — the shape `Resolved` carries and
- *  the "Test endpoint" inspector holds before a row is even saved. */
-export interface ScrubSource {
-  readonly credential: { readonly secret: string | null };
-  readonly transport: ConnectionTransport | null;
-}
-
 /** One turn's cache placement, as the two hosted wires already count it for their own receipts. */
 export interface TurnCacheSpan {
   readonly breakpointsPlaced: number;
@@ -166,8 +160,8 @@ export interface TurnCacheSpan {
 }
 
 interface ProviderCapabilityDrop {
-  readonly code: ResolvedWarning["code"];
-  readonly message: string;
+  readonly code: ScrubbedWarning["code"];
+  readonly message: ScrubbedText;
 }
 
 // The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep.
@@ -197,7 +191,7 @@ interface ProviderSummarizeItemLog {
   readonly ok: boolean;
   readonly tokensIn: number | null;
   readonly tokensOut: number | null;
-  readonly finishReason: string | null;
+  readonly finishReason: ScrubbedText | null;
   readonly hasResponseFormat: boolean;
   /** Present only on a failed item — the classified error kind (never the message/body). */
   readonly errorKind?: ProviderErrorKind;
@@ -207,5 +201,5 @@ type ProviderLogLevel = keyof InferenceLog;
 
 interface ProviderSamplingDrop {
   readonly knob: string;
-  readonly reason: string;
+  readonly reason: ScrubbedText;
 }

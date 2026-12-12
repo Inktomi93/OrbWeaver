@@ -1,15 +1,18 @@
 // The provider-agnostic failure surface every task dispatcher and backend maps its errors onto. ONE error
 // class across every task so a consumer catches a single type regardless of which backend threw.
 //
-// SECURITY: a `ProviderError.message` is operator-facing and MUST NOT carry key/token material — dispatch
-// constructs messages from the task/wire/provider vocabulary only; the wire-level secret scrub
-// (`backends/http/sanitize.ts`) is a backend concern.
+// SECURITY: a failure's message, its free-text fields (`detail`, `requestId`, an image refusal's message) and its cause
+// take only the scrubbed brands of `./scrubbed.ts`, so a failure built from provider text that skipped the scrubber fails
+// `tsc`. A cause is a typed failure or a thrown value the scrubber rebuilt, never a raw provider value: a log serializer
+// prints any cause with a string `message`.
 
 import type { ImageRefusalCause, ServerFactFix, UncomposableTurn, WireSchemaViolation } from "@orb/contracts/inference";
 import type { SummarizeResultItem } from "@orb/contracts/providers";
 import type { ModelId } from "@orb/kit/ids";
 import type { AgentSdkTerminalReason } from "./agent-sdk-native.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
+import type { ScrubbedError, ScrubbedText } from "./scrubbed.ts";
+import { ownText } from "./scrubbed.ts";
 
 /** The terminal reason an agent-sdk turn that ended with no result frame carries: the app's own word, since the runtime
  *  reported none. */
@@ -24,8 +27,7 @@ declare const providerScrubSet: unique symbol;
  *  brand, so it flows INTO every plain-array consumer while nothing flows into it. The brand makes "no
  *  scrub" UNWRITABLE BY ACCIDENT: `providerErrorFromHttp`'s message reaches a DURABLE sink (the revoke trail),
  *  and a runner that forgets the scrub set would otherwise ship an unscrubbed upstream message there with no
- *  compile-time tell. Producers: `resolvedScrubSet` and `NO_PROVIDER_SECRETS` in
- *  `backends/http/sanitize.ts`. */
+ *  compile-time tell. Producers: `resolvedScrubSet` and `NO_PROVIDER_SECRETS` in `sanitize.ts`. */
 export type ProviderScrubSet = readonly string[] & { readonly [providerScrubSet]: true };
 
 /** The normalized failure kinds. */
@@ -115,8 +117,11 @@ export const SCHEMA_REJECTED_DETAIL = "schema_rejected";
 /** One reason the image planner refused a request: the rule, and its sentence. */
 export interface ImageRefusalReason {
   readonly cause: ImageRefusalCause;
-  readonly message: string;
+  readonly message: ScrubbedText;
 }
+
+/** What a failure may keep as its cause: a typed failure, or a thrown value the scrubber rebuilt. */
+export type FailureCause = ProviderError | ScrubbedError;
 
 /** What a failure carries beside its class, its message and its cause. */
 interface ProviderErrorDetail {
@@ -127,11 +132,11 @@ interface ProviderErrorDetail {
   /** The terminal reason this failure was classified from. */
   readonly terminalReason?: ProviderTerminalReason | undefined;
   /** The specific SDK code the classification narrowed from (`oauth_org_not_allowed` under `auth_failed`). */
-  readonly detail?: string | undefined;
+  readonly detail?: ScrubbedText | undefined;
   /** The backend-internal session this failure occurred on (the agent-sdk resume-cache id) — provenance only. */
   readonly sessionId?: AgentSdkSessionId | undefined;
   /** The upstream request/generation id, when the response exposes one. */
-  readonly requestId?: string | undefined;
+  readonly requestId?: ScrubbedText | undefined;
   /** An `invalid` embed whose vector width is not the width the connection states: the caller can say both
    *  numbers instead of reading them out of the message. */
   readonly width?: VectorWidthMismatch | undefined;
@@ -154,8 +159,8 @@ interface ProviderErrorDetail {
 export type ProviderErrorInit = ProviderErrorClass &
   ProviderErrorDetail & {
     /** Operator-facing, secret-free description. */
-    readonly message: string;
-    readonly cause?: unknown;
+    readonly message: ScrubbedText;
+    readonly cause?: FailureCause | undefined;
   };
 
 /** Every field a failure carries as constructor input, but its message and cause: its class, and each detail field
@@ -193,15 +198,18 @@ export interface VectorWidthMismatch {
 }
 
 export class ProviderError extends Error {
+  // Narrowed to what the constructor admits, so a re-mint passes the held text on as the brand it was built from.
+  declare readonly message: ScrubbedText;
+  declare readonly cause: FailureCause | undefined;
   readonly kind: ProviderErrorKind;
   readonly retryable: boolean;
   readonly resetsAt: number | undefined;
   readonly apiErrorStatus: number | undefined;
   readonly model: ModelId | undefined;
   readonly terminalReason: ProviderTerminalReason | undefined;
-  readonly detail: string | undefined;
+  readonly detail: ScrubbedText | undefined;
   readonly sessionId: AgentSdkSessionId | undefined;
-  readonly requestId: string | undefined;
+  readonly requestId: ScrubbedText | undefined;
   readonly width: VectorWidthMismatch | undefined;
   readonly violations: readonly WireSchemaViolation[] | undefined;
   readonly imageRefusals: readonly ImageRefusalReason[] | undefined;
@@ -251,7 +259,7 @@ export class ProviderError extends Error {
    *  helper, because a hand-rolled `new ProviderError({ kind, retryable, message })` silently destroys
    *  `resetsAt`, `apiErrorStatus`, `model`, `requestId`, and a dropped field looks like a provider that never
    *  sent one. */
-  rewrap(message: string): ProviderError {
+  rewrap(message: ScrubbedText): ProviderError {
     return new ProviderError({ ...this.carried(), message, cause: this });
   }
 
@@ -294,6 +302,7 @@ export class ProviderError extends Error {
 
 /** Compile-time exhaustiveness guard for the closed axes — a member a switch does not handle makes this
  *  argument non-`never`, a `tsc` error. */
-export function assertNever(value: never, where: string): never {
-  throw new ProviderError({ kind: "invalid", retryable: false, message: `${where}: unhandled member ${String(value)}` });
+export function assertNever(_value: never, where: ScrubbedText): never {
+  // The member is not quoted: past the type, it is whatever the wire or the SDK handed over.
+  throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${where}: unhandled member` });
 }

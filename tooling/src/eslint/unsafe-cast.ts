@@ -10,6 +10,8 @@ import ts from "typescript";
 import type { CastSyntax, OpaquePort } from "../floor/shared-facts/cast-stand-ins.ts";
 import { isStandIn, opaqueArm } from "../floor/shared-facts/cast-stand-ins.ts";
 import { requireTypeServices } from "./checker.ts";
+import type { LibrarySources } from "./library-source.ts";
+import { librarySources } from "./library-source.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { homeReasons, posixPath } from "./syntax.ts";
 import { CONTRACT_FILE, declaredInContract } from "./trpc-output.ts";
@@ -26,8 +28,14 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/inference/src/backends/local-light/worker-cache.ts": {
     posted: "a worker message is structured-cloned across the thread boundary from this host's own worker, which carries no type",
   },
-  "packages/inference/src/backends/http/sanitize.ts": {
+  "packages/inference/src/contract/sanitize.ts": {
     literals: `${MINT_RULING}: a ProviderScrubSet is minted only here, from the literals a resolved connection or the keyless constant states`,
+    scrubbed: `${MINT_RULING}: the scrubber is the one mint of a \`ScrubbedText\` from a raw string, over text it scrubbed of the connection's secrets and of credential shapes`,
+    rebuilt: `${MINT_RULING}: the scrubber is the one mint of a \`ScrubbedError\`, over an error \`scrubbedError\` rebuilt from a thrown value`,
+  },
+  "packages/inference/src/contract/scrubbed.ts": {
+    sentence: `${MINT_RULING}: \`ownText\` mints a \`ScrubbedText\` only from a sentence whose every part \`tsc\` read as scrubbed text, a number, a literal or a parsed brand, never a widened string`,
+    joined: `${MINT_RULING}: \`joinedText\` mints a \`ScrubbedText\` only from pieces already minted and a separator \`tsc\` read as a literal`,
   },
   "packages/server/src/infra/plugin-host/worker-runtime.ts": {
     workerData: "`workerData` arrives untyped across the thread boundary from this worker's own broker",
@@ -91,6 +99,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   },
   "packages/kit/src/json-schema/index.ts": {
     "normalizeSchemaNode(projected)": `${MINT_RULING}: \`projectJsonSchema\` is the one producer of a \`WireReady\` schema`,
+    schema: `${MINT_RULING}: \`toolInputOf\` is the one mint of an \`ObjectRootSchema\`, and it casts only after \`isObjectRootSchema\` checked the root`,
   },
   "packages/kit/src/json-schema/lift.ts": {
     "new RuntimeGeneratedSchemaBox(schema)": `${MINT_RULING}: \`boxGeneratedSchema\` is the one constructor of a \`RuntimeGeneratedSchema\``,
@@ -329,8 +338,10 @@ function declaresUniqueSymbol(declaration: ts.VariableDeclaration): boolean {
 
 // A property keyed by a house brand mark: a `declare const` unique symbol this program declares. The mark has no runtime value,
 // so no value carries it by accident; a well-known symbol (`[Symbol.iterator]`, `[Symbol.dispose]`) or an alias of one, a
-// library's symbol and a real `Symbol()` value key members that real values carry.
-function isBrandMarkKeyed(program: ts.Program, checker: ts.TypeChecker, property: ts.Symbol): boolean {
+// library's symbol and a real `Symbol()` value key members that real values carry. A library is the program's answer under
+// `isLibrarySource`: a sibling workspace package reached through its `node_modules` link is an external import to the
+// compiler, and its marks are still house marks.
+function isBrandMarkKeyed(sources: LibrarySources, checker: ts.TypeChecker, property: ts.Symbol): boolean {
   const name = property.valueDeclaration === undefined ? undefined : ts.getNameOfDeclaration(property.valueDeclaration);
   if (name === undefined || !ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression)) {
     return false;
@@ -344,7 +355,7 @@ function isBrandMarkKeyed(program: ts.Program, checker: ts.TypeChecker, property
         ts.isVariableDeclaration(declaration) &&
         declaresUniqueSymbol(declaration) &&
         isAmbient(declaration) &&
-        !(program.isSourceFileDefaultLibrary(file) || program.isSourceFileFromExternalLibrary(file))
+        !(sources.isDefaultLibrary(file) || sources.isLibrary(file))
       );
     })
   );
@@ -352,13 +363,13 @@ function isBrandMarkKeyed(program: ts.Program, checker: ts.TypeChecker, property
 
 // A phantom brand on any base: an intersection of a base type with an object type whose every member is keyed by a
 // house brand mark, as `number & { readonly [floor]: true }` or `readonly string[] & { readonly [scrubSet]: true }`.
-function isPhantomBrand(program: ts.Program, checker: ts.TypeChecker, type: ts.Type): boolean {
+function isPhantomBrand(sources: LibrarySources, checker: ts.TypeChecker, type: ts.Type): boolean {
   if (!type.isIntersection()) {
     return false;
   }
   const marks = type.types.filter((member) => {
     const properties = isObjectFlagged(member) ? checker.getPropertiesOfType(member) : [];
-    return properties.length > 0 && properties.every((property) => isBrandMarkKeyed(program, checker, property));
+    return properties.length > 0 && properties.every((property) => isBrandMarkKeyed(sources, checker, property));
   });
   return marks.length > 0 && marks.length < type.types.length;
 }
@@ -540,6 +551,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       const sites = homes[filename] ?? {};
       const brand = brandedString(program, checker);
       const platform = platformDeclared(program, checker);
+      const sources = librarySources(program, context.cwd);
       const scope: Judge = {
         checker,
         // A brand beside `null` or `undefined` is still the brand: `raw as UserId | null` mints as `raw as UserId` does.
@@ -548,7 +560,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
           if (isUntyped(present) || isNever(present)) {
             return false;
           }
-          return isPhantomBrand(program, checker, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
+          return isPhantomBrand(sources, checker, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
         },
         mints: Object.hasOwn(mintHomes, filename),
       };

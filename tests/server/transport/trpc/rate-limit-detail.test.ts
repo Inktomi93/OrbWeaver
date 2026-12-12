@@ -8,7 +8,7 @@
 import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY, UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
 import type { ServerFactFix } from "@orb/contracts/inference";
 import { IMAGE_REFUSAL_DETAIL_KEY, SERVER_FACT_DETAIL_KEYS, serverFactOf, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
 import { present } from "@orb/testkit/iso";
@@ -33,7 +33,7 @@ function wireDataOf(failure: ProviderError): { readonly message: string; readonl
 }
 
 test("a rate-limited provider failure rides its reason and the reset moment the provider stated", () => {
-  const failure = new ProviderError({ kind: "rate_limit", retryable: true, message: "slow down", resetsAt: RESETS_AT });
+  const failure = new ProviderError({ kind: "rate_limit", retryable: true, message: ownText`slow down`, resetsAt: RESETS_AT });
   expect(wireDataOf(failure)).toMatchObject({
     reason: `${PROVIDER_FAILURE_REASON_PREFIX}rate_limit`,
     detail: { [RATE_LIMIT_RESETS_AT_DETAIL_KEY]: RESETS_AT },
@@ -41,8 +41,8 @@ test("a rate-limited provider failure rides its reason and the reset moment the 
 });
 
 test("a rate limit that states no reset, and a failure of another kind, carry no reset detail", () => {
-  const unstated = new ProviderError({ kind: "rate_limit", retryable: true, message: "slow down" });
-  const rejected = new ProviderError({ kind: "auth_failed", retryable: false, message: "bad key", resetsAt: RESETS_AT });
+  const unstated = new ProviderError({ kind: "rate_limit", retryable: true, message: ownText`slow down` });
+  const rejected = new ProviderError({ kind: "auth_failed", retryable: false, message: ownText`bad key`, resetsAt: RESETS_AT });
   expect(wireDataOf(unstated).detail).toBeUndefined();
   expect(wireDataOf(rejected).detail).toBeUndefined();
 });
@@ -52,13 +52,13 @@ test("an uncomposable turn rides its routes and rows as data, under a fixed line
   const offered = new ProviderError({
     kind: "uncomposable",
     retryable: false,
-    message: planner,
+    message: ownText`${planner}`,
     uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools", "tools-uncarried-required"] },
   });
   const nowhere = new ProviderError({
     kind: "uncomposable",
     retryable: false,
-    message: planner,
+    message: ownText`${planner}`,
     uncomposable: { pinned: "chat-completions", auto: null, conflicts: [] },
   });
   const wire = wireDataOf(offered);
@@ -77,15 +77,15 @@ test("a refused image request rides the rules it broke as data, each once, and a
   const refused = new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: "image-model takes no 3:2 aspect ratio; it takes 1:1, 16:9. the route cannot carry a mask",
+    message: ownText`image-model takes no 3:2 aspect ratio; it takes 1:1, 16:9. the route cannot carry a mask`,
     imageRefusals: [
-      { cause: "ratio-unlisted", message: "image-model takes no 3:2 aspect ratio; it takes 1:1, 16:9" },
-      { cause: "feature-refused", message: "the route cannot carry a mask" },
-      { cause: "feature-refused", message: "the route cannot carry a seed" },
+      { cause: "ratio-unlisted", message: ownText`image-model takes no 3:2 aspect ratio; it takes 1:1, 16:9` },
+      { cause: "feature-refused", message: ownText`the route cannot carry a mask` },
+      { cause: "feature-refused", message: ownText`the route cannot carry a seed` },
     ],
   });
   expect(wireDataOf(refused).detail).toEqual({ [IMAGE_REFUSAL_DETAIL_KEY]: "ratio-unlisted,feature-refused" });
-  expect(wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: "bad body" })).detail).toBeUndefined();
+  expect(wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: ownText`bad body` })).detail).toBeUndefined();
 });
 
 test.for([
@@ -94,7 +94,7 @@ test.for([
   { kind: "tools-off" },
   { kind: "roles", floor: "semi-strict" },
 ] as const satisfies readonly ServerFactFix[])("a refused server fact rides as data and reads back as the same fix: %o", (fact) => {
-  const wire = wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: "the server refused it", serverFact: fact }));
+  const wire = wireDataOf(new ProviderError({ kind: "invalid", retryable: false, message: ownText`the server refused it`, serverFact: fact }));
   expect(wire.detail).toMatchObject({ [SERVER_FACT_DETAIL_KEYS.kind]: fact.kind });
   const { detail } = wire;
   const read = serverFactOf((key) => {

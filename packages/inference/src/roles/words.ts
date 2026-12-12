@@ -1,8 +1,8 @@
 // The executor's word-list step (D358): every chat turn and every side generation reads the owner's attached lists here,
 // once, before the route is chosen, so the route selector and every planner see the knobs the lists expand into.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { ScrubbedWarning } from "#contract";
 import type { ChatRequest } from "../contract/chat.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { ReadWordListsOp } from "../contract/runtime.ts";
@@ -26,7 +26,7 @@ async function expanded<K extends WordKnobs>(
 export async function chatTurnWithWords<R extends ChatRequest>(
   read: ReadWordListsOp,
   req: R,
-): Promise<{ readonly req: R; readonly warnings: readonly ResolvedWarning[] }> {
+): Promise<{ readonly req: R; readonly warnings: readonly ScrubbedWarning[] }> {
   if (!carriesWords(req.params)) {
     return { req, warnings: [] };
   }
@@ -38,7 +38,7 @@ export async function chatTurnWithWords<R extends ChatRequest>(
 export async function sideGenWithWords<R extends WordKnobs & { readonly connection: Resolved; readonly slopAllowNames?: readonly string[] | undefined }>(
   read: ReadWordListsOp,
   req: R,
-): Promise<{ readonly req: R; readonly warnings: readonly ResolvedWarning[] }> {
+): Promise<{ readonly req: R; readonly warnings: readonly ScrubbedWarning[] }> {
   if (!carriesWords(req)) {
     return { req, warnings: [] };
   }

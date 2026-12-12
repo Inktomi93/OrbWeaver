@@ -17,7 +17,7 @@ import {
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, Resolved } from "@orb/inference";
-import { statedOnConnection } from "@orb/inference";
+import { ownText, statedOnConnection } from "@orb/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -222,11 +222,11 @@ test("a give-up signature names each dropped value and the level each clamp sent
   const withWarnings = (warnings: ComposedTurn<ChatApi>["warnings"]): ComposedTurn<ChatApi> => ({ ...composed, fallbacks: [], warnings });
   const clamp = (appliedEffort: "high" | "xhigh"): ComposedTurn<ChatApi>["warnings"][number] => ({
     code: WARNING_CODE.effortClamped,
-    message: "clamped",
+    message: ownText`clamped`,
     appliedEffort,
   });
-  const dropped = { code: WARNING_CODE.effortDropped, message: "dropped" } as const;
-  const reshaped = { code: WARNING_CODE.historyReshapedForRoleFloor, message: "reshaped" } as const;
+  const dropped = { code: WARNING_CODE.effortDropped, message: ownText`dropped` } as const;
+  const reshaped = { code: WARNING_CODE.historyReshapedForRoleFloor, message: ownText`reshaped` } as const;
   expect(givenUpSignature(withWarnings([clamp("high")]))).toBe("effort sent high\nthe effort level");
   expect(givenUpSignature(withWarnings([clamp("xhigh")]))).not.toBe(givenUpSignature(withWarnings([clamp("high")])));
   // A warning that gives nothing up adds nothing; two give-ups are told apart by a separator.

@@ -1,12 +1,14 @@
 // The routes the planner and compose suites draw: each a connection production resolves from a stored row, with the
 // capability and features a case needs, and the turn ask built over it.
+
 import type { EndpointFeatures, GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool, Resolved } from "@orb/inference";
-import { cachePolicyContextOf, generationOf, generationReadOf, resolveCachePolicy } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { cachePolicyContextOf, generationOf, generationReadOf, ownText, resolveCachePolicy } from "@orb/inference";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
+import { present } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import type { ComposeAsk } from "#inference/plan/compose.ts";
@@ -57,7 +59,7 @@ export async function planRoute(
     ...(input.transport === undefined ? {} : { transport: input.transport }),
     ...(input.api === undefined ? {} : { api: input.api }),
   });
-  return { connection, generation: generationOf(connection, ROUTE_LABEL) };
+  return { connection, generation: generationOf(connection, ownText`${ROUTE_LABEL}`) };
 }
 
 /** A model that continues a trailing assistant row; its reasoning is the effort kind unless a case says otherwise. */
@@ -75,7 +77,7 @@ export const LOOKUP_TOOL: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: {}, additionalProperties: false })),
 };
 export const ANSWER_FORMAT: ResponseFormat = { name: "answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) };
 export const FORCED: NonNullable<ComposeAsk["toolChoice"]> = { type: "required" };

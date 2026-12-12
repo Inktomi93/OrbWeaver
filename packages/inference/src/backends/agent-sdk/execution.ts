@@ -3,8 +3,9 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { errorMessage } from "@orb/kit/error-message";
-import { redactSecretsFromText, resolvedScrubSet, sanitizeApiError, scrubbedError, scrubbedText } from "#backends/http";
-import { ProviderError } from "#contract";
+import { NO_PROVIDER_SECRETS, redactSecretsFromText, resolvedScrubSet, scrubbedError, scrubbedText } from "#backends/http";
+import type { ScrubbedError, ScrubbedText } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { ProviderErrorClass } from "#src/contract/errors.ts";
 import type { AgentSdkExecution, AgentSdkExecutionDeps, AgentSdkQueryLease } from "./contract.ts";
 import { SdkStderr } from "./stderr.ts";
@@ -17,7 +18,7 @@ export function createAgentSdkExecution(deps: AgentSdkExecutionDeps): AgentSdkEx
   let cancelled = false;
   const recordFailure = (error: Error): void => {
     failures.push(error);
-    deps.log.error({ error: error.message }, "agent-sdk: query cleanup failed");
+    deps.log.error({ error: scrubbedText(error.message, NO_PROVIDER_SECRETS) }, "agent-sdk: query cleanup failed");
   };
   const cancel = (): void => {
     cancelled = true;
@@ -28,7 +29,7 @@ export function createAgentSdkExecution(deps: AgentSdkExecutionDeps): AgentSdkEx
   return {
     open: (connection, input, signal): AgentSdkQueryLease => {
       if (cancelled) {
-        throw new ProviderError({ kind: "aborted", retryable: false, message: "agent-sdk: execution scope is closed" });
+        throw new ProviderError({ kind: "aborted", retryable: false, message: ownText`agent-sdk: execution scope is closed` });
       }
       const owner = new OwnedQuery([connection, input, signal], deps, recordFailure, () => active.delete(owner));
       active.add(owner);
@@ -133,8 +134,8 @@ class OwnedQuery {
         query: this.query,
         signal: this.controller.signal,
         stderrTail: (): string => this.stderr.tail(),
-        safeErrorMessage: (error: unknown): string => this.safeErrorMessage(error),
-        safeCause: (error: unknown): Error => this.safeCause(error),
+        safeErrorMessage: (error: unknown): ScrubbedText => this.safeErrorMessage(error),
+        safeCause: (error: unknown): ScrubbedError => this.safeCause(error),
         failureClassOf: (error: unknown): ProviderErrorClass => this.failureClassOf(error),
         [Symbol.asyncDispose]: (): Promise<void> => this.close(),
       };
@@ -150,7 +151,7 @@ class OwnedQuery {
   private spawn(execute: NonNullable<AgentSdkExecutionDeps["spawn"]>): NonNullable<AgentSdkExecutionDeps["spawn"]> {
     return (options): ReturnType<NonNullable<AgentSdkExecutionDeps["spawn"]>> => {
       if (this.controller.signal.aborted) {
-        throw new ProviderError({ kind: "aborted", retryable: false, message: "agent-sdk: spawn was cancelled" });
+        throw new ProviderError({ kind: "aborted", retryable: false, message: ownText`agent-sdk: spawn was cancelled` });
       }
       const child = execute(options);
       this.physicalChild = child;
@@ -192,16 +193,16 @@ class OwnedQuery {
     return new ProviderError({ ...this.failureClassOf(error), message: this.safeErrorMessage(error), cause: this.safeCause(error) });
   }
 
-  private safeCause(error: unknown): Error {
+  private safeCause(error: unknown): ScrubbedError {
     return scrubbedError(error, this.secrets, this.safeErrorMessage(error));
   }
 
-  private safeErrorMessage(error: unknown): string {
+  private safeErrorMessage(error: unknown): ScrubbedText {
     const child = this.physicalChild;
     if (error instanceof Error && this.exitFailures.has(error) && child !== undefined) {
       const status = child.signalCode === null ? `code ${child.exitCode}` : `signal ${child.signalCode}`;
       const tail = this.stderr.tail();
-      return sanitizeApiError(`agent-sdk process exited with ${status}${tail.length === 0 ? "" : `: ${tail}`}`);
+      return scrubbedText(`agent-sdk process exited with ${status}${tail.length === 0 ? "" : `: ${tail}`}`, this.secrets);
     }
     return scrubbedText(errorMessage(error), this.secrets);
   }

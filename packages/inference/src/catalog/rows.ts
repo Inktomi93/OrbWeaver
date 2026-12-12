@@ -5,7 +5,9 @@ import type { ModelRetirement } from "@orb/contracts/inference";
 import { modelRetirementSchema } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
+import { quotedText } from "#backends/http";
 import { namedItems, noPriceMarkersLine, refusedLimitsLine, rowName, unknownModalitiesLine, unreadPriceOverridesLine, unservedRowsLine } from "#backends/wire";
+import type { ListReportSink } from "#contract";
 
 /** A stated limit: a positive safe integer, else nothing, so a bad list value leaves the limit assumed. */
 export const STATED_LIMIT = z.int().positive().nullable().optional().catch(null);
@@ -52,20 +54,22 @@ export interface UnknownModalities {
 
 /** Report the rows that state a modality the app does not know. The row's other modalities still apply; the unknown
  *  word is dropped, so a model that states one reads as if it stated less and the line says which row and which word. */
-export function reportUnknownModalities(warn: ((message: string) => void) | undefined, label: string, unknown: readonly UnknownModalities[]): void {
-  if (warn === undefined || unknown.length === 0) {
+export function reportUnknownModalities(sink: ListReportSink, label: string, unknown: readonly UnknownModalities[]): void {
+  if (sink.warn === undefined || unknown.length === 0) {
     return;
   }
-  warn(unknownModalitiesLine(label, unknown.length, namedItems(unknown.map((entry) => `${entry.row}: ${entry.words.join(", ")}`))));
+  sink.warn(
+    quotedText(unknownModalitiesLine(label, unknown.length, namedItems(unknown.map((entry) => `${entry.row}: ${entry.words.join(", ")}`))), sink.secrets),
+  );
 }
 
 /** Report the rows that state a negative price. The router uses it to say "no price" (its auto-routing rows state `-1`),
  *  so each such price reads as unpriced and the line names the row that carried it. */
-export function reportNoPriceMarkers(warn: ((message: string) => void) | undefined, label: string, rows: readonly string[]): void {
-  if (warn === undefined || rows.length === 0) {
+export function reportNoPriceMarkers(sink: ListReportSink, label: string, rows: readonly string[]): void {
+  if (sink.warn === undefined || rows.length === 0) {
     return;
   }
-  warn(noPriceMarkersLine(label, rows.length, namedItems(rows)));
+  sink.warn(quotedText(noPriceMarkersLine(label, rows.length, namedItems(rows)), sink.secrets));
 }
 
 /** A row that states price overrides this reader does not apply. */
@@ -76,20 +80,20 @@ export interface UnreadPriceOverrides {
 
 /** Report the rows whose price overrides are read as neither a prompt-length step nor a time-of-day window, so a price
  *  that changes is said to be unread and never mistaken for a flat one. */
-export function reportUnreadPriceOverrides(warn: ((message: string) => void) | undefined, label: string, unread: readonly UnreadPriceOverrides[]): void {
-  if (warn === undefined || unread.length === 0) {
+export function reportUnreadPriceOverrides(sink: ListReportSink, label: string, unread: readonly UnreadPriceOverrides[]): void {
+  if (sink.warn === undefined || unread.length === 0) {
     return;
   }
-  warn(unreadPriceOverridesLine(label, unread.length, namedItems(unread.map((entry) => `${entry.row}: ${entry.count}`))));
+  sink.warn(quotedText(unreadPriceOverridesLine(label, unread.length, namedItems(unread.map((entry) => `${entry.row}: ${entry.count}`))), sink.secrets));
 }
 
 /** Report the rows a list carries that no route of the row can dial: each names only request paths the row declares no
  *  route for, such as a batch-only variant, so it is left out of the list rather than offered as a model that fails. */
-export function reportUnservedRows(warn: ((message: string) => void) | undefined, label: string, rows: readonly string[]): void {
-  if (warn === undefined || rows.length === 0) {
+export function reportUnservedRows(sink: ListReportSink, label: string, rows: readonly string[]): void {
+  if (sink.warn === undefined || rows.length === 0) {
     return;
   }
-  warn(unservedRowsLine(label, rows.length, namedItems(rows)));
+  sink.warn(quotedText(unservedRowsLine(label, rows.length, namedItems(rows)), sink.secrets));
 }
 
 /** The field a limit is stated under, as a key path into one raw row. */
@@ -129,9 +133,9 @@ export function overWindowCaps(raw: readonly unknown[], window: LimitField, outp
 
 /** Report the limits a list stated that read as assumed: a value that is not a positive whole number, or an output cap
  *  above its own window. The row still lists; only the named limit is dropped. */
-export function reportRefusedLimits(warn: ((message: string) => void) | undefined, label: string, refused: readonly string[]): void {
-  if (warn === undefined || refused.length === 0) {
+export function reportRefusedLimits(sink: ListReportSink, label: string, refused: readonly string[]): void {
+  if (sink.warn === undefined || refused.length === 0) {
     return;
   }
-  warn(refusedLimitsLine(label, refused.length, namedItems(refused)));
+  sink.warn(quotedText(refusedLimitsLine(label, refused.length, namedItems(refused)), sink.secrets));
 }

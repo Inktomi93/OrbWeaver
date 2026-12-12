@@ -1,8 +1,9 @@
-import type { BuddyStepRef, CachePolicy, ChatApi, ModelListing, ProviderId, ResolvedWarning, TokenPricing } from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy, ChatApi, ProviderId, TokenPricing } from "@orb/contracts/inference";
 import type { ChatId, IdSource, InferenceTurnId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { WrapFetchArgs } from "#backends/language-model";
+import type { ScrubbedListing, ScrubbedText, ScrubbedWarning } from "#contract";
 import type { WireCaptureScope, WireCaptureSink } from "#src/contract/backend.ts";
 import type { RowQuery } from "#src/contract/capability.ts";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
@@ -31,7 +32,7 @@ export interface AnthropicBackendDeps {
   /** The catalog's Anthropic list, injected for the same reason as the side-gen loop: the wire composes, it does not
    *  reach up. */
   readonly fetchAnthropicModels: (dial: ModelsDial, fetchImpl: typeof fetch) => Promise<EndpointModel[]>;
-  readonly listAnthropicModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ModelListing>;
+  readonly listAnthropicModels: (dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId) => Promise<ScrubbedListing>;
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
   readonly routePricing: RoutePricing;
@@ -60,7 +61,7 @@ export interface AnthropicTransportDeps {
 export interface AnthropicCall {
   readonly connection: ResolvedOn<"anthropic-messages">;
   readonly deps: AnthropicTransportDeps;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly api: ChatApi;
   readonly chatId?: ChatId | undefined;
   /** The buddy build step this call serves; every send copies it onto the capture entry. */
@@ -78,5 +79,5 @@ export interface AnthropicCall {
    *  own body merges over them. */
   readonly samplerBody: Readonly<Record<string, unknown>>;
   /** The turn's warnings sink; the user's own body reports a wire-owned key it drops here. */
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
 }

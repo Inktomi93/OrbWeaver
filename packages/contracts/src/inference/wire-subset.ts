@@ -1,6 +1,12 @@
 // @orb/contracts/inference wire-subset — the one keyword-scrub engine behind every wire's JSON-Schema subset (D93).
 // Pure and isomorphic. One mode per wire class: which keywords an endpoint's grammar can express, never a vendor.
 // The walk is position-aware: under `properties`/`$defs`/`definitions` the keys are field names, never keywords.
+//
+// A tool's input root: on EVERY mode it is one object of named fields (`ObjectRootSchema` in `@orb/kit/json-schema`),
+// so the rule is no per-mode row. The Messages API types `input_schema.type` as the literal `"object"` and answers 400
+// "input_schema does not support oneOf, allOf, or anyOf at the top level" even beside `type: "object"`; OpenAI and
+// every compatible server read `function.parameters` as an object schema. `ChatTool` carries the type, and the plan
+// refuses a payload offered as a tool whose root breaks it (`objectRootViolations` in `wire-limits.ts`).
 
 import { isPlainObject } from "@orb/kit/guards";
 
@@ -249,6 +255,46 @@ const PATTERN_WITH_LENGTH: NodeRefusal = {
   test: (node) => (hasKeyword(node, PATTERN_KEYWORD) || hasKeyword(node, "format")) && LENGTH_BOUNDS.some((keyword) => hasKeyword(node, keyword)),
 };
 
+// The string formats vLLM's xgrammar backend compiles (`STRING_SUPPORTED_FORMATS` in vllm
+// `v1/structured_output/backend_xgrammar.py`). vLLM checks the list only for `response_format`; a strict tool's
+// schema rides a structural tag that skips the check, so another format would go out unenforced and unreported.
+const XGRAMMAR_FORMATS: ReadonlySet<string> = new Set<string>([
+  "email",
+  "date",
+  "time",
+  "date-time",
+  "duration",
+  "ipv4",
+  "ipv6",
+  "hostname",
+  "uuid",
+  "uri",
+  "uri-reference",
+  "uri-template",
+  "json-pointer",
+  "relative-json-pointer",
+]);
+
+const XGRAMMAR_UNSUPPORTED_FORMAT: NodeRefusal = {
+  label: "string format xgrammar cannot compile",
+  test: (node) => {
+    const format = keywordOf(node, "format");
+    return typeof format === "string" && !XGRAMMAR_FORMATS.has(format);
+  },
+};
+
+// xgrammar's regex engine errors on word boundaries, Unicode property escapes, backreferences, lookbehind and empty
+// classes, and drops a lookahead with a server-side warning only (xgrammar commit b0137572, "Support Lark regex flags").
+const XGRAMMAR_UNSUPPORTED_REGEX = /\\[1-9bBpPk]|\(\?<?[=!]|(?<!\\)\[\]/u;
+
+const XGRAMMAR_UNSUPPORTED_PATTERN: NodeRefusal = {
+  label: "regex feature xgrammar cannot compile",
+  test: (node) => {
+    const pattern = keywordOf(node, PATTERN_KEYWORD);
+    return typeof pattern === "string" && XGRAMMAR_UNSUPPORTED_REGEX.test(pattern);
+  },
+};
+
 // xgrammar refuses `propertyNames` beside any other property constraint.
 const PROPERTY_NAMES_CONFLICT: NodeRefusal = {
   label: "propertyNames beside property constraints",
@@ -354,11 +400,13 @@ export const WIRE_SUBSETS: Readonly<Record<WireSchemaMode, WireSubset>> = {
     clampMinItems: false,
     limits: { maxObjectProps: 5000, maxDepth: 10, maxEnumValues: 1000, maxNameChars: 120_000, maxLongEnumChars: 15_000 },
   },
-  // vLLM xgrammar compiles the bounds, so they survive; it refuses the array and number features below.
+  // vLLM xgrammar compiles the bounds, so they survive; it refuses the array and number features below. vLLM checks them
+  // (`has_xgrammar_unsupported_json_features`) only on `response_format`: a strict tool's structural tag compiles past
+  // them and ignores what it cannot express, so every one is refused here, before the call, for both vehicles.
   "guided-decoding": {
     strip: new Set<JsonSchemaKeyword>([...ANNOTATION_KEYWORDS, ...META_KEYWORDS]),
     refuse: new Set<JsonSchemaKeyword>(["multipleOf", "uniqueItems", "contains", "minContains", "maxContains", "patternProperties"]),
-    refuseNodes: [PATTERN_WITH_LENGTH, PROPERTY_NAMES_CONFLICT],
+    refuseNodes: [PATTERN_WITH_LENGTH, PROPERTY_NAMES_CONFLICT, XGRAMMAR_UNSUPPORTED_FORMAT, XGRAMMAR_UNSUPPORTED_PATTERN],
     stripNumberRanges: false,
     pinClosed: true,
     requireAllAsNullable: false,

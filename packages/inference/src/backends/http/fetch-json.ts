@@ -23,15 +23,15 @@ import type { DeclaredPath } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
-import { ProviderError } from "#contract";
+import type { ScrubbedText } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
+import { scrubbedCause, scrubbedText } from "#src/contract/sanitize.ts";
 import { cutOffReading, overreadLimit, readCapped, readSuccessBody, scrubbedBodyText } from "./capped-body.ts";
 import { classifyFailedAnswer, classifyHttpStatus, credentialDetail, refusalWords } from "./error-classify.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
 import { requestIdOf } from "./request-ids.ts";
-import { sanitizeApiError, scrubbedCause } from "./sanitize.ts";
-import { redactSecretsFromText } from "./secret-scrub.ts";
 import { CONTENT_TYPE, JSON_CONTENT_TYPE, PROBE_BODY_LIMIT, TRAILING_SLASH_RE } from "./wire-literals.ts";
 
 /** How long a server may take to answer a read that loads nothing (its identity, its model list, its sleep state)
@@ -40,14 +40,14 @@ export const SERVER_READ_TIMEOUT_MS = 3000;
 
 // The reflected upstream error body, made safe for a `ProviderError.message`: over-read → decode a JSON body's
 // escapes → by-value scrub → slice to the read bound → sanitize, which applies the cap every provider message obeys.
-// The order is the one this file's header and `./sanitize.ts` state.
-async function safeErrorBody(args: FetchJsonArgs, res: Response): Promise<{ readonly text: string; readonly raw: string }> {
+// The order is the one this file's header and `packages/inference/src/contract/sanitize.ts` state.
+async function safeErrorBody(args: FetchJsonArgs, res: Response): Promise<{ readonly text: ScrubbedText; readonly raw: string }> {
   const { secrets } = args;
   const raw = await readCapped(res, overreadLimit(secrets), secrets).catch((cut: unknown) => {
     throw cutOffReading(cut, res, args, args.signal.aborted);
   });
   // `raw` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
-  return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), raw };
+  return { text: scrubbedText(scrubbedBodyText(raw, secrets), secrets), raw };
 }
 
 /** The URL a `fetch` input names, which a relative redirect resolves against. */
@@ -72,11 +72,11 @@ const HTTP_ORIGIN_PROTOCOLS: readonly string[] = ["http:", "https:"];
 export function redirectRefusal(args: Pick<FetchJsonArgs, "label" | "secrets">, res: Response, requestUrl: string): ProviderError {
   const location = res.headers.get("location");
   const target = location === null ? null : URL.parse(location, requestUrl);
-  const address = target !== null && HTTP_ORIGIN_PROTOCOLS.includes(target.protocol) ? redactSecretsFromText(target.origin, args.secrets) : null;
+  const address = target !== null && HTTP_ORIGIN_PROTOCOLS.includes(target.protocol) ? target.origin : null;
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: redirectRefusalCopy(args.label, res.status, address),
+    message: scrubbedText(redirectRefusalCopy(args.label, res.status, address), args.secrets),
     apiErrorStatus: res.status,
   });
 }
@@ -84,25 +84,31 @@ export function redirectRefusal(args: Pick<FetchJsonArgs, "label" | "secrets">, 
 // A thrown `fetch` → the typed error, cancellation bound to THIS request's signal (never the error's text). Every
 // rejection of an injected fetch is its transport's answer, a refused endpoint included: inference cannot name the
 // server's egress refusal.
-function transportError(args: Pick<FetchJsonArgs, "label" | "signal">, cause: unknown): ProviderError {
+function transportError(args: Pick<FetchJsonArgs, "label" | "signal" | "secrets">, thrown: unknown): ProviderError {
+  const cause = scrubbedCause(thrown, args.secrets);
   // A request deadline that tripped is a stalled server, not the caller's cancel (`./idle-timeout.ts`).
   if (isIdleTrip(args.signal.reason)) {
-    return new ProviderError({ kind: "server", retryable: true, message: `${args.label}: ${errorMessage(args.signal.reason)}`, cause });
+    return new ProviderError({
+      kind: "server",
+      retryable: true,
+      message: ownText`${args.label}: ${scrubbedText(errorMessage(args.signal.reason), args.secrets)}`,
+      cause,
+    });
   }
   if (args.signal.aborted) {
-    return new ProviderError({ kind: "aborted", retryable: false, message: `${args.label}: request aborted`, cause });
+    return new ProviderError({ kind: "aborted", retryable: false, message: ownText`${args.label}: request aborted`, cause });
   }
-  return new ProviderError({ kind: "server", retryable: true, message: `${args.label}: transport failure`, cause });
+  return new ProviderError({ kind: "server", retryable: true, message: ownText`${args.label}: transport failure`, cause });
 }
 
 /** A success whose body is not JSON, read as its status reads ({@link classifyHttpStatus}): the server accepted the
  *  request, so the failure is final. It carries no cause, because the parser's error quotes the body's opening
  *  characters, which can be a cut of a credential that matches no spelling the by-value scrub knows, and a logger folds a
  *  cause's message into its line. */
-export function notJsonReply(label: string, status: number): ProviderError {
+export function notJsonReply(label: ScrubbedText, status: number): ProviderError {
   return new ProviderError({
     ...classifyHttpStatus(status),
-    message: `${label}: the endpoint answered ${status} with a body that is not JSON`,
+    message: ownText`${label}: the endpoint answered ${status} with a body that is not JSON`,
     apiErrorStatus: status,
   });
 }
@@ -122,10 +128,10 @@ async function failedAnswer(args: FetchJsonArgs, res: Response): Promise<Provide
   const headers = Object.fromEntries(res.headers);
   const classified = classifyFailedAnswer({ status: res.status, bodyText: raw, headers }, args.wire);
   const words = refusalWords(parseJsonText(raw), args.secrets) ?? text;
-  const requestId = requestIdOf(headers);
+  const requestId = requestIdOf(headers, args.secrets);
   return new ProviderError({
     ...classified,
-    message: `${args.label}: HTTP ${res.status}${words.length > 0 ? ` — ${words}` : ""}`,
+    message: words.length > 0 ? ownText`${args.label}: HTTP ${res.status} — ${words}` : ownText`${args.label}: HTTP ${res.status}`,
     apiErrorStatus: res.status,
     ...(requestId === undefined ? {} : { requestId }),
     ...credentialDetail(classified.kind, parseJsonText(raw), args.wire),

@@ -528,7 +528,7 @@ export async function driveRefusedChat(
     readonly asksSleep?: true;
     readonly attempts?: number;
   },
-): Promise<{ readonly error: ProviderError | null; readonly sent: readonly RecordedRequest[] }> {
+): Promise<{ readonly error: ProviderError | null; readonly sent: readonly RecordedRequest[]; readonly receipts: readonly string[] }> {
   const sent: RecordedRequest[] = [];
   const refusals = Array.from({ length: options.attempts ?? 1 }, () => options.refusal);
   const replies = options.asksSleep === true ? [(): Response => Response.json({ ["is_sleeping"]: false }), ...refusals] : refusals;
@@ -541,7 +541,7 @@ export async function driveRefusedChat(
   const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
   const request = await chatRequestFor(root, route, { script: { deltas: [], stop: "stop", tokensIn: 0, tokensOut: 0 }, ...options }, sink);
   const { error } = await settledProviderError(() => root.app.runtime.executor.runChatTurn(request));
-  return { error, sent };
+  return { error, sent, receipts: root.observability.logLines(1000) };
 }
 
 const reasonAsError = (reason: unknown): Error => (reason instanceof Error ? reason : new Error(String(reason)));

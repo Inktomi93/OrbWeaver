@@ -109,14 +109,13 @@ export {
   constrainExtractionSchema,
   constrainPopulateSchema,
   healedJournalTypes,
+  isUsableToolCall,
   malformedToolCallDetails,
-  malformedToolCalls,
   markMergeLosses,
   markRefusedQuestCalls,
   parseToolCallArgs,
   projectIssueSentValue,
   RPG_NO_CHANGES_TOOL,
-  RPG_TOOL_ROUND_TOOL_NAMES,
   recordToolCalls,
   rpgExtractionSchema,
   rpgPopulateSchema,
@@ -129,6 +128,7 @@ export {
 } from "./extraction.ts";
 
 export {
+  buildStructuredRoundTools,
   buildToolRoundWireTools,
   composePlaneTeaching,
   composePopulateTeaching,

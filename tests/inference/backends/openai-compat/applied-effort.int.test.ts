@@ -6,7 +6,7 @@
 import { OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import type { ChatToolDefinition } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectToolInput } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
@@ -17,7 +17,7 @@ const TOOL: ChatToolDefinition = {
   type: "function",
   name: "get_weather",
   description: "The current weather for a city.",
-  inputSchema: projectJsonSchema(z.object({ city: z.string() })),
+  inputSchema: projectToolInput(z.object({ city: z.string() })),
   inputShape: { city: z.string() },
 };
 

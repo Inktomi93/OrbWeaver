@@ -1,8 +1,9 @@
 // Preview the prospective encoders through owned, validated rows before reporting the cost of rebuilding.
-import type { VectorScope } from "@orb/contracts/embeddings";
+import type { VectorScope, WidthProbe } from "@orb/contracts/embeddings";
 import { VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
 import type { EmbedSpaceChangePreview, EmbedTargetRefusal, MovedSpaceFact, SpaceMove, UserConnection } from "@orb/contracts/inference";
+import { canFund } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
@@ -50,9 +51,16 @@ interface Target {
   readonly via: VectorTask;
   readonly row: UserConnection;
   readonly inPlace: UserConnectionId | null;
+  readonly widthProbe: WidthProbe;
 }
 
-async function proposedRow(ctx: ConnectionContext, principal: Principal, change: UpdateChange): Promise<UserConnection | null> {
+/** The edited row, and the stored row it was edited from. */
+interface Edit {
+  readonly stored: UserConnection;
+  readonly edited: UserConnection;
+}
+
+async function proposedEdit(ctx: ConnectionContext, principal: Principal, change: UpdateChange): Promise<Edit | null> {
   const row = await requireOwnedRow(ctx, principal, change.connectionId);
   if (!SPACE_PATCH_FIELDS.some((field) => change.patch[field] !== undefined)) {
     return null;
@@ -61,7 +69,13 @@ async function proposedRow(ctx: ConnectionContext, principal: Principal, change:
   if (!SPACE_PATCH_FIELDS.some((field) => patch[field] !== undefined && stableStringify(patch[field]) !== stableStringify(row[field]))) {
     return null;
   }
-  return { ...row, ...patch };
+  return { stored: row, edited: { ...row, ...patch } };
+}
+
+// The executor re-reads the stored row before it spends, so a row whose background work is off cannot fund the width
+// probe even when the edit switches it on; that edit's own write probes once it lands, and undoes itself on a refusal.
+function widthProbeOf(edit: Edit | null, row: UserConnection, via: VectorTask): WidthProbe {
+  return edit !== null && row.id === edit.edited.id && !canFund(edit.stored, via) && canFund(edit.edited, via) ? "at-write" : "now";
 }
 
 async function rowAfter(
@@ -77,11 +91,20 @@ async function rowAfter(
   return id === edited?.id ? edited : await requireOwnedRow(ctx, principal, id);
 }
 
+async function proposedChange(
+  ctx: ConnectionContext,
+  principal: Principal,
+  change: EmbedSpaceChange,
+): Promise<{ readonly edit: Edit | null; readonly edited: UserConnection | null; readonly rebind: Rebind }> {
+  if (change.kind !== "update") {
+    return { edit: null, edited: null, rebind: await rebindOf(ctx, principal, change) };
+  }
+  const edit = await proposedEdit(ctx, principal, change);
+  return { edit, edited: edit?.edited ?? null, rebind: new Map() };
+}
+
 async function proposedTargets(ctx: ConnectionContext, principal: Principal, change: EmbedSpaceChange, signal: AbortSignal): Promise<Target[]> {
-  const { edited, rebind } =
-    change.kind === "update"
-      ? { edited: await proposedRow(ctx, principal, change), rebind: new Map<VectorTask, UserConnectionId | null>() }
-      : { edited: null, rebind: await rebindOf(ctx, principal, change) };
+  const { edit, edited, rebind } = await proposedChange(ctx, principal, change);
   if (edited === null && rebind.size === 0) {
     return [];
   }
@@ -98,17 +121,17 @@ async function proposedTargets(ctx: ConnectionContext, principal: Principal, cha
   const image = await rowAfter(ctx, principal, { binding: rebind.get("imageEmbed"), current: imageNow }, edited);
   const targets: Target[] = [];
   if (textChanged && text !== null) {
-    targets.push({ task: "embed", via: "embed", row: text, inPlace: textNow });
+    targets.push({ task: "embed", via: "embed", row: text, inPlace: textNow, widthProbe: widthProbeOf(edit, text, "embed") });
   }
   if (image !== null) {
     const pixels = await vectorResolutionOf(ctx, principal, "imageEmbed", { connectionId: image.id, previewConnection: image, reach: "held", signal });
     if (pixels?.servesImages === true || (pixels === null && imageChanged)) {
-      targets.push({ task: "imageEmbed", via: "imageEmbed", row: image, inPlace: imageNow });
+      targets.push({ task: "imageEmbed", via: "imageEmbed", row: image, inPlace: imageNow, widthProbe: widthProbeOf(edit, image, "imageEmbed") });
       return targets;
     }
   }
   if (text !== null) {
-    targets.push({ task: "imageEmbed", via: "embed", row: text, inPlace: textNow });
+    targets.push({ task: "imageEmbed", via: "embed", row: text, inPlace: textNow, widthProbe: widthProbeOf(edit, text, "embed") });
   }
   return targets;
 }
@@ -136,7 +159,14 @@ async function checkTargets(
   const scopes: VectorScope[] = [];
   const moves: SpaceMove[] = [];
   for (const target of targets) {
-    const proof = await ctx.previewTargetMove({ ownerId: principal.userId, task: target.task, via: target.via, connection: target.row, signal });
+    const proof = await ctx.previewTargetMove({
+      ownerId: principal.userId,
+      task: target.task,
+      via: target.via,
+      connection: target.row,
+      widthProbe: target.widthProbe,
+      signal,
+    });
     if (proof.kind === "refused") {
       return { scopes, refusal: proof.refusal, spaceMove: mergedMove(moves) };
     }

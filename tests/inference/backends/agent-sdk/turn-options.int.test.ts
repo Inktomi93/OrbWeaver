@@ -8,7 +8,7 @@
 // handed and the answers they gave; the wire capture the runner sank is read through the debug door.
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatTool, ChatToolDefinition, ChatToolExecution } from "@orb/inference";
-import { projectJsonSchema } from "@orb/kit/json-schema";
+import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
@@ -24,21 +24,21 @@ const OFFERED: ChatToolDefinition = {
   type: "function",
   name: "lookup",
   description: "Look one thing up.",
-  inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { query: { type: "string" } }, required: ["query"] })),
   inputShape: { query: z.string() },
 };
 const RECORD_SCENE: ChatTool = {
   type: "function",
   name: "record_scene",
   description: "Record the scene.",
-  inputSchema: { type: "object", properties: { scene: { type: "string" } }, required: ["scene"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { scene: { type: "string" } }, required: ["scene"] })),
 };
 // A union the lifter has no zod shape for: the surface it belongs to cannot mount, and a half-mounted one would lose a plane silently.
 const UNLIFTABLE: ChatTool = {
   type: "function",
   name: "record_either",
   description: "Record either.",
-  inputSchema: { type: "object", properties: { either: { oneOf: [{ type: "string" }, { type: "number" }] } }, required: ["either"] },
+  inputSchema: present(toolInputOf({ type: "object", properties: { either: { oneOf: [{ type: "string" }, { type: "number" }] } }, required: ["either"] })),
 };
 const REPORT_FORMAT: ResponseFormat = { name: "report", schema: projectJsonSchema(z.object({ mood: z.string() })) };
 
@@ -210,7 +210,7 @@ test("a terminal tool mounts the schema the structured plan sends, the wire subs
     type: "function",
     name: "record_title",
     description: "Record the title.",
-    inputSchema: { type: "object", properties: { title: { type: "string", maxLength: 40 } }, required: ["title"] },
+    inputSchema: present(toolInputOf({ type: "object", properties: { title: { type: "string", maxLength: 40 } }, required: ["title"] })),
   };
   const run = await runTurn({ request: { tools: { terminal: [bounded] } }, scenario: { probeMcp: true } });
   const title = present(
@@ -241,12 +241,16 @@ test("a terminal tool whose schema faults while lifting fails the turn, where an
     type: "function",
     name: "record_fault",
     description: "Record a fault.",
-    inputSchema: Object.defineProperty({ type: "object" }, "properties", {
-      enumerable: true,
-      get(): never {
-        throw new Error(FAULTING_SCHEMA_MESSAGE);
-      },
-    }),
+    inputSchema: present(
+      toolInputOf(
+        Object.defineProperty({ type: "object" }, "properties", {
+          enumerable: true,
+          get(): never {
+            throw new Error(FAULTING_SCHEMA_MESSAGE);
+          },
+        }),
+      ),
+    ),
   };
   const run = await attemptedTurn({ request: { tools: { terminal: [faulting] } } });
   expect(run.outcome).toBeInstanceOf(Error);

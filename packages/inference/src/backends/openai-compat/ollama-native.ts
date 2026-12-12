@@ -4,7 +4,6 @@
 // sends `/api/chat` instead. Both ends are translated inside `wrapFetch`, the request in `shapeBody` and the reply
 // after its tap, so the wire capture holds the native body and the native reply while the SDK reads OpenAI chunks.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { joinRoleText, OUTPUT_CAP_FIELDS, PARALLEL_TOOL_CALLS_FIELD } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
@@ -23,7 +22,8 @@ import {
   SSE_DONE_LINE,
   serverRootOf,
 } from "#backends/http";
-import { ProviderError } from "#contract";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { NativeThinkPlan } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import { CHAT_BODY_KEY, CHAT_PART_TYPE, CHAT_WIRE_KEY, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
@@ -52,18 +52,22 @@ const DROPPED_KEYS: ReadonlySet<string> = new Set([
 
 type Json = Record<string, unknown>;
 
-function imageData(part: Json, label: string): string {
+function imageData(part: Json, label: ScrubbedText): string {
   const payload = part[CHAT_PART_TYPE.imageUrl];
   const url = isPlainObject(payload) ? payload["url"] : undefined;
   const parsed = typeof url === "string" ? parseDataUrl(url) : null;
   if (parsed === null) {
     // `/api/chat` takes base64 image bytes only; it never fetches a URL.
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: Ollama's chat route takes inline images only, and this one is a URL` });
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`${label}: Ollama's chat route takes inline images only, and this one is a URL`,
+    });
   }
   return parsed.data;
 }
 
-function contentOf(content: unknown, label: string): { readonly text: string; readonly images: readonly string[] } {
+function contentOf(content: unknown, label: ScrubbedText): { readonly text: string; readonly images: readonly string[] } {
   if (typeof content === "string" || content === null || content === undefined) {
     return { text: content ?? "", images: [] };
   }
@@ -77,7 +81,7 @@ function contentOf(content: unknown, label: string): { readonly text: string; re
 // Bytes that do not parse cannot heal on a retry: the destination would send the same bytes again. No cause: the parser's
 // error quotes the text's opening characters, a server line's or a model-written argument's, and a logger folds a cause's
 // message into its line.
-function notJson(message: string): ProviderError {
+function notJson(message: ScrubbedText): ProviderError {
   return new ProviderError({ kind: "invalid", retryable: false, message });
 }
 
@@ -87,7 +91,7 @@ function parsedArguments(raw: unknown): unknown {
   }
   const parsed = parseJsonText(raw);
   if (parsed === undefined) {
-    throw notJson("a replayed tool call carries arguments that are not JSON");
+    throw notJson(ownText`a replayed tool call carries arguments that are not JSON`);
   }
   return parsed;
 }
@@ -112,7 +116,7 @@ function rememberToolNames(calls: unknown, toolNames: Map<string, string>): void
   }
 }
 
-function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label: string): Json {
+function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label: ScrubbedText): Json {
   const { text, images } = contentOf(row["content"], label);
   const toolCalls = nativeToolCalls(row["tool_calls"]);
   const callId = typeof row["tool_call_id"] === "string" ? row["tool_call_id"] : undefined;
@@ -133,7 +137,7 @@ function nativeMessage(row: Json, toolNames: ReadonlyMap<string, string>, label:
 // `thinking`, and tool results paired with calls by name and id. The capture records the submitted history.
 // Ollama's llama-server chat path omits the separate thinking field while its Qwen3.5 renderer can place it in the
 // prompt, and the connection does not report which path handled a request (`docs/law/inference-local-servers-detail.md`).
-function nativeMessages(messages: unknown, label: string): Json[] {
+function nativeMessages(messages: unknown, label: ScrubbedText): Json[] {
   const rows = Array.isArray(messages) ? messages.filter(isPlainObject) : [];
   const toolNames = new Map<string, string>();
   return rows.map((row) => {
@@ -159,7 +163,7 @@ function thinkOf(
   effort: unknown,
   think: NativeThinkPlan | undefined,
   userOwned: ReadonlySet<string>,
-  warnings: ResolvedWarning[] | undefined,
+  warnings: ScrubbedWarning[] | undefined,
 ): boolean | string | undefined {
   if (effort === EFFORT_OFF) {
     return false;
@@ -199,10 +203,10 @@ function nativeOptions(body: Json, ours: Json, userOwned: ReadonlySet<string>): 
 function computedTopLevel(
   body: Json,
   args: {
-    readonly label: string;
+    readonly label: ScrubbedText;
     readonly think?: NativeThinkPlan | undefined;
     readonly keepAlive?: string | undefined;
-    readonly warnings?: ResolvedWarning[] | undefined;
+    readonly warnings?: ScrubbedWarning[] | undefined;
   },
   userOwned: ReadonlySet<string>,
 ): Json {
@@ -240,13 +244,13 @@ export function toOllamaChat(
   args: {
     readonly numCtx: number | undefined;
     readonly samplerKeys: ReadonlySet<string>;
-    readonly label: string;
+    readonly label: ScrubbedText;
     readonly think: NativeThinkPlan | undefined;
     readonly userOwned: ReadonlySet<string>;
     readonly keepAlive: string | undefined;
     readonly numBatch: number | undefined;
     /** Where a level `think` cannot spell is said. */
-    readonly warnings: ResolvedWarning[];
+    readonly warnings: ScrubbedWarning[];
   },
 ): Json {
   const options: Json = {};
@@ -392,23 +396,23 @@ const ollamaChatResponseSchema = z.looseObject({
     .optional(),
 });
 
-function parseLine(text: string, label: string): Json {
+function parseLine(text: string, label: ScrubbedText): Json {
   const parsed = parseJsonText(text);
   if (parsed === undefined) {
     // Not retryable, so a malformed body never spends the turn three times. A TRUNCATED body is the transient case, and
     // it is refused retryable elsewhere (`Ollama answered with no body`).
-    throw notJson(`${label}: Ollama sent a line that is not JSON`);
+    throw notJson(ownText`${label}: Ollama sent a line that is not JSON`);
   }
   const result = ollamaChatResponseSchema.safeParse(parsed);
   if (!result.success) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: Ollama sent a malformed native chat response` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: Ollama sent a malformed native chat response` });
   }
   return result.data;
 }
 
 // Ollama's NDJSON stream as OpenAI SSE: one `data:` chunk per line, then `[DONE]`. The shared reader cancels the server's
 // stream on every exit, a refused line and the consumer's cancel included, so an abort reaches the socket.
-function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): ReadableStream<Uint8Array> {
+function sseFromNdjson(body: ReadableStream<Uint8Array>, label: ScrubbedText): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const source = readingSource<Uint8Array, Uint8Array>(body, async function* (chunks): AsyncGenerator<Uint8Array> {
     const decoder = new TextDecoder();
@@ -420,7 +424,7 @@ function sseFromNdjson(body: ReadableStream<Uint8Array>, label: string): Readabl
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
       if (buffer.length > SSE_BUFFER_LIMIT) {
-        throw new ProviderError({ kind: "server", retryable: false, message: `${label}: an Ollama line ran past ${SSE_BUFFER_LIMIT} characters` });
+        throw new ProviderError({ kind: "server", retryable: false, message: ownText`${label}: an Ollama line ran past ${SSE_BUFFER_LIMIT} characters` });
       }
       for (const line of lines) {
         yield* encoded(line);
@@ -449,7 +453,7 @@ async function failedResponse(res: Response): Promise<Response> {
 }
 
 /** Ollama's reply (NDJSON, a JSON completion, or its error body) in the OpenAI shape the SDK reads. */
-export async function fromOllamaChat(res: Response, label: string): Promise<Response> {
+export async function fromOllamaChat(res: Response, label: ScrubbedText): Promise<Response> {
   if (!res.ok) {
     return await failedResponse(res);
   }
@@ -459,7 +463,7 @@ export async function fromOllamaChat(res: Response, label: string): Promise<Resp
     return new Response(JSON.stringify(body), { status: res.status, statusText: res.statusText, headers: headersWith(res, JSON_CONTENT_TYPE) });
   }
   if (res.body === null) {
-    throw new ProviderError({ kind: "server", retryable: true, message: `${label}: Ollama answered with no body` });
+    throw new ProviderError({ kind: "server", retryable: true, message: ownText`${label}: Ollama answered with no body` });
   }
   return new Response(sseFromNdjson(res.body, label), { status: res.status, statusText: res.statusText, headers: headersWith(res, EVENT_STREAM) });
 }

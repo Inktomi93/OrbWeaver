@@ -3,9 +3,11 @@
 import type { Wire } from "@orb/contracts/inference";
 import type { ZodType } from "zod";
 import { fetchJson, resolvedScrubSet } from "#backends/http";
+import type { ScrubbedText } from "#contract";
+import { ownText } from "#contract";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
 import { ProviderError } from "#src/contract/errors.ts";
-import type { ScrubSource } from "#src/contract/http.ts";
+import type { ScrubSource } from "#src/contract/sanitize.ts";
 import { listEnvelopeOf } from "./model-listing.ts";
 
 /** A list dial for a key and the row's transport: the row's headers ride the list as they ride a chat request, and the
@@ -14,7 +16,7 @@ export function modelsDialOf(args: {
   readonly baseUrl: string | null;
   readonly secret: string | null;
   readonly transport: ScrubSource["transport"];
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly signal: AbortSignal;
   readonly warn?: ModelsDial["warn"];
 }): ModelsDial {
@@ -25,7 +27,7 @@ export function modelsDialOf(args: {
 /** The server a list dial names. A draft may name none yet; a list read needs one. */
 export function listBaseUrl(dial: ModelsDial): string {
   if (dial.baseUrl === null) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${dial.label}: the connection carries no base URL` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${dial.label}: the connection carries no base URL` });
   }
   return dial.baseUrl;
 }
@@ -66,12 +68,12 @@ export async function readPagedList<Page>(read: PagedListRead<Page>): Promise<un
       wire: read.wire,
       signal: dial.signal,
     });
-    const page = listEnvelopeOf(read.envelope, result.json, dial.label);
+    const page = listEnvelopeOf(read.envelope, result.json, dial.label, dial.secrets);
     listed.push(...read.rowsOf(page));
     cursor = read.cursorOf(page);
     if (cursor !== undefined) {
       if (cursors.has(cursor)) {
-        throw new ProviderError({ kind: "invalid", retryable: false, message: `${dial.label}: the list repeated a page cursor` });
+        throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${dial.label}: the list repeated a page cursor` });
       }
       cursors.add(cursor);
     }

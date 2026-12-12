@@ -1,9 +1,10 @@
 // A ProviderError built with every field its constructor takes carries each one through toLog, rewrap and withPartialItems.
 // @subject packages/inference/src/contract/errors.ts
 import { modelIdSchema } from "@orb/contracts/inference";
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { brandedId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
+import { NO_PROVIDER_SECRETS, scrubbedError } from "#inference/contract/sanitize.ts";
 
 type Init = ConstructorParameters<typeof ProviderError>[0];
 
@@ -13,21 +14,21 @@ const FINISHED_ITEM = { text: "A summary the batch finished.", usage: { tokensIn
 const FULL = {
   kind: "rate_limit",
   retryable: true,
-  message: "the provider asked for a pause",
+  message: ownText`the provider asked for a pause`,
   resetsAt: 1_750_000_000_000,
   apiErrorStatus: 429,
   model: modelIdSchema.parse("carrier-model"),
   terminalReason: "rapid_refill_breaker",
-  detail: "tokens_per_minute",
+  detail: ownText`tokens_per_minute`,
   sessionId: brandedId("AgentSdkSessionId").parse("sdk-session-1"),
-  requestId: "req_carrier_1",
+  requestId: ownText`req_carrier_1`,
   width: { stated: 1024, measured: 768 },
   violations: [{ kind: "vendor-refused", mode: "hosted-common", rule: "oneOf" }],
-  imageRefusals: [{ cause: "ratio-unlisted", message: "carrier-model takes no 7:3 aspect ratio" }],
+  imageRefusals: [{ cause: "ratio-unlisted", message: ownText`carrier-model takes no 7:3 aspect ratio` }],
   partialItems: [FINISHED_ITEM, undefined],
   uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools"] },
   serverFact: { kind: "sampler", knob: "topK" },
-  cause: new Error("the transport failure"),
+  cause: scrubbedError(new Error("the transport failure"), NO_PROVIDER_SECRETS),
 } satisfies Required<Init>;
 
 /** The carried fields: the log reads every one but the cause chain, and logs the finished items as a count. */
@@ -52,7 +53,7 @@ test("toLog names every field the error carries, and logs the finished items onl
 test("rewrap carries every field forward under the new message and chains the original as its cause", () => {
   const original = new ProviderError(FULL);
 
-  const reframed = original.rewrap("reframed for the caller");
+  const reframed = original.rewrap(ownText`reframed for the caller`);
 
   expect(reframed.message).toBe("reframed for the caller");
   expect(reframed.cause).toBe(original);

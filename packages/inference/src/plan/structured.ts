@@ -4,12 +4,23 @@
 // Which tool choice rides is the tools planner's; this file only sets the choice a tool carrier needs.
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
-import type { ResolvedWarning, StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import { countWireSchemas, describeWireSchemaViolation, scrubViolations, scrubWireSchema, WARNING_CODE, WIRE_SUBSETS } from "@orb/contracts/inference";
+import type { StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
+import {
+  countWireSchemas,
+  describeWireSchemaViolation,
+  objectRootViolations,
+  scrubViolations,
+  scrubWireSchema,
+  WARNING_CODE,
+  WIRE_SUBSETS,
+} from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
+import { toolInputOf } from "@orb/kit/json-schema";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText, resolvedScrubSet } from "#src/contract/sanitize.ts";
 import type { ChatTool } from "../contract/chat.ts";
 import { ProviderError, SCHEMA_REJECTED_DETAIL } from "../contract/errors.ts";
-
 import type { Resolved } from "../contract/resolved.ts";
 import type { PlannedTool, StructuredAsk, StructuredPlan, StructuredRefusal, StructuredTarget, StructuredVehicleRow } from "../contract/structured.ts";
 import { STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
@@ -45,12 +56,15 @@ const STRICT_FORMAT_MODES: ReadonlySet<WireSchemaMode> = new Set<WireSchemaMode>
 
 // The endpoint states what it can do and the tool states what it asks for: `never` refuses even an explicit
 // `strict: true`, loudly, and `default-on` makes strict the default a tool opts out of.
-function strictOf(tool: ChatTool, target: StructuredTarget, downgrades: ResolvedWarning[]): boolean | undefined {
+function strictOf(tool: ChatTool, target: StructuredTarget, downgrades: ScrubbedWarning[]): boolean | undefined {
   if (target.strictTools === "never") {
     if (tool.strict !== undefined) {
       downgrades.push({
         code: WARNING_CODE.sdkUnsupportedTool,
-        message: `tool "${tool.name}" asked for strict input mode: this endpoint's row declares no strict JSON support, so the flag was not sent`,
+        message: quotedText(
+          `tool "${tool.name}" asked for strict input mode: this endpoint's row declares no strict JSON support, so the flag was not sent`,
+          NO_PROVIDER_SECRETS,
+        ),
       });
     }
     return;
@@ -70,7 +84,7 @@ interface PlannedToolScrub {
   readonly scrub: ReturnType<typeof scrubWireSchema>;
 }
 
-function planTool(tool: ChatTool, target: StructuredTarget, downgrades: ResolvedWarning[]): PlannedToolScrub {
+function planTool(tool: ChatTool, target: StructuredTarget, downgrades: ScrubbedWarning[]): PlannedToolScrub {
   const strict = strictOf(tool, target, downgrades);
   const mode = toolModeOf(target, strict);
   const scrub = scrubWireSchema(tool.inputSchema, mode);
@@ -81,7 +95,7 @@ function planTool(tool: ChatTool, target: StructuredTarget, downgrades: Resolved
 // A caller's tool as it goes out. One whose schema the strict grammar cannot carry goes out non-strict, loudly,
 // instead of failing the whole turn: a non-strict tool is prompt material no grammar compiles, and the turn's
 // other tools keep their strictness.
-function planCallerTool(tool: ChatTool, target: StructuredTarget, downgrades: ResolvedWarning[]): PlannedToolScrub {
+function planCallerTool(tool: ChatTool, target: StructuredTarget, downgrades: ScrubbedWarning[]): PlannedToolScrub {
   const planned = planTool(tool, target, downgrades);
   const refused = planned.tool.strict === true ? scrubViolations(planned.scrub, planned.mode, false) : [];
   if (refused.length === 0) {
@@ -89,7 +103,7 @@ function planCallerTool(tool: ChatTool, target: StructuredTarget, downgrades: Re
   }
   downgrades.push({
     code: WARNING_CODE.sdkUnsupportedTool,
-    message: `tool "${tool.name}" sent without strict input: ${refused.map(describeWireSchemaViolation).join("; ")}`,
+    message: quotedText(`tool "${tool.name}" sent without strict input: ${refused.map(describeWireSchemaViolation).join("; ")}`, NO_PROVIDER_SECRETS),
   });
   const mode = toolModeOf(target, false);
   const scrub = scrubWireSchema(tool.inputSchema, mode);
@@ -145,14 +159,19 @@ function toolVehicleAttempt(
   row: Extract<StructuredVehicleRow, { readonly native: false }>,
   { target, downgrades }: PlanningTurn,
 ): Attempt {
+  // A payload is any schema, but a tool's input root is one object on every wire: refuse before building the tool.
+  const inputSchema = toolInputOf(format.schema);
+  if (inputSchema === null) {
+    return { ok: false, violations: objectRootViolations(format.schema, target.mode) };
+  }
   const planned = planTool(
-    { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema: format.schema },
+    { type: "function", name: format.name, description: format.description ?? STRUCTURED_TOOL_DESCRIPTION, inputSchema },
     target,
     downgrades,
   );
   // The payload's refusals always block, strict or not: the caller reads its reply against this schema.
   const isStrict = planned.tool.strict === true;
-  const violations = [...scrubViolations(planned.scrub, planned.mode, true), ...(isStrict ? ceilingViolations(target, [planned.scrub.schema], 1) : [])];
+  const violations = [...scrubViolations(planned.scrub, planned.mode, false), ...(isStrict ? ceilingViolations(target, [planned.scrub.schema], 1) : [])];
   if (violations.length > 0) {
     return { ok: false, violations };
   }
@@ -186,7 +205,7 @@ function turnTarget(ask: StructuredAsk, endpoint: StructuredTarget): StructuredT
 // over the ceilings still rides one where the model takes tools; a model with no fitting vehicle is refused.
 function planStructured(ask: StructuredAsk, endpoint: StructuredTarget): StructuredPlan | StructuredRefusal {
   const target = turnTarget(ask, endpoint);
-  const downgrades: ResolvedWarning[] = [];
+  const downgrades: ScrubbedWarning[] = [];
   const turn: PlanningTurn = {
     target,
     downgrades,
@@ -199,7 +218,7 @@ function planStructured(ask: StructuredAsk, endpoint: StructuredTarget): Structu
 
 interface PlanningTurn {
   readonly target: StructuredTarget;
-  readonly downgrades: ResolvedWarning[];
+  readonly downgrades: ScrubbedWarning[];
   readonly callerTools: readonly PlannedToolScrub[];
   readonly toolChoice: LanguageModelV4ToolChoice | undefined;
 }
@@ -268,7 +287,7 @@ export function planStructuredFor(connection: Resolved, ask: StructuredAsk): Str
 }
 
 /** The plan a backend sends, or a typed refusal before any byte goes out. */
-export function requireStructuredPlan(connection: Resolved, ask: StructuredAsk, label: string): StructuredPlan {
+export function requireStructuredPlan(connection: Resolved, ask: StructuredAsk, label: ScrubbedText): StructuredPlan {
   const plan = planStructuredFor(connection, ask);
   if (plan.ok) {
     return plan;
@@ -276,9 +295,9 @@ export function requireStructuredPlan(connection: Resolved, ask: StructuredAsk, 
   throw new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `${label}: the structured request does not fit this model — ${plan.violations.map(describeWireSchemaViolation).join("; ")}`,
+    message: ownText`${label}: the structured request does not fit this model — ${quotedText(plan.violations.map(describeWireSchemaViolation).join("; "), resolvedScrubSet(connection))}`,
     model: connection.model,
-    detail: SCHEMA_REJECTED_DETAIL,
+    detail: ownText`${SCHEMA_REJECTED_DETAIL}`,
     violations: plan.violations,
   });
 }

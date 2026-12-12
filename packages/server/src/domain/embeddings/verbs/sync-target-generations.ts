@@ -2,7 +2,7 @@
 // stored target, not the previous binding, is what a re-point is measured against: re-binding the encoder the
 // target already names moves nothing, and a move queues its rebuild through the resolver's own trigger.
 
-import type { EmbeddingTask, PreviewTargetMoveOp } from "@orb/contracts/embeddings";
+import type { EmbeddingTask, PreviewTargetMoveOp, WidthProbe } from "@orb/contracts/embeddings";
 import type { EmbedTargetRefusal, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { isGuessed, leafAt } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
@@ -27,13 +27,14 @@ type Proof =
 /**
  * Probe one target's move before anything moves. A width the encoder does not make is the refusal the waiting write
  * reports, and so is an embedder that does not answer or refuses the row's key: an unchecked width is never accepted. An unresolvable binding
- * skips the target (its first write after it can resolve moves it).
+ * skips the target (its first write after it can resolve moves it). A preview whose stored row cannot fund the probe
+ * yet answers the move unprobed (`at-write`); a landing proof always probes, so the write that funds it is checked.
  */
 async function prove(
   ctx: EmbeddingsContext,
   ownerId: UserId,
   target: SyncTarget,
-  call: { readonly signal: AbortSignal; readonly previewConnection?: UserConnection },
+  call: { readonly signal: AbortSignal; readonly previewConnection?: UserConnection; readonly widthProbe: WidthProbe },
 ): Promise<Proof> {
   let truncatable = false;
   let assumed = false;
@@ -45,7 +46,9 @@ async function prove(
     const { capability, facts } = move.connection;
     truncatable = capability.kind === "embedding" && capability.embedding.mrl;
     assumed = facts.kind === "embedding" && isGuessed(leafAt(facts.leaves, ["dims"]));
-    await probeWidth(ctx, move.connection, target.via, move.dims);
+    if (call.widthProbe === "now") {
+      await probeWidth(ctx, move.connection, target.via, move.dims);
+    }
     return { kind: "move", generationId: move.id, spaceMove: move.spaceMove };
   } catch (error) {
     const width = widthMismatchOf(error);
@@ -78,7 +81,8 @@ function probeRefusal(ctx: EmbeddingsContext, error: unknown, scope: { readonly 
 }
 
 export function createPreviewTargetMove(ctx: EmbeddingsContext): PreviewTargetMoveOp<AbortSignal> {
-  return async ({ ownerId, task, via, connection, signal }) => await prove(ctx, ownerId, { task, via }, { signal, previewConnection: connection });
+  return async ({ ownerId, task, via, connection, signal, widthProbe }) =>
+    await prove(ctx, ownerId, { task, via }, { signal, previewConnection: connection, widthProbe });
 }
 
 export function createSyncTargetGenerations(ctx: EmbeddingsContext): EmbeddingsService["syncTargetGenerations"] {
@@ -96,7 +100,7 @@ export function createSyncTargetGenerations(ctx: EmbeddingsContext): EmbeddingsS
     // Every move is proved before any is made: a switch purges the old index, so a refusal must find both untouched.
     const proofs: { readonly target: SyncTarget; readonly proof: Proof }[] = [];
     for (const target of targets) {
-      const proof = await prove(ctx, ownerId, target, { signal });
+      const proof = await prove(ctx, ownerId, target, { signal, widthProbe: "now" });
       if (proof.kind === "refused") {
         return proof.refusal;
       }

@@ -12,7 +12,6 @@ import type {
   GenerationCapability,
   GenerationRead,
   Range,
-  ResolvedWarning,
   SamplerKnob,
   SamplerStage,
   SamplingCapability,
@@ -21,6 +20,9 @@ import type {
 } from "@orb/contracts/inference";
 import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import type { ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ResolveChatOptions } from "../contract/chat-posture.ts";
 import { postureOfRequest } from "../contract/chat-posture.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "../contract/resolve.ts";
@@ -52,14 +54,14 @@ function holdsMeaning(knob: SamplingRangeKnob, value: number): boolean {
   return value === off || Object.values(special ?? {}).includes(value);
 }
 
-function resolveNumeric(label: SamplingRangeKnob, value: number | undefined, range: Range | undefined, warnings: ResolvedWarning[]): number | undefined {
+function resolveNumeric(label: SamplingRangeKnob, value: number | undefined, range: Range | undefined, warnings: ScrubbedWarning[]): number | undefined {
   if (value === undefined) {
     return;
   }
   if (range === undefined) {
     // An off for a knob the server never applies loses nothing, so only a value that would have changed the output is named.
     if (value !== SAMPLER_MEANINGS[label].off) {
-      warnings.push(droppedKnob(label, `${label} ignored: model does not expose a ${label} range`));
+      warnings.push(droppedKnob(label, ownText`${label} ignored: model does not expose a ${label} range`));
     }
     return;
   }
@@ -72,27 +74,30 @@ function resolveNumeric(label: SamplingRangeKnob, value: number | undefined, ran
       code: WARNING_CODE.samplingKnobClamped,
       knob: label,
       value: clamped,
-      message: `${label} ${String(value)} sent as ${String(clamped)}: the server takes ${String(range.min)} to ${String(range.max)}`,
+      message: quotedText(
+        `${label} ${String(value)} sent as ${String(clamped)}: the server takes ${String(range.min)} to ${String(range.max)}`,
+        NO_PROVIDER_SECRETS,
+      ),
     });
   }
   return clamped;
 }
 
-function resolveFlag<T>(label: AdjustedKnob, value: T | undefined, supported: boolean | undefined, warnings: ResolvedWarning[]): T | undefined {
+function resolveFlag<T>(label: AdjustedKnob, value: T | undefined, supported: boolean | undefined, warnings: ScrubbedWarning[]): T | undefined {
   if (value === undefined) {
     return;
   }
   if (supported !== true) {
-    warnings.push(droppedKnob(label, `${label} ignored: model does not support ${label}`));
+    warnings.push(droppedKnob(label, ownText`${label} ignored: model does not support ${label}`));
     return;
   }
   return value;
 }
 
 // A stated sampler the model takes only with reasoning off, on a turn that does not send reasoning off.
-function dropWithheld(label: SamplerKnob, value: unknown, warnings: ResolvedWarning[]): undefined {
+function dropWithheld(label: SamplerKnob, value: unknown, warnings: ScrubbedWarning[]): undefined {
   if (value !== undefined) {
-    warnings.push(droppedKnob(label, `${label} ignored: this model takes ${label} only with reasoning off`));
+    warnings.push(droppedKnob(label, ownText`${label} ignored: this model takes ${label} only with reasoning off`));
   }
 }
 
@@ -132,7 +137,7 @@ function statedCeilingCap(capability: GenerationCapability, reasoning: ResolvedR
 // The count ceiling on a list knob (`maxStopSequences`): the first `ceiling` entries ride and the rest are named in one
 // `sampling_knob_dropped` carrying `partial`. A vendor answers a 400 for the whole list past its maximum, so clipping
 // here is the difference between a shortened request and a refusal that costs the turn.
-function trimToCeiling(values: readonly string[] | undefined, ceiling: number | undefined, warnings: ResolvedWarning[]): readonly string[] | undefined {
+function trimToCeiling(values: readonly string[] | undefined, ceiling: number | undefined, warnings: ScrubbedWarning[]): readonly string[] | undefined {
   if (values === undefined || ceiling === undefined || values.length <= ceiling) {
     return values;
   }
@@ -141,14 +146,14 @@ function trimToCeiling(values: readonly string[] | undefined, ceiling: number | 
     code: WARNING_CODE.samplingKnobDropped,
     knob: "stop",
     partial: { dropped, sent: ceiling },
-    message: `stop cut from ${values.length} to ${ceiling}: this model accepts at most ${ceiling} stop sequences, so the last ${dropped} were not sent`,
+    message: ownText`stop cut from ${values.length} to ${ceiling}: this model accepts at most ${ceiling} stop sequences, so the last ${dropped} were not sent`,
   });
   return values.slice(0, ceiling);
 }
 
 // The exclusive-pair rule: for each declared pair, when both resolved, keep the first-listed and drop the other with
 // `sampling_knob_conflict`. Runs after gating so a knob the model never exposed is not "in conflict" with anything.
-function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["exclusive"], warnings: ResolvedWarning[]): ResolvedSampling {
+function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["exclusive"], warnings: ScrubbedWarning[]): ResolvedSampling {
   if (pairs === undefined || pairs.length === 0) {
     return sampling;
   }
@@ -160,7 +165,7 @@ function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["ex
         code: WARNING_CODE.samplingKnobConflict,
         knob: drop,
         keptKnob: keep,
-        message: `${drop} ignored: this model rejects ${keep} and ${drop} together — ${keep} kept`,
+        message: ownText`${drop} ignored: this model rejects ${keep} and ${drop} together — ${keep} kept`,
       });
     }
   }
@@ -171,7 +176,7 @@ function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["ex
 function resolveSlop(
   params: UserIntent,
   s: GenerationCapability["sampling"],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): Pick<ResolvedSampling, "slopList" | "slopStrength"> {
   const slopList = resolveFlag("slopList", params.slopList, s.slopList, warnings);
   const slopStrength = resolveFlag("slopStrength", params.slopStrength, s.slopStrength, warnings);
@@ -185,7 +190,7 @@ function thinksThisTurn(capability: GenerationCapability, reasoning: ResolvedRea
   return reasoning.enabled || (enabled && reasoning.offChosen !== true && defaultEnabled !== false);
 }
 
-function resolveSampling(params: UserIntent, capability: GenerationCapability, reasoning: ResolvedReasoning, warnings: ResolvedWarning[]): ResolvedSampling {
+function resolveSampling(params: UserIntent, capability: GenerationCapability, reasoning: ResolvedReasoning, warnings: ScrubbedWarning[]): ResolvedSampling {
   const s = capability.sampling;
   const withheld = new Set(thinksThisTurn(capability, reasoning) ? (capability.reasoning.offOnlySamplers ?? []) : []);
   const flag = <T>(label: Exclude<SamplerKnob, SamplingRangeKnob>, value: T | undefined): T | undefined =>
@@ -242,13 +247,13 @@ function stageOrderFor(
 function resolveSamplerOrder(
   wanted: UserIntent["samplerOrder"],
   orderable: GenerationCapability["sampling"]["samplerOrder"],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): readonly SamplerStage[] | undefined {
   if (wanted === undefined) {
     return;
   }
   if (orderable === undefined) {
-    warnings.push(droppedKnob("samplerOrder", "samplerOrder ignored: this model's server takes no sampler order"));
+    warnings.push(droppedKnob("samplerOrder", ownText`samplerOrder ignored: this model's server takes no sampler order`));
     return;
   }
   const unorderable = wanted.filter((stage) => !orderable.includes(stage));
@@ -256,18 +261,18 @@ function resolveSamplerOrder(
     warnings.push({
       code: WARNING_CODE.samplingKnobDropped,
       knob: "samplerOrder",
-      message: `samplerOrder stages ${unorderable.join(", ")} ignored: this model's server cannot order them`,
+      message: quotedText(`samplerOrder stages ${unorderable.join(", ")} ignored: this model's server cannot order them`, NO_PROVIDER_SECRETS),
     });
   }
   return completeSamplerOrder(wanted, orderable);
 }
 
-function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verbosity[] | undefined, warnings: ResolvedWarning[]): Verbosity | undefined {
+function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verbosity[] | undefined, warnings: ScrubbedWarning[]): Verbosity | undefined {
   if (wanted === undefined) {
     return;
   }
   if (levels?.includes(wanted) !== true) {
-    warnings.push({ code: WARNING_CODE.verbosityDropped, message: VERBOSITY_DROPPED_WARNING });
+    warnings.push({ code: WARNING_CODE.verbosityDropped, message: ownText`${VERBOSITY_DROPPED_WARNING}` });
     return;
   }
   return wanted;
@@ -278,13 +283,13 @@ function resolveVerbosity(wanted: UserIntent["verbosity"], levels: readonly Verb
 function resolveReasoningMode(
   wanted: UserIntent["reasoningMode"],
   modes: GenerationCapability["reasoning"]["executionModes"],
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): UserIntent["reasoningMode"] {
   if (wanted === undefined) {
     return;
   }
   if (modes?.includes(wanted) !== true) {
-    warnings.push({ code: WARNING_CODE.reasoningModeDropped, message: REASONING_MODE_DROPPED_WARNING });
+    warnings.push({ code: WARNING_CODE.reasoningModeDropped, message: ownText`${REASONING_MODE_DROPPED_WARNING}` });
     return;
   }
   return wanted;
@@ -292,12 +297,12 @@ function resolveReasoningMode(
 
 // The provider's context compression rides only on a route that sends its plugin; an ask on any other route is a
 // stated drop, so the route selector never counts that route as carrying the turn.
-function resolveContextCompression(wanted: UserIntent["providerContextCompression"], capability: GenerationCapability, warnings: ResolvedWarning[]): boolean {
+function resolveContextCompression(wanted: UserIntent["providerContextCompression"], capability: GenerationCapability, warnings: ScrubbedWarning[]): boolean {
   if (wanted !== true) {
     return false;
   }
   if (capability.contextCompression !== true) {
-    warnings.push(droppedKnob("providerContextCompression", CONTEXT_COMPRESSION_DROPPED_WARNING));
+    warnings.push(droppedKnob("providerContextCompression", ownText`${CONTEXT_COMPRESSION_DROPPED_WARNING}`));
     return false;
   }
   return true;
@@ -305,12 +310,12 @@ function resolveContextCompression(wanted: UserIntent["providerContextCompressio
 
 // `modalities: ["text","image"]` rides the wire only when the preset asks and the model produces images; a knob on a
 // text-only model drops like every other unsupported knob.
-function resolveReplyImages(params: UserIntent, capability: GenerationCapability, warnings: ResolvedWarning[]): boolean {
+function resolveReplyImages(params: UserIntent, capability: GenerationCapability, warnings: ScrubbedWarning[]): boolean {
   if (params.replyMedia !== "text+image") {
     return false;
   }
   if (!capability.output.modalities.includes("image")) {
-    warnings.push(droppedKnob("replyMedia", REPLY_MEDIA_DROPPED_WARNING));
+    warnings.push(droppedKnob("replyMedia", ownText`${REPLY_MEDIA_DROPPED_WARNING}`));
     return false;
   }
   return true;
@@ -322,18 +327,18 @@ function resolveLogprobs(
   wanted: UserIntent["logprobs"],
   capability: GenerationCapability,
   reasoning: ResolvedReasoning,
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): number | undefined {
   if (wanted === undefined) {
     return;
   }
   const offered = capability.logprobs;
   if (offered === undefined) {
-    warnings.push(droppedKnob("logprobs", LOGPROBS_UNOFFERED_WARNING));
+    warnings.push(droppedKnob("logprobs", ownText`${LOGPROBS_UNOFFERED_WARNING}`));
     return;
   }
   if (offered.offOnly === true && reasoning.offChosen !== true) {
-    warnings.push(droppedKnob("logprobs", LOGPROBS_REASONING_WARNING));
+    warnings.push(droppedKnob("logprobs", ownText`${LOGPROBS_REASONING_WARNING}`));
     return;
   }
   return Math.min(wanted, offered.maxDepth);
@@ -341,7 +346,7 @@ function resolveLogprobs(
 
 export function resolveChat(params: UserIntent, read: GenerationRead, options: ResolveChatOptions): ResolvedChatKnobs {
   const capability = read.generation;
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const posture = postureOfRequest(options.posture);
   const intent = postureIntent(params, capability, posture, warnings);
   // Resolve the output cap FIRST: the budget-mode reasoning clamp fits the reasoning budget against it.

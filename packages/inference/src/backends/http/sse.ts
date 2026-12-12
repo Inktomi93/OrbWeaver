@@ -12,7 +12,7 @@
 // fail a complete turn; the SDK downstream frames those bytes itself.
 
 import { parseJsonText } from "@orb/kit/json";
-import { ProviderError } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import { SSE_DONE } from "./wire-literals.ts";
 
 const SSE_DATA_PREFIX = "data:";
@@ -39,7 +39,7 @@ function parseSseLine(line: string): SseLine {
   }
   const value = parseJsonText(payload);
   if (value === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: SSE_NOT_JSON_MESSAGE });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${SSE_NOT_JSON_MESSAGE}` });
   }
   return { kind: "data", value };
 }

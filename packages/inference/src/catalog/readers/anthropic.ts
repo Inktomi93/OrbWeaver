@@ -1,12 +1,13 @@
 // The Anthropic Models API (`GET /v1/models`): each row's window, output ceiling, thinking types, efforts, image input,
 // structured output and retirement, read for the advertised tier. Each row decodes alone; a field of the wrong shape
 // states nothing and never costs its row. `pdf_input` is the `file` input: the Messages wire carries a PDF as a document.
-import type { ModelListing, ProviderId } from "@orb/contracts/inference";
+import type { ProviderId } from "@orb/contracts/inference";
 import { WIRE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { ANTHROPIC_KEY_HEADER, anthropicBaseUrl } from "#backends/anthropic-messages";
 import { MODELS_PATH } from "#backends/http";
 import { bareCatalogEntry, decodeRows, failedListing, listBaseUrl, listHeaders, listingOf, readPagedList, reportSkipped } from "#backends/wire";
+import type { ScrubbedListing } from "#contract";
 import type { LimitField } from "#src/catalog/rows.ts";
 import { overWindowCaps, refusedLimits, reportRefusedLimits, retirementOf, STATED_DATE, STATED_LIMIT, statedLimits } from "#src/catalog/rows.ts";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
@@ -120,14 +121,14 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
     cursorOf: (page) => (page["has_more"] === true ? (page["last_id"] ?? undefined) : undefined),
   });
   const { rows, skipped } = decodeRows(listed, rowSchema);
-  reportSkipped(dial.warn, LIST_LABEL, listed.length, skipped);
-  reportRefusedLimits(dial.warn, LIST_LABEL, [...refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]), ...overWindowCaps(listed, WINDOW_FIELD, OUTPUT_FIELD)]);
+  reportSkipped(dial, LIST_LABEL, listed.length, skipped);
+  reportRefusedLimits(dial, LIST_LABEL, [...refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]), ...overWindowCaps(listed, WINDOW_FIELD, OUTPUT_FIELD)]);
   return rows.map(endpointModelOf);
 }
 
 /** The model list for one dial, a saved row's or a draft's (`packages/inference/src/catalog/listing.ts`): each row's id, name, window, output
  *  ceiling, input and retirement as the picker reads them. */
-export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ModelListing> {
+export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fetch, provider: ProviderId): Promise<ScrubbedListing> {
   try {
     const rows = await fetchAnthropicModels(dial, fetchImpl);
     const models = rows.map((row) => ({
@@ -136,7 +137,7 @@ export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fe
       ...(row.input === undefined ? {} : { inputModalities: [...row.input] }),
       ...(row.retirement === undefined ? {} : { retirement: row.retirement }),
     }));
-    return listingOf(models, { route: { provider, wire: WIRE.anthropicMessages }, label: dial.label, warn: dial.warn });
+    return listingOf(models, { route: { provider, wire: WIRE.anthropicMessages }, label: dial.label, warn: dial.warn, secrets: dial.secrets });
   } catch (err) {
     // A catalog read failure is not a generation failure: the model pane reads `{ listed: false, reason }`, and an
     // explicit model still runs.

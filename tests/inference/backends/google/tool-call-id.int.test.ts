@@ -1,10 +1,12 @@
 // Gemini names no id on a function call, so the SDK mints one. It mints from the runtime's injected id source, so a
 // replayed turn names its call the same way every run.
 // @subject packages/inference/src/backends/google/model.ts
+
 import type { ChatTool } from "@orb/inference";
 import { textPart } from "@orb/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { createSeededIds } from "@orb/testkit/iso";
+import { toolInputOf } from "@orb/kit/json-schema";
+import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -13,7 +15,7 @@ const LOOKUP: ChatTool = {
   type: "function",
   name: "lookup",
   description: "Look up a fact",
-  inputSchema: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"], additionalProperties: false },
+  inputSchema: present(toolInputOf({ type: "object", properties: { topic: { type: "string" } }, required: ["topic"], additionalProperties: false })),
 };
 
 /** Gemini's reply: one function call, which carries no `id`. */

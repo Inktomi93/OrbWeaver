@@ -28,6 +28,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import { planAnthropicTurn } from "#backends/anthropic-messages";
 import { planGoogleTurn } from "#backends/google";
 import { planChatCompletionsTurn, planResponsesTurn } from "#backends/openai-compat";
+import { joinedText, ownText } from "#contract";
 import type { ChatRequest, ChatRequestOnApi, ChatTurnTask, SessionWire, TranscriptChatRequest } from "../contract/chat.ts";
 import { carriesHistory, holdsSession, holdsTranscript } from "../contract/chat.ts";
 import type { ComposedTurn, ComposeRefusal } from "../contract/compose.ts";
@@ -101,9 +102,9 @@ export function chooseRoute<R extends RankedRoute>(routes: readonly R[], compose
 
 /** The refusal when no offered route carries the turn: each route by its api, with what collided there. */
 export function routeRefusalError(refusals: readonly RouteRefusal[], connection: Pick<Resolved, "model" | "providerId">): ProviderError {
-  const named = refusals.map(({ api, refusal }) => `${api}: ${composeRefusalReason(refusal)}`);
+  const named = refusals.map(({ api, refusal }) => ownText`${api}: ${composeRefusalReason(refusal)}`);
   return uncomposableError({
-    message: `${chatLabelOf(connection)}: no route this connection offers can carry the turn — ${named.join(" | ")}`,
+    message: ownText`${chatLabelOf(connection)}: no route this connection offers can carry the turn — ${joinedText(named, " | ")}`,
     model: connection.model,
     refusals: refusals.map(({ refusal }) => refusal),
     pinned: null,
@@ -119,10 +120,13 @@ function pinnedRefusalError(
   auto: ChatApi | null,
   connection: Pick<Resolved, "model" | "providerId">,
 ): ProviderError {
-  const instead = auto === null ? "no other route this connection offers can carry it either" : `auto would send it on ${auto}`;
-  const reasons = refusals.map(({ refusal }) => composeRefusalReason(refusal)).join(" | ");
+  const instead = auto === null ? ownText`no other route this connection offers can carry it either` : ownText`auto would send it on ${auto}`;
+  const reasons = joinedText(
+    refusals.map(({ refusal }) => composeRefusalReason(refusal)),
+    " | ",
+  );
   return uncomposableError({
-    message: `${chatLabelOf(connection)}, pinned to ${api}: ${reasons} — ${instead}`,
+    message: ownText`${chatLabelOf(connection)}, pinned to ${api}: ${reasons} — ${instead}`,
     model: connection.model,
     refusals: refusals.map(({ refusal }) => refusal),
     pinned: api,

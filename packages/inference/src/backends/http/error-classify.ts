@@ -1,4 +1,4 @@
-// The HTTP status → typed `ProviderErrorKind` table, the transport-name fallback and the `ProviderError` builder every
+// The HTTP status → typed `ProviderErrorKind` table, the transport fallback and the `ProviderError` builder every
 // HTTP-based runner classifies through: the one home of "an HTTP failure → the cross-provider error vocabulary".
 //
 // SCOPE: the HTTP path only. The agent-sdk assistant and result-subtype classifiers import
@@ -12,18 +12,23 @@ import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import type { ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
-import { ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL } from "#contract";
+import type { ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, Resolved, ScrubbedText } from "#contract";
+import { ownText, ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL } from "#contract";
 import type { HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
+import { decodedJsonText, resolvedScrubSet, scrubbedCause, scrubbedText } from "#src/contract/sanitize.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { requestIdOf } from "./request-ids.ts";
-import { decodedJsonText, resolvedScrubSet, scrubbedCause, scrubbedText } from "./sanitize.ts";
 
-// Transport-name patterns on the hot error-classification path.
+// Transport words in the message of a status-less failure no transport class names, such as an in-band stream error.
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
-const ABORT_NAME_RE = /abort/i;
+
+// undici's connection faults (`ConnectTimeoutError`, `HeadersTimeoutError`, `BodyTimeoutError`, `SocketError`), raised as
+// the `cause` of fetch's `TypeError`. They last only as long as the connection, so a retry may reach the server. Each is
+// read by the `code` undici documents as its class's identity: D61 B5a's `orb/no-raw-egress` refuses an undici import
+// here, and Node's fetch raises its own bundled copy's classes anyway. `UNREACHABLE_CODES` reads the same field.
+const TRANSIENT_UNDICI_CODES: ReadonlySet<string> = new Set(["UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET"]);
 
 // The system error codes a fetch raises when the endpoint cannot be reached, read off the error's typed `code` down the
 // cause chain (undici wraps them in `TypeError: fetch failed`), never off its message. A name that does not resolve or a
@@ -196,21 +201,27 @@ function overflowsContext(bodyText: string | undefined): boolean {
   return CONTEXT_OVERFLOW_BODY.test(refusalProse(body));
 }
 
-// Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
-// with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
-// caller can decide on the `unknown` floor.
-function classifyTransportName(name: string, message: string): ProviderErrorClass | null {
-  // An error named an abort is a cancellation whatever its message says, so it is tested first and never retried: the
-  // transient regex reads the message too, and an abort whose message contains "connection" or "timeout" would otherwise
-  // be re-run as a transient fault. This backs up `./abort-flatten.ts`. Nothing legitimately transient is named `*Abort*`.
-  if (ABORT_NAME_RE.test(name)) {
-    return { kind: "aborted", retryable: false };
+// The fallback for a failure with no HTTP status: a transport class down the cause chain, then the message's transport
+// words. `null` when nothing matches, so the caller decides on the `unknown` floor.
+//
+// SECURITY: an error's `name` is never read. Any thrown value can carry any name, so a caller's abort reason or a provider
+// error named for an abort or a timeout would decide whether a turn is re-run and billed again. A class is tested first,
+// before the message: an abort whose message contains "connection" or "timeout" is still a cancellation, never retried.
+// This backs up `./abort-flatten.ts`.
+function classifyTransport(error: unknown): ProviderErrorClass | null {
+  const seen = new Set<unknown>();
+  for (let at: unknown = error; Error.isError(at) && !seen.has(at); at = at.cause) {
+    seen.add(at);
+    // The platform rejects a fetch with its signal's `DOMException`: a cancel, or the deadline of `AbortSignal.timeout`.
+    if (at instanceof DOMException && at.code === DOMException.ABORT_ERR) {
+      return { kind: "aborted", retryable: false };
+    }
+    const code = isPlainObject(at) ? at["code"] : undefined;
+    if ((at instanceof DOMException && code === DOMException.TIMEOUT_ERR) || (typeof code === "string" && TRANSIENT_UNDICI_CODES.has(code))) {
+      return { kind: "server", retryable: true };
+    }
   }
-  const haystack = `${name} ${message}`;
-  if (TRANSIENT_TRANSPORT_RE.test(haystack)) {
-    return { kind: "server", retryable: true };
-  }
-  return null;
+  return TRANSIENT_TRANSPORT_RE.test(errorMessage(error)) ? { kind: "server", retryable: true } : null;
 }
 
 // The endpoint was out of reach, from the first system code down the cause chain that names it so.
@@ -336,9 +347,9 @@ function credentialCodeOf(body: unknown, wire: Wire): (typeof CREDENTIAL_ERROR_C
 }
 
 /** The `detail` an `auth_failed` failure carries when its parsed upstream body names the key by a structured code. */
-export function credentialDetail(kind: ProviderErrorKind, body: unknown, wire: Wire): { readonly detail?: string } {
+export function credentialDetail(kind: ProviderErrorKind, body: unknown, wire: Wire): { readonly detail?: ScrubbedText } {
   const code = kind === "auth_failed" ? credentialCodeOf(body, wire) : undefined;
-  return code === undefined ? {} : { detail: code };
+  return code === undefined ? {} : { detail: ownText`${code}` };
 }
 
 /**
@@ -360,7 +371,7 @@ const refusalBodySchema = z.looseObject({ error: z.union([z.string(), z.looseObj
 
 /** The service's own words from a refusal body: `error` as a string, or its `message`. Shown, never read. They are
  *  pulled from the PARSED body, so the scrub and the sanitizer run on the decoded words a reader sees. */
-export function refusalWords(body: unknown, secrets: ProviderScrubSet): string | undefined {
+export function refusalWords(body: unknown, secrets: ProviderScrubSet): ScrubbedText | undefined {
   const parsed = refusalBodySchema.safeParse(body);
   if (!parsed.success) {
     return;
@@ -397,11 +408,11 @@ export function classifyFailedAnswer(answer: FailedAnswer, wire: Wire): Provider
   return table;
 }
 
-// The full HTTP-runner classification path: moderation block → status table → transport-name fallback → `unknown`
+// The full HTTP-runner classification path: moderation block → status table → transport fallback → `unknown`
 // floor. Returns the status so the caller can attach it as `apiErrorStatus`.
 function classifyHttpError(error: unknown, wire: Wire): ProviderErrorClass & { status: number | undefined } {
-  // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the abort-name rule,
-  // so an SDK wrapper named for an abort cannot turn it into one.
+  // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the transport classes,
+  // so an abort that wraps it cannot turn it into a cancel.
   if (isIdleTrip(error)) {
     return { kind: "server", retryable: true, status: undefined };
   }
@@ -420,8 +431,7 @@ function classifyHttpError(error: unknown, wire: Wire): ProviderErrorClass & { s
   if (unreachable !== null) {
     return { ...unreachable, status: undefined };
   }
-  const name = error instanceof Error ? error.name : "";
-  const transport = classifyTransportName(name, errorMessage(error));
+  const transport = classifyTransport(error);
   if (transport !== null) {
     return { ...transport, status: undefined };
   }
@@ -442,7 +452,7 @@ export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScru
   if (!isPlainObject(error)) {
     return {};
   }
-  const out: { body?: string; cause?: string } = {};
+  const out: { body?: ScrubbedText; cause?: ScrubbedText } = {};
   const body = readBody(error);
   if (body !== undefined && body.length > 0) {
     out.body = scrubbedText(decodedJsonText(body), secrets);
@@ -475,6 +485,11 @@ const SCHEMA_REJECTIONS: readonly SchemaRejectionRow[] = [
   { rule: "openai-invalid-json-schema", pattern: /invalid_json_schema/u },
   { rule: "xgrammar-unsupported", pattern: /JSON schema contains features not supported by xgrammar/u },
   { rule: "xgrammar-compile", pattern: /Failed to transform json schema into a grammar/u },
+  // A strict tool's structural tag: xgrammar's refusal, then the guidance and outlines fallbacks a server on the `auto`
+  // backend tries (vllm `sampling_params.py`), each answering its own words.
+  { rule: "xgrammar-structural-tag", pattern: /Invalid structural tag specification/u },
+  { rule: "guidance-grammar", pattern: /Invalid grammar specification/u },
+  { rule: "no-grammar-backend", pattern: /No compatible structured output backend was found/u },
   { rule: "gbnf-conversion", pattern: /JSON schema conversion failed/u },
 ];
 
@@ -497,7 +512,7 @@ function schemaRejected(failure: ProviderError, violation: WireSchemaViolation, 
     retryable: false,
     message: failure.message,
     model,
-    detail: SCHEMA_REJECTED_DETAIL,
+    detail: ownText`${SCHEMA_REJECTED_DETAIL}`,
     violations: [violation],
     cause: failure,
   });
@@ -562,7 +577,7 @@ function causedProviderError(error: unknown): ProviderError | undefined {
  * message reaching that durable sink cannot carry a credential fragment the 500-char cap or the `<…>` strip
  * created. See {@link scrubbedText}'s file header.
  */
-export function providerErrorFromHttp(error: unknown, prefix: string, answer: HttpAnswerContext): ProviderError {
+export function providerErrorFromHttp(error: unknown, prefix: ScrubbedText, answer: HttpAnswerContext): ProviderError {
   const { secrets, wire, now } = answer;
   const caused = causedProviderError(error);
   if (caused !== undefined) {
@@ -574,7 +589,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
   const resetsAt = kind === "rate_limit" && now !== undefined && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
-  const requestId = requestIdOf(headers);
+  const requestId = requestIdOf(headers, secrets);
   // Every failure's message is the body's own words where it carries any: the SDK keeps only the status text for a
   // bare-string `error`, so a refusal would otherwise show its label alone.
   const words = refusalWords(upstreamBody(error), secrets);
@@ -589,7 +604,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   const cause = scrubbedCause(error, secrets);
   return new ProviderError({
     ...failureClass,
-    message: `${prefix}: ${safe}`,
+    message: ownText`${prefix}: ${safe}`,
     ...(status !== undefined ? { apiErrorStatus: status } : {}),
     ...credentialDetail(kind, upstreamBody(error), wire),
     ...(resetsAt !== undefined ? { resetsAt } : {}),
@@ -600,7 +615,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
 
 /** What a chat turn's failure is read against: who answered, and the schema the turn asked for. */
 export interface TurnFailureReading extends HttpAnswerContext, SchemaRejectionContext {
-  readonly label: string;
+  readonly label: ScrubbedText;
 }
 
 /** The reading of a chat turn's failure every hosted wire shares: a {@link ProviderError} already typed passes through,
@@ -621,6 +636,6 @@ export function typedTurnFailure(error: unknown, reading: TurnFailureReading): P
 
 /** A failure a media or embedding runner lets out: a {@link ProviderError} it already raised goes through, anything else is
  *  classified with the scrub set of the connection the call carried. */
-export function providerErrorOf(error: unknown, label: string, connection: Resolved): ProviderError {
+export function providerErrorOf(error: unknown, label: ScrubbedText, connection: Resolved): ProviderError {
   return error instanceof ProviderError ? error : providerErrorFromHttp(error, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
 }
