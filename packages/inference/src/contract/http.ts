@@ -1,10 +1,11 @@
-import type { CacheTokenField, ChatApi, ProviderId, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { CacheTokenField, ChatApi, GenerationCapability, ProviderId, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderError, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { RateLimitSnapshot } from "./events.ts";
-import type { AddSpanEvent, InferenceLog, LogFields } from "./runtime.ts";
+import type { AddSpanEvent, InferenceLog, LogFields, OwnLogFields } from "./runtime.ts";
+import type { QuotedFields } from "./sanitize.ts";
 import type { ScrubbedText, ScrubbedWarning } from "./scrubbed.ts";
 
 /** A caller signal flattened onto a signal we own — hand `signal` to the provider call, `dispose()` on
@@ -102,13 +103,17 @@ interface ProviderCapabilityLog {
   readonly providerId: ProviderId;
   readonly requestedModel: ModelId;
   readonly servedModel?: ScrubbedText;
-  readonly turns: Record<string, unknown>;
+  readonly turns: GenerationCapability["turns"];
   readonly droppedWarnings: readonly ProviderCapabilityDrop[];
 }
 
 export interface ProviderLogger {
-  /** One line under an event name the provider log names (minted once beside its constant), with scrubbed text fields. */
-  readonly emit: (level: ProviderLogLevel, event: ScrubbedText, fields?: LogFields) => void;
+  /** One line under an event name the provider log names (minted once beside its constant), with fields a log line takes. */
+  readonly emit: <const Fields extends LogFields = Record<never, never>>(
+    level: ProviderLogLevel,
+    event: ScrubbedText,
+    fields?: Fields & OwnLogFields<Fields>,
+  ) => void;
   readonly cache: (entry: ProviderCacheLog) => void;
   readonly sampling: (entry: ProviderSamplingLog) => void;
   readonly capability: (entry: ProviderCapabilityLog) => void;
@@ -180,8 +185,8 @@ interface ProviderCacheLog extends Pick<TokenUsage, CacheTokenField> {
 // Which sampling knobs survived the funnel: requested vs applied vs dropped-with-reason.
 interface ProviderSamplingLog {
   readonly turnId: InferenceTurnId;
-  readonly requested: Record<string, unknown>;
-  readonly applied: Record<string, unknown>;
+  readonly requested: QuotedFields;
+  readonly applied: QuotedFields;
   readonly dropped: readonly ProviderSamplingDrop[];
 }
 
@@ -189,7 +194,7 @@ interface ProviderSamplingLog {
 // extraction never greps "summarize". Metadata only.
 interface ProviderSummarizeItemLog {
   readonly task: Extract<Task, "summarize" | "structured">;
-  readonly model: string;
+  readonly model: ModelId;
   readonly index: number;
   readonly durationMs: number;
   readonly ok: boolean;
@@ -204,6 +209,6 @@ interface ProviderSummarizeItemLog {
 type ProviderLogLevel = keyof InferenceLog;
 
 interface ProviderSamplingDrop {
-  readonly knob: string;
+  readonly knob: NonNullable<ScrubbedWarning["knob"]> | ScrubbedWarning["code"];
   readonly reason: ScrubbedText;
 }

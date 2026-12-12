@@ -23,7 +23,7 @@ import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
 import { EMBED_WINDOWED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
-import { NO_PROVIDER_SECRETS, scrubbedCause, scrubbedError, scrubbedText } from "#src/contract/sanitize.ts";
+import { NO_PROVIDER_SECRETS, quotedText, scrubbedCause, scrubbedError, scrubbedText } from "#src/contract/sanitize.ts";
 import type { ScrubbedText } from "#src/contract/scrubbed.ts";
 import { ownText } from "#src/contract/scrubbed.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
@@ -344,7 +344,10 @@ function cacheDirError(cause: unknown): ProviderError {
 // is operator-only and is logged here rather than carried on the error — see cacheDirError.
 async function ensureCacheDir(dir: string, log: InferenceLog): Promise<void> {
   await mkdir(dir, { recursive: true }).catch((err: unknown) => {
-    log.error({ err: scrubbedCause(err, NO_PROVIDER_SECRETS), cacheDir: dir }, "local-light: the model cache directory is not creatable");
+    log.error(
+      { err: scrubbedCause(err, NO_PROVIDER_SECRETS), cacheDir: quotedText(dir, NO_PROVIDER_SECRETS) },
+      "local-light: the model cache directory is not creatable",
+    );
     throw cacheDirError(err);
   });
 }

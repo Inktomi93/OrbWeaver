@@ -7,6 +7,8 @@ import type { WARNING_CODE } from "@orb/contracts/inference";
 import type { InferenceDeps, ProviderError } from "@orb/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
+import type { providerLogger } from "#inference/backends/http/provider-log.ts";
+import type { QuotedFields } from "#inference/contract/sanitize.ts";
 import type {
   ScrubbedError,
   ScrubbedHealth,
@@ -17,6 +19,8 @@ import type {
   ScrubbedWarning,
 } from "#inference/contract/scrubbed.ts";
 import { joinedText, ownText } from "#inference/contract/scrubbed.ts";
+
+declare const heldLog: InferenceDeps["log"];
 
 type Init = ConstructorParameters<typeof ProviderError>[0];
 type Field<K extends keyof Init> = NonNullable<Init[K]>;
@@ -113,6 +117,82 @@ test("a log line's message and its failure fields take only own words or scrubbe
     log.info({ reason: widened }, "a refused call");
   };
   expectTypeOf(lines).returns.toEqualTypeOf<void>();
+});
+
+test("every log field, whatever its name, takes only the app's own values or scrubbed text", () => {
+  interface Held {
+    readonly log: InferenceDeps["log"];
+    readonly emit: ReturnType<typeof providerLogger>["emit"];
+    readonly reply: { readonly model: string };
+    readonly widened: string;
+    readonly maybe: string | undefined;
+    readonly model: ModelId;
+    readonly role: "shared" | "query";
+    readonly minted: ScrubbedText;
+    readonly rebuilt: ScrubbedError;
+  }
+  const lines = ({ log, emit, reply, widened, maybe, model, role, minted, rebuilt }: Held): void => {
+    log.info(
+      {
+        route: "chat-completions",
+        model,
+        role,
+        tries: 3,
+        warm: true,
+        gone: null,
+        absent: undefined,
+        models: [model],
+        usage: { tokensIn: 12 },
+        note: minted,
+        err: rebuilt,
+      },
+      "a line of the app's own values",
+    );
+    emit("warn", minted, { model, chars: 40 });
+    emit("info", minted);
+    // @ts-expect-error a server's word under a field name no list names
+    log.warn({ served: reply.model }, "a served model");
+    // @ts-expect-error an optional string is refused as its string half
+    log.warn({ upstream: maybe }, "an upstream name");
+    // @ts-expect-error a widened string inside a list
+    log.warn({ models: [widened] }, "the listed models");
+    // @ts-expect-error a widened string inside a nested record
+    log.warn({ usage: { served: widened } }, "a usage record");
+    // @ts-expect-error a widened string under a new field name on the provider log
+    emit("warn", minted, { servedModel: widened });
+    // @ts-expect-error a raw string in an err field
+    log.warn({ err: widened }, "a failed call");
+    // @ts-expect-error a raw string in a cause field
+    log.warn({ cause: widened }, "a failed call");
+    // @ts-expect-error a raw string in a detail field
+    log.warn({ detail: widened }, "a failed call");
+    // @ts-expect-error a raw string in a body field
+    log.warn({ body: widened }, "a failed call");
+    // @ts-expect-error a raw string in a message field
+    log.warn({ message: widened }, "a failed call");
+    // @ts-expect-error a raw string in a reported field
+    log.warn({ reported: widened }, "a failed call");
+    // @ts-expect-error a raw string in an authError field
+    log.warn({ authError: widened }, "a failed call");
+  };
+  expectTypeOf(lines).returns.toEqualTypeOf<void>();
+});
+
+// The fields a log line takes for a fields value of type `Fields`, read without passing an `any` value.
+type FieldsHole<Fields extends Readonly<Record<string, unknown>>> = Parameters<typeof heldLog.warn<Fields, "a line">>[0];
+
+// An untyped value held at depth, as a worker's message data is typed.
+type Nested = Readonly<Record<"nested", { readonly data: MessageEvent["data"] }>>;
+type Listed = Readonly<Record<"rows", readonly MessageEvent["data"][]>>;
+
+test("a log line refuses an untyped fields value or an untyped field, at any depth, and takes a record the scrubber walked", () => {
+  expectTypeOf<FieldsHole<AbortSignal["reason"]>>().toBeNever();
+  expectTypeOf<Readonly<Record<string, unknown>>>().not.toExtend<FieldsHole<Readonly<Record<string, unknown>>>>();
+  expectTypeOf<{ readonly data: MessageEvent["data"] }>().not.toExtend<FieldsHole<{ readonly data: MessageEvent["data"] }>>();
+  expectTypeOf<Nested>().not.toExtend<FieldsHole<Nested>>();
+  expectTypeOf<Listed>().not.toExtend<FieldsHole<Listed>>();
+  expectTypeOf<{ readonly tries: 3 }>().toExtend<FieldsHole<{ readonly tries: 3 }>>();
+  expectTypeOf<{ readonly requested: QuotedFields }>().toExtend<FieldsHole<{ readonly requested: QuotedFields }>>();
 });
 
 // The `any` cases read the hole a mint offers an untyped part, so no `any` value is passed: an abort reason and a worker's

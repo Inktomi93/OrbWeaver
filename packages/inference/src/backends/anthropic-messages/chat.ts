@@ -17,7 +17,7 @@ import type { JSONObject, LanguageModelV4CallOptions, SharedV4ProviderOptions } 
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { acceptsTurnScopedSystem, reasoningUsageOf, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
-import type { InferenceTurnId } from "@orb/kit/ids";
+import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import {
   cachePolicyContextOf,
@@ -25,6 +25,7 @@ import {
   providerLogger,
   resolvedScrubSet,
   responseReplaySupportedFor,
+  scrubbedText,
   typedTurnFailure,
 } from "#backends/http";
 import type { HostedTurn, WirePlan } from "#backends/language-model";
@@ -123,11 +124,16 @@ const OFF_THINKING_TYPES: readonly string[] = Object.values(ANTHROPIC_OFF_THINKI
 // The operator alarm for thinking the API dropped under `drop_block` (the plan's block binding on a prefix-bound
 // model, so a missed edit costs that block and never the turn). The carried history is built append-only,
 // so every drop names a prefix edit to find; the per-turn count rides the record's provider sidecar
-// (`thinkingDropped`). Paths only, never content.
-function raiseThinkingDrops(log: ProviderLogger, drain: StreamDrain, turnId: InferenceTurnId, model: string): void {
+// (`thinkingDropped`). Paths only, never content; the server words each path, so each is scrubbed.
+function raiseThinkingDrops(
+  log: ProviderLogger,
+  drain: StreamDrain,
+  turnId: InferenceTurnId,
+  { model, secrets }: { readonly model: ModelId; readonly secrets: ProviderScrubSet },
+): void {
   const paths = prefixBindingDropsOf(drain.providerMetadata?.[PROVIDER_OPTIONS_KEY.anthropic]) ?? [];
   if (paths.length > 0) {
-    log.emit("error", PROVIDER_THINKING_DROPPED_EVENT, { turnId, model, dropped: paths.length, paths });
+    log.emit("error", PROVIDER_THINKING_DROPPED_EVENT, { turnId, model, dropped: paths.length, paths: paths.map((path) => scrubbedText(path, secrets)) });
   }
 }
 
@@ -400,7 +406,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
           estimatedCost: iterated.cost,
         }),
   });
-  raiseThinkingDrops(log, drain, turnId, connection.model);
+  raiseThinkingDrops(log, drain, turnId, { model: connection.model, secrets });
   // A classifier block rides as the existing `refusal` member; the rate-limit canary joins it in the finish.
   return await turn.finish({
     folded,
