@@ -13,7 +13,7 @@ plan: checked-law
 
 ## What
 
-Extend `tests/tooling/doc/comment-path-citations.repo.int.test.ts` so a `docs/law` or `.claude/rules` file citing a code file with a line number (a `.ts` path followed by a colon and digits) is refused, and fix the existing cites: `.claude/rules/inference.md`'s `features.ts` cites (already drifted) and `docs/law/model-matrix-anthropic.md`'s curated-row cites. `.claude/rules/comments.md` already bans doc line numbers in comments; this closes the same hole in law.
+Extend `tests/tooling/doc/comment-path-citations.repo.int.test.ts` so a `docs/law` or `.claude/rules` file, a work item, or a code comment under `packages/**` citing a code file with a line number (a `.ts` path followed by a colon and digits) is refused, and fix the existing cites: `.claude/rules/inference.md`'s `features.ts` cites (the right anchors are in `reports/code-reviewer/2026-12-11-inference-read-10-contracts-b.md` F9), `docs/law/model-matrix-anthropic.md`'s curated-row cites, the drifted cites in `packages/server/src/domain/rpg/tools/rounds/tool-round.ts`, `connection-reachability.tsx` and item 3583. `.claude/rules/comments.md` already bans doc line numbers in comments; this closes the same hole for code line numbers everywhere.
 
 ## Why
 
