@@ -5,8 +5,10 @@ import { OS_PREFERENCE_MODES } from "@orb/contracts/settings/appearance";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
+import ts from "typescript";
 import tseslint from "typescript-eslint";
 import { INFERENCE_QUEUE_FULL_MESSAGE, LOADED_MARKER_PREFIX } from "#inference/backends/local-light/local-light-copy.ts";
+import { PROXY_READINESS } from "#inference/backends/openai-compat/tokenize-copy.ts";
 import { exportedLabels, exportedProductionValues } from "../../tooling/src/eslint/test-labels.ts";
 import { exportedRosters } from "../../tooling/src/eslint/test-rosters.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
@@ -43,6 +45,40 @@ async function lint(
       languageOptions: { parser: tseslint.parser, parserOptions: { project: false, projectService: false, ecmaFeatures: { jsx: true } } },
       linterOptions: { reportUnusedDisableDirectives: "error" },
       rules: rulesOf(config.rules),
+    },
+    { filename },
+  );
+  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  return found;
+}
+
+// The rule as the repository configures it for this file, over a program holding the source, so the rule's checker
+// reads the literal's slot the way the typed test world does.
+async function typedLint(root: string, rule: string, source: string, path: string): Promise<readonly Linter.LintMessage[]> {
+  const filename = join(root, path);
+  const config = await resolvedConfig(new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: root }), filename);
+  const options: ts.CompilerOptions = {
+    strict: true,
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowImportingTsExtensions: true,
+    noEmit: true,
+    types: [],
+  };
+  const host = ts.createCompilerHost(options);
+  const { getSourceFile, fileExists } = host;
+  host.getSourceFile = (name, version, ...rest): ts.SourceFile | undefined =>
+    name === filename ? ts.createSourceFile(name, source, version) : getSourceFile(name, version, ...rest);
+  host.fileExists = (name): boolean => name === filename || fileExists(name);
+  const program = ts.createProgram({ rootNames: [filename], options, host });
+  const found = new Linter().verify(
+    source,
+    {
+      files: ["**/*.{ts,tsx}"],
+      plugins: config.plugins,
+      languageOptions: { parser: tseslint.parser, parserOptions: { programs: [program] } },
+      rules: { [rule]: config.rules[rule] ?? "off" },
     },
     { filename },
   );
@@ -173,6 +209,28 @@ test.for([
 
 const SERVER_TEST = "tests/server/domain/probe/probe.int.test.ts";
 const SCRIPT = "scripts/probe.ts";
+const COPY_HOME = "../../../../packages/inference/src/backends/openai-compat/tokenize-copy.ts";
+const MARKER_HOME = "../packages/inference/src/backends/local-light/local-light-copy.ts";
+const [, , SILENT] = PROXY_READINESS;
+
+test.for([
+  [
+    "a home's word in a slot its type declares",
+    `import type { ProxyReadiness } from "${COPY_HOME}";\nexport const state: ProxyReadiness = "${SILENT}";`,
+    SERVER_TEST,
+    1,
+  ],
+  ["a home's word in a slot another type declares", `export const state: "${SILENT}" | "loud" = "${SILENT}";`, SERVER_TEST, 0],
+  [
+    "a home's constant restated under its own type",
+    `import type { LOADED_MARKER_PREFIX } from "${MARKER_HOME}";\nexport const prefix: typeof LOADED_MARKER_PREFIX = "${LOADED_MARKER_PREFIX}";`,
+    SCRIPT,
+    1,
+  ],
+  ["a home's word read from the home", `import { PROXY_READINESS } from "${COPY_HOME}";\nexport const state = PROXY_READINESS[2];`, SERVER_TEST, 0],
+] as const)("hand-copied value tied by the checker: %s", CONFIG_LOAD_TIMEOUT, async ([, source, path, count], { repoRoot }) => {
+  expect(await typedLint(repoRoot, LABEL, source, path)).toHaveLength(count);
+});
 
 test.for([
   ["multi-item equality", "expect(actual).not.toEqual(expect.arrayContaining([a, b]));", 1],
@@ -209,14 +267,8 @@ test.for([
   ["a code used as an object key", "const byCode = { rpg_state_corrupt: 1 };", SERVER_TEST, 0, ""],
   ["a code in a type", `type Code = "rpg_state_corrupt";`, SERVER_TEST, 0, ""],
   ["a one-word code stays prose", `expect(reason).toBe("locked");`, SERVER_TEST, 0, ""],
-  [
-    "a copy module's refusal words in an assertion",
-    `expect(error.message).toBe("${INFERENCE_QUEUE_FULL_MESSAGE}");`,
-    SERVER_TEST,
-    1,
-    "INFERENCE_QUEUE_FULL_MESSAGE",
-  ],
-  ["a copy module's marker prefix in a script", `const prefix = "${LOADED_MARKER_PREFIX}";`, SCRIPT, 1, "LOADED_MARKER_PREFIX"],
+  // Without a slot its home types, equal text is not a copy: a short word such as "none" is many modules' word.
+  ["a copy module's words in an assertion with no tie to the module", `expect(error.message).toBe("${INFERENCE_QUEUE_FULL_MESSAGE}");`, SERVER_TEST, 0, ""],
   ["a copy module's value read from its home", "expect(error.message).toBe(INFERENCE_QUEUE_FULL_MESSAGE);", SERVER_TEST, 0, ""],
   ["a route in a request", `await root.http.request("/api/import/bundle");`, SERVER_TEST, 1, "PORTABILITY_ROUTES.importBundle"],
   ["the longer of two routes", `await root.http.request("/api/import/tree/review");`, SERVER_TEST, 1, "PORTABILITY_ROUTES.importTreeReview"],

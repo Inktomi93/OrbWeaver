@@ -173,13 +173,9 @@ test.for([
     name: "a predicate that narrows away only undefined",
     source: "export function isSet(m: ProbeMode | undefined): m is ProbeMode {\n  return m !== undefined && m.length > 0;\n}",
   },
-  { name: "a branch whose tested member opts out", source: 'export const v = mode === "draft" ? null : 2;' },
-  { name: "a branch whose absorbing arm passes the member on", source: 'export const v = mode === "draft" ? "sent" : mode;' },
-  {
-    name: "a branch that narrows to read a field only the tested variant carries",
-    source:
-      'type Shape = { readonly kind: "a"; readonly n: number } | { readonly kind: "b" } | { readonly kind: "c" };\ndeclare const shape: Shape;\nexport const v = shape.kind === "a" ? shape.n : 0;',
-  },
+  { name: "a branch whose arms yield prose, not a vocabulary's words", source: 'export const v: string = mode === "draft" ? "Draft it" : "Send it";' },
+  { name: "a branch whose untested arm is the general case", source: 'export const v: ProbeStatus | null = mode === "draft" ? null : "open";' },
+  { name: "a branch whose arms yield values of their own", source: 'export const v = mode === "draft" ? { n: 1 } : { n: 2 };' },
 ])("passes $name", async ({ source }, { scratch }) => {
   expect(await findings(scratch, source)).toEqual([]);
 });
@@ -212,11 +208,19 @@ test.for([
   { name: "a string-keyed record read by a constant key", source: 'const KEY = "draft";\nexport const n = bag[KEY];', prefix: LOOSE_READ },
   {
     name: "an else that absorbs two members",
-    source: 'export function f(): number {\n  if (mode === "draft") {\n    return 1;\n  } else {\n    return 2;\n  }\n}',
+    source: 'export function f(): ProbeStatus {\n  if (mode === "draft") {\n    return "open";\n  } else {\n    return "closed";\n  }\n}',
     prefix: BRANCH,
   },
-  { name: "a ternary whose alternate absorbs two members", source: 'export const v = mode === "draft" ? 1 : 2;', prefix: BRANCH },
-  { name: "a negated ternary whose consequent absorbs two members", source: 'export const v = mode !== "draft" ? 1 : 2;', prefix: BRANCH },
+  {
+    name: "a ternary whose alternate absorbs two members",
+    source: 'export const v: ProbeStatus = mode === "draft" ? "open" : "closed";',
+    prefix: BRANCH,
+  },
+  {
+    name: "a negated ternary whose consequent absorbs two members",
+    source: 'export const v: ProbeStatus = mode !== "draft" ? "open" : "closed";',
+    prefix: BRANCH,
+  },
   {
     name: "a hand-written predicate",
     source: 'export function isOpen(m: string): m is "draft" | "sent" {\n  return m === "draft" || m === "sent";\n}',
@@ -239,10 +243,12 @@ test.for([
   { name: "a string-keyed record read by literal text", source: 'export const n = bag["draft"];' },
   { name: "a string-keyed record read by an open string", source: "declare const key: string;\nexport const n = bag[key];" },
   { name: "a write into a string-keyed record", source: "declare const out: Record<string, number>;\nout[mode] = 1;" },
-  { name: "a branch on a two-member union", source: 'declare const side: "a" | "b";\nexport const v = side === "a" ? 1 : 2;' },
-  { name: "a branch whose untested arm is one member", source: 'export const v = mode === "draft" || mode === "sent" ? 1 : 2;' },
-  { name: "a dispatch chain of two tests", source: 'export const v = mode === "draft" ? 1 : mode === "sent" ? 2 : 3;' },
-  { name: "a branch on a runtime type", source: 'declare const value: unknown;\nexport const v = typeof value === "string" ? 1 : 2;' },
+  { name: "an open JSON object read by a typed key", source: "declare const body: Readonly<Record<string, unknown>>;\nexport const n = body[mode];" },
+  { name: "an open JSON object built with spelled keys", source: "export const out: Record<string, unknown> = { draft: 1, sent: 2 };" },
+  { name: "a branch on a two-member union", source: 'declare const side: "a" | "b";\nexport const v: ProbeStatus = side === "a" ? "open" : "closed";' },
+  { name: "a branch whose untested arm is one member", source: 'export const v: ProbeStatus = mode === "draft" || mode === "sent" ? "open" : "closed";' },
+  { name: "a dispatch chain of two tests", source: 'export const v: ProbeMode = mode === "draft" ? "sent" : mode === "sent" ? "held" : "draft";' },
+  { name: "a branch on a runtime type", source: 'declare const value: unknown;\nexport const v: ProbeStatus = typeof value === "string" ? "open" : "closed";' },
   {
     name: "a membership question whose other arm yields nothing",
     source: 'declare const counts: Readonly<Record<ProbeMode, number>>;\nexport const v = mode === "draft" ? counts.draft : undefined;',

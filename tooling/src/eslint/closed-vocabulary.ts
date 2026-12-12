@@ -13,9 +13,9 @@
 //   closed union, or a constant that names one key): the key is typed, the record is not, so a rename on the producer
 //   side reads `undefined` with no error;
 // - a single-test `if`/`else` or ternary on a closed string union of three or more members whose untested arm takes two
-//   or more members and decides for them: that arm absorbs the next member too. The arm does not decide when either arm
-//   yields `undefined`, `null`, `false` or a bare `return` (one member opts in or out), when it passes the subject on,
-//   or when an arm reads a field the un-narrowed type lacks (the test narrows a variant). A chain of two or more
+//   or more members, where each arm yields a member of the closed union its slot is typed by: the branch maps one
+//   vocabulary onto another, and its untested arm picks the word for the next member too. A branch whose arms yield
+//   anything else is a special case beside a general one, which no type tells from a defect. A chain of two or more
 //   tests on one subject is `orb/closed-union-dispatch`'s, and a switch is `@typescript-eslint/switch-exhaustiveness-check`'s;
 // - a hand-written `x is T` predicate narrowing to two or more string literals: a member added to `T` passes `tsc` and
 //   the predicate answers false for it at run time. A predicate is built from the union when its body reads a
@@ -38,7 +38,11 @@ const AXIS_NAME = /^(?:kind|status|role)$|[a-z](?:Kind|Status|Role)$/u;
 const ABSORBING_UNION_MIN_MEMBERS = 3;
 // An arm that takes one member is that member, narrowed; two or more is an `else` that will take the next one too.
 const ABSORBED_MIN_MEMBERS = 2;
+// A vocabulary an arm's word belongs to: a closed union of at least the two words the arms yield.
+const VOCABULARY_MIN_MEMBERS = 2;
 const SAFE_PARSE = "safeParse";
+// biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+const OPEN_VALUE = ts.TypeFlags.Unknown | ts.TypeFlags.Any;
 const PARSE_SUCCESS = "success";
 const PARSED_DATA = "data";
 // A table over one key, or a predicate onto one literal, is that literal: `tsc` holds its one spelling.
@@ -353,43 +357,31 @@ function returnedExpression(body: ts.ConciseBody): ts.Expression | undefined {
   return body.statements.length === 1 && only !== undefined && ts.isReturnStatement(only) ? only.expression : undefined;
 }
 
+// A branch by the value each arm yields; an arm that yields no single value (several statements, no `return`) has none.
 interface Branch {
   readonly test: TSESTree.Expression;
-  readonly yes: TSESTree.Node;
-  readonly no: TSESTree.Node;
+  readonly yes: TSESTree.Expression | undefined;
+  readonly no: TSESTree.Expression | undefined;
+}
+
+// A string-indexed record whose values have a type of their own. A record of `unknown` is an open JSON object (a wire
+// body, a schema node, a parse accumulator): its keys are the wire's, and each read validates what it finds.
+function isTypedTable(checker: ts.TypeChecker, object: ts.Type): boolean {
+  const values = checker.getIndexInfoOfType(checker.getNonNullableType(object), ts.IndexKind.String)?.type;
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+  return isStringIndexed(checker, object) && values !== undefined && (values.flags & OPEN_VALUE) === 0;
 }
 
 const isTypeofTest = ({ subject }: UnionTest): boolean => subject.type === AST_NODE_TYPES.UnaryExpression && subject.operator === "typeof";
 
-// The arm the tested members reach, and the arm every other member reaches.
-const armsOf = (tested: UnionTest, branch: Branch): { readonly special: TSESTree.Node; readonly absorbing: TSESTree.Node } =>
-  tested.equal ? { special: branch.yes, absorbing: branch.no } : { special: branch.no, absorbing: branch.yes };
-
-// An arm that yields no value of its own: `undefined`, `null`, `false`, an empty block or a bare `return`, alone or as
-// the one statement of its block.
-function yieldsNothing(arm: TSESTree.Node): boolean {
-  switch (arm.type) {
-    case AST_NODE_TYPES.Identifier:
-      return arm.name === "undefined";
-    case AST_NODE_TYPES.Literal:
-      return arm.value === null || arm.value === false;
-    case AST_NODE_TYPES.ReturnStatement:
-      return arm.argument === null || yieldsNothing(arm.argument);
-    case AST_NODE_TYPES.ExpressionStatement:
-      return yieldsNothing(arm.expression);
-    case AST_NODE_TYPES.BlockStatement:
-      return arm.body.length === 0 || (arm.body.length === 1 && arm.body[0] !== undefined && yieldsNothing(arm.body[0]));
-    default:
-      return false;
+// The one value an `if` arm yields: a `return` of it, alone or as the one statement of its block.
+function yieldedBy(arm: TSESTree.Statement | null): TSESTree.Expression | undefined {
+  if (arm?.type === AST_NODE_TYPES.ReturnStatement) {
+    return arm.argument ?? undefined;
   }
+  const [only] = arm?.type === AST_NODE_TYPES.BlockStatement ? arm.body : [];
+  return arm?.type === AST_NODE_TYPES.BlockStatement && arm.body.length === 1 ? yieldedBy(only ?? null) : undefined;
 }
-
-function someDescendant(root: ts.Node, found: (node: ts.Node) => boolean): boolean {
-  return found(root) || (ts.forEachChild(root, (child) => (someDescendant(child, found) ? true : undefined)) ?? false);
-}
-
-// Whether the node or one of its descendants is an expression spelled `text`.
-const readsText = (root: ts.Node, text: string): boolean => someDescendant(root, (node) => ts.isExpression(node) && node.getText() === text);
 
 /** Refuses the closed-vocabulary shapes in the file header. */
 export const closedVocabularyRule: OrbRule = {
@@ -450,7 +442,7 @@ export const closedVocabularyRule: OrbRule = {
       return true;
     };
     const reportOpenTable = (node: TSESTree.VariableDeclarator, annotations: readonly ts.TypeNode[], table: ts.ObjectLiteralExpression): void => {
-      const open = annotations.some((candidate) => isStringIndexed(checker, checker.getTypeFromTypeNode(candidate)));
+      const open = annotations.some((candidate) => isTypedTable(checker, checker.getTypeFromTypeNode(candidate)));
       if (open && allKeysStatic(table)) {
         context.report({
           node: node.id,
@@ -467,7 +459,7 @@ export const closedVocabularyRule: OrbRule = {
         return;
       }
       const key = literalValues(checker, checker.getTypeAtLocation(toTs.get(property)));
-      if (key === undefined || !isStringIndexed(checker, checker.getTypeAtLocation(toTs.get(object)))) {
+      if (key === undefined || !isTypedTable(checker, checker.getTypeAtLocation(toTs.get(object)))) {
         return;
       }
       const objectNode = toTs.get(object);
@@ -492,39 +484,25 @@ export const closedVocabularyRule: OrbRule = {
       },
       textOf,
     };
-    // Whether the absorbing arm decides something for the members it takes. It does not when either arm yields nothing
-    // (one member opts in or out, and a new member keeps the general case), when it passes the subject on (the member is
-    // handled as itself further on, where tsc sees it), or when the test exists to read a field only the tested variant
-    // or only the rest carry (the narrowing is the point, and a new variant has its own fields checked).
-    const decidesForTheRest = (tested: UnionTest, branch: Branch): boolean => {
-      const { special, absorbing } = armsOf(tested, branch);
-      if (yieldsNothing(special) || yieldsNothing(absorbing)) {
+    // Whether the branch maps the subject's union onto another closed vocabulary: each arm yields one member of the
+    // string-literal union its slot is typed by (a tone, a task, a state). The untested arm then decides a word for every
+    // member it takes, and a total `Record` over the subject's union is the form tsc checks. An arm that yields anything
+    // else (a value of its own shape, a call, prose, nothing) is a special case beside the general one, which no type
+    // tells from a defect.
+    const yieldsVocabularyWord = (arm: TSESTree.Expression | undefined): boolean => {
+      const word = arm === undefined ? undefined : toTs.get(arm);
+      if (word === undefined) {
         return false;
       }
-      const subject = textOf(tested.subject);
-      return !(readsText(toTs.get(absorbing), subject) || readsNarrowedField(tested.subject, [special, absorbing]));
-    };
-    // A property read on the subject's object that its declared, un-narrowed type does not carry.
-    const readsNarrowedField = (subject: TSESTree.Expression, arms: readonly TSESTree.Node[]): boolean => {
-      const peeledSubject = subject.type === AST_NODE_TYPES.ChainExpression ? subject.expression : subject;
-      if (peeledSubject.type !== AST_NODE_TYPES.MemberExpression || peeledSubject.computed) {
-        return false;
-      }
-      const base = peeledSubject.object;
-      const declared = checker.getNonNullableType(reader.declaredTypeOf(base));
-      const baseText = textOf(base);
-      return arms.some((arm) =>
-        someDescendant(toTs.get(arm), (node) => {
-          const read = ts.isPropertyAccessExpression(node) && node.expression.getText() === baseText;
-          return read && checker.getPropertyOfType(declared, node.name.text) === undefined;
-        }),
-      );
+      const value = checker.getTypeAtLocation(word);
+      const slot = ts.isExpression(word) ? checker.getContextualType(word) : undefined;
+      const vocabulary = slot === undefined ? undefined : literalValues(checker, slot);
+      return value.isStringLiteral() && vocabulary !== undefined && vocabulary.size >= VOCABULARY_MIN_MEMBERS && vocabulary.has(value.value);
     };
     const judgeTail = (head: TSESTree.Node, branch: Branch, chainTests: readonly TSESTree.Expression[]): void => {
       const tested = unionTestOf(reader, branch.test);
-      // `typeof` answers a runtime type, not a member of a vocabulary. An arm that yields nothing answers "not that
-      // member", which stays true for a member the union gains.
-      if (tested === undefined || isTypeofTest(tested) || !decidesForTheRest(tested, branch)) {
+      // `typeof` answers a runtime type, not a member of a vocabulary.
+      if (tested === undefined || isTypeofTest(tested) || !(yieldsVocabularyWord(branch.yes) && yieldsVocabularyWord(branch.no))) {
         return;
       }
       // Two or more tests on the subject are a dispatch chain, `orb/closed-union-dispatch`'s to judge.
@@ -606,7 +584,7 @@ export const closedVocabularyRule: OrbRule = {
         for (let next: TSESTree.Statement | null = node.alternate; next?.type === AST_NODE_TYPES.IfStatement; next = next.alternate) {
           tests.push(next.test);
         }
-        judgeTail(node, { test: node.test, yes: node.consequent, no: node.alternate }, tests);
+        judgeTail(node, { test: node.test, yes: yieldedBy(node.consequent), no: yieldedBy(node.alternate) }, tests);
       },
       ConditionalExpression: (node: TSESTree.ConditionalExpression): void => {
         if (node.parent.type === AST_NODE_TYPES.ConditionalExpression && node.parent.alternate === node) {
