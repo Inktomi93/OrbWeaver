@@ -50,8 +50,8 @@ post-commit:
 pre-merge-commit:
   commands:
     # The pre-commit generated-files job for a merge that commits on its own: a merge of two current branches can still
-    # leave a generated file stale. A merge that stops, on a conflict or `--no-commit`, ends in a `git commit`, which runs
-    # the pre-commit job.
+    # leave a generated file stale. Git writes the merge tree before this hook, so the job stops a merge it restaged a
+    # file for, and the `git commit` that finishes it runs the pre-commit job, as after a conflict or `--no-commit`.
     generated-files:
       priority: 1
       run: node tooling/src/generated-files/cli.ts pre-merge-commit

@@ -1,6 +1,6 @@
 // Keeps every checked-in generated file current with the sources a commit stages, from the rows in ./table.ts.
-// The pre-commit pass, which also runs before a merge commit, regenerates and restages a row whose sources or outputs are staged, or refuses the commit with
-// the exact next step. A generator reads the working tree, so a row whose sources hold unstaged or untracked changes is
+// The pre-commit pass regenerates and restages a row whose sources or outputs are staged, or refuses the commit with the
+// exact next step. Before a merge commit it runs the same pass and stops the merge it restaged a file for (hookRefusals). A generator reads the working tree, so a row whose sources hold unstaged or untracked changes is
 // refused: its output would describe files the commit does not carry. The post-commit pass applies the rule of
 // lefthook.yml's restage-docs job to the outputs (see that job's comment for the temporary-index case).
 import { readFileSync } from "node:fs";
@@ -53,7 +53,7 @@ interface HookIndex {
   readonly indexFile?: string;
 }
 
-interface GeneratedSyncResult {
+export interface GeneratedSyncResult {
   /** Each regenerated row with the output files the run changed and the hook staged. */
   readonly regenerated: readonly { readonly row: string; readonly files: readonly string[] }[];
   /** Rewritten output lines that name no staged source: drift the branch already held. */
@@ -208,6 +208,24 @@ export async function syncStagedGenerated(
     }
   }
   return { regenerated, drift, refusals };
+}
+
+/** The hooks that run the staged pass. */
+export type StagedHook = Exclude<GeneratedFileHook, "post-commit">;
+
+/**
+ * Why a staged-pass hook exits refused. Git writes a merge commit's tree before its pre-merge-commit hook runs, so a
+ * file that hook restages would miss the merge commit: the merge stops with it staged, and `git commit` finishes it.
+ */
+export function hookRefusals(hook: StagedHook, result: GeneratedSyncResult): readonly string[] {
+  const restaged = result.regenerated.flatMap(({ files }) => files);
+  if (hook === "pre-commit" || restaged.length === 0) {
+    return result.refusals;
+  }
+  return [
+    ...result.refusals,
+    `the merge is stopped with ${restaged.join(", ")} regenerated and staged, since the merge commit's tree was written before this hook. Run \`git commit\` to finish the merge with them.`,
+  ];
 }
 
 /**

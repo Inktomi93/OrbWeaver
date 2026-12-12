@@ -1,12 +1,14 @@
 // The commit hook's pass over a planted repository: a staged source regenerates and stages its row's outputs in table
 // order, a source change the commit does not carry or a failed generator refuses with the next step, a co-staged row
 // refuses a source without its outputs, a rewritten index line no staged doc names is reported as drift, and the
-// post-commit pass resets an output a pathspec commit left stale in the real index.
-import { existsSync, readFileSync } from "node:fs";
+// post-commit pass resets an output a pathspec commit left stale in the real index. A real merge proves the merge stop.
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { expect, plantFile, test } from "@orb/testkit/tooling";
-import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
-import { restageCommittedOutputs, rowsApply, syncStagedGenerated } from "../../../tooling/src/generated-files/index.ts";
+import { execFixtureGit, runFixtureGit } from "@orb/tooling/floor/git/git-fixture";
+import { hookRefusals, restageCommittedOutputs, rowsApply, syncStagedGenerated } from "../../../tooling/src/generated-files/index.ts";
 import type { GeneratedFileRow } from "../../../tooling/src/generated-files/table.ts";
 
 // Each generator copies its source upper-cased and leaves a marker that it ran.
@@ -237,4 +239,73 @@ test("a row whose cheaper proof holds skips its command; one whose proof fails r
   const refuted: GeneratedFileRow = { ...TOKENS, provenCurrent: async () => await Promise.resolve(false) };
   expect((await syncStagedGenerated(repo, {}, [refuted])).regenerated).toEqual([{ row: "tokens", files: ["gen/tokens.txt"] }]);
   expect(stagedText(repo, "gen/tokens.txt")).toBe("BLUE\n");
+});
+
+const INDEX_MODULE = pathToFileURL(join(import.meta.dirname, "../../../tooling/src/generated-files/index.ts")).href;
+const EXECUTABLE = 0o755;
+
+// A pre-merge-commit hook that runs the staged pass over the given rows and exits on hookRefusals, or ignores them.
+function installMergeHook(repo: string, rows: readonly GeneratedFileRow[], stops: boolean): string {
+  const hooks = join(repo, "hooks");
+  plantFile(
+    hooks,
+    "pre-merge-commit",
+    `#!${process.execPath}
+import(${JSON.stringify(INDEX_MODULE)}).then(async ({ hookRefusals, syncStagedGenerated }) => {
+  const indexFile = process.env.GIT_INDEX_FILE;
+  const result = await syncStagedGenerated(process.cwd(), indexFile === undefined ? {} : { indexFile }, ${JSON.stringify(rows)});
+  process.exitCode = ${String(stops)} && hookRefusals("pre-merge-commit", result).length > 0 ? 1 : 0;
+});
+`,
+  );
+  chmodSync(join(hooks, "pre-merge-commit"), EXECUTABLE);
+  return hooks;
+}
+
+// A side branch that changes a tokens source without its output, and a main line that moved, so the merge commits.
+function plantStaleMerge(repo: string): void {
+  execFixtureGit(repo, ["switch", "-q", "-c", "side"]);
+  plantFile(repo, "src/tokens/base.txt", "blue\n");
+  execFixtureGit(repo, ["commit", "-qam", "side"]);
+  execFixtureGit(repo, ["switch", "-q", "-"]);
+  plantFile(repo, "notes.txt", "main notes\n");
+  execFixtureGit(repo, ["commit", "-qam", "main"]);
+}
+
+const committedText = (repo: string, path: string): string => execFixtureGit(repo, ["show", `HEAD:${path}`]);
+
+test("a merge the hook restages a file for stops, and the git commit that finishes it carries the file", ({ scratch }) => {
+  const repo = plantRepo(scratch);
+  plantStaleMerge(repo);
+  const hooks = installMergeHook(repo, [TOKENS], true);
+
+  const merge = runFixtureGit(repo, ["-c", `core.hooksPath=${hooks}`, "merge", "--no-ff", "--no-edit", "side"]);
+
+  expect(merge.status, merge.stdout + merge.stderr).toBe(1);
+  expect(merge.stderr).toContain("Not committing merge");
+  expect(stagedText(repo, "gen/tokens.txt")).toBe("BLUE\n");
+  execFixtureGit(repo, ["commit", "-q", "--no-edit"]);
+  expect(execFixtureGit(repo, ["show", "-s", "--format=%P", "HEAD"]).trim().split(" ")).toHaveLength(2);
+  expect(committedText(repo, "gen/tokens.txt")).toBe("BLUE\n");
+});
+
+test("a merge whose hook restages without stopping commits the stale output: git wrote the tree before the hook", ({ scratch }) => {
+  const repo = plantRepo(scratch);
+  plantStaleMerge(repo);
+  const hooks = installMergeHook(repo, [TOKENS], false);
+
+  execFixtureGit(repo, ["-c", `core.hooksPath=${hooks}`, "merge", "--no-ff", "--no-edit", "side"]);
+
+  expect(committedText(repo, "src/tokens/base.txt")).toBe("blue\n");
+  expect(committedText(repo, "gen/tokens.txt")).toBe("RED\n");
+  expect(stagedText(repo, "gen/tokens.txt")).toBe("BLUE\n");
+});
+
+test("a merge hook that restaged nothing adds no refusal; a commit hook never stops on a restage", () => {
+  const restaged = { regenerated: [{ row: "tokens", files: ["gen/tokens.txt"] }], drift: [], refusals: [] };
+  expect(hookRefusals("pre-merge-commit", { regenerated: [], drift: [], refusals: [] })).toEqual([]);
+  expect(hookRefusals("pre-commit", restaged)).toEqual([]);
+  expect(hookRefusals("pre-merge-commit", restaged)).toEqual([
+    "the merge is stopped with gen/tokens.txt regenerated and staged, since the merge commit's tree was written before this hook. Run `git commit` to finish the merge with them.",
+  ]);
 });
