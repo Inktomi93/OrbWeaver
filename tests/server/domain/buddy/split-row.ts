@@ -81,6 +81,48 @@ async function splitRow(caller: Caller, options: { readonly structured: boolean 
   return row.id;
 }
 
+/** A generation row whose two routes both carry tools and disagree on carrying reasoning back and on the window: chat
+ *  completions, listed first, takes no thinking back and has the small window; Responses takes it back and has the
+ *  row's large one. A turn that states no carry ties the routes and goes to the first; a familiar's turn, which carries
+ *  its tool chain's thinking back, goes to Responses. */
+async function replayRow(caller: Caller): Promise<UserConnectionId> {
+  const row = await caller.connection.create({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: ROW_WINDOW },
+        tools: { parallel: false },
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"], replay: "text" },
+      },
+      server: { detectServer: false },
+      ownRoutes: [
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+      ],
+      routes: [
+        {
+          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          capability: { generation: { context: { window: CHAT_ROUTE_WINDOW }, reasoning: { replay: "none" } } },
+        },
+      ],
+    },
+  });
+  return row.id;
+}
+
+/** Hatch a familiar on the carry row ({@link replayRow}) and bind its role to it. */
+export async function hatchOnReplayRow(caller: Caller, grants: Parameters<Caller["buddy"]["hatch"]>[0]["grants"]): Promise<void> {
+  const row = await replayRow(caller);
+  await caller.buddy.hatch({ grants, connectionId: row });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: row });
+}
+
 /** Hatch a familiar on the split row and bind its role to it. */
 export async function hatchOnSplitRow(
   caller: Caller,

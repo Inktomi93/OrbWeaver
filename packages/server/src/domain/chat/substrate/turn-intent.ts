@@ -1,12 +1,9 @@
-// domain/chat/substrate/turn-intent — the generation params a chat turn runs under, the one home both the turn and its
-// previews read, so a knob the turn strips or defaults, or a host stop it joins, never moves a preview's route, budget,
-// role level or carry rung. The stops are a required argument and `hostStopSequences` the one read of them, so a preview
-// that leaves them out does not compile.
+// domain/chat/substrate/turn-intent — the ingredients of a chat turn's route question that the turn and its previews read
+// one way: the host's stops the turn joins onto its params, the injections it splices into its history, whose authored
+// tail prefill asks for a continued row, and whether its kind offers tools. Inference's `chatTurnAsk` takes each as a
+// required ingredient, so a preview that leaves one out does not compile.
 
-import type { UserIntent } from "@orb/contracts/preset";
-import { foldGenerationParams, materializeMaxOutput } from "@orb/contracts/preset";
-import type { Resolved } from "@orb/inference";
-import { statedOnConnection } from "@orb/inference";
+import type { AssembleContext, AssembledPrompt, ChatInjection, TurnKind } from "@orb/contracts/chat";
 import type { ChatBehaviorInputs } from "../contract/foreign.ts";
 import { DEFAULT_CHAT_BEHAVIOR } from "../contract/foreign.ts";
 
@@ -15,8 +12,24 @@ export function hostStopSequences(chatBehavior: Pick<ChatBehaviorInputs, "custom
   return (chatBehavior ?? DEFAULT_CHAT_BEHAVIOR).customStoppingStrings;
 }
 
-/** The preset's params with the stops joined on, a value no offered route's model takes removed (D68), and the effective
- *  output length materialized once: the single value fit, shape, route choice and request read. */
-export function effectiveTurnIntent(connection: Resolved<"chat">, params: UserIntent, extraStopSequences: readonly string[]): UserIntent {
-  return materializeMaxOutput(statedOnConnection(foldGenerationParams(params, extraStopSequences), connection));
+// Whether a turn of each kind offers the room's tools. A mapped table, so a new kind fails `tsc` until it is answered here.
+const OFFERS_TOOLS_BY_KIND: { readonly [K in TurnKind]: boolean } = {
+  send: true,
+  swipe: true,
+  continue: true,
+  generate: true,
+  impersonate: true,
+  auto: true,
+  force: true,
+};
+
+/** Whether a turn of `kind` offers the tools the room hands it (`attached`: some tool names, and the ops wired). */
+export function kindOffersTools(kind: TurnKind, attached: boolean): boolean {
+  return attached && OFFERS_TOOLS_BY_KIND[kind];
+}
+
+/** The injections a turn splices into its history: the room's in-chat injections and the preset's sections placed after
+ *  the history. */
+export function turnInChatInjections(ctx: Pick<AssembleContext, "chatInjections">, assembled: Pick<AssembledPrompt, "afterHistory">): ChatInjection[] {
+  return [...(ctx.chatInjections ?? []).filter((injection) => injection.position === "in_chat"), ...assembled.afterHistory];
 }

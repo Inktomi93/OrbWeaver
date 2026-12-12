@@ -101,19 +101,21 @@ const TOOL_TRAIT_ROWS = everyRow<{ readonly trait: ToolTrait; readonly caller: b
   { trait: "required", caller: true },
   { trait: "forced", caller: true },
 ]);
-// `stamped`: the trailing row rides under a continuation stamp the route sends.
-const TURN_TRAIT_ROWS = everyRow<{ readonly trait: TurnTrait; readonly stamped: boolean }, "trait">()([
-  { trait: "closed", stamped: false },
-  { trait: "continue-final-message", stamped: true },
-  { trait: "prefix-flag", stamped: true },
-  { trait: "native-prefill", stamped: false },
-  { trait: "plain-trailing-row", stamped: false },
-  { trait: "continue-uncarried", stamped: false },
+// `prefill`: the trailing row rides as a prefill the route's server continues, under a stamp the route sends or as a
+// plain row the server continues as it is; the route's `prefillWithTools` fact decides whether tools may ride beside it.
+const TURN_TRAIT_ROWS = everyRow<{ readonly trait: TurnTrait; readonly prefill: boolean }, "trait">()([
+  { trait: "closed", prefill: false },
+  { trait: "continue-final-message", prefill: true },
+  { trait: "prefix-flag", prefill: true },
+  { trait: "native-prefill", prefill: false },
+  { trait: "server-continued-row", prefill: true },
+  { trait: "plain-trailing-row", prefill: false },
+  { trait: "continue-uncarried", prefill: false },
 ]);
 const THINKING_RUNS: readonly ReasoningTrait[] = REASONING_TRAIT_ROWS.filter((row) => row.thinks).map((row) => row.trait);
 const ANTHROPIC_THINKING: readonly ReasoningTrait[] = REASONING_TRAIT_ROWS.filter((row) => row.anthropicThinks).map((row) => row.trait);
 const CALLER_TOOLS: readonly ToolTrait[] = TOOL_TRAIT_ROWS.filter((row) => row.caller).map((row) => row.trait);
-const STAMPED: readonly TurnTrait[] = TURN_TRAIT_ROWS.filter((row) => row.stamped).map((row) => row.trait);
+const PREFILLED: readonly TurnTrait[] = TURN_TRAIT_ROWS.filter((row) => row.prefill).map((row) => row.trait);
 const MANUAL_THINKING_REFUSES_FORCE = "manual extended thinking refuses a forced tool choice (the Messages API's tool-use docs)";
 
 // The fact the stamp-beside-tools row holds on, read by the row and by `prefillFitFor` alike.
@@ -149,7 +151,7 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
 const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
   "prefill-stamp-with-tools": {
     fact: "prefill-refused-with-tools",
-    when: { turns: STAMPED, reasoning: null, structured: null, tools: CALLER_TOOLS, sampling: null, cache: null },
+    when: { turns: PREFILLED, reasoning: null, structured: null, tools: CALLER_TOOLS, sampling: null, cache: null },
     yields: ["turns"],
     warning: WARNING_CODE.prefillSuppressedByTools,
     reason: '"continue this row" and "stop and emit a call" cannot end one turn; the row rides unstamped and the tools win',

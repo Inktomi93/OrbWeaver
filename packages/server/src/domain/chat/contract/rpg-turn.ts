@@ -1,9 +1,9 @@
 // RPG receives the turn's resolved route and story; the engine receives terminal hooks, not game authority.
 import type { MarkDicePreRollEligibleOp, RpgTurnAbortedOp, RpgTurnCompletedOp, RpgTurnRuntime } from "@orb/contracts/chat";
-import type { Resolved, SentIntent, ToolCallInput } from "@orb/inference";
+import type { Resolved, ToolCallInput, TurnAsk } from "@orb/inference";
 
 /** The completed turn's facts with chat's runtime values filled in. */
-export type RpgTurnContext = RpgTurnRuntime<Resolved<"chat">, SentIntent, ToolCallInput, AbortSignal>;
+export type RpgTurnContext = RpgTurnRuntime<Resolved<"chat">, TurnAsk, ToolCallInput, AbortSignal>;
 
 /** Terminal hooks receive resolved turn facts and cannot change membership, handoff or game configuration. */
 export interface RpgTurnOps {

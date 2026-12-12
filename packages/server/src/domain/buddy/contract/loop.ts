@@ -148,7 +148,8 @@ export const BUDDY_CARRY = "tool-chain" satisfies CarryReasoning;
  *  and its tool call inside this ONE budget on a wire whose cap covers reasoning, so chat's shared 2048 leaves a
  *  thinking model nothing to answer with. Sized to the top of the documented reasoning allowance (the 32k an unstated
  *  effort resolves a budget-mode model to), so the reply and the call still fit after the thinking does.
- *  `presetIntent` holds it to the reply's share of the session, and the funnel holds it to the model's own ceiling. */
+ *  `familiarTurnAsk` holds it to the reply's share of the smallest session an offered route gives, and the funnel
+ *  holds it to the model's own ceiling. */
 export const BUDDY_DEFAULT_MAX_OUTPUT_TOKENS = 32_768;
 
 /** The familiar's output cap for a session of `size` tokens: its own default when the preset states none, held under

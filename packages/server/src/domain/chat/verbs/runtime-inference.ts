@@ -3,7 +3,7 @@
 import type { BindingActor } from "@orb/contracts/inference";
 import { RERANK_FLOOR, windowForPreset } from "@orb/contracts/inference";
 import type { NoConnectionError, Resolved, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
-import { generationReadOf, turnRouteOf, unavailableRefusal } from "@orb/inference";
+import { generationReadOf, sideGenAsk, turnRouteOf, unavailableRefusal } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import type { SpeakerArbiter } from "../contract/arbitration.ts";
 import type { ChatContext } from "../contract/context.ts";
@@ -39,9 +39,9 @@ function createTaskWindowReaders(deps: {
       if (resolved.capability.kind !== "generation") {
         throw unavailableRefusal("summarize", "requirement-unmet");
       }
-      const words = await deps.wordedIntent(resolved, send.params, send.names);
-      const route = turnRouteOf(resolved, { params: words, tools: false, terminal: false, continues: false });
-      return { contextTokens: windowForPreset(generationReadOf(route.connection), send.params.maxContextTokens).generation.context.window, words };
+      const ask = await sideGenAsk(deps.wordedIntent, resolved, { intent: send.params, names: send.names, structured: null });
+      const route = turnRouteOf(ask);
+      return { contextTokens: windowForPreset(generationReadOf(route.connection), send.params.maxContextTokens).generation.context.window, words: ask.params };
     },
     embed: async (funderUserId, signal): Promise<number> => {
       const resolved = await (await deps.roleClientsFor(funderUserId)).resolved("embed", signal);
@@ -73,8 +73,9 @@ async function speakerArbiterFor(
   if (view?.capability.kind !== "generation") {
     return null;
   }
-  const words = await wordedIntent(view, send.params, send.names);
-  const route = turnRouteOf(view, { params: words, tools: false, terminal: false, continues: false, structured: {} });
+  const ask = await sideGenAsk(wordedIntent, view, { intent: send.params, names: send.names, structured: {} });
+  const words = ask.params;
+  const route = turnRouteOf(ask);
   if (route.structured.length === 0) {
     return null;
   }

@@ -10,7 +10,8 @@ import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
-import { presetFold } from "./preset-intent.ts";
+import { smallestSessionOf } from "./context.ts";
+import { familiarTurnAsk, presetFold } from "./preset-intent.ts";
 
 export type BuddyConnection = Resolved<typeof BUDDY_TASK>;
 
@@ -18,11 +19,7 @@ export type BuddyConnection = Resolved<typeof BUDDY_TASK>;
  *  and round of the familiar offers tools, so the connection is addressed by the route a tool turn is sent on: the
  *  window, the turn cells and the replay facts every caller reads are that route's. Its offered routes stay on it, so
  *  a round without tools is still sent where the selector chooses. */
-export async function loopConnection(
-  ctx: Pick<BuddyContext, "resolveBuddyConnection" | "resolveBuddyPresetParams" | "wordedIntent">,
-  principal: Principal,
-  signal: AbortSignal,
-): Promise<BuddyConnection> {
+export async function loopConnection(ctx: LoopTurnRouteContext, principal: Principal, signal: AbortSignal): Promise<BuddyConnection> {
   return (await loopTurnRoute(ctx, principal, signal)).resolved;
 }
 
@@ -33,11 +30,14 @@ export interface LoopTurnRoute {
   readonly intent: WordedIntent;
 }
 
-export async function loopTurnRoute(
-  ctx: Pick<BuddyContext, "resolveBuddyConnection" | "resolveBuddyPresetParams" | "wordedIntent">,
-  principal: Principal,
-  signal: AbortSignal,
-): Promise<LoopTurnRoute> {
+type LoopTurnRouteContext = Pick<
+  BuddyContext,
+  "findAgentPrincipal" | "readContextTokens" | "resolveBuddyConnection" | "resolveBuddyPresetParams" | "wordedIntent"
+>;
+
+/** The tool gate asks with the cap and carry rung a tool step sends (`familiarTurnAsk`), so a step is sent on the route
+ *  the gate admitted. */
+export async function loopTurnRoute(ctx: LoopTurnRouteContext, principal: Principal, signal: AbortSignal): Promise<LoopTurnRoute> {
   let resolved: BuddyConnection;
   try {
     resolved = await ctx.resolveBuddyConnection(principal, signal);
@@ -50,7 +50,9 @@ export async function loopTurnRoute(
     throw err;
   }
   const intent = await ctx.wordedIntent(resolved, presetFold(await ctx.resolveBuddyPresetParams(principal.userId)), null);
-  const route = turnRouteOf(resolved, { params: intent, tools: true, terminal: false, continues: false });
+  const agentUserId = await ctx.findAgentPrincipal(principal.userId);
+  const session = smallestSessionOf(resolved, agentUserId === null ? null : await ctx.readContextTokens(agentUserId));
+  const route = turnRouteOf(familiarTurnAsk(resolved, intent, session, true));
   if (!route.toolsRide) {
     throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your familiar's model makes no tool calls; assign a model that does");
   }

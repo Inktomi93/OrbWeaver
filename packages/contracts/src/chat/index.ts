@@ -522,7 +522,7 @@ export type {
   ResolveCanonWindow,
   ResolveChatProseOp,
   ResolveGmSeatHolderKindOp,
-  ResolveNextTurnSpeakerNamesOp,
+  ResolveNextTurnAskOp,
   ResolvePresetOverrideOp,
   ResolveReasoningHostOnlyOp,
   ResolveRpgCardCorpus,

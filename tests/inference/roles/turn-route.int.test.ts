@@ -1,6 +1,6 @@
 // A turn's pre-turn questions are answered for the route the selector sends that turn on, never the connection's first
-// offered route. Each case resolves a shipped multi-route row through the real resolver and asks the door with the turn's
-// needs; the first route's own answer is the control that the two routes disagree.
+// offered route. Each case resolves a shipped multi-route row through the real resolver and asks the door with the ask a
+// send family's builder mints for the turn; the first route's own answer is the control that the two routes disagree.
 // @subject packages/inference/src/roles/turn-route.ts
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import {
@@ -11,22 +11,37 @@ import {
   VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { ChatTool, Resolved } from "@orb/inference";
-import { turnRouteOf } from "@orb/inference";
+import type { ChatTool, Resolved, TurnAsk } from "@orb/inference";
+import { BREAKERS_AS_WRITTEN, chatTurnAsk, forcedRoundAsk, sideGenAsk, turnRouteOf } from "@orb/inference";
 import { projectToolInput } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { onRoute } from "#inference/contract/resolved.ts";
 import { carriesOfferedTools } from "#inference/roles/chat-rounds.ts";
 import { PREFILL_TURNS } from "../plan/plan.fixtures.ts";
 import { createRuntimeRoot, generationCapability, wireConnection } from "./runtime.fixtures.ts";
 
-/** The needs the door asks, read off its own signature. */
-type TurnNeeds = Parameters<typeof turnRouteOf>[1];
+/** What a chat turn on these cases states beyond its preset-free params: whether it offers tools and continues a row. */
+interface TurnShape {
+  readonly tools: boolean;
+  readonly continues: boolean;
+}
 
-const PLAIN: TurnNeeds = { params: {}, tools: false, terminal: false, continues: false };
-const TOOL_TURN: TurnNeeds = { ...PLAIN, tools: true };
-const CONTINUED_TOOL_TURN: TurnNeeds = { ...PLAIN, tools: true, continues: true };
+const PLAIN: TurnShape = { tools: false, continues: false };
+const TOOL_TURN: TurnShape = { tools: true, continues: false };
+const CONTINUED_TOOL_TURN: TurnShape = { tools: true, continues: true };
+
+/** The chat turn's ask on `connection`, minted by the chat family's builder for a turn with no preset, stop or name. */
+async function chatAsk(root: ServerTestHarness, connection: Resolved<"chat">, shape: TurnShape): Promise<TurnAsk> {
+  const turn = { preset: {}, stops: [], breakers: BREAKERS_AS_WRITTEN, names: null, terminal: false, structured: null, ...shape };
+  return (await chatTurnAsk(root.app.runtime.wordedIntent, connection, turn)).ask;
+}
+
+/** A forced tool round's ask on `connection`, with the round's own tools where the case holds them. */
+function forcedAsk(connection: Resolved<"chat">, tools: readonly ChatTool[] | null = null): TurnAsk {
+  return forcedRoundAsk(connection, { params: {}, tools });
+}
 
 /** The connection addressed by its first offered route alone, the route a first-route read answers for. */
 function onRouteFirst(connection: Resolved<"chat">): Resolved<"chat"> {
@@ -55,7 +70,7 @@ test("OpenAI 6.2 on auto: a tool turn's tools ride on Responses, where the first
   // Control: the first offered route carries no tools for this model.
   expect(carriesOfferedTools(onRouteFirst(connection))).toBe(false);
 
-  const route = turnRouteOf(connection, TOOL_TURN);
+  const route = turnRouteOf(await chatAsk(root, connection, TOOL_TURN));
   expect(route.connection.api).toBe("responses");
   expect([route.carriesTools, route.toolsRide]).toEqual([true, true]);
   // The route keeps the offer: the runner still chooses over the real request.
@@ -69,16 +84,53 @@ test("OpenRouter Claude on auto: a continued tool turn goes to Messages, which k
     providerId: OPENROUTER_PROVIDER_ID,
     model: "anthropic/claude-sonnet-4",
     api: "auto",
-    capability: generationCapability({ turns: PREFILL_TURNS }),
   });
   expect(connection.api).toBe("chat-completions");
   // Control: the first offered route stands the continued row down beside tools.
-  expect(turnRouteOf(onRouteFirst(connection), CONTINUED_TOOL_TURN).prefill).toMatchObject({ honored: false });
+  expect(turnRouteOf(await chatAsk(root, onRouteFirst(connection), CONTINUED_TOOL_TURN)).prefill).toMatchObject({ honored: false });
 
-  const route = turnRouteOf(connection, CONTINUED_TOOL_TURN);
+  const route = turnRouteOf(await chatAsk(root, connection, CONTINUED_TOOL_TURN));
   expect(route.connection.api).toBe("anthropic-messages");
   expect(route.toolsRide).toBe(true);
   expect(route.prefill).toEqual({ honored: true });
+});
+
+// Claude 4.6 and later refuse a trailing assistant row on every route (the curated family's `assistantPrefill`), so no
+// route keeps a Continue: the door answers Messages, the model's native api, with the row not kept, and the turn sends
+// it as the partial row and a user nudge.
+test("OpenRouter Claude Sonnet 5.5 on auto: a continued turn goes to Messages with the row not kept, the model takes no prefill", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-5.5", api: "auto" });
+  const route = turnRouteOf(await chatAsk(root, connection, { ...PLAIN, continues: true }));
+  expect(route.connection.api).toBe("anthropic-messages");
+  expect(route.prefill).toEqual({ honored: false });
+  // Control: Claude Sonnet 4 takes a prefill, so the same Continue keeps its row there.
+  const prefilling = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-4", api: "auto" });
+  expect(turnRouteOf(await chatAsk(root, prefilling, { ...PLAIN, continues: true })).prefill).toEqual({ honored: true });
+});
+
+// The probe composes the Continue it is asked: a wire drops an empty row before it reads where the history ends, so the
+// probe's continued row carries text. A route that continues no trailing row (Responses) gives the Continue up, and the
+// door answers the route that keeps it, as the send re-chooses over the real history. Red on an empty probe row: the
+// door answers Responses, the first route, while the send goes to chat completions.
+test("the door weighs a Continue: it answers the route that continues the row, as the send chooses", async () => {
+  await using root = await createRuntimeRoot();
+  const declared = declaredCapabilitySchema.parse({
+    kind: "generation",
+    server: { detectServer: false },
+    generation: { input: ["text"], turns: { assistantPrefill: true } },
+    ownRoutes: [
+      { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+      { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+    ],
+  });
+  const connection = await wireConnection(root, { task: "chat", providerId: VLLM_PROVIDER_ID, model: "qwen3.8-27b", api: "auto", declared });
+  expect(turnRouteOf(await chatAsk(root, connection, { ...PLAIN, continues: true }))).toMatchObject({
+    connection: { api: "chat-completions" },
+    prefill: { honored: true },
+  });
+  // Control: a fresh turn ties the routes and goes to the first.
+  expect(turnRouteOf(await chatAsk(root, connection, PLAIN)).connection.api).toBe("responses");
 });
 
 test("tools no route carries never stand a continued row down: the turn sends without them and keeps its continuation", async () => {
@@ -91,7 +143,7 @@ test("tools no route carries never stand a continued row down: the turn sends wi
     declared: continuingVllm(false),
   });
 
-  const route = turnRouteOf(connection, CONTINUED_TOOL_TURN);
+  const route = turnRouteOf(await chatAsk(root, connection, CONTINUED_TOOL_TURN));
   expect([route.carriesTools, route.toolsRide]).toEqual([false, false]);
   expect(route.prefill).toEqual({ honored: true });
 });
@@ -106,12 +158,12 @@ test("a pinned route whose tools stand the continued row down says so, and the t
     declared: continuingVllm(true),
   });
 
-  const route = turnRouteOf(connection, CONTINUED_TOOL_TURN);
+  const route = turnRouteOf(await chatAsk(root, connection, CONTINUED_TOOL_TURN));
   expect(route.connection.api).toBe("chat-completions");
   expect(route.toolsRide).toBe(true);
   expect(route.prefill).toMatchObject({ honored: false, warning: { code: WARNING_CODE.prefillSuppressedByTools } });
   // Control: the same pin with no tools continues.
-  expect(turnRouteOf(connection, { ...PLAIN, continues: true }).prefill).toEqual({ honored: true });
+  expect(turnRouteOf(await chatAsk(root, connection, { ...PLAIN, continues: true })).prefill).toEqual({ honored: true });
 });
 
 test("a pinned row offers one route, and answers for the connection as resolved", async () => {
@@ -119,8 +171,8 @@ test("a pinned row offers one route, and answers for the connection as resolved"
   const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6.2-sol", api: "chat-completions" });
   expect(connection.routes).toBeUndefined();
 
-  const route = turnRouteOf(connection, TOOL_TURN);
-  expect(route.connection).toBe(connection);
+  const route = turnRouteOf(await chatAsk(root, connection, TOOL_TURN));
+  expect(route.connection).toEqual(connection);
   expect([route.carriesTools, route.toolsRide]).toEqual([false, false]);
 });
 
@@ -139,16 +191,15 @@ const FORCED_ON_RESPONSES = declaredCapabilitySchema.parse({
 test("a forced tool round rides forced on the route it is sent on, where the first route mounts no tool array", async () => {
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "m", declared: FORCED_ON_RESPONSES });
-  const forced: TurnNeeds = { ...TOOL_TURN, forced: true };
   expect(connection.api).toBe("chat-completions");
   // Control: the first offered route carries no forced round.
-  expect(turnRouteOf(onRouteFirst(connection), forced).forcedRound).toBe(false);
+  expect(turnRouteOf(forcedAsk(onRouteFirst(connection))).forcedRound).toBe(false);
 
-  const route = turnRouteOf(connection, forced);
+  const route = turnRouteOf(forcedAsk(connection));
   expect(route.connection.api).toBe("responses");
   expect(route.forcedRound).toBe(true);
   // The same route asked without the forced choice answers no forced round.
-  expect(turnRouteOf(connection, TOOL_TURN).forcedRound).toBe(false);
+  expect(turnRouteOf(await chatAsk(root, connection, TOOL_TURN)).forcedRound).toBe(false);
 });
 
 test("a side generation is answered among its own wire's routes, where a chat turn with the same needs leaves the wire", async () => {
@@ -156,7 +207,7 @@ test("a side generation is answered among its own wire's routes, where a chat tu
   const capability = generationCapability({ turns: PREFILL_TURNS });
   const chat = await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-4", api: "auto", capability });
   // Control: a chat turn that continues a row beside its tools goes to Messages, another wire.
-  expect(turnRouteOf(chat, CONTINUED_TOOL_TURN).connection.wire).not.toBe(chat.wire);
+  expect(turnRouteOf(await chatAsk(root, chat, CONTINUED_TOOL_TURN)).connection.wire).not.toBe(chat.wire);
 
   const summarize = await wireConnection(root, {
     task: "summarize",
@@ -165,7 +216,8 @@ test("a side generation is answered among its own wire's routes, where a chat tu
     api: "auto",
     capability,
   });
-  const route = turnRouteOf(summarize, CONTINUED_TOOL_TURN);
+  const ask = await sideGenAsk(root.app.runtime.wordedIntent, summarize, { intent: {}, names: null, structured: null });
+  const route = turnRouteOf(ask);
   expect(route.connection.wire).toBe(summarize.wire);
   expect(route.connection.task).toBe("chat");
 });
@@ -194,11 +246,10 @@ const ONE_STRICT_TOOL = declaredCapabilitySchema.parse({
 test("a forced round's choice is answered with the round's own tools, which a strict-tool ceiling can refuse", async () => {
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "m", declared: ONE_STRICT_TOOL });
-  const forced: TurnNeeds = { ...TOOL_TURN, forced: true };
-  const two = turnRouteOf(connection, { ...forced, toolDefinitions: [strictlySent("mood"), strictlySent("place")] });
+  const two = turnRouteOf(forcedAsk(connection, [strictlySent("mood"), strictlySent("place")]));
   expect([two.forcedRound, two.choiceForced]).toEqual([true, false]);
   // Control: one strict tool fits the ceiling, and the forced choice holds.
-  expect(turnRouteOf(connection, { ...forced, toolDefinitions: [strictlySent("mood")] }).choiceForced).toBe(true);
+  expect(turnRouteOf(forcedAsk(connection, [strictlySent("mood")])).choiceForced).toBe(true);
 });
 
 // A route's constructor is reachable from any route, but only the door holds its key. Red on a keyless constructor: a
@@ -206,8 +257,20 @@ test("a forced round's choice is answered with the round's own tools, which a st
 test("a route's own constructor refuses to mint a route outside the door", async () => {
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6.2-sol", api: "auto" });
-  const route = turnRouteOf(connection, TOOL_TURN);
+  const route = turnRouteOf(await chatAsk(root, connection, TOOL_TURN));
   const forge = (...args: readonly unknown[]): unknown => Reflect.construct(route.constructor, args);
   expect(() => forge({ connection, toolsRide: true })).toThrow(TypeError);
   expect(() => forge(Symbol("turn-route"), { connection, toolsRide: true })).toThrow(TypeError);
+});
+
+// An ask's constructor is reachable from any ask, but only the builders' module holds its key. Red on a keyless
+// constructor: a hand-built needs object becomes a question the door answers for a request no send makes.
+test("an ask's own constructor refuses to mint an ask outside a send family's builder", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6.2-sol", api: "auto" });
+  const ask = await chatAsk(root, connection, TOOL_TURN);
+  const needs = { params: {}, tools: true, terminal: false, continues: false };
+  const forge = (...args: readonly unknown[]): unknown => Reflect.construct(ask.constructor, args);
+  expect(() => forge(connection, needs)).toThrow(TypeError);
+  expect(() => forge(Symbol("turn-ask"), connection, needs)).toThrow(TypeError);
 });

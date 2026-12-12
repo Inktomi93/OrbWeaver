@@ -283,6 +283,7 @@ interface SentRound {
 async function resyncRoomOn(
   declared: Pick<DeclaredCapability, "generation" | "routes">,
   vehicle: RpgStateCaptureVehicle,
+  params: UserIntent = {},
 ): Promise<ChatRoot & { readonly sent: readonly SentRound[] }> {
   const corpus = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -297,6 +298,7 @@ async function resyncRoomOn(
     await createChatRoot({
       memoryEnabled: false,
       group: CORE_ROOM_GROUP,
+      promptConfig: makePromptConfig({ params }),
       providerFetch: async (input, init) => {
         const request = new Request(input, init);
         const path = STATE_PATHS.find((candidate) => new URL(request.url).pathname.endsWith(candidate));
@@ -370,4 +372,36 @@ test("a structured state round is planned on the route its write is sent on", as
     { path: "/responses", body: expect.objectContaining({ text: expect.objectContaining({ format: expect.objectContaining({ type: "json_schema" }) }) }) },
   ]);
   expect(present(h.sent[0]).body).not.toHaveProperty("tool_choice");
+});
+
+// Both routes carry tools. Chat completions, listed first, takes no effort and has a small window; Responses takes the
+// effort and has the large one. A state round sends the room preset's effort, so it goes to Responses.
+const EFFORT_MOVES_THE_ROUND: Pick<DeclaredCapability, "generation" | "routes"> = {
+  generation: {
+    input: ["text"],
+    context: { window: 64_000 },
+    tools: { parallel: true, silencesProse: false },
+    reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+  },
+  routes: [{ route: CHAT_ROUTE, capability: { generation: { reasoning: { mode: "none", enabled: false }, context: { window: SMALL_WINDOW } } } }],
+};
+
+// The round's preview (its price against the window) and its send ask with one round ask (`forcedRoundAsk` over
+// `stateRoundIntent`), so both go where the round's effort sends them. Red on a preview that asks without the round's
+// params: it prices the round against chat completions' small window and tells the room it overflows, while the resync
+// sends the round on Responses.
+test("a state round's preview and its send read one ask, which the round's effort moves to the route that takes it", async () => {
+  await using h = await resyncRoomOn(EFFORT_MOVES_THE_ROUND, "tools", { effort: "high" });
+  expect((await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
+    path: "tool-round",
+    stateRoundOverflow: null,
+  });
+  await h.root.services.rpg.resyncFromStory({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
+  expect(h.sent).toEqual([{ path: "/responses", body: expect.objectContaining({ ["tool_choice"]: "required" }) }]);
+  // Control: a round with no effort ties the routes and is priced against chat completions' window, which it overflows.
+  await using unstated = await resyncRoomOn(EFFORT_MOVES_THE_ROUND, "tools");
+  expect((await unstated.root.services.rpg.getGame({ principal: unstated.owner, chatId: unstated.chatId })).effectiveDelivery).toMatchObject({
+    path: "tool-round",
+    stateRoundOverflow: { windowTokens: SMALL_WINDOW },
+  });
 });

@@ -41,6 +41,7 @@ import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
 import { sharedWarmSignal } from "./catalog-warms.ts";
+import { BREAKERS_AS_WRITTEN, chatTurnAsk } from "./turn-ask.ts";
 import { turnRouteOf } from "./turn-route.ts";
 import { wordedIntent } from "./words.ts";
 
@@ -227,8 +228,18 @@ export function tokenReads(
       };
     },
     wordStatus: async (resolved, intent, entries, signal): Promise<{ readonly antislop: boolean; readonly entries: readonly WordStatus[] }> => {
-      const worded = await wordedIntent(deps.readWordLists, resolved, { ...intent, wordExtras: [...(intent.wordExtras ?? []), ...entries] }, null);
-      const sent = turnRouteOf(resolved, { params: worded, tools: false, terminal: false, continues: false }).connection;
+      // A turn on the Chat role with no room behind it: no host stops, no names, and no macro context for its breakers.
+      const { ask } = await chatTurnAsk((connection, stated, names) => wordedIntent(deps.readWordLists, connection, stated, names), resolved, {
+        preset: { ...intent, wordExtras: [...(intent.wordExtras ?? []), ...entries] },
+        stops: [],
+        breakers: BREAKERS_AS_WRITTEN,
+        names: null,
+        tools: false,
+        terminal: false,
+        continues: false,
+        structured: null,
+      });
+      const sent = turnRouteOf(ask).connection;
       const gate = proxyGateOf(sent);
       const { lookup, forget } = built.openAiCompat.tokens;
       const gated: typeof built.openAiCompat.tokens = { lookup: async (target, query) => await lookup(target, { ...query, gate }), forget };

@@ -18,13 +18,13 @@
 // writes each call and result as text. The Agent SDK runs every offered tool itself and has
 // no tool choice that forbids a call, so offering the tools under such a choice is no route on every wire.
 
-import type { GenerationRead, ReasoningReplayMode } from "@orb/contracts/inference";
+import type { BUDDY_TASK, GenerationRead, ReasoningReplayMode } from "@orb/contracts/inference";
 import { maxInputTokensOf, outputCeilingOf, REASONING_REPLAY_FLOOR, windowForPreset } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
-import type { AssistantContentPart, ChatHistoryMessage } from "@orb/inference";
-import { cacheDepthCovering, reasoningPart, reasoningPartsFor, textPart, toolCallPart, toolResultRow } from "@orb/inference";
+import type { AssistantContentPart, ChatHistoryMessage, Resolved } from "@orb/inference";
+import { cacheDepthCovering, generationReadOf, reasoningPart, reasoningPartsFor, routesOf, textPart, toolCallPart, toolResultRow } from "@orb/inference";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, reportedTokens, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
@@ -61,6 +61,12 @@ export function contextSizeOf(read: GenerationRead, requested: number | null): O
     clampReason: requested !== null && requested > window ? `the assigned model's window is ${String(window)} tokens` : null,
     smallWindow: size < SMALL_WINDOW_TOKENS,
   };
+}
+
+/** The smallest session the familiar works in on any route its connection offers: the user's size (`requested`, `null`
+ *  for none) against each route's window. A familiar turn's reply cap is sized on it (`familiarTurnAsk`). */
+export function smallestSessionOf(resolved: Resolved<typeof BUDDY_TASK>, requested: number | null): number {
+  return Math.min(...routesOf(resolved).map((route) => contextSizeOf(generationReadOf(route), requested).size));
 }
 
 /** The latest compaction and the entries after it: what a step's copy is built from. */

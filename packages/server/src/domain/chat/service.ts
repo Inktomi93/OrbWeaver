@@ -2,8 +2,9 @@
 // chat-internal `loadParticipantViews` once, then calls the verb/engine factories and assembles the typed
 // `ChatService` (so a missing/renamed verb fails tsc). Every verb body lives in its `verbs/*` factory.
 
-import type { ClaimChatOp, RequestTurnOp, ResolveNextTurnSpeakerNamesOp } from "@orb/contracts/chat";
+import type { ClaimChatOp, RequestTurnOp, ResolveNextTurnAskOp } from "@orb/contracts/chat";
 import type { DbAssemblyInput } from "@orb/db/wiring";
+import type { Resolved, TurnAsk } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { createChatContext } from "./context.ts";
 import type { ChatServiceDeps } from "./contract/context.ts";
@@ -66,7 +67,7 @@ export function createChatService(
   readonly requestTurn: RequestTurnOp;
   readonly signupInvites: SignupInviteOps;
   readonly claimChat: ClaimChatOp;
-  readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp;
+  readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk>;
 } {
   const admission = createHandoffBarrier();
   const ctx = createChatContext({
@@ -181,7 +182,7 @@ export function createChatService(
   const assemblePreview = createInvitePreview(ctx, { loadParticipantViews });
   const invites = createInvites(ctx, { emit: deps.emit, loadParticipantViews, claimChat, assemblePreview });
   const signupInvites = createSignupInvite(ctx, { ...deps.signup, assemblePreview, emit: deps.emit });
-  const { resolveNextTurnSpeakerNames, ...read } = createRead(ctx, {
+  const { resolveNextTurnAsk, ...read } = createRead(ctx, {
     openTurns: deps.openTurns,
     loadParticipantViews,
     loadParticipantViewsBatch,
@@ -228,6 +229,6 @@ export function createChatService(
     // Returned so the compose root hands the SAME instance to the ops built outside this bundle: the in-flight
     // map is what stops two concurrent first claims from replaying the creation stats twice.
     claimChat,
-    resolveNextTurnSpeakerNames,
+    resolveNextTurnAsk,
   };
 }

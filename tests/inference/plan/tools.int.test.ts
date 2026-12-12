@@ -305,8 +305,6 @@ test("a forced round asks the tools planner: a toolless route and a model that r
     });
   expect(forcedRoundOn(await chat({ tools: undefined }))).toBe(false);
   expect(forcedRoundOn(await chat({ tools: { parallel: true, requiredChoice: false } }))).toBe(false);
-  // No tool to force is no forced round.
-  expect(forcedRoundOn(await chat({}), {}, false)).toBe(false);
   // Control: a model that takes a forced choice goes out forced.
   expect(forcedRoundOn(await chat({}))).toBe(true);
 });

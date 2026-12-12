@@ -42,15 +42,17 @@ import type {
   MemberCardVisibility,
   MessageVariantSummary,
   MessageView,
+  NextTurnVoice,
   ParticipantData,
   RegexDisplayEntry,
   RenderPolicy,
-  ResolveNextTurnSpeakerNamesOp,
+  ResolveNextTurnAskOp,
   RoomInput,
   RoomSendAvailability,
   ShapeTrace,
   TeachingIdentity,
   TeachingKnobs,
+  TurnKind,
   VariantWireView,
 } from "@orb/contracts/chat";
 import {
@@ -68,16 +70,7 @@ import {
 import { CRED_REVOKED_REASONS, REVOKED_KEY_CAUSES } from "@orb/contracts/credentials";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { FactSource, GenerationRead, UnavailableCause } from "@orb/contracts/inference";
-import {
-  isWindowGuessed,
-  maxInputTokensOf,
-  outputCeilingOf,
-  reasoningReplayOf,
-  roleLevelFor,
-  turnsLevelFor,
-  windowForPreset,
-  windowSourceOf,
-} from "@orb/contracts/inference";
+import { isWindowGuessed, maxInputTokensOf, outputCeilingOf, reasoningReplayOf, roleLevelFor, turnsLevelFor, windowSourceOf } from "@orb/contracts/inference";
 import type { GuidedActionKind, PromptConfig, TemplateDefId, UserIntent, UserMacroSpec } from "@orb/contracts/preset";
 import {
   DEFAULT_FORMAT_STRINGS,
@@ -91,8 +84,8 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import type { Resolved, SentIntent, TurnRoute, TurnSystemRows } from "@orb/inference";
-import { generationReadOf, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
+import type { ChatTurnAsk, Resolved, TurnAsk, TurnRoute, TurnSystemRows } from "@orb/inference";
+import { BREAKERS_AS_WRITTEN, chatTurnAsk, generationReadOf, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
 import { isAssistantPrefill } from "@orb/kit/injection";
@@ -180,6 +173,7 @@ import {
   loadCharacterCardLore,
   previewActionText,
   renderMacros,
+  resolveSequenceBreakers,
   shapeContextForSpeaker,
   shapeTurn,
   speakerCue,
@@ -207,7 +201,7 @@ import { createPromptHistoryMemos } from "../substrate/prompt-history-memo.ts";
 import { drawsOnDisplay, regexAllowOf, resolveHostTierRegexEntries, resolveRegexTiers } from "../substrate/regex-tier.ts";
 import { createSingleFlight } from "../substrate/single-flight.ts";
 import { collectTeaching, resolveTeachingKnobs } from "../substrate/teaching.ts";
-import { effectiveTurnIntent, hostStopSequences } from "../substrate/turn-intent.ts";
+import { hostStopSequences, kindOffersTools, turnInChatInjections } from "../substrate/turn-intent.ts";
 import { eventViewMessageId, withViewPosition } from "../substrate/view-position.ts";
 import { resolveViewerOwnedCharacterIds } from "../substrate/viewer-gallery.ts";
 import { buildWireHistory, convertsToEmptyWireRow, replayToolMessageIds, shapeConvertFit } from "../substrate/wire-history.ts";
@@ -301,6 +295,9 @@ interface PreviewTurnTools {
   readonly tools: boolean;
   readonly terminal: boolean;
 }
+
+/** The kind of turn a preview answers for: the room's next send. */
+const PREVIEWED_TURN_KIND = "send" satisfies TurnKind;
 
 /** The room-derived half of {@link PreviewInputs}: everything a read that never calls a model needs. It owns no
  *  connection, so a read that only inspects the room (the Regex section) resolves without one. */
@@ -542,30 +539,38 @@ async function resolvePreviewInputs(
   };
 }
 
-/** The route the next turn is sent on, asked with the needs the turn states ({@link turnRouteOf}), and what the preview
- *  reads off it. The needs come from the same gather and the same in-chat injections the turn reads: a preview has no
- *  pending Continue, so only an authored tail prefill asks for a continued row. */
-function previewRouteOf(
+/** The next turn's question to its route door, built from the ingredients the turn states ({@link chatTurnAsk}): the room
+ *  preset, the host's stops, the breakers rendered as the preview renders, the names the turn states and the tools of
+ *  the same gather. A preview has no pending Continue, so only an authored tail prefill asks for a continued row. */
+async function nextTurnAsk(
   ctx: ChatContext,
   inputs: PreviewInputs,
   turn: {
-    readonly params: PromptConfig["params"];
-    /** The params the turn sends, its word lists expanded as the turn expands them. */
-    readonly sent: SentIntent;
+    readonly assembleContext: AssembleContext;
     readonly tools: PreviewTurnTools;
     readonly inChatInjections: readonly ChatInjection[];
+    readonly render: MacroRenderEnv;
   },
-): PreviewRoute {
-  const route: TurnRoute = turnRouteOf(inputs.connection, {
-    params: turn.sent,
+): Promise<ChatTurnAsk> {
+  return await chatTurnAsk(ctx.wordedIntent, inputs.connection, {
+    preset: turn.assembleContext.promptConfig.params,
+    stops: hostStopSequences(inputs.foreign.chatBehavior),
+    breakers: (breakers) => resolveSequenceBreakers(breakers, turn.assembleContext, turn.render),
+    names: turnSpeakerNames(turn.assembleContext),
     tools: turn.tools.tools,
     terminal: turn.tools.terminal,
     continues: turn.inChatInjections.some((injection) => isAssistantPrefill(injection.role, injection.depth)),
+    structured: null,
   });
+}
+
+/** What the preview reads off the route the next turn is sent on ({@link turnRouteOf}), asked with that turn's ask. */
+function previewRouteOf(ctx: ChatContext, ask: TurnAsk): PreviewRoute {
+  const route: TurnRoute = turnRouteOf(ask);
   return {
     passageCounter: ctx.passageCounter(route.connection, "preview"),
-    // The window the next turn sends and fits: the preset's, on a route whose request sets it.
-    capability: windowForPreset(generationReadOf(route.connection), turn.params.maxContextTokens),
+    // The ask's connection carries the preset's window on a route whose request sets it, as the turn's does.
+    capability: generationReadOf(route.connection),
     toolsCarried: route.carriesTools,
     assistantPrefill: route.prefill.honored,
     attachmentVerdict: (mediaType) => turnAttachmentVerdict(route, mediaType),
@@ -751,7 +756,10 @@ async function previewGatherFields(
     },
     cardKeepLastX: rpg?.cardKeepLastX,
     // The turn offers the same two sets (`verbs/turn.ts`: `attachedToolNames`, `terminalTools`).
-    turnTools: { tools: teaching.toolNames.length > 0 && ctx.tools !== null, terminal: (rpg?.terminalTools?.length ?? 0) > 0 },
+    turnTools: {
+      tools: kindOffersTools(PREVIEWED_TURN_KIND, teaching.toolNames.length > 0 && ctx.tools !== null),
+      terminal: (rpg?.terminalTools?.length ?? 0) > 0,
+    },
   };
 }
 
@@ -997,17 +1005,16 @@ function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getR
     // The room assembled as the preview assembles it, for the names the send states: a slop list expands into bias only
     // beside them, and the bias can move the route.
     const { assembleContext, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros: null, signal });
-    const route = turnRouteOf(inputs.connection, {
-      params: await ctx.wordedIntent(
-        inputs.connection,
-        effectiveTurnIntent(inputs.connection, inputs.foreign.promptConfig.params, hostStopSequences(inputs.foreign.chatBehavior)),
-        turnSpeakerNames(assembleContext),
-      ),
-      tools: turnTools.tools,
-      terminal: turnTools.terminal,
-      continues: false,
+    // The preset's sections placed after the history can end the send on an authored prefill, which asks a continued row.
+    const render = previewRender(null);
+    const assembled = buildPrompt(inputs.foreign.promptConfig, assembleContext, render);
+    const { ask } = await nextTurnAsk(ctx, inputs, {
+      assembleContext,
+      tools: turnTools,
+      inChatInjections: turnInChatInjections(assembleContext, assembled),
+      render,
     });
-    return { attachable: route.attachable };
+    return { attachable: turnRouteOf(ask).attachable };
   };
 }
 
@@ -1421,13 +1428,15 @@ async function shapeNextTurn(
     readonly historyMemo: PromptHistoryMemo | null;
     /** The tools the next turn offers ({@link buildPreviewContext}). */
     readonly turnTools: PreviewTurnTools;
+    /** The render env the preview's prompt rendered with, which renders the turn's breakers too. */
+    readonly render: MacroRenderEnv;
   },
 ): Promise<{
   canon: readonly MessageView[];
   rows: ReturnType<typeof toShapeCanon>;
   shape: Parameters<typeof shapeConvertFit>[0]["shape"];
   route: PreviewRoute;
-  /** The params the next turn runs under ({@link effectiveTurnIntent}). */
+  /** The params the next turn runs under ({@link chatTurnAsk}). */
   params: UserIntent;
 }> {
   const { chatId, inputs, assembleContext, assembled, historyMemo } = args;
@@ -1436,10 +1445,9 @@ async function shapeNextTurn(
   // the fit preview returns NUMBERS + one boundary id, never canon bytes: the canon is token-counted and discarded. The fit budget is deliberately room-wide (one shared window), and the boundary id is the ratified id plane.
   const canon = await loadCanonHistory(ctx.db, chatId);
   const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canon }));
-  const inChatInjections: ChatInjection[] = [...(assembleContext.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
-  const params = effectiveTurnIntent(inputs.connection, assembleContext.promptConfig.params, hostStopSequences(inputs.foreign.chatBehavior));
-  const sent = await ctx.wordedIntent(inputs.connection, params, turnSpeakerNames(assembleContext));
-  const route = previewRouteOf(ctx, inputs, { params, sent, tools: args.turnTools, inChatInjections });
+  const inChatInjections = turnInChatInjections(assembleContext, assembled);
+  const { ask, intent: params } = await nextTurnAsk(ctx, inputs, { assembleContext, tools: args.turnTools, inChatInjections, render: args.render });
+  const route = previewRouteOf(ctx, ask);
   // The SAME turns reads the turn makes (`engine/pipeline.ts`), off the route the turn is sent on: an estimated local
   // floor lets the preset's level through and an estimated prefill cell continues, so a raw-floor read here would show
   // folds the wire never has.
@@ -1621,7 +1629,15 @@ function createPreviewAssembly(ctx: ChatContext, deps: ReadDeps): ChatService["p
     const registry = macros?.registry ?? null;
     const { assembleContext, cardKeepLastX, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, timeZone, signal });
     const { prompt, slices } = buildPromptWithSlices(inputs.foreign.promptConfig, assembleContext, previewRender(registry));
-    const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled: prompt, historyMemo: null, turnTools });
+    const { canon, ...next } = await shapeNextTurn(ctx, {
+      chatId,
+      inputs,
+      assembleContext,
+      assembled: prompt,
+      historyMemo: null,
+      turnTools,
+      render: previewRender(registry),
+    });
     const {
       fitted,
       budget: fitBudget,
@@ -1673,7 +1689,15 @@ function createGetShapeTrace(ctx: ChatContext, deps: ReadDeps): ChatService["get
     const { assembleContext, cardKeepLastX, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros, signal });
     const assembled = buildPrompt(inputs.foreign.promptConfig, assembleContext, previewRender(registry));
     // SHAPE the next-turn peek — the trace describes how the CURRENT canon shapes for the next turn.
-    const { canon, ...next } = await shapeNextTurn(ctx, { chatId, inputs, assembleContext, assembled, historyMemo: null, turnTools });
+    const { canon, ...next } = await shapeNextTurn(ctx, {
+      chatId,
+      inputs,
+      assembleContext,
+      assembled,
+      historyMemo: null,
+      turnTools,
+      render: previewRender(registry),
+    });
     const { shaped } = await fitShapedHistory({
       assembleContext,
       assembled,
@@ -1804,6 +1828,7 @@ function createPreviewContextFit(ctx: ChatContext, deps: ReadDeps): ChatService[
       assembled,
       historyMemo: historyMemos.forRoom(chatId),
       turnTools,
+      render: previewRender(registry),
     });
     // SHAPE → CONVERT → FIT — the same sequence, in the same order, over the same rows the engine's turn pipeline
     // runs (one home: `fitShapedHistory` → `substrate/wire-history` shapeConvertFit).
@@ -2058,7 +2083,8 @@ function createChatEventBounds(ctx: ChatContext, deps: ReadDeps): ChatService["c
 // rpg delivery verdict). One rule with the turn's own (`speakerNamesBeforeAssembly`): the room's character seats by
 // their cards, under the host as a turn reads them, and the turn's voice persona, or the persona the room's preview
 // assembles. A hostless room has no turn and states the persona alone.
-function createNextTurnSpeakerNames(ctx: ChatContext, deps: ReadDeps): ResolveNextTurnSpeakerNamesOp {
+// The names the room's next turn states, by the rule the turn applies, before the turn assembles.
+function createNextTurnSpeakerNames(ctx: ChatContext, deps: ReadDeps): (chatId: ChatId, voice: NextTurnVoice) => Promise<readonly string[]> {
   return async (chatId, voice) => {
     const participants = await loadParticipants(ctx.db, chatId);
     const hostUserId = hostUserIdOf(participants);
@@ -2084,10 +2110,32 @@ function createNextTurnSpeakerNames(ctx: ChatContext, deps: ReadDeps): ResolveNe
 /** The read-surface verb bundle. Pure reads (membership-gated; no mutation, no bus emit). `deps` carries
  *  the roster resolver + the connection/assemble resolvers the dry-run previews need. */
 
-export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs & { readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp } {
+/** The room's next turn's question to its route door, minted before the turn assembles ({@link chatTurnAsk}): the room
+ *  preset under the GM redirect, the host's stops and the names the turn states, asked as a plain reply. No macro
+ *  context exists yet, so its breakers ride as written ({@link BREAKERS_AS_WRITTEN}). */
+function createNextTurnAsk(ctx: ChatContext, deps: ReadDeps): ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk> {
+  const namesOf = createNextTurnSpeakerNames(ctx, deps);
+  return async (chatId, voice, connection) => {
+    const anchorPersonaId = (await loadChatRow(ctx.db, chatId))?.anchorPersonaId ?? null;
+    const { foreign } = await resolveRoomInputs(ctx, deps, chatId, { anchorPersonaId });
+    const { ask } = await chatTurnAsk(ctx.wordedIntent, connection, {
+      preset: foreign.promptConfig.params,
+      stops: hostStopSequences(foreign.chatBehavior),
+      breakers: BREAKERS_AS_WRITTEN,
+      names: await namesOf(chatId, voice),
+      tools: false,
+      terminal: false,
+      continues: false,
+      structured: null,
+    });
+    return ask;
+  };
+}
+
+export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs & { readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk> } {
   return {
-    // Not a verb: the principal-free door rpg's pre-turn reads take the next turn's names through.
-    resolveNextTurnSpeakerNames: createNextTurnSpeakerNames(ctx, deps),
+    // Not a verb: the principal-free door rpg's pre-turn reads ask the next turn's route through.
+    resolveNextTurnAsk: createNextTurnAsk(ctx, deps),
     listChats: createListChats(ctx, deps),
     countChats: createCountChats(ctx),
     listForks: createListForks(ctx, deps),

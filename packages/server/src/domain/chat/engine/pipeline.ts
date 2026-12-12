@@ -55,16 +55,17 @@ import type {
   ChatTool,
   ChatToolExecution,
   ChatToolOffer,
+  ChatTurnAsk,
   ChosenRoute,
   GenerationObservationCallback,
   Resolved,
   ResolvedWarning,
   ToolCallInput,
   TurnRoute,
-  TurnStructured,
   WordedIntentOp,
 } from "@orb/inference";
 import {
+  chatTurnAsk,
   generationOf,
   generationReadOf,
   reasoningPartsFor,
@@ -73,7 +74,6 @@ import {
   supportsManagedCompaction,
   turnAttachmentVerdict,
   turnRouteOf,
-  withPresetWindow,
 } from "@orb/inference";
 import type { CharacterId, ChatId, MessageId, PersonaId, WorldEntryId } from "@orb/kit/ids";
 import { isAssistantPrefill } from "@orb/kit/injection";
@@ -131,7 +131,7 @@ import {
   voiceContextForSpeaker,
 } from "../substrate/assembly-access.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
-import { effectiveTurnIntent } from "../substrate/turn-intent.ts";
+import { kindOffersTools, turnInChatInjections } from "../substrate/turn-intent.ts";
 import {
   appendToolExchange,
   buildWireHistory,
@@ -716,19 +716,6 @@ function receiveStopped(loop: RecurseLoopTotals, args: RunTurnPipelineArgs, ctx:
   return holdsReplyProse(loop.content) ? applyReceiveTransforms(streamed, args, ctx) : streamed;
 }
 
-/** The DRY sequence breakers as the literal strings the server compares, rendered against the speaking turn's macro
- *  context (`resolvedSequenceBreakers`). Every row that sends breakers gets them literal; an intent without breakers
- *  is returned by reference. */
-function withLiteralBreakers(intent: UserIntent, ctx: AssembleContext, args: Pick<RunTurnPipelineArgs, "macroRegistry" | "random">): UserIntent {
-  const breakers = intent.drySequenceBreakers;
-  if (breakers === undefined) {
-    return intent;
-  }
-  const literal = resolveSequenceBreakers(breakers, ctx, { registry: args.macroRegistry ?? globalMacroRegistry, random: args.random });
-  const { drySequenceBreakers: _raw, ...rest } = intent;
-  return literal.length > 0 ? { ...rest, drySequenceBreakers: [...literal] } : rest;
-}
-
 /** The D50 `assembled_dynamic` transform point: rewrite the BUILD output's DYNAMIC
  *  half only (the static/cache-stable half is untransformable — 03 §1.2). Absent op / zero registrants ⇒ the
  *  input is returned by reference (byte-identical). The vars env is the runtime fold cache off the immutable
@@ -849,33 +836,26 @@ function logMacroRefusals(args: RunTurnPipelineArgs, diagnostics: Parameters<typ
   }
 }
 
-// The structured payload a turn asks its route for: its response format, when it sends one.
-function structuredNeedOf(format: RunTurnPipelineArgs["responseFormat"]): TurnStructured | undefined {
-  return format === undefined ? undefined : { format };
-}
-
-// The params the turn runs under: the preset's, with the host's stops joined on ({@link effectiveTurnIntent}) and its DRY
-// breakers resolved to literals.
-function turnIntentOf(input: RunTurnPipelineArgs, ctx: AssembleContext): UserIntent {
-  return withLiteralBreakers(effectiveTurnIntent(input.connection, ctx.promptConfig.params, input.extraStopSequences ?? []), ctx, input);
+// The turn's question to its route door, from the turn's own ingredients: the preset, the host's stops, the DRY breakers
+// rendered against the speaking turn's macro context, the names it states, and the needs its tools, its Continue or tail
+// prefill and its response format state. The request sends the params this ask holds.
+async function chatTurnOf(input: RunTurnPipelineArgs, ctx: AssembleContext, inChatInjections: readonly ChatInjection[]): Promise<ChatTurnAsk> {
+  return await chatTurnAsk(input.wordedIntent, input.connection, {
+    preset: ctx.promptConfig.params,
+    stops: input.extraStopSequences ?? [],
+    breakers: (breakers) => resolveSequenceBreakers(breakers, ctx, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random }),
+    names: turnSpeakerNames(ctx),
+    tools: offersTools(input),
+    terminal: (input.terminalTools?.length ?? 0) > 0,
+    continues: input.kind === "continue" || inChatInjections.some(isTailPrefill),
+    structured: input.responseFormat ?? null,
+  });
 }
 
 /** Executes one single-speaker turn: BUILD → SHAPE → FIT → REQUEST → REDUCE. Pure orchestration of
  *  injected ops; persists nothing. */
 export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnPipelineResult> {
   const { layout, voice: ctx, cue } = speakerContexts(input);
-
-  // FOLD — the effective generation params: the preset's `params`, and the host's custom stops joined onto its
-  // stop set. This is the ONE value SHAPE (roleHandling), FIT (budget), and REQUEST (wire intent) read — never
-  // `ctx.promptConfig.params` directly, so a preset's sampling/stop settings actually reach the wire.
-  // MATERIALIZE the effective output length ONCE (the single source of truth): both FIT (fitBudget's
-  // reserve) and the runner's wire `max_tokens` read `effectiveIntent.maxOutputTokens` from here — pinning
-  // the reserve to exactly what the runner generates. Unset ⇒ the shared response-length default (NOT the
-  // model's output-cap ceiling / window), so the fit-pass leaves history room instead of reserving it all.
-  // STATED: a value whose control no offered route's model takes is removed here, before any reader (D68), so the seed,
-  // the request and the reply row's recorded params never carry it. A value some route takes stays, so the selector can
-  // send the turn to the route that carries it; the route it is sent on drops the rest with a warning.
-  const effectiveIntent = turnIntentOf(input, ctx);
   let streamedText = "";
   let nextToolOrdinal = 0;
   let nextReceiptEvent = 0;
@@ -901,24 +881,17 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   const built = buildPrompt(layout.promptConfig, layout, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random });
   logMacroRefusals(input, built.trace.macroDiagnostics);
   const assembled = await applyDynamicTransform(input, built);
-  const inChatInjections: ChatInjection[] = [...(ctx.chatInjections ?? []).filter((i) => i.position === "in_chat"), ...assembled.afterHistory];
+  const inChatInjections = turnInChatInjections(ctx, assembled);
 
-  // ROUTE — the route the selector sends this turn on, asked with the turn's own needs before its request exists. Every
-  // pre-turn read below (the window and its fit, the turn cells SHAPE reads, the carry and replay facts, the attachment
-  // verdicts, whether the tools and a continued row ride) is that route's, never the connection's first offered route.
-  // The window rides every offered route: on a route whose request sets it (Ollama's native `num_ctx`), the effective
-  // Max context, so the fit and the request read one value.
-  // The turn's word lists expand here, once: the route is asked with the knobs they become, and the request sends that
-  // same value, so the probe and the send weigh one set of knobs (D358).
-  const sent = await input.wordedIntent(input.connection, effectiveIntent, turnSpeakerNames(ctx));
-  const turn = turnRouteOf(withPresetWindow(input.connection, effectiveIntent.maxContextTokens), {
-    params: sent,
-    tools: offersTools(input),
-    terminal: (input.terminalTools?.length ?? 0) > 0,
-    continues: input.kind === "continue" || inChatInjections.some(isTailPrefill),
-    prefillReasoning: seedRideOf(effectiveIntent).prefillReasoning,
-    structured: structuredNeedOf(input.responseFormat),
-  });
+  // FOLD and ROUTE — the effective generation params and the route the selector sends this turn on, asked with the
+  // turn's own ask ({@link chatTurnOf}) before its request exists. The fold is the ONE value SHAPE (roleHandling), FIT
+  // (the reserve is its materialized output length) and REQUEST read, and the request sends the params the route was
+  // asked with, so the probe and the send weigh one set of knobs (D358). Every pre-turn read below (the window and its
+  // fit, the turn cells SHAPE reads, the carry and replay facts, the attachment verdicts, whether the tools and a
+  // continued row ride) is that route's, never the connection's first offered route. The window rides every offered
+  // route: on a route whose request sets it (Ollama's native `num_ctx`), the effective Max context.
+  const { ask, intent: effectiveIntent } = await chatTurnOf(input, ctx, inChatInjections);
+  const turn = turnRouteOf(ask);
   const args: RunTurnPipelineArgs = {
     ...input,
     connection: turn.connection,
@@ -1057,7 +1030,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     prompt: { ...assembled, afterHistory: shaped.sentInjections },
     history,
     intent: effectiveIntent,
-    sent,
+    ask,
     kind: args.kind,
     cacheBreakpointFromEnd,
     // The F-table "Adopt" row: the preset's tag pair rides ONLY when the user asked for auto-parse, so a
@@ -1207,10 +1180,11 @@ function pipelineResult(input: {
   };
 }
 
-/** Whether THIS turn offers tools it executes: names were gather-contributed AND the ops are wired. The route asks it
- *  before it chooses, so a turn that offers tools is sent where they ride. */
-function offersTools(args: Pick<RunTurnPipelineArgs, "attachedToolNames" | "tools">): boolean {
-  return args.attachedToolNames.length > 0 && args.tools !== null;
+/** Whether THIS turn offers tools it executes: names were gather-contributed, the ops are wired, and its kind calls
+ *  tools ({@link kindOffersTools}). The route asks it before it chooses, so a turn that offers tools is sent where they
+ *  ride. */
+function offersTools(args: Pick<RunTurnPipelineArgs, "attachedToolNames" | "kind" | "tools">): boolean {
+  return kindOffersTools(args.kind, args.attachedToolNames.length > 0 && args.tools !== null);
 }
 
 // Tools ride only when the turn offers them ({@link offersTools}) AND the turn's route carries them

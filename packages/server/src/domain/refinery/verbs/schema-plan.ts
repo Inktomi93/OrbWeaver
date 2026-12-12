@@ -1,8 +1,9 @@
 import { canFund } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
 import { schemaPlanReasonOf } from "@orb/contracts/refinery";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { Resolved, SentIntent } from "@orb/inference";
-import { generationReadOf, NoConnectionError, resolveChat, structuredFitFor, turnRouteOf } from "@orb/inference";
+import type { Resolved, WordedIntentOp } from "@orb/inference";
+import { generationReadOf, NoConnectionError, resolveChat, sideGenAsk, structuredFitFor, turnRouteOf } from "@orb/inference";
 import type { ResolveStructuredBinding, SchemaPlanDeps, StructuredBindingDeps } from "../contract/planning.ts";
 import type { RefineryContext } from "../contract/service.ts";
 
@@ -25,11 +26,16 @@ const SCHEMA_PREVIEW_NAME = "refinery_schema_preview";
 
 // The plan of a refinery item with `format` on the route it goes out on, which the schema and the preset can move off the
 // connection's first route. A non-generation row has no route to ask, and its fit fails as no vehicle.
-function previewFit(connection: Resolved<"structured">, params: SentIntent, format: ResponseFormat): ReturnType<typeof structuredFitFor> {
-  const route =
-    connection.capability.kind === "generation"
-      ? turnRouteOf(connection, { params, tools: false, terminal: false, continues: false, structured: { format } }).connection
-      : connection;
+async function previewFit(
+  wordedIntent: WordedIntentOp,
+  connection: Resolved<"structured">,
+  preset: UserIntent,
+  format: ResponseFormat,
+): Promise<ReturnType<typeof structuredFitFor>> {
+  // A refinery pass states no speaker names.
+  const ask = await sideGenAsk(wordedIntent, connection, { intent: preset, names: null, structured: { format } });
+  const { params } = ask;
+  const route = connection.capability.kind === "generation" ? turnRouteOf(ask).connection : connection;
   // The preview composes under the posture a structured side-gen turn takes, so a preset that turns reasoning off
   // previews the carriers a reasoning-off turn may use.
   const reasoningOff =
@@ -48,8 +54,10 @@ export function createPlanSchema(deps: SchemaPlanDeps): RefineryContext["planSch
     if (!canFund(connection, "structured")) {
       return { outcome: "background-refused", model: connection.model };
     }
-    const params = await deps.wordedIntent(connection, (await deps.resolveUtilityPresetParams(ownerId)) ?? {}, null);
-    const preview = previewFit(connection, params, { name: SCHEMA_PREVIEW_NAME, schema });
+    const preview = await previewFit(deps.wordedIntent, connection, (await deps.resolveUtilityPresetParams(ownerId)) ?? {}, {
+      name: SCHEMA_PREVIEW_NAME,
+      schema,
+    });
     if (preview.ok) {
       return { outcome: "sends", model: connection.model, carrier: preview.native ? "native" : "tool" };
     }

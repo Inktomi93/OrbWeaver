@@ -191,7 +191,7 @@ function foldFallbackReason(
   if (turn.turnConnection.terminalToolsCollided.length > 0) {
     return "terminal-declaration-collided";
   }
-  return silencesProseOnFold(turn.turnConnection.connection, params.turn) ? "local-engine-fold-guard" : "no-terminal-channel";
+  return silencesProseOnFold(params.turn) ? "local-engine-fold-guard" : "no-terminal-channel";
 }
 
 function resolveStateRound(
@@ -422,7 +422,7 @@ async function flushWritableTurn(
  *  already total — and the ledger the inner function writes is what makes the event honest about WHICH arm
  *  ended the round. */
 export async function flushTurn(ctx: RpgContext, game: RpgGameRow, mode: RpgGameRow["config"]["extractionMode"], turn: CompletedTurn): Promise<void> {
-  const params = await ctx.resolveStateParams(game.chatId, turn.turnConnection.params);
+  const params = await ctx.resolveStateParams(game.chatId, turn.turnConnection.ask);
   if (deriveTrackersReadOnly(mode, turn.turnConnection.connection, params)) {
     // Manual-steering: the resolved connection has no write path for this mode — no round, no failing call.
     // It STILL settles, with the arm named: this game will never extract, and a reader (or a barrier) that

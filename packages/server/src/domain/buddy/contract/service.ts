@@ -163,6 +163,8 @@ export interface BuddyContext {
   /** Run work the caller does not wait for under the root's background supervision, which logs its failure and holds
    *  shutdown until it settles: a session's fact extraction. */
   readonly superviseDetached: (name: string, attrs: SpanAttrs, operation: () => Promise<void>) => void;
+  /** The context size the user set for the familiar whose agent principal is `agentUserId`, `null` for the default. */
+  readonly readContextTokens: (agentUserId: UserId) => Promise<number | null>;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Whether the user lets the familiar say reaction lines, `buddy.reactions`. */
@@ -367,7 +369,7 @@ export interface BuddyBuildMemory {
 }
 
 /** The composition root's input: both databases arrive as wiring handles. */
-export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" | "recordLedgerSpend"> & {
+export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" | "readContextTokens" | "recordLedgerSpend"> & {
   readonly buddyDb: BuddyDatabaseHandle;
   readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
 };

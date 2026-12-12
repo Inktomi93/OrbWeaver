@@ -21,6 +21,7 @@
 // another user's fact id reads as not found, whatever the caller's role.
 
 import type { BuddyMemoryView } from "@orb/contracts/buddy";
+import { buddyItemAsk } from "@orb/inference";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, BuddyMemoryId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -105,7 +106,7 @@ async function extractSession(ctx: BuddyContext, owner: WorkspaceOwner, sessionI
   const { metered } = resolved.provider;
   // The source is cut to the window of the route the extraction goes out on: it offers no tools and asks for structured
   // output, which can be another route than the one the build's tool steps take.
-  const { view } = await sendFitOf(ctx.db, owner.agentUserId, resolved, { params: EXTRACTION_PARAMS, tools: false, structured: { format: EXTRACTION_FORMAT } });
+  const { view } = await sendFitOf(ctx.db, owner.agentUserId, buddyItemAsk(resolved, { params: EXTRACTION_PARAMS, format: EXTRACTION_FORMAT }));
   const source = extractionSourceOf(fresh, view.size);
   if (source === "" || (await workspaceLimitReached(ctx.buddyDb, owner.ownerUserId, sessionId, metered))) {
     return;

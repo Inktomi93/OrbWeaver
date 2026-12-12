@@ -93,7 +93,6 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       systemPrompt: toolRoundSystem(inputs),
       history,
       tools: cheapRoundTools(route, wireTools),
-      params,
       signal,
     };
     let calls: readonly RpgToolCall[];

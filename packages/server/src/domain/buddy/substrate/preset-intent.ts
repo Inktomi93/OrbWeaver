@@ -5,11 +5,18 @@
 // which is right for a plain reply; a familiar step spends the cap on its reasoning and then writes a reply and a tool
 // call, so it materializes its own. The preset's Max context is dropped: D366's session context size is that
 // knob's home for a familiar, and a preset must not widen it behind the user's back.
+//
+// The cap and the carry rung go into the turn's route question, so the door weighs the params the request sends. The
+// cap is held under the reply share of the SMALLEST session any offered route gives, never the share of the route the
+// door picks: a cap read off the picked route could move the pick, and the next pick the cap, with no end. Read off
+// the smallest session, the cap is one value before the door is asked, and it fits the session of whichever route the
+// door picks.
 
+import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { RolePresetParams, UserIntent } from "@orb/contracts/preset";
 import { foldGenerationParams } from "@orb/contracts/preset";
-import type { Resolved, SentIntent, WordedIntent, WordFreeIntent } from "@orb/inference";
-import { resolveSideGenSampling, statedOnConnection } from "@orb/inference";
+import type { Resolved, TurnAsk, WordedIntent, WordFreeIntent } from "@orb/inference";
+import { buddyTurnAsk, resolveSideGenSampling, statedOnConnection } from "@orb/inference";
 import { BUDDY_CARRY, buddyOutputCap } from "../contract/loop.ts";
 
 /** The preset folded the way a familiar turn folds it, before the session sizes its output cap: what the turn's route
@@ -19,12 +26,11 @@ export function presetFold(preset: RolePresetParams | undefined): UserIntent {
   return folded;
 }
 
-/** A familiar turn's generation intent, for the session it runs on. No preset (`undefined`) is the loop's own defaults
- *  under the same fold, so the no-preset turn is byte-identical to the hand-built intent this replaced apart from the
- *  cap above. */
-export function presetIntent(intent: WordedIntent, connection: Resolved, size: number): SentIntent {
-  const stated = statedOnConnection(intent, connection);
-  return { ...stated, maxOutputTokens: buddyOutputCap(stated.maxOutputTokens, size), carryReasoning: BUDDY_CARRY };
+/** A familiar turn's question to its route door: its preset under the reply cap and carry rung the request sends.
+ *  `smallestSession` is the smallest session any of the connection's offered routes gives (`smallestSessionOf`). */
+export function familiarTurnAsk(connection: Resolved<typeof BUDDY_TASK>, intent: WordedIntent, smallestSession: number, tools: boolean): TurnAsk<"buddy"> {
+  const stated = statedOnConnection(intent, connection).maxOutputTokens;
+  return buddyTurnAsk(connection, { intent, maxOutputTokens: buddyOutputCap(stated, smallestSession), carryReasoning: BUDDY_CARRY, tools });
 }
 
 /** A side turn's posture with no preset behind it. It states no word list, so it sends as it is. */

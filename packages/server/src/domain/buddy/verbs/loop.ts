@@ -53,6 +53,7 @@ import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } 
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ResolvedReasoning, SentIntent, ToolCallInput, WordedIntent } from "@orb/inference";
 import {
+  buddyItemAsk,
   effectiveKnobReadings,
   generationOf,
   generationReadOf,
@@ -101,7 +102,7 @@ import { selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { stoppedBuildOf, workspaceBudget, workspaceLimitReached, writeLimit } from "../persistence/limits.ts";
 import { appendLoopEntries, selectLoopEntries, sessionAsks } from "../persistence/loop.ts";
 import { holdsProposal, pendingApprovals } from "../persistence/proposal.ts";
-import { contextViewOf, sendFitOf, writeContextTokens } from "../persistence/settings.ts";
+import { contextTokensOf, contextViewOf, sendFitOf, writeContextTokens } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectProposalAnswers, selectSession } from "../persistence/workspace.ts";
@@ -117,12 +118,13 @@ import {
   restates,
   sendCopy,
   sendingTokens,
+  smallestSessionOf,
   spendOf,
   transcriptOf,
   visibleEntries,
 } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
-import { postureIntent, presetIntent } from "../substrate/preset-intent.ts";
+import { familiarTurnAsk, postureIntent } from "../substrate/preset-intent.ts";
 import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import { serialCalls } from "../substrate/serial-calls.ts";
@@ -263,11 +265,8 @@ async function compactSession(turn: CompactTurn, owned: OwnedSession, cause: Com
     return;
   }
   // The turn offers no tools and asks for a structured summary, so it is cut for the route that request goes out on.
-  const { view } = await sendFitOf(ctx.db, owned.owner.agentUserId, turn.resolved, {
-    params: COMPACTION_PARAMS,
-    tools: false,
-    structured: { format: COMPACTION_FORMAT },
-  });
+  const ask = buddyItemAsk(turn.resolved, { params: COMPACTION_PARAMS, format: COMPACTION_FORMAT });
+  const { view } = await sendFitOf(ctx.db, owned.owner.agentUserId, ask);
   const history = compactionCopy(entries, view.size);
   let usage = NO_USAGE;
   try {
@@ -278,7 +277,7 @@ async function compactSession(turn: CompactTurn, owned: OwnedSession, cause: Com
         const instruction = correction === undefined ? COMPACTION_INSTRUCTION : `${COMPACTION_INSTRUCTION}\n\n${correction}`;
         const result = await ctx.runChatTurn({
           ...turnInput(turn, {
-            params: COMPACTION_PARAMS,
+            params: ask.params,
             history: [...history, { role: "user", content: [{ type: "text", text: instruction }] }],
             tools: undefined,
           }),
@@ -473,8 +472,10 @@ interface StepSend extends BuddySendFit {
 // The step's send when it offers tools or not. Both facts decide the route, so a tool-less step is sized on the route
 // the selector sends a tool-less turn on, never on the tool route's window.
 async function stepFitOf(turn: LoopTurn, owned: OwnedSession, tools: boolean): Promise<StepSend> {
-  const { route, view } = await sendFitOf(turn.ctx.db, owned.owner.agentUserId, turn.resolved, { params: turn.intent, tools });
-  const params = presetIntent(turn.intent, route, view.size);
+  const { agentUserId } = owned.owner;
+  const ask = familiarTurnAsk(turn.resolved, turn.intent, smallestSessionOf(turn.resolved, await contextTokensOf(turn.ctx.db, agentUserId)), tools);
+  const { route, view } = await sendFitOf(turn.ctx.db, agentUserId, ask);
+  const { params } = ask;
   return { route, view, params, room: promptRoomOf(view.size, generationReadOf(route), params.maxOutputTokens) };
 }
 

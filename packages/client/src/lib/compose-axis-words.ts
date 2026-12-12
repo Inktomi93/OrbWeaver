@@ -49,6 +49,7 @@ export const AXIS_TRAIT_WORDS: { readonly [A in ComposeAxis]: Readonly<Record<Ax
     "continue-final-message": "your last message is continued with the server's continue flag",
     "prefix-flag": "your last message is continued with the server's prefix flag",
     "native-prefill": "your last message is continued natively",
+    "server-continued-row": "your last message is continued by the server",
     "plain-trailing-row": "your last message is sent as a plain message the model may not continue",
     "continue-uncarried": "your last message is continued as asked, though this route can't carry it",
   },

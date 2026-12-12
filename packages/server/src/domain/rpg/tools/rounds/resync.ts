@@ -123,7 +123,6 @@ async function resyncViaToolRound(
         systemPrompt: toolRoundSystem(inputs),
         history: [{ role: "user", content: [{ type: "text", text: userPrompt }] }],
         tools,
-        params,
         signal: args.signal,
       }),
     );

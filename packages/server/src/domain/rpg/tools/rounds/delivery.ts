@@ -50,7 +50,7 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
     const params = await stateParamsOf(deps, chatId, conn, voice);
     return {
       trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn, params),
-      foldGuarded: silencesProseOnFold(conn, params.turn),
+      foldGuarded: silencesProseOnFold(params.turn),
       canPopulate: hasStructuredWriter(conn, params.round),
       structuredUnavailable: structuredVehicleUnavailable(game.config.stateCaptureVehicle, conn, params.round),
     };

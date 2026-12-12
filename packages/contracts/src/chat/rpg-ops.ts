@@ -177,10 +177,10 @@ export type ResolveChatProseOp = (chatId: ChatId) => Promise<ProseOverrides>;
 /** A completed turn's facts plus the runtime values contracts cannot name: the resolved connection the post-commit
  *  round runs on, the params the turn sent, the folded terminal tool calls and the turn's cancellation signal. A
  *  completed turn's captured inputs are never re-resolved against a later host or preset. */
-export interface RpgTurnRuntime<Connection, Params, ToolCall, Signal> extends RpgTurnFacts {
+export interface RpgTurnRuntime<Connection, Ask, ToolCall, Signal> extends RpgTurnFacts {
   readonly connection: Connection;
-  /** The params the turn sent, its word lists expanded once with the names it stated. */
-  readonly params: Params;
+  /** The turn's question to its route door: the params it sent, its word lists expanded once with the names it stated. */
+  readonly ask: Ask;
   /** Null means no usable folded channel; an empty array means it ran and recorded no calls. */
   readonly terminalToolCalls: readonly ToolCall[] | null;
   readonly signal: Signal;
@@ -201,9 +201,10 @@ export type NextTurnVoice = { readonly kind: "turn"; readonly personaName: strin
 /** A read outside a turn: the next turn's names as the room's preview assembles them. */
 export const NEXT_TURN_PREVIEW: NextTurnVoice = { kind: "preview" };
 
-/** The names the room's next turn states, by the rule the turn applies, for a read that mints that turn's params
- *  before the turn assembles them. */
-export type ResolveNextTurnSpeakerNamesOp = (chatId: ChatId, voice: NextTurnVoice) => Promise<readonly string[]>;
+/** The room's next turn's question to its route door on `connection`, minted before the turn assembles by the rule the
+ *  turn applies (its preset, its host's stops, the names it states), for a read that answers for that turn's route.
+ *  `Ask` is the runtime's minted question. */
+export type ResolveNextTurnAskOp<Connection, Ask> = (chatId: ChatId, voice: NextTurnVoice, connection: Connection) => Promise<Ask>;
 
 /** Post-commit notice that a game birth plan committed with its room. */
 export type GameBirthCommittedOp = (chatId: ChatId) => void;

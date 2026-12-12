@@ -8,11 +8,16 @@
 // chosen route cannot carry dropped, as the caller's request will drop it, until the route carries all that is left.
 // A need only ever turns off, so the loop ends within one probe per need, plus the first.
 //
+// A probe row is never empty (`PROBE_ROW_TEXT`): a wire's plan drops an empty row before it reads `endsOnAssistant`, so
+// an empty continued row would compose as a turn ending on the user row, and a Continue would never move the route.
+//
 // A side generation's item is sent only among its own wire's routes, so the door asks among those for a summarize or
 // structured role, under the item's `side-gen` posture, through the reach the item's send reads (`sideGenReach`).
 //
 // Only this module constructs a `TurnRoute`, and a copy of one is not one, so a caller cannot hand a first-route
-// connection, or a re-addressed answer, to a door that asks a per-turn question.
+// connection, or a re-addressed answer, to a door that asks a per-turn question. The question is minted too: the door
+// takes only a `TurnAsk`, which a send family's builder makes from the family's raw ingredients (`turn-ask.ts`), so a
+// preview and the send it describes ask with one value and no caller assembles the needs by hand.
 
 import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
 import {
@@ -32,7 +37,8 @@ import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { generationOf, generationReadOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
-import type { TurnNeeds, TurnPrefill, TurnRoute, TurnRouteFacts } from "../contract/turn-route.ts";
+import type { SideGenTask } from "../contract/side-gen.ts";
+import type { TurnAsk, TurnNeeds, TurnPrefill, TurnRoute, TurnRouteFacts } from "../contract/turn-route.ts";
 import { mintTurnRoute } from "../contract/turn-route.ts";
 import { prefillFitFor } from "../plan/compose.ts";
 import { structuredTargetOf } from "../plan/target.ts";
@@ -40,7 +46,6 @@ import { composedTurnOf, selectChatRequest } from "../route/index.ts";
 import type { AttachmentVerdict } from "./attachment-fit.ts";
 import { attachableTypesOf, attachmentVerdictOf } from "./attachment-fit.ts";
 import { carriesOfferedTools, FORCED_TOOL_CHOICE, forcedRoundConnection } from "./chat-rounds.ts";
-import type { SideGenTask } from "./side-gen.ts";
 import { sideGenReach } from "./side-gen.ts";
 
 type RouteReach = (route: OfferedRoute) => boolean;
@@ -56,8 +61,11 @@ interface Asked {
 
 // A tool the probe offers in place of the turn's own: the route choice reads only that tools ride, never their schemas.
 const PROBE_TOOL: ChatTool = { type: "function", name: "turn_route_probe", inputSchema: projectToolInput(z.strictObject({})) };
-const PROBE_USER_ROW: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "" }] };
-const PROBE_ASSISTANT_ROW: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: "" }] };
+// A wire's plan drops an empty row before it reads where the history ends, so a probe row with no text would leave a
+// continued turn ending on the user row, and the probe would never weigh the continuation. Each row carries one character.
+const PROBE_ROW_TEXT = ".";
+const PROBE_USER_ROW: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: PROBE_ROW_TEXT }] };
+const PROBE_ASSISTANT_ROW: ChatHistoryMessage = { role: "assistant", content: [{ type: "text", text: PROBE_ROW_TEXT }] };
 // The format a probe sends for a turn that asks for a structured payload before its schema exists: an empty object,
 // which no route's grammar ceiling refuses, so the answer is whether the route carries a payload at all.
 const PROBE_FORMAT: ResponseFormat = { name: "turn_route_probe", schema: projectJsonSchema(z.strictObject({})) };
@@ -149,6 +157,7 @@ function settled(step: ProbeStep, needs: TurnNeeds, prefill: TurnPrefill): TurnR
   const withheld: readonly StructuredVehicle[] = needs.structured?.withheld ?? [];
   return {
     connection: sent,
+    params: needs.params,
     carriesTools: step.carriesTools,
     coEmitsProse: step.coEmitsProse,
     toolsRide: left.tools,
@@ -185,13 +194,14 @@ function routeAmong(connection: Resolved<ChatTurnTask>, needs: TurnNeeds, reache
   }
 }
 
-/** The route the selector sends a turn with these needs on, and what the turn carries there. The route is one of the
+/** The route the selector sends the asked turn on, and what the turn carries there. The route is one of the ask's
  *  connection's own, so it serves the connection's task. A summarize or structured role's connection answers for its
- *  item: a `side-gen` turn among its own wire's routes, as {@link sideGenReach} sends it. */
-export function turnRouteOf(connection: Resolved<"chat">, needs: TurnNeeds): TurnRoute;
-export function turnRouteOf(connection: Resolved<"buddy">, needs: TurnNeeds): TurnRoute<"buddy">;
-export function turnRouteOf(connection: Resolved<SideGenTask>, needs: Omit<TurnNeeds, "posture">): TurnRoute;
-export function turnRouteOf(connection: Resolved<ChatTurnTask> | Resolved<SideGenTask>, needs: TurnNeeds): TurnRoute<ChatTurnTask> {
+ *  item: a `side-gen` turn among its own wire's routes, as {@link sideGenReach} sends it. Only a send family's builder
+ *  makes the ask (`roles/turn-ask.ts`), so the door never answers a hand-built question. */
+export function turnRouteOf(ask: TurnAsk<"buddy">): TurnRoute<"buddy">;
+export function turnRouteOf(ask: TurnAsk | TurnAsk<SideGenTask>): TurnRoute;
+export function turnRouteOf(ask: TurnAsk<ChatTurnTask> | TurnAsk<SideGenTask>): TurnRoute<ChatTurnTask> {
+  const { connection, needs } = ask;
   if (isSideGenTask(connection)) {
     return routeAmong({ ...connection, task: "chat" }, { ...needs, posture: SIDE_GEN_POSTURE }, sideGenReach(connection));
   }

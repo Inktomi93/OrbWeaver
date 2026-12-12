@@ -5,7 +5,7 @@
 // @subject packages/inference/src/roles/chat-rounds.ts
 import type { StructuredVehicle } from "@orb/contracts/inference";
 import { OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { runStructuredChat, toForcedToolRoundRequest, turnRouteOf } from "@orb/inference";
+import { forcedRoundAsk, runStructuredChat, structuredRoundAsk, toForcedToolRoundRequest, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -24,8 +24,6 @@ const LOOKUP = {
   inputSchema: present(toolInputOf({ type: "object", properties: { q: { type: "string" } }, required: ["q"], additionalProperties: false })),
 };
 const ALL_VEHICLES: readonly StructuredVehicle[] = ["response-format", "forced-tool", "offered-tool"];
-const FORCED_ROUND = { params: {}, tools: true, forced: true, terminal: false, continues: false } as const;
-const STRUCTURED_ITEM = { params: {}, posture: "side-gen", tools: false, terminal: false, continues: false } as const;
 
 function chunk(delta: Record<string, unknown>, finish: string | null): SseEvent {
   return {
@@ -37,7 +35,7 @@ function chunk(delta: Record<string, unknown>, finish: string | null): SseEvent 
 test("a forced tool round rides a route whose tools travel in an array, and is refused by name where they do not", async () => {
   await using root = await createRuntimeRoot();
   const carrying = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "tool-model", capability: generationCapability() });
-  const carried = turnRouteOf(carrying, FORCED_ROUND);
+  const carried = turnRouteOf(forcedRoundAsk(carrying, { params: {}, tools: null }));
   expect(carried.forcedRound).toBe(true);
   expect(carriesOfferedTools(carrying)).toBe(true);
   const request = toForcedToolRoundRequest({
@@ -46,7 +44,6 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
     systemPrompt: "You use tools.",
     history: [{ role: "user", content: [{ type: "text", text: "Look up the moon." }] }],
     tools: [LOOKUP],
-    params: {},
     signal: new AbortController().signal,
   });
   expect(request).toMatchObject({
@@ -62,7 +59,7 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
     capability: generationCapability(),
     declaredFeatures: { toolCarriage: "none" },
   });
-  const uncarried = turnRouteOf(none, FORCED_ROUND);
+  const uncarried = turnRouteOf(forcedRoundAsk(none, { params: {}, tools: null }));
   expect(uncarried.forcedRound).toBe(false);
   expect(carriesOfferedTools(none)).toBe(false);
   expect(() =>
@@ -72,7 +69,6 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
       systemPrompt: "",
       history: [],
       tools: [LOOKUP],
-      params: {},
       signal: new AbortController().signal,
     }),
   ).toThrow(expect.objectContaining({ kind: "invalid", retryable: false, message: `connection ${none.connectionId} cannot carry a forced tool round` }));
@@ -89,8 +85,8 @@ test("a structured call is carried while a vehicle is left, and returns the mode
     capability: generationCapability(),
     declaredFeatures: { structuredMode: "strict-compatible", strictJson: "default-on" },
   });
-  expect(turnRouteOf(connection, { ...STRUCTURED_ITEM, structured: {} }).structured).not.toEqual([]);
-  expect(turnRouteOf(connection, { ...STRUCTURED_ITEM, structured: { withheld: ALL_VEHICLES } }).structured).toEqual([]);
+  expect(turnRouteOf(structuredRoundAsk(connection, { params: {}, format: null, withheld: [] })).structured).not.toEqual([]);
+  expect(turnRouteOf(structuredRoundAsk(connection, { params: {}, format: null, withheld: ALL_VEHICLES })).structured).toEqual([]);
 
   const reply = await runStructuredChat(root.app.runtime.executor, {
     connection,

@@ -27,7 +27,7 @@ import type {
   RpgTrackerDef,
   RpgTrackerView,
 } from "@orb/contracts/rpg";
-import type { SentIntent, WordFreeIntent } from "@orb/inference";
+import type { TurnAsk, WordFreeIntent } from "@orb/inference";
 import type { CelValue } from "@orb/kit/cel";
 
 import type {
@@ -43,14 +43,14 @@ import type {
   RpgSnapshotId,
 } from "@orb/kit/ids";
 
-/** The params the two state writes send, which can move the route each is sent on (D68): a state round's own
- *  (`stateRoundIntent`) and the room's character turn's, the room preset's. */
+/** What the two state writes ask their routes with, which can move the route each is sent on (D68): a state round's own
+ *  params (`stateRoundIntent`) and the room's character turn's ask. */
 export interface RpgStateParams {
   /** A state round's own params, which state no word list. */
   readonly round: WordFreeIntent;
-  /** The room's character turn's params, its word lists expanded once with the names that turn states: the sent
-   *  params of a completed turn, or the next turn's minted ahead of it. */
-  readonly turn: SentIntent;
+  /** The room's character turn's question to its route door: a completed turn's own, or the next turn's minted ahead
+   *  of it by chat's rule. */
+  readonly turn: TurnAsk;
 }
 
 // ── persistence-layer params (W1a) ──────────────────────────────────────────────────────────────────────

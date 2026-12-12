@@ -23,10 +23,10 @@ import type {
 } from "@orb/contracts/chat";
 import type { CancelStateRoundsOp } from "@orb/contracts/rpg";
 import type { StatementToken } from "@orb/db/wiring";
-import type { ChatTool, Resolved, SentIntent, ToolCallInput } from "@orb/inference";
+import type { ChatTool, Resolved, ToolCallInput, TurnAsk } from "@orb/inference";
 
 /** The completed turn's facts with the runtime values rpg's post-commit round runs on. */
-export type RpgTurnContext = RpgTurnRuntime<Resolved<"chat">, SentIntent, ToolCallInput, AbortSignal>;
+export type RpgTurnContext = RpgTurnRuntime<Resolved<"chat">, TurnAsk, ToolCallInput, AbortSignal>;
 
 /** What a game turn's gather returns to chat: the data contribution plus the terminal tools chat mounts on this
  *  turn and never executes. */
