@@ -121,7 +121,22 @@ export interface HostedTurn {
 
 /** Open one hosted chat turn. Call it once per turn, before the first attempt: it starts the turn's clock. */
 export function openHostedTurn(args: HostedTurnArgs): HostedTurn {
-  const { req, deps, classify } = args;
+  const { req, deps } = args;
+  // The retry policy reads a failure and re-throws the original, which the typed boundary then reads again. A reading
+  // logs (a named schema refusal, for one), so each thrown value is read once and both sites share the verdict.
+  const readings = new WeakMap<object, ProviderError>();
+  const classify = (err: unknown): ProviderError => {
+    if (typeof err !== "object" || err === null) {
+      return args.classify(err);
+    }
+    const known = readings.get(err);
+    if (known !== undefined) {
+      return known;
+    }
+    const reading = args.classify(err);
+    readings.set(err, reading);
+    return reading;
+  };
   const { connection } = req;
   const startedAt = deps.now();
   const live = createLiveEvents(req.onEvent, deps.now);
