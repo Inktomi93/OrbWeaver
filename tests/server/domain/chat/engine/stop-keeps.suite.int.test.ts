@@ -321,6 +321,8 @@ test("a kept reply whose cut call has no price records no cost, with the cut cal
 test("a kept reply whose completed call reported no counts records no cost, though the cut call is priced", async () => {
   const kept = await keptAfterToolCall(undefined, CORE_RATES);
   expect(kept).toMatchObject({ costUsd: null, costProvenance: "unrecorded", unpricedReason: "call-unpriced" });
+  // The counts refuse the same sum the cost does: a call that happened and reported nothing is unknown, not zero.
+  expect(kept).toMatchObject({ tokensIn: null, tokensOut: null });
 });
 
 test("a swipe over a kept reply moves its estimated cost off the stats with the rest of its cost", async () => {

@@ -212,6 +212,9 @@ function collectErrors(ring: BoundedRing<string>, limit: number): Record<string,
   return errors;
 }
 
+/** The projection of one runner-event kind names every field that kind has, optional ones included. */
+type RunnerEventRow<Kind extends ChatRunnerEvent["kind"]> = { readonly [Field in keyof Extract<ChatRunnerEvent, { readonly kind: Kind }>]-?: unknown };
+
 /** One runner event, each field of each kind named, so a kind or field added to the event union must be added here to
  *  reach the route. TOTAL by `assertNever`: a new event kind fails `tsc` here until it is projected. */
 function runnerEventRow(event: ChatRunnerEvent): ChatRunnerEvent {
@@ -225,7 +228,7 @@ function runnerEventRow(event: ChatRunnerEvent): ChatRunnerEvent {
         postTokens: event.postTokens,
         durationMs: event.durationMs,
         preserved: event.preserved,
-      };
+      } satisfies RunnerEventRow<"compaction">;
     case "api_retry":
       return {
         kind: event.kind,
@@ -234,7 +237,7 @@ function runnerEventRow(event: ChatRunnerEvent): ChatRunnerEvent {
         maxRetries: event.maxRetries,
         retryDelayMs: event.retryDelayMs,
         errorStatus: event.errorStatus,
-      };
+      } satisfies RunnerEventRow<"api_retry">;
     case "rate_limit":
       return {
         kind: event.kind,
@@ -244,13 +247,13 @@ function runnerEventRow(event: ChatRunnerEvent): ChatRunnerEvent {
         resetsAt: event.resetsAt,
         utilization: event.utilization,
         isUsingOverage: event.isUsingOverage,
-      };
+      } satisfies RunnerEventRow<"rate_limit">;
     case "status":
-      return { kind: event.kind, at: event.at, status: event.status, compactResult: event.compactResult };
+      return { kind: event.kind, at: event.at, status: event.status, compactResult: event.compactResult } satisfies RunnerEventRow<"status">;
     case "auth_status":
-      return { kind: event.kind, at: event.at, isAuthenticating: event.isAuthenticating, error: event.error };
+      return { kind: event.kind, at: event.at, isAuthenticating: event.isAuthenticating, error: event.error } satisfies RunnerEventRow<"auth_status">;
     case "model_downgrade":
-      return { kind: event.kind, at: event.at, requested: event.requested, billed: event.billed };
+      return { kind: event.kind, at: event.at, requested: event.requested, billed: event.billed } satisfies RunnerEventRow<"model_downgrade">;
     case "refusal":
       return {
         kind: event.kind,
@@ -260,9 +263,9 @@ function runnerEventRow(event: ChatRunnerEvent): ChatRunnerEvent {
         explanation: event.explanation,
         retried: event.retried,
         fallbackModel: event.fallbackModel,
-      };
+      } satisfies RunnerEventRow<"refusal">;
     case "permission_leak":
-      return { kind: event.kind, at: event.at, toolNames: event.toolNames };
+      return { kind: event.kind, at: event.at, toolNames: event.toolNames } satisfies RunnerEventRow<"permission_leak">;
     default:
       return assertNeverRunnerEvent(event);
   }
@@ -274,7 +277,7 @@ function assertNeverRunnerEvent(event: never): never {
 
 /** One outcome row, each field named, so a field added to the ring must be added here to reach the route. */
 function outcomeRow(outcome: WireOutcome): WireOutcome {
-  return {
+  const row = {
     chatId: outcome.chatId,
     buddyStep: outcome.buddyStep,
     at: outcome.at,
@@ -292,7 +295,8 @@ function outcomeRow(outcome: WireOutcome): WireOutcome {
     toolCalls: outcome.toolCalls.map((call) => ({ name: call.name, args: call.args })),
     warnings: outcome.warnings.map((warning) => ({ code: warning.code, message: warning.message })),
     events: outcome.events.map(runnerEventRow),
-  };
+  } satisfies { readonly [Field in keyof WireOutcome]-?: unknown };
+  return row;
 }
 
 /** The refusal's ARM-NAMING half. A caller told only "an admin session or x-debug-token" cannot act: the

@@ -3,6 +3,7 @@ import type { ChatEvent, ChatRequest, ChatResult, ChatRunnerEvent, ChatTurnInput
 import { toChatRequest } from "@orb/inference";
 import type { PromptCacheMinDepthOp } from "../contract/engine-context.ts";
 import type { TurnEconomics, TurnRequest, TurnStreamChunk } from "../contract/results.ts";
+import { resultUsageFacts } from "../substrate/result-usage.ts";
 
 /** The runner's `ChatResult.events` → the domain stream's out-of-band chunks (D41 no-silent-degrade, the READ
  *  end). The bridge CARRIES every event; it translates none — chat owns its bus vocabulary, so the
@@ -146,18 +147,10 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
       costDetails: result.usage.costDetails,
       ...replyRecordsOf(result),
       maxOutputTokens: result.usage.maxOutputTokens,
-      // The provider's per-turn MODEL-CALL count, renamed across the seam (`numTurns` → `modelCalls`)
-      // because "turn" already means a CHAT turn on this side. It is what makes `tokensOut` (a sum
-      // over the calls) legible against `maxOutputTokens` (a per-call ceiling).
-      modelCalls: result.numTurns,
+      ...resultUsageFacts(result),
       // The APPLIED effort the wire reported — never `req.intent.effort`, which a transport may
       // have dropped or a mandatory clamp raised; the requested value already rides `params`.
       reasoningEffort: result.appliedEffort,
-      ttftMs: result.ttftMs,
-      finishReason: result.finishReason,
-      stopReason: result.stopReason,
-      terminalReason: result.terminalReason,
-      generationId: result.generationId ?? null,
       requestIds: result.requestIds,
       systemFingerprint: result.systemFingerprint ?? null,
       reasoningRedacted: result.reasoningRedacted,

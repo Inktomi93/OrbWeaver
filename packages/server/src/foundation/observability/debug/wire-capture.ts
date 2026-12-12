@@ -14,15 +14,11 @@
 //   • Read HOST-ONLY at /api/_debug/wire/captures (the debug-token / admin-cookie gate), read-only, no table.
 //
 // PROVIDER-NATIVE BODIES DIFFER BY BACKEND BY DESIGN (the API axis: per-provider specials
-// discipline), and so does CAPTURE FIDELITY. Three levels, each the most honest "final bytes WE send" that
+// discipline), and so does CAPTURE FIDELITY. Two levels, each the most honest "final bytes WE send" that
 // backend can offer:
-//   • LITERAL fetch body (vLLM + custom-byo) — the exact JSON object handed to `fetch`, byte-for-byte the wire.
-//     (custom-byo additionally SCRUBS known credential literals by value first: `includeBody` can carry
-//     key-in-body auth, and the ring must not sink a secret — see the custom-byo runner.)
-//   • SDK-OUTBOUND-SCHEMA-TRANSFORMED true wire (OpenRouter) — the runner hands the SDK a camelCase object,
-//     then the SDK's own outbound zod schema renames camelCase→snake_case and strips unknown keys BEFORE the
-//     real HTTP send; the runner re-parses the body through that same `$outboundSchema` at the capture site so
-//     the recorded bytes ARE the literal wire, not the pre-serialize SDK input.
+//   • LITERAL fetch body (openai-compat, anthropic-messages, language-model) — the exact JSON object handed to
+//     `fetch`, byte-for-byte the wire, with known credential literals scrubbed by value first: a body can carry
+//     key-in-body auth, and the ring must not sink a secret.
 //   • SDK QUERY INPUT / honest exception (agent-sdk) — the bundled SDK subprocess builds the Anthropic
 //     `/v1/messages` body itself, so there is no observable HTTP body here; the faithful capture is the SDK
 //     QUERY INPUT (prompt + systemPrompt + resolved options), never a fabricated Anthropic body (that'd be a lie).
@@ -38,7 +34,7 @@
 // provider that returned nothing are indistinguishable after the fact — the operator ends up reading the
 // browser console aloud. `recordTurnOutcome` closes that: TWO call sites in the engine — one after the
 // pipeline RESOLVES, one on its post-start THROW — covering EVERY backend and every chat turn without
-// touching a runner. Deliberately NOT threaded through the five per-surface `captureWire` sinks — those fire
+// touching a runner. Deliberately NOT threaded through the per-backend `captureWire` sinks — those fire
 // at SEND time (a streamed response completes far later), so an outcome there would mean pre/post
 // correlation in every runner for the same data the engine already holds.
 //
@@ -115,7 +111,7 @@ const DEFAULT_READ_LIMIT = 50;
 
 // One capture row, each field named, so a field added to the ring must be added here to reach a reader (D360).
 function wireCaptureRow(capture: WireCapture): WireCapture {
-  return {
+  const row = {
     chatId: capture.chatId,
     buddyStep: capture.buddyStep,
     api: capture.api,
@@ -127,7 +123,8 @@ function wireCaptureRow(capture: WireCapture): WireCapture {
     upstreamBody: capture.upstreamBody,
     responseHeaders: capture.responseHeaders,
     responseBody: capture.responseBody,
-  };
+  } satisfies { readonly [Field in keyof WireCapture]-?: unknown };
+  return row;
 }
 
 /** Read recent captures, newest-first, optionally filtered by chatId/backend. The host-gated debug read. */

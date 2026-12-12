@@ -5,6 +5,7 @@
 // key inside every word the runner logs, and reads the line back from the root's log ring: the field holds the runtime's
 // word with the key scrubbed out of it.
 import { toChatRequest } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { physicalSdkScenario, SDK_ROOM_CREDENTIAL, SDK_ROOM_MODEL, sdkRoom, seedRecallRoom } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -41,9 +42,9 @@ function linesOf(logLines: readonly string[], event: string): { readonly line: s
 function scrubbedLine(logLines: readonly string[], event: string, key: string): Record<string, unknown> {
   const found = linesOf(logLines, event);
   expect(found, `${event} lines`).toHaveLength(1);
-  const [only] = found;
-  expect(only?.line).not.toContain(key);
-  return only?.fields ?? {};
+  const only = nonEmpty(found)[0];
+  expect(only.line).not.toContain(key);
+  return only.fields;
 }
 
 const wordsOf = (value: unknown): string => JSON.stringify(value);

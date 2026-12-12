@@ -3,9 +3,6 @@
 // replicas; one shared bucket makes the cap real regardless of which replica answered. Instances are
 // constructed at the entry/ composition root and threaded onto ctx.rateLimit.
 //
-// The per-member COUNT budget that also rode this table was DELETED with D17's "local compute shared with
-// authenticated principals, count-budgeted" clause (@orb/inference §14 F11, owner word).
-//
 // This is the one sanctioned server-side @orb/db importer in transport/ (dep-cruiser exempts exactly this
 // file path — do not make it a directory).
 //

@@ -48,7 +48,7 @@ import {
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
   variantRunFactsOf,
 } from "@orb/contracts/chat";
-import type { CostUsage, GenerationUsageLeg, NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
+import type { CostUsage, GenerationUsageLeg, NormalizedFinishReason, ProviderId } from "@orb/contracts/inference";
 import {
   estimatedCostOf,
   maxInputTokensOf,
@@ -70,10 +70,6 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import type { BatchStmt } from "@orb/db/query";
 import { isConstraintViolation } from "@orb/db/query";
 import { statementForOwner } from "@orb/db/wiring-owner";
-// A VALUE import from infra, unlike this file's other `#infra/providers` type-only imports: the fault-outcome
-// arm needs `instanceof` against the real class to read a thrown turn's OWN classification (see
-// `providerTerminalReason`). Legal in the tier order (domain sits ABOVE infra); the reverse edge is what
-// `infra-below-domain` bans.
 import type { ChatRunnerEvent, HistoryMediaKind, Resolved, ResolvedWarning } from "@orb/inference";
 import { GenerationObservationPersistenceError, generationReadOf, ProviderError, statedOnConnection, supportsManagedCompaction } from "@orb/inference";
 import { concealsBrokenHiddenTag } from "@orb/kit/content";
@@ -324,7 +320,7 @@ function cutCallLeg(prep: TurnPrep, estimate: StoppedCallEstimate, end: { readon
     tokenDetails: null,
     ...cutCallCost(estimate, end.at),
     model: prep.connection.model,
-    provider: prep.connection.providerId,
+    provider: prep.connection.provider.id,
     route: estimate.sentOn.route,
     wire: null,
     observedAt: end.at,
@@ -338,6 +334,15 @@ function cutCallLeg(prep: TurnPrep, estimate: StoppedCallEstimate, end: { readon
     terminalReason: end.reason,
     generationId: null,
   };
+}
+
+/** One token count with the cut call's estimate added. A completed call that reported no count leaves the sum unknown,
+ *  never the estimate alone: the cost beside it refuses the same sum. */
+function withCutCallCount(completed: number | null | undefined, completedCalls: number, cut: number): number | null {
+  if (completedCalls === 0) {
+    return cut;
+  }
+  return completed === null || completed === undefined ? null : completed + cut;
 }
 
 /** The turn's cost with the cut call added: the cut call's estimate alone when no call completed, else their sum, which
@@ -393,8 +398,8 @@ function stoppedResult(
     ...result,
     economics: {
       ...stamped,
-      tokensIn: (e?.tokensIn ?? 0) + estimate.tokensIn,
-      tokensOut: (e?.tokensOut ?? 0) + estimate.tokensOut,
+      tokensIn: withCutCallCount(e?.tokensIn, cut.completedCalls, estimate.tokensIn),
+      tokensOut: withCutCallCount(e?.tokensOut, cut.completedCalls, estimate.tokensOut),
       tokenProvenance: "estimated",
       ...withCutCallCost(e, cut.completedCalls, cutCallCost(estimate, cut.at)),
       usageLegs: [...(e?.usageLegs ?? []), cutCallLeg(prep, estimate, { reason, at: cut.at })],
@@ -1038,6 +1043,17 @@ function trackSettledWork(ctx: EngineContext, chatId: ChatId, work: Promise<void
   ctx.trackBackground(work, chatId);
 }
 
+/** THIS turn's already-composed prose view (PROSE-1 S4) — captured, never re-resolved (see
+ *  `RpgTurnContext.prose`). The SAME record the assembler read for the prompt the post-commit state round is
+ *  about to extract from, and the same one the gather handed the fold mount, so the narrator and the
+ *  extractor are taught one vocabulary. Absent (a hand-built context) ⇒ `{}` ⇒ the shipped defaults.
+ *
+ *  Its own function purely so the `??` stays out of the turn body's cognitive-complexity budget, which is at
+ *  its ceiling — the alternative was raising the ceiling for one coalesce. */
+function turnProse(prep: TurnPrep): ProseOverrides {
+  return prep.assembleContext.prose ?? {};
+}
+
 /** Fire-and-forget the rpg post-turn FLUSH (D58): after the variant commits, flush the turn's
  *  staged tool writes onto the committed variant, keyed by `turnId`. Null op = rpg not wired (byte-identical
  *  no-op). Fire-and-forget with `.catch` — a background staging flush must NEVER turn a committed reply into an
@@ -1051,17 +1067,6 @@ function trackSettledWork(ctx: EngineContext, chatId: ChatId, work: Promise<void
  *  (`withRequestSpan`, whose `root: true` is what makes that detach real), keyed by the turn —
  *  `/api/_debug/traces` shows the round as its own trace with its provider + db children under it, instead of
  *  nothing. The span marks itself error on the same throw the warn below records. */
-/** THIS turn's already-composed prose view (PROSE-1 S4) — captured, never re-resolved (see
- *  `RpgTurnContext.prose`). The SAME record the assembler read for the prompt the post-commit state round is
- *  about to extract from, and the same one the gather handed the fold mount, so the narrator and the
- *  extractor are taught one vocabulary. Absent (a hand-built context) ⇒ `{}` ⇒ the shipped defaults.
- *
- *  Its own function purely so the `??` stays out of the turn body's cognitive-complexity budget, which is at
- *  its ceiling — the alternative was raising the ceiling for one coalesce. */
-function turnProse(prep: TurnPrep): ProseOverrides {
-  return prep.assembleContext.prose ?? {};
-}
-
 function fireRpgTurnCompleted(ctx: EngineContext, view: MessageView, turnId: ChatTurnId, turn: RpgTurnContext): void {
   if (ctx.rpg !== null) {
     const rpg = ctx.rpg;
@@ -1114,26 +1119,6 @@ function fireRpgTurnAborted(ctx: EngineContext, chatId: ChatId, turnId: ChatTurn
   }
 }
 
-/** Fire-and-forget the MANAGED-COMPACTION post-turn refresh — the LINEAR memory tier (a running `compactSummary`
- *  marker that stands in for compacted-away history), the sibling of the retrieval-tier digest build and keyed
- *  off the SAME fit boundary.
- *
- *  ROUTE GATED (owner ruling): compaction GENERATION fires only where inference's `supportsManagedCompaction` says the
- *  connection's route compacts — the chat never names a backend, source or api for it. It rebuilds the marker via the chat's
- *  OWN model through the injected `runCompaction` → `quietGenerate`. Stateless apis (chat-completions/
- *  anthropic-messages) NEVER generate a marker — the history-budget fit hard-cap is their only trim. The STORED marker is durable chat
- *  state that CARRIES FORWARD on an api swap (the read side is api-moded but source-agnostic; only WRITE is gated).
- *
- *  TRIGGER (either): (1) total context usage ≥ the managed pct of the effective ceiling (PROVIDER-truth usage
- *  preferred, fit estimate fallback) — PROACTIVE; or (2) this turn's fit dropped rows — REACTIVE. The COVERAGE
- *  POINT is the seq just before the earliest-KEPT message (everything above the boundary). A null boundary leaves
- *  no coverage point → no compaction.
- *
- *  SINGLE-FLIGHT + IDEMPOTENT: at most one in-flight compaction per chat; an unchanged coverage point never
- *  re-fires (map guard + the core's `compactedAtSeq` no-op). FAILURE-HONEST: an empty/thrown marker generation
- *  leaves the EXISTING marker untouched and emits a `compaction_failed` warning (never a half-written marker).
- *  Instructions are preset-overridable (`compaction.instructions`), falling back to `DEFAULT_COMPACT_INSTRUCTIONS`.
- *  Fire-and-forget — a background marker build must NEVER fault the committed reply. */
 /** The compaction config + context cap this turn runs under — the PRESET params (`promptConfig.params`), the one
  *  home a managed mode, a cap and a context ceiling are set. */
 function resolveEffectiveCompaction(prep: TurnPrep): {
@@ -1401,6 +1386,26 @@ function compactionRequestId(turnId: ChatTurnId): string {
   return `compaction-turn:${turnId}`;
 }
 
+/** Fire-and-forget the MANAGED-COMPACTION post-turn refresh — the LINEAR memory tier (a running `compactSummary`
+ *  marker that stands in for compacted-away history), the sibling of the retrieval-tier digest build and keyed
+ *  off the SAME fit boundary.
+ *
+ *  ROUTE GATED (owner ruling): compaction GENERATION fires only where inference's `supportsManagedCompaction` says the
+ *  connection's route compacts — the chat never names a backend, source or api for it. It rebuilds the marker via the chat's
+ *  OWN model through the injected `runCompaction` → `quietGenerate`. Stateless apis (chat-completions/
+ *  anthropic-messages) NEVER generate a marker — the history-budget fit hard-cap is their only trim. The STORED marker is durable chat
+ *  state that CARRIES FORWARD on an api swap (the read side is api-moded but source-agnostic; only WRITE is gated).
+ *
+ *  TRIGGER (either): (1) total context usage ≥ the managed pct of the effective ceiling (PROVIDER-truth usage
+ *  preferred, fit estimate fallback) — PROACTIVE; or (2) this turn's fit dropped rows — REACTIVE. The COVERAGE
+ *  POINT is the seq just before the earliest-KEPT message (everything above the boundary). A null boundary leaves
+ *  no coverage point → no compaction.
+ *
+ *  SINGLE-FLIGHT + IDEMPOTENT: at most one in-flight compaction per chat; an unchanged coverage point never
+ *  re-fires (map guard + the core's `compactedAtSeq` no-op). FAILURE-HONEST: an empty/thrown marker generation
+ *  leaves the EXISTING marker untouched and emits a `compaction_failed` warning (never a half-written marker).
+ *  Instructions are preset-overridable (`compaction.instructions`), falling back to `DEFAULT_COMPACT_INSTRUCTIONS`.
+ *  Fire-and-forget — a background marker build must NEVER fault the committed reply. */
 function fireManagedCompaction(
   ctx: EngineContext,
   deps: OwnedEngineDeps,
@@ -1494,8 +1499,7 @@ function resolveSlotSeq(persist: TurnPersist, target: SlotTarget | null, maxSeq:
 
 /** The abort reason the heartbeat stamps onto its internal AbortController when the turn-lock is lost mid-turn.
  *  `signal.reason` carries it through `AbortSignal.any` to the provider stream, so the engine's catch can tell
- *  a lock-fault abort ("stale") from a caller cancel ("user") — the provider itself only ever surfaces a bare
- *  name-based AbortError, which erases the distinction. */
+ *  a lock-fault abort ("stale") from a caller cancel ("user"). */
 class StaleLockAbort extends Error {
   constructor() {
     super("turn-lock lost mid-turn (stolen or gone)");
@@ -1503,31 +1507,12 @@ class StaleLockAbort extends Error {
   }
 }
 
-/** Classify a post-turnStarted throw into its {@link TurnAbortReason}, consulting the turn's abort signal so a
- *  lock-fault abort is distinguishable from a caller cancel. A settled (aborted) signal means the throw is an
- *  abort, not a fault: `StaleLockAbort` reason → "stale" (the heartbeat killed it); `ShutdownAbort` → "shutdown"
- *  (the registry's dispose); any other aborted-signal cause → "user" (the caller cancelled via `activeTurns`). A throw with an UN-aborted signal is a genuine
- *  fault (provider/DB) → "error".
- *
- *  …EXCEPT the commit fence's own refusal. {@link assertTurnMayCommit} can find the lock gone up to a
- *  whole heartbeat interval (TTL/3) BEFORE the heartbeat next ticks, so at that instant nothing has aborted
- *  the signal — and the signal-only classification labelled a lost-lock refusal `"error"`, which is what the
- *  `turnAborted` bus event and the wire-fault outcome row then told the operator. `CHAT_OP_CODES.aborted` is
- *  minted at exactly two sites and both are lock-loss, so the code IS the fact: it is "stale" whether the
- *  heartbeat had got there yet or not. Same reason, same `abortedOutcome` return, same loud surfaces — the
- *  fence logs at ERROR and the bus carries `turnAborted{reason:"stale"}`.
- *
- *  AN ERROR'S NAME IS NEVER PROOF OF A CANCELLATION. The rule is one sentence: an abort is proven by
- *  a cancellation this engine OWNS — an aborted signal (whose `reason` then says which arm) or chat's own
- *  typed `aborted` refusal — and nothing else. The removed belt classified any error merely NAMED
- *  `AbortError` as `"user"` with the signal NOT aborted; `AbortError` is the name provider timeouts,
- *  SDK-internal cancellations and unrelated libraries all throw under, so a real provider fault was swallowed
- *  into `abortedOutcome` and the operator was told a user pressed Stop. The belt cannot be sound in either
- *  direction: an abort we own always settles the signal SYNCHRONOUSLY at `abort()` — before any provider can
- *  observe it and throw — so there is no window in which a genuine cancel arrives with an un-aborted signal,
- *  and a fault mislabelled `"user"` is invisible twice over (it returns clean AND never reaches the fault
- *  surfaces). A future provider-side cancellation that is NOT ours becomes classifiable by adding a TYPED
- *  cause (the {@link StaleLockAbort} shape), never by re-reading a name. */
+/** Classify a post-turnStarted throw into its {@link TurnAbortReason}. An abort is proven only by a cancellation this
+ *  engine owns, never by an error's name: an aborted signal, whose `reason` says which arm (`StaleLockAbort` is "stale",
+ *  the registry's dispose is "shutdown", any other caller cancel is "user"), or chat's own typed `aborted` refusal,
+ *  which is "stale" because both of its mint sites are a lost turn lock the heartbeat has not yet aborted. A throw with
+ *  an un-aborted signal and no such refusal is a fault. A provider-side cancellation that is not ours becomes
+ *  classifiable by a typed cause on the {@link StaleLockAbort} shape, never by re-reading a name. */
 function abortReasonFor(err: unknown, signal: AbortSignal): TurnAbortReason {
   const failure = err instanceof GenerationObservationPersistenceError ? err.cause : err;
   if (failure instanceof ChatOperationError && failure.code === CHAT_OP_CODES.aborted) {
@@ -1539,23 +1524,6 @@ function abortReasonFor(err: unknown, signal: AbortSignal): TurnAbortReason {
   return "error";
 }
 
-/**
- * The EMPTY-GENERATION guard (VER-1b). A completion that produced no prose is NOT a reply, and committing one
- * is the observed defect: the variant lands invisible AND — on a swipe — the slot's `selectedVariantId` flips
- * to it, hiding the real prose siblings behind a blank bubble (evidence: a tool-only completion on a wire that
- * silences prose when `tools[]` ride). So the turn FAILS loudly and writes NOTHING: no variant, no stats delta,
- * no pointer flip. The pointer is only ever moved by the commit batch (`appendVariantStatements` inserts the
- * variant and flips in ONE `db.batch`), so refusing before the commit is what leaves the PRIOR variant selected
- * — there is no optimistic flip to undo.
- *
- * ZERO-content ONLY. A PARTIAL generation is real content the user may want and commits normally; an ABORT
- * (caller cancel / stale lock) never reaches here at all — the pipeline throws and `executeTurn`'s catch
- * commits nothing, whether or not tokens streamed.
- *
- * There is no longer any exempt empty-slot path to carve out: rpg's deliberate content-less "state anchor"
- * slots are gone (D124 — hand state is a message-less `rpg_snapshots` row), and `postNarratorMessage` itself
- * now refuses a blank post. Empty canon content is uniformly a defect, wherever it is written.
- */
 /** The RESPONSE half of wire capture (`/api/_debug/wire/outcomes`). Called BEFORE the empty-generation guard
  *  so a REFUSED turn still leaves the record that explains it — the case the request-only ring could never
  *  answer. A no-op when compose wired no recorder (capture off); metadata + tool-call args, never prose.
@@ -1768,6 +1736,23 @@ async function absorbInlineReplyImages(
   };
 }
 
+/**
+ * The EMPTY-GENERATION guard (VER-1b). A completion that produced no prose is NOT a reply, and committing one
+ * is the observed defect: the variant lands invisible AND — on a swipe — the slot's `selectedVariantId` flips
+ * to it, hiding the real prose siblings behind a blank bubble (evidence: a tool-only completion on a wire that
+ * silences prose when `tools[]` ride). So the turn FAILS loudly and writes NOTHING: no variant, no stats delta,
+ * no pointer flip. The pointer is only ever moved by the commit batch (`appendVariantStatements` inserts the
+ * variant and flips in ONE `db.batch`), so refusing before the commit is what leaves the PRIOR variant selected
+ * — there is no optimistic flip to undo.
+ *
+ * ZERO-content ONLY. A PARTIAL generation is real content the user may want and commits normally; an ABORT
+ * (caller cancel / stale lock) never reaches here at all — the pipeline throws and `executeTurn`'s catch
+ * commits nothing, whether or not tokens streamed.
+ *
+ * There is no longer any exempt empty-slot path to carve out: rpg's deliberate content-less "state anchor"
+ * slots are gone (D124 — hand state is a message-less `rpg_snapshots` row), and `postNarratorMessage` itself
+ * now refuses a blank post. Empty canon content is uniformly a defect, wherever it is written.
+ */
 function assertGeneratedContent(result: Awaited<ReturnType<typeof runTurnPipeline>>, chatId: ChatId, logger: Logger): void {
   if (result.content.trim().length > 0) {
     return;
@@ -2174,7 +2159,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       turnId: announcedTurnId,
       intent,
       api: connection.api,
-      provider: connection.providerId,
+      provider: connection.provider.id,
       model: connection.model,
       speakerCharacterId: prep.speakerCharacterId,
       targetMessageId: persist.mode === "new-slot" ? null : persist.targetMessageId,
@@ -2682,11 +2667,13 @@ export function createTurnEngine<const Context extends EngineContext>(ctx: Engin
 }
 
 /** Runner warnings that stay on the wire-outcome record and the log and raise no room notice. */
-const RECORD_ONLY_WARNING_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>([
-  WARNING_CODE.declaredOverridesMeasured,
-  WARNING_CODE.unmodelledWireField,
-  WARNING_CODE.requestFieldDropped,
-]);
+const RECORD_ONLY_WARNING_CODES = [WARNING_CODE.declaredOverridesMeasured, WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped] as const;
+type RecordOnlyWarningCode = (typeof RECORD_ONLY_WARNING_CODES)[number];
+type NoticeWarning = Exclude<ResolvedWarning, { readonly code: RecordOnlyWarningCode }>;
+
+function raisesNotice(warning: ResolvedWarning): warning is NoticeWarning {
+  return !RECORD_ONLY_WARNING_CODES.some((code) => code === warning.code);
+}
 
 /** The warning each dropped attachment kind raises, in the order a turn emits them. */
 const MEDIA_DROPPED_CODE = {
@@ -2758,7 +2745,7 @@ async function emitCapabilityDropWarnings(
   const raised = new Set<string>(HISTORY_MEDIA_KINDS.filter((kind) => result.droppedKinds.has(kind)).map((kind) => MEDIA_DROPPED_CODE[kind]));
   await Promise.all(
     result.runnerWarnings
-      .filter((warning) => !RECORD_ONLY_WARNING_CODES.has(warning.code))
+      .filter(raisesNotice)
       .map(toChatWarning)
       .filter((warning) => !raised.has(warning.code))
       .map((warning) => emit({ type: "warning", chatId, ...warning })),
@@ -2828,7 +2815,7 @@ function assertNeverRunnerEvent(event: never): never {
  *  — listing every code one by one is what keeps the `assertNever` honest. A value whose control no offered
  *  route's model takes never reaches the funnel (`statedOnConnection`, D68), so no warning here names a control the user
  *  cannot see. */
-function toChatWarning(warning: ResolvedWarning): ChatWarning {
+function toChatWarning(warning: NoticeWarning): ChatWarning {
   const code = warning.code;
   switch (code) {
     case "custom_parameters_ignored":
@@ -2853,12 +2840,6 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
       return { code: "own_server_features_ignored", features: [...warning.features] };
     case "service_tier_priced_standard":
       return { code: "service_tier_priced_standard" };
-    // Filtered upstream (§5.3a — a connection-row badge, never the turn stream; a wire witness for the record and the
-    // log); listed so the tail stays total.
-    case "declared_overrides_measured":
-    case "unmodelled_wire_field":
-    case "request_field_dropped":
-      return { code: "background_task_degraded" };
     // An attachment the chosen route had no part for: the same notice the pipeline's own drop raises.
     case "image_withheld":
     case "video_withheld":

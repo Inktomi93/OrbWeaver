@@ -168,7 +168,7 @@ export type RouteBodyTransport = z.infer<typeof routeBodyTransportSchema>;
 /** What a connection states for ONE route of its row: how that endpoint spells a request (its api features, its price
  *  among them), the model facts that hold on it alone, and the body it sends there. The fold reads an entry above the
  *  row's route and above the connection-wide model facts, for the route its key names and no other. */
-export const declaredRouteSchema = z
+const declaredRouteSchema = z
   .object({
     route: declaredRouteKeySchema,
     features: apiFeaturesSchema.optional(),

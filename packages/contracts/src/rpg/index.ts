@@ -249,6 +249,7 @@ export {
   rollDiceToolResultSchema,
   rpgNameMatchKey,
   setTrackerArgsSchema,
+  UPDATE_INVENTORY_TOOL_NAME,
   updateInventoryArgsSchema,
   updatePartyArgsSchema,
   updateSceneArgsSchema,

@@ -19,7 +19,7 @@ import { requiresHubModelId } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
-import type { UpdateConnectionParams } from "../contract/params.ts";
+import type { ConnectionFields, UpdateConnectionParams } from "../contract/params.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "./admission.ts";
 import { requireDeclaredParams, requireSamplerKeys } from "./declared-params.ts";
@@ -146,19 +146,32 @@ function declaredPatch(row: UserConnection, model: ModelId, declared: UpdateConn
   return { declared: Object.keys(next).length === 0 ? null : next };
 }
 
-type IdentityColumns = Pick<UserConnection, "providerId" | "credentialId" | "baseUrl" | "model" | "api">;
-
-/** The validated identity columns the patch names, and only those. The row was read before the awaited checks, so
- *  writing an unnamed column back from it would revert a write that landed meanwhile. */
-function namedIdentityColumns(patch: UpdateConnectionParams["patch"], values: IdentityColumns): Partial<IdentityColumns> {
-  return {
-    ...(patch.providerId !== undefined ? { providerId: values.providerId } : {}),
-    ...(patch.credentialId !== undefined ? { credentialId: values.credentialId } : {}),
-    ...(patch.baseUrl !== undefined ? { baseUrl: values.baseUrl } : {}),
-    ...(patch.model !== undefined ? { model: values.model } : {}),
-    ...(patch.api !== undefined ? { api: values.api } : {}),
-  };
+interface PatchInput {
+  readonly row: UserConnection;
+  readonly patch: UpdateConnectionParams["patch"];
+  readonly provider: ProviderDef;
+  readonly credentialId: UserConnection["credentialId"];
+  readonly baseUrl: UserConnection["baseUrl"];
+  readonly model: ModelId;
+  readonly declared: UpdateConnectionParams["patch"]["declared"];
 }
+
+/** The validated columns one writable field's patch contributes, and only when the patch names it: the row was read
+ *  before the awaited checks, so writing an unnamed column back from it would revert a write that landed meanwhile. A
+ *  field added to `ConnectionFields` fails `tsc` here until it names what it writes. */
+const PATCH_COLUMNS = {
+  label: ({ patch }) => (patch.label === undefined ? {} : { label: requireLabel(patch.label) }),
+  providerId: ({ patch, provider }) => (patch.providerId === undefined ? {} : { providerId: provider.id }),
+  credentialId: ({ patch, credentialId }) => (patch.credentialId === undefined ? {} : { credentialId }),
+  baseUrl: ({ patch, baseUrl }) => (patch.baseUrl === undefined ? {} : { baseUrl }),
+  model: ({ patch, model }) => (patch.model === undefined ? {} : { model }),
+  api: ({ patch }) => (patch.api === undefined ? {} : { api: patch.api }),
+  declared: ({ row, model, declared }) => declaredPatch(row, model, declared),
+  transport: ({ patch }) => (patch.transport === undefined ? {} : { transport: patch.transport }),
+  modelCheck: ({ row, model, patch }) => modelCheckPatch(row, model, patch.modelCheck),
+  allowBackground: ({ patch }) => (patch.allowBackground === undefined ? {} : { allowBackground: patch.allowBackground }),
+  promptCache: ({ patch }) => (patch.promptCache === undefined ? {} : { promptCache: patch.promptCache }),
+} as const satisfies { readonly [K in keyof ConnectionFields]-?: (input: PatchInput) => Partial<UserConnection> };
 
 /** The columns a patch may write, re-validated against the row's (possibly patched) provider. */
 export async function validatedPatch(
@@ -184,13 +197,10 @@ export async function validatedPatch(
   if (patch.model !== undefined || patch.providerId !== undefined) {
     requireCatalogModel(ctx, ownerId, provider, model);
   }
-  return {
-    ...(patch.label !== undefined ? { label: requireLabel(patch.label) } : {}),
-    ...namedIdentityColumns(patch, { providerId: provider.id, credentialId, baseUrl, model, api }),
-    ...declaredPatch(row, model, declared),
-    ...(patch.transport !== undefined ? { transport: patch.transport } : {}),
-    ...modelCheckPatch(row, model, patch.modelCheck),
-    ...(patch.allowBackground !== undefined ? { allowBackground: patch.allowBackground } : {}),
-    ...(patch.promptCache !== undefined ? { promptCache: patch.promptCache } : {}),
-  };
+  const input: PatchInput = { row, patch, provider, credentialId, baseUrl, model, declared };
+  const columns: Partial<UserConnection> = {};
+  for (const piece of Object.values(PATCH_COLUMNS)) {
+    Object.assign(columns, piece(input));
+  }
+  return columns;
 }
