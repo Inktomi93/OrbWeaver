@@ -10,9 +10,10 @@
 //     `IMAGE_REPLY_BODY_LIMIT` for an image generation, whose billed pictures make a reply as large as it legitimately is
 //     ({@link replyBodyLimitOf}). The gate is the declared content type, as `ollama-native.ts` and `response-map.ts` read
 //     it, so an event or NDJSON stream passes unread.
-//   • A successful reply cut off mid-body keeps its status and reads as that status does (`classifyHttpStatus`): a 2xx is
-//     `unknown` and final, because the server may have billed the work and a retry spends again. A cut the send's own
-//     signal caused stays that abort, so a deadline and a cancel keep their own readings.
+//   • A reply cut off mid-body, a success or an error body, keeps its status and reads as that status does
+//     (`cutOffReading` in `backends/http/capped-body.ts`, which `fetchJson` shares): a 2xx is `unknown` and final, because
+//     the server may have billed the work and a retry spends again. A cut the send's own signal caused stays that abort,
+//     so a deadline and a cancel keep their own readings.
 //   • Wire-capture bodies are secret-scrubbed by value before the ring (`transport.includeBody` can carry key-in-body
 //     auth), and the entry is emitted after the attempt so the response headers ride with it. The capture lives here
 //     rather than at the `doStream` result because the bytes this file holds are the final ones, after
@@ -37,7 +38,7 @@ import type { ChatId, InferenceTurnId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import {
   CONTENT_TYPE,
-  classifyHttpStatus,
+  cutOffReading,
   IMAGE_REPLY_BODY_LIMIT,
   isRedirect,
   JSON_CONTENT_TYPE,
@@ -51,12 +52,10 @@ import {
   SSE_BUFFER_LIMIT,
   SUCCESS_BODY_LIMIT,
   scrubbedBodyText,
-  scrubbedError,
   scrubbedWireText,
 } from "#backends/http";
 import { asksEcho, echoedBodyOf } from "#backends/wire";
 import type { ProviderScrubSet, Resolved, WireCaptureScope, WireCaptureSink } from "#contract";
-import { ProviderError } from "#contract";
 import type { CallApi } from "#src/contract/http.ts";
 import type { WrapFetchArgs } from "./contract.ts";
 
@@ -191,9 +190,9 @@ function capturesReply(args: WrapFetchArgs): boolean {
 }
 
 // The response tap: hand the SDK one tee branch and drain the other ourselves, then emit the one entry the whole send
-// produced. Owning a branch rather than wrapping the consumer's is what makes the deferral safe: a reader the SDK
-// releases without cancelling (`drainStream`'s `finally`, on the truncated-turn throw) would never run a pass-through's
-// flush, and the entry of a turn that broke is the one worth having.
+// produced. Owning a branch rather than wrapping the consumer's is what makes the deferral safe: a consumer that stops
+// early (a fold failure cancels the stream mid-reply) would never run a pass-through's flush, and the entry of a turn
+// that broke is the one worth having.
 //
 // One tee serves two customers: the reply bytes when `capture.reply` asked, the provider's echo when the connection did.
 // An echo-only send reads to the SSE line bound (the echo frame can dwarf a display cap) and drops the reply text; a
@@ -229,8 +228,10 @@ function tapResponse(res: Response, args: WrapFetchArgs, body: Record<string, un
 
 // The error body capped and scrubbed, then re-framed so the SDK's failed-response handler reads a bounded body. The
 // capture rides the same text: on a failure the error body is the reply, and it is already in hand.
-async function failedResponse(args: WrapFetchArgs, res: Response, body: Record<string, unknown> | null): Promise<Response> {
-  const raw = await readCapped(res, overreadLimit(args.secrets), args.secrets);
+async function failedResponse(args: WrapFetchArgs, res: Response, body: Record<string, unknown> | null, sent: RequestInit): Promise<Response> {
+  const raw = await readCapped(res, overreadLimit(args.secrets), args.secrets).catch((cut: unknown) => {
+    throw cutOffReading(cut, res, args, sent.signal?.aborted === true);
+  });
   // The entry takes the RAW over-read text: `emitCapture` scrubs then slices in the same order, and handing it
   // the already-sliced copy would re-introduce the truncate-first order the pair exists to avoid.
   emitCapture(args, body, res.headers, capturesReply(args) ? { reply: raw } : undefined);
@@ -259,7 +260,7 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
       throw redirectRefusal(args, res, requestUrlOf(input));
     }
     if (!res.ok) {
-      return await failedResponse(args, res, prepared.capturedBody);
+      return await failedResponse(args, res, prepared.capturedBody, prepared.init);
     }
     // Tapped BEFORE any translation or reshaping: the capture's whole claim is that it holds the literal wire, and
     // both re-spell a non-OpenAI reply onto the SDK's schema. The echo gate is this send's FINAL body, so a
@@ -280,23 +281,9 @@ async function boundedSuccess(args: WrapFetchArgs, res: Response, sent: RequestI
     return res;
   }
   const text = await readSuccessBody(res, args.label, args.successLimit).catch((cut: unknown) => {
-    throw cutOffReading(args, res, cut, sent);
+    throw cutOffReading(cut, res, args, sent.signal?.aborted === true);
   });
   return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
-}
-
-// What a body read that failed throws: the over-limit refusal and the send's own abort as they are, and a reply the
-// connection cut off as the status the server answered.
-function cutOffReading(args: WrapFetchArgs, res: Response, cut: unknown, sent: RequestInit): unknown {
-  if (cut instanceof ProviderError || sent.signal?.aborted === true) {
-    return cut;
-  }
-  return new ProviderError({
-    ...classifyHttpStatus(res.status),
-    message: `${args.label}: the reply was cut off after HTTP ${res.status}`,
-    apiErrorStatus: res.status,
-    cause: scrubbedError(cut, args.secrets),
-  });
 }
 
 const TASK_APIS: readonly CallApi[] = TASKS;

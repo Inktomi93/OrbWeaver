@@ -229,10 +229,17 @@ test("a reply that ends under the cap across several reads is captured whole, ta
   expect(await capturedReply(entries)).toBe(`the model answered across reads: café and ended on ${SECRET.slice(0, 1)}`);
 });
 
-// A truncated error body must never reach the SDK's classifier dressed as a complete one, so the send fails with the tear.
-test("a failed reply torn down mid-body fails the send with the tear rather than handing the SDK a partial error body", async () => {
+// A truncated error body must never reach the SDK's classifier dressed as a complete one, so the send fails as the status
+// the server answered, cut off, and never as a bare transport tear that loses it.
+test("a failed reply torn down mid-body fails the send as its status rather than handing the SDK a partial error body", async () => {
   const tear = new TypeError("terminated");
-  await expect(failedWith(500, chunked(['{"error":{"message":"', SECRET.slice(0, TORN_KEY_UNITS)], tear))).rejects.toBe(tear);
+  const failure = await failedWith(500, chunked(['{"error":{"message":"', SECRET.slice(0, TORN_KEY_UNITS)], tear)).then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  expect(failure).toBeInstanceOf(ProviderError);
+  expect(failure).toMatchObject({ kind: "server", retryable: true, apiErrorStatus: 500, message: expect.stringContaining("cut off") });
+  expect(errorChainMessages(failure).join("\n")).not.toContain(SECRET.slice(0, TORN_KEY_UNITS));
   // The control: the same reads, ended on their own, reach the SDK as the failed reply.
   expect((await failedWith(500, chunked(['{"error":{"message":"', "busy"]))).status).toBe(500);
 });

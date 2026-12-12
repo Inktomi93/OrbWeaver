@@ -18,7 +18,7 @@ async function run(cache: LocalLightModelCache, call: LocalLightWorkerCall): Pro
     case "embedTexts":
       return { op: call.op, value: await cache.embedTexts(call.modelId, call.texts, undefined, call.encoding) };
     case "embedClipTexts":
-      return { op: call.op, value: await cache.embedClipTexts(call.modelId, call.texts, call.encoding) };
+      return { op: call.op, value: await cache.embedClipTexts(call.modelId, call.texts, undefined, call.encoding) };
     case "embedImages":
       return { op: call.op, value: await cache.embedImages(call.modelId, call.images) };
     case "scorePairs":

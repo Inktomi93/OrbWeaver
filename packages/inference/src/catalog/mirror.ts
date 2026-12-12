@@ -100,9 +100,10 @@ export function createMirror<T, Missing = unknown>(args: {
     return true;
   };
 
-  // Hold a failed or partial answer so a burst shares it, unless an invalidate superseded the warm.
-  const holdFailure = (warm: MirrorWarm<T, Missing>, startedAt: number): MirrorWarm<T, Missing> => {
-    if (epoch === startedAt) {
+  // Hold a failed or partial answer so a burst shares it, unless an invalidate superseded the warm or its own cancel ended
+  // it: a cancel says nothing about the server, so holding it would serve the next caller a failure nobody saw.
+  const holdFailure = (warm: MirrorWarm<T, Missing>, startedAt: number, signal: AbortSignal): MirrorWarm<T, Missing> => {
+    if (epoch === startedAt && !signal.aborted) {
       failed = { at: deps.now(), warm };
     }
     return warm;
@@ -144,6 +145,7 @@ export function createMirror<T, Missing = unknown>(args: {
   };
 
   const warmOnce = async (
+    signal: AbortSignal,
     fetch: () => Promise<MirrorFetch<T, Missing>>,
     secrets: ProviderScrubSet,
     current: (() => Promise<boolean>) | undefined,
@@ -166,11 +168,11 @@ export function createMirror<T, Missing = unknown>(args: {
       deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.partial });
       const reason = scrubbedReason(fetched.reason, secrets);
       deps.warn({ cache: key, reason }, "inference: catalog warm answered part of its lists — served to the read that asked, never held or stored");
-      return holdFailure({ ok: false, reason, partial: fetched.partial, missing: fetched.missing }, startedAt);
+      return holdFailure({ ok: false, reason, partial: fetched.partial, missing: fetched.missing }, startedAt, signal);
     } catch (err) {
       deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.failed });
       deps.warn({ cache: key, err }, "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback");
-      return holdFailure({ ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] }, startedAt);
+      return holdFailure({ ok: false, reason: scrubbedReason(err, secrets), partial: null, missing: [] }, startedAt, signal);
     }
   };
 
@@ -209,7 +211,7 @@ export function createMirror<T, Missing = unknown>(args: {
       // The next warm must fetch under the new epoch, not coalesce onto a warm that will not publish.
       inFlight = null;
     },
-    warm: async (fetch, secrets, current): Promise<MirrorWarm<T, Missing>> => {
+    warm: async (signal, fetch, secrets, current): Promise<MirrorWarm<T, Missing>> => {
       const hit = get();
       if (hit !== null) {
         deps.addSpanEvent?.(CACHE_EVENT.hit, { cache: key });
@@ -224,7 +226,7 @@ export function createMirror<T, Missing = unknown>(args: {
         deps.addSpanEvent?.(CACHE_EVENT.warmCoalesced, { cache: key });
         return await inFlight;
       }
-      const run: Promise<MirrorWarm<T, Missing>> = warmOnce(fetch, secrets, current).finally(() => {
+      const run: Promise<MirrorWarm<T, Missing>> = warmOnce(signal, fetch, secrets, current).finally(() => {
         if (inFlight === run) {
           inFlight = null;
         }

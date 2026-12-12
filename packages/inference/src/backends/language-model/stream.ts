@@ -742,18 +742,11 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     responseId: undefined,
     servedModel: undefined,
   };
-  const reader = stream.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      callbacks.onPart?.();
-      foldPart(acc, value, callbacks, witness);
-    }
-  } finally {
-    reader.releaseLock();
+  // A fold that throws leaves the loop early, and the stream's iterator cancels the stream on that exit, which reaches the
+  // reply body under the SDK's pipe: the vendor's request ends with the turn rather than streaming into nothing.
+  for await (const value of stream) {
+    callbacks.onPart?.();
+    foldPart(acc, value, callbacks, witness);
   }
   // An `interrupted` finish is the SDK's own word for a stream that ended with no completion signal: the same cut.
   if (acc.finish === undefined || acc.finish.unified === INTERRUPTED_FINISH || isSynthesizedFinish(acc.finish, acc.usage)) {

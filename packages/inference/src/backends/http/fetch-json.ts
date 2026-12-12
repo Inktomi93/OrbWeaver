@@ -23,10 +23,9 @@ import type { DeclaredPath } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { parseJsonText } from "@orb/kit/json";
-import type { ProviderScrubSet } from "#contract";
 import { ProviderError } from "#contract";
 import type { FetchJsonArgs, FetchJsonResult } from "#src/contract/http.ts";
-import { overreadLimit, readCapped, readSuccessBody, scrubbedBodyText } from "./capped-body.ts";
+import { cutOffReading, overreadLimit, readCapped, readSuccessBody, scrubbedBodyText } from "./capped-body.ts";
 import { classifyFailedAnswer, classifyHttpStatus, credentialDetail, refusalWords } from "./error-classify.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { redirectRefusalCopy } from "./redirect-copy.ts";
@@ -42,8 +41,11 @@ export const SERVER_READ_TIMEOUT_MS = 3000;
 // The reflected upstream error body, made safe for a `ProviderError.message`: over-read → decode a JSON body's
 // escapes → by-value scrub → slice to the read bound → sanitize, which applies the cap every provider message obeys.
 // The order is the one this file's header and `./sanitize.ts` state.
-async function safeErrorBody(res: Response, secrets: ProviderScrubSet): Promise<{ readonly text: string; readonly raw: string }> {
-  const raw = await readCapped(res, overreadLimit(secrets), secrets);
+async function safeErrorBody(args: FetchJsonArgs, res: Response): Promise<{ readonly text: string; readonly raw: string }> {
+  const { secrets } = args;
+  const raw = await readCapped(res, overreadLimit(secrets), secrets).catch((cut: unknown) => {
+    throw cutOffReading(cut, res, args, args.signal.aborted);
+  });
   // `raw` is data a classifier reads a structured code from, never shown; `text` is the shown copy.
   return { text: sanitizeApiError(scrubbedBodyText(raw, secrets)), raw };
 }
@@ -116,7 +118,7 @@ function parseJson(args: FetchJsonArgs, status: number, text: string): unknown {
 // A non-2xx answer as the typed failure: classified by the same reader as an SDK failure, worded by the service's own words
 // where it states any, and carrying the status and the vendor's request id.
 async function failedAnswer(args: FetchJsonArgs, res: Response): Promise<ProviderError> {
-  const { text, raw } = await safeErrorBody(res, args.secrets);
+  const { text, raw } = await safeErrorBody(args, res);
   const headers = Object.fromEntries(res.headers);
   const classified = classifyFailedAnswer({ status: res.status, bodyText: raw, headers }, args.wire);
   const words = refusalWords(parseJsonText(raw), args.secrets) ?? text;
@@ -155,12 +157,17 @@ export async function fetchJson(args: FetchJsonArgs): Promise<FetchJsonResult> {
     throw redirectRefusal(args, res, args.url);
   }
   if (args.answerAnyStatus === true) {
-    return { status: res.status, json: parseJsonText(await readCapped(res, PROBE_BODY_LIMIT)) ?? null };
+    const probed = await readCapped(res, PROBE_BODY_LIMIT).catch((cut: unknown) => {
+      throw cutOffReading(cut, res, args, args.signal.aborted);
+    });
+    return { status: res.status, json: parseJsonText(probed) ?? null };
   }
   if (!res.ok) {
     throw await failedAnswer(args, res);
   }
-  const text = await readSuccessBody(res, args.label, args.successLimit);
+  const text = await readSuccessBody(res, args.label, args.successLimit).catch((cut: unknown) => {
+    throw cutOffReading(cut, res, args, args.signal.aborted);
+  });
   return { status: res.status, json: parseJson(args, res.status, text), headers: res.headers };
 }
 
