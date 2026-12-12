@@ -39,6 +39,7 @@ import {
   factGroupId,
   factRowId,
   notify,
+  surfaceDeferredFailure,
   useFocusOnSwap,
 } from "#lib";
 import type { ConnectionEditorFact } from "#state";
@@ -319,14 +320,15 @@ function ReadConnectionEditorBody({
   // row's Override or Reset button goes away with the change, so focus returns to the row, unless the control survives it
   // (a switch), and a write the server checks the embedder for says so where its refusal would land.
   const patch = (part: Parameters<typeof update.mutate>[0]["patch"], factPath: string | null = null, returnsFocus = true, onFailed?: () => void): void => {
-    const write = (checksEmbedder: boolean): void => {
+    // Returns the write's settling, so a guarded edit made meanwhile asks its preview only once this one has landed.
+    const write = (checksEmbedder: boolean): Promise<void> => {
       if (checksEmbedder) {
         setChecking({ path: factPath });
       }
       const saved = update.mutateAsync({ connectionId, patch: part });
       toastRefusalIfClosed(saved, (refusal) => embedRefusalText(refusal, connection.label));
       // an embedder refusal becomes `embedRefusal` alert state (TopEmbedderNote and the fact note); any other failure is said under its field or on EditorFailureLine, and the hook declares that line, so its errorToast stays silent while the editor is open. Ends if either surface goes.
-      void saved
+      return saved
         .then(failure.landed, (error: unknown): void => {
           failure.failed(error, part, factPath);
           onFailed?.();
@@ -343,7 +345,8 @@ function ReadConnectionEditorBody({
     if (SPACE_PATCH_FIELDS.some((field) => part[field] !== undefined)) {
       reindex.guard({ kind: "update", connectionId, patch: part }, write);
     } else {
-      write(false);
+      // The chain already reports its own failure inline; a throw from that reporting must still surface.
+      write(false).catch(surfaceDeferredFailure);
     }
   };
 

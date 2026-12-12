@@ -2,7 +2,8 @@
 // Switching background work back on for the bound embedder funds it again, so when its model changed while it was paused
 // the switch moves the owner's vector space: the editor asks for the rebuild preview and holds the write until the user
 // confirms. The same switch on an embedder whose space did not change writes straight through with no confirm, even
-// when the model list answers while its preview asks: the list's check correction must not take the switch's place.
+// when the model list answers while its preview asks: the list's check correction must not take the switch's place. A
+// model picked while the switch's preview asks waits its turn, then asks its own: both edits land.
 
 import { allowBackgroundSwitchName, connectionSummary, REINDEX_CONFIRM_COPY } from "@orb/client/lib";
 import type { TrpcRoutes } from "@orb/testkit/ct";
@@ -152,4 +153,41 @@ test("a switch pressed while the model list answers is written, not taken over b
   preview.release();
   await expect(backgroundSwitch).toBeChecked();
   await expect(rebuildConfirm(page)).toHaveCount(0);
+});
+
+test("a model picked while the switch's preview asks waits its turn, and both edits land", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const preview = holdServed();
+  let previews = 0;
+  let label = "";
+  const backgroundSwitch = await pausedEmbedderSwitch(
+    { mount, page },
+    stack,
+    async (caller, connectionId) => {
+      label = (await caller.connection.get({ connectionId })).label;
+    },
+    // Only the switch's preview is held; the model's own preview is answered when it is asked.
+    (caller) => ({
+      ...serveCorpusProcedures(caller, ["connection.embedSpaceChangePreview"], () => {
+        previews += 1;
+        return previews === 1 ? preview : undefined;
+      }),
+    }),
+  );
+  const alternate = page.getByRole("option", { name: CORPUS_ALTERNATE_EMBED_MODEL, exact: true });
+  await expect(alternate).toBeVisible();
+  await flip(backgroundSwitch);
+  await preview.requested;
+  // The pick commits at once, inside the round trip the switch's preview is still waiting on.
+  await alternate.click();
+  preview.release();
+
+  // The switch moved nothing on its own, so it lands first; the model change, judged with background work on, then asks.
+  await expect(backgroundSwitch).toBeChecked();
+  const confirm = rebuildConfirm(page);
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText(`model changed from ${CORPUS_EMBED_MODEL} to ${CORPUS_ALTERNATE_EMBED_MODEL}`);
+  await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
+  const landed = page.getByRole("switch", { name: allowBackgroundSwitchName({ label, model: CORPUS_ALTERNATE_EMBED_MODEL }), exact: true });
+  await expect(landed).toBeChecked();
 });

@@ -201,3 +201,53 @@ Fast-forwarded to main 5beccd10a3 first.
 - `pnpm typecheck tsconfig.tests-dom.json tooling/tsconfig.json tsconfig.node.json`: exit 0.
 - `pnpm lint:eslint` on the 4 changed files: exit 0. On the 11 judge files with the widened rule: exit 0, so the real tree stays at zero.
 - Biome on the changed files: exit 0 after `--write`. A Biome strip of `return undefined` broke `noImplicitReturns` once; the intercept is now typed `: undefined`, with no return.
+
+# Leg 5 (5340)
+
+Fast-forwarded to main 413803e90f first.
+
+## Survey
+
+- `codegraph_callers useReindexConfirm`: `ReadConnectionEditorBody` (`connection-editor.tsx`), `ConnectionRow` (`connections-list-section.tsx`), `ConnectionRoleSlot` (`connection-role-slot.tsx`). Read in full: `reindex-confirm.tsx`, and `confirm-dialog.tsx` for the order of confirm and close. Read the three callers' guarded writes.
+- `rg` over `tests` for the guard and its users, outside the credentials CT directory: `tests/client/lib/embedder-rebuild.test.ts` only.
+
+## Choice: a queue, not a combined preview
+
+Guarded edits now run one at a time, first in, first out (`useReindexConfirm`). The next edit asks its preview only after the one before it has settled: written and landed, cancelled at its confirm, or refused. Nothing is debounced or dropped.
+
+Why not one combined preview and one confirm:
+
+- The preview takes one `change` of one kind (`update`, `bind`, `everywhere`); merging edits of different kinds has no shape.
+- More important, an edit's cost depends on the edit before it. Background switched back on, then the model changed: judged together or concurrently against the stored row, the model change reads "paused, no move" and lands a space move with no confirm. The queue judges the model change after the switch has landed, so the model change gets its own confirm. The plant below proves that ordering is load-bearing.
+
+## What changed
+
+- `packages/client/src/components/reindex-confirm.tsx`: the latest-wins counter is replaced by a queue.
+  - `judging` marks an edit that is between its preview and its settling.
+  - `held` carries the edit the confirm is asking about. Confirm takes it, writes, and waits for the landing; a close the confirm did not answer is a cancel and moves to the next edit. `ConfirmDialog` calls `onConfirm` before it closes, so each is taken once.
+  - `GuardedWrite` may return the write's landing (`PromiseLike<unknown> | undefined`); the queue waits for it to settle and leaves its failure to the caller.
+  - The unmount bump became an `alive` flag, which also clears the queue.
+- `connection-editor.tsx`: the guarded write returns its settled chain, which never rejects because the editor already handles failures inline.
+- `connection-role-slot.tsx` and `connections-list-section.tsx`: their writes are typed `: undefined` and return nothing, so the queue moves on at once. That is unchanged behavior: the role picker is disabled while `asking`, and a list row has one guarded action, so neither can form a queue.
+
+## UX (for the ux review)
+
+- Two guarded edits made in one round trip now both land, in the order they were made, and each that moves the space gets its own confirm. Example: switch on, then pick a new model. The switch lands at once (it moves nothing by itself), then the "Rebuild your search index?" confirm names the model change.
+- Cancel on one confirm drops only that edit; the next edit then asks its own preview.
+- `asking` is true only while a preview is in flight; it is false while a confirm waits for the user.
+
+## Red proofs (leg 5)
+
+| Clause | Test | Red against |
+| - | - | - |
+| Two guarded edits in one round trip both land | `connection-editor-background-rebuild.ct.tsx` case 4 (switch held through `holdServed`, a model picked inside the round trip) | HEAD's latest-wins `reindex-confirm.tsx`: red at `toBeChecked`, because the switch's write was lost and the model landed alone. 3 passed. |
+| Each edit is judged after the one before it lands | same case | Plant: advance the queue without waiting for the landing (`reindex-confirm.tsx` `land`): red. The model change was judged against the paused row and landed with no confirm. Restored (`cmp` clean). |
+| The race case still holds | case 3 | green on the queue (4 passed) |
+- The editor's unguarded write now ends `write(false).catch(surfaceDeferredFailure)`. The repo's `no-floating-promises` refuses a bare `void` on a returned promise, and the chain already reports its failure inline.
+
+## Commands (leg 5)
+
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/components/`: 296 passed, exit 0. That is the final code. An earlier run also passed 296 but exited 1, because the working-tree guard caught my one-line lint fix landing during it.
+- `pnpm test tests/server/domain/connection tests/server/domain/embeddings tests/client/lib/embedder-rebuild.test.ts`: 329 passed and 3 failed. All 3 were timeouts (10–20 s) in `chat-compaction-ledgers.suite.int.test.ts` and `chat-recall-audits.suite.int.test.ts`, which ran beside the 12-minute CT run. A quiet rerun of both files with `--maxWorkers=1` passed 6/6. The client change touches no server code.
+- `pnpm typecheck packages/client/tsconfig.json tsconfig.tests-dom.json`: exit 0.
+- `pnpm lint:eslint` on the 5 changed files: exit 0, after the floating-promise fix above. Biome on the changed files: exit 0.

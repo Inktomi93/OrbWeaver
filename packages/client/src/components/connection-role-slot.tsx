@@ -236,7 +236,7 @@ export function ConnectionRoleSlot({
                 }
                 const picked = pickedRow?.id ?? null;
                 const embedder = pickedRow?.label;
-                const write = (checksEmbedder: boolean): void => {
+                const write = (checksEmbedder: boolean): undefined => {
                   setDraft(picked);
                   setEmbedRefusal(null);
                   setBindingFailure(null);
