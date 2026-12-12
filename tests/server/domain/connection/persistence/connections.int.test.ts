@@ -80,7 +80,7 @@ test("foreign malformed bytes still reach the mismatch event, never decoding or 
   const foreign = await otherCaller.connection.create({ ...CONNECTION_INPUT, label: "foreign-connection-marker" });
   const foreignRefusal = {
     code: "BAD_REQUEST",
-    message: connectionNotFoundMessage(foreign.id),
+    message: connectionNotFoundMessage(foreign.id, String.raw),
     cause: { code: CONNECTION_OP_CODES.notFound },
   };
   await expect(ownerCaller.connection.get({ connectionId: foreign.id })).rejects.toMatchObject(foreignRefusal);
@@ -106,7 +106,7 @@ test("foreign malformed bytes still reach the mismatch event, never decoding or 
 
   const principal = await harness.principalFor(harness.ownerId);
   await expect(app.runtime.capabilities.for({ reach: "full", signal: new AbortController().signal, connectionId: foreign.id, principal })).rejects.toThrow(
-    connectionNotFoundMessage(foreign.id),
+    connectionNotFoundMessage(foreign.id, String.raw),
   );
   await expect(ownerCaller.connection.get({ connectionId: foreign.id })).rejects.toMatchObject(foreignRefusal);
   await expect(ownerCaller.connection.remove({ connectionId: foreign.id })).toThrowTRPCError("BAD_REQUEST");

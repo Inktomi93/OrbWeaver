@@ -34,6 +34,7 @@ import { buildWirePlan } from "#inference/backends/language-model/prompt.ts";
 import { shapeOutboundBody } from "#inference/backends/openai-compat/body.ts";
 import { carriesHistory } from "#inference/contract/chat.ts";
 import { REPLAY_DROP_FIELD } from "#inference/contract/compose.ts";
+import type { ScrubbedWarning } from "#inference/contract/scrubbed.ts";
 import { floorHistoryOf } from "#inference/plan/compose.ts";
 import { NO_CHAT_BODY } from "#inference/plan/turns.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
@@ -101,7 +102,8 @@ async function send(
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
-    params: options.params ?? {},
+    // The turn's lists expand once, through the runtime's own mint, as a chat turn expands them.
+    params: await root.app.runtime.wordedIntent(connection, options.params ?? {}, options.slopAllowNames ?? null),
     systemPrompt: { static: SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
     history: options.history ?? [USER_LINE],
     ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
@@ -542,7 +544,7 @@ test("a converted body whose rows no longer match the plan gets no names or medi
     { role: "system", content: SYSTEM_TEXT },
     { role: "user", content: "Look." },
   ];
-  const warnings: ResolvedWarning[] = [];
+  const warnings: ScrubbedWarning[] = [];
   const shaped = shapeOutboundBody(
     { messages: converted },
     { plan, features: connection.features, extras: null, transport: null, chatBody: NO_CHAT_BODY, foldSameRole: false, replyImages: false, warnings },
@@ -967,7 +969,7 @@ async function sendLlama(params: UserIntent): Promise<{ readonly body: RecordedR
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
-    params,
+    params: await root.app.runtime.wordedIntent(connection, params, null),
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
     history: [USER_LINE],
   });

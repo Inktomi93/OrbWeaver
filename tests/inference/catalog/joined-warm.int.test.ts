@@ -2,7 +2,7 @@
 // One warm runs per key and every caller that asks while it runs shares it. A caller stops waiting on its own abort; the
 // warm itself is aborted only when the last waiter leaves by abort, so a warm another caller still waits on keeps running.
 // A caller that is already aborted starts nothing.
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { joinedWarms } from "#inference/catalog/joined-warm.ts";
 
@@ -36,7 +36,7 @@ const settledWith = async (pending: Promise<unknown>): Promise<unknown> =>
   );
 
 test("two callers share one warm run and both read its answer", async () => {
-  const join = joinedWarms<string>(CANCELLED);
+  const join = joinedWarms<string>(ownText`${CANCELLED}`);
   const warm = gatedWarm();
   const first = join(KEY, new AbortController().signal, warm.run);
   const second = join(KEY, new AbortController().signal, warm.run);
@@ -46,7 +46,7 @@ test("two callers share one warm run and both read its answer", async () => {
 });
 
 test("a caller that is already aborted starts no warm and is refused with the cancelled text", async () => {
-  const join = joinedWarms<string>(CANCELLED);
+  const join = joinedWarms<string>(ownText`${CANCELLED}`);
   const warm = gatedWarm();
   const gone = new AbortController();
   gone.abort();
@@ -62,7 +62,7 @@ test("a caller that is already aborted starts no warm and is refused with the ca
 });
 
 test("the warm is aborted only when its last waiter leaves by abort, and the next caller starts a fresh warm", async () => {
-  const join = joinedWarms<string>(CANCELLED);
+  const join = joinedWarms<string>(ownText`${CANCELLED}`);
   const warm = gatedWarm();
   const leaving = new AbortController();
   const staying = new AbortController();
@@ -83,7 +83,7 @@ test("the warm is aborted only when its last waiter leaves by abort, and the nex
 });
 
 test("a waiter that leaves after the warm settled aborts nothing", async () => {
-  const join = joinedWarms<string>(CANCELLED);
+  const join = joinedWarms<string>(ownText`${CANCELLED}`);
   const warm = gatedWarm();
   const caller = new AbortController();
   const pending = join(KEY, caller.signal, warm.run);

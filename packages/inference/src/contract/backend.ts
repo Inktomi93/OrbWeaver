@@ -3,19 +3,16 @@
 // taking a request whose connection is on that wire. A backend that misses one fails `tsc`, so dispatch looks a method
 // up by type and never asks whether it exists.
 
-import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { CaptureTarget, WireCapture } from "@orb/contracts/debug";
-import type { ModelListing, RouteKey, Task, UserConnection, Wire, WiresServing, WireTask } from "@orb/contracts/inference";
+import type { RouteKey, Task, UserConnection, Wire, WiresServing, WireTask } from "@orb/contracts/inference";
 import type {
   AccountCredits,
   EmbedResult,
-  EndpointInspection,
   ImageEmbedResult,
   RerankResult,
   SoleEmbedResult,
   SoleImageEmbedResult,
   SummarizeResult,
-  VerifyAuthResult,
 } from "@orb/contracts/providers";
 import type { InferenceTurnId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { ChatRequest, ChatRequestOn, ChatResult, ChatWire } from "./chat.ts";
@@ -31,6 +28,7 @@ import type {
   StructuredRequest,
   SummarizeRequest,
 } from "./roles.ts";
+import type { ScrubbedHealth, ScrubbedInspection, ScrubbedListing, ScrubbedVerifyAuth } from "./scrubbed.ts";
 
 // Each backend method's request on wire `W`, and its result.
 interface MethodShapes<W extends Wire> {
@@ -45,11 +43,11 @@ interface MethodShapes<W extends Wire> {
   /** Returns the SAME `SummarizeResult` — each item's `text` is the schema-conforming JSON. */
   readonly structured: { readonly req: StructuredRequest<Extract<W, WiresServing<"structured">>>; readonly res: SummarizeResult };
   readonly generateImage: { readonly req: ImageGenerateRequest<Extract<W, WiresServing<"generateImage">>>; readonly res: ImageGenerateResult };
-  readonly probe: { readonly req: DiagnosticRequest<W>; readonly res: CredentialHealth };
+  readonly probe: { readonly req: DiagnosticRequest<W>; readonly res: ScrubbedHealth };
   readonly accountCredits: { readonly req: DiagnosticRequest<W>; readonly res: AccountCredits };
-  readonly inspect: { readonly req: DiagnosticRequest<W>; readonly res: EndpointInspection };
-  readonly verifyAuth: { readonly req: DiagnosticRequest<W>; readonly res: VerifyAuthResult };
-  readonly listModels: { readonly req: ListModelsRequest<W>; readonly res: ModelListing };
+  readonly inspect: { readonly req: DiagnosticRequest<W>; readonly res: ScrubbedInspection };
+  readonly verifyAuth: { readonly req: DiagnosticRequest<W>; readonly res: ScrubbedVerifyAuth };
+  readonly listModels: { readonly req: ListModelsRequest<W>; readonly res: ScrubbedListing };
 }
 
 type BackendMethod = keyof MethodShapes<Wire>;

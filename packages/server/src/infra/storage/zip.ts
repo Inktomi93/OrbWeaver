@@ -386,34 +386,10 @@ function inflateWithCap(compressed: Uint8Array, rec: CentralRecord): Uint8Array 
   }
 }
 
-function toAsyncIterable(source: ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>): AsyncIterable<Uint8Array> {
-  // Discriminate on getReader (ReadableStream-only) — a Symbol.asyncIterator guard would collapse the else branch to never.
-  if (!("getReader" in source)) {
-    return source;
-  }
-  const stream = source;
-  return {
-    async *[Symbol.asyncIterator](): AsyncGenerator<Uint8Array> {
-      const reader = stream.getReader();
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) {
-            return;
-          }
-          yield value;
-        }
-      } finally {
-        reader.releaseLock();
-      }
-    },
-  };
-}
-
 async function bufferCapped(source: ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>, maxTotalBytes: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for await (const chunk of toAsyncIterable(source)) {
+  for await (const chunk of source) {
     total += chunk.length;
     if (total > maxTotalBytes) {
       throw new ZipRejectedError("too-large", `archive exceeds ${maxTotalBytes} bytes`);

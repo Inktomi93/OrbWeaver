@@ -12,7 +12,7 @@ import type { ChatMembership } from "@orb/contracts/identity";
 import type { AttachmentQuality } from "@orb/contracts/inference";
 import type { ReplyPictureSink } from "@orb/contracts/tool-use";
 import type { StatementToken } from "@orb/db/wiring";
-import type { ChatToolDefinition, GeneratedImage, InferenceRuntime, Resolved, ToolCallInput } from "@orb/inference";
+import type { ChatToolDefinition, GeneratedImage, InferenceRuntime, Resolved, ToolCallInput, WordedIntentOp } from "@orb/inference";
 import type { ContentImageRef } from "@orb/kit/content";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageAssetId, MessageId, MessageVariantId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -149,6 +149,8 @@ export interface EngineContext
   readonly prng: RandomSource;
   readonly passageCounter: InferenceRuntime["catalogs"]["passageCounter"];
   readonly runChatTurn: RunChatTurnOp;
+  /** A turn's word lists expanded once: the value its turn route is asked with and its request sends. */
+  readonly wordedIntent: WordedIntentOp;
   readonly tools: ChatToolOps | null;
   readonly resolveImageUrl: ResolveImageUrlOp;
   readonly storeInlineReplyImage: StoreInlineReplyImageOp;

@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { authHeaders, MODELS_PATH, openAiPath } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import { ownText } from "#contract";
 import type { EndpointFetchArgs, ModelInfoReader } from "../contract/catalog.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
@@ -42,12 +43,12 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
   const listed = await boundedRead(args, {
     url: openAiPath(args.baseUrl, MODELS_PATH),
     headers: authHeaders(args.secret, args.headers),
-    label: "endpoint models",
+    label: ownText`endpoint models`,
   });
-  const listedRows = listEnvelopeOf(listSchema, listed, "endpoint models").data;
+  const listedRows = listEnvelopeOf(listSchema, listed, ownText`endpoint models`, args.secrets).data;
   const { rows: raw, skipped } = decodeRows(listedRows, rowSchema);
-  reportSkipped(args.warn, "endpoint models", listedRows.length, skipped);
-  reportRefusedLimits(args.warn, "endpoint models", refusedLimits(listedRows, LISTED_WINDOW_FIELDS));
+  reportSkipped(args, "endpoint models", listedRows.length, skipped);
+  reportRefusedLimits(args, "endpoint models", refusedLimits(listedRows, LISTED_WINDOW_FIELDS));
   const rows = raw.map((row): EndpointModel => ({ id: row.id, contextLength: row.max_model_len ?? row.context_length ?? row.max_context_length ?? null }));
   if (reader === undefined) {
     // No native API, so a model has nothing of its own to probe, and the one window the list states is the one the

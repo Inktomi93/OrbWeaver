@@ -7,6 +7,7 @@ import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ZodRawShape } from "zod";
 import { z } from "zod";
+import type { ScrubbedError, ScrubbedText } from "#contract";
 import type { AgentSdkSessionTotals } from "#src/contract/agent.ts";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, AgentSdkTerminalReason } from "#src/contract/agent-sdk-native.ts";
 import { AGENT_SDK_TERMINAL_REASONS, UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-native.ts";
@@ -254,9 +255,9 @@ export interface AgentSdkQueryLease extends AsyncDisposable {
   readonly signal: AbortSignal;
   readonly query: ReturnType<AgentSdkQuery>;
   readonly stderrTail: () => string;
-  readonly safeErrorMessage: (error: unknown) => string;
+  readonly safeErrorMessage: (error: unknown) => ScrubbedText;
   /** A failure as a `cause` may keep it: `scrubbedError` over this spawn's credential literals, worded as {@link AgentSdkQueryLease.safeErrorMessage}. */
-  readonly safeCause: (error: unknown) => Error;
+  readonly safeCause: (error: unknown) => ScrubbedError;
   /** How a failure the query raised that is no {@link ProviderError} classifies: a cancel, the child exiting, or the floor. */
   readonly failureClassOf: (error: unknown) => ProviderErrorClass;
 }

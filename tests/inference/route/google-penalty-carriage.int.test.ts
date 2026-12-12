@@ -7,7 +7,7 @@
 // Model ids: the roster is every Gemini id the matrix lists (shut-down 2.5, preview, alias and current), because the carriage rule is read per listed id.
 import type { ProviderId, ResolvedWarning, TranscriptChatApi } from "@orb/contracts/inference";
 import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
+import type { SentIntent } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -16,7 +16,7 @@ import { createRuntimeRoot, generationCapability, wireConnection } from "../role
 const GOOGLE: ProviderId = providerIdSchema.parse("google");
 const NATIVE: TranscriptChatApi = "google-generative-ai";
 // A temperature beside the penalties: only the penalties are withheld, every other stated sampler still rides.
-const STATED: UserIntent = { temperature: 0.7, frequencyPenalty: 0.5, presencePenalty: 0.2 };
+const STATED: SentIntent = { temperature: 0.7, frequencyPenalty: 0.5, presencePenalty: 0.2 };
 const PENALTY_KNOBS = ["frequencyPenalty", "presencePenalty"];
 
 /** Ids the SDK's model table marks Vertex-only for penalties, or classifies as Gemini 2.5 by name. */

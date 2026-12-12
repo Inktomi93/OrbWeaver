@@ -7,10 +7,11 @@
 // rule the tool-input triple guard applies to a call. The turn must fail as `truncated` — the kind that
 // retries and records a cut — instead of committing the prose around a block that never finished.
 
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { drainStream } from "#inference/backends/language-model/stream.ts";
 import { witnessBook } from "#inference/backends/wire/unmodelled-witness.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 type StreamPart = Parameters<typeof drainStream>[0] extends ReadableStream<infer T> ? T : never;
 
@@ -43,7 +44,7 @@ function drain(parts: readonly StreamPart[]): ReturnType<typeof drainStream> {
       controller.close();
     },
   });
-  return drainStream(stream, { label: "fixture" }, witnessBook());
+  return drainStream(stream, { label: ownText`fixture`, secrets: NO_PROVIDER_SECRETS }, witnessBook());
 }
 
 test("a text block the stream opened and never closed fails the turn naming the block", async () => {

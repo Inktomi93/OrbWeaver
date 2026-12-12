@@ -28,8 +28,7 @@
 // The compatible package's route over the same input is the control that the gate is the native factory's.
 import type { ProviderId, SamplingRangeKnob } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, EFFORT_LEVELS, OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatEvent, ChatHistoryMessage, ChatTool } from "@orb/inference";
+import type { ChatEvent, ChatHistoryMessage, ChatTool, SentIntent } from "@orb/inference";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
@@ -73,7 +72,7 @@ async function chatTurn(
   providerId: ProviderId,
   model: string,
   options: Pick<Partial<Connection>, "extras" | "capability" | "promptCache" | "declaredFeatures"> & {
-    readonly params?: UserIntent;
+    readonly params?: SentIntent;
     readonly tools?: readonly ChatTool[];
   },
 ): Promise<Turn> {
@@ -291,7 +290,7 @@ const EFFORTS_STATED = generationCapability({
 interface EffortCell {
   readonly why: string;
   readonly model: string;
-  readonly effort: UserIntent["effort"];
+  readonly effort: SentIntent["effort"];
   /** The `reasoning_effort` the body carries. */
   readonly sent: string;
   /** Whether the SDK mapped the asked effort to the nearest one the model's catalog entry lists, and warned. */

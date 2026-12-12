@@ -3,6 +3,7 @@
 // the structured writer the host born-state round needs — one resolve, both answers). The read-only flag itself is
 // the tracker view's. Member-gated.
 
+import { NEXT_TURN_PREVIEW } from "@orb/contracts/chat";
 import type { RpgGameView } from "@orb/contracts/rpg";
 import type { ReadGameParams } from "#src/domain/rpg/contract/params.ts";
 import type { RpgContext, RpgService } from "#src/domain/rpg/contract/service.ts";
@@ -14,7 +15,11 @@ export function createGetGame(ctx: RpgContext): Pick<RpgService, "getGame"> {
   async function getGame(params: ReadGameParams): Promise<RpgGameView> {
     const { game } = await resolveMember(ctx, params.principal, params.chatId);
     const funderUserId = await ctx.resolveRoomFunder(params.chatId);
-    const { trackersReadOnly, foldGuarded, canPopulate, structuredUnavailable } = await ctx.resolveStateDelivery(params.chatId, funderUserId);
+    const { trackersReadOnly, foldGuarded, canPopulate, structuredUnavailable } = await ctx.resolveStateDelivery(
+      params.chatId,
+      funderUserId,
+      NEXT_TURN_PREVIEW,
+    );
     const verdicts = { trackersReadOnly, foldGuarded, structuredUnavailable, stateRoundOverflow: null };
     // Price the round only when one runs (a read-only or folding room sends no post-commit request), and only for
     // the funder: the fix is their own connection's setting, which no other member can reach.

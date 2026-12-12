@@ -2,8 +2,10 @@
 // @subject packages/server/src/domain/chat/engine/rerank-pick.ts
 // Native vendor inputs and committed canon prove the public Smart policy, not a substituted arbiter.
 
+import type { DeclaredCapability } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
+import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { expect, test } from "@orb/testkit/node";
 import { readRoomCanon } from "@orb/testkit/node/composed";
@@ -261,4 +263,65 @@ test("public Stop closes held native arbitration without fallback or foreground 
     await room.h.root.services.chat.abort({ principal: room.h.owner, chatId: room.h.chatId });
     await settled;
   }
+});
+
+const SLOP_LIST = "Tells";
+/** The Utility row's chat completions window: half of it holds far less than the long line below. */
+const UTILITY_CHAT_WINDOW = 2000;
+const LONG_LINE_MARK = "The ferryman's first question";
+const LONG_LINE = `${LONG_LINE_MARK} ${"asks who will carry the lantern across the dark water tonight, ".repeat(120)}`;
+const BIAS_SAMPLING = { temperature: { min: 0, max: 2 }, logitBias: true } as const;
+
+// The Utility row's own server answers two protocols, both under a guided-decoding grammar: chat completions spells word
+// bias, takes no effort and has the small window; Responses takes the effort, spells no bias and has a large window.
+const SPLIT_UTILITY: DeclaredCapability = {
+  kind: "generation",
+  generation: {
+    input: ["text"],
+    context: { window: 64_000 },
+    output: { structured: ["schema"] },
+    tools: null,
+    sampling: BIAS_SAMPLING,
+    reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+  },
+  server: { detectServer: false },
+  ownRoutes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+  ],
+  routes: [
+    {
+      route: { wire: "openai-compat", api: "chat-completions", path: null },
+      features: { structuredMode: "guided-decoding" },
+      capability: { generation: { reasoning: { mode: "none", enabled: false }, context: { window: UTILITY_CHAT_WINDOW } } },
+    },
+    {
+      route: { wire: "openai-compat", api: "responses", path: null },
+      features: { structuredMode: "guided-decoding" },
+      capability: { generation: { sampling: { ...BIAS_SAMPLING, logitBias: false } } },
+    },
+  ],
+};
+
+// The arbiter states the roster's names, so its slop list becomes bias and the pick goes out on chat completions; the
+// last line is clipped to that route's window. Red on a nameless route read: the list never becomes bias there, the
+// window is Responses', and the pick sent on chat completions carries the whole line.
+test("a Utility pick clips the last line to the window of the route the pick is sent on", async () => {
+  await using room = await smartRoom({ chat: ["Bryn answers."], picks: [["bryn"]] });
+  const connection = await saveSpeakerConnection(room.h, room.peer.baseUrl, "summarize");
+  await room.h.root.services.connection.update({ principal: room.h.owner, connectionId: connection.id, patch: { declared: SPLIT_UTILITY } });
+  await room.h.caller.wordLists.create({ name: SLOP_LIST, effect: WORD_EFFECT_DEFAULT, entries: ["shiver"] });
+  const preset = await room.h.caller.preset.create({
+    name: "Biased Utility",
+    kind: "custom",
+    config: { ...DEFAULT_PROMPT_CONFIG, params: { ...DEFAULT_PROMPT_CONFIG.params, effort: "high", slopList: SLOP_LIST } },
+  });
+  await room.h.caller.settings.updateUserSettingsSection({ section: "seeds", patch: { summarizePreset: { kind: "preset", presetId: preset.id } } });
+  await send(room, LONG_LINE);
+  const inputs = await speakerInputs(room.peer.requests, B_UTILITY_MODEL);
+  expect(inputs).toHaveLength(1);
+  const prompt = JSON.stringify(inputs[0]?.messages.filter((m) => m.role === "user"));
+  // Control: the line's tail rides, so the clip, not a missing line, is what drops its head.
+  expect(prompt).toContain("lantern across the dark water tonight");
+  expect(prompt).not.toContain(LONG_LINE_MARK);
 });

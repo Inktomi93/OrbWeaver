@@ -6,6 +6,8 @@ import { parseJsonText } from "@orb/kit/json";
 import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 import { ProviderError } from "#src/contract/errors.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
+import { ownText } from "#src/contract/scrubbed.ts";
 import type { DenseLayer, StHead } from "./contract.ts";
 
 // Reads one file of the model repo (`<module>/<name>`), from the local cache or the Hub.
@@ -38,8 +40,9 @@ const ACTIVATIONS = {
   "torch.nn.modules.linear.Identity": (x: number): number => x,
 } satisfies Readonly<Record<string, (x: number) => number>>;
 
+// The message quotes the downloaded repo's own tensor, module and file names, so it is scrubbed, not proven own words.
 function headError(message: string): ProviderError {
-  return new ProviderError({ kind: "server", retryable: false, message: `local-light reranker head: ${message}` });
+  return new ProviderError({ kind: "server", retryable: false, message: ownText`local-light reranker head: ${scrubbedText(message, NO_PROVIDER_SECRETS)}` });
 }
 
 const tensorMetadataSchema = z

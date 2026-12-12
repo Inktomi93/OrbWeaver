@@ -1,8 +1,8 @@
 import type { EmbeddingCapability } from "@orb/contracts/inference";
 import { clampToTokenBudget, safeTokenWindow } from "@orb/kit/tokens";
 import { l2Normalize } from "@orb/kit/vector-math";
-import type { EmbedRequest } from "#contract";
-import { ProviderError } from "#contract";
+import type { EmbedRequest, ScrubbedText } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
 
 /** The body key an input-type-aware embed endpoint reads the side's word under. */
@@ -20,11 +20,11 @@ function toChatMlPrompt(text: string, instruction: string): string {
 }
 
 /** The refusal of a reply that holds a different number of vectors than the inputs it answers. */
-export function embeddingCountRefusal(label: string, expected: number, got: number): ProviderError {
+export function embeddingCountRefusal(label: ScrubbedText, expected: number, got: number): ProviderError {
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `${label}: embedding count does not match the inputs — expected ${expected}, got ${got}`,
+    message: ownText`${label}: embedding count does not match the inputs — expected ${expected}, got ${got}`,
   });
 }
 
@@ -62,12 +62,12 @@ export function soleOf<Item>(items: readonly Item[], refusal: (got: number) => P
 /** Fit a returned vector to the space width: only an MRL model's longer vector is cut (its prefix is a valid
  *  shorter embedding); any other mismatch is refused, because padding invents coordinates and cutting a
  *  non-MRL vector discards meaning. */
-export function fitToDim(vec: readonly number[] | Float32Array, fit: VectorFit, prefix: string): Float32Array<ArrayBuffer> {
+export function fitToDim(vec: readonly number[] | Float32Array, fit: VectorFit, prefix: ScrubbedText): Float32Array<ArrayBuffer> {
   if (vec.length !== fit.dims && !(fit.mrl && vec.length > fit.dims)) {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${prefix}: the model returned a ${vec.length}-wide vector, but the connection states ${fit.dims}${fit.mrl ? "" : " and the model cannot be shortened"}`,
+      message: ownText`${prefix}: the model returned a ${vec.length}-wide vector, but the connection states ${fit.dims}${fit.mrl ? "" : " and the model cannot be shortened"}`,
       width: { stated: fit.dims, measured: vec.length },
     });
   }

@@ -44,6 +44,7 @@ import {
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ValueAt } from "@orb/kit/objects";
+import { ownText } from "#contract";
 import type { LeafPick } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
 
@@ -542,7 +543,7 @@ function patchCells(builder: RecordBuilder, statement: Statement, spec: CellsSpe
         patchFact(builder, statement, child, stated);
         break;
       default:
-        assertNever(child, "patchCells");
+        assertNever(child, ownText`patchCells`);
     }
   }
 }

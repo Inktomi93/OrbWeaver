@@ -58,7 +58,7 @@ const PLAIN_CHAT_WARNING_CODES = [
   "document_needs_key",
   // An attachment was stripped because it alone costs more than the history the model's window can hold.
   "attachment_too_large",
-  // Tools were attached but the route carries no offered tools (`carriesOfferedTools`) → dropped; the turn proceeds
+  // Tools were attached but the route the turn is sent on carries no offered tools → dropped; the turn proceeds
   // tool-less (D48; the domain-side gate per D51's rule — the emit site is the engine's attach gate).
   "tools_unsupported",
   // The post-turn memory build (fire-and-forget) threw — group/scoped digests did NOT build this turn

@@ -5,11 +5,10 @@
 
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject } from "@ai-sdk/provider";
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import { everyMember } from "@orb/kit/guards";
 import { z } from "zod";
 import { customParameterIgnored } from "#backends/wire";
-import type { Resolved } from "#contract";
+import type { Resolved, ScrubbedWarning } from "#contract";
 
 type Option<K extends keyof GoogleLanguageModelOptions> = NonNullable<GoogleLanguageModelOptions[K]>;
 type SafetySetting = Option<"safetySettings">[number];
@@ -112,7 +111,7 @@ export const GOOGLE_PLACED_EXTRAS: readonly string[] = Object.keys(GOOGLE_EXTRAS
 
 /** The connection's SDK-modelled `extras` keys as the `providerOptions.google` slice. A modelled key whose value does not
  *  parse drops with `custom_parameters_ignored`; every other key rides the body. */
-export function googleExtras(connection: Pick<Resolved, "extras">, warnings: ResolvedWarning[]): JSONObject {
+export function googleExtras(connection: Pick<Resolved, "extras">, warnings: ScrubbedWarning[]): JSONObject {
   const out: JSONObject = {};
   for (const [key, value] of Object.entries(connection.extras ?? {})) {
     if (!isExtrasKey(key)) {

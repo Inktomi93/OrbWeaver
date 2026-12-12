@@ -24,9 +24,9 @@ import { HTTP_STATUS } from "@orb/kit/http-status";
 import { pdfPageCount } from "@orb/kit/pdf-pages";
 import type { ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
-import { authHeaders, fetchJson, resolvedScrubSet } from "#backends/http";
-import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, TranscriptChatRequest, UserContentPart } from "#contract";
-import { carriesHistory, ProviderError } from "#contract";
+import { authHeaders, fetchJson, resolvedScrubSet, scrubbedCause } from "#backends/http";
+import type { ChatHistoryMessage, ChatRequest, DocumentUploadKey, DocumentUploadStore, FailureCause, TranscriptChatRequest, UserContentPart } from "#contract";
+import { carriesHistory, ownText, ProviderError } from "#contract";
 import { baseMediaTypeOf, PDF_MEDIA_TYPE } from "#src/contract/chat.ts";
 import type { InferenceDeps } from "#src/contract/runtime.ts";
 import { fileReferenceKeyOf } from "./attachment-fit.ts";
@@ -35,8 +35,8 @@ import { fileReferenceKeyOf } from "./attachment-fit.ts";
 const UPLOAD_DEADLINE_S = 240;
 const MS_PER_S = 1000;
 export const UPLOAD_DEADLINE_MS = UPLOAD_DEADLINE_S * MS_PER_S;
-const UPLOAD_LABEL = "document upload";
-const LOOKUP_LABEL = "document lookup";
+const UPLOAD_LABEL = ownText`document upload`;
+const LOOKUP_LABEL = ownText`document lookup`;
 const PURPOSE_FIELD = "purpose";
 const FILE_FIELD = "file";
 const DEFAULT_FILENAME = "document.pdf";
@@ -88,12 +88,12 @@ function inlineDocumentOf(part: UserContentPart): InlineDocument | null {
   return { part, bytes: typeof data === "string" ? Buffer.from(data, "base64") : new Uint8Array(data) };
 }
 
-function deadlineRefusal(cause: unknown): ProviderError {
-  return new ProviderError({ kind: "server", retryable: true, message: `${UPLOAD_LABEL}: no answer within ${UPLOAD_DEADLINE_S} s`, cause });
+function deadlineRefusal(cause: FailureCause): ProviderError {
+  return new ProviderError({ kind: "server", retryable: true, message: ownText`${UPLOAD_LABEL}: no answer within ${UPLOAD_DEADLINE_S} s`, cause });
 }
 
 function stoppedRefusal(): ProviderError {
-  return new ProviderError({ kind: "aborted", retryable: false, message: `${UPLOAD_LABEL}: request aborted` });
+  return new ProviderError({ kind: "aborted", retryable: false, message: ownText`${UPLOAD_LABEL}: request aborted` });
 }
 
 // One document of one turn on one key, with the evidence of the material the key sent and the secret that material
@@ -135,11 +135,11 @@ async function uploadOnce({ req, upload, part, bytes }: UploadArgs, deps: Docume
     });
     const parsed = fileObjectSchema.safeParse(result.json);
     if (!parsed.success) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: `${UPLOAD_LABEL}: the answer names no file id` });
+      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${UPLOAD_LABEL}: the answer names no file id` });
     }
     return parsed.data.id;
   } catch (err) {
-    throw deadline.signal.aborted ? deadlineRefusal(err) : err;
+    throw deadline.signal.aborted ? deadlineRefusal(scrubbedCause(err, resolvedScrubSet(connection))) : err;
   } finally {
     cancelDeadline();
   }

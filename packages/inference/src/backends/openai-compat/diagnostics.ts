@@ -3,10 +3,9 @@
 // redacted request and the scrubbed raw response, never a throw.
 
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { CreditsReply, DeclaredPath } from "@orb/contracts/inference";
 import { WIRE, WIRE_INSPECT_API } from "@orb/contracts/inference";
-import type { AccountCredits, EndpointInspection } from "@orb/contracts/providers";
+import type { AccountCredits } from "@orb/contracts/providers";
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { secretScrubReach } from "@orb/kit/secret-redaction";
@@ -17,17 +16,17 @@ import {
   keyCheckUrl,
   MODELS_PATH,
   openAiPath,
+  quotedText,
   readCapped,
   redactHeaders,
-  redactSecretsFromText,
   requestUrlOf,
   resolvedScrubSet,
   scrubbedText,
   turnAbortSignal,
 } from "#backends/http";
 import { credentialHealthOfList } from "#backends/wire";
-import type { DiagnosticRequest, ProviderScrubSet, Resolved, ResolvedOn } from "#contract";
-import { generationReadOf, ProviderError } from "#contract";
+import type { DiagnosticRequest, ProviderScrubSet, Resolved, ResolvedOn, ScrubbedHealth, ScrubbedInspection, ScrubbedText } from "#contract";
+import { generationReadOf, ownText, ProviderError } from "#contract";
 import { SIDE_GEN_POSTURE } from "#src/contract/chat-posture.ts";
 import { demandedReasoningOf } from "#src/plan/reasoning.ts";
 import { resolveChat } from "#src/plan/request.ts";
@@ -40,7 +39,7 @@ const PING_CONTENT = "ping";
 // no visible token, even with reasoning off (`docs/law/openai-api-surface.md`, the `max_completion_tokens` row).
 const PING_MAX_TOKENS = 16;
 const BODY_PREVIEW_LIMIT = 4000;
-const INSPECT_LABEL = "endpoint inspector";
+const INSPECT_LABEL = ownText`endpoint inspector`;
 const INSPECT_API = WIRE_INSPECT_API[WIRE.openaiCompat];
 
 const openRouterCreditsSchema = z.looseObject({ data: z.looseObject({ total_credits: z.number(), total_usage: z.number() }) });
@@ -54,10 +53,10 @@ const CREDITS_READERS = {
 } as const satisfies Record<CreditsReply, (body: unknown) => AccountCredits>;
 
 // A path alone is no credit read: the server's reply body is the shape its row states.
-function requireCreditsRead(connection: Resolved, label: string): { readonly path: DeclaredPath; readonly reply: CreditsReply } {
+function requireCreditsRead(connection: Resolved, label: ScrubbedText): { readonly path: DeclaredPath; readonly reply: CreditsReply } {
   const { creditsPath: path, creditsReply: reply } = connection.features;
   if (path === undefined || reply === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server states no credit read` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: this server states no credit read` });
   }
   return { path, reply };
 }
@@ -66,7 +65,7 @@ interface ReadArgs {
   readonly connection: ResolvedOn<"openai-compat">;
   // Under the base URL, or a path from its origin (a row's `keyCheckPath`).
   readonly path: string | { readonly fromOrigin: DeclaredPath };
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly signal: AbortSignal;
 }
 
@@ -97,26 +96,26 @@ function keyCheckPathOf(connection: Resolved): ReadArgs["path"] {
 /** Credential health by the cheapest authenticated read the row admits: the row's `keyCheckPath` where it states one
  *  (a service whose models list answers without a key), `/models` elsewhere, judged by the one key check
  *  ({@link credentialHealthOfList}). */
-export function probeOpenAiCompat(req: DiagnosticRequest<"openai-compat">, deps: DiagnosticsDeps): Promise<CredentialHealth> {
+export function probeOpenAiCompat(req: DiagnosticRequest<"openai-compat">, deps: DiagnosticsDeps): Promise<ScrubbedHealth> {
   return credentialHealthOfList(
     req,
-    () => authenticatedRead(deps, { connection: req.connection, path: keyCheckPathOf(req.connection), label: "credential probe", signal: req.signal }),
+    () => authenticatedRead(deps, { connection: req.connection, path: keyCheckPathOf(req.connection), label: ownText`credential probe`, signal: req.signal }),
     deps.now,
   );
 }
 
 /** The account's credit read, where the server states one (`features.creditsPath` and the body it answers with, `creditsReply`). */
 export async function accountCredits(req: DiagnosticRequest<"openai-compat">, deps: DiagnosticsDeps): Promise<AccountCredits> {
-  const label = "account credits";
+  const label = ownText`account credits`;
   const { path, reply } = requireCreditsRead(req.connection, label);
   return CREDITS_READERS[reply](await authenticatedRead(deps, { connection: req.connection, path: { fromOrigin: path }, label, signal: req.signal }));
 }
 
-function inspectionRequest(url: string, headers: Record<string, string>, body: unknown, secrets: ProviderScrubSet): EndpointInspection["request"] {
+function inspectionRequest(url: string, headers: Record<string, string>, body: unknown, secrets: ProviderScrubSet): ScrubbedInspection["request"] {
   return {
-    url: redactSecretsFromText(url, secrets),
-    headers: redactHeaders(headers, secrets),
-    body: redactSecretsFromText(JSON.stringify(body, null, 2), secrets),
+    url: quotedText(url, secrets),
+    headers: Object.fromEntries(Object.entries(redactHeaders(headers, secrets)).map(([name, value]) => [name, quotedText(value, secrets)])),
+    body: quotedText(JSON.stringify(body, null, 2), secrets),
   };
 }
 
@@ -171,7 +170,7 @@ function pingSizing(connection: Resolved): Pick<LanguageModelV4CallOptions, "max
  * tools, structured output, cache markers). `ok` means the call came back as a reply the chat path reads. The
  * request is shown as sent, and the response as the server sent it, scrubbed before it is display-eligible.
  */
-export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai-compat">, deps: InspectDeps): Promise<EndpointInspection> {
+export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai-compat">, deps: InspectDeps): Promise<ScrubbedInspection> {
   const { connection } = req;
   const secrets = resolvedScrubSet(connection);
   const observed: Observed = {};
@@ -203,7 +202,7 @@ export async function inspectOpenAiCompatEndpoint(req: DiagnosticRequest<"openai
 }
 
 // The inspection of the send `observed` saw. `ok` is the reply's own status; a chat call that threw overrides it to false at the caller.
-async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Promise<EndpointInspection> {
+async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Promise<ScrubbedInspection> {
   const sent = observed.request ?? { url: "", headers: {}, body: "" };
   const request = inspectionRequest(sent.url, sent.headers, sent.body, secrets);
   const reply = observed.reply;
@@ -223,8 +222,8 @@ async function inspectionOf(observed: Observed, secrets: ProviderScrubSet): Prom
     request,
     response: {
       status: reply.status,
-      statusText: redactSecretsFromText(reply.statusText, secrets),
-      bodyPreview: redactSecretsFromText(text, secrets).slice(0, BODY_PREVIEW_LIMIT),
+      statusText: quotedText(reply.statusText, secrets),
+      bodyPreview: quotedText(text, secrets, BODY_PREVIEW_LIMIT),
     },
   };
 }

@@ -56,6 +56,12 @@ export function allItems(docs: readonly GovernedDoc[]): readonly WorkItem[] {
   });
 }
 
+/** What the generated files read from one doc, as comparable text: two versions of a doc with equal facts leave every
+ *  generated file as it was. */
+export function indexFacts(doc: GovernedDoc): string {
+  return JSON.stringify({ summary: summary(doc), item: allItems([doc])[0] ?? null });
+}
+
 /** Path → expected bytes for every generated file the tree owes. */
 export function expectedGeneratedFiles(docs: readonly GovernedDoc[]): ReadonlyMap<string, string> {
   const out = new Map<string, string>();

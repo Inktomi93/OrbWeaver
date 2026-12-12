@@ -5,9 +5,10 @@
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { FactsReach, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { catalogReaderOf } from "@orb/contracts/inference";
-import { errorMessage } from "@orb/kit/error-message";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
+import { NO_PROVIDER_SECRETS } from "#backends/http";
+import { scrubbedReason } from "#backends/wire";
 import { ProviderError } from "../contract/errors.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
 import { behaveAs, detectionUrl, hydrateDetect } from "./behave-as.ts";
@@ -150,7 +151,10 @@ export async function warmedOrCached(
     if (!(error instanceof ProviderError || error instanceof DomainNoCredentialError || isFetchFailure(error))) {
       throw error;
     }
-    ctx.deps.log.warn({ providerId: provider.id, error: errorMessage(error) }, "inference: a facts warm failed; the kind read stays on the facts held");
+    ctx.deps.log.warn(
+      { providerId: provider.id, error: scrubbedReason(error, NO_PROVIDER_SECRETS) },
+      "inference: a facts warm failed; the kind read stays on the facts held",
+    );
     return behaveAs(ctx, provider, connection);
   }
 }

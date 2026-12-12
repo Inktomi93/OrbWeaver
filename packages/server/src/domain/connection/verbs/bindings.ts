@@ -13,7 +13,7 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { BindingActorKey, BindingView, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
 import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, isWindowGuessed, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
-import { generationReadOf } from "@orb/inference";
+import { generationReadOf, routesOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError, EmbedUnreachableError } from "../contract/errors.ts";
@@ -201,9 +201,13 @@ async function requireStatedWindow(ctx: ConnectionContext, principal: Principal,
   if (resolved.capability.kind !== "generation") {
     return;
   }
-  const read = generationReadOf(resolved);
-  // A route that sends the window still runs a guess when nobody stated it, so the role is refused there too.
-  if (!isWindowGuessed(read)) {
+  // The familiar's turn goes out on the route its preset and tools choose, which a binding write does not read, so
+  // every offered route it may be sent on must state its window. A route that sends the window still runs a guess
+  // when nobody stated it, so the role is refused there too.
+  const read = routesOf(resolved)
+    .map((route) => generationReadOf(route))
+    .find(isWindowGuessed);
+  if (read === undefined) {
     return;
   }
   const { window } = read.generation.context;

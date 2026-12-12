@@ -13,7 +13,6 @@ import {
   buildToolRoundWireTools,
   patchChangesToToolCalls,
   RPG_NO_CHANGES_TOOL,
-  RPG_TOOL_ROUND_TOOL_NAMES,
   recordToolCalls,
   rpgGameConfigSchema,
   stateRoundPatchSchema,
@@ -22,6 +21,7 @@ import {
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
 
 const MIRA = "Mira";
 const CORVIN = "Corvin";

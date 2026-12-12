@@ -2,9 +2,9 @@
 // only, never RP content. SDK-decoupled: status/limit fields are plain string/number, never an
 // `@anthropic-ai/claude-agent-sdk` or `@ai-sdk/*` type — each backend maps its events at its boundary.
 
-import type { ResolvedWarning } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 
 const COMPACTION_TRIGGERS = ["manual", "auto"] as const;
 export const compactionTriggerSchema = z.enum(COMPACTION_TRIGGERS);
@@ -74,7 +74,7 @@ export type ChatEvent =
       readonly requested: ModelId;
       readonly billed: readonly string[];
     }
-  | ({ readonly kind: "warning"; readonly at: number } & ResolvedWarning)
+  | ({ readonly kind: "warning"; readonly at: number } & ScrubbedWarning)
   | {
       // `category` is an open vocab; `explanation` is unstable human prose — display only, never parse.
       readonly kind: "refusal";

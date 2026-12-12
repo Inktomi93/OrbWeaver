@@ -15,9 +15,10 @@ import type {
 import { catalogReaderOf, connectionNotFoundMessage, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
 import type { WordStatus } from "@orb/contracts/word-lists";
 import type { UserId } from "@orb/kit/ids";
-import { cachePolicyContextOf, responseReplaySupportedFor } from "#backends/http";
+import { cachePolicyContextOf, NO_PROVIDER_SECRETS, quotedText, responseReplaySupportedFor } from "#backends/http";
 import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf, wordStatusOf } from "#backends/openai-compat";
 import { builtinCatalog, refreshOutcomeOf, whileLoaded } from "#catalog";
+import { ownText } from "#contract";
 import { NoServerUrlError } from "#resolve";
 import type { CapabilityAnswer, InferenceRuntime } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";
@@ -25,6 +26,7 @@ import type { ProviderRegistry } from "../contract/registry.ts";
 import type { InferenceDeps } from "../contract/runtime.ts";
 import type { ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
 import { passageCounterOf, planTokenCount } from "../plan/tokens.ts";
+import { wordRowOf } from "../plan/words.ts";
 import {
   behavedRow,
   connectionRow,
@@ -39,6 +41,8 @@ import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
 import { sharedWarmSignal } from "./catalog-warms.ts";
+import { turnRouteOf } from "./turn-route.ts";
+import { wordedIntent } from "./words.ts";
 
 // The catalog refresh is the operator's own action, which no caller's abort ends.
 const REFRESH_SIGNAL: AbortSignal = new AbortController().signal;
@@ -48,7 +52,7 @@ export type OwnedConnectionRead = (connectionId: UserConnection["id"], ownerId: 
 
 function requireProvider(provider: ProviderDef | undefined, providerId: ProviderId): ProviderDef {
   if (provider === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${providerId}" is not registered` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`provider "${providerId}" is not registered` });
   }
   return provider;
 }
@@ -60,7 +64,7 @@ function requireProvider(provider: ProviderDef | undefined, providerId: Provider
 // owner check: that one records a binding naming a stranger's row, a domain bug no caller can provoke, while this id
 // arrives from the caller, so recording it would let an authenticated stranger fill the security log by typing ids.
 function connectionNotFound(connectionId: UserConnection["id"]): ProviderError {
-  return new ProviderError({ kind: "invalid", retryable: false, message: connectionNotFoundMessage(connectionId) });
+  return new ProviderError({ kind: "invalid", retryable: false, message: connectionNotFoundMessage(connectionId, ownText) });
 }
 
 export function ownedConnectionRead(deps: InferenceDeps): OwnedConnectionRead {
@@ -91,7 +95,7 @@ export function capabilityReads(ctx: ResolverContext, ownedConnection: OwnedConn
         throw new ProviderError({
           kind: "forbidden",
           retryable: false,
-          message: `connection "${connection.label}" (${provider.id}, ${kind}) serves no task`,
+          message: ownText`connection "${quotedText(connection.label, NO_PROVIDER_SECRETS)}" (${provider.id}, ${kind}) serves no task`,
         });
       }
       const outcome = await resolveTaskWithBaseline(ctx, { task, principal, connectionId, signal, reach }).catch((error: unknown) => {
@@ -222,11 +226,13 @@ export function tokenReads(
         words: (await built.openAiCompat.tokens.lookup(target, { items: words, wordOf: (word) => word, signal, gate })).map(({ tokens }) => tokens),
       };
     },
-    wordStatus: async (resolved, entries, signal): Promise<readonly WordStatus[]> => {
-      const gate = proxyGateOf(resolved);
+    wordStatus: async (resolved, intent, entries, signal): Promise<{ readonly antislop: boolean; readonly entries: readonly WordStatus[] }> => {
+      const worded = await wordedIntent(deps.readWordLists, resolved, { ...intent, wordExtras: [...(intent.wordExtras ?? []), ...entries] }, null);
+      const sent = turnRouteOf(resolved, { params: worded, tools: false, terminal: false, continues: false }).connection;
+      const gate = proxyGateOf(sent);
       const { lookup, forget } = built.openAiCompat.tokens;
       const gated: typeof built.openAiCompat.tokens = { lookup: async (target, query) => await lookup(target, { ...query, gate }), forget };
-      return await wordStatusOf(resolved, entries, gated, signal);
+      return { antislop: wordRowOf(resolved, undefined).antislop, entries: await wordStatusOf(sent, entries, gated, signal) };
     },
   };
 }

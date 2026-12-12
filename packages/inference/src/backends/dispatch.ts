@@ -12,6 +12,7 @@
 
 import type { Task, Wire } from "@orb/contracts/inference";
 import { flattenAbortSignal, resolvedScrubSet, scrubbedProviderError } from "#backends/http";
+import { ownText } from "#contract";
 import type { Backend, BackendFn, BackendRegistry, MethodOfEvery, MethodRequest, MethodResult, WireMethods } from "../contract/backend.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -23,7 +24,8 @@ import { unwiredWireMessage } from "./dispatch-copy.ts";
 function requireBackend<W extends Wire>(registry: BackendRegistry, wire: W, task: Task | WireMethods[Wire]): Backend<W> {
   const backend = registry[wire];
   if (backend === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: unwiredWireMessage(wire, task) });
+    const named: Wire = wire;
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${unwiredWireMessage(named, task)}` });
   }
   return backend;
 }

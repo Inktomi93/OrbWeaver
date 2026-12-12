@@ -15,7 +15,6 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { GenerateImageToolResult } from "@orb/contracts/imagery";
 import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import type { RPG_TOOL_ROUND_TOOL_NAMES } from "@orb/contracts/rpg";
 import { assetIdsInContent } from "@orb/kit/content";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -24,6 +23,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
 import { HOST_MODEL, IMAGE_MODEL, policyRoom } from "./verbs/imagery-policy-room.fixtures.ts";
 
 const IMAGE_GENERATIONS_SUFFIX = "/images/generations";

@@ -7,8 +7,7 @@
 import type { TokenLogprob } from "@orb/contracts/chat";
 import type { Capability, ChatApi, ProviderId } from "@orb/contracts/inference";
 import { NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult, SentIntent } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { JsonValue } from "@orb/kit/json";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -127,7 +126,7 @@ interface SentTurn {
 }
 
 /** One turn on `route` under `params`, its single reply `sse`: the body the wire sent and the turn it read back. */
-async function sentTurn(route: Route, params: UserIntent, sse: string): Promise<SentTurn> {
+async function sentTurn(route: Route, params: SentIntent, sse: string): Promise<SentTurn> {
   using replies = finiteReplies("logprob stream", [sse]);
   const bodies: Record<string, unknown>[] = [];
   await using root = await createRuntimeRoot({

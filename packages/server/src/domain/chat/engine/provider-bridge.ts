@@ -74,7 +74,7 @@ function chatTurnInputOf(args: { readonly req: TurnRequest; readonly onDelta: Mo
     connection: req.connection,
     onObservedResult: req.onObservedResult,
     onRouteChosen: req.onRouteChosen,
-    params: req.intent,
+    params: req.sent,
     responseCache: FRESH_RESPONSE_BY_KIND[req.kind] ? { enabled: false, refresh: false } : undefined,
     attachmentQuality: req.attachmentQuality,
     systemPrompt: { static: req.prompt.static, dynamic: req.prompt.dynamic },

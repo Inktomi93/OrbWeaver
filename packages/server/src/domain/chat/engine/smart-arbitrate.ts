@@ -17,6 +17,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import { clampToTokenBudget, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { ArbiterCandidate, SmartArbitrationResult, SpeakerArbiter, SpeakerCandidate, TranscriptLine } from "../contract/arbitration.ts";
+import type { SideGenSend } from "../contract/side-gen.ts";
 import { allowedNameWords } from "../substrate/assembly-access.ts";
 import { isArbiterEligible } from "../substrate/participant-actor.ts";
 import { addressedGroups, MAX_SMART_RESPONDERS, selectSpeakers } from "./select-speakers.ts";
@@ -37,9 +38,9 @@ const RESPONSE_NAME = "speaker_pick";
 type ArbiterRoom = Pick<AssembleContext, "rpgMacros" | "roomOverrides">;
 
 interface SmartArbitrateParams {
-  /** The funder's Utility role, or null when it is unbound or cannot serve structured output. A throw is a
-   *  degrade, like a null. */
-  readonly arbiter: () => Promise<SpeakerArbiter | null>;
+  /** The funder's Utility role asked for the call `send` describes, or null when it is unbound or that call's route
+   *  carries no structured payload. A throw is a degrade, like a null. */
+  readonly arbiter: (send: SideGenSend) => Promise<SpeakerArbiter | null>;
   /** The present roster's character candidates (the eligible set is derived here). */
   readonly candidates: readonly ArbiterCandidate[];
   /** Display names for the candidates — the prompt vocabulary and the response enum. */
@@ -190,11 +191,14 @@ async function boundArbiterChoice(params: SmartArbitrateParams, choices: readonl
   // (the caller checks cancellation before consuming null); an unservable row, provider failure or invalid
   // payload becomes the caller's visible fallback. Durable capture failures must remain failures.
   try {
-    const arbiter = await params.arbiter();
+    // The answer is names: a server's slop list must not push the roster's own down. The route is asked with them,
+    // because a slop list expands into bias only beside them and the bias can move the route.
+    const names = allowedNameWords([...params.speakerCandidates.map((c) => c.name), ...params.humanNames]);
+    const arbiter = await params.arbiter({ params: params.sampling, names });
     if (arbiter === null) {
       return null;
     }
-    return await askArbiter(params, arbiter, choices, labels);
+    return await askArbiter(params, arbiter, { choices, roster: labels, names });
   } catch (error) {
     if (error instanceof GenerationObservationPersistenceError) {
       throw error;
@@ -207,8 +211,7 @@ async function boundArbiterChoice(params: SmartArbitrateParams, choices: readonl
 async function askArbiter(
   params: SmartArbitrateParams,
   arbiter: SpeakerArbiter,
-  choices: readonly [Named, ...Named[]],
-  roster: RoundLabels,
+  { choices, roster, names }: { readonly choices: readonly [Named, ...Named[]]; readonly roster: RoundLabels; readonly names: readonly string[] },
 ): Promise<readonly string[]> {
   // The enum of the candidates' labels is what fits every wire and keeps anything off the roster from being
   // emitted. The array bounds ride for the wires that enforce them; others strip them, so the reply is read
@@ -226,8 +229,7 @@ async function askArbiter(
       const result = await arbiter.structured([{ systemPrompt, userPrompt: correction === undefined ? userPrompt : `${userPrompt}\n\n${correction}` }], {
         ...params.sampling,
         responseFormat,
-        // The answer is names: a server's slop list must not push the roster's own down.
-        slopAllowNames: allowedNameWords([...params.speakerCandidates.map((c) => c.name), ...params.humanNames]),
+        slopAllowNames: names,
         signal: params.signal,
       });
       return result.items[0]?.text ?? "";

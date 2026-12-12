@@ -15,10 +15,9 @@ import {
   VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
 import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
-import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved } from "@orb/inference";
-import { forcesToolRound, ProviderError, statedOnConnection } from "@orb/inference";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved, SentIntent } from "@orb/inference";
+import { ProviderError, statedOnConnection } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -27,7 +26,7 @@ import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/
 import type { ConflictRow } from "#inference/contract/compose.ts";
 import { CONFLICT_ROWS } from "#inference/plan/compose.ts";
 import { routedChatRequest } from "#inference/route/select.ts";
-import { EFFORT_REASONING, PREFILL_TURNS } from "../plan/plan.fixtures.ts";
+import { EFFORT_REASONING, forcedRoundOn, PREFILL_TURNS } from "../plan/plan.fixtures.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const REASONING_FORBIDS_TOOLS = requireRow("reasoning-forbids-tools");
@@ -62,7 +61,7 @@ const LOOKUP: ChatTool = {
 };
 
 interface Shape {
-  readonly params?: UserIntent;
+  readonly params?: SentIntent;
   readonly tools?: readonly ChatTool[];
   readonly endsOnAssistant?: boolean;
 }
@@ -340,17 +339,17 @@ test("an auto row whose every route cannot carry the tools sends on its first ro
   const withdrawn = await send(toolless, { tools: [LOOKUP] }, "chat-completions");
   expect(withdrawn.connection.routes?.map((route) => route.api)).toEqual(["chat-completions", "responses", "anthropic-messages"]);
   expect(withdrawn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
-  expect(forcesToolRound(withdrawn.connection, [LOOKUP], {})).toBe(false);
+  expect(forcedRoundOn(withdrawn.connection)).toBe(false);
 });
 
 test("a forced round is judged on the route the selector sends it on, not the row's first route", async () => {
   // The row's first route cannot carry tools, so its turn moves to Responses, which does: the round goes out forced.
   const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "responses");
   expect(sent.connection.api).toBe("chat-completions");
-  expect(forcesToolRound(sent.connection, [LOOKUP], {})).toBe(true);
+  expect(forcedRoundOn(sent.connection)).toBe(true);
   // Control: a pin is never moved, so the same row pinned to the route that cannot carry tools cannot force a round.
   const pinned = await send({ ...GPT_TOOLS_ON_RESPONSES, api: "chat-completions" }, {}, "chat-completions");
-  expect(forcesToolRound(pinned.connection, [LOOKUP], {})).toBe(false);
+  expect(forcedRoundOn(pinned.connection)).toBe(false);
 });
 
 test("a pinned turn no route of its row carries says auto would not carry it either", async () => {
@@ -400,7 +399,7 @@ test("a one-route row offers no choice, so its turn goes where it went before", 
 test("a value only a later route's model takes rides the turn, which the selector sends to the route that carries it", async () => {
   // `parallelToolCalls` is a control only a model that takes tools states: gpt-6.2-sol takes none on chat completions
   // and does on Responses. Stated over the connection's routes, the value stays, because the Responses route takes it.
-  const intent: UserIntent = { advanced: { parallelToolCalls: false } };
+  const intent: SentIntent = { advanced: { parallelToolCalls: false } };
   const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "responses");
   const stated = statedOnConnection(intent, sent.connection);
   expect(stated).toEqual(intent);
@@ -490,7 +489,7 @@ test("a pinned turn that composes but drops a stated value names the route auto 
     api: "chat-completions",
     capability: generationCapability(),
   });
-  const turnWith = async (intent: UserIntent): Promise<ChatResult> =>
+  const turnWith = async (intent: SentIntent): Promise<ChatResult> =>
     await root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,
@@ -524,7 +523,7 @@ const NO_EFFORT_FIELD: ProviderDefInput = {
 test("an effort the preset does not state is no loss where a route cannot send it, while a stated one moves auto and raises the pin's offer", async () => {
   await using root = await createRuntimeRoot();
   await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: NO_EFFORT_FIELD });
-  const routed = async (api: ChatApi | "auto", intent: UserIntent): Promise<ChatRequest> => {
+  const routed = async (api: ChatApi | "auto", intent: SentIntent): Promise<ChatRequest> => {
     // The model thinks adaptively, so a turn with no effort stated still resolves the house default effort.
     const connection = await wireConnection(root, {
       task: "chat",
@@ -541,7 +540,7 @@ test("an effort the preset does not state is no loss where a route cannot send i
       history: [USER_LINE],
     });
   };
-  const stated: UserIntent = { effort: "high" };
+  const stated: SentIntent = { effort: "high" };
   // Auto: the default effort the chat route cannot send keeps the turn there; a stated one moves it to the route that sends it.
   expect((await routed("auto", {})).connection.api).toBe("chat-completions");
   expect((await routed("auto", stated)).connection.api).toBe("anthropic-messages");
@@ -573,7 +572,7 @@ const GOOGLE_CHAT_IDS = [
 
 test("every Google chat id on auto stays on the native route at no effort, off and every level", async () => {
   await using root = await createRuntimeRoot();
-  const efforts: readonly UserIntent[] = [{}, ...INTENT_EFFORT_LEVELS.map((effort) => ({ effort }))];
+  const efforts: readonly SentIntent[] = [{}, ...INTENT_EFFORT_LEVELS.map((effort) => ({ effort }))];
   const moved: string[] = [];
   for (const model of GOOGLE_CHAT_IDS) {
     const connection = await wireConnection(root, {

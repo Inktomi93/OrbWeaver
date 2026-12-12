@@ -12,7 +12,6 @@ import type {
   PromptCacheTtl,
   ProviderGenerationId,
   ProviderId,
-  ResolvedWarning,
   ResponseCache,
   RouteKey,
   TokenDetails,
@@ -22,6 +21,7 @@ import type {
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { ChatId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type { MeasuredCost } from "#backends/wire";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
 import type { WireCaptureSink } from "#src/contract/backend.ts";
 import type { ChatHistoryMessage, OutboundMedia } from "#src/contract/chat.ts";
 import type { ProviderScrubSet } from "#src/contract/errors.ts";
@@ -35,7 +35,7 @@ import type { CacheMarkerRow } from "#src/contract/wire.ts";
 export interface WrapFetchArgs {
   readonly fetch: typeof fetch;
   readonly secrets: ProviderScrubSet;
-  readonly label: string;
+  readonly label: ScrubbedText;
   /** The route's upstream-echo row; `null` when it echoes nothing, so no body field asks for one. */
   readonly upstreamEcho: EchoSpelling | null;
   /** The openrouter transport's body shaper, and a native chat route's translation (`ollama-native.ts`); the
@@ -130,7 +130,7 @@ export interface ResultContext {
   readonly rateLimit: RateLimitSnapshot | null;
   /** The answering response's request-id headers (`backends/http/request-ids.ts`). */
   readonly requestIds: RequestIds | null;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
   /** Boundary-normalized facts where the SDK loses reportedness (native GenerateContent) or misses billed rows
    *  (Anthropic's per-iteration usage). */
   readonly tokenUsage?: TokenUsage;

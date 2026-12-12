@@ -11,13 +11,13 @@ import type {
   ReasoningExecutionMode,
   ReasoningMode,
   ReasoningOffMode,
-  ResolvedWarning,
   SamplerStage,
   SamplingRangeKnob,
   Verbosity,
 } from "@orb/contracts/inference";
 
 import type { CarryReasoning, ResponseCacheControl, ResponseCacheSettings } from "@orb/contracts/preset";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 
 /** The house default effort: a turn whose caller set no effort runs a model
  *  that supports adaptive thinking (`reasoning.mode: "adaptive"`) at this effort, on every route. It outranks any
@@ -97,7 +97,7 @@ export interface ResolvedChatKnobs {
   /** Send the router's context-compression plugin: the preset asked and the route sends it
    *  (`generation.contextCompression`). */
   readonly contextCompression?: boolean | undefined;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 /** The (EmbedOptions × EmbeddingCapability) fold: the width an MRL model is asked for, plus the instruction
@@ -106,7 +106,7 @@ export interface ResolvedEmbedKnobs {
   readonly dimensions?: number | undefined;
   readonly instruction?: string | undefined;
   readonly inputType?: EmbedInputType | undefined;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 export interface ResolveCachePolicyInput {
@@ -120,5 +120,5 @@ export interface ResolveCachePolicyInput {
 
 export interface ResolvedCachePolicy {
   readonly plan: CachePolicy;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }

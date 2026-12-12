@@ -854,6 +854,14 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   warmMemoryModels = createMemoryModelWarmup(ownerWarmupDeps);
   searchWarmup.bind(createSearchModelWarmup(ownerWarmupDeps));
 
+  // WHICH preset each role reads (D304, 4483) — one home for every side-gen consumer, the buddy's build turns and the
+  // connection domain's roomless chat preview. `preset` composes below (the search-discovery seam), so its `get` is a
+  // request-time forward-ref (the `getPreset` precedent — derefed only when a read fires, never at boot).
+  const { resolveUtilityPresetParams, resolveBuddyPresetParams, resolveChatRolePresetParams } = buildRolePresetParams({
+    preset: { get: (args) => preset.get(args) },
+    loadUserSettings: (userId) => settings.loadUserSettings(userId),
+  });
+
   // The connection domain — selection's thin front door over the runtime (§3.3). The four ownership /
   // admission reads it needs are wired here rather than derived inside the domain: a credential row is the
   // credentials domain's, a rule row automation's, a plugin row plugin's, and the allowlist verdict lives on
@@ -867,6 +875,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     newBindingId: minter(ID_PREFIX.connectionBinding, idSource),
     runtime,
     heldWordLists: async (ownerId, names) => new Set((await wordLists.readByNames(ownerId, names)).map((list) => list.name)),
+    resolveChatRolePresetParams,
     audit,
     ownedCredentialProvider: createOwnedCredentialProvider(db),
     relabelCredential: credentials.relabel,
@@ -931,13 +940,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   // The chat's PRESENT host (role='host', leftSeq NULL) — the room authority a room picture runs as.
   const resolveConsentingHostUserId = createLoadConsentingHostUserId({ db, resolveUserEnabled: createResolveUserEnabled(sessions) });
-  // WHICH preset a non-chat role reads (D304, 4483) — one home for every side-gen consumer and for the buddy's build
-  // turns. `preset` composes below (the search-discovery seam), so its `get` is a request-time forward-ref (the
-  // `getPreset` precedent — derefed only when a turn fires, never at boot).
-  const { resolveUtilityPresetParams, resolveBuddyPresetParams } = buildRolePresetParams({
-    preset: { get: (args) => preset.get(args) },
-    loadUserSettings: (userId) => settings.loadUserSettings(userId),
-  });
 
   // ── assets + character + the two seeders (the assets-character seam). Threads the late-bound
   // materializeBackground holder + the request-time preset/persona forward-ref getters (both compose below).
@@ -982,6 +984,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // search-discovery seam). Produces `persona` + `preset` (forward-referenced above) and `workloads` +
   // `detachEmbedReindex` (bound onto the keystone's late-bound holder below).
   const searchDiscovery = buildSearchDiscovery({
+    wordedIntent: runtime.wordedIntent,
     logger: deps.logger,
     traces: deps.rings.traces,
     fieldIndex,
@@ -1050,6 +1053,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     emitUserEvent: liveBuses.user.publishUserEvent,
     idSource,
     db,
+    wordedIntent: runtime.wordedIntent,
     now,
     roleClientsFor,
     resolveStructuredBinding: createResolveStructuredBinding({ resolve: (input) => runtime.resolve(input), principalOf: resolveFunderPrincipal }),
@@ -1253,6 +1257,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
     passageCounter: runtime.catalogs.passageCounter,
     runChatTurn: executor.runChatTurn,
+    wordedIntent: runtime.wordedIntent,
     // The Anthropic prompt-cache depth FLOOR, read PER TURN off the resolved AppSettings tier (Settings ›
     // Admin › System tuning). A thunk, so an admin flip governs the next turn with no restart.
     promptCacheMinDepth: () => effectiveConfig.getEffectiveConfig().promptCacheMinDepth,
@@ -1318,6 +1323,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     now,
     ...(rpgTrace === undefined ? {} : { trace: rpgTrace.sink }),
     rpgChatOps: chatCompose.rpgChatOps,
+    wordedIntent: runtime.wordedIntent,
     // The member-facing rpg reads' PROJECTION verdict (hidden-span posture + the D16 floor). The SAME
     // op every other non-chat consumer takes: one clamp home, one hidden-content verdict.
     resolveViewerVisibility,
@@ -1631,6 +1637,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
     resolveBuddyConnection: async (principal, signal) =>
       (await connection.resolve({ task: BUDDY_TASK, principal, signal, reach: "full" })).resolved as Resolved<typeof BUDDY_TASK>,
+    wordedIntent: runtime.wordedIntent,
     runChatTurn: async (input) => {
       const result = await executor.runChatTurn(toChatRequest(input));
       // A build has no chat, so the chat engine's two outcome call sites never run for it: the step's reply is recorded
