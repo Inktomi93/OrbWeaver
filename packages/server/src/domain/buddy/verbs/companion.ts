@@ -13,13 +13,12 @@ import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/se
 import { holdsOpenBuild, selectBuildsEndedSince } from "../persistence/builds.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
 import { selectCompanion, stampSeen } from "../persistence/companion.ts";
-import { stoppedBuildOf, workspaceBudget } from "../persistence/limits.ts";
+import { stoppedBuildOf, workspaceLimitReached } from "../persistence/limits.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import { selectReactions } from "../persistence/reactions.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { animationOf, asleepAt, bondOf, moodAt, personalityLine } from "../substrate/companion.ts";
-import { limitStopOf } from "../substrate/limits.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import { awayStory } from "../substrate/reactions.ts";
 import type { LiveRuns } from "./agent-tools.ts";
@@ -29,7 +28,7 @@ import type { LiveRuns } from "./agent-tools.ts";
 async function stoppedOf(ctx: BuddyContext, ownerUserId: UserId): Promise<BuddyLimitStop | null> {
   for (const session of await selectSessions(ctx.buddyDb, ownerUserId)) {
     if ((await stoppedBuildOf(ctx.buddyDb, ownerUserId, session.id)) !== undefined) {
-      const reached = limitStopOf(await workspaceBudget(ctx.buddyDb, ownerUserId, session.id, true), 0) === "reached";
+      const reached = await workspaceLimitReached(ctx.buddyDb, ownerUserId, session.id, true);
       return { sessionId: session.id, kind: reached ? "reached" : "warning" };
     }
   }

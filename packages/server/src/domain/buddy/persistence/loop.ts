@@ -72,6 +72,7 @@ const bodySchema = z.discriminatedUnion("kind", [
     .object({ kind: z.literal("compaction"), summary: z.string(), openState: z.string(), throughSeq: z.number(), manual: z.boolean(), usage: usageSchema })
     .strip(),
   z.object({ kind: z.literal("compaction-refused"), manual: z.boolean(), usage: usageSchema }).strip(),
+  z.object({ kind: z.literal("reaction"), usage: usageSchema }).strip(),
 ]);
 
 /** Whether a body is one every reader parses. A restore checks each carried body through it, so no row it writes is one a

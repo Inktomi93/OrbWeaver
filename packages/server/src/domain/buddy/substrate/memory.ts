@@ -61,7 +61,12 @@ const factsPayloadSchema = z
   })
   .strip();
 
-const RESPONSE_FORMAT: ResponseFormat = { name: EXTRACTION_SCHEMA_NAME, schema: projectJsonSchema(factsPayloadSchema) };
+/** The structured reply an extraction asks for. The route an extraction goes out on depends on it, so the verb sizes the
+ *  source on the route this format and {@link EXTRACTION_PARAMS} select. */
+export const EXTRACTION_FORMAT: ResponseFormat = { name: EXTRACTION_SCHEMA_NAME, schema: projectJsonSchema(factsPayloadSchema) };
+
+/** The extraction's own posture: it reads no preset. */
+export const EXTRACTION_PARAMS = postureIntent(SIDE_GEN_POSTURES.buddy_memory);
 
 const EXTRACTION_INSTRUCTION = [
   "Read this piece of work between you and your user. List the lasting facts worth remembering in later sessions:",
@@ -137,11 +142,11 @@ export async function extractFacts(
   const answer = await runSideTurn({ traceName: "buddy-memory", payloadSchema: factsPayloadSchema, prompt: input.source }, async (prompt) => {
     const result = await ctx.runChatTurn({
       connection: input.resolved,
-      params: postureIntent(SIDE_GEN_POSTURES.buddy_memory),
+      params: EXTRACTION_PARAMS,
       systemPrompt: { static: EXTRACTION_INSTRUCTION, dynamic: "" },
       signal: input.signal,
       history: [{ role: "user", content: [{ type: "text", text: prompt }] }],
-      responseFormat: RESPONSE_FORMAT,
+      responseFormat: EXTRACTION_FORMAT,
     });
     answered = true;
     return { text: result.reply, usage: usageOf(result) };

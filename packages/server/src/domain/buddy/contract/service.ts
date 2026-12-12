@@ -346,10 +346,12 @@ export interface HostEvent {
   readonly detail?: string;
 }
 
-/** The familiar's own connection, for the events whose line its model writes. Without it the pool line stays. */
+/** The familiar's own connection, for the events whose line its model writes, and the workspace the line is said in:
+ *  its model call draws on that workspace's limit (D364). Without it the pool line stays. */
 export interface ReactionModel {
   readonly resolved: Resolved<typeof BUDDY_TASK>;
   readonly signal: AbortSignal;
+  readonly sessionId: BuddyBranchId;
 }
 
 /** Apply a host event to a familiar and say its reaction line when one is due; the verbs that raise events receive it. */

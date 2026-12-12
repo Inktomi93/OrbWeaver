@@ -43,7 +43,7 @@ The bound is eight times the worst healthy send gap, 125 ms, measured on loaded 
 - The broker side (heartbeat, span check, ending a runtime): `broker-entry.ts`.
 - The parent side (the backstop, broker loss records, the ended-invocation test, cancel): `process-runtime.ts` and the invoke queue in `port.ts`.
 - The host-set `ended` on `EvalOutcome` and the cancel race: `sandbox.ts`.
-- The strike classifier and the cancelled-call exemption: `isHostAdmissionRefusal` and `excusedCancel` in `packages/server/src/domain/plugin/activation/activate.ts`.
+- The strike classifier and the cancelled-call exemption: `isHostAdmissionRefusal` in `packages/server/src/domain/plugin/activation/activate.ts`, with the `excusedCancel` check in the same file.
 
 ## Consequences
 
