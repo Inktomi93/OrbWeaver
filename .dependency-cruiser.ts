@@ -1182,6 +1182,11 @@ const SERVER_TEST_REACHES = {
     "entry/boot": "reclaimLocksOnBoot: the boot step a restart runs",
     "infra/plugin-host": "PLUGIN_INVOCATION_ENDED_PARKED: the broker's answer for a guest whose caller cancelled it",
   },
+  // A guest whose own slow calls outlast the host-call bound must still be charged its own error, so the suite paces
+  // its remote end against that bound.
+  "tests/server/domain/plugin/substrate/failure-kind-log.int.test.ts": {
+    "infra/plugin-host": "HOST_FN_DEADLINE_MS: the host-call bound two slow answers in a row outlast",
+  },
   // Each cross-owner boot verb must refuse a plain handle cast to the boot grant before a row moves (D335).
   "tests/server/entry/boot/persistence/forged-boot-grant.int.test.ts": {
     "domain/automation": "migratePluginToolWireNames: a cross-owner boot verb",
