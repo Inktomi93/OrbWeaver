@@ -107,6 +107,7 @@ export function createRoleClientsFor(args: {
           inputs,
           onObservedResult: opts.onObservedResult,
           slopAllowNames: opts.slopAllowNames,
+          words: opts.words,
           signal: opts.signal,
           ...samplerFields(opts),
         });
@@ -119,6 +120,7 @@ export function createRoleClientsFor(args: {
           responseFormat: opts.responseFormat,
           onObservedResult: opts.onObservedResult,
           slopAllowNames: opts.slopAllowNames,
+          words: opts.words,
           signal: opts.signal,
           ...samplerFields(opts),
         });

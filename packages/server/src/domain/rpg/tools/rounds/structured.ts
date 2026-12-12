@@ -256,7 +256,7 @@ export function structuredShapes(
     return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [format], withheld: STATE_ROUND_WITHHELD }).ok;
   };
   const structuredShape = (): RpgStructuredRoundShape | null => RPG_STRUCTURED_ROUND_SHAPES.find(fits) ?? null;
-  return { schemas: built, plans: { toolRoundForced: toolRoundRoute(conn, params).choiceForced, structuredShape } };
+  return { schemas: built, plans: { toolRoundForced: toolRoundRoute(conn, params, tools.union).choiceForced, structuredShape } };
 }
 
 /** Build the structured round in `shape`. The system prompt is `lead` (the tool round's own header, plane teaching

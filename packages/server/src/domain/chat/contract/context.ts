@@ -89,6 +89,7 @@ import type { GatherAssembleArgs, SendRegexSink } from "./gather.ts";
 import type { ResolveChatUserMacroDefs } from "./macro-readers.ts";
 import type { MemoryConfig, MemoryLog, MemoryRecallPhaseEmitter, MemoryRecallSink, ResolveBackfillMemoryConfig } from "./memory.ts";
 import type { RpgTurnOps } from "./rpg-turn.ts";
+import type { SideGenRoute, SideGenSend } from "./side-gen.ts";
 import type { HashTokenOp, SignupInviteCapability, SignupInviteDeps } from "./signup.ts";
 
 // The explicit ChatContext DI bundle + every injected cross-feature op type; `context.ts` builds it. Every
@@ -731,14 +732,15 @@ export interface ChatContext extends EngineContext, ChatAccountingContext, ChatC
   /** The FUNDER's bound rerank role for Smart's default speaker pick, or null when the role is unbound. Resolved
    *  per call through `roleClientsFor(funder)`, so whatever model the user bound is what ranks. */
   readonly resolveSpeakerReranker: (funderUserId: ConsentingHostId, signal: AbortSignal) => Promise<SpeakerReranker | null>;
-  /** The FUNDER's Utility role for Smart's opt-in arbiter, or null when it is unbound or its model can serve no
-   *  structured-output vehicle. Null is the arbiter's visible degrade, never a free-text call. */
-  readonly resolveSpeakerArbiter: (funderUserId: ConsentingHostId, chatId: ChatId, signal: AbortSignal) => Promise<SpeakerArbiter | null>;
-  /** The FUNDER's summarize model's context window (tokens) — the memory build's token-guard fits each
-   *  summarizer call to the actual context. Resolved PER CALL through `roleClientsFor(funder).resolved("summarize")`
-   *  (inference program §7.5-1b: `capability.context.window`, no bespoke getter); a funder whose summarize task
-   *  cannot run gets the named availability refusal thrown. */
-  readonly summarizerContextTokens: (funderUserId: UserId, signal: AbortSignal) => Promise<number>;
+  /** The FUNDER's Utility role for Smart's opt-in arbiter, asked for the call `send` describes, or null when it is
+   *  unbound or the route that call goes out on carries no structured payload. Null is the arbiter's visible degrade,
+   *  never a free-text call. Its `structured` sends the word expansion the route was asked with. */
+  readonly resolveSpeakerArbiter: (funderUserId: ConsentingHostId, chatId: ChatId, send: SideGenSend, signal: AbortSignal) => Promise<SpeakerArbiter | null>;
+  /** The route the FUNDER's summarize call `send` describes goes out on: the window the memory build's token guard fits
+   *  each call to (inference program §7.5-1b), and the word expansion that call sends. Resolved PER CALL through
+   *  `roleClientsFor(funder).resolved("summarize")`; a funder whose summarize task cannot run gets the named
+   *  availability refusal thrown. */
+  readonly summarizerRoute: (funderUserId: UserId, send: SideGenSend, signal: AbortSignal) => Promise<SideGenRoute>;
   /** Can the FUNDER's summarize task run, and if not, why. The memory backfill reads it once per sweep: with no
    *  summarize connection bound (`no-connection`) digests are not derivable, the same as Memory off. */
   readonly summarizeAvailability: (funderUserId: UserId, signal: AbortSignal) => Promise<SendAvailability>;

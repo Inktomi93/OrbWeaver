@@ -384,3 +384,66 @@ test("a preset's word list is never dropped silently by the route a turn is addr
   expect(dropped).toEqual(["logitBias"]);
   expect(field(h.sent[0]?.body, "logit_bias")).toEqual({});
 });
+
+const SLOP_LIST = "Slop";
+
+// An own server answering two protocols: chat completions spells word bias, takes no effort and reads no file; Responses
+// takes the effort, spells no bias and reads a PDF. A preset slop list becomes bias only beside the names a turn states,
+// less the phrases those names match, so whether it rides decides the route.
+async function bindSlopRow(h: ChatRoot, slopEntries: readonly string[]): Promise<void> {
+  const sampling = { temperature: { min: 0, max: 2 }, logitBias: true };
+  const route = (api: "chat-completions" | "responses") => ({ wire: "openai-compat", api, path: null }) as const;
+  const row = await h.root.services.connection.create({
+    principal: h.owner,
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        tools: { parallel: true, silencesProse: false },
+        sampling,
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      },
+      server: { detectServer: false },
+      ownRoutes: [
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+      ],
+      routes: [
+        { route: route("chat-completions"), capability: { generation: { reasoning: { mode: "none", enabled: false } } } },
+        { route: route("responses"), capability: { generation: { input: ["text", "file"], sampling: { ...sampling, logitBias: false } } } },
+      ],
+    },
+  });
+  await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });
+  await h.caller.wordLists.create({ name: SLOP_LIST, effect: WORD_EFFECT_DEFAULT, entries: [...slopEntries] });
+}
+
+// The composer asks the route with the names the room's next send states: its slop list becomes bias there, so the send
+// goes out on chat completions, which reads no PDF. Red on a nameless mint: the list never becomes bias, the composer
+// reads Responses and offers a PDF the send's route never carries.
+test("the composer offers the attachments of the route the room's send goes out on with its slop list's bias", async () => {
+  await using h = await routeRoom(null, [prose("Hello.")], [], { effort: "high", slopList: SLOP_LIST });
+  await bindSlopRow(h, [WORD_PHRASE]);
+  const signal = new AbortController().signal;
+  expect((await h.root.services.chat.getRoomInput({ principal: h.owner, chatId: h.chatId, signal })).attachable).not.toContain(PDF_MIME);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
+  expect(h.sent.map(({ path }) => path)).toEqual(["/chat/completions"]);
+});
+
+// Control: the list's one phrase is the character's name, which the room leaves alone, so no bias rides and the next send
+// goes out on Responses, which reads a PDF.
+test("a slop list whose phrases the room's names match leaves the composer on the route that reads a PDF", async () => {
+  await using h = await routeRoom(null, [prose("Hello.")], [], { effort: "high", slopList: SLOP_LIST });
+  await bindSlopRow(
+    h,
+    h.characters.map(({ name }) => name),
+  );
+  const signal = new AbortController().signal;
+  expect((await h.root.services.chat.getRoomInput({ principal: h.owner, chatId: h.chatId, signal })).attachable).toContain(PDF_MIME);
+  expect((await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "hi" })).aborted).toBe(false);
+  expect(h.sent.map(({ path }) => path)).toEqual(["/responses"]);
+});

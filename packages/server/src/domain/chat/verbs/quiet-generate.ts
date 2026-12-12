@@ -89,7 +89,7 @@ export function createQuietGenerate(deps: QuietGenerateDeps): QuietGenerate {
       prompt: quietPrompt(params.systemPrompt),
       history: quietHistory(params.userText),
       intent,
-      sent: await deps.wordedIntent(params.connection, intent),
+      sent: await deps.wordedIntent(params.connection, intent, null),
       kind: "generate",
       cacheBreakpointFromEnd: null,
       signal: params.signal,

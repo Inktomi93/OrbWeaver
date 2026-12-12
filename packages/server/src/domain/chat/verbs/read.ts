@@ -45,6 +45,7 @@ import type {
   ParticipantData,
   RegexDisplayEntry,
   RenderPolicy,
+  ResolveNextTurnSpeakerNamesOp,
   RoomInput,
   RoomSendAvailability,
   ShapeTrace,
@@ -182,6 +183,7 @@ import {
   shapeContextForSpeaker,
   shapeTurn,
   speakerCue,
+  speakerNamesBeforeAssembly,
   toShapeCanon,
   turnSpeakerNames,
   voiceContextForSpeaker,
@@ -991,10 +993,11 @@ function createGetRoomInput(ctx: ChatContext, deps: ReadDeps): ChatService["getR
     // The composer's next send goes out on the route its needs choose: the room preset's params and the tools the turn's
     // own gather offers, as the preview reads them.
     const inputs = await resolvePreviewInputs(ctx, deps, chatId, { anchorPersonaId: membership.chat.anchorPersonaId, signal });
-    const { turnTools } = await previewGather(ctx, inputs, chatId, deps);
-    // The composer has no assembled room to name, so its lists expand as a turn that states no names would.
+    // The room assembled as the preview assembles it, for the names the send states: a slop list expands into bias only
+    // beside them, and the bias can move the route.
+    const { assembleContext, turnTools } = await buildPreviewContext(ctx, inputs, chatId, { deps, macros: null, signal });
     const route = turnRouteOf(inputs.connection, {
-      params: await ctx.wordedIntent(inputs.connection, inputs.foreign.promptConfig.params),
+      params: await ctx.wordedIntent(inputs.connection, inputs.foreign.promptConfig.params, turnSpeakerNames(assembleContext)),
       tools: turnTools.tools,
       terminal: turnTools.terminal,
       continues: false,
@@ -2044,11 +2047,40 @@ function createChatEventBounds(ctx: ChatContext, deps: ReadDeps): ChatService["c
   };
 }
 
+// The names the room's next turn states, for a read that mints that turn's params before the turn assembles them (the
+// rpg delivery verdict). One rule with the turn's own (`speakerNamesBeforeAssembly`): the room's character seats by
+// their cards, under the host as a turn reads them, and the turn's voice persona, or the persona the room's preview
+// assembles. A hostless room has no turn and states the persona alone.
+function createNextTurnSpeakerNames(ctx: ChatContext, deps: ReadDeps): ResolveNextTurnSpeakerNamesOp {
+  return async (chatId, voice) => {
+    const participants = await loadParticipants(ctx.db, chatId);
+    const hostUserId = hostUserIdOf(participants);
+    const cards =
+      hostUserId === null
+        ? []
+        : await Promise.all(
+            participants.flatMap((row) => {
+              const actor = classifyParticipant(row);
+              return actor?.kind === "character" ? [ctx.getCard({ ownerId: hostUserId, characterId: actor.characterId })] : [];
+            }),
+          );
+    const characterNames = cards.flatMap((card) => (card === null ? [] : [card.name]));
+    if (voice.kind === "turn" || hostUserId === null) {
+      return speakerNamesBeforeAssembly(characterNames, voice.kind === "turn" ? voice.personaName : undefined);
+    }
+    const anchorPersonaId = (await loadChatRow(ctx.db, chatId))?.anchorPersonaId ?? null;
+    const room = await resolveRoomInputs(ctx, deps, chatId, { anchorPersonaId });
+    return speakerNamesBeforeAssembly(characterNames, room.foreign.personas.active?.name);
+  };
+}
+
 /** The read-surface verb bundle. Pure reads (membership-gated; no mutation, no bus emit). `deps` carries
  *  the roster resolver + the connection/assemble resolvers the dry-run previews need. */
 
-export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs {
+export function createRead(ctx: ChatContext, deps: ReadDeps): ReadVerbs & { readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp } {
   return {
+    // Not a verb: the principal-free door rpg's pre-turn reads take the next turn's names through.
+    resolveNextTurnSpeakerNames: createNextTurnSpeakerNames(ctx, deps),
     listChats: createListChats(ctx, deps),
     countChats: createCountChats(ctx),
     listForks: createListForks(ctx, deps),

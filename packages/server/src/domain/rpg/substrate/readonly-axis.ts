@@ -30,7 +30,7 @@ import type {
   RpgToolCall,
 } from "@orb/contracts/rpg";
 import { isUsableToolCall } from "@orb/contracts/rpg";
-import type { Resolved, SentIntent, TurnRoute, WordFreeIntent } from "@orb/inference";
+import type { ChatTool, Resolved, SentIntent, TurnRoute, WordFreeIntent } from "@orb/inference";
 import { turnRouteOf } from "@orb/inference";
 import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
 
@@ -47,9 +47,10 @@ const HAS_WRITE_PATH: Readonly<Record<RpgExtractionMode, (conn: Resolved<"chat">
 export const STATE_ROUND_WITHHELD: readonly StructuredVehicle[] = ["offered-tool"];
 
 /** The route a forced state-tool round with the round's own params is sent on. Its `forcedRound` gates the round, and
- *  the round is built on it. */
-export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent): TurnRoute {
-  return turnRouteOf(conn, { params: roundParams, tools: true, forced: true, terminal: false, continues: false });
+ *  the round is built on it. A caller that holds the round's tools passes them, so the route's `choiceForced` is
+ *  answered for that set: a strict-tool ceiling it breaks refuses the forced choice. */
+export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, toolDefinitions?: readonly ChatTool[]): TurnRoute {
+  return turnRouteOf(conn, { params: roundParams, tools: true, forced: true, terminal: false, continues: false, toolDefinitions });
 }
 
 /** The route a structured state write is sent on: a side generation with the round's own params, under

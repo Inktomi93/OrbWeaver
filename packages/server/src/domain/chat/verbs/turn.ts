@@ -1184,7 +1184,7 @@ async function smartPick(ctx: ChatContext, deps: TurnDeps, args: SmartPickArgs):
   const arbiterSampling = resolveSideGenSampling(SIDE_GEN_POSTURES.arbiter, await ctx.resolveUtilityPresetParams(args.funderUserId));
   return await smartArbitrateVia({
     ...shared,
-    arbiter: () => ctx.resolveSpeakerArbiter(args.funderUserId, args.chatId, args.signal),
+    arbiter: (send) => ctx.resolveSpeakerArbiter(args.funderUserId, args.chatId, send, args.signal),
     transcript,
     room: args.assembled,
     sampling: arbiterSampling,

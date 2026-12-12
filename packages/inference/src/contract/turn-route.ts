@@ -28,6 +28,10 @@ export interface TurnNeeds {
   readonly posture?: ChatPosture | undefined;
   /** The turn offers tools it executes. */
   readonly tools: boolean;
+  /** The definitions of the tools the turn offers, where the caller holds them. The probe composes them in place of a
+   *  stand-in, so a schema the route's wire refuses (a strict-tool ceiling) answers the route and the forced choice as
+   *  the send will. */
+  readonly toolDefinitions?: readonly ChatTool[] | undefined;
   /** The turn forces a call to one of its tools: a forced tool round. Asked only while the tools ride. */
   readonly forced?: boolean | undefined;
   /** The turn offers terminal declarations (D112), which ride only where the route writes prose beside tool calls. */
@@ -83,18 +87,26 @@ export interface TurnRouteFacts<T extends ChatTurnTask = "chat"> {
   readonly systemRows: TurnSystemRows;
 }
 
+// The constructor's key. It never leaves this module, so the constructor a route exposes (`route.constructor`) refuses
+// every caller but {@link mintTurnRoute}.
+const TURN_ROUTE_KEY = Symbol("turn-route");
+
 /**
  * The route a turn with given {@link TurnNeeds} is sent on, and what it carries there. Only the turn-route door
  * constructs one: the package exports its type, never the class.
  *
  * @remarks The facts live in a private field behind getters, so a copy is not a `TurnRoute`: a spread keeps no getter
- * and no private member, and the type of `{ ...route, connection }` is refused wherever a `TurnRoute` is asked for. A
- * route the door never chose cannot reach a request input that demands one.
+ * and no private member, and the type of `{ ...route, connection }` is refused wherever a `TurnRoute` is asked for.
+ * The constructor takes a key only this module holds, so a call through `route.constructor` throws. A route the door
+ * never chose cannot reach a request input that demands one.
  */
 export class TurnRoute<T extends ChatTurnTask = "chat"> {
   readonly #facts: TurnRouteFacts<T>;
 
-  constructor(facts: TurnRouteFacts<T>) {
+  constructor(key: typeof TURN_ROUTE_KEY, facts: TurnRouteFacts<T>) {
+    if (key !== TURN_ROUTE_KEY) {
+      throw new TypeError("a TurnRoute is minted only by the turn-route door");
+    }
     this.#facts = facts;
   }
 
@@ -166,4 +178,9 @@ export interface ForcedToolRoundInput {
    *  default, so a caller that must not think states `effort: "none"`. `{}` states nothing. */
   readonly params: SentIntent;
   readonly signal: AbortSignal;
+}
+
+/** The turn-route door's mint; the package door does not export it. */
+export function mintTurnRoute<T extends ChatTurnTask>(facts: TurnRouteFacts<T>): TurnRoute<T> {
+  return new TurnRoute(TURN_ROUTE_KEY, facts);
 }

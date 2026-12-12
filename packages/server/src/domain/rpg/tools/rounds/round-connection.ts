@@ -3,6 +3,7 @@
 // refuses a disabled host) or for a host who asked in person (populate, resync, promote), so none spends a disabled
 // account.
 
+import type { NextTurnVoice } from "@orb/contracts/chat";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved, WordFreeIntent } from "@orb/inference";
 import { generationOf, isResolveRefusal, runStructuredChat, turnRouteOf, withPresetWindow } from "@orb/inference";
@@ -31,11 +32,13 @@ function roundIntentOf({ effort, thinkingBudgetTokens, maxOutputTokens }: UserIn
   };
 }
 
-/** The params a state round and the room's character turn send on `conn`, from one read of the room preset: the
- *  route each is sent on is asked with them. */
-export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId, conn: Resolved<"chat">): Promise<RpgStateParams> {
+/** The params a state round and the room's next character turn send on `conn`, from one read of the room preset: the
+ *  route each is sent on is asked with them. The turn's word lists expand with the names that turn states, as chat
+ *  answers them, so a slop list moves this read's route exactly as it moves the turn's. */
+export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId, conn: Resolved<"chat">, voice: NextTurnVoice): Promise<RpgStateParams> {
   const turn = await deps.rpgChatOps.resolveChatPresetParams(chatId);
-  return { round: roundIntentOf(turn), turn: await deps.wordedIntent(conn, turn) };
+  const names = await deps.rpgChatOps.resolveNextTurnSpeakerNames(chatId, voice);
+  return { round: roundIntentOf(turn), turn: await deps.wordedIntent(conn, turn, names) };
 }
 
 /** The window of the route a state round is sent on, which can differ from the connection's first offered route: a

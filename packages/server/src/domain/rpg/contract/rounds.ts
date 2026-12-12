@@ -3,7 +3,13 @@
 // connection table; every such fact arrives through one of these.
 
 import type { CreateCharacterOp, FindCharacterByHandleOp, FindCharacterByImportHashOp } from "@orb/contracts/character";
-import type { AddCharacterToChatOp, BeginGenerationObservationOp, ResolveCanonWindow, ResolveRpgParticipants } from "@orb/contracts/chat";
+import type {
+  AddCharacterToChatOp,
+  BeginGenerationObservationOp,
+  ResolveCanonWindow,
+  ResolveNextTurnSpeakerNamesOp,
+  ResolveRpgParticipants,
+} from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { ResolveTaskParams } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
@@ -34,6 +40,7 @@ export interface RpgRoundsChatOps {
   readonly resolveCanonWindow: ResolveCanonWindow;
   readonly resolveChatPresetProse: (chatId: ChatId) => Promise<ProseOverrides>;
   readonly resolveChatPresetParams: (chatId: ChatId) => Promise<UserIntent>;
+  readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp;
 }
 
 export interface RpgRoundsDeps {

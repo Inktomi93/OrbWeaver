@@ -517,10 +517,12 @@ export type {
   HandoffRekeyActorsOp,
   HandoffWouldCopyGmPresetOp,
   MarkDicePreRollEligibleOp,
+  NextTurnVoice,
   PlanGameBirthOp,
   ResolveCanonWindow,
   ResolveChatProseOp,
   ResolveGmSeatHolderKindOp,
+  ResolveNextTurnSpeakerNamesOp,
   ResolvePresetOverrideOp,
   ResolveReasoningHostOnlyOp,
   ResolveRpgCardCorpus,
@@ -538,6 +540,7 @@ export type {
   SetRpgPointer,
   TurnKind,
 } from "./rpg-ops.ts";
+export { NEXT_TURN_PREVIEW } from "./rpg-ops.ts";
 export type {
   AddCharacterToChatOp,
   AddCharacterToChatParams,

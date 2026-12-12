@@ -32,8 +32,8 @@ import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { generationOf, generationReadOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
-import type { TurnNeeds, TurnPrefill, TurnRouteFacts } from "../contract/turn-route.ts";
-import { TurnRoute } from "../contract/turn-route.ts";
+import type { TurnNeeds, TurnPrefill, TurnRoute, TurnRouteFacts } from "../contract/turn-route.ts";
+import { mintTurnRoute } from "../contract/turn-route.ts";
 import { prefillFitFor } from "../plan/compose.ts";
 import { structuredTargetOf } from "../plan/target.ts";
 import { composedTurnOf, selectChatRequest } from "../route/index.ts";
@@ -71,7 +71,7 @@ function probeTurn(connection: TranscriptChatRequest["connection"], needs: TurnN
     posture: needs.posture,
     systemPrompt: { static: "", dynamic: "" },
     history: asked.continues ? [PROBE_USER_ROW, PROBE_ASSISTANT_ROW] : [PROBE_USER_ROW],
-    tools: asked.tools || asked.terminal ? [PROBE_TOOL] : undefined,
+    tools: asked.tools || asked.terminal ? (needs.toolDefinitions ?? [PROBE_TOOL]) : undefined,
     toolChoice: asked.tools && needs.forced === true ? FORCED_TOOL_CHOICE : undefined,
     terminalToolsAttached: asked.terminal,
     prefillReasoning: asked.continues ? needs.prefillReasoning : undefined,
@@ -179,7 +179,7 @@ function routeAmong(connection: Resolved<ChatTurnTask>, needs: TurnNeeds, reache
     if (sameAsked(asked, step.left)) {
       // A continuation a probe dropped stays dropped: the turn sends no stamp, so no later route revives it.
       const prefill = needs.continues ? { honored: step.left.continues, ...(stoodDown === undefined ? {} : { warning: stoodDown }) } : step.fit;
-      return new TurnRoute(settled(step, needs, prefill));
+      return mintTurnRoute(settled(step, needs, prefill));
     }
     asked = step.left;
   }

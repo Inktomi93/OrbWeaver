@@ -375,9 +375,11 @@ type InferenceSecurityEvent = "connection_owner_mismatch";
 /** Reads the owner's Word lists library lists by name, for a turn's expansion of a preset's attached lists. */
 export type ReadWordListsOp = (ownerId: UserId, names: readonly string[]) => Promise<readonly WordListView[]>;
 
-/** Expand `intent`'s word lists for a chat turn on `connection` that leaves `names` alone: the one read of the turn's
- *  lists. The caller hands the result to the turn-route door and to the send. */
-export type WordedIntentOp = (connection: Resolved, intent: UserIntent, names?: readonly string[] | undefined) => Promise<WordedIntent>;
+/** Expand `intent`'s word lists for a turn on `connection` that leaves `names` alone: the one read of the turn's lists.
+ *  The caller hands the result to the turn-route door and to the send.
+ *  @param names - the names the send states, or `null` only where no room stands behind the send and so none exist.
+ *  A slop list expands into bias only beside names, so a mint without the send's names can answer another route. */
+export type WordedIntentOp = (connection: Resolved, intent: UserIntent, names: readonly string[] | null) => Promise<WordedIntent>;
 
 export interface InferenceDeps {
   readonly scheduleTimeout: ScheduleOp;

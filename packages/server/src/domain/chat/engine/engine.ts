@@ -2366,6 +2366,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       kind: prep.kind,
       // The connection the turn SENT: on a route whose request sets the window, it carries the turn's own.
       connection: result.request.connection,
+      params: result.request.sent,
       transcript: projectTurnRpgTranscript(canonAll, view, historyMacroNames),
       terminalToolCalls: result.terminalToolCalls,
       terminalToolsCollided: result.terminalToolsCollided,

@@ -11,6 +11,7 @@ import type {
   GetPendingUserText,
   RequestTurnOp,
   ResolveCanonWindow,
+  ResolveNextTurnSpeakerNamesOp,
   ResolveRegexSources,
   ResolveRpgCardCorpus,
   ResolveRpgParticipants,
@@ -254,6 +255,9 @@ export interface ChatComposeResult extends AsyncDisposable {
     readonly claimChat: ClaimChatOp;
     /** The roster projection — the tracker view's roster ∪ sheets source. */
     readonly resolveRpgParticipants: ResolveRpgParticipants;
+    /** The names the room's next turn states, by the turn's own rule: the one door a pre-turn read that mints the
+     *  turn's params reads them through. */
+    readonly resolveNextTurnSpeakerNames: ResolveNextTurnSpeakerNamesOp;
     /** The chat's PRESENT host userId (role='host', D19) when that host consents (present and enabled) — the
      *  human whose connection a member's game read judges. Resolved by ROLE, never join order (a handoff swaps
      *  roles in place — the first-joined human is NOT the host). `null` = a hostless room or a disabled host, so a
@@ -350,7 +354,6 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     connection: input.connection,
     roleClientsFor: input.roleClientsFor,
     resolveHostPrincipal: realHostPrincipal,
-    resolveUtilityPresetParams: input.resolveUtilityPresetParams,
     wordedIntent: input.wordedIntent,
     beginObservation: (parent) => createGenerationObservationSink({ db, now, applyStatsDelta: stats.applyStatsDelta }, parent, chatCtx),
     newChatTurnId,
@@ -524,7 +527,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     summarize: inferenceOps.summarize,
     resolveSpeakerReranker: inferenceOps.resolveSpeakerReranker,
     resolveSpeakerArbiter: inferenceOps.resolveSpeakerArbiter,
-    summarizerContextTokens: inferenceOps.summarizerContextTokens,
+    summarizerRoute: inferenceOps.summarizerRoute,
     summarizeAvailability: inferenceOps.summarizeAvailability,
     embedContextTokens: inferenceOps.embedContextTokens,
     resolveUtilityPresetParams: input.resolveUtilityPresetParams,
@@ -625,6 +628,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
       setRpgPointer: createSetRpgPointer(chatCtx, { claimChat }),
       claimChat,
       resolveRpgParticipants: createResolveRpgParticipants(chatCtx),
+      resolveNextTurnSpeakerNames: chatBundle.resolveNextTurnSpeakerNames,
       resolveConsentingHostUserId: createLoadConsentingHostUserId({ db, resolveUserEnabled: input.resolveUserEnabled }),
       resolveCanonWindow: createResolveCanonWindow(chatCtx),
       resolveCardCorpus: createResolveRpgCardCorpus(chatCtx),

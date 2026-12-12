@@ -11,9 +11,11 @@ import {
   VLLM_PROVIDER_ID,
   WARNING_CODE,
 } from "@orb/contracts/inference";
-import type { Resolved, TurnNeeds } from "@orb/inference";
+import type { ChatTool, Resolved, TurnNeeds } from "@orb/inference";
 import { turnRouteOf } from "@orb/inference";
+import { projectToolInput } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
+import { z } from "zod";
 import { onRoute } from "#inference/contract/resolved.ts";
 import { carriesOfferedTools } from "#inference/roles/chat-rounds.ts";
 import { PREFILL_TURNS } from "../plan/plan.fixtures.ts";
@@ -163,4 +165,46 @@ test("a side generation is answered among its own wire's routes, where a chat tu
   const route = turnRouteOf(summarize, CONTINUED_TOOL_TURN);
   expect(route.connection.wire).toBe(summarize.wire);
   expect(route.connection.task).toBe("chat");
+});
+
+/** A tool the forced round offers, which a default-on row sends strict. */
+function strictlySent(name: string): ChatTool {
+  return { type: "function", name, description: `Write ${name}.`, inputSchema: projectToolInput(z.object({ value: z.string() })) };
+}
+
+// An own server whose grammar compiles every tool strict by default and takes one strict tool per request.
+const ONE_STRICT_TOOL = declaredCapabilitySchema.parse({
+  kind: "generation",
+  server: { detectServer: false },
+  generation: { input: ["text"], tools: { parallel: true, silencesProse: false }, output: { structured: ["schema"], structuredLimits: { maxStrictTools: 1 } } },
+  routes: [
+    {
+      route: { wire: "openai-compat", api: "chat-completions", path: null },
+      features: { strictJson: "default-on", structuredCarrier: "compiled" },
+    },
+  ],
+});
+
+// The forced round's own tools decide whether its composed request keeps the forced choice: a strict-tool ceiling the
+// set breaks refuses the composition, so the round would send without its forced call. Red on a stand-in tool: one
+// tool never breaks the ceiling, so the door answers the choice held.
+test("a forced round's choice is answered with the round's own tools, which a strict-tool ceiling can refuse", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "m", declared: ONE_STRICT_TOOL });
+  const forced: TurnNeeds = { ...TOOL_TURN, forced: true };
+  const two = turnRouteOf(connection, { ...forced, toolDefinitions: [strictlySent("mood"), strictlySent("place")] });
+  expect([two.forcedRound, two.choiceForced]).toEqual([true, false]);
+  // Control: one strict tool fits the ceiling, and the forced choice holds.
+  expect(turnRouteOf(connection, { ...forced, toolDefinitions: [strictlySent("mood")] }).choiceForced).toBe(true);
+});
+
+// A route's constructor is reachable from any route, but only the door holds its key. Red on a keyless constructor: a
+// copied fact set becomes a route the door never chose.
+test("a route's own constructor refuses to mint a route outside the door", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "gpt-6.2-sol", api: "auto" });
+  const route = turnRouteOf(connection, TOOL_TURN);
+  const forge = (...args: readonly unknown[]): unknown => Reflect.construct(route.constructor, args);
+  expect(() => forge({ connection, toolsRide: true })).toThrow(TypeError);
+  expect(() => forge(Symbol("turn-route"), { connection, toolsRide: true })).toThrow(TypeError);
 });

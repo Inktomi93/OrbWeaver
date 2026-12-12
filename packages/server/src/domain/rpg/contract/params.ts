@@ -27,7 +27,7 @@ import type {
   RpgTrackerDef,
   RpgTrackerView,
 } from "@orb/contracts/rpg";
-import type { WordedIntent, WordFreeIntent } from "@orb/inference";
+import type { SentIntent, WordFreeIntent } from "@orb/inference";
 import type { CelValue } from "@orb/kit/cel";
 
 import type {
@@ -48,8 +48,9 @@ import type {
 export interface RpgStateParams {
   /** A state round's own params, which state no word list. */
   readonly round: WordFreeIntent;
-  /** The room's character turn's params, its word lists expanded as the turn expands them. */
-  readonly turn: WordedIntent;
+  /** The room's character turn's params, its word lists expanded once with the names that turn states: the sent
+   *  params of a completed turn, or the next turn's minted ahead of it. */
+  readonly turn: SentIntent;
 }
 
 // ── persistence-layer params (W1a) ──────────────────────────────────────────────────────────────────────

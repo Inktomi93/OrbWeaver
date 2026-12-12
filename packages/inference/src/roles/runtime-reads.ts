@@ -227,7 +227,7 @@ export function tokenReads(
       };
     },
     wordStatus: async (resolved, intent, entries, signal): Promise<{ readonly antislop: boolean; readonly entries: readonly WordStatus[] }> => {
-      const worded = await wordedIntent(deps.readWordLists, resolved, { ...intent, wordExtras: [...(intent.wordExtras ?? []), ...entries] }, undefined);
+      const worded = await wordedIntent(deps.readWordLists, resolved, { ...intent, wordExtras: [...(intent.wordExtras ?? []), ...entries] }, null);
       const sent = turnRouteOf(resolved, { params: worded, tools: false, terminal: false, continues: false }).connection;
       const gate = proxyGateOf(sent);
       const { lookup, forget } = built.openAiCompat.tokens;

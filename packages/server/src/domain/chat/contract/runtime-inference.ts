@@ -17,7 +17,6 @@ export interface ChatInferenceDeps {
   readonly connection: ChatConnectionOps;
   readonly roleClientsFor: (funderUserId: UserId) => Promise<RoleClientsWithSignal>;
   readonly resolveHostPrincipal: ResolveHostPrincipalOp;
-  readonly resolveUtilityPresetParams: ChatContext["resolveUtilityPresetParams"];
   readonly wordedIntent: WordedIntentOp;
   readonly beginObservation: BeginGenerationObservation;
   readonly newChatTurnId: ChatContext["newChatTurnId"];
@@ -28,12 +27,6 @@ export interface ChatInferenceDeps {
 export interface ChatInferenceOps
   extends Pick<
       ChatContext,
-      | "resolveChat"
-      | "resolveSpeakerReranker"
-      | "resolveSpeakerArbiter"
-      | "summarizerContextTokens"
-      | "embedContextTokens"
-      | "summarizeAvailability"
-      | "summarize"
+      "resolveChat" | "resolveSpeakerReranker" | "resolveSpeakerArbiter" | "summarizerRoute" | "embedContextTokens" | "summarizeAvailability" | "summarize"
     >,
     Pick<ChatServiceDeps, "resolveConnection" | "checkSendAvailability"> {}

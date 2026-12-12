@@ -102,7 +102,7 @@ async function send(
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
     // The turn's lists expand once, through the runtime's own mint, as a chat turn expands them.
-    params: await root.app.runtime.wordedIntent(connection, options.params ?? {}, options.slopAllowNames),
+    params: await root.app.runtime.wordedIntent(connection, options.params ?? {}, options.slopAllowNames ?? null),
     systemPrompt: { static: SYSTEM_TEXT, dynamic: options.dynamicSystem ?? "" },
     history: options.history ?? [USER_LINE],
     ...(options.responseFormat === undefined ? {} : { responseFormat: options.responseFormat }),
@@ -968,7 +968,7 @@ async function sendLlama(params: UserIntent): Promise<{ readonly body: RecordedR
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     connection: transcriptConnection(connection),
-    params: await root.app.runtime.wordedIntent(connection, params),
+    params: await root.app.runtime.wordedIntent(connection, params, null),
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
     history: [USER_LINE],
   });

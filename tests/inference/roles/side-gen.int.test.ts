@@ -651,6 +651,37 @@ test("(8) a word-keyed logit bias resolves to token ids through the server's tok
   expect(chats[0]?.body["logit_bias"]).toEqual({ "69": -100, "108": -100, "97": -100 });
 });
 
+// A side generation sends the expansion its route probe minted, and reads no list again: the probe and the send weigh
+// one value, so a list edited between them cannot split them. Red when the send re-expands: it reads the edited list
+// and biases the phrase the probe never weighed.
+test("(8b) a summarize call that carries its probe's expansion sends that expansion, not a fresh read", async () => {
+  const chats: RecordedRequest[] = [];
+  using chat = openAiServer(chats, () => ({}), 2);
+  const server: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/tokenize")) {
+      const word = z.string().parse((await recordRequest(request)).body["prompt"]);
+      const ids = Array.from(word).map((char) => char.codePointAt(0) ?? 0);
+      return Promise.resolve(Response.json({ count: ids.length, ["max_model_len"]: 4096, tokens: ids, ["token_strs"]: Array.from(word) }));
+    }
+    return chat.execute(request);
+  };
+  await using root = await createRuntimeRoot({ providerFetch: server });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const list = await caller.wordLists.create({ name: "Tells", effect: -50, entries: ["Ela"] });
+  const connection = await wireConnection(root, { task: "summarize", providerId: VLLM_PROVIDER_ID, model: "local-model", baseUrl: LOCAL_URL });
+  const preset = { wordLists: ["Tells"] };
+  const words = await root.app.runtime.wordedIntent(connection, preset, null);
+  await caller.wordLists.update({ id: list.id, add: ["Bo"] });
+
+  const executor = root.app.runtime.executor;
+  await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], ...preset, words });
+  expect(chats[0]?.body["logit_bias"]).toEqual({ "69": -50, "108": -50, "97": -50 });
+  // Control: a call with no minted expansion reads the list as it stands, edit included.
+  await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], ...preset });
+  expect(chats[1]?.body["logit_bias"]).toEqual({ "69": -50, "108": -50, "97": -50, "66": -50, "111": -50 });
+});
+
 test("(9) a chat template's role refusal on summarize reads as the chat turn's fix, and is not retried", async () => {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({ status: 500, error: "System message must be at the beginning." }));

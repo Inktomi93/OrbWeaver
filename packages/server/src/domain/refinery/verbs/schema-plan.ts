@@ -48,7 +48,7 @@ export function createPlanSchema(deps: SchemaPlanDeps): RefineryContext["planSch
     if (!canFund(connection, "structured")) {
       return { outcome: "background-refused", model: connection.model };
     }
-    const params = await deps.wordedIntent(connection, (await deps.resolveUtilityPresetParams(ownerId)) ?? {});
+    const params = await deps.wordedIntent(connection, (await deps.resolveUtilityPresetParams(ownerId)) ?? {}, null);
     const preview = previewFit(connection, params, { name: SCHEMA_PREVIEW_NAME, schema });
     if (preview.ok) {
       return { outcome: "sends", model: connection.model, carrier: preview.native ? "native" : "tool" };

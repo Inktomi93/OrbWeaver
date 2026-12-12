@@ -36,7 +36,7 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
   const deps = createRpgRoundsContext(input);
   // Nothing resolved ⇒ no model write path AND no fold — the fail-closed verdict every degraded arm returns.
   const closed = { trackersReadOnly: true, foldGuarded: true, canPopulate: false, structuredUnavailable: false };
-  return async (chatId, funderUserId) => {
+  return async (chatId, funderUserId, voice) => {
     const game = await findGameByChat(deps.db, chatId);
     if (game === undefined || funderUserId === null) {
       return closed; // no game, or no host to fund a turn — a defensive readonly is harmless
@@ -47,7 +47,7 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
     if (conn === null) {
       return closed;
     }
-    const params = await stateParamsOf(deps, chatId, conn);
+    const params = await stateParamsOf(deps, chatId, conn, voice);
     return {
       trackersReadOnly: deriveTrackersReadOnly(game.config.extractionMode, conn, params),
       foldGuarded: silencesProseOnFold(conn, params.turn),
@@ -60,7 +60,7 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
 /** Build the `resolveStateParams` op: the params the flush asks a state write's route with. */
 export function buildResolveStateParams(input: RpgRoundsAssemblyDeps): RpgContext["resolveStateParams"] {
   const deps = createRpgRoundsContext(input);
-  return async (chatId, conn) => await stateParamsOf(deps, chatId, conn);
+  return async (chatId, turn) => ({ round: await stateRoundIntent(deps, chatId), turn });
 }
 
 /** Which request a state round prices: the structured extraction, the in-turn cheap tool round, or the host resync's tool round. */

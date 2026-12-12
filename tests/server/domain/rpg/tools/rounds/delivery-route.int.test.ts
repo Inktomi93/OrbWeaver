@@ -11,8 +11,10 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { DeclaredCapability, DeclaredRoute } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { createPersonaSchema } from "@orb/contracts/persona";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgStateCaptureVehicle } from "@orb/contracts/rpg";
+import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -141,6 +143,59 @@ test("a folded game's fold is judged with the params its character turn sends", 
   await using unstated = await gameRoomOn({}, EFFORT_MOVES_THE_FOLD, "folded");
   expect((await unstated.root.services.rpg.getGame({ principal: unstated.owner, chatId: unstated.chatId })).effectiveDelivery).toMatchObject({
     path: "folded",
+  });
+});
+
+const SLOP_LIST = "Tells";
+/** The one phrase the slop list pushes down: a name, which the turn leaves alone when someone in the room bears it. */
+const SLOP_NAME = "Mira";
+const BIAS_SAMPLING = { temperature: { min: 0, max: 2 }, logitBias: true } as const;
+
+// Chat completions spells word bias and takes no effort; Responses takes the effort, spells no bias and goes mute under
+// tools. A turn whose slop list becomes bias goes to chat completions, where the fold rides; a turn with no bias goes to
+// Responses. A slop list becomes bias only beside the names the turn states, less the phrases those names match.
+const SLOP_MOVES_THE_FOLD: Pick<DeclaredCapability, "generation" | "routes"> = {
+  generation: {
+    input: ["text"],
+    context: { window: 32_000 },
+    tools: { parallel: true, silencesProse: false },
+    sampling: BIAS_SAMPLING,
+    reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+  },
+  routes: [
+    { route: CHAT_ROUTE, capability: { generation: { reasoning: { mode: "none", enabled: false } } } },
+    {
+      route: RESPONSES_ROUTE,
+      capability: { generation: { tools: { parallel: true, silencesProse: true }, sampling: { ...BIAS_SAMPLING, logitBias: false } } },
+    },
+  ],
+};
+
+/** A folded game room whose preset carries the slop list; with `personaName`, the host speaks in the room as it. */
+async function slopRoom(personaName?: string): Promise<ChatRoot> {
+  const h = await gameRoomOn({ effort: "high", slopList: SLOP_LIST }, SLOP_MOVES_THE_FOLD, "folded");
+  await h.caller.wordLists.create({ name: SLOP_LIST, effect: WORD_EFFECT_DEFAULT, entries: [SLOP_NAME] });
+  if (personaName !== undefined) {
+    const persona = await h.caller.persona.create({ input: createPersonaSchema.parse({ name: personaName, description: "The host's voice." }) });
+    await h.root.services.persona.setActivePersona({ principal: h.owner, chatId: h.chatId, personaId: persona.id });
+  }
+  return h;
+}
+
+// The fold verdict mints the turn's params with the names that turn states, the room's characters and its persona's.
+// Red on a nameless mint: the slop list never becomes bias, the turn reads as going to Responses, and a room whose
+// turns fold on chat completions is told its fold stands down.
+test("a folded game's fold is judged with the names its character turn states", async () => {
+  await using unnamed = await slopRoom();
+  expect((await unnamed.root.services.rpg.getGame({ principal: unnamed.owner, chatId: unnamed.chatId })).effectiveDelivery).toMatchObject({
+    path: "folded",
+  });
+  // The persona bears the slop list's one phrase, so the list leaves it alone, no bias rides, and the turn goes to
+  // Responses, where the fold would silence the prose.
+  await using named = await slopRoom(SLOP_NAME);
+  expect((await named.root.services.rpg.getGame({ principal: named.owner, chatId: named.chatId })).effectiveDelivery).toMatchObject({
+    path: "tool-round",
+    fallbackReason: "local-engine-fold-guard",
   });
 });
 

@@ -135,7 +135,7 @@ async function runTurn(spec: TurnSpec): Promise<Turn> {
       signal: new AbortController().signal,
       connection: transcriptConnection(connection),
       // The turn's lists expand once, through the runtime's own mint, as a chat turn expands them.
-      params: await root.app.runtime.wordedIntent(connection, spec.params, spec.names),
+      params: await root.app.runtime.wordedIntent(connection, spec.params, spec.names ?? null),
       systemPrompt: { static: "system", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Tell me." }] }],
       ...(spec.names === undefined ? {} : { slopAllowNames: spec.names }),

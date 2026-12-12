@@ -49,7 +49,7 @@ export async function loopTurnRoute(
     }
     throw err;
   }
-  const intent = await ctx.wordedIntent(resolved, presetFold(await ctx.resolveBuddyPresetParams(principal.userId)));
+  const intent = await ctx.wordedIntent(resolved, presetFold(await ctx.resolveBuddyPresetParams(principal.userId)), null);
   const route = turnRouteOf(resolved, { params: intent, tools: true, terminal: false, continues: false });
   if (!route.toolsRide) {
     throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your familiar's model makes no tool calls; assign a model that does");
