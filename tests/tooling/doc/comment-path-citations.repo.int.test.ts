@@ -39,7 +39,7 @@ import {
   symbolCitesIn,
   URL_RE,
 } from "../../../tooling/src/eslint/cites.ts";
-import { exportedNames, spelledMembers, topLevelDeclarations } from "../../../tooling/src/unwired/declared-names.ts";
+import { exportedNames, spelledMembers, starExportSpecifiers, topLevelDeclarations } from "../../../tooling/src/unwired/declared-names.ts";
 import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import type { Source, Span, Tracked } from "./_sources.ts";
@@ -609,11 +609,12 @@ function spanLines(text: string): { readonly part: string; readonly before: stri
 
 // What one file declares: each top-level binding with the member names its declarations spell (null where a
 // declaration spells none), every member a top-level statement spells, a default export's included, and the names its
-// export lists carry.
+// export lists carry, and the modules it re-exports whole.
 interface Declared {
   readonly bindings: ReadonlyMap<string, readonly (ReadonlySet<string> | null)[]>;
   readonly members: ReadonlySet<string>;
   readonly exported: ReadonlySet<string>;
+  readonly reexported: readonly string[];
 }
 
 /** Each file's declared names, every text parsed alone through the TypeScript 7 compiler in one batch. */
@@ -627,7 +628,7 @@ function declaredIn(texts: ReadonlyMap<string, string>): ReadonlyMap<string, Dec
       bindings.set(name, [...(bindings.get(name) ?? []), spelledMembers(declaration)]);
     }
     const members = new Set(source.statements.flatMap((statement) => [...(spelledMembers(statement) ?? [])]));
-    return { bindings, members, exported: new Set(exportedNames(source)) };
+    return { bindings, members, exported: new Set(exportedNames(source)), reexported: starExportSpecifiers(source) };
   });
 }
 
@@ -648,10 +649,46 @@ function symbolFiles(citer: string, written: string, tracked: Tracked): string[]
   return [...tracked.paths].filter((file) => file.endsWith(`/${path}`));
 }
 
-// Whether a file declares the cite's name and spells every member it reads off it. A name only an export list carries,
-// and a declaration whose members come from a type it refers to, have members the checker would have to read. A bare
-// name may be a member a top-level declaration spells, such as a verb in the object a domain's factory returns.
-function holds(declared: Declared | undefined, { home, members }: SymbolCite): boolean {
+// The tracked files a file's whole re-exports name: relative specifiers only, since a door re-exports its own module.
+function reexportedFiles(file: string, declared: Declared | undefined, tracked: Tracked): string[] {
+  return (declared?.reexported ?? []).flatMap((specifier) => {
+    const target = posix.normalize(posix.join(dirname(file), specifier));
+    return specifier.startsWith(".") && tracked.paths.has(target) ? [target] : [];
+  });
+}
+
+/** Each named file's declared names, and those of every module it re-exports whole, through any chain of doors. */
+function declaredThrough(files: ReadonlySet<string>, tracked: Tracked, read: (path: string) => string): ReadonlyMap<string, Declared> {
+  const declared = new Map<string, Declared>();
+  let wanted = files;
+  while (wanted.size > 0) {
+    const parsed = declaredIn(new Map([...wanted].map((file) => [file, read(file)] as const)));
+    for (const [file, names] of parsed) {
+      declared.set(file, names);
+    }
+    wanted = new Set([...parsed].flatMap(([file, names]) => reexportedFiles(file, names, tracked)).filter((file) => !declared.has(file)));
+  }
+  return declared;
+}
+
+// Whether a file declares the cite's name and spells every member it reads off it, or re-exports whole a module that
+// does. A name only an export list carries, and a declaration whose members come from a type it refers to, have members
+// the checker would have to read. A bare name may be a member a top-level declaration spells, such as a verb in the
+// object a domain's factory returns.
+function holds(file: string, cite: SymbolCite, declared: ReadonlyMap<string, Declared>, tracked: Tracked): boolean {
+  const seen = new Set<string>();
+  const visit = (at: string): boolean => {
+    if (seen.has(at)) {
+      return false;
+    }
+    seen.add(at);
+    const names = declared.get(at);
+    return holdsIn(names, cite) || reexportedFiles(at, names, tracked).some(visit);
+  };
+  return visit(file);
+}
+
+function holdsIn(declared: Declared | undefined, { home, members }: SymbolCite): boolean {
   const spelled = declared?.bindings.get(home);
   if (spelled === undefined) {
     return declared?.exported.has(home) === true || (members.length === 0 && declared?.members.has(home) === true);
@@ -667,9 +704,9 @@ function deadSymbolCites(files: readonly CitingFile[], tracked: Tracked, read: (
       symbolCitesIn(text).map((cite) => ({ where: `${path}:${String(line)}`, cite, files: symbolFiles(path, cite.path, tracked) })),
     ),
   );
-  const declared = declaredIn(new Map([...new Set(cites.flatMap(({ files: named }) => named))].map((file) => [file, read(file)] as const)));
+  const declared = declaredThrough(new Set(cites.flatMap(({ files: named }) => named)), tracked, read);
   return cites
-    .filter(({ cite, files: named }) => !named.some((file) => holds(declared.get(file), cite)))
+    .filter(({ cite, files: named }) => !named.some((file) => holds(file, cite, declared, tracked)))
     .map(({ where, cite }) => `${where} ${[cite.home, ...cite.members].join(".")} in ${cite.path}`);
 }
 
@@ -744,7 +781,8 @@ describe("the real tree", () => {
     });
   });
 
-  test("no law document, rule, work item or code comment cites a code file by line number", () => {
+  // Measured 14-18 s alone and 36-94 s beside a parallel scan, past the slow tag's budget.
+  test("no law document, rule, work item or code comment cites a code file by line number", { tags: ["slow"], timeout: 300_000 }, () => {
     const files = lineCitingFiles(trackedFiles());
     // A read that missed a kind of citer would pass every line cite in it.
     expect(
@@ -753,7 +791,8 @@ describe("the real tree", () => {
     expect(codeLineCites(files)).toStrictEqual([]);
   });
 
-  test("every code symbol a law document, rule, work item or code comment pairs with a file is declared there", { timeout: 300_000 }, () => {
+  // Measured 15-28 s alone; one compiler process parses every cited file.
+  test("every code symbol a law document, rule, work item or code comment pairs with a file is declared there", { tags: ["slow"], timeout: 300_000 }, () => {
     const tracked = trackedFiles();
     expect(deadSymbolCites(lineCitingFiles(tracked), tracked)).toStrictEqual([]);
   });
@@ -920,13 +959,15 @@ describe("the line-cite reader", () => {
 });
 
 describe("the symbol-cite reader", () => {
-  test("refuses a renamed symbol, a gone member and a file that names nothing, and passes a declared name, a member, an export, a factory's verb and a prose word", () => {
+  test("refuses a renamed symbol, a gone member and a file that names nothing, and passes a declared name, a member, an export, a door's whole re-export, a factory's verb and a prose word", () => {
     const planted: Readonly<Record<string, string>> = {
       "packages/x/src/ring.ts":
         'export class RequestRing {\n  #recordSizes(): void {}\n}\nexport const mintTurnId = (): string => "t";\nexport { mintTurnId as mintId };\nexport function verbs(): object {\n  const local = 1;\n  return { readRing: (): number => local };\n}\n',
       "packages/x/src/use.ts":
         "// `RequestRing.#recordSizes` in `packages/x/src/ring.ts` records it, `mintId` in ./ring.ts names it, `readRing` in\n// `ring.ts` serves it and the values in ring.ts stay English; after a rename `mintTurnKey` in `ring.ts`,\n// `RequestRing.#recordBody` in `src/ring.ts` and the local `local` in `ring.ts` are gone.\nexport {};\n",
-      "docs/law/Law.md": "# Law\n\nThe id comes from `mintTurnId` in `packages/x/src/ring.ts`, never from `mintTurnId` in `packages/x/src/gone.ts`.\n",
+      "packages/x/src/index.ts": 'export * from "./ring.ts";\n',
+      "docs/law/Law.md":
+        "# Law\n\nThe id comes from `mintTurnId` in `packages/x/src/ring.ts`, read through its door as `mintTurnId` in `packages/x/src/index.ts`, never from `mintTurnId` in `packages/x/src/gone.ts` or `mintTurnKey` in `packages/x/src/index.ts`.\n",
     };
     const tracked: Tracked = { paths: new Set(Object.keys(planted)), basenames: new Set() };
     const files = lineCitingFiles(tracked, (path) => planted[path] ?? "");
@@ -935,6 +976,7 @@ describe("the symbol-cite reader", () => {
       "packages/x/src/use.ts:1 RequestRing.#recordBody in src/ring.ts",
       "packages/x/src/use.ts:1 local in ring.ts",
       "docs/law/Law.md:1 mintTurnId in packages/x/src/gone.ts",
+      "docs/law/Law.md:1 mintTurnKey in packages/x/src/index.ts",
     ]);
   });
 });

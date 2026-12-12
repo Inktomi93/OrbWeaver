@@ -52,6 +52,11 @@ const DECLARATIONS = [
   "}",
   "const isAbortArrow = (name: string): boolean => ABORT_PATTERN.test(name);",
   "const aliasFn = isAbortName;",
+  'const WIDE: string = "AbortError";',
+  "const WIDE_NAMES: readonly string[] = [WIDE];",
+  "function isWideName(name: string): boolean {",
+  "  return name === WIDE;",
+  "}",
   "function isWireRecord(value: unknown): value is Record<string, unknown> {",
   '  return typeof value === "object" && value !== null;',
   "}",
@@ -59,7 +64,7 @@ const DECLARATIONS = [
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
   "  return `failed: ${name}`;",
   "}",
-  "export const keep = [error, vendor, wrapped, thrown, maybe, sent, named, domAbort, ABORT_NAMES, isAbortName, describe, SHAPE, isAbortArrow, aliasFn, isAlwaysAllowedHost, isWireRecord] as const;",
+  "export const keep = [error, vendor, wrapped, thrown, maybe, sent, named, domAbort, ABORT_NAMES, isAbortName, describe, SHAPE, isAbortArrow, aliasFn, isAlwaysAllowedHost, isWireRecord, isWideName, WIDE_NAMES] as const;",
 ].join("\n");
 
 async function findings(probe: (typeof PROBES)[number], body: string): Promise<number> {
@@ -137,6 +142,14 @@ test.for([
     "export function f(): boolean {\n  class DOMException extends Error {\n    override readonly name: string = ABORT_NAME;\n  }\n  return new DOMException().name === ABORT_NAME;\n}",
     1,
   ],
+  ["an equality against a name a widened const holds", "export const f = (): boolean => error.name === WIDE;", 1],
+  [
+    "a switch case on a name a widened const holds",
+    "export function f(): number {\n  switch (error.name) {\n    case WIDE:\n      return 1;\n    default:\n      return 0;\n  }\n}",
+    1,
+  ],
+  ["a callee that compares with a widened const", "export const f = (): boolean => isWideName(error.name);", 1],
+  ["a membership in a widened list of held names", "export const f = (): boolean => WIDE_NAMES.includes(error.name);", 1],
 ] as const)("refuses %s", async ([, body, count]) => {
   for (const probe of PROBES) {
     expect(await findings(probe, body), probe.path).toBe(count);

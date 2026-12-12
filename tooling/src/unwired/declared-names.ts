@@ -56,6 +56,19 @@ export function exportedNames(source: SourceFile): readonly string[] {
   );
 }
 
+/** The module specifiers a file re-exports whole with `export * from`, as written. A namespace re-export
+ *  (`export * as trace from …`) binds one name and is no whole re-export. */
+export function starExportSpecifiers(source: SourceFile): readonly string[] {
+  return source.statements.flatMap((statement) =>
+    isExportDeclaration(statement) &&
+    statement.exportClause === undefined &&
+    statement.moduleSpecifier !== undefined &&
+    isStringLiteral(statement.moduleSpecifier)
+      ? [statement.moduleSpecifier.text]
+      : [],
+  );
+}
+
 /** The member names a declaration spells at any depth, or null when its members come from a type it only refers to (an
  *  alias of `Omit<…>`, a function's return): those the checker would have to read, so no member is judged gone. */
 export function spelledMembers(declaration: Node): ReadonlySet<string> | null {

@@ -47,7 +47,7 @@ import type { HostDeadline } from "./contract/process-protocol.ts";
 import { installCpuGuard, openCpuInvocation, openCpuWindow, pumpGuestJobs, releaseParkedSettlements } from "./cpu-guard.ts";
 import type { GuestMarshal } from "./marshal.ts";
 import { createGuestMarshal } from "./marshal.ts";
-import type { InFlightCounter, MembraneRuntime } from "./membrane.ts";
+import type { HostDeadlines, InFlightCounter, MembraneRuntime } from "./membrane.ts";
 import { getPluginQuickJS } from "./module.ts";
 // An ended invocation's error is surfaced as DATA on the outcome (nothing crosses back into the guest: its realm is
 // torn down). The domain's crash policy sees it as a rejected `invoke`, so a hang counts toward the auto-disable.
@@ -255,12 +255,46 @@ function upsertSurface(surfaces: PluginSurfaceRegistration[], registration: Plug
   surfaces.push(registration);
 }
 
+// The host's record of the host calls that met their deadline, kept by the invocation that made each call. A call
+// stamped between invocations, or one whose invocation has already answered, records nothing, so a floated call from an
+// earlier invocation is never charged to a later one.
+class InvocationDeadlines implements HostDeadlines {
+  #serial = 0;
+  #running: number | null = null;
+  readonly #met = new Map<number, HostDeadline>();
+
+  open(): number {
+    this.#serial += 1;
+    this.#running = this.#serial;
+    return this.#serial;
+  }
+
+  close(): void {
+    this.#running = null;
+  }
+
+  readonly current = (): number | null => this.#running;
+
+  readonly record = (invocation: number, deadline: HostDeadline): void => {
+    if (invocation === this.#running && !this.#met.has(invocation)) {
+      this.#met.set(invocation, deadline);
+    }
+  };
+
+  take(invocation: number): HostDeadline | undefined {
+    const deadline = this.#met.get(invocation);
+    this.#met.delete(invocation);
+    return deadline;
+  }
+}
+
 interface ResidentState {
   chat: InvocationChat | null;
   token: string | null;
   /** Concurrent STARTED-AND-UNSETTLED host-fn impls for this INSTANCE (never reset between invocations — host
    *  work outlives its invocation, so an invocation-scoped count is not a count of work). See `InFlightCounter`. */
   readonly inFlight: InFlightCounter;
+  readonly deadlines: InvocationDeadlines;
   readonly tools: PluginToolRegistration[];
   readonly transforms: PluginTransformRegistration[];
   readonly events: PluginEventSubscription[];
@@ -336,6 +370,7 @@ export class Sandbox implements Disposable {
       chat: null,
       token: null,
       inFlight: { count: 0, argBytes: 0, controllers: new Set(), settlements: new Set() },
+      deadlines: new InvocationDeadlines(),
       tools: [],
       transforms: [],
       events: [],
@@ -362,6 +397,7 @@ export class Sandbox implements Disposable {
             currentAutomationDepth: opts.membrane.currentAutomationDepth,
             currentToken: (): string | null => state.token,
             inFlight: state.inFlight,
+            deadlines: state.deadlines,
             pending: state.pending,
             holdings: { surfaceIds: new Set(), frames: 0, commands: 0, tools: 0, subscriptions: 0 },
             collectTool: (reg, handler): void => {
@@ -732,9 +768,24 @@ export class Sandbox implements Disposable {
     return interrupted && !outcome.ok ? { ...outcome, ended: true } : outcome;
   }
 
+  // One invocation, under the host's own record of the host-call deadlines it met: a failure that met one carries the
+  // first, so the outcome names a deadline only when this invocation's own call ran past its bound. Nothing the guest
+  // throws or copies reaches the record.
+  private async runInvocation(produce: GuestProduce, cancel: AbortSignal, serialize: SerializeGuest): Promise<EvalOutcome> {
+    const invocation = this.state.deadlines.open();
+    let outcome: EvalOutcome;
+    try {
+      outcome = await this.settleInvocation(produce, cancel, serialize);
+    } finally {
+      this.state.deadlines.close();
+    }
+    const hostDeadline = this.state.deadlines.take(invocation);
+    return outcome.ok || hostDeadline === undefined ? outcome : { ...outcome, hostDeadline };
+  }
+
   // One invocation inside its open CPU account: the synchronous run, the race against its settlement wall, and the read
   // of what it settled to.
-  private async runInvocation(produce: GuestProduce, cancel: AbortSignal, serialize: SerializeGuest): Promise<EvalOutcome> {
+  private async settleInvocation(produce: GuestProduce, cancel: AbortSignal, serialize: SerializeGuest): Promise<EvalOutcome> {
     const started = this.startGuest(produce);
     if ("outcome" in started) {
       return started.outcome;
@@ -771,10 +822,12 @@ export class Sandbox implements Disposable {
         return { outcome: { ok: false, error: { name: "Error", message: result.refusal }, logs: [] } };
       }
       if (result.error) {
-        const marks = this.hostMarksOf(result.error);
+        const refusedCapability = this.marshal.refusedCapabilityOf(result.error);
         const error = readError(this.marshal, result.error);
         result.error.dispose();
-        return { outcome: { ok: false, error, logs: this.log.drain(), ...marks } };
+        return {
+          outcome: { ok: false, error, logs: this.log.drain(), ...(refusedCapability === undefined ? {} : { refusedCapability }) },
+        };
       }
       const handle = result.value;
       const native = this.marshal.settlementOf(handle);
@@ -785,20 +838,13 @@ export class Sandbox implements Disposable {
     }
   }
 
-  // The host's verified marks on a failed guest value: the capability a refusal named, the host call a deadline ended.
-  private hostMarksOf(error: QuickJSHandle): { readonly refusedCapability?: PluginCapability; readonly hostDeadline?: HostDeadline } {
-    const refusedCapability = this.marshal.refusedCapabilityOf(error);
-    const hostDeadline = this.marshal.hostDeadlineOf(error);
-    return { ...(refusedCapability === undefined ? {} : { refusedCapability }), ...(hostDeadline === undefined ? {} : { hostDeadline }) };
-  }
-
   private readSettled(handle: QuickJSHandle, settled: VmCallResult<QuickJSHandle>, serialize: SerializeGuest): EvalOutcome {
     handle.dispose();
     if (settled.error) {
-      const marks = this.hostMarksOf(settled.error);
+      const refusedCapability = this.marshal.refusedCapabilityOf(settled.error);
       const error = readError(this.marshal, settled.error);
       settled.error.dispose();
-      return { ok: false, error, logs: this.log.drain(), ...marks };
+      return { ok: false, error, logs: this.log.drain(), ...(refusedCapability === undefined ? {} : { refusedCapability }) };
     }
     const value = serialize(this.marshal, settled.value);
     settled.value.dispose();

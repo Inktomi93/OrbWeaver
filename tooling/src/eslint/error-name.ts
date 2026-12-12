@@ -22,6 +22,8 @@
 // - A `name` read off a value a record guard narrowed (`Record<string, unknown>`): wire data, not an error.
 // - A comparison of two names, a dedupe in a collection the code fills itself, a message that mentions the name, and a
 //   `test` method that is not a `RegExp`'s: none compares the name with a class name.
+// - A class name the code builds rather than writes: a template (`${PREFIX}Error`) or the keys of an object
+//   (`Object.keys({ AbortError: 1 })`). The rule reads written literals; a built name is a review question.
 // - A pattern whose source spells no word, only classes and quantifiers (`/^[A-Za-z_$][\w$]{0,59}$/`): it checks the
 //   name's shape before it is recorded and matches no class.
 
@@ -230,9 +232,9 @@ export const errorNameComparisonRule: OrbRule = {
       return held === undefined ? at : written(held);
     };
     // Whether a value is a class name a probe could match: a string literal type other than the base name and the empty
-    // string.
+    // string, written inline or held by a variable whatever type the variable is annotated with.
     const isClassNameLiteral = (node: ts.Node): boolean => {
-      const type = checker.getTypeAtLocation(node);
+      const type = checker.getTypeAtLocation(written(node));
       const members = type.isUnion() ? type.types : [type];
       return members.some((member) => member.isStringLiteral() && member.value !== BASE_NAME && member.value !== "");
     };

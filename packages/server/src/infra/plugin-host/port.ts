@@ -181,7 +181,7 @@ async function runInSlot(resident: Resident, { handler, argsJson, chat, cancel }
     if (outcome.ended === true) {
       throw invocationEnded(outcome.error.message);
     }
-    // A host call past its bound, by the host's own mark: the host's deadline, never a name the guest chose.
+    // This invocation's own host call met its bound, by the host's record of its timer: never a value the guest threw.
     if (outcome.hostDeadline !== undefined) {
       throw new PluginHostDeadlineError(outcome.hostDeadline.hostFunction, outcome.hostDeadline.deadlineMs);
     }

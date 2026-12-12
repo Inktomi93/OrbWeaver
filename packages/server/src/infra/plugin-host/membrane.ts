@@ -92,6 +92,7 @@ import {
 } from "./budgets.ts";
 import type { PluginNetEgress } from "./contract/net-egress.ts";
 import type { LocalPluginHostSeams } from "./contract/port.ts";
+import type { HostDeadline } from "./contract/process-protocol.ts";
 import { pumpGuestJobs, settleInCpuWindow } from "./cpu-guard.ts";
 import type { GuestMarshal, ReadAllowance } from "./marshal.ts";
 import { GuestCallFailure, guestJson } from "./marshal.ts";
@@ -124,6 +125,15 @@ export interface InFlightCounter {
   readonly settlements?: Set<Promise<void>>;
 }
 
+/** The host's own record of the host calls that ran past their deadline, kept by the invocation that made each call.
+ *  A call reads {@link HostDeadlines.current} when it starts and hands that back to {@link HostDeadlines.record} when
+ *  its deadline fires, so the outcome classifier reads a deadline the host's timer met, never a value the guest threw. */
+export interface HostDeadlines {
+  /** The invocation running now, or null between invocations. */
+  readonly current: () => number | null;
+  readonly record: (invocation: number, deadline: HostDeadline) => void;
+}
+
 /** What the Sandbox exposes to the membrane: the granted capability set, the op bridge, the live
  *  invocation-chat accessor + its host-minted opaque token, the per-instance in-flight counter, and the tool
  *  collector (the resident-handler runtime — the Sandbox keeps the guest handler handle, the membrane hands it
@@ -144,6 +154,7 @@ export interface MembraneRuntime {
   readonly currentAutomationDepth: LocalPluginHostSeams["currentAutomationDepth"];
   readonly currentToken: () => string | null;
   readonly inFlight: InFlightCounter;
+  readonly deadlines: HostDeadlines;
   /** Host-call deferreds still in flight (registered on create, deregistered on settle). The Sandbox drains any
    *  remainder before `ctx.dispose()` — an unsettled guest Promise at teardown aborts `JS_FreeRuntime`.
    *
@@ -288,6 +299,7 @@ interface AsyncFnSpec {
   readonly grants: ReadonlySet<PluginCapability>;
   readonly inFlight: InFlightCounter;
   readonly pending: Set<QuickJSDeferredPromise>;
+  readonly deadlines: HostDeadlines;
   readonly log: Logger;
   readonly marshal: GuestMarshal;
   readonly impl: (args: readonly unknown[], signal: AbortSignal) => Promise<unknown>;
@@ -650,6 +662,7 @@ function setUi(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRun
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -726,6 +739,7 @@ function setUi(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRun
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -749,6 +763,7 @@ function setUi(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRun
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -803,6 +818,7 @@ function setChat(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneR
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -818,6 +834,7 @@ function setChat(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneR
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -833,6 +850,7 @@ function setChat(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneR
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -846,6 +864,7 @@ function setChat(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneR
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -881,6 +900,7 @@ function setChat(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneR
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -905,6 +925,7 @@ function setChat(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneR
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1028,6 +1049,7 @@ function setWorldInfo(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1043,6 +1065,7 @@ function setWorldInfo(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1059,6 +1082,7 @@ function setWorldInfo(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1094,6 +1118,7 @@ function setAssets(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membran
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1119,6 +1144,7 @@ function setSearch(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membran
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1150,6 +1176,7 @@ function setImagery(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membra
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1174,6 +1201,7 @@ function setVariables(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: GLOBAL_VARIABLE_KEY_MAX_CHARS,
@@ -1184,6 +1212,7 @@ function setVariables(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: GLOBAL_VARIABLE_KEY_MAX_CHARS + GLOBAL_VARIABLE_VALUE_MAX_BYTES,
@@ -1197,6 +1226,7 @@ function setVariables(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: GLOBAL_VARIABLE_KEY_MAX_CHARS,
@@ -1220,6 +1250,7 @@ function setStorage(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membra
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: PLUGIN_KV_KEY_MAX_CHARS,
@@ -1230,6 +1261,7 @@ function setStorage(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membra
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: PLUGIN_KV_KEY_MAX_CHARS + PLUGIN_KV_VALUE_MAX_BYTES,
@@ -1248,6 +1280,7 @@ function setStorage(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membra
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: PLUGIN_KV_KEY_MAX_CHARS + 2 * PLUGIN_KV_VALUE_MAX_BYTES,
@@ -1263,6 +1296,7 @@ function setStorage(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membra
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: PLUGIN_KV_KEY_MAX_CHARS,
@@ -1276,6 +1310,7 @@ function setStorage(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membra
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     argUnitsMax: PLUGIN_KV_KEY_MAX_CHARS,
@@ -1310,6 +1345,7 @@ function setNotifications(ctx: QuickJSContext, surface: QuickJSHandle, runtime: 
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1344,6 +1380,7 @@ function setLlm(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRu
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1374,6 +1411,7 @@ function setDatabank(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membr
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1401,6 +1439,7 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1425,6 +1464,7 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1446,6 +1486,7 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1469,6 +1510,7 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1487,6 +1529,7 @@ function setCharacter(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Memb
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1855,6 +1898,7 @@ function setPubsub(ctx: QuickJSContext, surface: QuickJSHandle, runtime: Membran
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1894,6 +1938,7 @@ function setNet(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRu
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -1909,6 +1954,7 @@ function setNet(ctx: QuickJSContext, surface: QuickJSHandle, runtime: MembraneRu
     grants: runtime.grants,
     inFlight: runtime.inFlight,
     pending: runtime.pending,
+    deadlines: runtime.deadlines,
     log: runtime.log,
     marshal: runtime.marshal,
     impl: async (args, signal) => {
@@ -2118,7 +2164,7 @@ function settleGuestResult(spec: AsyncFnSpec, deferred: QuickJSDeferredPromise, 
  *  this does NOT claim to be: a spend CEILING (the D46 amendment retired the plugin spend tier
  *  deliberately). It is a concurrency bound, and it is now true. */
 function attachAsync(ctx: QuickJSContext, target: QuickJSHandle, spec: AsyncFnSpec): void {
-  const { ref, grants, inFlight, pending, impl, log, marshal, argUnitsMax = HOST_FN_ARGS_MAX_BYTES } = spec;
+  const { ref, grants, inFlight, pending, deadlines, impl, log, marshal, argUnitsMax = HOST_FN_ARGS_MAX_BYTES } = spec;
   const name = hostFunctionName(ref);
   const capability = HOST_FUNCTION_CAPABILITY[ref];
   // The membrane runs in the broker Worker, whose spans reach no debug surface.
@@ -2159,9 +2205,13 @@ function attachAsync(ctx: QuickJSContext, target: QuickJSHandle, spec: AsyncFnSp
 
     const controller = new AbortController();
     inFlight.controllers?.add(controller);
+    const invocation = deadlines.current();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
+        if (invocation !== null) {
+          deadlines.record(invocation, { hostFunction: name, deadlineMs: HOST_FN_DEADLINE_MS });
+        }
         reject(new PluginHostDeadlineError(name, HOST_FN_DEADLINE_MS));
         controller.abort();
       }, HOST_FN_DEADLINE_MS);
