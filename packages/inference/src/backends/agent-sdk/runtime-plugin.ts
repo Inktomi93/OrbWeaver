@@ -18,12 +18,13 @@ interface AgentSdkPluginFile {
   readonly text: string;
 }
 
-const PLUGIN_NAME = "orbweaver-host-context";
+/** The name the plugin manifest declares, which the runtime lists the plugin under once it has loaded it. */
+export const HOST_CONTEXT_PLUGIN_NAME = "orbweaver-host-context";
 const REGISTER_MODULE = "register.mjs";
 const HOOKS_DIR = "hooks";
 
 const manifest = {
-  name: PLUGIN_NAME,
+  name: HOST_CONTEXT_PLUGIN_NAME,
   version: "1.0.0",
   description: "Leaves the runtime's host-context reminders out of every model request",
 };

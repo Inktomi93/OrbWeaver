@@ -2,6 +2,7 @@
 import process from "node:process";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { readSdkProcessInput } from "@orb/testkit/node/helpers";
+import { reloadPluginsResponse } from "@orb/testkit/sdk";
 import { z } from "zod";
 import type { SdkWireHold } from "./sdk-wire-hold.ts";
 import { MIXED_BAD_MODEL, SDK_WIRE_HOLD_MARK, SDK_WIRE_HOLDS } from "./sdk-wire-hold.ts";
@@ -178,6 +179,9 @@ function controlResponse(subtype: string | undefined, model: string, mode: strin
   }
   if (subtype === "get_context_usage") {
     return { totalTokens: 2, maxTokens: 8192, percentage: (2 / 8192) * 100, model };
+  }
+  if (subtype === "reload_plugins") {
+    return reloadPluginsResponse();
   }
   throw new Error("unscripted SDK wire control");
 }
