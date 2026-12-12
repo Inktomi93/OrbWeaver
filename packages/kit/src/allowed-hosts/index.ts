@@ -2,7 +2,7 @@
 // check) and the `pnpm start --setup` wizard that writes the key. An entry is a hostname or a dot-led suffix;
 // localhost and IP literals always pass, so the grammar has no IP form.
 
-import { parseIp } from "#ip";
+import { ipLiteralAddress, isLoopbackAddress, parseIp } from "#ip";
 
 /** The env key the operator's extra names live under. */
 export const ALLOWED_HOSTS_KEY = "ALLOWED_HOSTS";
@@ -22,13 +22,6 @@ const LABEL_RE = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/u;
 const TRAILING_DOT = ".";
 const LOCALHOST = "localhost";
 const LOCALHOST_SUFFIX = `.${LOCALHOST}`;
-const BRACKETED_RE = /^\[(.*)\]$/u;
-const IPV6_ZONE_MARKER = "%";
-// 127.0.0.0/8 as a 32-bit range, and ::1.
-const IPV4_BITS = 32;
-const LOOPBACK_V4_FIRST = 0x7f_00_00_00n;
-const LOOPBACK_V4_END = 0x80_00_00_00n;
-const LOOPBACK_V6 = 1n;
 
 /** Drop one trailing dot: `example.com.` names the same DNS node as `example.com`. */
 export function withoutTrailingDot(name: string): string {
@@ -45,22 +38,7 @@ export function isAlwaysAllowedHost(host: string): boolean {
 /** A name only this machine reaches: localhost, any `*.localhost` name, an address in 127.0.0.0/8, or `::1`, bare or
  *  bracketed. A link on such a name opens nothing on another device. `host` is lower-cased, with no port. */
 export function isLoopbackHost(host: string): boolean {
-  if (host === LOCALHOST || host.endsWith(LOCALHOST_SUFFIX)) {
-    return true;
-  }
-  const ip = parseIp(ipLiteralAddress(host));
-  if (ip === null) {
-    return false;
-  }
-  return ip.bits === IPV4_BITS ? ip.value >= LOOPBACK_V4_FIRST && ip.value < LOOPBACK_V4_END : ip.value === LOOPBACK_V6;
-}
-
-// The address part of a possible IP literal: brackets removed, and an IPv6 zone id (`%eth0`, or `%25eth0` in URL
-// form) dropped, since a zone names a local interface and never a DNS name.
-function ipLiteralAddress(host: string): string {
-  const unbracketed = BRACKETED_RE.exec(host)?.[1] ?? host;
-  const zone = unbracketed.indexOf(IPV6_ZONE_MARKER);
-  return zone !== -1 && unbracketed.includes(":") ? unbracketed.slice(0, zone) : unbracketed;
+  return host === LOCALHOST || host.endsWith(LOCALHOST_SUFFIX) || isLoopbackAddress(host);
 }
 
 /** Split a comma list into canonical entries: trimmed, lower-cased (hostnames are case-insensitive; Windows
