@@ -215,7 +215,9 @@ test.for([
 });
 
 // kit has no stream lib: its reader methods are the shared reader's shapes, and a shape declared anywhere else is refused.
-const KIT_SHAPES = 'import type { ItemReader, ItemSource } from "#stream-read";\nexport type Shapes = [ItemReader<Uint8Array>, ItemSource<Uint8Array>];';
+// The reader type is not exported; a caller reaches it as the source's `getReader` return, as the rule does.
+const KIT_SHAPES =
+  'import type { ItemSource } from "#stream-read";\ntype ItemReader<T> = ReturnType<ItemSource<T>["getReader"]>;\nexport type Shapes = [ItemReader<Uint8Array>, ItemSource<Uint8Array>];';
 const KIT_RELEASE_ONLY_READER =
   "export async function f(stream: ItemSource<Uint8Array>): Promise<number> {\n  const reader = stream.getReader();\n  let n = 0;\n  try {\n    for (let next = await reader.read(); !next.done; next = await reader.read()) {\n      n += next.value.byteLength;\n    }\n  } finally {\n    reader.releaseLock();\n  }\n  return n;\n}";
 

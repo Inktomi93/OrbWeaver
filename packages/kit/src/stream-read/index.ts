@@ -18,7 +18,7 @@
 type ReadResult<T> = { readonly done: false; readonly value: T } | { readonly done: true; readonly value?: T | undefined };
 
 /** A platform stream reader, as far as kit reads one. */
-export interface ItemReader<T> {
+interface ItemReader<T> {
   readonly read: () => Promise<ReadResult<T>>;
   readonly cancel: (reason?: unknown) => Promise<void>;
   readonly releaseLock: () => void;
@@ -31,7 +31,7 @@ export interface ItemSource<T> {
 }
 
 /** The controller a platform `ReadableStream` hands its underlying source. */
-export interface ItemController<T> {
+interface ItemController<T> {
   readonly enqueue: (item: T) => void;
   readonly close: () => void;
 }

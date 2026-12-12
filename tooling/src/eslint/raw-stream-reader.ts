@@ -58,16 +58,11 @@ export interface ReaderHome {
   readonly reason: string;
 }
 
-/** A method a raw reader is made of, by the type that declares it. */
-interface ReaderMethod {
-  readonly type: string;
-  readonly method: string;
-}
-
-/** The one home of a program's stream shapes when it has no stream lib, and the exported types whose methods read raw. */
+/** The one home of a program's stream shapes when it has no stream lib, and the exported source type whose `getReader`,
+ *  and the `releaseLock` of the reader it returns, read raw. */
 export interface ReaderShapes {
   readonly path: string;
-  readonly methods: readonly ReaderMethod[];
+  readonly source: string;
 }
 
 export const READER_HOMES_SCHEMA = {
@@ -82,28 +77,14 @@ export const READER_HOMES_SCHEMA = {
 
 export const READER_SHAPES_SCHEMA = {
   type: "object",
-  properties: {
-    path: { type: "string", minLength: 1 },
-    methods: {
-      type: "array",
-      minItems: 1,
-      items: {
-        type: "object",
-        properties: { type: { type: "string", minLength: 1 }, method: { type: "string", minLength: 1 } },
-        required: ["type", "method"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["path", "methods"],
+  properties: { path: { type: "string", minLength: 1 }, source: { type: "string", minLength: 1 } },
+  required: ["path", "source"],
   additionalProperties: false,
 } as const;
 
 const fieldOf = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined);
 
 const isReaderHome = (value: unknown): value is ReaderHome => typeof fieldOf(value, "path") === "string" && typeof fieldOf(value, "reason") === "string";
-
-const isReaderMethod = (value: unknown): value is ReaderMethod => typeof fieldOf(value, "type") === "string" && typeof fieldOf(value, "method") === "string";
 
 /** The reader homes in a rule option; the schema has validated it, so the read only narrows what it already holds. */
 export function readerHomesOf(option: unknown): readonly ReaderHome[] {
@@ -115,8 +96,8 @@ export function readerHomesOf(option: unknown): readonly ReaderHome[] {
 export function readerShapesOf(option: unknown): ReaderShapes | undefined {
   const shapes = fieldOf(option, "readerShapes");
   const path = fieldOf(shapes, "path");
-  const methods = fieldOf(shapes, "methods");
-  return typeof path === "string" && Array.isArray(methods) ? { path, methods: methods.filter(isReaderMethod) } : undefined;
+  const source = fieldOf(shapes, "source");
+  return typeof path === "string" && typeof source === "string" ? { path, source } : undefined;
 }
 
 const libGlobal = (checker: ts.TypeChecker, name: string, meaning: ts.SymbolFlags): ts.Symbol => {
@@ -127,52 +108,52 @@ const libGlobal = (checker: ts.TypeChecker, name: string, meaning: ts.SymbolFlag
   return symbol;
 };
 
-// The type each raw reader method is declared on: a lib global, or an export of the shape home. A shape home outside the
-// program leaves nothing to match: no file in that program can reach one of its declarations.
-function readerMethodTypes(
-  program: ts.Program,
-  cwd: string,
-  shapes: ReaderShapes | undefined,
-): readonly { readonly symbol: ts.Symbol; readonly method: string }[] {
-  const checker = program.getTypeChecker();
-  if (shapes === undefined) {
-    return RAW_READER_METHODS.map(({ type, method }) => ({ symbol: libGlobal(checker, type, ts.SymbolFlags.Type), method }));
-  }
-  const home = program.getSourceFile(`${cwd}/${shapes.path}`.replaceAll("\\", "/"));
-  const module = home === undefined ? undefined : checker.getSymbolAtLocation(home);
-  if (module === undefined) {
-    return [];
-  }
-  const exported = checker.getExportsOfModule(module);
-  return shapes.methods.map(({ type, method }) => {
-    const symbol = exported.find((candidate) => candidate.name === type);
-    if (symbol === undefined) {
-      throw new Error(`the stream shape home ${shapes.path} exports no ${type}`);
-    }
-    return { symbol, method };
-  });
-}
-
-// The declarations a raw reader reference resolves to. An instantiated stream (`ReadableStream<Uint8Array>`) resolves its
-// method to the same declaration the declared type holds, so a node comparison needs no type arguments. A reader
-// constructor's value declaration joins them, so a reference to the constructor is judged like a method's.
-function rawReaderDeclarations(program: ts.Program, cwd: string, shapes: ReaderShapes | undefined): ReadonlySet<ts.Declaration> {
-  const checker = program.getTypeChecker();
+// The lib's raw reader methods and reader constructors. A constructor's value declaration joins the methods, so a
+// reference to the constructor is judged like a method's.
+function libReaderDeclarations(checker: ts.TypeChecker): ReadonlySet<ts.Declaration> {
   const found = new Set<ts.Declaration>();
-  for (const { symbol, method } of readerMethodTypes(program, cwd, shapes)) {
-    for (const declaration of checker.getDeclaredTypeOfSymbol(symbol).getProperty(method)?.declarations ?? []) {
+  for (const { type, method } of RAW_READER_METHODS) {
+    for (const declaration of checker.getDeclaredTypeOfSymbol(libGlobal(checker, type, ts.SymbolFlags.Type)).getProperty(method)?.declarations ?? []) {
       found.add(declaration);
     }
   }
-  if (shapes === undefined) {
-    for (const name of RAW_READER_CONSTRUCTORS) {
-      const value = libGlobal(checker, name, ts.SymbolFlags.Value).valueDeclaration;
-      if (value !== undefined) {
-        found.add(value);
-      }
+  for (const name of RAW_READER_CONSTRUCTORS) {
+    const value = libGlobal(checker, name, ts.SymbolFlags.Value).valueDeclaration;
+    if (value !== undefined) {
+      found.add(value);
     }
   }
   return found;
+}
+
+// The shape home's raw reader methods: the source type's `getReader`, and `releaseLock` on whatever that returns, read
+// through the checker so the reader type needs no name of its own. A shape home outside the program leaves nothing to
+// match: no file in that program can reach one of its declarations.
+function shapeReaderDeclarations(program: ts.Program, cwd: string, shapes: ReaderShapes): ReadonlySet<ts.Declaration> {
+  const checker = program.getTypeChecker();
+  const home = program.getSourceFile(`${cwd}/${shapes.path}`.replaceAll("\\", "/"));
+  const module = home === undefined ? undefined : checker.getSymbolAtLocation(home);
+  if (module === undefined) {
+    return new Set();
+  }
+  const source = checker.getExportsOfModule(module).find((candidate) => candidate.name === shapes.source);
+  const getReader = source === undefined ? undefined : checker.getDeclaredTypeOfSymbol(source).getProperty(READER_SHAPE_MEMBERS.source);
+  if (getReader === undefined) {
+    throw new Error(`the stream shape home ${shapes.path} exports no ${shapes.source} with a ${READER_SHAPE_MEMBERS.source}`);
+  }
+  const found = new Set<ts.Declaration>(getReader.declarations);
+  for (const signature of checker.getTypeOfSymbol(getReader).getCallSignatures()) {
+    for (const declaration of signature.getReturnType().getProperty(READER_SHAPE_MEMBERS.release)?.declarations ?? []) {
+      found.add(declaration);
+    }
+  }
+  return found;
+}
+
+// The declarations a raw reader reference resolves to. An instantiated stream (`ReadableStream<Uint8Array>`) resolves its
+// method to the same declaration the declared type holds, so a node comparison needs no type arguments.
+function rawReaderDeclarations(program: ts.Program, cwd: string, shapes: ReaderShapes | undefined): ReadonlySet<ts.Declaration> {
+  return shapes === undefined ? libReaderDeclarations(program.getTypeChecker()) : shapeReaderDeclarations(program, cwd, shapes);
 }
 
 // The node a member's declared type is read at: the outermost container of one declared type, by its name when it has one.

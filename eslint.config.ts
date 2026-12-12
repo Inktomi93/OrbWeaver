@@ -755,14 +755,9 @@ const STREAM_READER_HOMES = [
   { path: "packages/server/src/infra/network/response-body.ts", reason: ABORTED_READ_REASON },
   { path: "packages/client/src/data/bus/post-event-source.ts", reason: ABORTED_READ_REASON },
 ];
-// kit and contracts compile with no stream lib, so their reader methods are the ones the shared reader's shapes declare.
-const KIT_STREAM_SHAPES = {
-  path: SHARED_STREAM_READER_HOME.path,
-  methods: [
-    { type: "ItemSource", method: "getReader" },
-    { type: "ItemReader", method: "releaseLock" },
-  ],
-};
+// kit and contracts compile with no stream lib, so their reader methods are the ones the shared reader's source shape
+// declares: its `getReader`, and `releaseLock` on the reader that returns.
+const KIT_STREAM_SHAPES = { path: SHARED_STREAM_READER_HOME.path, source: "ItemSource" };
 
 // What a role means is encoded once, in the identity contracts (Spine-Identity-and-Auth.md invariant 6); every other
 // package source asks them through `orb/no-role-comparison`. The kit's message-author door is `ParticipantRole`'s own
