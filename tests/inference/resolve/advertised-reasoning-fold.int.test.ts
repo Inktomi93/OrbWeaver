@@ -96,7 +96,7 @@ async function routeModesOf(model: string, row: Record<string, unknown>): Promis
     connectionId: created.id,
   });
   const modes = (resolved.routes ?? []).flatMap((route): [string, string][] =>
-    route.capability.kind === "generation" && route.api !== null ? [[route.api, route.capability.generation.reasoning.mode]] : [],
+    route.capability.kind === "generation" ? [[route.api, route.capability.generation.reasoning.mode]] : [],
   );
   return Object.fromEntries(modes);
 }
