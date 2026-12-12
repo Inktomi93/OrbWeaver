@@ -14,7 +14,6 @@ import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
 import type {
   EndpointFeatures,
   GenerationCapability,
-  ResolvedWarning,
   SamplerCarriage,
   SamplerKnob,
   SamplerSpecialMeaning,
@@ -36,6 +35,9 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import type { ScrubbedText, ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { Candidates } from "../contract/compose.ts";
 import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -227,7 +229,7 @@ function spellValues(
   sampling: ResolvedSampling,
   values: SamplerValueSpelling | undefined,
   rides: (knob: SamplerKnob) => boolean,
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): ResolvedSampling {
   if (values === undefined) {
     return sampling;
@@ -276,15 +278,15 @@ interface Spell {
   readonly features: SamplerFeatures;
   readonly spelling: SamplerValueSpelling | undefined;
   readonly knobs: ReadonlySet<SamplerKnob>;
-  readonly warnings: ResolvedWarning[];
+  readonly warnings: ScrubbedWarning[];
   readonly values: SamplingValues;
 }
 
 // The order's tokens under its vocabulary's key. A stage the vocabulary cannot spell is a real drop, so it warns: the
 // capability said the server orders it, the row disagrees.
-function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures["samplerOrderSpelling"], warnings: ResolvedWarning[]): Record<string, unknown> {
+function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures["samplerOrderSpelling"], warnings: ScrubbedWarning[]): Record<string, unknown> {
   if (vocabulary === undefined) {
-    warnings.push(droppedKnob("samplerOrder", "samplerOrder ignored: this endpoint's row spells no sampler order"));
+    warnings.push(droppedKnob("samplerOrder", ownText`samplerOrder ignored: this endpoint's row spells no sampler order`));
     return {};
   }
   const spelling = SAMPLER_ORDER_TOKENS[vocabulary];
@@ -293,7 +295,7 @@ function spellOrder(order: readonly SamplerStage[], vocabulary: SamplerFeatures[
     warnings.push({
       code: WARNING_CODE.samplingKnobDropped,
       knob: "samplerOrder",
-      message: `samplerOrder stages ${unspelled.join(", ")} ignored: this endpoint's row has no token for them`,
+      message: quotedText(`samplerOrder stages ${unspelled.join(", ")} ignored: this endpoint's row has no token for them`, NO_PROVIDER_SECRETS),
     });
   }
   const tokens = order.flatMap((stage) => {
@@ -406,16 +408,16 @@ export function adjustedKnobOf(name: string): AdjustedKnob | undefined {
 }
 
 /** The warning for a knob the route drops: the one spelling of `sampling_knob_dropped`, named by the knob where it is one. */
-export function droppedKnob(knob: AdjustedKnob | undefined, message: string): ResolvedWarning {
+export function droppedKnob(knob: AdjustedKnob | undefined, message: ScrubbedText): ScrubbedWarning {
   return { code: WARNING_CODE.samplingKnobDropped, ...(knob !== undefined ? { knob } : {}), message };
 }
 
-function droppedWarning(name: string, dropped: string): ResolvedWarning {
-  return droppedKnob(adjustedKnobOf(name), `${name} ignored: ${dropped}`);
+function droppedWarning(name: string, dropped: string): ScrubbedWarning {
+  return droppedKnob(adjustedKnobOf(name), quotedText(`${name} ignored: ${dropped}`, NO_PROVIDER_SECRETS));
 }
 
 // One drop warning per stated sampler neither the plan's options nor its envelope carry.
-function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: ResolvedSampling): ResolvedWarning[] {
+function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: ResolvedSampling): ScrubbedWarning[] {
   const carried = [...OPTION_KNOBS[plan.options], ...(plan.body?.knobs ?? [])];
   return Object.entries(sampling).flatMap(([name, value]) =>
     value === undefined || carried.some((carriedKnob) => carriedKnob === name) ? [] : [droppedWarning(name, dropped)],
@@ -425,7 +427,7 @@ function droppedWarnings(plan: SamplingPlan, dropped: string, sampling: Resolved
 /** Spell `plan` over the turn's values: the samplers the V4 options carry, the body the row's spelling writes, and a
  *  warning in `warnings` for each sampler or stage that rides nowhere. A sampler the plan names unsent never reaches the
  *  options or the body. */
-export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ResolvedWarning[]): SpelledSampling {
+export function spellSampling(plan: SamplingPlan, values: SamplingValues, warnings: ScrubbedWarning[]): SpelledSampling {
   const sampling: MutableSampling = { ...spellValues(values.sampling, plan.values, (knob) => knobRides(plan, knob), warnings) };
   for (const knob of plan.unsent ?? []) {
     if (sampling[knob] !== undefined) {

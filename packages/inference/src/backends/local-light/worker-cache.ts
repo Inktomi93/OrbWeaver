@@ -17,6 +17,8 @@ import type { ModelId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
 import { ProviderError } from "#src/contract/errors.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightWorkerOptions } from "#src/contract/runtime.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
+import { ownText } from "#src/contract/scrubbed.ts";
 import type { LocalLightBackendDeps, LocalLightWorkerRole, WorkerModelCache } from "./contract.ts";
 import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
 import { IMAGE_NOT_BYTES_MESSAGE, INFERENCE_QUEUE_FULL_MESSAGE, NOT_HUB_MODEL_ID_MESSAGE } from "./local-light-copy.ts";
@@ -55,10 +57,11 @@ function fromWorkerFailure(failure: LocalLightWorkerFailure): Error {
 }
 
 function workerLostError(detail: string): ProviderError {
+  // The detail can carry the worker's own exit text, so it is scrubbed rather than proven own words.
   return new ProviderError({
     kind: "server",
     retryable: true,
-    message: `local-light: the inference worker stopped (${detail})`,
+    message: ownText`local-light: the inference worker stopped (${scrubbedText(detail, NO_PROVIDER_SECRETS)})`,
   });
 }
 
@@ -66,7 +69,7 @@ function workerLostError(detail: string): ProviderError {
 // egress firewall (installed per thread, on the server thread only) never sees it. Only bytes cross.
 function requireImageBytes(image: ImageInput): Uint8Array {
   if (typeof image === "string") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: IMAGE_NOT_BYTES_MESSAGE });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${IMAGE_NOT_BYTES_MESSAGE}` });
   }
   return image;
 }
@@ -75,7 +78,7 @@ function requireImageBytes(image: ImageInput): Uint8Array {
 // The connection verbs refuse such an id at write time, but a stored row is never re-judged on read, so every call
 // is checked here too, before the worker starts or the id crosses to it.
 function notHubModelIdError(): ProviderError {
-  return new ProviderError({ kind: "invalid", retryable: false, message: NOT_HUB_MODEL_ID_MESSAGE });
+  return new ProviderError({ kind: "invalid", retryable: false, message: ownText`${NOT_HUB_MODEL_ID_MESSAGE}` });
 }
 
 interface Pending {
@@ -187,11 +190,13 @@ export function createWorkerModelCache(config: WorkerModelCacheConfig): WorkerMo
       return Promise.reject(notHubModelIdError());
     }
     if (closed) {
-      return Promise.reject(new ProviderError({ kind: "aborted", retryable: false, message: "local-light: the inference worker is closed for shutdown" }));
+      return Promise.reject(
+        new ProviderError({ kind: "aborted", retryable: false, message: ownText`local-light: the inference worker is closed for shutdown` }),
+      );
     }
     const running = live.get(role);
     if (running !== undefined && running.pending.size >= maxPending) {
-      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: INFERENCE_QUEUE_FULL_MESSAGE }));
+      return Promise.reject(new ProviderError({ kind: "server", retryable: true, message: ownText`${INFERENCE_QUEUE_FULL_MESSAGE}` }));
     }
     const state = running ?? start(role);
     live.set(role, state);

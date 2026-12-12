@@ -31,8 +31,8 @@ import {
 } from "#backends/http";
 import { reportedCostOf } from "#backends/language-model";
 import { embeddingCostOf } from "#backends/wire";
-import type { RerankRequest } from "#contract";
-import { embedRequestTimeoutMs, ProviderError } from "#contract";
+import type { RerankRequest, ScrubbedText } from "#contract";
+import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
 import { CHAT_PART_TYPE, imageUrlPart, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
@@ -144,7 +144,7 @@ interface BodyArgs {
   readonly sides: ClampedSides;
   readonly normalize: NormalizeImageBytes;
   readonly instructionAware: boolean;
-  readonly label: string;
+  readonly label: ScrubbedText;
 }
 
 // vLLM's sides: plain strings on a text-only pass, ScoreMultiModalParam arrays once any image rides.
@@ -162,7 +162,7 @@ async function scoreParamsBody({ req, docs, sides, normalize, instructionAware }
 // OpenRouter's sides: the query is text only, a document with an image is `{ text?, image }`, and no instruction rides.
 async function textQueryImageDocumentsBody({ req, docs, sides, normalize, label }: BodyArgs): Promise<Record<string, unknown>> {
   if (typeof req.query !== "string" && req.query.image !== undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: this server's rerank takes a text query, not an image` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: this server's rerank takes a text query, not an image` });
   }
   const documents = await Promise.all(
     docs.map(async (doc, i) => {
@@ -184,7 +184,7 @@ const RERANK_BODIES: Readonly<Record<RerankRequestShape, (args: BodyArgs) => Pro
 
 export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">, deps: RerankDeps): Promise<RerankResult> {
   const { connection } = req;
-  const label = `${connection.providerId} rerank (${connection.model})`;
+  const label = ownText`${connection.providerId} rerank (${connection.model})`;
   try {
     return await rerank(req, deps, label);
   } catch (err) {
@@ -192,17 +192,17 @@ export async function runOpenAiCompatRerank(req: RerankRequest<"openai-compat">,
   }
 }
 
-async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, label: string): Promise<RerankResult> {
+async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, label: ScrubbedText): Promise<RerankResult> {
   const { connection } = req;
   const path = connection.features.rerankPath;
   if (path === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection's row declares no rerank path` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: the connection's row declares no rerank path` });
   }
   if (connection.capability.kind !== "rerank") {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${label}: the connection's model is a ${connection.capability.kind} model, not a reranker`,
+      message: ownText`${label}: the connection's model is a ${connection.capability.kind} model, not a reranker`,
     });
   }
   const capability = connection.capability.rerank;
@@ -214,7 +214,7 @@ async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, lab
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const sides = clampToWindow(req, docs, capability.maxInputTokens, (entry) => log.emit("warn", RERANK_CLAMPED_EVENT, { model: connection.model, ...entry }));
   if (sides.queryText.trim().length === 0 && !multimodal) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the query has no text and the model scores text only` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: the query has no text and the model scores text only` });
   }
   const sideBody = await RERANK_BODIES[connection.features.rerankRequest ?? RERANK_REQUEST.scoreParams]({
     req,

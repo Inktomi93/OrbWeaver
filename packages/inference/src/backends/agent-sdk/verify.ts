@@ -6,6 +6,7 @@
 import type { SDKAssistantMessage, SDKAssistantMessageError, SDKResultError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { ownText } from "#contract";
 import { ANTHROPIC_STOP_WORDS } from "#src/contract/chat.ts";
 import type { ProviderErrorClass } from "#src/contract/errors.ts";
 import { ProviderError } from "#src/contract/errors.ts";
@@ -19,10 +20,10 @@ import { initFrameMissingMessage } from "./wire-read-copy.ts";
 export function assertInitFrameShape(message: unknown): void {
   const init = isPlainObject(message) ? message : {};
   if (typeof init["session_id"] !== "string" || init["session_id"].length === 0) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: initFrameMissingMessage("session_id") });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${initFrameMissingMessage("session_id")}` });
   }
   if (typeof init["apiKeySource"] !== "string") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: initFrameMissingMessage("apiKeySource") });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${initFrameMissingMessage("apiKeySource")}` });
   }
 }
 

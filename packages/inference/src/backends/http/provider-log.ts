@@ -3,7 +3,8 @@
 // never prompt/RP/system-prompt content. A FACTORY over the injected `InferenceLog` (no `getLog()` global:
 // the package never imports the server's logger).
 
-import type { ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { ProviderId } from "@orb/contracts/inference";
+import type { ScrubbedWarning } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 
@@ -46,7 +47,7 @@ export const PROVIDER_TERMINAL_TOOLS_EVENT = "provider.terminal_tools";
 export const PROVIDER_COMPACTION_EVENT = "provider.compaction";
 
 /** Log each distinct warning a channel-less task's sends collected; a batched task repeats one per send, so it logs once. */
-export function logTaskWarnings(log: ProviderLogger, model: string, warnings: readonly ResolvedWarning[]): void {
+export function logTaskWarnings(log: ProviderLogger, model: string, warnings: readonly ScrubbedWarning[]): void {
   const seen = new Set<string>();
   for (const warning of warnings) {
     if (!seen.has(warning.message)) {

@@ -9,9 +9,10 @@ import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import { agentSdkModelSchema } from "@orb/contracts/inference";
 import type { VerifyAuthAccount, VerifyAuthResult } from "@orb/contracts/providers";
 import { AGENT_SDK_KEY_SOURCES, FIRST_PARTY_API_PROVIDER, verifyAuthAccountSchema } from "@orb/contracts/providers";
+import { NO_PROVIDER_SECRETS, quotedText, resolvedScrubSet, scrubbedText } from "#backends/http";
 import { decodeRows, reportSkipped, SKIP_REASONS_SHOWN } from "#backends/wire";
-import type { DiagnosticRequestCommon, SpawnIdentity } from "#contract";
-import { ProviderError } from "#contract";
+import type { DiagnosticRequestCommon, ProviderScrubSet, Scrubbed, ScrubbedText, ScrubbedVerifyAuth, SpawnIdentity } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import { DISCOVERY_STEP, DISCOVERY_TIMEOUT_MS, INTERRUPT_TIMEOUT_MS, stepTimedOutMessage, TEARDOWN_INCOMPLETE_MESSAGE, TEARDOWN_STEP } from "./catalog-copy.ts";
 import type { AgentSdkDeps, AgentSdkLog, AgentSdkQueryLease } from "./contract.ts";
 import { claudeChildCredential } from "./env.ts";
@@ -35,10 +36,15 @@ async function* heldOpenPrompt(): AsyncGenerator<never> {
   yield* [];
 }
 
-function withTimeout<T>(promise: Promise<T>, deps: AgentSdkDeps, ms: number, what: string): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  deps: AgentSdkDeps,
+  ms: typeof DISCOVERY_TIMEOUT_MS | typeof INTERRUPT_TIMEOUT_MS,
+  what: typeof DISCOVERY_STEP | typeof TEARDOWN_STEP,
+): Promise<T> {
   let cancel: (() => void) | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    cancel = deps.scheduleTimeout(() => reject(new ProviderError({ kind: "server", retryable: true, message: stepTimedOutMessage(what, ms) })), ms);
+    cancel = deps.scheduleTimeout(() => reject(new ProviderError({ kind: "server", retryable: true, message: ownText`${stepTimedOutMessage(what, ms)}` })), ms);
   });
   return Promise.race([promise, timeout]).finally(() => cancel?.());
 }
@@ -58,13 +64,13 @@ function normalize(info: ModelInfo): AgentSdkModel {
 // The lease classifies and scrubs the failure: its projection holds this spawn's credential literals, and native exit
 // text may carry a truncated one. Trusted provider classifications pass intact, and causes are reconstructed rather than
 // retaining raw SDK objects.
-function queryError(err: unknown, lease: AgentSdkQueryLease, operation: string): ProviderError {
+function queryError(err: unknown, lease: AgentSdkQueryLease, operation: "model discovery" | "verification"): ProviderError {
   if (err instanceof ProviderError) {
     return err;
   }
   const safe = lease.safeErrorMessage(err);
   const failureClass = lease.failureClassOf(err);
-  const message = failureClass.kind === "aborted" ? `agent-sdk ${operation} was cancelled` : `agent-sdk ${operation} failed: ${safe}`;
+  const message = failureClass.kind === "aborted" ? ownText`agent-sdk ${operation} was cancelled` : ownText`agent-sdk ${operation} failed: ${safe}`;
   return new ProviderError({ ...failureClass, message, cause: lease.safeCause(err) });
 }
 
@@ -77,7 +83,10 @@ function readableModels(normalized: readonly AgentSdkModel[], log: AgentSdkLog):
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `agent-sdk model discovery: no model the runtime listed could be read — ${skipped.slice(0, SKIP_REASONS_SHOWN).join("; ")}`,
+      message: scrubbedText(
+        `agent-sdk model discovery: no model the runtime listed could be read — ${skipped.slice(0, SKIP_REASONS_SHOWN).join("; ")}`,
+        NO_PROVIDER_SECRETS,
+      ),
     });
   }
   reportSkipped((message) => log.warn({}, message), DAEMON_LIST_LABEL, normalized.length, skipped);
@@ -156,7 +165,7 @@ async function probeAccountInfo(
 }
 
 /** The sign-in verify: `maxTurns: 1`, no resume, no tools (the firewall base). */
-export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDeps): Promise<VerifyAuthResult> {
+export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDeps): Promise<ScrubbedVerifyAuth> {
   const { connection } = req;
   const expectedSources = EXPECTED_KEY_SOURCES[claudeChildCredential(connection).credential.auth];
   await using lease = deps.execution.open(
@@ -181,7 +190,7 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
   }
   // A stream the abort ended stops short of its result: that is a cancelled verify, never a failed sign-in.
   if (lease.signal.aborted) {
-    throw new ProviderError({ kind: "aborted", retryable: false, message: VERIFY_CANCELLED });
+    throw new ProviderError({ kind: "aborted", retryable: false, message: ownText`${VERIFY_CANCELLED}` });
   }
   const { apiKeySource, reply, ok, costUsd } = result;
   let account: VerifyAuthAccount | undefined;
@@ -199,5 +208,27 @@ export async function verifyAuth(req: DiagnosticRequestCommon, deps: AgentSdkDep
   if (!throughOwnCredential) {
     deps.log.warn({ apiKeySource, apiProvider: account?.apiProvider }, "agent-sdk: the verify turn did not run on the connection's own credential");
   }
-  return { ok, reply: reply.trim(), costUsd, ...(apiKeySource !== undefined ? { apiKeySource } : {}), ...(account !== undefined ? { account } : {}) };
+  // What the runtime answered is shown as it came, scrubbed of the connection's key: the reply and the account it names.
+  const secrets = resolvedScrubSet(connection);
+  return {
+    ok,
+    reply: quotedText(reply.trim(), secrets),
+    costUsd,
+    ...(apiKeySource !== undefined ? { apiKeySource: quotedText(apiKeySource, secrets) } : {}),
+    ...(account !== undefined ? { account: scrubbedAccount(account, secrets) } : {}),
+  };
+}
+
+function scrubbedAccount(account: VerifyAuthAccount, secrets: ProviderScrubSet): Scrubbed<VerifyAuthAccount> {
+  const shown = (value: string | undefined): ScrubbedText | undefined => (value === undefined ? undefined : quotedText(value, secrets));
+  const email = shown(account.email);
+  const organization = shown(account.organization);
+  const subscriptionType = shown(account.subscriptionType);
+  const apiProvider = shown(account.apiProvider);
+  return {
+    ...(email === undefined ? {} : { email }),
+    ...(organization === undefined ? {} : { organization }),
+    ...(subscriptionType === undefined ? {} : { subscriptionType }),
+    ...(apiProvider === undefined ? {} : { apiProvider }),
+  };
 }

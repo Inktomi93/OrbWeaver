@@ -1,14 +1,14 @@
 import type { GoogleEmbeddingModelOptions } from "@ai-sdk/google";
 import type { EmbeddingModelV4, EmbeddingModelV4Result } from "@ai-sdk/provider";
-import type { EmbeddingCapability, ResolvedWarning } from "@orb/contracts/inference";
+import type { EmbeddingCapability } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { estimateTokens } from "@orb/kit/tokens";
 import { EMBED_CLAMPED_EVENT, logTaskWarnings, providerErrorOf, providerLogger, requestDeadline } from "#backends/http";
 import { clampEmbedInput, embeddingCostOf, embeddingCountRefusal, embeddingPrompt, fitToDim, soleOf } from "#backends/wire";
-import type { EmbedRequest, ImageEmbedRequest, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
-import { embedRequestTimeoutMs, mediaPart, ProviderError } from "#contract";
+import type { EmbedRequest, ImageEmbedRequest, ScrubbedText, ScrubbedWarning, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
+import { embedRequestTimeoutMs, mediaPart, ownText, ProviderError } from "#contract";
 import { googleModelId } from "#src/contract/google-model.ts";
 import { BASE64, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { imageNormalizerFor, toImageUrl } from "#src/plan/media.ts";
@@ -36,7 +36,7 @@ async function imageParts(image: ImageInput, deps: GoogleBackendDeps): Promise<E
     const extension = file.data.url.pathname.split(".").at(-1)?.toLowerCase() ?? "";
     const mimeType = IMAGE_URL_MIMES.get(extension);
     if (mimeType === undefined) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: "Google image embedding requires a typed image URL, bytes or a data URL" });
+      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google image embedding requires a typed image URL, bytes or a data URL` });
     }
     return [{ fileData: { fileUri: file.data.url.toString(), mimeType } }];
   }
@@ -75,7 +75,7 @@ interface BatchContext {
   readonly vectors: (Float32Array<ArrayBuffer> | null)[];
   readonly dimension: number;
   readonly capability: EmbeddingCapability;
-  readonly label: string;
+  readonly label: ScrubbedText;
 }
 
 function storeBatch(batch: readonly KeptInput[], embeddings: readonly number[][], context: BatchContext): void {
@@ -158,10 +158,10 @@ async function embedInputs(
 ): Promise<EmbedResult> {
   const { connection } = req;
   if (connection.capability.kind !== "embedding") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google embedding requires an embedding model" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google embedding requires an embedding model` });
   }
   const capability = connection.capability.embedding;
-  const label = `${connection.providerId} embed (${connection.model})`;
+  const label = ownText`${connection.providerId} embed (${connection.model})`;
   const dimension = req.dimensions ?? capability.dims;
   const vectors: (Float32Array<ArrayBuffer> | null)[] = new Array<Float32Array<ArrayBuffer> | null>(inputs.length).fill(null);
   const kept = keptInputs(req, inputs, deps, capability);
@@ -169,7 +169,7 @@ async function embedInputs(
     return { vectors, model: connection.model };
   }
   try {
-    const warnings: ResolvedWarning[] = [];
+    const warnings: ScrubbedWarning[] = [];
     const model = googleProviderFor({ connection, deps, label, api: "embed", warnings }).embedding(googleModelId(connection.model));
     await runBatches(model, req, kept, { vectors, dimension, capability, label, scheduleTimeout: deps.scheduleTimeout, now: deps.now });
     logTaskWarnings(providerLogger(deps.log, connection.wire, connection.providerId), connection.model, warnings);
@@ -183,14 +183,14 @@ async function embedInputs(
 export async function runGoogleEmbedSole(req: SoleEmbedRequest<"google-generative-ai">, deps: GoogleBackendDeps): Promise<SoleEmbedResult> {
   const { connection } = req;
   if (connection.capability.kind !== "embedding") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google embedding requires an embedding model" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google embedding requires an embedding model` });
   }
   const capability = connection.capability.embedding;
-  const label = `${connection.providerId} embed (${connection.model})`;
+  const label = ownText`${connection.providerId} embed (${connection.model})`;
   const dimension = req.dimensions ?? capability.dims;
   const kept = keptInput({ req, input: { text: req.input }, index: 0, deps, capability });
   try {
-    const warnings: ResolvedWarning[] = [];
+    const warnings: ScrubbedWarning[] = [];
     const model = googleProviderFor({ connection, deps, label, api: "embed", warnings }).embedding(googleModelId(connection.model));
     const embeddings = await postBatch({
       model,
@@ -224,7 +224,7 @@ export function runGoogleEmbed(req: EmbedRequest<"google-generative-ai">, deps: 
 // An image-space embed asks a model that embeds images, whichever input it carries.
 function requireImageEmbedding(req: ImageEmbedRequest<"google-generative-ai"> | SoleImageEmbedRequest<"google-generative-ai">): void {
   if (req.connection.capability.kind !== "embedding" || !canEmbedImages(req.connection.capability.embedding)) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google connection does not support image embedding" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google connection does not support image embedding` });
   }
 }
 
@@ -267,6 +267,6 @@ export async function runGoogleImageEmbed(req: ImageEmbedRequest<"google-generat
           );
     return await embedInputs({ connection, input: [], inputType: "document", signal: req.signal, embeddingAccounting: req.embeddingAccounting }, inputs, deps);
   } catch (err) {
-    throw providerErrorOf(err, `${connection.providerId} imageEmbed (${connection.model})`, connection);
+    throw providerErrorOf(err, ownText`${connection.providerId} imageEmbed (${connection.model})`, connection);
   }
 }

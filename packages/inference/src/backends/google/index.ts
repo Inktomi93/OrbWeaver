@@ -2,6 +2,7 @@ import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
 import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Resolved, StructuredRequest, SummarizeRequest } from "#contract";
+import { ownText } from "#contract";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
 import type { GoogleBackend, GoogleBackendDeps } from "./contract.ts";
@@ -21,7 +22,7 @@ function dialOf(req: ListModelsRequest, warn: (message: string) => void): Models
     baseUrl: connection.baseUrl,
     secret: connection.credential.secret,
     transport: connection.transport,
-    label: "Google models",
+    label: ownText`Google models`,
     signal: req.signal,
     warn,
   });

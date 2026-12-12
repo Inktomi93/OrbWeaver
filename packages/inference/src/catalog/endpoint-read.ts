@@ -6,7 +6,8 @@ import type { GenerationInputModality } from "@orb/contracts/inference";
 import { parseModalities, WIRE } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
-import { authHeaders, deadlineSignal, fetchJson, SERVER_READ_TIMEOUT_MS, serverRootOf } from "#backends/http";
+import { authHeaders, deadlineSignal, fetchJson, SERVER_READ_TIMEOUT_MS, scrubbedText, serverRootOf } from "#backends/http";
+import { ownText } from "#contract";
 import { sameModel } from "#identity";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
@@ -58,7 +59,7 @@ export function nativeReader(args: EndpointFetchArgs): NativeRead {
       url: `${root}${path}`,
       ...(body === undefined ? {} : { method: "POST" as const, body }),
       headers,
-      label: `${args.modelInfoApi ?? "endpoint"} ${path}`,
+      label: ownText`${args.modelInfoApi ?? "endpoint"} ${scrubbedText(path, args.secrets)}`,
     });
 }
 
@@ -77,7 +78,7 @@ export async function probeNative(args: EndpointFetchArgs, path: string, body: u
       secrets: args.secrets,
       signal: deadline.signal,
       wire: WIRE.openaiCompat,
-      label: `${args.modelInfoApi ?? "endpoint"} ${path}`,
+      label: ownText`${args.modelInfoApi ?? "endpoint"} ${scrubbedText(path, args.secrets)}`,
       answerAnyStatus: true,
     });
   } finally {

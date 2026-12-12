@@ -4,6 +4,7 @@
 import type { ChatApi, EffortLevel } from "@orb/contracts/inference";
 import { z } from "zod";
 import { MODELS_PATH } from "#backends/http";
+import { ownText } from "#contract";
 import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_PRICE } from "#src/catalog/endpoint-hosted.ts";
 import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
 import { reportUnknownModalities, STATED_FLAG, STATED_LIMIT, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
@@ -101,7 +102,7 @@ const LITEROUTER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly
 async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(
     args,
-    { path: MODELS_PATH, label: "LiteRouter models", limits: { window: ["context_window"], output: ["max_output_tokens"] } },
+    { path: MODELS_PATH, label: ownText`LiteRouter models`, limits: { window: ["context_window"], output: ["max_output_tokens"] } },
     literouterRowSchema,
   );
   reportUnknownModalities(

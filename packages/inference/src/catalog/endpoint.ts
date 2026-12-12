@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { authHeaders, MODELS_PATH, openAiPath } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import { ownText } from "#contract";
 import type { EndpointFetchArgs, ModelInfoReader } from "../contract/catalog.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import { listedIdSchema } from "../contract/runtime.ts";
@@ -42,9 +43,9 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
   const listed = await boundedRead(args, {
     url: openAiPath(args.baseUrl, MODELS_PATH),
     headers: authHeaders(args.secret, args.headers),
-    label: "endpoint models",
+    label: ownText`endpoint models`,
   });
-  const listedRows = listEnvelopeOf(listSchema, listed, "endpoint models").data;
+  const listedRows = listEnvelopeOf(listSchema, listed, ownText`endpoint models`, args.secrets).data;
   const { rows: raw, skipped } = decodeRows(listedRows, rowSchema);
   reportSkipped(args.warn, "endpoint models", listedRows.length, skipped);
   reportRefusedLimits(args.warn, "endpoint models", refusedLimits(listedRows, LISTED_WINDOW_FIELDS));

@@ -27,9 +27,10 @@ import type {
   ChatResult,
   ProviderScrubSet,
   RateLimitSnapshot,
+  ScrubbedText,
   ToolCallInput,
 } from "#contract";
-import { agentSdkSessionIdSchema, ProviderError, retryRefused, STREAM_TRUNCATED_REASON } from "#contract";
+import { agentSdkSessionIdSchema, ownText, ProviderError, retryRefused, STREAM_TRUNCATED_REASON } from "#contract";
 import type { AgentSdkTerminalReason } from "#src/contract/agent-sdk-native.ts";
 import { UNRECOGNIZED_SDK_VALUE } from "#src/contract/agent-sdk-native.ts";
 import { assertNever } from "#src/contract/errors.ts";
@@ -83,7 +84,7 @@ export async function consumeTurnStream(
     return finishTurnWithError(acc, streamFailure);
   }
   if (!acc.sawTerminalFrame && ctx.signal.aborted) {
-    return finishTurnWithError(acc, new ProviderError({ kind: "aborted", retryable: false, message: TURN_CANCELLED_MESSAGE, model: ctx.model }));
+    return finishTurnWithError(acc, new ProviderError({ kind: "aborted", retryable: false, message: ownText`${TURN_CANCELLED_MESSAGE}`, model: ctx.model }));
   }
   if (!acc.sawTerminalFrame) {
     return finishTurnWithError(
@@ -91,7 +92,7 @@ export async function consumeTurnStream(
       new ProviderError({
         kind: "truncated",
         retryable: true,
-        message: "agent-sdk: the message stream ended without a result frame (truncated turn)",
+        message: ownText`agent-sdk: the message stream ended without a result frame (truncated turn)`,
         model: ctx.model,
         terminalReason: STREAM_TRUNCATED_REASON,
         ...(acc.errorSessionId !== undefined ? { sessionId: acc.errorSessionId } : {}),
@@ -105,7 +106,7 @@ export async function consumeTurnStream(
       new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: "agent-sdk: the turn asked for structured output and produced no structured_output frame",
+        message: ownText`agent-sdk: the turn asked for structured output and produced no structured_output frame`,
         model: ctx.model,
       }),
     );
@@ -205,7 +206,7 @@ class TurnAccumulator {
   lastRetryError: SDKAssistantMessageError | undefined;
   // The code on the runtime's synthetic API-error assistant frame, and the upstream request id it names.
   assistantError: SDKAssistantMessageError | undefined;
-  requestId: string | undefined;
+  requestId: ScrubbedText | undefined;
   // The operator label of a failed result, for the `provider.error` line (the message carries runtime text).
   failureLabel: string | undefined;
   readonly terminalToolCalls: ToolCallInput[] = [];
@@ -405,7 +406,7 @@ function handleAssistant(acc: TurnAccumulator, message: Narrow<"assistant">): vo
   // The code belongs to the model call this frame reports: a later clean frame clears an earlier leg's code,
   // so only the synthetic error frame that immediately precedes a failed result can classify it.
   acc.assistantError = message.error;
-  acc.requestId = message.request_id ?? acc.requestId;
+  acc.requestId = message.request_id === undefined ? acc.requestId : scrubbedText(message.request_id, acc.ctx.secrets);
   // A frame carrying an error code is the runtime's synthetic failure notice, not model output.
   const synthetic = message.error !== undefined;
   if (!synthetic) {
@@ -478,7 +479,7 @@ function handleSystem(acc: TurnAccumulator, message: Narrow<"system">): void {
       acc.runtimeModel = message.model;
       return;
     default:
-      assertNever(message, "handleSystem");
+      assertNever(message, ownText`handleSystem`);
   }
 }
 
@@ -536,9 +537,9 @@ function handleApiRetry(acc: TurnAccumulator, message: Narrow<"system"> & { subt
   if (runtimeRetryIsFutile(message.error)) {
     throw new ProviderError({
       ...retryRefused(cls),
-      message: futileRetryMessage(cls.kind),
+      message: ownText`${futileRetryMessage(cls.kind)}`,
       model: acc.ctx.model,
-      detail: message.error,
+      detail: ownText`${message.error}`,
       ...(acc.errorSessionId !== undefined ? { sessionId: acc.errorSessionId } : {}),
       ...(typeof message.error_status === "number" ? { apiErrorStatus: message.error_status } : {}),
     });
@@ -736,27 +737,27 @@ function handleResult(acc: TurnAccumulator, message: Narrow<"result">): void {
 function classifyResult(
   acc: TurnAccumulator,
   message: Narrow<"result">,
-): { readonly classified: ReturnType<typeof classifyAssistantError>; readonly detail: string } {
+): { readonly classified: ReturnType<typeof classifyAssistantError>; readonly detail: ScrubbedText } {
   if (message.terminal_reason !== undefined && namesFlattenedCause(message.terminal_reason)) {
-    return { classified: classifyTerminalReason(message.terminal_reason), detail: message.terminal_reason };
+    return { classified: classifyTerminalReason(message.terminal_reason), detail: ownText`${message.terminal_reason}` };
   }
   const rateLimited = acc.rateLimit?.status === "rejected" || acc.lastRetryError === "rate_limit";
   const specific: SDKAssistantMessageError | undefined = rateLimited ? "rate_limit" : (acc.assistantError ?? acc.lastRetryError);
   if (specific !== undefined && specific !== "unknown") {
-    return { classified: classifyAssistantError(specific), detail: specific };
+    return { classified: classifyAssistantError(specific), detail: ownText`${specific}` };
   }
   const status = message.subtype === "success" ? message.api_error_status : undefined;
   if (typeof status === "number") {
     // The SDK result reports the status alone; no upstream body reaches it.
-    return { classified: classifyHttpStatus(status), detail: `http_${status}` };
+    return { classified: classifyHttpStatus(status), detail: ownText`http_${status}` };
   }
   if (message.terminal_reason !== undefined) {
-    return { classified: classifyTerminalReason(message.terminal_reason), detail: message.terminal_reason };
+    return { classified: classifyTerminalReason(message.terminal_reason), detail: ownText`${message.terminal_reason}` };
   }
   if (message.subtype === "success") {
-    return { classified: { kind: "server", retryable: true }, detail: "is_error" };
+    return { classified: { kind: "server", retryable: true }, detail: ownText`is_error` };
   }
-  return { classified: classifyResultSubtype(message.subtype), detail: message.subtype };
+  return { classified: classifyResultSubtype(message.subtype), detail: ownText`${message.subtype}` };
 }
 
 // The runtime's own words for the failure: the error result's `errors`, or the flagged success's `result`
@@ -764,7 +765,7 @@ function classifyResult(
 // prose, it is scrubbed of this spawn's credential literals and then sanitized, in that order
 // (`packages/server/src/transport/trpc/error-mapping.ts`). The same message reaches the auth_failed
 // revoke audit row.
-function failureText(message: Narrow<"result">, secrets: ProviderScrubSet): string {
+function failureText(message: Narrow<"result">, secrets: ProviderScrubSet): ScrubbedText {
   const parts = message.subtype === "success" ? [message.result] : message.errors;
   return scrubbedText(parts.filter((part) => part.length > 0).join("; "), secrets);
 }
@@ -778,7 +779,7 @@ function buildResultError(acc: TurnAccumulator, message: Narrow<"result">): Prov
   const text = failureText(message, acc.ctx.secrets);
   return new ProviderError({
     ...classified,
-    message: text.length > 0 ? text : label,
+    message: text.length > 0 ? text : scrubbedText(label, acc.ctx.secrets),
     model: acc.ctx.model,
     detail,
     ...(acc.errorSessionId !== undefined ? { sessionId: acc.errorSessionId } : {}),

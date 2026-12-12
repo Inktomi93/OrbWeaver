@@ -12,10 +12,10 @@ import type { ImageEmbedInput, ImageInput, RerankQuery } from "@orb/contracts/ro
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { clampToTokenBudget } from "@orb/kit/tokens";
-import { providerLogger, RERANK_CLAMPED_EVENT, sanitizeApiError } from "#backends/http";
+import { NO_PROVIDER_SECRETS, providerLogger, RERANK_CLAMPED_EVENT, scrubbedCause, scrubbedText } from "#backends/http";
 import { embeddingCountRefusal, fitToDim, soleOf } from "#backends/wire";
 import type { EmbedRequest, ImageEmbedRequest, RerankRequest, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
-import { ProviderError } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import { abortableWait } from "#src/contract/abort-wait.ts";
 import type { InferenceLog, LocalLightModelCache } from "#src/contract/runtime.ts";
 import type { VectorFit } from "#src/contract/wire.ts";
@@ -29,7 +29,7 @@ interface KeptInput {
 
 function textEncoding(capability: Capability): LocalTextEncoding {
   if (capability.kind !== "embedding" || capability.embedding.localTextEncoding === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light: the embedding capability has no native text encoding recipe" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`local-light: the embedding capability has no native text encoding recipe` });
   }
   return capability.embedding.localTextEncoding;
 }
@@ -65,7 +65,7 @@ function selectInputs(inputs: readonly string[], instruction: string | undefined
 
 // A model that answers other than one vector for one text is refused: no vector is read off a reply that is not the input's.
 function soleVectorRefusal(modelId: ModelId): (got: number) => ProviderError {
-  return (got) => embeddingCountRefusal(`local-light embed (${modelId})`, 1, got);
+  return (got) => embeddingCountRefusal(ownText`local-light embed (${modelId})`, 1, got);
 }
 
 // The width the connection's space is sized at: the request's width where it asks one, else the stated `dims`. `fitToDim`
@@ -73,13 +73,18 @@ function soleVectorRefusal(modelId: ModelId): (got: number) => ProviderError {
 // longer vector is cut, every other mismatch is refused, and a vector is never padded.
 function vectorFit(capability: Capability, dimensions: number | undefined): VectorFit {
   if (capability.kind !== "embedding") {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light: the connection's model is not an embedding model" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`local-light: the connection's model is not an embedding model` });
   }
   return { dims: dimensions ?? capability.embedding.dims, mrl: capability.embedding.mrl };
 }
 
 function boundaryFailure(task: string, cause: unknown): ProviderError {
-  return new ProviderError({ kind: "server", retryable: false, message: `local-light ${task}: ${sanitizeApiError(errorMessage(cause))}`, cause });
+  return new ProviderError({
+    kind: "server",
+    retryable: false,
+    message: scrubbedText(`local-light ${task}: ${errorMessage(cause)}`, NO_PROVIDER_SECRETS),
+    cause: scrubbedCause(cause, NO_PROVIDER_SECRETS),
+  });
 }
 
 // A fault out of the native model that is no typed refusal leaves as a typed, non-retryable one: the worker boundary
@@ -130,14 +135,14 @@ export function createLocalLightEmbed(cache: LocalLightModelCache, spaceTag: (mo
                 textEncoding(req.connection.capability),
               ),
               req.signal,
-              LOCAL_LIGHT_ABORTED_MESSAGE,
+              ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
             )
           : [];
       await observeLocal(req.embeddingAccounting, kept.length, false);
       throwIfAborted(req.signal);
       // A caller that asks for no width still writes into the connection's space, at the connection's stated width.
       const fit = vectorFit(req.connection.capability, req.dimensions);
-      const label = `local-light embed (${modelId})`;
+      const label = ownText`local-light embed (${modelId})`;
       const vectors = scatter(inputs.length, kept, raw, (vec) => fitToDim(vec, fit, label));
       return { vectors, model: spaceTag(modelId) };
     });
@@ -155,12 +160,12 @@ export function createLocalLightEmbedSole(
       const raw = await abortableWait(
         cache.embedTexts(modelId, [withInstruction(req.input, req.instruction)], req.inputType, textEncoding(req.connection.capability)),
         req.signal,
-        LOCAL_LIGHT_ABORTED_MESSAGE,
+        ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
       );
       await observeLocal(req.embeddingAccounting, 1, false);
       throwIfAborted(req.signal);
       const fit = vectorFit(req.connection.capability, req.dimensions);
-      return { vectors: [fitToDim(soleOf(raw, soleVectorRefusal(modelId)), fit, `local-light embed (${modelId})`)], model: spaceTag(modelId) };
+      return { vectors: [fitToDim(soleOf(raw, soleVectorRefusal(modelId)), fit, ownText`local-light embed (${modelId})`)], model: spaceTag(modelId) };
     });
 }
 
@@ -199,14 +204,18 @@ async function rerankDocuments(cache: LocalLightModelCache, log: InferenceLog, r
   const modelId = req.connection.model;
   const baseQuery = rerankQueryText(req.query);
   if (baseQuery.length === 0) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "local-light rerank requires query text (the ONNX cross-encoder is text-only)" });
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: ownText`local-light rerank requires query text (the ONNX cross-encoder is text-only)`,
+    });
   }
   const { capability } = req.connection;
   if (capability.kind !== "rerank") {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `local-light rerank: the model "${modelId}" is a ${capability.kind} model, not a reranker`,
+      message: ownText`local-light rerank: the model "${modelId}" is a ${capability.kind} model, not a reranker`,
     });
   }
   const query = req.instruction !== undefined && req.instruction.length > 0 ? `${req.instruction} ${baseQuery}` : baseQuery;
@@ -224,7 +233,7 @@ async function rerankDocuments(cache: LocalLightModelCache, log: InferenceLog, r
       { maxInputTokens, onnx },
     ),
     req.signal,
-    LOCAL_LIGHT_ABORTED_MESSAGE,
+    ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
   );
   throwIfAborted(req.signal);
   // A score batch that does not match its documents is refused: a document left unscored would rank last as if judged.
@@ -232,7 +241,7 @@ async function rerankDocuments(cache: LocalLightModelCache, log: InferenceLog, r
     new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `local-light rerank: the model "${modelId}" returned ${String(scores.length)} scores for ${String(kept.length)} documents`,
+      message: ownText`local-light rerank: the model "${modelId}" returned ${scores.length} scores for ${kept.length} documents`,
     });
   if (scores.length !== kept.length) {
     throw scoreCountRefusal();
@@ -267,7 +276,7 @@ async function embedImageSide(
   const raw = await cache.embedImages(modelId, images);
   await observeLocal(completion.accounting, images.length, true);
   if (raw.length !== images.length) {
-    throw embeddingCountRefusal("local-light imageEmbed", images.length, raw.length);
+    throw embeddingCountRefusal(ownText`local-light imageEmbed`, images.length, raw.length);
   }
   return raw.map((vec) => completion.finalize(vec));
 }
@@ -320,7 +329,7 @@ function embedByKind(
         new ProviderError({
           kind: "invalid",
           retryable: false,
-          message: 'local-light jina-clip does not support joint image+text PAIR embedding; use kind "image" or "text", or a natively-multimodal endpoint',
+          message: ownText`local-light jina-clip does not support joint image+text PAIR embedding; use kind "image" or "text", or a natively-multimodal endpoint`,
         }),
       );
     }
@@ -341,11 +350,15 @@ export function createLocalLightImageEmbedSole(
       const raw = await abortableWait(
         cache.embedClipTexts(modelId, [req.input.input], "query", textEncoding(req.connection.capability)),
         req.signal,
-        LOCAL_LIGHT_ABORTED_MESSAGE,
+        ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
       );
       await observeLocal(req.embeddingAccounting, 1, false);
       throwIfAborted(req.signal);
-      const vector = fitToDim(soleOf(raw, soleVectorRefusal(modelId)), vectorFit(req.connection.capability, undefined), `local-light imageEmbed (${modelId})`);
+      const vector = fitToDim(
+        soleOf(raw, soleVectorRefusal(modelId)),
+        vectorFit(req.connection.capability, undefined),
+        ownText`local-light imageEmbed (${modelId})`,
+      );
       return { vectors: [vector], model: spaceTag(modelId) };
     });
 }
@@ -360,11 +373,11 @@ export function createLocalLightImageEmbed(
       const modelId = req.connection.model;
       // The image side writes into the same space as the text side, so the connection's stated width applies here too.
       const fit = vectorFit(req.connection.capability, undefined);
-      const finalize: Finalize = (vec) => fitToDim(vec, fit, `local-light imageEmbed (${modelId})`);
+      const finalize: Finalize = (vec) => fitToDim(vec, fit, ownText`local-light imageEmbed (${modelId})`);
       const vectors = await abortableWait(
         embedByKind(cache, modelId, req.input, { finalize, accounting: req.embeddingAccounting, capability: req.connection.capability }),
         req.signal,
-        LOCAL_LIGHT_ABORTED_MESSAGE,
+        ownText`${LOCAL_LIGHT_ABORTED_MESSAGE}`,
       );
       throwIfAborted(req.signal);
       return { vectors, model: spaceTag(modelId) };

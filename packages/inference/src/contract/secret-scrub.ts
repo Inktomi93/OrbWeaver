@@ -3,7 +3,8 @@
 //
 // THE DECLARED-HEADER RULE decides which values of a connection's user-declared headers (`transport.headers`) are
 // credential material, scrubbed by value from every error, capture and inspector view, and masked where a header map is
-// shown. A value counts when its header's NAME hints at a credential and the value is as long as a password
+// shown. A value counts when its header's NAME hints at a credential (`namesCredentialHeader`, over the kit's one
+// credential vocabulary) and the value is as long as a password
 // (`PASSWORD_VALUE_MIN`), or when the VALUE is long enough to be a key (`KEY_VALUE_MIN`), whatever the name. The
 // connection's own secret is scrubbed by value under any name anyway. A hinted name's value is still masked whole where
 // the header map is shown, at any length. A shorter hinted value is a name that matched by accident (`X-Cache-Key: on`);
@@ -16,11 +17,7 @@
 // The price: a long ordinary value under an unhinted name (a referer URL, an app title) is masked too. Collision-driven
 // over-redaction is safer than leakage.
 
-import { KEY_VALUE_MIN, PASSWORD_VALUE_MIN, redactKnownSecrets, secretSafeRedactionMarker } from "@orb/kit/secret-redaction";
-
-// Header-name patterns that mark a credential: `auth` covers `Authorization` and `X-Custom-Auth`, `key` covers
-// `X-Api-Key`, `X-Auth-Key` and `Ocp-Apim-Subscription-Key`.
-const SECRET_HEADER_RE = /auth|key|token|secret|pass(?:word|wd)|credential|cookie/i;
+import { KEY_VALUE_MIN, namesCredentialHeader, PASSWORD_VALUE_MIN, redactKnownSecrets, secretSafeRedactionMarker } from "@orb/kit/secret-redaction";
 
 // Shape-based fallbacks for the inspector body-preview scrub. These are
 // DEFENSE-IN-DEPTH only — the primary guarantee is scrubbing the KNOWN secret literals by value. They
@@ -39,7 +36,7 @@ export function redactHeaders(headers: Readonly<Record<string, string>>, secrets
   const marker = secretSafeRedactionMarker(secrets);
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
-    out[key] = redactKnownSecrets(SECRET_HEADER_RE.test(key) ? marker : value, secrets);
+    out[key] = redactKnownSecrets(namesCredentialHeader(key) ? marker : value, secrets);
   }
   return out;
 }
@@ -52,7 +49,7 @@ export function secretHeaderValues(headers: Readonly<Record<string, string>> | n
   }
   const out: string[] = [];
   for (const [key, value] of Object.entries(headers)) {
-    if (value.length >= KEY_VALUE_MIN || (value.length >= PASSWORD_VALUE_MIN && SECRET_HEADER_RE.test(key))) {
+    if (value.length >= KEY_VALUE_MIN || (value.length >= PASSWORD_VALUE_MIN && namesCredentialHeader(key))) {
       out.push(value);
     }
   }

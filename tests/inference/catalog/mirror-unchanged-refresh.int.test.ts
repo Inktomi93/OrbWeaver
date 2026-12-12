@@ -7,9 +7,9 @@ import { modelCatalogEntrySchema } from "@orb/contracts/inference";
 import { MS_PER_DAY, MS_PER_WEEK } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const KEY = "catalog:openrouter";
 const BASE_URL = "https://catalog.test/api/v1";

@@ -6,10 +6,11 @@
 // list that repeats a cursor is refused. Entries: the OpenRouter catalog fetch and the Google list reader, each over a
 // scripted host.
 import { providerIdSchema } from "@orb/contracts/inference";
+import { ownText } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
-import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import { fetchGoogleModels } from "#inference/catalog/readers/google.ts";
 import { fetchOpenRouterCatalog } from "#inference/catalog/readers/openrouter.ts";
+import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const BASE_URL = "https://catalog.test/api/v1";
@@ -89,7 +90,7 @@ function googleDial(warn?: (message: string) => void): Parameters<typeof fetchGo
     baseUrl: GOOGLE_BASE_URL,
     secret: KEY,
     secrets: NO_PROVIDER_SECRETS,
-    label: "google models",
+    label: ownText`google models`,
     signal: new AbortController().signal,
     ...(warn === undefined ? {} : { warn }),
   };

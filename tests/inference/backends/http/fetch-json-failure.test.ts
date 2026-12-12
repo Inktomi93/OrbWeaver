@@ -4,12 +4,12 @@
 // as the cause.
 import { APICallError } from "@ai-sdk/provider";
 import type { ProviderError } from "@orb/inference";
-import { ProviderError as ProviderErrorClass } from "@orb/inference";
+import { ownText, ProviderError as ProviderErrorClass } from "@orb/inference";
 import { errorChainMessages } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
-import { resolvedScrubSet } from "#inference/backends/http/sanitize.ts";
+import { resolvedScrubSet } from "#inference/contract/sanitize.ts";
 
 const SECRET = "sk-test-1234";
 const SECRETS = resolvedScrubSet({ credential: { secret: SECRET }, transport: null });
@@ -23,7 +23,7 @@ async function failureOf(reply: () => Response, signal: AbortSignal = new AbortC
     body: {},
     signal,
     secrets: SECRETS,
-    label: "rerank",
+    label: ownText`rerank`,
     wire: "openai-compat",
   }).catch((error: unknown) => error);
   if (!(failure instanceof ProviderErrorClass)) {
@@ -44,7 +44,7 @@ test("a failed answer carries the vendor's request id, as the SDK path's failure
       responseHeaders: { "request-id": REQUEST_ID },
       responseBody: "{}",
     }),
-    "chat",
+    ownText`chat`,
     { secrets: SECRETS, wire: "openai-compat" },
   );
   expect(sdk.requestId).toBe(REQUEST_ID);
@@ -85,7 +85,7 @@ test("a 2xx reply that opens with a long key keeps no fragment of it down the ch
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
-    label: "models",
+    label: ownText`models`,
     wire: "openai-compat",
   }).catch((error: unknown) => error);
   if (!(failure instanceof ProviderErrorClass)) {
@@ -103,7 +103,7 @@ test("a keyed transport failure keeps its error class and system code down the c
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
     secrets: SECRETS,
-    label: "models",
+    label: ownText`models`,
     wire: "openai-compat",
   }).catch((error: unknown) => error);
   if (!(failure instanceof ProviderErrorClass)) {
@@ -176,7 +176,7 @@ test.each([
     url: "http://models.example.test/v1/rerank",
     signal: new AbortController().signal,
     secrets: SECRETS,
-    label: "rerank",
+    label: ownText`rerank`,
     wire: "openai-compat",
   }).then(
     (result) => result.status,
@@ -191,7 +191,7 @@ test("a probe whose body tears keeps its status rather than throwing the raw tea
     url: "http://models.example.test/v1/models",
     signal: new AbortController().signal,
     secrets: SECRETS,
-    label: "probe",
+    label: ownText`probe`,
     wire: "openai-compat",
     answerAnyStatus: true,
   }).catch((error: unknown) => error);

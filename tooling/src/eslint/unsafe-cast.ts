@@ -26,8 +26,14 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/inference/src/backends/local-light/worker-cache.ts": {
     posted: "a worker message is structured-cloned across the thread boundary from this host's own worker, which carries no type",
   },
-  "packages/inference/src/backends/http/sanitize.ts": {
+  "packages/inference/src/contract/sanitize.ts": {
     literals: `${MINT_RULING}: a ProviderScrubSet is minted only here, from the literals a resolved connection or the keyless constant states`,
+    scrubbed: `${MINT_RULING}: the scrubber is the one mint of a \`ScrubbedText\` from a raw string, over text it scrubbed of the connection's secrets and of credential shapes`,
+    rebuilt: `${MINT_RULING}: the scrubber is the one mint of a \`ScrubbedError\`, over an error \`scrubbedError\` rebuilt from a thrown value`,
+  },
+  "packages/inference/src/contract/scrubbed.ts": {
+    sentence: `${MINT_RULING}: \`ownText\` mints a \`ScrubbedText\` only from a sentence whose every part \`tsc\` read as scrubbed text, a number, a literal or a parsed brand, never a widened string`,
+    joined: `${MINT_RULING}: \`joinedText\` mints a \`ScrubbedText\` only from pieces already minted and a separator \`tsc\` read as a literal`,
   },
   "packages/server/src/infra/plugin-host/worker-runtime.ts": {
     workerData: "`workerData` arrives untyped across the thread boundary from this worker's own broker",

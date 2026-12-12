@@ -9,6 +9,85 @@ Source findings: `reports/code-reviewer/2026-12-11-inference-read-2-openai-compa
 - S1 (F1): no typed failure leaves a task with a connection secret in its message or anywhere in its cause chain. `runTask` (`packages/inference/src/backends/dispatch.ts`), the one seam every task crosses, scrubs every `ProviderError` with the connection's scrub set inside the provider span, so the span, the executor's strike audit row, the caller and the log serializer all read the scrubbed failure. Leg 2: the seam rebuilds every cause link that is not an `Error`, and `frameFailure` no longer keeps the raw error-frame payload as its cause. The `/responses` frame refusal (`refuseFrame`) scrubs its preview before it bounds it, because a key the bound cuts in half has no spelling left for any later scrub to find.
 - S2 (F2): a declared header's value is credential material when its name hints at a credential and the value is at least `PASSWORD_VALUE_MIN` (4), or when the value is at least `KEY_VALUE_MIN` (8), under any name. A hinted name is still masked whole in the shown header map at any length. The connection's own secret was already scrubbed by value under every header name; a test pins that as a control.
 
+## Leg 3: the leak class as a compile error (5312, 5329)
+
+Base: fast-forwarded to main `12dd1cb16b`. One commit, `Closes: 5312, 5329`.
+
+### Survey
+
+Done partly after editing began, which the lane rule puts first; stated so it is not read as a pre-edit survey.
+- codegraph (worktree index, rebuilt with `scripts/worktree-codegraph-index.sh`): `codegraph_callers` on `foldWitnesses` (4 callers: `foldTap`, `runGoogleChat`, `runAnthropicChatTurn`, `foldUnnamedFields`), `servedTierWarnings` (3: Google, Anthropic, `servicePricedStandard`), `unmodelledWarnings` (2: `foldWitnesses`, `generatedWitnesses`); `codegraph_impact` on `scrubbedText` (20 symbols, index still on the pre-move path). Earlier in the leg: explore and callers on `ProviderError`, `assertNever`, `scrubbedProviderError`, the copy modules.
+- ast-grep: `new ProviderError($$$)` 192 hits in 73 files (`-l ts`), 0 in `-l tsx`, over the 10146 tracked `.ts`/`.tsx` files under `packages` and `tests`; `ownText` templates after the change, 345 hits in 94 files (`-l ts`), 0 (`-l tsx`). The compiler, not the scan, is the completeness proof: every construction site that took a plain string failed `tsc` and was fixed until the four worlds below ran clean.
+
+### What is now enforced
+
+- `ScrubbedText` and `ScrubbedError` (`packages/inference/src/contract/scrubbed.ts`). `ProviderError`'s `message`, `detail`, `requestId`, `imageRefusals[].message`, the type of `cause` (`FailureCause = ProviderError | ScrubbedError`), `rewrap`, every inference warning (`ScrubbedWarning = Scrubbed<ResolvedWarning>`: message, key, value, field, leaf) and the diagnostic display results (`ScrubbedInspection`, `ScrubbedHealth`, `ScrubbedVerifyAuth`, `ScrubbedListing`'s refused reason) take only the brands.
+- Mints, all in the contract tier: `scrubbedText` (server text: by-value and by-shape scrub, then sanitize and bound), `quotedText` (new: the caller's own words and the inspector's verbatim preview: the same credential scrub and the control strip, markup kept, cut only after the scrub), `scrubbedError` / `scrubbedCause` / `scrubbedProviderError` (thrown values), `ownText` (a tagged template whose parts `tsc` proves own: literals, closed unions, numbers, parsed brands, minted text) and `joinedText` (minted pieces and a literal separator). Each cast is registered in `UNSAFE_CAST_HOMES` (`tooling/src/eslint/unsafe-cast.ts`): `scrubbed`, `rebuilt`, `sentence`, `joined`.
+- A3: one credential vocabulary in `@orb/kit/secret-redaction` (`CREDENTIAL_WORDS`, `namesCredentialHeader`, `namesCredentialKey`); the header rule (`secret-scrub.ts`), the `includeBody` key rule (`sanitize.ts`) and the prose labels derive from it.
+- A4 (5329): `foldWitnesses`, `unmodelledWarnings`, `refuseWitnessedCut`, the router-frame witnesses, `servedTierWarning`, the sampler-report warnings (`raw-tap.ts`) and every SDK warning (`sdkWarnings`) scrub with the connection's own set; the witness log line's `name` too.
+- Leaks the retype surfaced and closed on the way (each was raw server or caller text in a failure or warning): the `/responses` refused-frame type (`responses-dialect.ts`, the frame's own `type` quoted unscrubbed), `transportError`'s raw cause (`fetch-json.ts`), request ids from headers (`requestIdOf` now scrubs), `listEnvelopeOf` keeping the `ZodError` (which quotes server keys) as cause and its unscrubbed `prettifyError` detail, the spelled-refusal's server snippet (bounded before it was scrubbed), the agent-sdk `request_id`, local-light boundary causes, the wake and tokenize abort causes, the document-upload deadline cause, the Google and openai image refusal finish reasons, the `samplerReport` changes.
+
+- An `any` value passes the brand in `tsc`. `abortableSleep` (`backends/http/timers.ts:12`) put `signal.reason` (`any`) into the aborted failure's `cause`; `@typescript-eslint/no-unsafe-assignment` caught it once `cause` was branded. It now goes through `scrubbedCause(signal.reason, NO_PROVIDER_SECRETS)`; red-first case in `tests/inference/backends/http/retry.test.ts` ("a stop whose reason quotes a bearer token ..."; red: `'upstream said Bearer synthetic-abort-fixture-token' not to contain ...` with the raw reason restored). Class sweep: `pnpm lint:eslint packages/inference/src` over the whole package, so unchanged files were checked too, now reports no other `any` reaching a branded field. The brand therefore leans on `no-unsafe-assignment` and `no-unsafe-argument` staying on for inference; that is the residual hole for the security review.
+
+### Decisions (for the security review)
+
+1. The scrubber moved from `backends/http/` to `contract/` (`git mv`, `sanitize.ts` and `secret-scrub.ts`; `#backends/http` re-exports them unchanged). Reason: the plan tier (`inference-plan-below-...` tier rules put it under `backends`) and the local-light worker (`local-light-worker-no-door` forbids reaching any inference `index.ts`) both word failures from non-literal text and could not reach the scrubber. This makes the contract tier the one mint home, which is the brief's A1 literally. Tooling paths updated: `.dependency-cruiser.ts` copy-home row, `eslint.config.ts` homes, `tooling/src/eslint/inference-http.ts` message, the cast registry, 17 test imports, and `tests/inference/backends/http/sanitize.test.ts` moved to `tests/inference/contract/sanitize.test.ts`.
+2. `quotedText` is a second raw-string mint. The sanitizer blanks `<…>` spans and bounds at 500 characters; that would rewrite a banned phrase such as `<|im_end|>`, a schema path or a long refusal list in the warning that names it. `quotedText` keeps the credential scrub and the control strip. Its doc says it is never for a server's failure words; nothing but review enforces which of the two a caller picks.
+3. `ownText` admits a `Branded<string>` part (`ModelId`, `ProviderId`, `ConnectionId`). Assumption: a brand parsed at its own seam holds no secret. A brand parsed from server text (a served model id) could carry one through its schema.
+4. A caller-supplied label or knob is scrubbed with `NO_PROVIDER_SECRETS` (by shape only) where no connection is in reach (plan tier, resolve guards on `connection.label`); with the connection's set where one is (`reasoning`, `structured`, `tokens`).
+5. `assertNever` no longer quotes the unhandled value.
+6. The task seam (`scrubbedProviderError`) still rebuilds a raw cause at run time. The brand closes it in typed code; the leg-2 sanitize cases now hand the scrubber a raw cause through `z.custom<FailureCause>()`, the repo's pattern for an out-of-type seam value.
+7. `@orb/inference` exports `ownText` and `ScrubbedText`: `packages/server/src/domain/search/verbs/digests.ts` rewraps a provider failure in its own words, a production reader.
+
+### Not covered (stated scope)
+
+- `ModelListing`'s listed rows (`ModelCatalogEntry` strings) and `AccountCredits` (numbers only) stay outside the brand; the listed rows are parsed catalog entries, a separate surface.
+- `violations` (`WireSchemaViolation`), `serverFact` and `uncomposable` are contracts-owned shapes and stay plain.
+- Server-side warning construction (the server's own warning site) is out of the inference package and unbranded.
+- `ModelsDial.warn(message: string)` (skipped-row notes) stays a plain string; it reaches the operator log only.
+
+### Reds
+
+| Case | Production entry | Red |
+| - | - | - |
+| A3 `sanitize.test.ts` "a header name and a body key read one credential vocabulary..." | `resolvedScrubSet` | on HEAD sources: got `['phrase-1']` (`sl13-a3-red.log`) |
+| A4 `responses-turn.int.test.ts` "a frame type named after the key is witnessed ..." | `runChatTurn` on `/responses` | pre-fix: the key in the warning key and message (`sl13-a4-red.log`) |
+| A4 `service-tier-priced.int.test.ts` "a %s reply whose tier echoes the key warns without the key" (×2) | `runChatTurn`, both apis | pre-fix: the key in the warning value |
+| A5 `echoed-key-paths.int.test.ts` (13 rows) | each path's production door | green on the pre-brand tree (paths already hand-fixed); proven by plants below |
+| A2 `scrubbed.test-d.ts` | the types | plant below |
+
+### Planted breaks (each restored by copy from a scratch save, `cmp` checked)
+
+| Plant | Broken `path:line` | Result |
+| - | - | - |
+| P1 | `contract/sanitize.ts:85` `scrubbedText` skips `redactSecretsFromText` | A5: 3 of 13 red (upload, model list, probe); the rest are rescrubbed by the task seam and the capped body reader |
+| P2 | P1 plus `quotedText` unscrubbed plus `scrubbedProviderError` returning the error | A5: 5 of 13 red; the capped body reader still scrubs the read bytes |
+| P3 | `contract/secret-scrub.ts:83` `redactKnownSecrets` removed | A5: 13 of 13 red, each for `synthetic-runtime-fixture-key` in the failure, the listing, the health or the inspection |
+| P4 | `wire/unmodelled-witness.ts` name scrub and `wire/served-tier.ts` tier scrub with `NO_PROVIDER_SECRETS` | A4: all 3 cases red, key in `unmodelled_wire_field` key and `service_tier_priced_standard` value |
+| P5 | `contract/errors.ts:162` `message: string`; `scrubbed.ts:32` `OwnPart` admits `string` | `scrubbed.test-d.ts` lines 26, 71, 76 fail |
+
+### Checks
+
+| Command | Result |
+| - | - |
+| `pnpm typecheck packages/inference/tsconfig.json` | exit 0 |
+| `pnpm typecheck tsconfig.node.json packages/kit/tsconfig.json tooling/tsconfig.json` | exit 0 (router declaration rebuilt first) |
+| `pnpm exec biome check <196 changed files> --diagnostic-level=error` | exit 0 after one `noShadow` rename |
+| `pnpm test tests/inference` | 327 files: 2 failed, 3293 passed. Both mine: `chat-knob-folds` (a colwrap round had wrapped a ternary condition in `ownText`, so the clamp warning always took the first arm; fixed, swept: no other wrapped condition in the diff) and `stream-error-parts` (asserted the raw SDK sentinel as the cause; now asserts the scrubbed rebuild). Both rerun: 25 passed |
+| `pnpm test` server, support and kit suites (21 files) | 2 failed: `rerank-consumers` timed out under load 40 and passed alone; `current-document-scope.int.test.ts:117` fails alone too, inherited: board 5328 records 3 of 3 on main's source |
+| `pnpm test:tools tests/tooling/eslint-no-unsafe-cast.test.ts tests/tooling/eslint-inference-http.test.ts` | 186 passed |
+| A5, A4 and type plants | above |
+| `pnpm lint:eslint:changed` (first run) | exit 1, 2 errors: the `timers.ts` `any` cause above, and the key-echo tier case's reply plan held in a ternary (the reply-plan owner rule); split into one `using` per branch, assertions kept in the test body. Tier case re-planted red after the reshape (2 of 2) |
+| `pnpm lint:eslint packages/inference/src` + the 3 re-edited files | exit 0 after the two fixes |
+| `pnpm exec biome check` on the re-edited files | exit 0 |
+| `pnpm typecheck packages/inference/tsconfig.json tsconfig.node.json packages/client/tsconfig.json packages/server/tsconfig.json` (with the router declaration) | exit 0 |
+| `pnpm depcruise` (first) | 14 errors: 4 new contract-tier cycles (`chat.ts` → `sanitize.ts` → `http.ts` → `runtime.ts` → `roles.ts`/`backend.ts`/`wire.ts` → `chat.ts`), and 5 tests deep-importing `contract/scrubbed.ts` under `tests-providers-public-surface-only` and its sibling rule |
+| fix | `ScrubSource` moved from `contract/http.ts` into `contract/sanitize.ts`, its one reader (the cycle's only `sanitize → http` edge); `list-dial.ts` repointed. `TEST_CONSTANT_HOMES` gains a `contract/scrubbed.ts` row (the type suite's subject, the warning sinks' type) and the `sanitize.ts` row names the mints tests now use. `stream-error-parts` takes `ScrubbedText` from `@orb/inference` |
+| `pnpm depcruise` (second) | no violations, 11461 modules |
+| after the fix: biome, `pnpm typecheck packages/inference/tsconfig.json tsconfig.node.json`, `pnpm lint:eslint` on the 5 files, `pnpm test tests/inference/contract tests/inference/catalog tests/inference/backends/http` + stream-error-parts | exit 0 each; 48 files, 404 tests passed |
+
+`pnpm lint:eslint:changed` linted 196 files changed against main.
+
 ## Leg 2: the security review's findings
 
 ### Review F1 (P2): a non-Error cause passed the seam, and the log serializer prints it

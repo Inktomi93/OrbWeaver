@@ -45,7 +45,6 @@ import type {
   ProviderGenerationId,
   ReasoningItemOrigin,
   ReasoningReplayMode,
-  ResolvedWarning,
   RouteOrigin,
   SessionChatApi,
   StructuredVehicle,
@@ -70,6 +69,9 @@ import { assertNever } from "./errors.ts";
 import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
+import { NO_PROVIDER_SECRETS, quotedText } from "./sanitize.ts";
+import type { ScrubbedWarning } from "./scrubbed.ts";
+import { ownText } from "./scrubbed.ts";
 import { dataUrlOf, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, parseDataUrl, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
 
 /** `tool` exists only between the engine request seam and a converter; `system` normally rides `systemPrompt` — the
@@ -214,7 +216,7 @@ export function mediaUrlOf(part: LanguageModelV4FilePart): string | null {
     case "text":
       return null;
     default:
-      return assertNever(part.data, "mediaUrlOf");
+      return assertNever(part.data, ownText`mediaUrlOf`);
   }
 }
 
@@ -655,7 +657,7 @@ interface SessionArm {
   readonly slopAllowNames?: readonly string[] | undefined;
   /** What the role-floor step changed in the history this request seeds from; the runner reports it beside its other
    *  warnings. Absent ⇒ the history passed untouched. */
-  readonly roleFloor?: readonly ResolvedWarning[] | undefined;
+  readonly roleFloor?: readonly ScrubbedWarning[] | undefined;
 }
 
 // The arm each chat wire's backend reads, keyed by wire, so a wire's arm follows its protocol's transcript home.
@@ -808,25 +810,24 @@ export function finishReasonOfV4({ unified, raw }: LanguageModelV4FinishReason):
 /** The authored chain of thought (`prefillReasoning`) has no channel on a wire without a continue row: the
  *  seed can only ride a row the model is told to extend. One home for the drop, read by every runner whose
  *  protocol models no continuation — a stated seed never vanishes silently. */
-export function prefillSeedDrop(channel: string, route: string): ResolvedWarning {
+export function prefillSeedDrop(channel: string, route: string): ScrubbedWarning {
   return {
     code: WARNING_CODE.prefillReasoningDropped,
-    message: `prefill reasoning dropped: ${channel} on ${route} has no continue row to seed`,
+    message: quotedText(`prefill reasoning dropped: ${channel} on ${route} has no continue row to seed`, NO_PROVIDER_SECRETS),
   };
 }
 
 /** The drop when the plan stamps no continue row for the seed: the array must end on the assistant, the prefill must be
  *  allowed, and the messages must be ours. */
-export const NO_STAMP_SEED_DROP: ResolvedWarning = {
+export const NO_STAMP_SEED_DROP: ScrubbedWarning = {
   code: WARNING_CODE.prefillReasoningDropped,
-  message:
-    "prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)",
+  message: ownText`prefill reasoning dropped: this turn stamps no continue row (the array must end on the assistant, the prefill must be allowed, and the messages must be ours)`,
 };
 
 /** The drop when the plan stamps a continue row and the converted messages hold no assistant row to land it on. */
-export const STAMP_UNLANDED_SEED_DROP: ResolvedWarning = {
+export const STAMP_UNLANDED_SEED_DROP: ScrubbedWarning = {
   code: WARNING_CODE.prefillReasoningDropped,
-  message: "prefill reasoning dropped: the converted messages do not end on the assistant row the plan stamps",
+  message: ownText`prefill reasoning dropped: the converted messages do not end on the assistant row the plan stamps`,
 };
 
 /** The result every chat backend returns. No session id — the session is backend-internal. */

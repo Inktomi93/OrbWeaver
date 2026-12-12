@@ -9,6 +9,8 @@
 
 import type { ChatApi, ModelKind, ProviderDef, ProviderRoute, Task, UserConnection } from "@orb/contracts/inference";
 import { CONNECTION_API_AUTO, connectionTasks, routeTasks, taskSpeaksChatApi } from "@orb/contracts/inference";
+import { ownText } from "#contract";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import { ProviderError } from "../contract/errors.ts";
 
 /** The route one resolve reads, and the chat protocol it is addressed by (`null` for a task no chat api
@@ -50,7 +52,7 @@ export function selectRoute(provider: ProviderDef, connection: UserConnection, k
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: `connection "${connection.label}" names api "${connection.api}", which provider "${provider.id}" does not speak`,
+        message: ownText`connection "${quotedText(connection.label, NO_PROVIDER_SECRETS)}" names api "${connection.api}", which provider "${provider.id}" does not speak`,
       });
     }
     return { route, api: pinned };
@@ -61,7 +63,7 @@ export function selectRoute(provider: ProviderDef, connection: UserConnection, k
   }
   const api = chatless ? null : route.apis[0];
   if (api === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: `provider "${provider.id}" speaks no chat api` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`provider "${provider.id}" speaks no chat api` });
   }
   return { route, api };
 }
@@ -70,6 +72,6 @@ function noRoute(provider: ProviderDef, kind: ModelKind): ProviderError {
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `provider "${provider.id}" has no route serving a ${kind} task`,
+    message: ownText`provider "${provider.id}" has no route serving a ${kind} task`,
   });
 }

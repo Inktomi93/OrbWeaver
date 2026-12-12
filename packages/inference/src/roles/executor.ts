@@ -8,6 +8,7 @@ import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult, SummarizeResult } from "@orb/contracts/providers";
 import { judgesTheKey } from "#backends/http";
+import { ownText } from "#contract";
 import { runTask } from "../backends/dispatch.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
 import type { ChatRequest, ChatResult } from "../contract/chat.ts";
@@ -42,7 +43,7 @@ function toolCeilingRefusal(req: ChatRequest): ProviderError | null {
   return new ProviderError({
     kind: "invalid",
     retryable: false,
-    message: `this model accepts at most ${ceiling} tool definitions, and the turn carries ${carried}: offer fewer tools`,
+    message: ownText`this model accepts at most ${ceiling} tool definitions, and the turn carries ${carried}: offer fewer tools`,
   });
 }
 
@@ -172,7 +173,7 @@ export function createProviderExecutor(args: {
       throw new ProviderError({
         kind: "invalid",
         retryable: false,
-        message: "the connection's credential authority changed before execution — resolve it again",
+        message: ownText`the connection's credential authority changed before execution — resolve it again`,
       });
     }
     const credential = await args.resolveCredential({

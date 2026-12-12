@@ -7,12 +7,12 @@ import type {
   LeafKeys,
   ModelKind,
   RerankCapability,
-  ResolvedWarning,
   RouteKey,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
 import type { RouteScope } from "./identity.ts";
+import type { ScrubbedWarning } from "./scrubbed.ts";
 
 /** The window a server runs where the request cannot set one, and whether that figure is only its floor. */
 export interface ServedWindow {
@@ -86,7 +86,7 @@ export interface Evidence {
 
 export interface SynthesizedCapability {
   readonly capability: Capability;
-  readonly warnings: readonly ResolvedWarning[];
+  readonly warnings: readonly ScrubbedWarning[];
 }
 
 export interface CompiledRow {

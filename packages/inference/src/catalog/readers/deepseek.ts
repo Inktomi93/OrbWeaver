@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { MODELS_PATH } from "#backends/http";
 import { effortLevelsOf } from "#capability";
+import { ownText } from "#contract";
 import { hostedInput, hostedRows } from "#src/catalog/endpoint-hosted.ts";
 import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
 import { reportUnknownModalities, STATED_LIMIT, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
@@ -41,7 +42,7 @@ function deepseekThinking(row: DeepSeekRow): EndpointModel["thinking"] {
 async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointModel[]> {
   const rows = await hostedRows(
     args,
-    { path: MODELS_PATH, label: "DeepSeek models", limits: { window: ["context_window"], output: ["max_output_tokens"] } },
+    { path: MODELS_PATH, label: ownText`DeepSeek models`, limits: { window: ["context_window"], output: ["max_output_tokens"] } },
     deepseekRowSchema,
   );
   reportUnknownModalities(

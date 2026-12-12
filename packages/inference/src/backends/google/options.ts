@@ -1,11 +1,11 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ImageDetail, ResolvedWarning, WIRE } from "@orb/contracts/inference";
+import type { GenerationCapability, ImageDetail, WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import { plannedOptions, standardSampling } from "#backends/language-model";
 import { effortWordOf } from "#backends/wire";
-import type { GoogleChatRequest } from "#contract";
-import { historyCarriesImage, ProviderError } from "#contract";
+import type { GoogleChatRequest, ScrubbedWarning } from "#contract";
+import { historyCarriesImage, ownText, ProviderError } from "#contract";
 import type { ComposedTurn } from "#src/contract/compose.ts";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
@@ -39,7 +39,7 @@ function validateCachedContent(req: GoogleChatRequest, extras: JSONObject): void
     return;
   }
   if (extras[GOOGLE_OPTION_KEY.cachedContent] === undefined) {
-    throw new ProviderError({ kind: "invalid", retryable: false, message: "Google cachedContent must name an existing cachedContents resource" });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google cachedContent must name an existing cachedContents resource` });
   }
   if (
     req.systemPrompt.static.trim().length > 0 ||
@@ -51,7 +51,7 @@ function validateCachedContent(req: GoogleChatRequest, extras: JSONObject): void
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: "Google cachedContent owns immutable system instructions and tools; remove the cachedContent reference to send this prompt unchanged",
+      message: ownText`Google cachedContent owns immutable system instructions and tools; remove the cachedContent reference to send this prompt unchanged`,
     });
   }
 }
@@ -87,7 +87,7 @@ export function googleOptions(
   req: GoogleChatRequest,
   turn: ComposedTurn<typeof WIRE.googleGenerativeAi>,
   generation: GenerationCapability,
-  warnings: ResolvedWarning[],
+  warnings: ScrubbedWarning[],
 ): Omit<LanguageModelV4CallOptions, "prompt" | "abortSignal"> {
   const extras = googleExtras(req.connection, warnings);
   validateCachedContent(req, extras);

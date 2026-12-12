@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
-import { ProviderError } from "@orb/inference";
+import { ownText, ProviderError } from "@orb/inference";
 import { brandedId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
@@ -41,12 +41,12 @@ const WORKER_REFUSAL_FIELDS = {
   apiErrorStatus: 429,
   model: modelIdSchema.parse("scripted/worker-model"),
   terminalReason: "rapid_refill_breaker",
-  detail: "scripted_detail",
+  detail: ownText`scripted_detail`,
   sessionId: brandedId("AgentSdkSessionId").parse("a95fcd1f-a1ca-42db-ac6c-de6b1f01091d"),
-  requestId: "req_worker_1",
+  requestId: ownText`req_worker_1`,
   width: { stated: 1024, measured: 768 },
   violations: [{ kind: "vendor-refused", mode: "hosted-common", rule: "oneOf" }],
-  imageRefusals: [{ cause: "ratio-unlisted", message: "the scripted model takes no 7:3 aspect ratio" }],
+  imageRefusals: [{ cause: "ratio-unlisted", message: ownText`the scripted model takes no 7:3 aspect ratio` }],
   partialItems: [{ text: "one finished item", usage: { tokensIn: 3, tokensOut: 2, costUsd: null, costProvenance: "measured" } }],
   uncomposable: { pinned: "chat-completions", auto: "responses", conflicts: ["reasoning-forbids-tools"] },
   serverFact: { kind: "sampler", knob: "topK" },

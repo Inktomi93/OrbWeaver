@@ -1,11 +1,11 @@
-import type { ChatApi, ProviderId, ResolvedWarning, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
+import type { ChatApi, ProviderId, Task, TokenUsage, Wire, WireSchemaMode } from "@orb/contracts/inference";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderError, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { RateLimitSnapshot } from "./events.ts";
-import type { ConnectionTransport } from "./resolved.ts";
 import type { AddSpanEvent, InferenceLog } from "./runtime.ts";
+import type { ScrubbedText, ScrubbedWarning } from "./scrubbed.ts";
 
 /** A caller signal flattened onto a signal we own — hand `signal` to the provider call, `dispose()` on
  *  settle so a long-lived caller signal doesn't accumulate listeners across calls. */
@@ -52,7 +52,7 @@ export interface FetchJsonArgs {
   /** The literals to scrub from any error text (the bearer, secret-valued headers, key-in-body values). */
   readonly secrets: ProviderScrubSet;
   /** Names the call in error messages (`openrouter credits`, `endpoint models`). */
-  readonly label: string;
+  readonly label: ScrubbedText;
   /** The wire whose answer this is: a refusal body is read for the structured key codes that wire speaks. */
   readonly wire: Wire;
   /** The status is the answer (a probe's 501 refusal, a 400 naming a missing field): a redirect, a non-2xx and a
@@ -151,13 +151,6 @@ export interface RetryOptions {
   readonly now?: Clock;
 }
 
-/** The credential-bearing half of a resolved connection the scrub reads — the shape `Resolved` carries and
- *  the "Test endpoint" inspector holds before a row is even saved. */
-export interface ScrubSource {
-  readonly credential: { readonly secret: string | null };
-  readonly transport: ConnectionTransport | null;
-}
-
 /** One turn's cache placement, as the two hosted wires already count it for their own receipts. */
 export interface TurnCacheSpan {
   readonly breakpointsPlaced: number;
@@ -166,7 +159,7 @@ export interface TurnCacheSpan {
 }
 
 interface ProviderCapabilityDrop {
-  readonly code: ResolvedWarning["code"];
+  readonly code: ScrubbedWarning["code"];
   readonly message: string;
 }
 

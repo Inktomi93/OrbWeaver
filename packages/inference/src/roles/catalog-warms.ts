@@ -25,6 +25,7 @@ import {
   proxyUpstreamBase,
   whileLoaded,
 } from "#catalog";
+import { ownText } from "#contract";
 import { findModel } from "#identity";
 import { abortableWait } from "#src/contract/abort-wait.ts";
 import type { CatalogListingDeps, DetectArgs, EndpointFetchArgs, Mirror } from "../contract/catalog.ts";
@@ -48,11 +49,11 @@ export function upstreamListUnansweredLine(model: string): string {
 }
 
 // What a caller that stops waiting on the daemon catalog is told.
-const AGENT_SDK_WARM_CANCELLED = "the Claude runtime model listing was cancelled";
+const AGENT_SDK_WARM_CANCELLED = ownText`the Claude runtime model listing was cancelled`;
 // What a caller that stops waiting on a server's model list, its detect answer or the OpenRouter catalog is told.
-const ENDPOINT_WARM_CANCELLED = "the model list read was cancelled";
-const DETECT_WARM_CANCELLED = "the server detection was cancelled";
-const OPENROUTER_WARM_CANCELLED = "the OpenRouter catalog read was cancelled";
+const ENDPOINT_WARM_CANCELLED = ownText`the model list read was cancelled`;
+const DETECT_WARM_CANCELLED = ownText`the server detection was cancelled`;
+const OPENROUTER_WARM_CANCELLED = ownText`the OpenRouter catalog read was cancelled`;
 
 /** The warm verbs the resolver and the listing call, and the proxy read a token read shares. */
 export interface CatalogWarms {
@@ -132,7 +133,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
   const openRouterBaseUrl = (): string => {
     const row = registry.deploymentRow(OPENROUTER_PROVIDER_ID);
     if (row?.baseUrl === undefined) {
-      throw new ProviderError({ kind: "invalid", retryable: false, message: "the openrouter provider row carries no baseUrl" });
+      throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`the openrouter provider row carries no baseUrl` });
     }
     return row.baseUrl;
   };
@@ -281,7 +282,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       "google-generative-ai": {
         fetch: (warmSignal) =>
           fetchGoogleModels(
-            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: "Google models", signal: warmSignal, warn }),
+            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: ownText`Google models`, signal: warmSignal, warn }),
             fetchImpl,
             provider.id,
           ),
@@ -290,7 +291,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       "anthropic-messages": {
         fetch: (warmSignal) =>
           fetchAnthropicModels(
-            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: "Anthropic models", signal: warmSignal, warn }),
+            modelsDialOf({ baseUrl, secret, transport: connection.transport, label: ownText`Anthropic models`, signal: warmSignal, warn }),
             fetchImpl,
           ),
         probesModels: false,

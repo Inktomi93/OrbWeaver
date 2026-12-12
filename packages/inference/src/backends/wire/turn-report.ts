@@ -3,6 +3,7 @@
 import type { LanguageModelV4FinishReason, LanguageModelV4Usage, SharedV4ProviderMetadata, SharedV4Warning } from "@ai-sdk/provider";
 import type { ChatReasoningPart, ChatSource, ProviderExecutedItem, TextSignature } from "@orb/contracts/chat";
 import type { PricedCostDetails, ProviderGenerationId } from "@orb/contracts/inference";
+import type { ProviderScrubSet, ScrubbedText } from "#contract";
 import type { ToolCallInput } from "#src/contract/chat.ts";
 import type { GeneratedImage } from "#src/contract/generation.ts";
 
@@ -57,6 +58,8 @@ export interface DrainCallbacks {
   readonly onImage?: ((image: GeneratedImage) => void) | undefined;
   /** The service's own words from a stream error part's payload, scrubbed and sanitized by the wire that knows its
    *  shape; absent or `undefined` ⇒ the failure names the error part only. */
-  readonly errorWords?: ((payload: unknown) => string | undefined) | undefined;
-  readonly label: string;
+  readonly errorWords?: ((payload: unknown) => ScrubbedText | undefined) | undefined;
+  readonly label: ScrubbedText;
+  /** What a server-chosen name the drain quotes (a block id, a tool call's name) is scrubbed of. */
+  readonly secrets: ProviderScrubSet;
 }

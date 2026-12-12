@@ -5,7 +5,7 @@ import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROV
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool, Resolved } from "@orb/inference";
-import { cachePolicyContextOf, generationOf, generationReadOf, resolveCachePolicy } from "@orb/inference";
+import { cachePolicyContextOf, generationOf, generationReadOf, ownText, resolveCachePolicy } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -57,7 +57,7 @@ export async function planRoute(
     ...(input.transport === undefined ? {} : { transport: input.transport }),
     ...(input.api === undefined ? {} : { api: input.api }),
   });
-  return { connection, generation: generationOf(connection, ROUTE_LABEL) };
+  return { connection, generation: generationOf(connection, ownText`${ROUTE_LABEL}`) };
 }
 
 /** A model that continues a trailing assistant row; its reasoning is the effort kind unless a case says otherwise. */

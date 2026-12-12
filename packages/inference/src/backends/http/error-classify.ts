@@ -12,14 +12,14 @@ import { HTTP_STATUS, HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
-import type { ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, Resolved } from "#contract";
-import { ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL } from "#contract";
+import type { ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, Resolved, ScrubbedText } from "#contract";
+import { ownText, ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL } from "#contract";
 import type { HttpAnswerContext, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
+import { decodedJsonText, resolvedScrubSet, scrubbedCause, scrubbedText } from "#src/contract/sanitize.ts";
 import { isIdleTrip } from "./idle-timeout.ts";
 import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVENT } from "./provider-log.ts";
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { requestIdOf } from "./request-ids.ts";
-import { decodedJsonText, resolvedScrubSet, scrubbedCause, scrubbedText } from "./sanitize.ts";
 
 // Transport-name patterns on the hot error-classification path.
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
@@ -336,9 +336,9 @@ function credentialCodeOf(body: unknown, wire: Wire): (typeof CREDENTIAL_ERROR_C
 }
 
 /** The `detail` an `auth_failed` failure carries when its parsed upstream body names the key by a structured code. */
-export function credentialDetail(kind: ProviderErrorKind, body: unknown, wire: Wire): { readonly detail?: string } {
+export function credentialDetail(kind: ProviderErrorKind, body: unknown, wire: Wire): { readonly detail?: ScrubbedText } {
   const code = kind === "auth_failed" ? credentialCodeOf(body, wire) : undefined;
-  return code === undefined ? {} : { detail: code };
+  return code === undefined ? {} : { detail: ownText`${code}` };
 }
 
 /**
@@ -360,7 +360,7 @@ const refusalBodySchema = z.looseObject({ error: z.union([z.string(), z.looseObj
 
 /** The service's own words from a refusal body: `error` as a string, or its `message`. Shown, never read. They are
  *  pulled from the PARSED body, so the scrub and the sanitizer run on the decoded words a reader sees. */
-export function refusalWords(body: unknown, secrets: ProviderScrubSet): string | undefined {
+export function refusalWords(body: unknown, secrets: ProviderScrubSet): ScrubbedText | undefined {
   const parsed = refusalBodySchema.safeParse(body);
   if (!parsed.success) {
     return;
@@ -497,7 +497,7 @@ function schemaRejected(failure: ProviderError, violation: WireSchemaViolation, 
     retryable: false,
     message: failure.message,
     model,
-    detail: SCHEMA_REJECTED_DETAIL,
+    detail: ownText`${SCHEMA_REJECTED_DETAIL}`,
     violations: [violation],
     cause: failure,
   });
@@ -562,7 +562,7 @@ function causedProviderError(error: unknown): ProviderError | undefined {
  * message reaching that durable sink cannot carry a credential fragment the 500-char cap or the `<…>` strip
  * created. See {@link scrubbedText}'s file header.
  */
-export function providerErrorFromHttp(error: unknown, prefix: string, answer: HttpAnswerContext): ProviderError {
+export function providerErrorFromHttp(error: unknown, prefix: ScrubbedText, answer: HttpAnswerContext): ProviderError {
   const { secrets, wire, now } = answer;
   const caused = causedProviderError(error);
   if (caused !== undefined) {
@@ -574,7 +574,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
   const headers = APICallError.isInstance(error) ? error.responseHeaders : undefined;
   const resetsAt = kind === "rate_limit" && now !== undefined && headers !== undefined ? retryAfterResetsAt(headers, now()) : undefined;
-  const requestId = requestIdOf(headers);
+  const requestId = requestIdOf(headers, secrets);
   // Every failure's message is the body's own words where it carries any: the SDK keeps only the status text for a
   // bare-string `error`, so a refusal would otherwise show its label alone.
   const words = refusalWords(upstreamBody(error), secrets);
@@ -589,7 +589,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
   const cause = scrubbedCause(error, secrets);
   return new ProviderError({
     ...failureClass,
-    message: `${prefix}: ${safe}`,
+    message: ownText`${prefix}: ${safe}`,
     ...(status !== undefined ? { apiErrorStatus: status } : {}),
     ...credentialDetail(kind, upstreamBody(error), wire),
     ...(resetsAt !== undefined ? { resetsAt } : {}),
@@ -600,7 +600,7 @@ export function providerErrorFromHttp(error: unknown, prefix: string, answer: Ht
 
 /** What a chat turn's failure is read against: who answered, and the schema the turn asked for. */
 export interface TurnFailureReading extends HttpAnswerContext, SchemaRejectionContext {
-  readonly label: string;
+  readonly label: ScrubbedText;
 }
 
 /** The reading of a chat turn's failure every hosted wire shares: a {@link ProviderError} already typed passes through,
@@ -621,6 +621,6 @@ export function typedTurnFailure(error: unknown, reading: TurnFailureReading): P
 
 /** A failure a media or embedding runner lets out: a {@link ProviderError} it already raised goes through, anything else is
  *  classified with the scrub set of the connection the call carried. */
-export function providerErrorOf(error: unknown, label: string, connection: Resolved): ProviderError {
+export function providerErrorOf(error: unknown, label: ScrubbedText, connection: Resolved): ProviderError {
   return error instanceof ProviderError ? error : providerErrorFromHttp(error, label, { secrets: resolvedScrubSet(connection), wire: connection.wire });
 }

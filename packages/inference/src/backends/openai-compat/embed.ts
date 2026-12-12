@@ -48,8 +48,8 @@ import {
   INPUT_TYPE_KEY,
   soleOf,
 } from "#backends/wire";
-import type { EmbedRequest, Resolved, SoleEmbedRequest } from "#contract";
-import { embedRequestTimeoutMs, ProviderError } from "#contract";
+import type { EmbedRequest, Resolved, ScrubbedText, SoleEmbedRequest } from "#contract";
+import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { EmbedDeps, ModelCall } from "./contract.ts";
@@ -67,12 +67,12 @@ interface KeptInput {
   readonly tokens: number;
 }
 
-function requireEmbedding(connection: Resolved, label: string): EmbeddingCapability {
+function requireEmbedding(connection: Resolved, label: ScrubbedText): EmbeddingCapability {
   if (connection.capability.kind !== "embedding") {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${label}: the connection's model is a ${connection.capability.kind} model, not an embedding model`,
+      message: ownText`${label}: the connection's model is a ${connection.capability.kind} model, not an embedding model`,
     });
   }
   return connection.capability.embedding;
@@ -143,7 +143,7 @@ interface PostRun {
   readonly now: Clock;
   readonly req: EmbedRequest;
   readonly model: EmbeddingModelV4;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly dimensions: number | undefined;
   readonly fit: VectorFit;
 }
@@ -218,7 +218,7 @@ async function runBatch(run: BatchRun, batch: readonly KeptInput[]): Promise<voi
 
 export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, deps: EmbedDeps): Promise<EmbedResult> {
   const { connection } = req;
-  const label = `${connection.providerId} embed (${connection.model})`;
+  const label = ownText`${connection.providerId} embed (${connection.model})`;
   const capability = requireEmbedding(connection, label);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const inputs: readonly string[] = typeof req.input === "string" ? [req.input] : req.input;
@@ -247,7 +247,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest<"openai-compat">, d
 /** One text that is not blank, embedded alone: its one POST is parsed down to the one vector the reply must hold. */
 export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-compat">, deps: EmbedDeps): Promise<SoleEmbedResult> {
   const { connection } = req;
-  const label = `${connection.providerId} embed (${connection.model})`;
+  const label = ownText`${connection.providerId} embed (${connection.model})`;
   const capability = requireEmbedding(connection, label);
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const kept = keepInput({ index: 0, text: req.input }, req, capability, clampWarning(log, connection.model));
@@ -273,7 +273,7 @@ function clampWarning(log: ReturnType<typeof providerLogger>, model: string): Cl
 interface PrepareArgs {
   readonly req: EmbedRequest<"openai-compat">;
   readonly deps: EmbedDeps;
-  readonly label: string;
+  readonly label: ScrubbedText;
   readonly capability: EmbeddingCapability;
 }
 
