@@ -4,7 +4,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { ProviderError, ProviderErrorKind, ProviderScrubSet } from "./errors.ts";
 import type { RateLimitSnapshot } from "./events.ts";
-import type { AddSpanEvent, InferenceLog } from "./runtime.ts";
+import type { AddSpanEvent, InferenceLog, LogFields } from "./runtime.ts";
 import type { ScrubbedText, ScrubbedWarning } from "./scrubbed.ts";
 
 /** A caller signal flattened onto a signal we own — hand `signal` to the provider call, `dispose()` on
@@ -27,9 +27,9 @@ export interface HttpAnswerContext {
 /** Structured diagnostic peeled off an HTTP-error chain — safe to put on a log record (sanitized). */
 export interface HttpErrorDiagnostic {
   /** Raw upstream response body, sanitized + length-capped. Absent when the chain carries no `body`. */
-  readonly body?: string;
+  readonly body?: ScrubbedText;
   /** Summary of the immediate `.cause` (typically the SDK's zod parse failure), sanitized. */
-  readonly cause?: string;
+  readonly cause?: ScrubbedText;
 }
 
 /** What a structured call's failure says about its schema, for {@link withSchemaRejection}. */
@@ -97,13 +97,14 @@ interface ProviderCapabilityLog {
   readonly api: CallApi | null;
   readonly providerId: ProviderId;
   readonly requestedModel: ModelId;
-  readonly servedModel?: string;
+  readonly servedModel?: ScrubbedText;
   readonly turns: Record<string, unknown>;
   readonly droppedWarnings: readonly ProviderCapabilityDrop[];
 }
 
 export interface ProviderLogger {
-  readonly emit: (level: ProviderLogLevel, event: string, fields?: Readonly<Record<string, unknown>>) => void;
+  /** One line under an event name the provider log names (minted once beside its constant), with scrubbed text fields. */
+  readonly emit: (level: ProviderLogLevel, event: ScrubbedText, fields?: LogFields) => void;
   readonly cache: (entry: ProviderCacheLog) => void;
   readonly sampling: (entry: ProviderSamplingLog) => void;
   readonly capability: (entry: ProviderCapabilityLog) => void;
@@ -160,7 +161,7 @@ export interface TurnCacheSpan {
 
 interface ProviderCapabilityDrop {
   readonly code: ScrubbedWarning["code"];
-  readonly message: string;
+  readonly message: ScrubbedText;
 }
 
 // The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep.
@@ -190,7 +191,7 @@ interface ProviderSummarizeItemLog {
   readonly ok: boolean;
   readonly tokensIn: number | null;
   readonly tokensOut: number | null;
-  readonly finishReason: string | null;
+  readonly finishReason: ScrubbedText | null;
   readonly hasResponseFormat: boolean;
   /** Present only on a failed item — the classified error kind (never the message/body). */
   readonly errorKind?: ProviderErrorKind;
@@ -200,5 +201,5 @@ type ProviderLogLevel = keyof InferenceLog;
 
 interface ProviderSamplingDrop {
   readonly knob: string;
-  readonly reason: string;
+  readonly reason: ScrubbedText;
 }

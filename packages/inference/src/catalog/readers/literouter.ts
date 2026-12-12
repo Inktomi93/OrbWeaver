@@ -106,7 +106,7 @@ async function fetchLiteRouterModels(args: EndpointFetchArgs): Promise<EndpointM
     literouterRowSchema,
   );
   reportUnknownModalities(
-    args.warn,
+    args,
     "LiteRouter models",
     unknownInputWords(rows, (row) => row.input_modalities),
   );

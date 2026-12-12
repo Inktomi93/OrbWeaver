@@ -100,10 +100,10 @@ export async function hostedRows<T>(
   const listed = await boundedRead(args, { url: openAiPath(args.baseUrl, read.path), headers: authHeaders(args.secret, args.headers), label: read.label });
   const raw = listEnvelopeOf(listSchema, listed, read.label, args.secrets).data;
   const { rows, skipped } = decodeRows(raw, schema);
-  reportSkipped(args.warn, read.label, raw.length, skipped);
+  reportSkipped(args, read.label, raw.length, skipped);
   if (read.limits !== undefined) {
     const { window, output } = read.limits;
-    reportRefusedLimits(args.warn, read.label, [...refusedLimits(raw, [window, output]), ...overWindowCaps(raw, window, output)]);
+    reportRefusedLimits(args, read.label, [...refusedLimits(raw, [window, output]), ...overWindowCaps(raw, window, output)]);
   }
   return rows;
 }

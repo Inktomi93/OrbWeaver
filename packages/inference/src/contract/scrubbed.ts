@@ -29,15 +29,20 @@ export type ScrubbedError = Error & { readonly [scrubbedErrorBrand]: true };
 
 // A part an own sentence may hold: text the scrubber minted, a number or a flag, a brand parsed at its own seam, or a
 // string type every value of which the code names. A widened `string` may be anything a server said, so it is `never`.
-type OwnPart<Part> = Part extends ScrubbedText | number | bigint | boolean
-  ? Part
-  : Part extends Branded<string>
+// SECURITY: `any` (an abort reason, a worker's message data) distributes over every arm below and would pass as its own
+// part, and no lint rule reads a tagged template's holes. `unknown extends Part` holds only for the top types, `any` and
+// `unknown`, and refuses both before the arms run.
+type OwnPart<Part> = unknown extends Part
+  ? never
+  : Part extends ScrubbedText | number | bigint | boolean
     ? Part
-    : Part extends string
-      ? IsLiteral<Part> extends true
-        ? Part
-        : never
-      : never;
+    : Part extends Branded<string>
+      ? Part
+      : Part extends string
+        ? IsLiteral<Part> extends true
+          ? Part
+          : never
+        : never;
 
 /**
  * A sentence of the app's own words as {@link ScrubbedText}: `tsc` refuses a part that is a widened `string`, `undefined`
@@ -57,8 +62,12 @@ export function ownText<const Parts extends readonly unknown[]>(
   return sentence as ScrubbedText;
 }
 
+/** Words the code names, as a log line's message takes them: a literal or closed union, a parsed brand or text already
+ *  minted; a widened `string`, `any` and `unknown` are `never`. */
+export type OwnWords<Words extends string> = OwnPart<Words>;
+
 /** Scrubbed texts joined by a separator the code names: every piece is already minted, so the list reads as one. */
-export function joinedText<const Separator extends string>(pieces: readonly ScrubbedText[], separator: OwnPart<Separator>): ScrubbedText {
+export function joinedText<const Separator extends string>(pieces: readonly ScrubbedText[], separator: Separator & OwnPart<Separator>): ScrubbedText {
   const joined = pieces.join(separator);
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: minted pieces and a literal separator admit no provider text (UNSAFE_CAST_HOMES)
   return joined as ScrubbedText;

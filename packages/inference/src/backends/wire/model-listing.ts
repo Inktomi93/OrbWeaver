@@ -44,7 +44,7 @@ export function bareCatalogEntry(
 }
 
 /** Where one list was read: the route its models' curated rows match, the label its warn line names, and that line. */
-export interface ListingDoor extends Pick<ModelsDial, "label" | "warn"> {
+export interface ListingDoor extends Pick<ModelsDial, "label" | "warn" | "secrets"> {
   readonly route: RouteKey | RouteScope;
 }
 
@@ -63,7 +63,7 @@ export function listingOf(models: readonly ModelCatalogEntry[], door: ListingDoo
       byId.set(model.id, model);
     }
   }
-  reportUnlisted(door.warn, door.label, models.length, unlisted);
+  reportUnlisted(door, door.label, models.length, unlisted);
   if (byId.size === 0) {
     return { listed: false, reason: ownText`${NO_MODELS_LISTED}` };
   }

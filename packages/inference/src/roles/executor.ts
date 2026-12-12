@@ -7,7 +7,7 @@ import type { BeginEmbeddingAccounting, EmbeddingAccounting, EmbeddingCallTask }
 import type { Task } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult, SummarizeResult } from "@orb/contracts/providers";
-import { judgesTheKey } from "#backends/http";
+import { judgesTheKey, NO_PROVIDER_SECRETS, scrubbedCause } from "#backends/http";
 import { ownText } from "#contract";
 import { runTask } from "../backends/dispatch.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
@@ -152,7 +152,10 @@ export function createProviderExecutor(args: {
           errorMessage: failure.message,
         });
       } catch (strikeErr) {
-        args.log.warn({ task, err: strikeErr }, "inference: the credential strike-out failed (the call's own error is unaffected)");
+        args.log.warn(
+          { task, err: scrubbedCause(strikeErr, NO_PROVIDER_SECRETS) },
+          "inference: the credential strike-out failed (the call's own error is unaffected)",
+        );
       }
     }
     throw err;

@@ -67,7 +67,7 @@ export {
 } from "./chat.ts";
 export type { ChatPosture } from "./chat-posture.ts";
 export { postureFactsOf, postureOfRequest, postureOfTask } from "./chat-posture.ts";
-export type { DiagnosticRequest, DiagnosticRequestCommon, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
+export type { DiagnosticRequest, DiagnosticRequestCommon, ListModelsRequest, ListReportSink, ModelsDial } from "./diagnostics.ts";
 export type { FailureCause, ProviderErrorClass, ProviderErrorKind, ProviderScrubSet, VectorWidthMismatch } from "./errors.ts";
 export { ProviderError, retryRefused, SCHEMA_REJECTED_DETAIL, STREAM_TRUNCATED_REASON } from "./errors.ts";
 export type { ChatEvent, ChatRunnerEvent, RateLimitSnapshot, RefusalEvent } from "./events.ts";

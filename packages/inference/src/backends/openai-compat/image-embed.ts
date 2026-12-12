@@ -281,7 +281,7 @@ function clampOf(setup: ImageEmbedSetup, req: ImageEmbedRequest<"openai-compat">
   const { connection } = req;
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   return (text, index) =>
-    clampEmbedInput(text, setup.embedding, (clamp) => log.emit("warn", EMBED_CLAMPED_EVENT, { model: connection.model, index, ...clamp }));
+    clampEmbedInput(text, setup.embedding, (clamp) => log.emit("warn", ownText`${EMBED_CLAMPED_EVENT}`, { model: connection.model, index, ...clamp }));
 }
 
 export async function runOpenAiCompatImageEmbed(req: ImageEmbedRequest<"openai-compat">, deps: ImageEmbedDeps): Promise<ImageEmbedResult> {

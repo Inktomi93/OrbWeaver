@@ -1,8 +1,11 @@
 // @subject packages/inference/src/backends/dispatch.ts
 // @subject packages/inference/src/contract/sanitize.ts
+// @subject packages/inference/src/resolve/fact-warm.ts
 // A server, or a proxy in front of it, can echo the request's key into its answer. On every path that turns an answer into
-// a failure or a diagnostic, the service's words still arrive, and the key does not: not in the failure, not in what the
-// log serializer writes for it, which reads every cause with a string `message`, and not in the root's log lines.
+// a failure, a diagnostic or a log line, the service's words still arrive, and the key does not: not in the failure, not in
+// what the log serializer writes for it, which reads every cause with a string `message`, and not in the root's log lines.
+// Each path names the readers it reaches, and each reader must show the service's words, so a reader the path never
+// writes to cannot pass as clean.
 
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { Capability, ChatApi, Task } from "@orb/contracts/inference";
@@ -21,9 +24,13 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { transcriptConnection } from "@orb/testkit/node/helpers";
-import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "./runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, RUNTIME_KEY, wireConnection } from "./runtime.fixtures.ts";
 
 const MODEL = "vendor/model";
+// The LM Studio row's list and its native info read (`packages/inference/src/catalog/readers/lm-studio.ts`), under the
+// fixture endpoint's `/v1` base.
+const LIST_PATH = `${new URL(RUNTIME_ENDPOINT).pathname}/models`;
+const LM_STUDIO_INFO_PATH = "/api/v0/models";
 const ECHO_WORDS = "upstream rejected the key";
 const ECHO_MESSAGE = `${ECHO_WORDS} ${RUNTIME_KEY}`;
 // One body every route's error reader takes its words from: the OpenAI, Messages and Gemini error envelopes at once.
@@ -44,6 +51,21 @@ function echoing(status: number): typeof fetch {
 /** Every request, a read too, answers `status` with the echoing body. */
 function refusingAll(status: number): typeof fetch {
   return () => Promise.resolve(Response.json(ECHO_BODY, { status }));
+}
+
+/** An LM Studio server that lists the one model and refuses its native model info with the echoing body. */
+function lmStudioRefusingInfo(): typeof fetch {
+  return (input, init) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    if (pathname === LM_STUDIO_INFO_PATH) {
+      return Promise.resolve(Response.json(ECHO_BODY, { status: HTTP_STATUS.badRequest }));
+    }
+    return Promise.resolve(
+      pathname === LIST_PATH
+        ? Response.json({ object: "list", data: [{ id: MODEL, object: "model" }] })
+        : new Response("not found", { status: HTTP_STATUS.notFound }),
+    );
+  };
 }
 
 // The NanoGPT mid-stream failure: text, then a chunk whose `error` echoes the key, then `[DONE]`.
@@ -79,11 +101,17 @@ const CHAT_ROUTES = [
   { api: "google-generative-ai", providerId: LITEROUTER_PROVIDER_ID },
 ] as const satisfies readonly { readonly api: Exclude<ChatApi, "agent-sdk">; readonly providerId: string }[];
 
-/** One path: the fetch the server answers with, and the production call whose failure or result carries its words. */
+/** Where a path's words reach a reader: the failure or result the caller gets, with the log serializer's form of a
+ *  failure, or the root's log lines. */
+const READERS = ["answer", "log"] as const;
+type Reader = (typeof READERS)[number];
+
+/** One path: the fetch the server answers with, the production call, and the readers its words reach. */
 interface EchoPath {
   readonly name: string;
   readonly fetch: typeof fetch;
   readonly run: (root: ServerTestHarness) => Promise<unknown>;
+  readonly reaches: readonly [Reader, ...Reader[]];
 }
 
 function chatTurn(
@@ -114,12 +142,14 @@ const PATHS: readonly EchoPath[] = [
       name: `a ${api} chat turn answered 400`,
       fetch: echoing(HTTP_STATUS.badRequest),
       run: (root) => chatTurn(root, { task: "chat", providerId, model: MODEL, api, capability: generationCapability() }),
+      reaches: ["answer"],
     }),
   ),
   {
     name: "a chat turn whose stream fails in an error frame",
     fetch: echoingFrame(),
     run: (root) => chatTurn(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: MODEL, capability: generationCapability() }),
+    reaches: ["answer"],
   },
   {
     name: "a chat turn whose document upload is answered 400",
@@ -143,12 +173,14 @@ const PATHS: readonly EchoPath[] = [
           },
         ],
       ),
+    reaches: ["answer"],
   },
   {
     name: "an embed answered 400",
     fetch: echoing(HTTP_STATUS.badRequest),
     run: async (root) =>
       root.app.runtime.executor.embed({ signal: signal(), connection: await served(root, "embed", NANOGPT_PROVIDER_ID, EMBED), input: "a memory" }),
+    reaches: ["answer"],
   },
   {
     name: "a rerank answered 400",
@@ -160,6 +192,7 @@ const PATHS: readonly EchoPath[] = [
         query: "control",
         documents: [{ id: "document", text: "control" }],
       }),
+    reaches: ["answer"],
   },
   {
     name: "an image generation answered 400",
@@ -171,6 +204,7 @@ const PATHS: readonly EchoPath[] = [
         prompt: "a lake at dusk",
         size: { width: 512, height: 512 },
       }),
+    reaches: ["answer"],
   },
   {
     name: "a summarize batch answered 400",
@@ -181,6 +215,7 @@ const PATHS: readonly EchoPath[] = [
         connection: await served(root, "summarize", OPENROUTER_PROVIDER_ID, generationCapability()),
         inputs: [{ systemPrompt: "Summarize.", userPrompt: "The first scene." }],
       }),
+    reaches: ["answer"],
   },
   {
     name: "a model list answered 401",
@@ -192,22 +227,61 @@ const PATHS: readonly EchoPath[] = [
         key: RUNTIME_KEY,
         signal: signal(),
       }),
+    reaches: ["answer"],
   },
   {
     name: "a credential probe answered 401",
     fetch: refusingAll(HTTP_STATUS.unauthorized),
     run: async (root) =>
       root.app.runtime.diagnostics.probe({ signal: signal(), connection: await served(root, "chat", NANOGPT_PROVIDER_ID, generationCapability()) }),
+    reaches: ["answer"],
   },
   {
     name: "an endpoint inspection answered 400",
     fetch: echoing(HTTP_STATUS.badRequest),
     run: async (root) =>
       root.app.runtime.diagnostics.inspect({ signal: signal(), connection: await served(root, "chat", CUSTOM_OPENAI_PROVIDER_ID, generationCapability()) }),
+    reaches: ["answer"],
+  },
+  {
+    // The read survives a refused warm and answers on the facts held; the refusal reaches the operator log alone.
+    name: "a kind read whose facts warm is answered 401",
+    fetch: refusingAll(HTTP_STATUS.unauthorized),
+    run: async (root) => {
+      const principal = await root.principalFor(root.ownerId);
+      const credential = await root.services.credentials.add({ principal, provider: NANOGPT_PROVIDER_ID, key: RUNTIME_KEY });
+      const created = await root.services.connection.create({
+        principal,
+        providerId: NANOGPT_PROVIDER_ID,
+        credentialId: credential.id,
+        baseUrl: null,
+        model: MODEL,
+      });
+      return await root.app.runtime.modelTasks(created, { reach: "list" });
+    },
+    reaches: ["log"],
+  },
+  {
+    // A local server's native info read is optional evidence beside its list: the refusal reaches the operator log alone.
+    name: "a local server's native model info answered 400",
+    fetch: lmStudioRefusingInfo(),
+    run: async (root) => {
+      const principal = await root.principalFor(root.ownerId);
+      const credential = await root.services.credentials.add({ principal, provider: "lm-studio", key: RUNTIME_KEY });
+      const created = await root.services.connection.create({
+        principal,
+        providerId: "lm-studio",
+        credentialId: credential.id,
+        baseUrl: RUNTIME_ENDPOINT,
+        model: MODEL,
+      });
+      return await root.app.runtime.modelTasks(created, { reach: "list" });
+    },
+    reaches: ["log"],
   },
 ];
 
-test.for(PATHS)("$name carries the service's words and never the key, in the failure, its log form or the log lines", async ({ fetch, run }) => {
+test.for(PATHS)("$name carries the service's words and never the key to each reader it reaches", async ({ fetch, run, reaches }) => {
   await using root = await createRuntimeRoot({ providerFetch: fetch, logLevel: "debug" });
 
   const settled = await run(root).then(
@@ -223,7 +297,9 @@ test.for(PATHS)("$name carries the service's words and never the key, in the fai
   if (settled.failure !== null && !(settled.failure instanceof ProviderError)) {
     throw new Error("the path failed with something other than a provider error", { cause: settled.failure });
   }
-  expect(shown).toContain(ECHO_WORDS);
-  expect(shown).not.toContain(RUNTIME_KEY);
-  expect(nonEmpty(root.observability.logLines()).join("\n")).not.toContain(RUNTIME_KEY);
+  const read = { answer: shown, log: nonEmpty(root.observability.logLines()).join("\n") } as const satisfies Record<Reader, string>;
+  for (const reader of reaches) {
+    expect(read[reader], reader).toContain(ECHO_WORDS);
+    expect(read[reader], reader).not.toContain(RUNTIME_KEY);
+  }
 });

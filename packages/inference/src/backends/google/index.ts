@@ -1,7 +1,7 @@
 import { WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { createWitnessLog, credentialHealthOfList, modelsDialOf } from "#backends/wire";
-import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Resolved, StructuredRequest, SummarizeRequest } from "#contract";
+import type { ChatResult, GoogleChatRequest, ListModelsRequest, ModelsDial, Resolved, ScrubbedText, StructuredRequest, SummarizeRequest } from "#contract";
 import { ownText } from "#contract";
 import { imageNormalizerFor } from "#src/plan/media.ts";
 import { runGoogleChat } from "./chat.ts";
@@ -12,11 +12,11 @@ import { runGoogleGenerateImage } from "./images.ts";
 export { googleBaseUrl } from "./model.ts";
 
 // Where a listed row this reader cannot decode is reported, named by the connection's provider.
-function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps["log"]): (message: string) => void {
+function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps["log"]): (message: ScrubbedText) => void {
   return (message) => log.warn({ providerId: connection.providerId }, message);
 }
 
-function dialOf(req: ListModelsRequest, warn: (message: string) => void): ModelsDial {
+function dialOf(req: ListModelsRequest, warn: (message: ScrubbedText) => void): ModelsDial {
   const { connection } = req;
   return modelsDialOf({
     baseUrl: connection.baseUrl,

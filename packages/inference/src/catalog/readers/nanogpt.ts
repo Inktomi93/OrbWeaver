@@ -123,7 +123,7 @@ async function fetchNanoGptModels(args: EndpointFetchArgs): Promise<EndpointMode
     nanoGptRowSchema,
   );
   reportUnknownModalities(
-    args.warn,
+    args,
     "NanoGPT models",
     unknownInputWords(rows, (row) => row.architecture?.input_modalities),
   );

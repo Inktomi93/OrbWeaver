@@ -394,7 +394,7 @@ interface CatalogFetchArgs {
   readonly baseUrl: string;
   readonly signal: AbortSignal;
   /** Where a row this reader cannot read is reported; it never fails the list. */
-  readonly warn: (message: string) => void;
+  readonly warn: (message: ScrubbedText) => void;
 }
 
 async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<ModelCatalogEntry[]> {
@@ -408,15 +408,17 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
   });
   const listed = listEnvelopeOf(catalogSchema, result.json, list.label, NO_PROVIDER_SECRETS).data;
   const { rows: decoded, skipped } = decodeRows(listed, rowSchema);
-  reportSkipped(args.warn, list.label, listed.length, skipped);
+  // The router's list is read keyless, so its report lines are scrubbed of credential shapes alone.
+  const sink = { warn: args.warn, secrets: NO_PROVIDER_SECRETS };
+  reportSkipped(sink, list.label, listed.length, skipped);
   const served = servedPaths(openRouterRow(), args.baseUrl);
   const rows = decoded.filter((row) => isServed(row, served));
   reportUnservedRows(
-    args.warn,
+    sink,
     list.label,
     decoded.filter((row) => !isServed(row, served)).map((row) => row.id),
   );
-  reportRefusedLimits(args.warn, list.label, [
+  reportRefusedLimits(sink, list.label, [
     ...refusedLimits(listed, LIMIT_FIELDS),
     ...rows.flatMap((row) => {
       const cap = row.top_provider?.max_completion_tokens;
@@ -425,14 +427,14 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
         : [];
     }),
   ]);
-  reportUnknownModalities(args.warn, list.label, rows.flatMap(unknownModalitiesOf));
+  reportUnknownModalities(sink, list.label, rows.flatMap(unknownModalitiesOf));
   reportNoPriceMarkers(
-    args.warn,
+    sink,
     list.label,
     rows.filter((row) => statesNoPriceMarker(row.pricing)).map((row) => row.id),
   );
   reportUnreadPriceOverrides(
-    args.warn,
+    sink,
     list.label,
     rows.flatMap((row) => {
       const { unread } = priceOverridesOf(row.pricing, discountScale(row.pricing));

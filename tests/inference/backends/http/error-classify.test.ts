@@ -7,6 +7,7 @@ import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provi
 import type { ProviderError } from "@orb/inference";
 import { ownText } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
+import { errors } from "undici";
 import { assertSdkMessageRead } from "#inference/backends/agent-sdk/wire-read.ts";
 import { classifyHttpAnswer, judgesTheKey, providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
@@ -208,7 +209,55 @@ test("a system error code the table does not name stays unknown, transport words
   expect(providerErrorFromHttp(other, ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "unknown", retryable: false });
   expect(providerErrorFromHttp(new Error("network is down"), ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
   expect(providerErrorFromHttp(new Error("The server is overloaded"), ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "server", retryable: true });
-  // An abort whose message names a connection is still a cancel: the name decides first.
-  const aborted = Object.assign(new Error("connection closed by the caller"), { name: "AbortError" });
+  // An abort whose message names a connection is still a cancel: the class decides first.
+  const aborted = new DOMException("connection closed by the caller", "AbortError");
   expect(providerErrorFromHttp(aborted, ownText`fixture`, ENDPOINT_ANSWER)).toMatchObject({ kind: "aborted", retryable: false });
+});
+
+const STOPPED = "stopped";
+
+/** The transport classes a fetch raises with no HTTP status, each in the shape it arrives in: a platform abort or timeout
+ *  as the rejection itself, an undici fault as the `cause` of fetch's `TypeError` or of the AI SDK's status-less
+ *  `APICallError`. Each row's impostor carries the class's name and nothing else. */
+const TRANSPORT_TABLE = [
+  { transport: "AbortError", raised: (): Error => new DOMException(STOPPED, "AbortError"), kind: "aborted", retryable: false },
+  { transport: "TimeoutError", raised: (): Error => new DOMException(STOPPED, "TimeoutError"), kind: "server", retryable: true },
+  {
+    transport: "ConnectTimeoutError",
+    raised: (): Error => new TypeError("fetch failed", { cause: new errors.ConnectTimeoutError() }),
+    kind: "server",
+    retryable: true,
+  },
+  {
+    transport: "HeadersTimeoutError",
+    raised: (): Error => new TypeError("fetch failed", { cause: new errors.HeadersTimeoutError() }),
+    kind: "server",
+    retryable: true,
+  },
+  {
+    transport: "BodyTimeoutError",
+    raised: (): Error => new TypeError("terminated", { cause: new errors.BodyTimeoutError() }),
+    kind: "server",
+    retryable: true,
+  },
+  {
+    transport: "SocketError",
+    raised: (): Error =>
+      new APICallError({
+        message: "Cannot connect to API: other side closed",
+        url: ENDPOINT,
+        requestBodyValues: {},
+        cause: new errors.SocketError("other side closed"),
+        isRetryable: true,
+      }),
+    kind: "server",
+    retryable: true,
+  },
+] as const;
+
+test.for(TRANSPORT_TABLE)("a $transport is read by its class, and an error that only carries its name is not one", ({ transport, raised, kind, retryable }) => {
+  const read = providerErrorFromHttp(raised(), ownText`fixture`, ENDPOINT_ANSWER);
+  expect({ kind: read.kind, retryable: read.retryable, status: read.apiErrorStatus }).toEqual({ kind, retryable, status: undefined });
+  const impostor = providerErrorFromHttp(Object.assign(new Error(STOPPED), { name: transport }), ownText`fixture`, ENDPOINT_ANSWER);
+  expect({ kind: impostor.kind, retryable: impostor.retryable }).toEqual({ kind: "unknown", retryable: false });
 });

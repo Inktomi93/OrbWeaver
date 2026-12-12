@@ -6,7 +6,7 @@ import type { AgentSdkModel, CatalogSource, ModelCatalogEntry, ModelKind, Provid
 import { catalogSourceOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
-import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
+import { NO_PROVIDER_SECRETS, quotedText, resolvedScrubSet, scrubbedText } from "#backends/http";
 import type { ProxyReadiness } from "#backends/openai-compat";
 import { proxySilentLine } from "#backends/openai-compat";
 import { modelsDialOf, scrubbedReason } from "#backends/wire";
@@ -25,6 +25,7 @@ import {
   proxyUpstreamBase,
   whileLoaded,
 } from "#catalog";
+import type { ScrubbedText } from "#contract";
 import { ownText } from "#contract";
 import { findModel } from "#identity";
 import { abortableWait } from "#src/contract/abort-wait.ts";
@@ -78,7 +79,7 @@ type UpstreamReadiness = (
   target: { readonly model: string; readonly headers: Readonly<Record<string, string>> | undefined },
   baseUrl: string,
   secret: string | null,
-  warn: (message: string) => void,
+  warn: (message: ScrubbedText) => void,
 ) => Promise<ProxyReadiness>;
 
 /** A signal no caller holds, for a read shared by every caller coalesced onto it: each caller races its own signal
@@ -110,7 +111,7 @@ async function fillStatedLane(args: {
   readonly model: ModelId;
   readonly mirror: Mirror<EndpointModel[]>;
   readonly secrets: ProviderScrubSet;
-  readonly warn: (message: string) => void;
+  readonly warn: (message: ScrubbedText) => void;
 }): Promise<void> {
   if (!args.warm.ok || args.detected?.proxy === undefined || statesWindow(args.warm.value, args.model)) {
     return;
@@ -119,7 +120,7 @@ async function fillStatedLane(args: {
   try {
     lane = await fetchProxyLane({ ...args.probe, model: args.model });
   } catch (error) {
-    args.warn(`the engine's lane list did not answer: ${scrubbedReason(error, args.secrets)}`);
+    args.warn(ownText`the engine's lane list did not answer: ${scrubbedReason(error, args.secrets)}`);
     return;
   }
   if (lane !== undefined) {
@@ -171,18 +172,18 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     if (pending !== undefined) {
       return pending;
     }
-    const warn = (message: string): void => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message);
+    const warn = (message: ScrubbedText): void => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message);
     // The read is shared by every caller of this row, so it runs under its own deadline, never one caller's abort.
     const args = { fetch: fetchImpl, baseUrl: openRouterBaseUrl(), signal: sharedWarmSignal(), warn, scheduleTimeout: deps.scheduleTimeout };
     const run = fetchOpenRouterUpstreams(args, model).then(
       async (upstreams) => {
         if (upstreams.endpoints.length === 0) {
-          warn(upstreamListEmptyLine(model));
+          warn(quotedText(upstreamListEmptyLine(model), NO_PROVIDER_SECRETS));
         }
         await openRouterCatalog.amend((rows) => rows.map((candidate) => (candidate === row ? { ...row, upstreams } : candidate)));
       },
       (error: unknown) => {
-        warn(`${upstreamListUnansweredLine(model)}: ${errorMessage(error)}`);
+        warn(scrubbedText(`${upstreamListUnansweredLine(model)}: ${errorMessage(error)}`, NO_PROVIDER_SECRETS));
       },
     );
     upstreamReads.set(row, run);
@@ -226,7 +227,10 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
       return (await proxyModelReady(args, model)) ? "ready" : "stopped";
     } catch (error) {
       warn(
-        `${proxySilentLine(model)}: ${scrubbedReason(error, resolvedScrubSet({ credential: { secret }, transport: headers === undefined ? null : { headers } }))}`,
+        scrubbedText(
+          `${proxySilentLine(model)}: ${errorMessage(error)}`,
+          resolvedScrubSet({ credential: { secret }, transport: headers === undefined ? null : { headers } }),
+        ),
       );
       return "silent";
     }
@@ -258,7 +262,7 @@ export function createCatalogWarms(deps: InferenceDeps, registry: ProviderRegist
     const modelInfoApi = modelInfoApiOf({ detectedServer }, provider, connection);
     const tenant = endpointMirrorTenant(connection);
     const listUrl = modelServerUrl({ detectedServer }, provider, connection) ?? baseUrl;
-    const warn = (message: string): void => {
+    const warn = (message: ScrubbedText): void => {
       deps.log.warn({ providerId: provider.id }, message);
     };
     const behindProxy = listUrl !== baseUrl;

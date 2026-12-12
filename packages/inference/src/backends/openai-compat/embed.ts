@@ -267,7 +267,7 @@ export async function runOpenAiCompatEmbedSole(req: SoleEmbedRequest<"openai-com
 }
 
 function clampWarning(log: ReturnType<typeof providerLogger>, model: string): ClampWarn {
-  return (index, clamp) => log.emit("warn", EMBED_CLAMPED_EVENT, { model, index, ...clamp });
+  return (index, clamp) => log.emit("warn", ownText`${EMBED_CLAMPED_EVENT}`, { model, index, ...clamp });
 }
 
 interface PrepareArgs {

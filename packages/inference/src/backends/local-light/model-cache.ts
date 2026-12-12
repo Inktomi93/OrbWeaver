@@ -23,7 +23,7 @@ import { ProviderError } from "#src/contract/errors.ts";
 import type { LocalLightKernelModule } from "#src/contract/local-light-kernel.ts";
 import { EMBED_WINDOWED_EVENT, RERANK_CLAMPED_EVENT } from "#src/contract/provider-events.ts";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
-import { NO_PROVIDER_SECRETS, scrubbedError, scrubbedText } from "#src/contract/sanitize.ts";
+import { NO_PROVIDER_SECRETS, scrubbedCause, scrubbedError, scrubbedText } from "#src/contract/sanitize.ts";
 import type { ScrubbedText } from "#src/contract/scrubbed.ts";
 import { ownText } from "#src/contract/scrubbed.ts";
 import type { ModelCacheConfig, PairTokenizer, StHead, TransformersModule } from "./contract.ts";
@@ -229,7 +229,7 @@ async function loadWithCpuFallback<T>(own: OwnModelLoad, device: DeviceType, log
     if (device === CPU_DEVICE) {
       throw err;
     }
-    log.warn({ err: String(err), device }, "local-light: model load failed on device; retrying on cpu");
+    log.warn({ err: scrubbedText(String(err), NO_PROVIDER_SECRETS), device }, "local-light: model load failed on device; retrying on cpu");
     return await own(() => build(CPU_DEVICE));
   }
 }
@@ -348,7 +348,7 @@ function cacheDirError(cause: unknown): ProviderError {
 // is operator-only and is logged here rather than carried on the error — see cacheDirError.
 async function ensureCacheDir(dir: string, log: InferenceLog): Promise<void> {
   await mkdir(dir, { recursive: true }).catch((err: unknown) => {
-    log.error({ err, cacheDir: dir }, "local-light: the model cache directory is not creatable");
+    log.error({ err: scrubbedCause(err, NO_PROVIDER_SECRETS), cacheDir: dir }, "local-light: the model cache directory is not creatable");
     throw cacheDirError(err);
   });
 }
@@ -509,7 +509,10 @@ async function loadHeadRepairing(
     if (cachedFiles.size === 0 || !mod.env.allowRemoteModels) {
       throw err;
     }
-    log.warn({ modelId: repo.modelId, err: String(err) }, "local-light: a cached reranker head did not load; fetching its files again");
+    log.warn(
+      { modelId: repo.modelId, err: scrubbedText(String(err), NO_PROVIDER_SECRETS) },
+      "local-light: a cached reranker head did not load; fetching its files again",
+    );
     await Promise.all([...cachedFiles].map((path) => rm(path, { force: true })));
     return await loadStHead((file) => readRepoFile(mod, repo, file, () => undefined));
   }
@@ -525,7 +528,7 @@ type LoadedReranker =
 // is the encoder's last owner. The caller needs the load's failure; a failed release is the operator's to read.
 async function refuseEncoder(model: RerankModel, failure: unknown, modelId: ModelId, log: InferenceLog): Promise<never> {
   await model.dispose().catch((err: unknown) => {
-    log.warn({ modelId, err: String(err) }, "local-light: a refused reranker encoder did not dispose");
+    log.warn({ modelId, err: scrubbedText(String(err), NO_PROVIDER_SECRETS) }, "local-light: a refused reranker encoder did not dispose");
   });
   throw failure;
 }

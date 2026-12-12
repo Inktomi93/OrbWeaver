@@ -1,4 +1,4 @@
-// The HTTP status → typed `ProviderErrorKind` table, the transport-name fallback and the `ProviderError` builder every
+// The HTTP status → typed `ProviderErrorKind` table, the transport fallback and the `ProviderError` builder every
 // HTTP-based runner classifies through: the one home of "an HTTP failure → the cross-provider error vocabulary".
 //
 // SCOPE: the HTTP path only. The agent-sdk assistant and result-subtype classifiers import
@@ -21,9 +21,14 @@ import { PROVIDER_SCHEMA_REJECTED_EVENT, PROVIDER_SCHEMA_REJECTION_UNMAPPED_EVEN
 import { retryAfterResetsAt } from "./rate-limit-headers.ts";
 import { requestIdOf } from "./request-ids.ts";
 
-// Transport-name patterns on the hot error-classification path.
+// Transport words in the message of a status-less failure no transport class names, such as an in-band stream error.
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
-const ABORT_NAME_RE = /abort/i;
+
+// undici's connection faults (`ConnectTimeoutError`, `HeadersTimeoutError`, `BodyTimeoutError`, `SocketError`), raised as
+// the `cause` of fetch's `TypeError`. They last only as long as the connection, so a retry may reach the server. Each is
+// read by the `code` undici documents as its class's identity: D61 B5a's `orb/no-raw-egress` refuses an undici import
+// here, and Node's fetch raises its own bundled copy's classes anyway. `UNREACHABLE_CODES` reads the same field.
+const TRANSIENT_UNDICI_CODES: ReadonlySet<string> = new Set(["UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET"]);
 
 // The system error codes a fetch raises when the endpoint cannot be reached, read off the error's typed `code` down the
 // cause chain (undici wraps them in `TypeError: fetch failed`), never off its message. A name that does not resolve or a
@@ -196,21 +201,27 @@ function overflowsContext(bodyText: string | undefined): boolean {
   return CONTEXT_OVERFLOW_BODY.test(refusalProse(body));
 }
 
-// Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
-// with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
-// caller can decide on the `unknown` floor.
-function classifyTransportName(name: string, message: string): ProviderErrorClass | null {
-  // An error named an abort is a cancellation whatever its message says, so it is tested first and never retried: the
-  // transient regex reads the message too, and an abort whose message contains "connection" or "timeout" would otherwise
-  // be re-run as a transient fault. This backs up `./abort-flatten.ts`. Nothing legitimately transient is named `*Abort*`.
-  if (ABORT_NAME_RE.test(name)) {
-    return { kind: "aborted", retryable: false };
+// The fallback for a failure with no HTTP status: a transport class down the cause chain, then the message's transport
+// words. `null` when nothing matches, so the caller decides on the `unknown` floor.
+//
+// SECURITY: an error's `name` is never read. Any thrown value can carry any name, so a caller's abort reason or a provider
+// error named for an abort or a timeout would decide whether a turn is re-run and billed again. A class is tested first,
+// before the message: an abort whose message contains "connection" or "timeout" is still a cancellation, never retried.
+// This backs up `./abort-flatten.ts`.
+function classifyTransport(error: unknown): ProviderErrorClass | null {
+  const seen = new Set<unknown>();
+  for (let at: unknown = error; Error.isError(at) && !seen.has(at); at = at.cause) {
+    seen.add(at);
+    // The platform rejects a fetch with its signal's `DOMException`: a cancel, or the deadline of `AbortSignal.timeout`.
+    if (at instanceof DOMException && at.code === DOMException.ABORT_ERR) {
+      return { kind: "aborted", retryable: false };
+    }
+    const code = isPlainObject(at) ? at["code"] : undefined;
+    if ((at instanceof DOMException && code === DOMException.TIMEOUT_ERR) || (typeof code === "string" && TRANSIENT_UNDICI_CODES.has(code))) {
+      return { kind: "server", retryable: true };
+    }
   }
-  const haystack = `${name} ${message}`;
-  if (TRANSIENT_TRANSPORT_RE.test(haystack)) {
-    return { kind: "server", retryable: true };
-  }
-  return null;
+  return TRANSIENT_TRANSPORT_RE.test(errorMessage(error)) ? { kind: "server", retryable: true } : null;
 }
 
 // The endpoint was out of reach, from the first system code down the cause chain that names it so.
@@ -397,11 +408,11 @@ export function classifyFailedAnswer(answer: FailedAnswer, wire: Wire): Provider
   return table;
 }
 
-// The full HTTP-runner classification path: moderation block → status table → transport-name fallback → `unknown`
+// The full HTTP-runner classification path: moderation block → status table → transport fallback → `unknown`
 // floor. Returns the status so the caller can attach it as `apiErrorStatus`.
 function classifyHttpError(error: unknown, wire: Wire): ProviderErrorClass & { status: number | undefined } {
-  // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the abort-name rule,
-  // so an SDK wrapper named for an abort cannot turn it into one.
+  // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the transport classes,
+  // so an abort that wraps it cannot turn it into a cancel.
   if (isIdleTrip(error)) {
     return { kind: "server", retryable: true, status: undefined };
   }
@@ -420,8 +431,7 @@ function classifyHttpError(error: unknown, wire: Wire): ProviderErrorClass & { s
   if (unreachable !== null) {
     return { ...unreachable, status: undefined };
   }
-  const name = error instanceof Error ? error.name : "";
-  const transport = classifyTransportName(name, errorMessage(error));
+  const transport = classifyTransport(error);
   if (transport !== null) {
     return { ...transport, status: undefined };
   }
@@ -442,7 +452,7 @@ export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScru
   if (!isPlainObject(error)) {
     return {};
   }
-  const out: { body?: string; cause?: string } = {};
+  const out: { body?: ScrubbedText; cause?: ScrubbedText } = {};
   const body = readBody(error);
   if (body !== undefined && body.length > 0) {
     out.body = scrubbedText(decodedJsonText(body), secrets);

@@ -40,16 +40,21 @@ export interface ListModelsRequest<W extends Wire = Wire> {
 
 /** One model-list dial. The key is a plain string: a saved connection's decrypted key, or a key typed into a
  *  draft that has nothing saved yet. `secrets` is what the dial's error text is scrubbed of. */
-export interface ModelsDial {
+/** Where a list's report lines go, and the literals they are scrubbed of: a line names the server's own rows and
+ *  reasons, which an echoing server can fill with the request's key. */
+export interface ListReportSink {
+  readonly secrets: ProviderScrubSet;
+  /** Where a row or a native read this reader cannot use is reported; it never fails the list. */
+  readonly warn?: ((message: ScrubbedText) => void) | undefined;
+}
+
+export interface ModelsDial extends ListReportSink {
   readonly baseUrl: string | null;
   readonly secret: string | null;
-  readonly secrets: ProviderScrubSet;
   readonly label: ScrubbedText;
   readonly signal: AbortSignal;
   /** The row's own headers, sent on the list as on every chat request (an org key's `anthropic-workspace-id`). */
   readonly headers?: Readonly<Record<string, string>> | undefined;
-  /** Where a listed row this reader cannot decode is reported; it never fails the list. */
-  readonly warn?: ((message: string) => void) | undefined;
 }
 
 export interface ProviderDiagnostics {

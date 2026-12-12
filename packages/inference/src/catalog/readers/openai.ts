@@ -20,7 +20,7 @@ async function fetchOpenAiModels(args: EndpointFetchArgs): Promise<EndpointModel
   const listed = await boundedRead(args, { url: openAiPath(args.baseUrl, MODELS_PATH), headers: authHeaders(args.secret, args.headers), label: LABEL });
   const listedRows = listEnvelopeOf(listSchema, listed, LABEL, args.secrets).data;
   const { rows, skipped } = decodeRows(listedRows, openAiRowSchema);
-  reportSkipped(args.warn, LABEL, listedRows.length, skipped);
+  reportSkipped(args, LABEL, listedRows.length, skipped);
   return rows.map((row) => {
     const retirement = retirementOf(row.shutdown_date);
     // The list states no window, and a model has nothing of its own to probe.

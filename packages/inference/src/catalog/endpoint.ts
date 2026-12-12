@@ -47,8 +47,8 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
   });
   const listedRows = listEnvelopeOf(listSchema, listed, ownText`endpoint models`, args.secrets).data;
   const { rows: raw, skipped } = decodeRows(listedRows, rowSchema);
-  reportSkipped(args.warn, "endpoint models", listedRows.length, skipped);
-  reportRefusedLimits(args.warn, "endpoint models", refusedLimits(listedRows, LISTED_WINDOW_FIELDS));
+  reportSkipped(args, "endpoint models", listedRows.length, skipped);
+  reportRefusedLimits(args, "endpoint models", refusedLimits(listedRows, LISTED_WINDOW_FIELDS));
   const rows = raw.map((row): EndpointModel => ({ id: row.id, contextLength: row.max_model_len ?? row.context_length ?? row.max_context_length ?? null }));
   if (reader === undefined) {
     // No native API, so a model has nothing of its own to probe, and the one window the list states is the one the

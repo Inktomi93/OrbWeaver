@@ -7,6 +7,7 @@ import { cacheMinTokensOf } from "@orb/contracts/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import { PROVIDER_CACHE_DEPTH_UNREACHABLE_EVENT, PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT } from "#backends/http";
 import type { HistoryRole } from "#contract";
+import { ownText } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
 import type { AnthropicCacheDirective, CacheMarkerPlacement, CacheMarkerRow, CacheWriteReceipt, ExplicitCachePlan } from "#src/contract/wire.ts";
 import { EPHEMERAL } from "#src/contract/wire.ts";
@@ -214,7 +215,7 @@ export function placeExplicitCacheMarkers(args: {
   if (plan.cacheSystem && staticSystem.length > 0 && rows[0]?.role === SYSTEM_ROLE && rows[0].text !== staticSystem) {
     args.log?.emit("warn", PROVIDER_CACHE_SYSTEM_DYNAMIC_EVENT, {
       applied: false,
-      reason: "The joined system instruction contains dynamic content; its static prefix cannot be cached separately",
+      reason: ownText`The joined system instruction contains dynamic content; its static prefix cannot be cached separately`,
     });
   }
   if (

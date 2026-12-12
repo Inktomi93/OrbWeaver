@@ -88,8 +88,8 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
     cursorOf: (page) => page.nextPageToken,
   });
   const { rows, skipped } = decodeRows(listed, modelRowSchema);
-  reportSkipped(dial.warn, dial.label, listed.length, skipped);
-  reportRefusedLimits(dial.warn, dial.label, refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]));
+  reportSkipped(dial, dial.label, listed.length, skipped);
+  reportRefusedLimits(dial, dial.label, refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]));
   return rows.flatMap((row) => catalogEntry(row, provider));
 }
 
@@ -100,6 +100,7 @@ export async function listGoogleModels(dial: ModelsDial, fetchImpl: typeof fetch
       route: { provider, wire: WIRE.googleGenerativeAi },
       label: dial.label,
       warn: dial.warn,
+      secrets: dial.secrets,
     });
   } catch (err) {
     return failedListing(err, dial.secrets);

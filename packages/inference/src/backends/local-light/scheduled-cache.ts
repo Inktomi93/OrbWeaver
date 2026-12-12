@@ -9,6 +9,7 @@ import { toError } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
 import { ownText, ProviderError } from "#contract";
 import type { InferenceLog, LocalLightModelCache, LocalLightModelSlot } from "#src/contract/runtime.ts";
+import { NO_PROVIDER_SECRETS, scrubbedText } from "#src/contract/sanitize.ts";
 import { LOCAL_LIGHT_MAX_PENDING } from "./contract.ts";
 import { INFERENCE_QUEUE_FULL_MESSAGE } from "./local-light-copy.ts";
 
@@ -170,7 +171,10 @@ export function createScheduledCache(cache: LocalLightModelCache, query?: Schedu
         },
         (error: unknown) => {
           queryLoads.delete(modelId);
-          log.warn({ modelId, err: toError(error).message }, "local-light: the query worker could not load the encoder; queries run on the shared worker");
+          log.warn(
+            { modelId, err: scrubbedText(toError(error).message, NO_PROVIDER_SECRETS) },
+            "local-light: the query worker could not load the encoder; queries run on the shared worker",
+          );
         },
       ),
     );

@@ -61,7 +61,9 @@ function keptInput(args: {
 }): KeptInput {
   const { req, input, index, deps, capability } = args;
   const log = providerLogger(deps.log, req.connection.wire, req.connection.providerId);
-  const text = clampEmbedInput(input.text, capability, (clamp) => log.emit("warn", EMBED_CLAMPED_EVENT, { model: req.connection.model, index, ...clamp }));
+  const text = clampEmbedInput(input.text, capability, (clamp) =>
+    log.emit("warn", ownText`${EMBED_CLAMPED_EVENT}`, { model: req.connection.model, index, ...clamp }),
+  );
   return { index, text: input.parts === undefined ? embeddingPrompt(text, req, capability) : text, parts: input.parts };
 }
 

@@ -86,8 +86,9 @@ export function scrubbedText(raw: string, secrets: ProviderScrubSet, maxLen: num
 }
 
 /** Text kept as it was, as {@link ScrubbedText}: credentials scrubbed by value and by shape and the controls stripped,
- *  its markup kept, and cut at `maxLen` only after the scrub. For the caller's own words quoted back and a verbatim
- *  preview; a sentence that words a server's failure is {@link scrubbedText}, which also strips markup. */
+ *  its markup kept, and cut at `maxLen` only after the scrub. For the caller's own words quoted back, a verbatim
+ *  preview, and a log line that must name every row a list left out; a sentence that words a server's failure is
+ *  {@link scrubbedText}, which also strips markup and bounds it. */
 export function quotedText(raw: string, secrets: ProviderScrubSet, maxLen: number = Number.POSITIVE_INFINITY): ScrubbedText {
   return minted(withoutControls(redactSecretsFromText(raw, secrets)).slice(0, maxLen));
 }

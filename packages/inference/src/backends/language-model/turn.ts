@@ -200,6 +200,7 @@ export function openHostedTurn(args: HostedTurnArgs): HostedTurn {
     const breakpointsPlaced = end.cache === null ? 0 : breakpointsOf(end.cache);
     emitTurnReceipts({
       log,
+      secrets: args.secrets,
       turnId,
       knobs: end.knobs,
       generation: end.generation,

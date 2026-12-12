@@ -182,7 +182,7 @@ function pretrimmerOf(req: RerankRequest, log: InferenceLog, budget: number): (t
   return (text, side, index) => {
     const clamped = clampToTokenBudget(text, budget);
     if (clamped.length !== text.length) {
-      providerLogger(log, req.connection.wire, req.connection.providerId).emit("warn", RERANK_CLAMPED_EVENT, {
+      providerLogger(log, req.connection.wire, req.connection.providerId).emit("warn", ownText`${RERANK_CLAMPED_EVENT}`, {
         model: req.connection.model,
         side,
         index,

@@ -440,7 +440,7 @@ function captureTerminalCall(acc: TurnAccumulator, block: { readonly id: string;
 function reportedMember<Member extends string>(acc: TurnAccumulator, field: "apiKeySource" | "terminalReason", raw: string, schema: z.ZodType<Member>): Member {
   const member = schema.parse(raw);
   if (member === UNRECOGNIZED_SDK_VALUE && raw !== UNRECOGNIZED_SDK_VALUE) {
-    acc.log.warn({ field, reported: raw }, "agent-sdk: the runtime reported a word this SDK release does not name");
+    acc.log.warn({ field, reported: scrubbedText(raw, acc.ctx.secrets) }, "agent-sdk: the runtime reported a word this SDK release does not name");
   }
   return member;
 }

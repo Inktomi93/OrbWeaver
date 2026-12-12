@@ -121,8 +121,8 @@ export async function fetchAnthropicModels(dial: ModelsDial, fetchImpl: typeof f
     cursorOf: (page) => (page["has_more"] === true ? (page["last_id"] ?? undefined) : undefined),
   });
   const { rows, skipped } = decodeRows(listed, rowSchema);
-  reportSkipped(dial.warn, LIST_LABEL, listed.length, skipped);
-  reportRefusedLimits(dial.warn, LIST_LABEL, [...refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]), ...overWindowCaps(listed, WINDOW_FIELD, OUTPUT_FIELD)]);
+  reportSkipped(dial, LIST_LABEL, listed.length, skipped);
+  reportRefusedLimits(dial, LIST_LABEL, [...refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]), ...overWindowCaps(listed, WINDOW_FIELD, OUTPUT_FIELD)]);
   return rows.map(endpointModelOf);
 }
 
@@ -137,7 +137,7 @@ export async function listAnthropicModels(dial: ModelsDial, fetchImpl: typeof fe
       ...(row.input === undefined ? {} : { inputModalities: [...row.input] }),
       ...(row.retirement === undefined ? {} : { retirement: row.retirement }),
     }));
-    return listingOf(models, { route: { provider, wire: WIRE.anthropicMessages }, label: dial.label, warn: dial.warn });
+    return listingOf(models, { route: { provider, wire: WIRE.anthropicMessages }, label: dial.label, warn: dial.warn, secrets: dial.secrets });
   } catch (err) {
     // A catalog read failure is not a generation failure: the model pane reads `{ listed: false, reason }`, and an
     // explicit model still runs.

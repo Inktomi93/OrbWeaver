@@ -212,7 +212,9 @@ async function rerank(req: RerankRequest<"openai-compat">, deps: RerankDeps, lab
     return { hits: [] };
   }
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
-  const sides = clampToWindow(req, docs, capability.maxInputTokens, (entry) => log.emit("warn", RERANK_CLAMPED_EVENT, { model: connection.model, ...entry }));
+  const sides = clampToWindow(req, docs, capability.maxInputTokens, (entry) =>
+    log.emit("warn", ownText`${RERANK_CLAMPED_EVENT}`, { model: connection.model, ...entry }),
+  );
   if (sides.queryText.trim().length === 0 && !multimodal) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`${label}: the query has no text and the model scores text only` });
   }

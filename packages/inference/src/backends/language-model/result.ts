@@ -278,6 +278,8 @@ export interface TurnReceiptArgs {
   readonly requestedParams: Record<string, unknown>;
   readonly usage: ChatResult["usage"];
   readonly warnings: readonly ScrubbedWarning[];
+  /** The literals the served model the server names is scrubbed of before the log line carries it. */
+  readonly secrets: ProviderScrubSet;
   /** The verbosity a wire actually sends (openai-compat chat's `extraBody`, responses' `text:`). A wire that drops it
    *  with a `verbosity_dropped` warning must not claim it in `applied`, so the fold is caller-passed, not canonical. On a
    *  plain compatible route this is what the body carried, not what the server did with it: OpenAI parses the top-level
@@ -312,7 +314,7 @@ export function emitTurnReceipts(args: TurnReceiptArgs): void {
     api: args.api,
     providerId: args.providerId,
     requestedModel: args.requestedModel,
-    ...(usage.servedModel === null ? {} : { servedModel: usage.servedModel }),
+    ...(usage.servedModel === null ? {} : { servedModel: scrubbedText(usage.servedModel, args.secrets) }),
     turns: { ...generation.turns },
     droppedWarnings: warnings.map((warning) => ({ code: warning.code, message: warning.message })),
   });

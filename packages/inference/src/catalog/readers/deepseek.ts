@@ -46,7 +46,7 @@ async function fetchDeepSeekModels(args: EndpointFetchArgs): Promise<EndpointMod
     deepseekRowSchema,
   );
   reportUnknownModalities(
-    args.warn,
+    args,
     "DeepSeek models",
     unknownInputWords(rows, (row) => row.input_modalities),
   );

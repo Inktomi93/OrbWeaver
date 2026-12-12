@@ -89,7 +89,7 @@ function readableModels(normalized: readonly AgentSdkModel[], log: AgentSdkLog):
       ),
     });
   }
-  reportSkipped((message) => log.warn({}, message), DAEMON_LIST_LABEL, normalized.length, skipped);
+  reportSkipped({ warn: (message) => log.warn({}, message), secrets: NO_PROVIDER_SECRETS }, DAEMON_LIST_LABEL, normalized.length, skipped);
   return rows;
 }
 

@@ -3,7 +3,7 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { errorMessage } from "@orb/kit/error-message";
-import { redactSecretsFromText, resolvedScrubSet, scrubbedError, scrubbedText } from "#backends/http";
+import { NO_PROVIDER_SECRETS, redactSecretsFromText, resolvedScrubSet, scrubbedError, scrubbedText } from "#backends/http";
 import type { ScrubbedError, ScrubbedText } from "#contract";
 import { ownText, ProviderError } from "#contract";
 import type { ProviderErrorClass } from "#src/contract/errors.ts";
@@ -18,7 +18,7 @@ export function createAgentSdkExecution(deps: AgentSdkExecutionDeps): AgentSdkEx
   let cancelled = false;
   const recordFailure = (error: Error): void => {
     failures.push(error);
-    deps.log.error({ error: error.message }, "agent-sdk: query cleanup failed");
+    deps.log.error({ error: scrubbedText(error.message, NO_PROVIDER_SECRETS) }, "agent-sdk: query cleanup failed");
   };
   const cancel = (): void => {
     cancelled = true;

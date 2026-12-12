@@ -35,7 +35,7 @@ import {
   scrubbedReason,
 } from "#backends/wire";
 import { curatedIdsFor, curatedKind, curatedRows } from "#capability";
-import type { ScrubbedListing } from "#contract";
+import type { ScrubbedListing, ScrubbedText } from "#contract";
 import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
@@ -162,15 +162,17 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
   // A list's warn line, named by the provider it read.
   const warnOf =
     (provider: ProviderDef) =>
-    (message: string): void => {
+    (message: ScrubbedText): void => {
       deps.warn({ providerId: provider.id }, message);
     };
 
-  // Where a draft's list is read: the provider's leading route, whose list every route shares.
-  const doorOf = (provider: ProviderDef): ListingDoor => ({
+  // Where a draft's list is read: the provider's leading route, whose list every route shares, and the literals its
+  // report lines are scrubbed of (a keyless or local list states only credential shapes).
+  const doorOf = (provider: ProviderDef, secrets: ProviderScrubSet): ListingDoor => ({
     route: leadingRouteKey(provider),
     label: ownText`${provider.id} models`,
     warn: warnOf(provider),
+    secrets,
   });
 
   const credentialFor = (draft: CatalogDraft, provider: ProviderDef, credentialId: ResolvedSecret["credentialId"]): Promise<ResolvedSecret> =>
@@ -187,7 +189,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     // The daemon's listing is a joined warm: this caller's abort stops its wait, and ends the warm when no one else waits.
     const warmed = await deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider }, draft.signal);
     return warmed.ok
-      ? listingOf(warmed.value.map(agentSdkCatalogEntry), doorOf(provider))
+      ? listingOf(warmed.value.map(agentSdkCatalogEntry), doorOf(provider, NO_PROVIDER_SECRETS))
       : { listed: false, reason: quotedText(warmed.reason, NO_PROVIDER_SECRETS) };
   };
 
@@ -263,7 +265,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       const row = server === null ? undefined : serverTypeRowOf(server)?.id;
       return row === undefined ? {} : { server: row };
     } catch (err) {
-      deps.warn({ providerId: provider.id }, `server detection failed: ${scrubbedReason(err, target.secrets)}`);
+      deps.warn({ providerId: provider.id }, ownText`server detection failed: ${scrubbedReason(err, target.secrets)}`);
       return {};
     }
   };
@@ -288,7 +290,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         modelInfoApi: serverFeaturesOf(provider).modelInfoApi,
         warn: warnOf(provider),
       });
-      const listing = await withKeyVerdict(listingOf(rows.map(endpointCatalogEntry), doorOf(provider)), {
+      const listing = await withKeyVerdict(listingOf(rows.map(endpointCatalogEntry), doorOf(provider, secrets)), {
         provider,
         baseUrl,
         secret,
@@ -308,12 +310,12 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
   const openRouterListing = async (draft: CatalogDraft, provider: ProviderDef): Promise<ScrubbedListing> => {
     const warmed = await deps.warmOpenRouter(draft.signal);
     if (warmed.ok) {
-      return listingOf(warmed.value, doorOf(provider));
+      return listingOf(warmed.value, doorOf(provider, NO_PROVIDER_SECRETS));
     }
     // A catalog that lost only its embeddings or rerank list still lists the chat models it holds, and names the kinds it lacks.
     return warmed.partial === null
       ? { listed: false, reason: quotedText(warmed.reason, NO_PROVIDER_SECRETS) }
-      : listingOf(warmed.partial, doorOf(provider), warmed.missing);
+      : listingOf(warmed.partial, doorOf(provider, NO_PROVIDER_SECRETS), warmed.missing);
   };
 
   // A draft has no `api` pin yet, so the list is read from the source its catalog reader names: a row's routes differ
@@ -325,11 +327,13 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     "anthropic-messages": keyedListing(listAnthropicModels),
     "openai-compat": endpointListing,
     // The in-process tier serves only what it bundles, whatever the row's strategy says.
-    "local-light": (_draft, provider) => Promise.resolve(builtinListing(provider, doorOf(provider))),
+    "local-light": (_draft, provider) => Promise.resolve(builtinListing(provider, doorOf(provider, NO_PROVIDER_SECRETS))),
   };
 
   return async (draft): Promise<ScrubbedListing> => {
     const { provider } = draft;
-    return provider.catalog === "builtin" ? builtinListing(provider, doorOf(provider)) : await Listings[catalogSourceOf(provider)](draft, provider);
+    return provider.catalog === "builtin"
+      ? builtinListing(provider, doorOf(provider, NO_PROVIDER_SECRETS))
+      : await Listings[catalogSourceOf(provider)](draft, provider);
   };
 }

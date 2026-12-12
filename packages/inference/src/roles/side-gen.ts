@@ -10,7 +10,7 @@ import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/provid
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
-import { PROVIDER_RESOLVE_WARNING_EVENT, providerLogger, resolvedScrubSet, scrubbedCause } from "#backends/http";
+import { PROVIDER_RESOLVE_WARNING_EVENT, providerLogger, resolvedScrubSet, scrubbedCause, scrubbedText } from "#backends/http";
 import type { ProviderScrubSet, ScrubbedText, ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
 import { toImageUrl } from "#src/plan/media.ts";
@@ -159,7 +159,15 @@ export async function runSideGen(req: SummarizeRequest | StructuredRequest, deps
       }
       const text = sideGenReplyOf(result, connection.model);
       const { tokensIn, tokensOut, costUsd, costProvenance } = result.usage;
-      log.summarizeItem({ ...base, index, durationMs: deps.now() - startedAt, ok: true, tokensIn, tokensOut, finishReason: result.stopReason });
+      log.summarizeItem({
+        ...base,
+        index,
+        durationMs: deps.now() - startedAt,
+        ok: true,
+        tokensIn,
+        tokensOut,
+        finishReason: result.stopReason === null ? null : scrubbedText(result.stopReason, resolvedScrubSet(connection)),
+      });
       return { text, usage: { tokensIn, tokensOut, costUsd, costProvenance } };
     } catch (err) {
       const failure = sideGenFailureOf(err, label, index, resolvedScrubSet(connection));

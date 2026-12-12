@@ -127,7 +127,7 @@ export async function nativeRead<T>(args: EndpointFetchArgs, run: () => Promise<
   try {
     return await run();
   } catch (err) {
-    args.warn?.(`${args.modelInfoApi ?? "endpoint"} model info unavailable: ${errorMessage(err)}`);
+    args.warn?.(ownText`${args.modelInfoApi ?? "endpoint"} model info unavailable: ${scrubbedText(errorMessage(err), args.secrets)}`);
     return null;
   }
 }

@@ -292,6 +292,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
   // the witnessed frames), so the emit waits only for `result.usage`; a turn that throws before its result emits nothing.
   emitTurnReceipts({
     log: log.base,
+    secrets: resolvedScrubSet(connection),
     turnId,
     knobs: gen.knobs,
     generation,
