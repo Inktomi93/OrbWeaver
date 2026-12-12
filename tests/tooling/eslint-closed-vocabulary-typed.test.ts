@@ -170,6 +170,15 @@ test.for([
       'const OPEN = ["draft", "sent"] as const;\nconst OPEN_TEXT: readonly string[] = OPEN;\nexport function isOpen(m: string): m is (typeof OPEN)[number] {\n  return OPEN_TEXT.includes(m);\n}',
   },
   {
+    name: "a predicate that rules a collection's members out",
+    source: 'const HELD = new Set<ProbeMode>(["held"]);\nexport function isMoving(m: ProbeMode): m is Exclude<ProbeMode, "held"> {\n  return !HELD.has(m);\n}',
+  },
+  {
+    name: "a predicate whose membership conjunct comes first",
+    source:
+      'declare const wanted: ProbeMode;\nexport function isWanted(m: ProbeMode): m is Exclude<ProbeMode, "held"> {\n  return m !== "held" && m === wanted;\n}',
+  },
+  {
     name: "a predicate that narrows away only undefined",
     source: "export function isSet(m: ProbeMode | undefined): m is ProbeMode {\n  return m !== undefined && m.length > 0;\n}",
   },

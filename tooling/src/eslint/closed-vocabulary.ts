@@ -231,8 +231,10 @@ function readsTotalTable(checker: ts.TypeChecker, shape: PredicateShape, express
 function builtPredicate(checker: ts.TypeChecker, shape: PredicateShape, body: ts.Expression): boolean {
   const { inner } = peeled(body);
   const { parameter, narrowed, domain } = shape;
-  // A guard before the read (`typeof p === "string" && …`, `p !== undefined && …`) narrows the input, not the answer.
-  if (ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && builtPredicate(checker, shape, inner.right)) {
+  // One conjunct that answers the membership is enough: the other narrows the input (`typeof p === "string" && …`) or
+  // asks a further question of the value (`… && p === wanted`).
+  const isConjunction = ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken;
+  if (isConjunction && (builtPredicate(checker, shape, inner.right) || builtPredicate(checker, shape, inner.left))) {
     return true;
   }
   if (
@@ -242,8 +244,10 @@ function builtPredicate(checker: ts.TypeChecker, shape: PredicateShape, body: ts
   ) {
     return true;
   }
-  // A predicate that rules members out of a closed parameter answers true for a member the parameter gains.
-  const excluded = excludedLiterals(checker, parameter, inner);
+  // A predicate that rules members out of a closed parameter answers true for a member the parameter gains: by literal
+  // (`p !== "a"`) or by a collection (`!C.has(p)`).
+  const ruledOut = ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.ExclamationToken ? peeled(inner.operand).inner : undefined;
+  const excluded = ruledOut === undefined ? excludedLiterals(checker, parameter, inner) : probedMembers(checker, parameter, ruledOut);
   return domain !== undefined && excluded !== undefined && sameSet(new Set([...domain].filter((member) => !excluded.has(member))), narrowed);
 }
 
