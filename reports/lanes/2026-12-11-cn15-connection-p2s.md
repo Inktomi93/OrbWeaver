@@ -404,3 +404,54 @@ The planted file was restored byte-identical (`cmp`).
 - F8, bullets 1–3: the confirm's lowercase sentence start, the seven-sentence paragraph, and "settings weren't recorded" on a width edit. Copy in `embedder-rebuild.ts`.
 - F9: the background switch jumps 48 px when the resolver line above it mounts.
 - F1's suggested 400 ms show delay: not taken. The band lives from the preview to the landing; a delay would hide a short wait the coordinator asked to show.
+
+# Leg 9: 5351, the rebuild-checked fields save through the D78 autosave boundary
+
+## Survey (leg 9)
+
+- Read in full: `docs/adr/0078-autosave-forms-mount-through-factory-session.md`, `packages/client/src/forms/editor/create-autosave-entity-form.tsx`, `connection-prompt-cache.tsx` and its mint `use-prompt-cache-form.ts`, `connection-editor.tsx`, `connection-editor-essential.tsx`, `use-editor-write-failure.ts`, `create-entity-mutation.ts` (the `echo` option), the CT file.
+- `codegraph_callers useReindexConfirm`: the editor, `ConnectionRow`, `ConnectionRoleSlot`. `codegraph_impact createAutosaveEntityForm` (depth 1): 34 mints across the client; the factory change is additive (an optional second argument to the seam). `codegraph_callers useUpdateConnection`: six components; the new `echo` seeds `connection.get` for all of them.
+- ast-grep, `-l ts` and `-l tsx` over `packages` and `tests` (10190 tracked ts/tsx files): `reindex.guard($$$)` 0 and 0 (the old API is gone); `reindexDroppedNotice($$$)` 0 and 0 (now passed by reference only). Positive controls: `useReindexConfirm($$$)` tsx 3; `reindex.judge($$$)` tsx 2, ts 1.
+
+## Design
+
+- The editor's rebuild-checked fields (model with its check, server URL, protocol, declared facts, transport, background switch) are one autosave form, `GuardedConnectionForm` in `packages/client/src/features/credentials/hooks/use-guarded-connection-save.ts`. Every control's `patch` puts guarded fields into the draft; other fields (name, a check-only correction, prompt-cache reset) still write straight.
+- The form's one seam, `useGuardedConnectionSave`, asks the gate inside the save, one save at a time, each judged against the row the last one left (the update's response now seeds `connection.get` through `echo`, so the next save reads it).
+- The gate (`useReindexConfirm`) no longer writes. `judge(change, options)` answers write, refused, cancelled or dropped; the seam writes. Leaving drops only a change held at, or reaching, its confirm; every other judgement still answers write, so the D78 teardown flush saves an edit that moves nothing.
+- D78 extension: `AutosaveSave` gives the seam a `stored(values)` report. A seam that stores part of a snapshot reports the row; the session baselines on it and puts each declined field back unless the user changed it since. Without it a cancelled edit stayed the baseline and a re-made edit never saved. Recorded in D78 in the same change.
+- A declined value is remembered against every save asked before the decline, so a queued save (or the teardown flush) carrying the declined value does not send it again.
+- `declared` and `transport` are held as whole values in the form: TanStack's `DeepKeys` cannot walk the open JSON inside `declared` (TS2589/TS5114). The form compares them by content through `canonicalValues`.
+- The switch now shows the draft while its preview or confirm asks, like every autosave control. The two leg-5/8 assertions that read the switch unchecked meanwhile now assert the stored row instead.
+- Deleted: the queue's save path (`guard`), `discards`/`fieldReset` (the put-back moves the field), `writtenAway` (the draft holds every removal), the multi-count dropped notice.
+
+## Red proofs (leg 9)
+
+| Clause | Case | Red against |
+| - | - | - |
+| A flip that moves nothing, left before its preview answers, is saved with no notice | shell › "leaving the settings section while a chat connection's switch is checked still saves the switch, with no notice" | leg 8 production files (HEAD 990a2d8269): red at line 531, the row never flipped; 13 others passed |
+| A confirm-needing edit unconfirmed at teardown drops with its notice | shell › "leaving the settings section while a switch's preview asks drops that edit…" | P4: gate holds after leave (`reindex-confirm.tsx` `hold`): red at line 558, no notice |
+| The flush resending the dropped snapshot says the drop once | same case | P5: decline filter off (`use-guarded-connection-save.ts` `settle`): red at line 558, strict-mode violation, two notices |
+| A cancelled edit goes back | "cancelling a pick's confirm…", "cancelling the switch's confirm…" | P1: no put-back (`create-autosave-entity-form.tsx` `landed`): red at 482 and 510 |
+| A queued save does not resend a cancelled value | "cancelling the switch's confirm hands the turn to the pick…" | P3: decline filter off: red at line 510 |
+
+P2 (an in-flight snapshot dedupe) survived: the decline memory already covers the flush. The dedupe was deleted. Every plant was restored by the plant script from the original text.
+
+## Commands (leg 9)
+
+- `CT_PORT=3915 pnpm test:ct …/connection-editor-background-rebuild.ct.tsx`: leg-8 code 1 failed / 13 passed; new code 14 passed.
+- Plants P1–P5 with `-g`: as in the table.
+- `CT_PORT=3915 pnpm test:ct tests/client/features/credentials/`: 301 passed, 5 failed. The 5 (one server-params case, four regimes of the platform fact-action case) read the row right after the UI showed the draft; the autosave window means the write trails the UI. They now `expect.poll` the row.
+- Rerun of those two files plus the other `useUpdateConnection` callers' CTs (`reply-failure-notice`, `params-deck-sent-as`, `params-deck-add-sampler`, `first-model-setup`): 46 passed.
+- `pnpm typecheck packages/contracts/tsconfig.json packages/client/tsconfig.json tsconfig.tests-dom.json`: exit 0.
+- `pnpm lint:eslint:changed`: 18 files, exit 0 (the three files touched after it relinted alone, exit 0).
+- `pnpm exec biome check packages/client/src tests/client/features/credentials --diagnostic-level=error`: exit 0 after sorting one test import.
+- `pnpm depcruise`: no violations (11515 modules), exit 0.
+- `pnpm knip` and `pnpm knip:prod`: first run flagged `GuardOptions`, `GuardedEditNote`, `GuardedTurn` as unused exports; unexported; both exit 0.
+
+## Notes (leg 9)
+
+- The role slot and the list row's "use everywhere" now use `judge` too. Their writes never waited on landing before, so their order is unchanged. Leaving now lets a judgement that needs no confirm write, as the editor's does.
+- The gate's own multi-count dropped notice went: a drop now names one change, and `reindexDroppedNotice` takes no count.
+- Whole-tree checks owed to main: the full CT run (the echo on `useUpdateConnection` changes what `connection.get` holds right after any connection write), `pnpm lint:eslint:parts`.
+
+Closes: 5351. Done-line map: boundary with no second driver (the deleted `guard` path, `GuardedConnectionForm`); shell flip saved on hide (the chat-row shell case); confirm-needing edit is the only drop, with its notice (the embedder shell case, P4 and P5); credentials CT directory (301 + the 5 rerun in the 46-case run).

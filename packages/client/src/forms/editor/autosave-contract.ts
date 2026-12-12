@@ -37,6 +37,16 @@ export interface AutosaveSession<TValues extends object> {
   readonly reseed: (next: TValues) => void;
 }
 
+/**
+ * The persistence seam: store `values`.
+ *
+ * @remarks A seam that gates its write (a confirm the user can cancel, a check the server can refuse) may store only part
+ * of the snapshot. It then calls `stored` with the values now stored before it resolves. The session baselines on those,
+ * not on the snapshot, and puts each declined field back unless the user changed it since, so a declined edit is neither
+ * shown as saved nor sent again by the teardown flush. A seam that stores the whole snapshot never calls it.
+ */
+export type AutosaveSave<TValues extends object> = (values: TValues, stored: (persisted: TValues) => void) => Promise<unknown>;
+
 /** Everything a mint config carries EXCEPT the persistence seam — the seam decides the arm (below). */
 interface AutosaveEntityBoundaryConfigBase<TValues extends object, TKey extends string = string> {
   readonly defaultValues: TValues;
@@ -56,7 +66,7 @@ interface AutosaveEntityBoundaryConfigBase<TValues extends object, TKey extends 
 export interface AutosaveEntityBoundaryConfigWithSave<TValues extends object, TKey extends string = string>
   extends AutosaveEntityBoundaryConfigBase<TValues, TKey> {
   /** Persist the values (fire-and-forget from the save driver). */
-  readonly save: (values: TValues) => Promise<unknown>;
+  readonly save: AutosaveSave<TValues>;
 }
 
 /** A config that does NOT carry the seam — the overwhelmingly common shape, because a module-scope
@@ -86,13 +96,13 @@ export interface AutosaveBoundaryProps<TValues extends object, TKey extends stri
   /**
    * Per-instance persist fn closing over the live tRPC client the surface holds. Wins over `config.save`.
    */
-  readonly save?: (values: TValues) => Promise<unknown>;
+  readonly save?: AutosaveSave<TValues>;
 }
 
 // A writable boundary without a factory save must receive its persistence seam.
 interface AutosaveBoundaryPropsPersisting<TValues extends object, TKey extends string = string> extends AutosaveBoundaryPropsBase<TValues, TKey> {
   /** Per-instance persist fn closing over the live tRPC client the surface holds. */
-  readonly save: (values: TValues) => Promise<unknown>;
+  readonly save: AutosaveSave<TValues>;
   readonly readOnly?: never;
 }
 
@@ -110,6 +120,6 @@ export type AutosaveBoundaryPropsSeamRequired<TValues extends object, TKey exten
 /** The implementation-side widening of every public arm — what the closure component destructures. A
  *  consumer never sees it: the overloads hand out the arms above, which is where the seam law is spelled. */
 export interface AutosaveBoundaryImplProps<TValues extends object, TKey extends string = string> extends AutosaveBoundaryPropsBase<TValues, TKey> {
-  readonly save?: ((values: TValues) => Promise<unknown>) | undefined;
+  readonly save?: AutosaveSave<TValues> | undefined;
   readonly readOnly?: boolean | undefined;
 }

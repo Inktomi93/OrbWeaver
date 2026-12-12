@@ -22,6 +22,7 @@ import type {
   AutosaveEntityBoundaryConfigWithoutSave,
   AutosaveEntityBoundaryConfigWithSave,
   AutosaveForm,
+  AutosaveSave,
   AutosaveSession,
 } from "./autosave-contract.ts";
 import { focusFirstInvalidField } from "./focus-invalid-field.ts";
@@ -68,7 +69,7 @@ export function createAutosaveEntityForm<TValues extends object, TKey extends st
   interface SessionProps {
     readonly entityId: TKey;
     readonly serverValues: TValues | undefined;
-    readonly save: ((values: TValues) => Promise<unknown>) | undefined;
+    readonly save: AutosaveSave<TValues> | undefined;
     /** The declared read-only arm (props.readOnly) — the save driver never arms and nothing mirrors. */
     readonly readOnly: boolean;
     /** The reseed payload for this epoch (undefined = seed from defaults ⊕ server ⊕ draft). */
@@ -164,20 +165,13 @@ export function createAutosaveEntityForm<TValues extends object, TKey extends st
             // shape as the button-gated sibling's refusal (create-saved-entity-form.ts onSubmit).
             throw new Error(`createAutosaveEntityForm: no save function supplied for entity "${entityId}" (neither config.save nor a call-time save)`);
           }
-          await save(value);
-          if (submitEpoch !== submitEpochRef.current) {
-            return;
+          let persisted = value;
+          await save(value, (stored): void => {
+            persisted = stored;
+          });
+          if (submitEpoch === submitEpochRef.current) {
+            landed(value, persisted);
           }
-          setRestoredUnsaved(false);
-          lastSavedRef.current = value;
-          draftBaselineRef.current = hashServerBaseline(canonical(value));
-          // Completion owns its submitted snapshot, not edits made while that snapshot was in flight.
-          if (equal(form.state.values, value)) {
-            config.draft?.clearDraft(entityId);
-          } else {
-            mirrorDraft(config.draft, entityId, form.state.values, draftBaselineRef.current);
-          }
-          setSaveState("saved");
         } catch (error) {
           // Record the failed lifecycle for the retry affordance, then re-throw so the driver's own
           // `.catch` and the injected save's errorToast still run (clearDraft correctly skipped).
@@ -189,6 +183,43 @@ export function createAutosaveEntityForm<TValues extends object, TKey extends st
       },
       onSubmitInvalid: focusFirstInvalidField,
     });
+
+    // The newest save landed. A seam that stored only part of the snapshot said what it stored: that is the baseline, and
+    // each field it declined goes back, unless the user changed it while the save was in flight.
+    function landed(value: TValues, persisted: TValues): void {
+      if (persisted !== value) {
+        putBackDeclined(value, persisted);
+      }
+      setRestoredUnsaved(false);
+      lastSavedRef.current = persisted;
+      draftBaselineRef.current = hashServerBaseline(canonical(persisted));
+      // Completion owns its submitted snapshot, not edits made while that snapshot was in flight.
+      if (equal(form.state.values, persisted)) {
+        config.draft?.clearDraft(entityId);
+      } else {
+        mirrorDraft(config.draft, entityId, form.state.values, draftBaselineRef.current);
+      }
+      setSaveState("saved");
+    }
+
+    function putBackDeclined(submitted: TValues, persisted: TValues): void {
+      // Compared as the form compares values; the value put back is the stored one, as the seam reported it.
+      const stored = new Map(Object.entries(persisted));
+      const storedSeen = new Map(Object.entries(canonical(persisted)));
+      const liveSeen = new Map(Object.entries(canonical(form.state.values)));
+      // Programmatic, like the clean echo: putting a declined edit back is not a user edit for the breaker.
+      programmaticWriteRef.current = true;
+      try {
+        for (const [name, sent] of Object.entries(canonical(submitted))) {
+          if (!formValuesEqual(sent, storedSeen.get(name)) && formValuesEqual(liveSeen.get(name), sent)) {
+            // Not a branded-id cast: the field key and value are erased to `never` for setFieldValue's `DeepKeys` generic, exactly as the clean echo below does. Ends when the seed is typed as a partial of TValues instead of an entries loop.
+            form.setFieldValue(name as never, stored.get(name) as never);
+          }
+        }
+      } finally {
+        programmaticWriteRef.current = false;
+      }
+    }
 
     // THE ARMED DEBOUNCE, session-scoped (NOT effect-scoped). It outlives every re-subscription of the
     // driver effect below, and is cleared in exactly one place: the teardown effect (which flushes what

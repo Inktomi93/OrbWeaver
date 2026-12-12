@@ -1,7 +1,7 @@
 ---
 kind: adr
 status: active
-updated: 2026-09-23
+updated: 2026-12-12
 ---
 
 # Autosave forms mount through the factory session
@@ -13,6 +13,8 @@ TanStack form-core's `FormApi.update` reseeds `defaultValues` only while the for
 ## Decision
 
 **Autosave entity forms mount ONLY through the factory's session boundary — the factory owns identity, reseed, flush, baseline, and the save driver.** `createAutosaveEntityForm` returns a boundary component (`<XForm entityId serverValues save>{(session) => …}</XForm>`); the internal hook is unexported, so wrong key placement is unspellable rather than documented-against. The boundary keys its Session by `entityId:epoch`; `reseed(next)` is the ONE reset path and takes explicit next-values (a mutation-response row or a contract default — NEVER a post-invalidation cache read; invalidation stays fire-and-forget by design); the teardown flush is Session-owned and discard-aware (the ONLY flush — `onFieldUnmount` is deleted; its real effect was the write-back vector); the baseline is last-SAVED values (never `isDefaultValue`); the save driver is a store-level values subscription, so structural array ops autosave like keystrokes and a call-site `handleSubmit` flush is never needed. Enforcers: the unexported hook (resolver physics) · the `AutosaveForm` type omits `reset`, pinned by `tests/client/forms/editor/autosave-reset-strip.dom.test-d.ts` · `orb/no-direct-useform` · dependency-cruiser `client-tanstack-form-only-in-forms-editor` and `client-forms-editor-front-door`. The field-count threshold remains a review rule; no custom field-count or autosave-reset gate is claimed. Born from a deep-reviewer live-P0 review; the wave is atomic: the old hook export dies in the same wave's SEAL.
+
+A seam that gates its write, such as a confirm the user can cancel, may store only part of a snapshot. It reports what it stored, and the session baselines on that and puts each declined field back unless the user changed it since (`AutosaveSave` in `packages/client/src/forms/editor/autosave-contract.ts`). A declined edit is never shown as saved and never sent again by the teardown flush.
 
 ## Consequences
 

@@ -56,6 +56,7 @@ export { QueryBoundary } from "./query-boundary.tsx";
 export { RegexAxesGlyphs } from "./regex-axes-glyphs.tsx";
 export { RegexScopeOrder } from "./regex-scope-order.tsx";
 export { RegexScriptPicker } from "./regex-script-picker.tsx";
+export type { GateVerdict, ReindexConfirm } from "./reindex-confirm.tsx";
 export { useReindexConfirm } from "./reindex-confirm.tsx";
 export type { RelationManagerItem } from "./relation-manager-section.tsx";
 export { RelationManagerSection } from "./relation-manager-section.tsx";
