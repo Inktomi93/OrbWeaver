@@ -56,11 +56,13 @@ const OTHER_CHILD = { server: "vite", vite: "server" } as const satisfies Record
 const EXIT_REASON_LOG_BYTES = 16_384;
 const EXIT_REASON_LINES = 4;
 
-const packageJsonSchema = z.object({
-  name: z.string(),
-  dependencies: z.record(z.string(), z.string()).optional(),
-});
-const viteManifestSchema = z.object({ bin: z.object({ vite: z.string() }) });
+const packageJsonSchema = z
+  .object({
+    name: z.string(),
+    dependencies: z.record(z.string(), z.string()).optional(),
+  })
+  .strip();
+const viteManifestSchema = z.object({ bin: z.object({ vite: z.string() }).strip() }).strip();
 
 export function readWorkspacePackages(): readonly WorkspacePackage[] {
   const manifests = readdirSync(PACKAGES_DIR, { withFileTypes: true })

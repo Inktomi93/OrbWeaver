@@ -13,6 +13,7 @@
 // discovery issues no `vector_distance_cos`.
 
 import type { DuplicateRelation } from "@orb/contracts/discovery";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { characters, chatParticipants, duplicateCharacterPairs, duplicateChatPairs } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -318,7 +319,7 @@ async function replaceAllChatPairs(db: Db, inserts: readonly ChatDupInsert[], ow
                 and(
                   eq(chatParticipants.userId, ownerId),
                   eq(chatParticipants.kind, "human"),
-                  eq(chatParticipants.role, "host"),
+                  inArray(chatParticipants.role, HOST_ROLES),
                   isNull(chatParticipants.leftSeq),
                 ),
               ),

@@ -1,0 +1,10 @@
+[
+  {
+    "data": {
+      "threaded": {
+        "getLog": 5
+      }
+    },
+    "file": "a.ts"
+  }
+]

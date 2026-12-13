@@ -93,14 +93,14 @@ const nullableLimitQuantitySchema = limitQuantitySchema.nullable();
  *  readers instead of only here. Two re-spellings at the other homes (bare `z.number()`/
  *  `z.string()`) diverged on sign and emptiness, and a "one home" claim that fixes only ONE axis
  *  does not close that. */
-export const artifactLimitEventSchema = z.object({
+export const artifactLimitEventSchema = z.strictObject({
   kind: z.string().min(1),
   path: z.string().min(1),
   original: nullableLimitQuantitySchema,
   retained: nullableLimitQuantitySchema,
   omitted: nullableLimitQuantitySchema,
 });
-export const artifactLimitReceiptSchema = z.object({
+export const artifactLimitReceiptSchema = z.strictObject({
   source: z.string().min(1),
   complete: z.boolean(),
   policy: z.record(z.string().min(1), limitQuantitySchema).nullable(),
@@ -130,7 +130,7 @@ export interface InstrumentArtifactDeclaration extends InstrumentArtifactMetadat
   readonly publishedPath: string | null;
 }
 
-export const instrumentArtifactDeclarationSchema = z.object({
+export const instrumentArtifactDeclarationSchema = z.strictObject({
   v: z.literal(1),
   kind: z.string().min(1),
   path: z.string().min(1).refine(isAbsolute, "artifact path must be absolute"),

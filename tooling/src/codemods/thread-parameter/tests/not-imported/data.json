@@ -1,0 +1,10 @@
+[
+  {
+    "data": {
+      "present": {
+        "securityEvent": 1
+      }
+    },
+    "file": "a.ts"
+  }
+]

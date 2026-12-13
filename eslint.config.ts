@@ -2125,7 +2125,11 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     // No exempt file: a room token minted or cast anywhere would vouch for a gate or a claim in every verb (D166).
     { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/room-token-mint": "error" } },
     { files: ["packages/server/src/**/*.{ts,tsx}"], rules: { "orb/viewer-visibility-parameter-checked": "error" } },
-    { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/wire-object-declares-mode": "error" } },
+    // Tooling and scripts parse subprocess reports, browser protocol payloads and CI API bodies: each states its mode too.
+    {
+      files: ["packages/*/src/**/*.{ts,tsx}", "tooling/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"],
+      rules: { "orb/wire-object-declares-mode": "error" },
+    },
     { files: ["packages/client/src/**/*.{ts,tsx}"], rules: { "orb/trpc-error-code-via-helper": "error" } },
     { files: CLIENT_JSX_SOURCE, rules: { "orb/no-raw-intrinsic-paint": "error" } },
     { files: CLIENT_JSX_SOURCE, rules: { "orb/text-voice-only": "error" } },

@@ -332,7 +332,14 @@ function writeRejudge(rows: readonly Rejudge[]): void {
 // work the run names, never a failure: its row keeps the verdict until a person judges it again.
 const ruledExit = (root: string, deliberate: number): number => (deliberate > 0 && holdsLedger(root) ? EXIT.violations : EXIT.clean);
 
-const deliberateRunSchema = z.object({ deliberateRun: z.object({ root: z.string(), head: z.string(), applied: z.array(z.string()) }).optional() });
+const deliberateRunSchema = z
+  .object({
+    deliberateRun: z
+      .object({ root: z.string(), head: z.string(), applied: z.array(z.string()) })
+      .strip()
+      .optional(),
+  })
+  .strip();
 
 // A consumer report's run block, or null when the report is missing, unreadable or carries none.
 function consumerReport(root: string, path: string): ConsumerReport {
@@ -488,10 +495,14 @@ const stateDir = (): string => join(processEnvValue(STATE_HOME) ?? join(homedir(
 
 /** What a stored run holds beside its report: the commit, whether the run covered the whole tree, and each ledger
  *  family's rows, which `diff` compares. */
-const storedRunSchema = z.object({
-  run: z.object({ commit: z.string(), date: z.string(), whole: z.boolean() }),
-  ledgerRows: z.array(z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() })) })),
-});
+const storedRunSchema = z
+  .object({
+    run: z.object({ commit: z.string(), date: z.string(), whole: z.boolean() }).strip(),
+    ledgerRows: z.array(
+      z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() }).strip()) }).strip(),
+    ),
+  })
+  .strip();
 
 // After a run at a commit: keep its report under the commit, and on a whole-tree run over a tree that holds a ledger,
 // record its rows there. A run outside any commit keeps nothing: no commit names it.

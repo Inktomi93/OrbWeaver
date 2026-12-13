@@ -7,6 +7,7 @@
 
 import type { ImageSkip, ThemeTimelineBucket } from "@orb/contracts/discovery";
 import type { ImageCaptionMeta, VectorScope } from "@orb/contracts/embeddings";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { EveryOwnerEstimate, EveryOwnerRun, WorkloadEstimateScope, WorkloadRunScope } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import {
@@ -181,7 +182,7 @@ export async function readDigestHubVectors(db: Db, ownerId: UserId): Promise<Dig
       and(
         eq(chatParticipants.chatId, chatDigests.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, ownerId),
         isNull(chatParticipants.leftSeq),
       ),
@@ -204,7 +205,7 @@ export async function readSegmentHubVectors(db: Db, ownerId: UserId): Promise<Hu
       and(
         eq(chatParticipants.chatId, chatSegments.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, ownerId),
         isNull(chatParticipants.leftSeq),
       ),
@@ -249,7 +250,7 @@ export async function distinctDigestHubOwners(db: Db, _run: EveryOwnerRun): Prom
       and(
         eq(chatParticipants.chatId, chatDigests.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         isNull(chatParticipants.leftSeq),
       ),
     );
@@ -266,7 +267,7 @@ export async function distinctSegmentHubOwners(db: Db, _run: EveryOwnerRun): Pro
       and(
         eq(chatParticipants.chatId, chatSegments.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         isNull(chatParticipants.leftSeq),
       ),
     );
@@ -325,7 +326,7 @@ export async function readOwnedDigestVectors(db: Db, ownerId: UserId): Promise<O
   const hostJoin = and(
     eq(chatParticipants.chatId, chatDigests.chatId),
     eq(chatParticipants.kind, "human"),
-    eq(chatParticipants.role, "host"),
+    inArray(chatParticipants.role, HOST_ROLES),
     eq(chatParticipants.userId, ownerId),
     isNull(chatParticipants.leftSeq),
   );
@@ -341,7 +342,7 @@ async function readEveryOwnerDigestVectors(db: Db, _run: EveryOwnerRun): Promise
   const hostJoin = and(
     eq(chatParticipants.chatId, chatDigests.chatId),
     eq(chatParticipants.kind, "human"),
-    eq(chatParticipants.role, "host"),
+    inArray(chatParticipants.role, HOST_ROLES),
     isNull(chatParticipants.leftSeq),
   );
   return await db
@@ -356,7 +357,7 @@ async function readEveryOwnerEstimateDigestVectors(db: Db, _estimate: EveryOwner
   const hostJoin = and(
     eq(chatParticipants.chatId, chatDigests.chatId),
     eq(chatParticipants.kind, "human"),
-    eq(chatParticipants.role, "host"),
+    inArray(chatParticipants.role, HOST_ROLES),
     isNull(chatParticipants.leftSeq),
   );
   return await db
@@ -394,7 +395,7 @@ async function readOwnedDigestKeywords(db: Db, ownerId: UserId): Promise<DigestK
   const hostJoin = and(
     eq(chatParticipants.chatId, chatDigests.chatId),
     eq(chatParticipants.kind, "human"),
-    eq(chatParticipants.role, "host"),
+    inArray(chatParticipants.role, HOST_ROLES),
     eq(chatParticipants.userId, ownerId),
     isNull(chatParticipants.leftSeq),
   );
@@ -410,7 +411,7 @@ async function readEveryOwnerDigestKeywords(db: Db, _run: EveryOwnerRun): Promis
   const hostJoin = and(
     eq(chatParticipants.chatId, chatDigests.chatId),
     eq(chatParticipants.kind, "human"),
-    eq(chatParticipants.role, "host"),
+    inArray(chatParticipants.role, HOST_ROLES),
     isNull(chatParticipants.leftSeq),
   );
   return await db
@@ -429,7 +430,7 @@ export function readRunDigestKeywords(db: Db, scope: WorkloadRunScope): Promise<
 // ── chat near-dup arm (Jaccard of segment content-hashes + fork lineage) ─────
 // A present-host predicate factory for the owner-scope join (a departed ex-host must not re-attribute).
 function segmentHostJoin(chatIdCol: typeof chatSegments.chatId, ownerId: UserId): ReturnType<typeof and> {
-  const common = [eq(chatParticipants.kind, "human"), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)];
+  const common = [eq(chatParticipants.kind, "human"), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq)];
   return and(eq(chatParticipants.chatId, chatIdCol), eq(chatParticipants.userId, ownerId), ...common);
 }
 
@@ -467,7 +468,7 @@ async function readEveryOwnerChatSegmentHashes(db: Db, _run: EveryOwnerRun): Pro
       and(
         eq(chatParticipants.chatId, chatSegments.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         isNull(chatParticipants.leftSeq),
       ),
     )
@@ -489,7 +490,7 @@ interface ChatLineageEdge {
 /** Every hosted chat of the owner with its fork parent — the lineage the near-dup arm walks to label a
  *  pair `forked` vs `duplicate`. */
 async function readOwnedChatLineage(db: Db, ownerId: UserId): Promise<ChatLineageEdge[]> {
-  const common = [eq(chatParticipants.kind, "human"), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)];
+  const common = [eq(chatParticipants.kind, "human"), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq)];
   const hostJoin = and(eq(chatParticipants.chatId, chats.id), eq(chatParticipants.userId, ownerId), ...common);
   return await db
     .select({
@@ -503,7 +504,7 @@ async function readOwnedChatLineage(db: Db, ownerId: UserId): Promise<ChatLineag
 }
 
 async function readEveryOwnerChatLineage(db: Db, _run: EveryOwnerRun): Promise<ChatLineageEdge[]> {
-  const common = [eq(chatParticipants.kind, "human"), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)];
+  const common = [eq(chatParticipants.kind, "human"), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq)];
   const hostJoin = and(eq(chatParticipants.chatId, chats.id), ...common);
   return await db
     .select({
@@ -551,7 +552,7 @@ async function readOwnedTier0DigestSpans(db: Db, ownerId: UserId): Promise<Tier0
     and(
       eq(chatParticipants.chatId, chatDigests.chatId),
       eq(chatParticipants.kind, "human"),
-      eq(chatParticipants.role, "host"),
+      inArray(chatParticipants.role, HOST_ROLES),
       eq(chatParticipants.userId, ownerId),
       isNull(chatParticipants.leftSeq),
     ),
@@ -606,7 +607,7 @@ async function readOwnedTierKDigestSpans(db: Db, ownerId: UserId): Promise<TierK
       and(
         eq(chatParticipants.chatId, chatDigests.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, ownerId),
         isNull(chatParticipants.leftSeq),
       ),
@@ -920,7 +921,7 @@ export async function readOwnedSegmentVectorsByChat(db: Db, ownerId: UserId, tar
       and(
         eq(chatParticipants.chatId, chatSegments.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, ownerId),
         isNull(chatParticipants.leftSeq),
       ),

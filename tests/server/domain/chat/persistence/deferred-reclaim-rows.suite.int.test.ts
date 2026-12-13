@@ -4,6 +4,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GroupConfigInput } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
 import { characters, chatGenerationObservations, chatParticipants, messages, messageVariants, pendingTurns } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
@@ -11,7 +12,7 @@ import { parseIanaTimeZone, UTC_TIME_ZONE } from "@orb/kit/time";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedChatInvite } from "@orb/testkit/node/composed";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { invitePerson, messageText } from "../persona-cache-physical.ts";
 import { B_CHAT_MODEL, B_HOST_KEY, saveSpeakerConnection, speakerInputs, speakerRoom } from "../verbs/speaker-funding-physical.ts";
 
@@ -156,7 +157,7 @@ test("host acceptance settles the frozen old funder before copying, then subsequ
     await h.root.db
       .select({ userId: chatParticipants.userId })
       .from(chatParticipants)
-      .where(and(eq(chatParticipants.chatId, h.chatId), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq))),
+      .where(and(eq(chatParticipants.chatId, h.chatId), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq))),
   ).toEqual([{ userId: nextHost.userId }]);
   const before = await speakerInputs(room.peer.requests, B_CHAT_MODEL);
   expect(before).toHaveLength(1);
