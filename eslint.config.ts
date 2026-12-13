@@ -500,6 +500,14 @@ const FALSE_MATCHER =
 const TRUE_MATCHER =
   "CallExpression:matches([callee.property.name=/^(toBe|toEqual|toStrictEqual)$/][arguments.0.value=true], [callee.property.name='toBeTruthy'])";
 const HELD_FALSE = `:matches(${FALSE_MATCHER} > MemberExpression.callee > ${EXPECT_CALL}.object, ${TRUE_MATCHER} > MemberExpression.callee > ${NEGATED_EXPECT})`;
+// A filtered list held empty passes when its source is empty too, so the filter's receiver needs the same proof.
+const EMPTY_MATCHER =
+  "CallExpression:matches([callee.property.name=/^(toEqual|toStrictEqual)$/][arguments.0.type='ArrayExpression'][arguments.0.elements.length=0], [callee.property.name='toHaveLength'][arguments.0.value=0])";
+const ZERO_MATCHER = "CallExpression[callee.property.name=/^(toBe|toEqual|toStrictEqual)$/][arguments.0.value=0]";
+const HELD_EMPTY = `${EMPTY_MATCHER} > MemberExpression.callee > ${EXPECT_CALL}.object`;
+const HELD_ZERO = `${ZERO_MATCHER} > MemberExpression.callee > ${EXPECT_CALL}.object`;
+const FILTER_EMPTY_MESSAGE =
+  "A filtered list held empty passes when its source is empty. Prove the source first: expect(nonEmpty(rows).filter(...)).toEqual([]), with nonEmpty from @orb/testkit/iso. When the source is empty on purpose, assert it whole beside a positive control that fails when nothing was recorded.";
 const EMPTY_POPULATION_RESTRICTIONS = [
   {
     selector: `${NEGATED_EXPECT}[arguments.0.type='ChainExpression'], ${FALLBACK_SUBJECT} > ChainExpression:matches(.left, .right), ${FALLBACK_SUBJECT} > :matches(.left, .right) ChainExpression`,
@@ -513,6 +521,11 @@ const EMPTY_POPULATION_RESTRICTIONS = [
   {
     selector: subjectOf(HELD_FALSE, "some"),
     message: "`some` is false on an empty list. Prove the population first: expect(nonEmpty(rows).some(...)).toBe(false), with nonEmpty from @orb/testkit/iso.",
+  },
+  { selector: subjectOf(HELD_EMPTY, "filter"), message: FILTER_EMPTY_MESSAGE },
+  {
+    selector: `${HELD_ZERO} > MemberExpression.arguments:first-child[property.name='length'] > CallExpression.object${unproven("filter")}, ${HELD_ZERO} > ChainExpression.arguments:first-child > MemberExpression.expression[property.name='length'] > CallExpression.object${unproven("filter")}`,
+    message: FILTER_EMPTY_MESSAGE,
   },
 ];
 

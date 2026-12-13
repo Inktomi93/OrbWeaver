@@ -34,7 +34,7 @@ async function findings(root: string, rule: string, source: string, path: string
     },
     { filename },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found;
 }
 
@@ -54,6 +54,20 @@ test.for([
   ["some held to true needs a match", "expect(rows.some((row) => row.ok)).toBe(true);", 0],
   ["a proven every", "expect(nonEmpty(rows).every((row) => row.ok)).toBe(true);", 0],
   ["a narrowed value behind a fallback", 'expect(fallback ?? present(row).name).not.toBe("x");', 0],
+  ["a filter held equal to an empty list", "expect(rows.filter((row) => row.ok)).toEqual([]);", 1],
+  ["a filter held strictly equal to an empty list", "expect(rows.filter((row) => row.ok)).toStrictEqual([]);", 1],
+  ["a filter held to length zero", "expect(rows.filter((row) => row.ok)).toHaveLength(0);", 1],
+  ["a filter's length held zero", "expect(rows.filter((row) => row.ok).length).toBe(0);", 1],
+  ["a filter's length held equal to zero", "expect(rows.filter((row) => row.ok).length).toEqual(0);", 1],
+  ["a filter under expect.soft", "expect.soft(rows.filter((row) => row.ok)).toEqual([]);", 1],
+  ["a filter with a message", 'expect(rows.filter((row) => row.ok), "none").toHaveLength(0);', 1],
+  ["a filter on an optional receiver", "expect(rows?.filter((row) => row.ok)).toEqual([]);", 1],
+  ["a filter's length on an optional receiver", "expect(rows?.filter((row) => row.ok).length).toBe(0);", 1],
+  ["a proven filter held empty", "expect(nonEmpty(rows).filter((row) => row.ok)).toEqual([]);", 0],
+  ["a proven filter's length held zero", "expect(nonEmpty(rows).filter((row) => row.ok).length).toBe(0);", 0],
+  ["a filter held to a match", "expect(rows.filter((row) => row.ok)).toEqual([row]);", 0],
+  ["a filter held not empty", "expect(rows.filter((row) => row.ok)).not.toEqual([]);", 0],
+  ["a filter's length held to one", "expect(rows.filter((row) => row.ok).length).toBe(1);", 0],
 ] as const)("an empty population: %s", CONFIG_LOAD, async ([, source, expected], { repoRoot }) => {
   for (const path of [SUITE, TOOL_SUITE, SPEC]) {
     expect(await count(repoRoot, SYNTAX, source, path), path).toBe(expected);
