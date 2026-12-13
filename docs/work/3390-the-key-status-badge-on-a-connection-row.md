@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,1,1,2,1
 area: client
+plan: connection-setup-polish
 ---
 
 # The key status badge on a connection row opens Saved keys

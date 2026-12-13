@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-11
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,2,1,1,2
 area: search
+plan: search-behavior
 ---
 
 # Every search target answers keyword matches when semantic search cannot serve

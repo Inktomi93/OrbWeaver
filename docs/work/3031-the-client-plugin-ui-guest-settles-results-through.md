@@ -1,12 +1,13 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: S
 scores: 2,2,3,2,1
 override: S
 area: security
+plan: authorization-and-visibility
 ---
 
 # The client plugin UI guest settles results through the guest's own Promise

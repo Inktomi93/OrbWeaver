@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-12
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,2,2,1,1
 area: inference
+plan: major-dep-upgrades
 ---
 
 # The agent SDK patch is re-derived on the current 0.3 release

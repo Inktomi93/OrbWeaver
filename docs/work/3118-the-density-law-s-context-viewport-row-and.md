@@ -1,11 +1,12 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,2,1,0,1
 area: docs
+plan: cross-surface-consistency
 ---
 
 # The density law's CONTEXT viewport row and its owner disagree on the gap between blocks

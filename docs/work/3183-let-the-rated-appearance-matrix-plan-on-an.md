@@ -6,6 +6,7 @@ priority: P3
 challenge: A
 scores: 2,3,1,2,1
 area: tooling
+plan: surface-walk
 ---
 
 # Let the rated appearance matrix plan on an isolated stage

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 2,1,0,1,1
 area: snap
+plan: surface-walk
 ---
 
 # The surface drive takes the chat list sentinel from the client

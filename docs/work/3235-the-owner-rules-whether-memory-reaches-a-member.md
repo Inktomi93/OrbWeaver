@@ -1,12 +1,13 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: SSS
 scores: 2,3,2,1,1
 override: SSS
 area: chat
+plan: authorization-and-visibility
 ---
 
 # The owner rules whether memory reaches a member under from-join history

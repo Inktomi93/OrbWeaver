@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,1,0,2,2
+plan: chat-html-and-presets
 ---
 
 # A styled reply swaps from the inert path to its frame without a jump

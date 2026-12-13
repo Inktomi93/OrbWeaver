@@ -1,12 +1,13 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: SSS
 scores: 2,1,1,2,1
 override: SSS
 area: regex
+plan: regex-scripts
 ---
 
 # Name the standard and comment message kinds before the regex author lists offer them

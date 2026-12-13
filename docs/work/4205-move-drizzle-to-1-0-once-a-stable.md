@@ -1,12 +1,13 @@
 ---
 kind: work
 status: blocked
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: S
 scores: 3,2,2,2,3
 area: db
 blocked: owner
+plan: major-dep-upgrades
 ---
 
 # Move Drizzle to 1.0 once a stable release ships

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,0,0,1
 area: regex
+plan: regex-scripts
 ---
 
 # The retrieval read analysis says so when it gives up at its depth cap or on a cycle

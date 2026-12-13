@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,1,2,1,1
 area: embeddings
+plan: stored-data-integrity
 ---
 
 # An embedder change keeps the paid summary text

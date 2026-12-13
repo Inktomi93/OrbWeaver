@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,0,1
 area: ci
+plan: ci-and-release-tooling
 ---
 
 # The release notes job installs and compiles the whole workspace to edit release notes

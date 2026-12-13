@@ -1,13 +1,14 @@
 ---
 kind: decision
 status: blocked
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: SSS
 scores: 1,2,1,2,1
 override: SSS
 area: chat
 blocked: owner
+plan: cross-surface-consistency
 ---
 
 # Decide whether the chat composer shares the transcript's text column or spans the whole track

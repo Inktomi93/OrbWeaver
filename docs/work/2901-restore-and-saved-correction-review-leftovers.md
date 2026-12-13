@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 3,2,2,2,2
 area: server
+plan: stored-data-integrity
 ---
 
 # Restore and saved-correction review leftovers

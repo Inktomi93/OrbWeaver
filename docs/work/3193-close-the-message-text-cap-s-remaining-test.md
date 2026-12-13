@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,0,1,1
 area: server
+plan: message-size-bounds
 ---
 
 # Close the message text cap's remaining test gaps

@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 3,1,2,1,3
 area: db
+plan: stored-data-integrity
 ---
 
 # A schema_version column carries no default that tracks a version constant

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,1,2,1,1
 area: chat
+plan: stored-data-integrity
 ---
 
 # A summary stays stored when its edited scene no longer fits the summarizer window

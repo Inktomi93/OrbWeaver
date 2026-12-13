@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,1,1,1
 area: tooling
+plan: test-enforcement
 ---
 
 # Server-seeded showcase plugins in component and surface runs bypass the stale bundle refusal

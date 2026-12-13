@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,0,1,1
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # Codemod suite and runner gaps after the 2.2 port

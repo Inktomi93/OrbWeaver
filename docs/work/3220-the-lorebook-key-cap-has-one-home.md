@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 2,0,1,0,2
 area: world-info
+plan: typed-enforcers
 ---
 
 # The lorebook key cap has one home

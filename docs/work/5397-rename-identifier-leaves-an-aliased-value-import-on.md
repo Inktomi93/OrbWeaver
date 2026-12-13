@@ -6,6 +6,7 @@ priority: P2
 challenge: C
 scores: 1,1,1,1,0
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # rename-identifier leaves an aliased value import on the old name

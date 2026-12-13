@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: A
 scores: 3,2,2,1,2
 area: server
+plan: message-size-bounds
 ---
 
 # Bound the stored tool result and tool arguments of a message

@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: D
 scores: 0,1,0,0,1
 area: tooling
+plan: checked-law
 ---
 
 # The doc formatter's header matches how the snap flag index is maintained

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,3,1,2,1
 area: rpg
+plan: authorization-and-visibility
 ---
 
 # Blind mode hides every hidden span from the host

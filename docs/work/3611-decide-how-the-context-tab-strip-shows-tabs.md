@@ -1,13 +1,14 @@
 ---
 kind: decision
 status: blocked
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: SSS
 scores: 2,2,1,2,1
 override: SSS
 area: ui
 blocked: owner
+plan: cross-surface-consistency
 ---
 
 # Decide how the context tab strip shows tabs that do not fit

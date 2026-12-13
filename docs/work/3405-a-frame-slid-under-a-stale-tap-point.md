@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: S
 scores: 2,3,3,2,2
+plan: chat-html-and-presets
 ---
 
 # A frame slid under a stale tap point by a layout shift may be admitted on touch

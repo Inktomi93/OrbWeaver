@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,1,1,2,2
 area: client
+plan: connection-setup-polish
 ---
 
 # The refused-key copy names the provider once and allows for a typo

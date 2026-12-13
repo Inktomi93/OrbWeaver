@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-05
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tooling
+plan: major-dep-upgrades
 ---
 
 # The unwired tooling uses the TypeScript 7.1 AST and checker helpers instead of hand walks

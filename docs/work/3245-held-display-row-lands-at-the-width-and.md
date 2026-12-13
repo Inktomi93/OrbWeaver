@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: A
 scores: 2,2,1,2,2
 area: chat
+plan: chat-html-and-presets
 ---
 
 # Held display row lands at the width and height it was held at

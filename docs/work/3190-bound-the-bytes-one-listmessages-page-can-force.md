@@ -1,12 +1,13 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: SS
 scores: 2,2,2,1,2
 override: SS
 area: server
+plan: message-size-bounds
 ---
 
 # Bound the bytes one listMessages page can force onto a member
