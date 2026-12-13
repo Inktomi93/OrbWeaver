@@ -24,4 +24,10 @@ The checker tooling uses the 7.1 API, so a beta pin past its candidate drifts fr
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+IPC backend trial, typescript-eslint 8.75 with `TYPESCRIPT_ESLINT_EXPERIMENTAL_BACKEND=tsgo` on the `7.1.0-beta` native compiler, run on main `e2863b5a2f`:
+
+- The scope manager has no `es2026.*` lib table, and tsgo reports our `esnext.collection` as `es2026.collection`, so every file fails to parse until `parserOptions.lib` names the libs as `tsconfig.base.json` spells them.
+- With that, `packages/server/src/domain/connection` lints clean on both backends; classic took 101 s at 2.39 GB peak, tsgo 129 s at 1.27 GB peak, single process, under box load.
+- A planted file reports the same findings on both backends, including `orb/prefer-to-sorted` and the typescript-eslint type rules.
+- All of `packages/server` on tsgo stops on `TypeChecker#getRootSymbols is not available on the tsgo API` from `tooling/src/eslint/raw-id.ts`, at 1.41 GB peak.
+- External: auvred's bridging study (github.com/auvred/hybrid-type-aware-linting-performance) measures synchronous IPC, the transport this backend uses, as too slow to be practical and FFI sync as the workable bridge; oxlint's native type-aware engines (tsgolint, tsrs) are far faster but give JS plugins no type information, so the house type-aware rules cannot run there.
