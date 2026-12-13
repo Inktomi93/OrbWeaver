@@ -9,6 +9,7 @@ pnpm unwired graph-sites --files=<prefix> '<path>#<declaration path>' --out=<scr
 pnpm unwired graph-sites --files=<prefix> --type='<path>#<TypeName>' --out=<scratch>/sites.json
 ```
 
+- `--files` here limits the files `graph-sites` walks and checks. No other verb narrows its walk. On `graph`, `graph-verify`, `graph-css` and `codes`, `--files` only filters the reported rows of a whole-tree build. Read a usage verdict from those verbs, never from `graph-sites`.
 - A symbol target lists every find-references site, then the uses of each local the target is destructured or assigned into, to any depth.
 - A member target also lists its quoted spellings the checker ties to it, and each constant that spells it with the element accesses that constant keys. This pass needs a git checkout; `stringKeys` says whether it ran.
 - A type target lists the type's own references, then every identifier and call the checker types as it, and every string literal its context types as it.

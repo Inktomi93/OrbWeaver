@@ -250,7 +250,7 @@ function readAttributes(reader: () => (name: string) => boolean, state: GraphSta
 // The files a program holds that the build judges: knip's population, a module root or a root-level file.
 function judgedFiles(state: GraphState): readonly string[] {
   const { roots, world } = state;
-  const { files: only } = state.session.options;
+  const { walk: only } = state.session.options;
   return world.files
     .map((source) => world.fileOfSource(source))
     .filter((file) => (roots.inProject(file) || roots.modules.has(file) || dirname(file) === ".") && inScope(only, file));

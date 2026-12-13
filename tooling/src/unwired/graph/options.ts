@@ -61,8 +61,12 @@ interface GraphProfileOption {
 export interface GraphOptions {
   readonly profile: GraphProfileOption | null;
   readonly why: readonly WhyTarget[];
-  /** Repository-relative prefixes: the build walks only the files under one of them. */
+  /** Repository-relative prefixes the run reports: only the rows whose site falls under one of them. The build still
+   *  walks the whole tree, so a row's verdict is the whole run's. */
   readonly files: WalkScope;
+  /** Repository-relative prefixes the build walks, null for the whole tree. Only `graph-sites`, which judges no usage,
+   *  narrows its walk: a usage verdict over part of the tree misses every reader outside it. */
+  readonly walk: WalkScope;
   readonly traces: readonly Trace[];
   readonly ablate: ReadonlySet<Ablation>;
   /** Where the built graph is written for a later `from`. */
@@ -81,6 +85,7 @@ export const FRESH_BUILD: GraphOptions = {
   profile: null,
   why: [],
   files: null,
+  walk: null,
   traces: [],
   ablate: new Set<Ablation>(),
   dump: null,

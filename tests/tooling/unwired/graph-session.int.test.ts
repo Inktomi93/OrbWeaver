@@ -242,14 +242,15 @@ test("each ablation turns off the one recognizer it names", { timeout: 300_000 }
   }
 });
 
-test("a narrowed walk judges only the files under its prefix", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a --files scan builds the whole tree and reports only the rows under its prefix", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION, [OTHER]: OTHER_SOURCE }));
   const whole = await scanGraph(root, quiet);
   expect(labelsIn(whole, "member-write-only", OTHER)).toEqual(["Note.text"]);
-  const narrowed = await scanGraph(root, quiet, options({ files: [FILE] }));
-  expect(narrowed.files).toBe(1);
-  expect(labelsIn(narrowed, "member-write-only", OTHER)).toEqual([]);
-  expect(labelsIn(narrowed, "member-sent-only", FILE)).toEqual(["Tag.name", "Tag.color"]);
+  const filtered = await scanGraph(root, quiet, options({ files: [FILE] }));
+  // the build still walks both files; only the rows outside the prefix leave the report
+  expect(filtered.files).toBe(2);
+  expect(labelsIn(filtered, "member-write-only", OTHER)).toEqual([]);
+  expect(labelsIn(filtered, "member-sent-only", FILE)).toEqual(["Tag.name", "Tag.color"]);
 });
 
 test("the param-key trace names the function whose table a caller reads whole", { timeout: 120_000 }, async ({ plantedTree }) => {

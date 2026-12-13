@@ -488,7 +488,7 @@ const sampleOf = (sites: readonly RoleSite[], sources: Sources): readonly string
 
 /** Judge the member buckets of `analysis`: split them by `rulings` (reading which items are open from `root`'s
  *  docs/work), sort each row, name where it is sent, and search every dead row's name over the tree. `scope` is the
- *  prefixes the build walked, null for the whole tree. */
+ *  prefixes the run reports, null for the whole tree: a stale verdict is named only under them. */
 export function judgeMembers(
   {
     root,

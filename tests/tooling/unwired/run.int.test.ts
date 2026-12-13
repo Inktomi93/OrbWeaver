@@ -222,9 +222,18 @@ test("a whole-tree run records the ledger, a moved row keeps its verdict, and re
   // each leaves the ledger byte for byte; a whole run of that commit would stamp every row's sighting
   execFixtureGit(root, ["commit", "-q", "--allow-empty", "-m", "third"]);
   const recorded = readFileSync(join(root, LEDGER_FILE), "utf8");
-  for (const partial of ["--files=packages/a/src/notes", `--from=${dump}`, "--ablate=escape"]) {
+  const third = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+  const scopedRun = z.object({ run: z.object({ whole: z.boolean(), filteredTo: z.array(z.string()).nullable() }) });
+  const keptScoped = (): unknown => scopedRun.parse(JSON.parse(readFileSync(join(scratch, "state/orbweaver/unwired", third, "graph.scoped.json"), "utf8"))).run;
+  for (const [partial, filteredTo] of [
+    ["--files=packages/a/src/notes", ["packages/a/src/notes"]],
+    [`--from=${dump}`, null],
+    ["--ablate=escape", null],
+  ] as const) {
     await expect(await graph(partial)).toExitWith(EXIT.clean);
     expect(readFileSync(join(root, LEDGER_FILE), "utf8")).toBe(recorded);
+    // each is kept apart from the commit's run; a --files run as a view of a whole build filtered to its prefixes
+    expect(keptScoped()).toEqual({ whole: false, filteredTo });
   }
   // the control: an uncommitted root resolves no commit, so the ledger stays as it was and nothing is kept
   const loose = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
@@ -232,8 +241,8 @@ test("a whole-tree run records the ledger, a moved row keeps its verdict, and re
   expect(readLedger(loose)).toEqual([itemRow("members", NOTE_KEY, OPEN_ITEM)]);
 });
 
-// `--files` takes a comma list of prefixes and walks their union, so a contracts member and its server reader walk in
-// one scoped build: `--why` follows the member to the server read, which a contracts-only build never walks.
+// `--files` filters a whole-tree build's rows to its prefixes: a contracts member whose only reader sits in the server
+// is read in a contracts-scoped run exactly as in the whole run, and `--why` follows it to that reader.
 const CONTRACTS_NOTE = "packages/contracts/src/note.ts";
 const SERVER_READ = "packages/server/src/read.ts";
 const CROSS_PACKAGE = {
@@ -241,19 +250,29 @@ const CROSS_PACKAGE = {
   [SERVER_READ]: 'import { note } from "../../contracts/src/note.ts";\nexport const text = (): string => note.text;',
 };
 
-test("a two-prefix --files build walks both prefixes, so a contracts member's why names its server reader", {
+test("a --files run gives a row outside-read the whole run's verdict, and reports only rows under its prefixes", {
   timeout: 300_000,
 }, async ({ runCli, scratch, plantedTree }) => {
-  const root = await plantedTree(graphTree(CROSS_PACKAGE));
-  const graph = (files: string): ReturnType<typeof runCli> =>
-    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, `--files=${files}`, "--why=Note.text"]);
+  const root = await plantedTree(
+    graphTree({
+      ...CROSS_PACKAGE,
+      "packages/server/src/spare.ts": 'export interface Spare { readonly unread: string }\nexport const spare: Spare = { unread: "u" };',
+    }),
+  );
+  const graph = (...flags: readonly string[]): ReturnType<typeof runCli> =>
+    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, "--why=Note.text", ...flags]);
   const why = (stderr: string): readonly string[] => stderr.split("\n").filter((line) => line.startsWith("why Note.text\t"));
-  const both = await graph("packages/contracts/,packages/server/");
-  expect(why(both.stderr).filter((line) => line.includes(`\t${SERVER_READ}:2\t`))).toHaveLength(1);
-  expect(both.stdout).not.toContain(`member-write-only\t${CONTRACTS_NOTE}:Note.text`);
-  const contracts = await graph("packages/contracts/");
-  expect(nonEmpty(why(contracts.stderr)).filter((line) => line.includes(SERVER_READ))).toEqual([]);
-  expect(contracts.stdout).toContain(`member-write-only\t${CONTRACTS_NOTE}:Note.text`);
+  const whole = await graph();
+  await expect(whole).toExitWith(EXIT.clean);
+  expect(whole.stdout).toContain("member-write-only\tpackages/server/src/spare.ts:Spare.unread");
+  const contracts = await graph("--files=packages/contracts/");
+  await expect(contracts).toExitWith(EXIT.clean);
+  // the only reader sits outside the scope, and the scoped verdict is the whole run's: read, so not reported
+  expect(contracts.stdout).not.toContain(`${CONTRACTS_NOTE}:Note.text`);
+  expect(whole.stdout).not.toContain(`${CONTRACTS_NOTE}:Note.text`);
+  expect(nonEmpty(why(contracts.stderr)).filter((line) => line.includes(`\t${SERVER_READ}:2\t`))).toHaveLength(1);
+  // the control: a row the whole run reports outside the scope is filtered out of the scoped run
+  expect(contracts.stdout).not.toContain("packages/server/src/spare.ts:Spare.unread");
 });
 
 // A cover names files of the tree whose ledger holds it, so a scan fails on a stale cover; a scoped build judges only the

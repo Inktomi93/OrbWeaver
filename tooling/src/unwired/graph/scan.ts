@@ -1,7 +1,7 @@
 // One graph session: the roots, the merged program and the build (or a dump's graph), then the analysis, the
 // find-references check of a member bucket, the delete trial of named buckets, the custom-property pass, the codes
 // scan, the fields report, the member scan, the columns scan or the reference census over it. Every result carries what
-// the session ran under, so a narrowed, ablated or dumped run is never read as a fresh build of the whole tree.
+// the session ran under, so a filtered, ablated or dumped run is never read as a whole-tree report.
 //
 // The DOM-hook pass, the unions scan, the removed-keys check, the shapes scan and the site plan read the merged program alone, so
 // their session loads no roots and builds no graph; only the profile option applies to them.
@@ -21,11 +21,12 @@ import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Verdict } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
+import { inScope } from "../files-scope.ts";
 import type { Ledger } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
-import type { Analysis, MemberBucket } from "./analyse.ts";
-import { analyse } from "./analyse.ts";
+import type { Analysis, Bucket, Finding, MemberBucket } from "./analyse.ts";
+import { analyse, BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
 import { buildGraph, openGraphWorld } from "./build.ts";
 import type { CensusReport } from "./census.ts";
@@ -443,12 +444,43 @@ async function worldSession<T>(
   return await running.runOnWorld(use);
 }
 
+// The rows under `scope` alone, each judged over the whole build: a row's key starts with its file.
+function viewOf(analysis: Analysis, members: JudgedMembers, scope: WalkScope): { readonly analysis: Analysis; readonly members: JudgedMembers } {
+  if (scope === null) {
+    return { analysis, members };
+  }
+  const keep = <T extends { readonly key: string }>(rows: readonly T[]): readonly T[] => rows.filter(({ key }) => inScope(scope, key));
+  const found = (findings: readonly Finding[]): readonly Finding[] => findings.filter(({ row }) => inScope(scope, row));
+  return {
+    analysis: {
+      ...(Object.fromEntries(BUCKETS.map((bucket) => [bucket, found(analysis[bucket])])) as Record<Bucket, readonly Finding[]>),
+      published: found(analysis.published),
+    },
+    members: {
+      ...members,
+      unwired: keep(members.unwired),
+      deliberate: keep(members.deliberate),
+      judged: keep(members.judged),
+      rejudge: keep(members.rejudge),
+      validated: keep(members.validated),
+      acknowledged: keep(members.acknowledged),
+      observed: keep(members.observed),
+      received: keep(members.received),
+    },
+  };
+}
+
 const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphScan => {
-  const analysis = time("analyse", () => analyse(graph, carried));
+  const whole = time("analyse", () => analyse(graph, carried));
+  const { analysis, members } = viewOf(
+    whole,
+    time("analyse", () => judgeMembers({ root, graph, analysis: whole, world: world(), scope }, rulings)),
+    scope,
+  );
   return {
     files: graph.files.length,
     analysis,
-    members: time("analyse", () => judgeMembers({ root, graph, analysis, world: world(), scope }, rulings)),
+    members,
     counts: [...graph.facts.counts].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, count })),
     lostReads: graph.facts.lostReads,
     rowRefusals: graph.facts.rowRefusals,
