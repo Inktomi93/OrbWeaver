@@ -63,6 +63,7 @@ rg --count-matches '<regex>' --type ts <paths>
 - When a producer prints lines, give the codemod a keying mode. Its `positions` param names the producer's file. The transform keys its own matches with `keyPositions` from `tooling/src/codemods/lib/positions.ts` and rewrites nothing. The workflow writes the keyed plan with `keyedPlan` from `tooling/src/codemods/keyed-plan.ts`, and refuses the run when a position keys no match. `tooling/src/codemods/drop-proven-cast-id` shows the pattern.
 - A plan the same run produces from the same tree may keep lines, since nothing moves between the two steps. `tooling/src/codemods/compiler-sites` and `tooling/src/codemods/class-token-to-prop` do this.
 - List every excluded site under a skip key with its reason. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` refuses a plan that lists one type as both a site and a skip.
+- Name a plan's import target by its repository path, and write the specifier with `planSpecifier` from `tooling/src/codemods/lib/specifier.ts`. One specifier copied into every file climbs or crosses a module boundary the import policy refuses.
 - Build an index the whole target needs in an earlier step, and pass the part each file needs as params. Never read or parse other files from every file's run.
 
 ### 3. Fixtures
@@ -136,7 +137,7 @@ Fixtures are data: Biome, ESLint, dependency-cruiser and knip skip them.
 A rule-shaped codemod, one that moves the shape a lint rule refuses, proves its bindings and declares its scope:
 
 - Prove each name it keys on (see step 8), and skip a site whose binding is another module's or a local's.
-- Visit only the files the rule lints, or the files a plan names. Take the rule's glob from `tooling/src/eslint/source-globs.ts`, the module `eslint.config.ts` mounts on, never a copy; name the rule or the policy that sets the scope in the workflow's header.
+- Visit only the files the rule lints, or the files a plan names. Take the rule's glob from `tooling/src/floor/shared-facts/source-globs.ts`, the module `eslint.config.ts` mounts on, never a copy; name the rule or the policy that sets the scope in the workflow's header.
 - Never write an import a dependency-cruiser policy forbids; refuse the file instead.
 - Leave a deliberate site that only looks like the shape. Give each such false positive a fixture, red first.
 
@@ -281,6 +282,7 @@ A migration that a census can list runs as one workflow: a `shell` plan step, on
 | `syntax.ts` | `unwrap`, `outerOf`, `stringText`, `keyText`, `memberName`: see through wrappers and read keys |
 | `plan.ts` | `readPlan`, `planSites` and the `plan*` readers: one error shape for a bad plan |
 | `site-key.ts` | `SiteKeys`, `referenceKind`, `enclosingNames`, `rowKey`, `declarationAt`: plan keys |
+| `specifier.ts` | `importSpecifier`, `planSpecifier`: the import specifier a file writes for a module, in the form the import policy wants |
 | `positions.ts` | `keyPositions`, `shapeKeys`, `parsePosition`, `parseLineOrdinal`: a keying run's producer positions to site keys |
 
 ## Run, test and debug

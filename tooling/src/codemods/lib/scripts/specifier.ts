@@ -1,0 +1,39 @@
+// Probe for `lib/specifier.ts`: reports the specifier each `probe("<importer>", "<target>", "<package.json text>")` call
+// gets, or the refusal.
+// Its fixtures are `lib/tests-specifier/`.
+
+import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { attach, withCounts } from "../../tally.ts";
+import { importAliases, importSpecifier } from "../specifier.ts";
+import { stringText } from "../syntax.ts";
+
+const PROBE: RuleConfig<TSX> = { rule: { kind: "call_expression", has: { field: "function", regex: "^probe$" } } };
+
+export const getSelector: GetSelector<TSX> = () => PROBE;
+
+function specifierOf(importer: string, target: string, packageJson: string): string {
+  try {
+    return importSpecifier(importer, target, importAliases(packageJson));
+  } catch (error) {
+    return `refused: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+const codemod: Codemod<TSX> = withCounts((root) => {
+  attach(
+    "specifiers",
+    root
+      .root()
+      .findAll(PROBE)
+      .map((call) => {
+        const [importer = "", target = "", packageJson = "{}"] = (call.field("arguments")?.children() ?? [])
+          .filter((argument) => argument.isNamed())
+          .map((argument) => stringText(argument) ?? "");
+        return `${importer} -> ${target}: ${specifierOf(importer, target, packageJson)}`;
+      }),
+  );
+  return Promise.resolve(null);
+});
+
+export default codemod;

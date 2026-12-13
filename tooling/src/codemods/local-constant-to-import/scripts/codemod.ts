@@ -7,6 +7,7 @@ import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 import { isRecord } from "../../lib/plan.ts";
+import { planSpecifier } from "../../lib/specifier.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_PLAN_FILE = "codemod-local-constants.json";
@@ -19,7 +20,7 @@ interface ConstantMove {
   readonly expression: string;
   /** The name the expression needs in scope. */
   readonly binding: string;
-  /** The module that exports the binding. */
+  /** The module that exports the binding: a package specifier, or the module's repository path, which each file imports in the form `importSpecifier` in `tooling/src/codemods/lib/specifier.ts` picks. */
   readonly from: string;
   /** Paths relative to the target directory; the move is a decision per file, never a sweep. */
   readonly files: readonly string[];
@@ -249,7 +250,9 @@ function importedMove(rootNode: SgNode<TS>, text: string, move: ConstantMove): M
 
 const codemod: Codemod<TS> = (root, options) => {
   const plan = readPlan(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE);
-  const moves = plan.filter((entry) => entry.files.includes(root.relativeFilename()));
+  const file = root.relativeFilename();
+  const specifier = (from: string): string => planSpecifier(file, from, (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")));
+  const moves = plan.filter((entry) => entry.files.includes(file)).map((move) => ({ ...move, from: specifier(move.from) }));
   if (moves.length === 0) {
     return Promise.resolve(null);
   }

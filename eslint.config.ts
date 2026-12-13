@@ -55,9 +55,11 @@ import biomeConfig from "./biome.json" with { type: "json" };
 import { appearanceChannelVocabulary } from "./packages/client/appearance-channel.build.ts";
 import { BROWSER_TARGETS, HARMLESS_WHEN_UNSUPPORTED, POLYFILLED_BUILTINS } from "./packages/client/browser-targets.ts";
 import { OWNER_CSS_SHELL_CLASSES } from "./packages/client/owner-css-surface.ts";
-import { moduleDoorGlobs } from "./tooling/src/eslint/module-shapes.ts";
 import { PRINCIPAL_RULES } from "./tooling/src/eslint/principal.ts";
 import { CHAT_ART_GATE_RESTRICTION, CHAT_ART_GATE_SOURCES, ROLE_DATA_RESTRICTIONS, SERVER_IMPORT_HOMES } from "./tooling/src/eslint/security-policy.ts";
+import { packageRootDoors } from "./tooling/src/eslint/type-forward.ts";
+import { classOwners } from "./tooling/src/eslint/ui-classes/class-owners.ts";
+import { moduleDoorGlobs } from "./tooling/src/floor/shared-facts/module-shapes.ts";
 import {
   CLIENT_JSX_SOURCE,
   CLIENT_SRC,
@@ -68,9 +70,7 @@ import {
   REACT_SOURCE,
   SERVER_SOURCE_ROOT,
   SOURCE,
-} from "./tooling/src/eslint/source-globs.ts";
-import { packageRootDoors } from "./tooling/src/eslint/type-forward.ts";
-import { classOwners } from "./tooling/src/eslint/ui-classes/class-owners.ts";
+} from "./tooling/src/floor/shared-facts/source-globs.ts";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const UI_STYLESHEET = fileURLToPath(new URL("./packages/ui/src/styles/globals.css", import.meta.url));

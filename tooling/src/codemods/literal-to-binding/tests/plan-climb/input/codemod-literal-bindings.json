@@ -1,0 +1,22 @@
+{
+  "rewrites": [
+    {
+      "literal": "Send 0",
+      "expression": "SEND_LABEL",
+      "binding": "SEND_LABEL",
+      "from": "../../../lib/names.ts",
+      "files": [
+        "packages/client/src/features/presets/components/body.ts"
+      ]
+    },
+    {
+      "literal": "Send 1",
+      "expression": "SEND_LABEL",
+      "binding": "SEND_LABEL",
+      "from": "../../lib/names.ts",
+      "files": [
+        "packages/client/src/features/chat/components/deep/b.ts"
+      ]
+    }
+  ]
+}

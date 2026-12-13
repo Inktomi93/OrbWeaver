@@ -1,6 +1,6 @@
+import { SERVER_SOURCE_ROOT } from "../floor/shared-facts/source-globs.ts";
 import { SCRUBBER_FACTORY } from "./ambient.ts";
 import type { OwnedTableRow } from "./owned-table.ts";
-import { SERVER_SOURCE_ROOT } from "./source-globs.ts";
 import { alternation, FIREHOSE_SYMBOL, memberNamed } from "./syntax.ts";
 
 const POST_ROW_IDENTITY_NAMES = alternation([

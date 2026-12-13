@@ -13,8 +13,8 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
-import type { ClassCluster, ClassRun } from "./class-runs.ts";
-import { classRuns, largestFirst } from "./class-runs.ts";
+import type { ClassCluster, ClassRun } from "../floor/shared-facts/class-runs.ts";
+import { classRuns, largestFirst } from "../floor/shared-facts/class-runs.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { posixPath } from "./syntax.ts";
 

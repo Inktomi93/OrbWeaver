@@ -1,0 +1,7 @@
+{
+  "name": "@orb/client",
+  "imports": {
+    "#*": "./src/*/index.ts",
+    "#src/*": "./src/*"
+  }
+}

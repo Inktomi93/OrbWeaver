@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-`packages/inference/src/contract/index.ts` is the deliberate subset the package root forwards (`tooling/src/eslint/inference-tiers.ts`, the module-shape header: each `contract/` file is its own module). Inside the package, backends, roles, capability, `plan/media.ts` and `plan/tokens.ts` import through it instead of the file that declares each name. Repoint every internal import to its declaring contract file with a codemod, keep the barrel, and add a dependency-cruiser rule that only `packages/inference/src/index.ts` may import `contract/index.ts`. Evidence: a module-level dependency-cruiser graph of `packages/inference/src` (JSON export, collapsed per module).
+`packages/inference/src/contract/index.ts` is the deliberate subset the package root forwards (`tooling/src/floor/shared-facts/inference-tiers.ts`, the module-shape header: each `contract/` file is its own module). Inside the package, backends, roles, capability, `plan/media.ts` and `plan/tokens.ts` import through it instead of the file that declares each name. Repoint every internal import to its declaring contract file with a codemod, keep the barrel, and add a dependency-cruiser rule that only `packages/inference/src/index.ts` may import `contract/index.ts`. Evidence: a module-level dependency-cruiser graph of `packages/inference/src` (JSON export, collapsed per module).
 
 ## Why
 

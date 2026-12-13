@@ -16,7 +16,7 @@
 // - A drizzle `sql` template writes the columns its INSERT column list and SET lists name (raw-sql.ts).
 // - A product reader is a product file or snap (state.ts `productReader`, D357).
 
-import { DB_SCHEMA_HOMES } from "../../eslint/source-globs.ts";
+import { DB_SCHEMA_HOMES } from "../../floor/shared-facts/source-globs.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { SendDestination } from "../boundaries.ts";
 import { schemaTables } from "../drizzle-rows.ts";

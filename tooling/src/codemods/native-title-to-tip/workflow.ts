@@ -2,7 +2,7 @@
 // renders one on purpose, is not the rule's finding.
 import type { WorkflowContext } from "codemod/workflow";
 import { forEachFile, step } from "codemod/workflow";
-import { REACT_SOURCE } from "../../eslint/source-globs.ts";
+import { REACT_SOURCE } from "../../floor/shared-facts/source-globs.ts";
 import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 
