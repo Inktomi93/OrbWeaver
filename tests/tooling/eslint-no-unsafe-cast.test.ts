@@ -72,9 +72,11 @@ const PHANTOM_BRANDS = [
 ].join("\n");
 
 const PREDICATE_HOME_FILE = "packages/contracts/src/probe-name.ts";
+const SUB_BRAND_HOME_FILE = "packages/contracts/src/probe-admission.ts";
 const homes = {
   [HOME_FILE]: { boundary: "the probe host reads guest JSON that arrives untyped by construction" },
   [PREDICATE_HOME_FILE]: { "value is ProbeId": "the predicate is the probe id's whole validation" },
+  [SUB_BRAND_HOME_FILE]: { id: "the admission read proved the probe id before this cast" },
 };
 const mintHomes = { [MINT_FILE]: "the probe id module owns the probe id's validation" };
 
@@ -583,6 +585,18 @@ test("a contracts module names a platform constructor it reads off the global ob
 test("a home keeps its one boundary cast and no other in that file", ({ scratch }) => {
   expect(lint(scratch, HOME_FILE, "export const a = boundary as ProbeView;")).toEqual([]);
   expect(lint(scratch, HOME_FILE, "export const a = boundary as ProbeView;\nexport const b = loose as ProbeView;")).toHaveLength(1);
+});
+
+// A sub-brand on a branded id, as `AdmittedFunder` sits on `UserId`: only the expression its home names may mint it.
+const SUB_BRAND = "declare const admitted: unique symbol;\ntype AdmittedProbeId = ProbeId & { readonly [admitted]: true };";
+
+test("an expression home mints a sub-brand from its parent brand; the same cast elsewhere or on another value is refused", ({ scratch }) => {
+  const homed = `${SUB_BRAND}\nexport const a = castId<AdmittedProbeId>(id);`;
+  expect(lint(scratch, SUB_BRAND_HOME_FILE, homed)).toEqual([]);
+  expect(lint(scratch, FILE, homed)).toEqual([expect.stringContaining("brand")]);
+  expect(lint(scratch, FILE, `${SUB_BRAND}\nexport const a = id as AdmittedProbeId;`)).toEqual([expect.stringContaining("brand")]);
+  const other = `${homed}\ndeclare const stored: ProbeId;\nexport const b = castId<AdmittedProbeId>(stored);`;
+  expect(lint(scratch, SUB_BRAND_HOME_FILE, other)).toEqual([expect.stringContaining("brand")]);
 });
 
 test("a nested copy of a trusted path cannot cast or mint", ({ scratch }) => {

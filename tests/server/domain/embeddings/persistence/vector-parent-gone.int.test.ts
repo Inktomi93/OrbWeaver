@@ -17,8 +17,8 @@ import {
   documents,
   imageIndexSkips,
 } from "@orb/db";
-import type { AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
-import { ID_PREFIX } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -94,7 +94,7 @@ async function bindEmbedder(root: ServerTestHarness): Promise<Awaited<ReturnType
 }
 
 async function embedSpace(root: ServerTestHarness, ownerId: UserId): Promise<{ readonly space: string }> {
-  const generation = await root.app.embeddings.resolveGeneration(ownerId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(ownerId), "embed");
   return generation;
 }
 
@@ -110,7 +110,7 @@ function digestOf(args: {
   return {
     lens: "digest",
     signal: new AbortController().signal,
-    ownerId: args.ownerId,
+    ownerId: castId<AdmittedFunder>(args.ownerId),
     chatId: args.chatId,
     scopedCharacterId: args.scoped,
     isGroup: false,
@@ -217,7 +217,7 @@ test("a verbatim segment lands nothing once its chat is gone", async () => {
     const text = `A verbatim block ${blockIdx}.`;
     return {
       lens: "segment",
-      ownerId: host.userId,
+      ownerId: castId<AdmittedFunder>(host.userId),
       chatId: room.chatId,
       blockIdx,
       chunkIdx: 0,
@@ -255,7 +255,7 @@ test("a document chunk lands nothing once its document is gone", async () => {
   const chunk = (chunkIdx: number): StoreParams => ({
     lens: "chunk",
     signal: new AbortController().signal,
-    ownerId: host.userId,
+    ownerId: castId<AdmittedFunder>(host.userId),
     content: `A document slice ${chunkIdx}.`,
     model: space,
     fkRefs: { documentId: document.id, chunkIdx, charStart: 0, charEnd: 1 },

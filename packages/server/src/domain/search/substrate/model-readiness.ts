@@ -7,7 +7,7 @@
 // fault of this server, not of the model, so it surfaces as itself.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
-import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserConnectionId } from "@orb/kit/ids";
 import { SEARCH_MODEL_DOWNLOADING, SEARCH_MODEL_UNAVAILABLE, SearchError } from "../contract/errors.ts";
 import type { QueryEmbedConnection, ResolveQueryConnection, SearchContext } from "../contract/service.ts";
 
@@ -40,12 +40,12 @@ export function forPersonSearch(ctx: SearchContext): SearchContext {
 
   async function resolveEmbeddingConnection(...args: Parameters<ResolveQueryConnection>): Promise<QueryEmbedConnection>;
   async function resolveEmbeddingConnection(
-    ownerId: UserId,
+    ownerId: AdmittedFunder,
     task: EmbeddingTask,
     call: Parameters<ResolveQueryConnection>[2] | { readonly signal: AbortSignal; readonly connectionId?: UserConnectionId | undefined },
   ): Promise<QueryEmbedConnection | null>;
   async function resolveEmbeddingConnection(
-    ownerId: UserId,
+    ownerId: AdmittedFunder,
     task: EmbeddingTask,
     call: { readonly signal: AbortSignal; readonly connectionId?: UserConnectionId | undefined },
   ): Promise<QueryEmbedConnection | null> {

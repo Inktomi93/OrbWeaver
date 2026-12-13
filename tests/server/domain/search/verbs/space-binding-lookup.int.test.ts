@@ -4,9 +4,12 @@
 // refusal.
 // @subject packages/server/src/domain/search/persistence/space.ts
 // @subject packages/server/src/domain/search/substrate/semantic-fallback.ts
+
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { connectionBindings } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, withheldTable } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -29,7 +32,7 @@ test("an unbound encoder is the no-space refusal, and a failed binding lookup su
   });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.setBinding({ task: "embed", connectionId: null });
-  const query = { signal: new AbortController().signal, ownerId: root.ownerId, ...SEARCH_INPUT } as const;
+  const query = { signal: new AbortController().signal, ownerId: castId<AdmittedFunder>(root.ownerId), ...SEARCH_INPUT } as const;
 
   // The control: the same wiring with no binding is the refusal the degrade answers with the ruled empty result.
   const unavailable = vi.fn();
@@ -77,7 +80,7 @@ test("an encoder row whose kind drifted after it was bound reads as no space, no
   // The declaration is re-read on every resolve, so a later edit can leave the bound row unable to serve the task.
   await root.services.connection.update({ principal, connectionId: encoder.id, patch: { declared: { kind: "generation" } } });
 
-  const query = { signal: new AbortController().signal, ownerId: root.ownerId, ...SEARCH_INPUT } as const;
+  const query = { signal: new AbortController().signal, ownerId: castId<AdmittedFunder>(root.ownerId), ...SEARCH_INPUT } as const;
   const unavailable = vi.fn();
   const result = await withRetrievalDegrade(() => root.services.search.knn(query), { empty: null, onIndexUnavailable: unavailable });
   expect(result).toBeNull();

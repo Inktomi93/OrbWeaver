@@ -14,6 +14,8 @@ import { pathToFileURL } from "node:url";
 import { LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import type { SearchFallbackCause } from "@orb/contracts/search";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -130,7 +132,7 @@ test("a chat recall's digest search says the encoder is downloading, then waits 
   const recall = box.root.services.search
     .digests(
       {
-        ownerId: box.root.ownerId,
+        ownerId: castId<AdmittedFunder>(box.root.ownerId),
         scope: { chat: room.chat.id },
         queryText: "the lighthouse at dusk",
         mode: "mixB",

@@ -1,8 +1,10 @@
 // Native routed retrieval captures retain canonical sources; ranking policy and encoder geometry stay production-owned.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import { characterEmbeddings, characters, chatDigests, chatSegments, documentChunks, embeddingCalls, embedGenerations, messages } from "@orb/db";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { eq } from "drizzle-orm";
 import type { CorpusSearchLibrary } from "../iso/corpus-search.ts";
@@ -213,8 +215,8 @@ async function movingSpace(root: ServerTestHarness): Promise<SearchSpaceLifecycl
   for (let scene = 0; scene <= DEFAULT_MEMORY_DEFAULTS.blockSize + DEFAULT_MEMORY_DEFAULTS.verbatimWindow; scene += 1) {
     await caller.chat.commitMessage({ chatId, content: `Moving-space native history ${scene}: The ledger records a real witness.`, timeZone: UTC_TIME_ZONE });
   }
-  const text = await seedEmbeddingGenerationRows(root, [principal.userId, "embed"]);
-  const image = await seedEmbeddingGenerationRows(root, [principal.userId, "imageEmbed", "embed"]);
+  const text = await seedEmbeddingGenerationRows(root, [castId<AdmittedFunder>(principal.userId), "embed"]);
+  const image = await seedEmbeddingGenerationRows(root, [castId<AdmittedFunder>(principal.userId), "imageEmbed", "embed"]);
   const moving = await caller.search.spaceStatus();
   // The card targets answer keyword matches while the space builds; a target with no keyword index refuses with the cause.
   const refused = await searchRefusal(caller.search.search({ query: "moving ledger", topN: 5, over: "digests", scope: { kind: "owner" } }));

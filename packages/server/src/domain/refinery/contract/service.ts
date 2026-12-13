@@ -37,7 +37,7 @@ import type { RoleClientsFor } from "@orb/contracts/role-clients";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { RefineryRunId, RefinerySchemaId, RefinerySessionId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, RefineryRunId, RefinerySchemaId, RefinerySessionId, UserId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
@@ -105,7 +105,7 @@ export interface RefineryContext {
   /** The `characters.refinery` merge-stamp (F6) — score runs stamp `score`, analyze runs `analysis`. */
   readonly stampRefinerySignals: StampRefinerySignalsOp;
   /** The refinery-owned planner's answer for a projected draft on the owner's bound `structured` connection. */
-  readonly planSchema: (ownerId: UserId, schema: WireReady, signal: AbortSignal) => Promise<RefinerySchemaPlan>;
+  readonly planSchema: (ownerId: AdmittedFunder, schema: WireReady, signal: AbortSignal) => Promise<RefinerySchemaPlan>;
   /** `character.snapshot` — the pre-apply reversibility belt ("auto: before refinery apply", §4.13). */
   readonly snapshotCharacter: SnapshotCharacterOp;
   /** The apply path's own retraction: un-does the belt-13 snapshot above when the conditional

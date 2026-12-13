@@ -47,11 +47,11 @@ export function createImageryRoomAccess(deps: ImageryRoomAccessDeps): ImageryRoo
       const { runAsUserId } = resolveTurnIdentityVia({ principalUserId: caller.userId, hostUserId });
       // The host reads its own library: a character it owns resolves, any other id misses at the owner-checked read.
       if (runAsUserId === caller.userId) {
-        return { principal: caller, reuseFloorAt: null, mayJoinGallery: true };
+        return { principal: caller, funder: hostUserId, reuseFloorAt: null, mayJoinGallery: true };
       }
       const mayJoinGallery = await admitMemberAsk(chatId, ask);
       const reuseFloorAt = visibility.historyFloorSeq === NO_HISTORY_FLOOR ? null : await floorOpensAt(chatId, caller.userId);
-      return { principal: await deps.resolveHostPrincipal(runAsUserId), reuseFloorAt, mayJoinGallery };
+      return { principal: await deps.resolveHostPrincipal(hostUserId), funder: hostUserId, reuseFloorAt, mayJoinGallery };
     },
   };
 

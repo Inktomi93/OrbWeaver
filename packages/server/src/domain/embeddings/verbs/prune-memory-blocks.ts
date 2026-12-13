@@ -14,6 +14,7 @@
 // economy is untouched — an ordinary pass deletes nothing and re-embeds nothing.
 
 import type { PruneMemoryBlocksParams } from "@orb/contracts/embeddings";
+import { admitFunder } from "@orb/contracts/identity";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { dropChatDigestKeys, pruneChatDigests, pruneChatSegments } from "../persistence/clear.ts";
 import { resolveTargetGeneration } from "../persistence/generation.ts";
@@ -24,7 +25,9 @@ function assertNever(value: never): never {
 
 export function createPruneMemoryBlocks(ctx: EmbeddingsContext): EmbeddingsService["pruneMemoryBlocks"] {
   return async (params: PruneMemoryBlocksParams): Promise<void> => {
-    const ownerId = await ctx.loadChatHostUserId(params.chatId);
+    const hostUserId = await ctx.loadChatHostUserId(params.chatId);
+    // A disabled host's space is not resolved: the resolve can probe their encoder.
+    const ownerId = hostUserId === null ? null : await admitFunder(ctx.isAccountEnabled, hostUserId);
     if (ownerId === null) {
       return;
     }

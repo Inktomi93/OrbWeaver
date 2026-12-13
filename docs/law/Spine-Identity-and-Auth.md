@@ -248,22 +248,17 @@ A role read answers exactly one of three questions, and each has one home:
 Ask which question a site answers before "fixing" its spelling. The three homes cross-cite each other;
 collapsing any two of them is a defect, not a cleanup.
 
-Work on a room host's account needs the host's consent, not only the host lookup. `hostConsentOf` in
-`packages/server/src/domain/chat/substrate/participants-humans.ts` answers it: the host must be seated, present
-and enabled, so a disabled host stands as a departed one. Its `consents` variant is the one mint of
-`ConsentingHostId` (`packages/kit/src/ids/index.ts`).
+Model work spends an account only through an `AdmittedFunder` (`packages/kit/src/ids/index.ts`): a `UserId` that a read proved enabled at the time of the spend. Every door that resolves a connection, an encoder or a vector generation to spend on an account, or runs model work, takes the brand and never a plain `UserId`. The spend wrapper `roleClientsFor` in `packages/server/src/entry/compose/services.ts` takes the brand; the un-gated principal resolver stays for reads only.
 
-- An op that resolves a connection or runs model work on a room host's account takes `ConsentingHostId`,
-  never a plain `UserId`.
-- A user who funds their own work is not host consent and keeps a plain `UserId`. Examples are a workload
-  funder, an automation rule author and a plugin installer.
-- A request principal that acts on its own account proves itself through its `Principal`, not through this brand.
+The brand has three mints:
 
-`tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
-shows, and `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
-overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a
-predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside
-the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
+- `ownFunderOf` in `packages/contracts/src/identity/index.ts` mints it from the request `Principal` of a caller who spends their own account. Call it only on the request Principal a transport door hands in, never on a Principal a resolver built from a stored id.
+- `admitFunder` in the same file mints it from a fresh enabled read. A stored id becomes a funder only through it: a workload's stored funder at claim (`admitRunFunder`), an automation author or room host whose standing `packages/server/src/domain/automation/persistence/authority.ts` reads, a plugin installer per spending call, and an owner a sweep or index pass enumerates. A disabled account stands as a departed one.
+- `hostConsentOf` in `packages/server/src/domain/chat/substrate/participants-humans.ts` mints the subtype `ConsentingHostId` for work on a room host's account: the host must be seated, present and enabled. An op that spends a room host's account takes `ConsentingHostId`.
+
+A stored row keeps a plain `UserId`; only one of those reads brands it. `UNSAFE_CAST_HOMES` in `tooling/src/eslint/unsafe-cast.ts` lists each mint expression with its reason.
+
+`tsc` refuses a raw `UserId` at the spend doors, as `tests/server/entry/compose/spend-funder.test-d.ts` and `tests/server/domain/chat/substrate/participants-humans.test-d.ts` show. `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
 
 ## 2d. Who owns what — the map is derived, not written here
 

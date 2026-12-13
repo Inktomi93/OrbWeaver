@@ -1,7 +1,10 @@
 // @subject tests/support/node/corpus-provider.ts
 // The population case creates the 144-card regression population and indexes it through a real workload: intrinsic producer work, slow tag.
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import { characterEmbeddings, characters, embeddingCalls } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { nonEmpty } from "../iso/non-empty.ts";
 import { seedCorpusConnections } from "./corpus-actors.ts";
 import {
@@ -145,7 +148,7 @@ test("request-sensitive corpus embeddings preserve real near-duplicates without 
     throw new Error("native character search returned another output family");
   }
   expect(search.hits.map((hit) => hit.characterId).toSorted()).toEqual(pair.map((card) => card.id).toSorted());
-  const generation = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "embed");
   const inputs = [query, "An unrelated cobalt ferry leaves the estuary."];
   const batch = await generation.connection.embed(inputs, { signal: new AbortController().signal, inputType: "document" });
   const single = await generation.connection.embed(query, { signal: new AbortController().signal, inputType: "query" });

@@ -1,7 +1,7 @@
 import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { TaskAvailabilityOp } from "@orb/contracts/inference";
 import type { InferenceRuntime, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { ChatContext, ChatServiceDeps } from "./context.ts";
 import type { BeginGenerationObservation } from "./generation-observation.ts";
 
@@ -15,7 +15,7 @@ export interface ChatConnectionOps {
 
 export interface ChatInferenceDeps {
   readonly connection: ChatConnectionOps;
-  readonly roleClientsFor: (funderUserId: UserId) => Promise<RoleClientsWithSignal>;
+  readonly roleClientsFor: (funder: AdmittedFunder) => Promise<RoleClientsWithSignal>;
   readonly resolveHostPrincipal: ResolveHostPrincipalOp;
   readonly wordedIntent: WordedIntentOp;
   readonly beginObservation: BeginGenerationObservation;

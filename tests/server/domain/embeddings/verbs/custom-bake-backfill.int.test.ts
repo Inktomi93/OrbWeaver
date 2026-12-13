@@ -9,6 +9,8 @@
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import { BUILT_IN_EMBED_DIMS, CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -48,7 +50,7 @@ async function imageEmbedOn(declared: DeclaredCapability): Promise<{ readonly er
     allowBackground: true,
     declared,
   });
-  const snapshot = await createResolveEmbeddingConnection(root.app.runtime, async () => owner)(owner.userId, "imageEmbed", {
+  const snapshot = await createResolveEmbeddingConnection(root.app.runtime, async () => owner)(castId<AdmittedFunder>(owner.userId), "imageEmbed", {
     signal: new AbortController().signal,
     connectionId: connection.id,
   });

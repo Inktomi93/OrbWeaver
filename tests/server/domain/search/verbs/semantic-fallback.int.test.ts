@@ -11,7 +11,8 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import type { UnifiedSearchResult } from "@orb/contracts/search";
 import { SEARCH_FALLBACK_REASONS, SEARCH_MODEL_UNAVAILABLE } from "@orb/contracts/search";
-import type { CharacterId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -173,7 +174,7 @@ test("a query embed that fails answers keyword matches as the model unavailable,
   await expect(
     box.root.services.search.search({
       signal: new AbortController().signal,
-      ownerId: box.root.ownerId,
+      ownerId: castId<AdmittedFunder>(box.root.ownerId),
       query: QUERY,
       over: "digests",
       scope: { kind: "owner" },
@@ -201,7 +202,7 @@ test("a search cancelled during its query embed stays cancelled: no keyword answ
   const reached = box.holdEmbeds();
   const answer = box.root.services.search.search({
     signal: cancel.signal,
-    ownerId: box.root.ownerId,
+    ownerId: castId<AdmittedFunder>(box.root.ownerId),
     query: QUERY,
     over: "characters",
     scope: { kind: "owner" },

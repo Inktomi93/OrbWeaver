@@ -8,6 +8,7 @@
 // the canon still lands, un-indexed until a reindex; `substrate/queue-ingest`).
 
 import type { UploadResult } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
 import type { UploadDocumentParams } from "../contract/params.ts";
@@ -27,7 +28,7 @@ export function createUpload(ctx: DatabankContext): DatabankService["upload"] {
     const existing = await findByImportHash(ctx.db, ownerId, importHash);
     if (existing !== undefined) {
       await attachIngestDestination(ctx, principal, destination, importHash);
-      const counts = await ctx.countChunks({ documentIds: [existing.id], model: await activeSpaceModel(ctx, ownerId, signal) });
+      const counts = await ctx.countChunks({ documentIds: [existing.id], model: await activeSpaceModel(ctx, ownFunderOf(principal), signal) });
       return { document: toDocumentView(existing, counts.get(existing.id) ?? 0), outcome: "duplicate", ingest: "skipped" };
     }
 
@@ -60,7 +61,7 @@ export function createUpload(ctx: DatabankContext): DatabankService["upload"] {
       if (winner === undefined) {
         throw new Error("Atomic ingestion did not produce a document.");
       }
-      const counts = await ctx.countChunks({ documentIds: [winner.id], model: await activeSpaceModel(ctx, ownerId, signal) });
+      const counts = await ctx.countChunks({ documentIds: [winner.id], model: await activeSpaceModel(ctx, ownFunderOf(principal), signal) });
       return { document: toDocumentView(winner, counts.get(winner.id) ?? 0), outcome: "duplicate", ingest: "skipped" };
     }
 

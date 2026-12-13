@@ -5,6 +5,8 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { EMBEDDING_FLOOR } from "@orb/contracts/inference";
 import { chatDigests, embedGenerations, embedGenerationTargets } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -50,7 +52,7 @@ test("the composed pruner resolves the present host's persisted generation and d
   });
   const { chat } = await root.services.chat.startChat({ principal: host, characterIds: [mine.id, sibling.id] });
   await root.settleBackground();
-  const generation = await root.app.embeddings.resolveGeneration(host.userId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(host.userId), "embed");
   const receipts: Awaited<ReturnType<typeof root.app.embeddings.store>>[] = [];
   for (const [scopedCharacterId, blockIdx] of [
     [mine.id, 0],
@@ -63,7 +65,7 @@ test("the composed pruner resolves the present host's persisted generation and d
       await root.app.embeddings.store({
         signal: new AbortController().signal,
         lens: "digest",
-        ownerId: host.userId,
+        ownerId: castId<AdmittedFunder>(host.userId),
         chatId: chat.id,
         scopedCharacterId,
         isGroup: true,

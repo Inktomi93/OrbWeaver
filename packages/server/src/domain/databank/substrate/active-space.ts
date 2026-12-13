@@ -2,10 +2,10 @@
 // binding, so the count is honestly zero (no stored chunk carries ""). One home so the eight count readers
 // never re-spell the null arm.
 
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import type { DatabankContext } from "../contract/service.ts";
 import { NO_EMBED_SPACE_MODEL } from "../contract/service.ts";
 
-export async function activeSpaceModel(ctx: Pick<DatabankContext, "getActiveEmbedSpace">, ownerId: UserId, signal: AbortSignal): Promise<string> {
+export async function activeSpaceModel(ctx: Pick<DatabankContext, "getActiveEmbedSpace">, ownerId: AdmittedFunder, signal: AbortSignal): Promise<string> {
   return (await ctx.getActiveEmbedSpace(ownerId, signal))?.model ?? NO_EMBED_SPACE_MODEL;
 }

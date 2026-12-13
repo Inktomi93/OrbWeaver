@@ -5,6 +5,8 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { EMBEDDING_FLOOR } from "@orb/contracts/inference";
 import { chatDigests, embedGenerationTargets } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -51,13 +53,13 @@ test("a digest written for a generation retired while it embedded is refused, an
   });
   const { chat } = await root.services.chat.startChat({ principal: host, characterIds: [witness.id] });
   await root.settleBackground();
-  const generation = await root.app.embeddings.resolveGeneration(host.userId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(host.userId), "embed");
   const digest = (blockIdx: number): Parameters<typeof root.app.embeddings.store>[0] => {
     const text = `[archive — hall]\nBlock ${blockIdx}`;
     return {
       lens: "digest",
       signal: new AbortController().signal,
-      ownerId: host.userId,
+      ownerId: castId<AdmittedFunder>(host.userId),
       chatId: chat.id,
       scopedCharacterId: witness.id,
       isGroup: false,

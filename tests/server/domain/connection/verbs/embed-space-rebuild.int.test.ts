@@ -7,7 +7,8 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { DbClient, DbStatement } from "@orb/db";
-import type { UserConnectionId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserConnectionId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -90,7 +91,7 @@ async function twoEncoders(stack: AsyncDisposableStack): Promise<Box> {
   const seeded = await seedCorpusConnections(root, principal);
   const second = await seedEmbeddingConnection(root, principal, { model: CORPUS_ALTERNATE_EMBED_MODEL });
   // The stored target names the first encoder before the case begins, so a later bind is judged against it.
-  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "embed");
   await root.settleBackground();
   return {
     root,

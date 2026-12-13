@@ -3,6 +3,7 @@ import type { WorkloadRunScope } from "@orb/contracts/workloads";
 // records. Kept apart from the keystone so the completion suites run these exact ops instead of copies.
 
 import type { DocumentVectorSweepReceipt } from "@orb/contracts/embeddings";
+import { admitFunder } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
 import type { VectorSweepDeps, VectorSweepOps } from "../contract/vector-sweep-ops.ts";
 
@@ -23,10 +24,11 @@ export function createVectorSweepOps(deps: VectorSweepDeps): VectorSweepOps {
       for (const ownerId of await sweptOwners(enumerationScope)) {
         // The reindex skips a disabled owner's documents, so the pass covers none of them: no generation is resolved
         // (a resolve can probe the owner's encoder) and no `documents` completion is recorded for them.
-        if (!(await deps.isAccountEnabled(ownerId))) {
+        const funder = await admitFunder(deps.isAccountEnabled, ownerId);
+        if (funder === null) {
           continue;
         }
-        receipts.push({ ownerId, generation: await embeddings.resolveGeneration(ownerId, "embed") });
+        receipts.push({ ownerId, generation: await embeddings.resolveGeneration(funder, "embed") });
       }
       return receipts;
     },
@@ -37,7 +39,7 @@ export function createVectorSweepOps(deps: VectorSweepDeps): VectorSweepOps {
     },
     // A swept owner the memory sweep built no space for falls back to the vacuous receipt.
     purgeMemoryVectors: async (spaces, enumerationScope): Promise<void> => {
-      const completed = new Map(spaces.map((space) => [space.ownerId, space]));
+      const completed = new Map<UserId, (typeof spaces)[number]>(spaces.map((space) => [space.ownerId, space]));
       for (const ownerId of await sweptOwners(enumerationScope)) {
         const built = completed.get(ownerId);
         const vacuous = built === undefined ? await deps.vacuousMemoryReceipt(ownerId) : null;

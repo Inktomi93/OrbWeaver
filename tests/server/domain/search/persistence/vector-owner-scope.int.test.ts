@@ -8,7 +8,8 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { CorpusSource } from "@orb/contracts/search";
 import { characterEmbeddings, chatDigests, chatSegments } from "@orb/db";
-import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, UserId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -48,8 +49,13 @@ test("a second user with the same embedding space retrieves none of the owner's 
   expect(stored.segments.length).toBeGreaterThan(0);
   const query = { queryText: "ledger", mode: "mixB", minScore: 0 } as const;
   const sources = async (ownerId: UserId): Promise<CorpusSource[]> => {
-    const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId, ...query });
-    const discovered = await root.services.search.discover({ signal: new AbortController().signal, ownerId, queryText: query.queryText, topN: 10 });
+    const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId: castId<AdmittedFunder>(ownerId), ...query });
+    const discovered = await root.services.search.discover({
+      signal: new AbortController().signal,
+      ownerId: castId<AdmittedFunder>(ownerId),
+      queryText: query.queryText,
+      topN: 10,
+    });
     return [
       ...corpusHits.map((hit) => hit.source),
       ...discovered.standaloneSegments.map((hit) => hit.source),

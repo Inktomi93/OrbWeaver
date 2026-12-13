@@ -82,7 +82,7 @@ export async function collectSegments(ctx: ChatContext, args: GenerateSegmentsAr
   const canon = await loadCanonThroughSeq(ctx.db, args.chatId, cutoff);
   const macroNames = await loadTranscriptNames(ctx.db, canon);
   const blocks = sliceBlocks(canon, cfg.blockSize);
-  const embedContextTokens = await ctx.embedContextTokens(embedSpace.ownerId, args.signal);
+  const embedContextTokens = await ctx.embedContextTokens(args.embedOwnerId, args.signal);
 
   const pending: StoreSegmentParams[] = [];
   const chunkCounts: { blockIdx: number; chunkCount: number }[] = [];

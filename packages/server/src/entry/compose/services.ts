@@ -58,7 +58,7 @@ import { readSeedWordList, SEED_MANIFEST } from "@orb/default-content";
 import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
 import { claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
-import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
@@ -846,11 +846,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   // The funder's REAL principal by userId (D135 clause G — READ off `users.role` through the one row→Principal
   // home, never stamped). The binder every seam receives: the runtime's per-funder fold over
-  // `connection_bindings` (§7.1) under that user's own Principal.
+  // `connection_bindings` (§7.1) under that user's own Principal. The resolver reads no `enabled` gate, so the spend
+  // binder takes only an `AdmittedFunder`: the read that minted it already proved the account enabled.
   const resolveFunderPrincipal = createHostPrincipalResolver(sessions);
   const isBoxOwner = createBoxOwnerRead(sessions);
-  const roleClientsFor = async (funderUserId: UserId, actor?: BindingActor): Promise<RoleClientsWithSignal> =>
-    runtime.roleClientsFor(await resolveFunderPrincipal(funderUserId), actor);
+  const roleClientsFor = async (funder: AdmittedFunder, actor?: BindingActor): Promise<RoleClientsWithSignal> =>
+    runtime.roleClientsFor(await resolveFunderPrincipal(funder), actor);
   const resolveEmbeddingConnection = createResolveEmbeddingConnection(runtime, resolveFunderPrincipal);
   const localModelReadiness = { logger: deps.logger, resolve: runtime.resolve, readiness: runtime.localLight.readiness, principalOf: resolveFunderPrincipal };
   const searchModelReadiness = createSearchModelReadiness(localModelReadiness);

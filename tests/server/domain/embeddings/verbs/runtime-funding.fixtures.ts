@@ -4,7 +4,8 @@ import { builtinProvider, declaredCapabilitySchema, RERANK_REQUEST, TASKS, taskD
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import type { DbClient } from "@orb/db";
 import type { InferenceDeps, InferenceRuntime, ProviderExecutor, Resolved } from "@orb/inference";
-import type { LookupText, UserCredentialId } from "@orb/kit/ids";
+import type { AdmittedFunder, LookupText, UserCredentialId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { AppCaller, Fixtures } from "@orb/testkit/node";
@@ -418,7 +419,7 @@ export async function pinGeneration(
 ): Promise<Awaited<ReturnType<Fixtures["app"]["embeddings"]["resolveGeneration"]>>> {
   await harness.services.connection.setBinding({ principal: await harness.principalFor(harness.ownerId), task, connectionId });
   await harness.settleBackground();
-  const generation = await harness.app.embeddings.resolveGeneration(harness.ownerId, task);
+  const generation = await harness.app.embeddings.resolveGeneration(castId<AdmittedFunder>(harness.ownerId), task);
   await harness.settleBackground();
   return generation;
 }

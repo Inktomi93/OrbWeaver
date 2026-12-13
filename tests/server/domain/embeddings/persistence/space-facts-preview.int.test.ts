@@ -5,6 +5,8 @@
 
 import { embedLeafLabel, embedLeafReason } from "@orb/contracts/inference";
 import { embedGenerations } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_ALTERNATE_EMBED_MODEL,
@@ -38,7 +40,7 @@ async function previewOfModelChange(
   await using root = await createServerHarness({ providerFetch: physical.execute, startJobs: false, logLevel: "error" });
   const principal = await root.principalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);
-  const generation = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "embed");
   if (planted !== null) {
     // Raw SQL: the column is typed to the schema, and a value that fails it is how a damaged or older row holds it.
     await root.db.run(sql`UPDATE embed_generations SET space_facts = ${JSON.stringify(planted.facts)} WHERE id = ${generation.id}`);
@@ -99,7 +101,7 @@ test("re-binding to a second connection with the same model and endpoint moves t
   await using root = await createServerHarness({ providerFetch: corpusResponder().execute, startJobs: false, logLevel: "error" });
   const principal = await root.principalFor(root.ownerId);
   await seedCorpusConnections(root, principal);
-  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "embed");
   // A second row over the same provider, model, endpoint and declaration: only its id differs.
   const twin = await seedEmbeddingConnection(root, principal, { model: CORPUS_EMBED_MODEL });
   const preview = await root.services.connection.previewEmbedSpaceChange({
@@ -121,8 +123,8 @@ test("one change over a recorded text generation and an unrecorded picture gener
   await using root = await createServerHarness({ providerFetch: corpusResponder().execute, startJobs: false, logLevel: "error" });
   const principal = await root.principalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);
-  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
-  const pictures = await root.app.embeddings.resolveGeneration(root.ownerId, "imageEmbed", "embed");
+  await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "embed");
+  const pictures = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "imageEmbed", "embed");
   await root.db.update(embedGenerations).set({ spaceFacts: null }).where(eq(embedGenerations.id, pictures.id));
   const preview = await root.services.connection.previewEmbedSpaceChange({
     principal,
@@ -139,14 +141,14 @@ test("a generation minted before facts were kept gains them on the next resolve,
   await using root = await createServerHarness({ providerFetch: corpusResponder().execute, startJobs: false, logLevel: "error" });
   const principal = await root.principalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);
-  const generation = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "embed");
   await plantFactlessEmbedGenerations(root, root.ownerId);
   const factsOf = async (): Promise<unknown> => {
     const [row] = await root.db.select({ facts: embedGenerations.spaceFacts }).from(embedGenerations).where(eq(embedGenerations.id, generation.id));
     return row?.facts;
   };
   expect(await factsOf()).toBeNull();
-  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "embed");
   expect(await factsOf()).toMatchObject({ model: CORPUS_EMBED_MODEL });
   const preview = await root.services.connection.previewEmbedSpaceChange({
     principal,

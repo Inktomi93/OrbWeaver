@@ -3,6 +3,8 @@
 
 import { toChatRequest } from "@orb/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
 import { expect } from "@orb/testkit/node";
 import { resolvedFor, TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
@@ -40,7 +42,7 @@ test("in-place key replacement before the next pinned call uses the current decr
   const after = "after-replacement-funding-key";
   const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: before });
   const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed", credentialId: key.id });
-  const snapshot = await createResolveEmbeddingConnection(app.runtime, harness.principalFor)(harness.ownerId, "embed", {
+  const snapshot = await createResolveEmbeddingConnection(app.runtime, harness.principalFor)(castId<AdmittedFunder>(harness.ownerId), "embed", {
     signal: new AbortController().signal,
     connectionId: connection.connectionId,
   });

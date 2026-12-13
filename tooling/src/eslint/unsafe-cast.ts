@@ -83,6 +83,10 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/client/src/data/use-session-recovery.ts": {
     "me.userId": `${MINT_RULING}: the \`sessions.me\` result is the one source of a \`VerifiedUserId\`, which no text parser may mint`,
   },
+  "packages/contracts/src/identity/index.ts": {
+    "principal.userId": `${MINT_RULING}: \`ownFunderOf\` mints an \`AdmittedFunder\` from a request \`Principal\`, whose every request path admits an enabled account only (Spine-Identity-and-Auth §1.8); call it only at a transport-fed verb on the request Principal, never on a frozen-host bridge Principal, which reads no \`enabled\` gate`,
+    userId: `${MINT_RULING}: \`admitFunder\` mints an \`AdmittedFunder\` only after its own fresh read finds the account enabled, so a disabled account stands as a departed one`,
+  },
   "packages/server/src/domain/chat/substrate/participants-humans.ts": {
     hostUserId: `${MINT_RULING}: \`hostConsentOf\` is the one source of a \`ConsentingHostId\`, minted only on its \`consents\` arm after the host is proven seated, present and enabled (D17)`,
   },

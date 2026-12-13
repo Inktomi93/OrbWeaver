@@ -9,6 +9,8 @@
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { embedGenerations } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -89,7 +91,7 @@ test("a document search whose generation's fingerprint is rewritten while the qu
   const search = (): ReturnType<typeof root.services.search.documents> =>
     root.services.search.documents({
       signal: new AbortController().signal,
-      ownerId: owner.userId,
+      ownerId: castId<AdmittedFunder>(owner.userId),
       scope: { ownerId: owner.userId },
       queryText: "the lamp",
       k: 5,
@@ -98,7 +100,7 @@ test("a document search whose generation's fingerprint is rewritten while the qu
   expect((await search()).map((hit) => hit.documentId)).toEqual([created.document.id]);
 
   hold = async (): Promise<void> => {
-    await root.app.embeddings.resolveGeneration(owner.userId, "embed");
+    await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(owner.userId), "embed");
   };
   const found = await search();
 

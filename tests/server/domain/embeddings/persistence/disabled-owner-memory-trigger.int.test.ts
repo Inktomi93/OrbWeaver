@@ -9,7 +9,8 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { characterEmbeddings } from "@orb/db";
-import type { EmbedGenerationId, WorkloadId } from "@orb/kit/ids";
+import type { AdmittedFunder, EmbedGenerationId, WorkloadId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -97,7 +98,7 @@ test("boot's stale-space catch-up sends nothing to a disabled owner's encoder an
   const cards = await root.services.workloads.start({ caller: owner, ownerId: owner.userId, mode: "singular", input: CARD_INDEX });
   expect(await runToEnd(root, cards.id)).toBe("succeeded");
   await root.settleBackground();
-  const stored = await root.app.embeddings.resolveGeneration(owner.userId, "embed");
+  const stored = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(owner.userId), "embed");
   const vectorsIn = async (generationId: EmbedGenerationId): Promise<number> =>
     (await root.db.select({ id: characterEmbeddings.id }).from(characterEmbeddings).where(eq(characterEmbeddings.generationId, generationId))).length;
   expect(await vectorsIn(stored.id)).toBe(1);

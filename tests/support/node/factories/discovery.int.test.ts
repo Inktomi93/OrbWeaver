@@ -5,6 +5,8 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { characterEmbeddings, embeddingCalls } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { and, eq, inArray } from "drizzle-orm";
 import { nonEmpty } from "../../iso/non-empty.ts";
 import { seedCorpusConnections } from "../corpus-actors.ts";
@@ -48,7 +50,7 @@ test("real admitted embedding and distillation produce owned summaries, vectors,
     input: createCharacterSchema.parse({ handle: "corpus-weaver", name: "Weaver", description: "A weaver sings beside the orbital loom." }),
   });
   await root.settleBackground();
-  const generation = await seedEmbeddingGenerationRows(root, [root.ownerId, "embed"]);
+  const generation = await seedEmbeddingGenerationRows(root, [castId<AdmittedFunder>(root.ownerId), "embed"]);
   const corpus = await seedEmbeddedCorpusRows(root, {
     ownerId: root.ownerId,
     force: true,
@@ -65,7 +67,7 @@ test("real admitted embedding and distillation produce owned summaries, vectors,
     const distilled = await seedCharacterDistillationsRows(root, {
       signal: new AbortController().signal,
       ownerId: root.ownerId,
-      funderUserId: root.ownerId,
+      funderUserId: castId<AdmittedFunder>(root.ownerId),
       characterId: id,
     });
     expect(distilled.result).toMatchObject({ distilled: 1, skipped: 0 });
@@ -77,7 +79,12 @@ test("real admitted embedding and distillation produce owned summaries, vectors,
   expect(await root.services.discovery.duplicateCharacters(foreign.id)).toEqual([]);
   const beforeForeign = [...wire.requests];
   await expect(
-    seedCharacterDistillationsRows(root, { signal: new AbortController().signal, ownerId: foreign.id, funderUserId: foreign.id, characterId: first.id }),
+    seedCharacterDistillationsRows(root, {
+      signal: new AbortController().signal,
+      ownerId: foreign.id,
+      funderUserId: castId<AdmittedFunder>(foreign.id),
+      characterId: first.id,
+    }),
   ).rejects.toThrow(DomainNotFoundError);
   expect(wire.requests).toEqual(beforeForeign);
 });

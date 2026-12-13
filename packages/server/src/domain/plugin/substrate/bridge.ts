@@ -34,6 +34,7 @@
 // BEFORE the first `await` — the membrane admits up to 32 concurrent host calls per instance, and a
 // check-then-await-then-record would let a burst of 32 all observe the pre-burst count and pass.
 
+import { admitFunder } from "@orb/contracts/identity";
 import type {
   PluginBridge,
   PluginCharacterView,
@@ -45,7 +46,7 @@ import type {
 } from "@orb/contracts/plugin";
 import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_LORE_ENTRIES_PER_BOOK_MAX, PluginInstallerDisabledError, PluginPubsubDepthError } from "@orb/contracts/plugin";
 import { DomainConflictError, DomainForbiddenError } from "@orb/kit/errors";
-import type { AssetId, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { neutralizeMacros } from "@orb/kit/macro";
 import type { PluginBelts, PluginHostOps, PluginIdentity } from "../contract/ops.ts";
@@ -100,6 +101,15 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       throw new DomainForbiddenError(`plugin host: ${fn} requires an installed plugin (unavailable to a transient snippet)`);
     }
     return plugin;
+  };
+  // The installer as the funder of a call on their account, read fresh per call: a disabled installer stands as a
+  // departed one. A spending call holds the brand this read returns, so its spend never skips the read.
+  const admittedInstaller = async (): Promise<AdmittedFunder> => {
+    const funder = await admitFunder(ops.isInstallerEnabled, installerUserId);
+    if (funder === null) {
+      throw new PluginInstallerDisabledError();
+    }
+    return funder;
   };
   return {
     chat: {
@@ -262,9 +272,12 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
     // makes a cross-owner search structurally impossible (the `assets`/`databank` owner-closure pattern).
     // Query embedding may spend the installer's hosted credential, so claim this plugin's hourly slot first.
     search: {
-      documents: (queryText, limit, liveness): Promise<readonly PluginSearchHit[]> => {
+      documents: async (queryText, limit, liveness): Promise<readonly PluginSearchHit[]> => {
         belts.searchQuery.admit(requirePluginId("search.query"));
-        return underLiveness(liveness, (signal) => ops.search.documents({ installerUserId, queryText, ...(limit !== undefined ? { limit } : {}), signal }));
+        const funder = await admittedInstaller();
+        return await underLiveness(liveness, (signal) =>
+          ops.search.documents({ installerUserId: funder, queryText, ...(limit !== undefined ? { limit } : {}), signal }),
+        );
       },
     },
     // Plugin-PRIVATE KV — closed over BOTH the pluginId AND the installer (owner), so a cross-plugin OR
@@ -310,8 +323,9 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       quiet: async (prompt, opts, liveness): Promise<{ readonly text: string }> => {
         const id = requirePluginId("llm.quiet");
         belts.quietLlm.admit(id);
+        const funder = await admittedInstaller();
         return await underLiveness(liveness, (signal) =>
-          ops.llm.quiet({ installerUserId, pluginId: id, prompt, signal, ...(opts !== undefined ? { opts } : {}) }),
+          ops.llm.quiet({ installerUserId: funder, pluginId: id, prompt, signal, ...(opts !== undefined ? { opts } : {}) }),
         );
       },
     },
@@ -341,9 +355,7 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
     // A guest already running when its installer is disabled keeps its sandbox, but every call on the installer's
     // account is refused here, read fresh per call: a disabled installer stands as a departed one (owner-ruled).
     admitInstaller: async (): Promise<void> => {
-      if (!(await ops.isInstallerEnabled(installerUserId))) {
-        throw new PluginInstallerDisabledError();
-      }
+      await admittedInstaller();
     },
     // Quick replies are room effects; a continuation must still hold the installer host seat when it emits.
     surfaceQuickReply: async (chatId, choices): Promise<void> => {

@@ -56,7 +56,7 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, RoleClientsWithSignal, ToolCallInput, WordedIntentOp } from "@orb/inference";
-import type { AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
@@ -155,7 +155,7 @@ export interface BuddyContext {
   readonly storeAsset: StoreAsset;
   /** The caller's role clients; the hatch lock draft runs on their structured role, and its resolved provider says
    *  whether that call costs money. */
-  readonly roleClientsFor: (ownerId: UserId) => Promise<RoleClientsWithSignal>;
+  readonly roleClientsFor: (funder: AdmittedFunder) => Promise<RoleClientsWithSignal>;
   readonly decodeRgba: ImageAdapter["decodeRgba"];
   readonly encodePng: ImageAdapter["encodePng"];
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */

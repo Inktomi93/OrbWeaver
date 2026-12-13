@@ -1,7 +1,7 @@
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { LoadUserSettings } from "@orb/contracts/settings";
 import type { InferenceRuntime, ProviderExecutor, RoleClientsWithSignal } from "@orb/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import type { ImageryContext } from "./service.ts";
 
 export interface ImageProviderDeps {
@@ -16,6 +16,6 @@ export interface ImageryInstructionDeps {
 export type ImageryInstructionOps = Pick<ImageryContext, "resolvePromptTemplate" | "resolveCaptionInstruction" | "resolveNegativeBase">;
 
 export interface CaptionImageDeps {
-  readonly roleClientsFor: (userId: UserId) => Promise<Pick<RoleClientsWithSignal, "summarize">>;
+  readonly roleClientsFor: (funder: AdmittedFunder) => Promise<Pick<RoleClientsWithSignal, "summarize">>;
   readonly resolveUtilityPresetParams: ResolveUtilityPresetParams;
 }

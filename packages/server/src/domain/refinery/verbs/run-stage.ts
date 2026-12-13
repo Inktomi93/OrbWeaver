@@ -43,6 +43,7 @@
 // the knob) as a typed BAD_REQUEST the client quotes. Preflight is unchanged and still only WARNS — it is a
 // readout, and a readout that refused would be a readout nobody could read.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { RefineryRun, RefinerySessionView, RefineryStage } from "@orb/contracts/refinery";
 import { REFINERY_STAGE_PAYLOADS, refineryRewriteParseSchema } from "@orb/contracts/refinery";
@@ -50,7 +51,7 @@ import type { ResponseFormat, RoleClients, StructuredOptions } from "@orb/contra
 import { refineryRuns, refinerySessions } from "@orb/db";
 import { runStructuredTurn, StructuredOutputError, soleReplyOf } from "@orb/inference";
 import { DomainNotFoundError } from "@orb/kit/errors";
-import type { ModelId, RefineryRunId } from "@orb/kit/ids";
+import type { AdmittedFunder, ModelId, RefineryRunId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -122,7 +123,7 @@ interface StagePass {
  *  round's analyze sees the rewrite that just landed. */
 export function createExecuteStage(ctx: RefineryContext): ExecuteStage {
   return async ({ principal, sessionId, stage, isRefinement, rewriteRunId, signal }) => {
-    const ownerId = principal.userId;
+    const ownerId = ownFunderOf(principal);
     const row = await loadOwnedSessionRow(ctx.db, ownerId, sessionId);
     if (row === undefined) {
       // Foreign and absent collapse (leak-free NOT_FOUND — the cross-tenant sweep's required shape).
@@ -149,7 +150,7 @@ export function createExecuteStage(ctx: RefineryContext): ExecuteStage {
 async function executeResolved(
   ctx: RefineryContext,
   args: {
-    readonly ownerId: Parameters<ExecuteStage>[0]["principal"]["userId"];
+    readonly ownerId: AdmittedFunder;
     readonly stage: RefineryStage;
     readonly isRefinement: boolean;
     readonly prior: PriorRuns;
@@ -175,7 +176,7 @@ async function executeResolved(
 function dispatchStage(
   ctx: RefineryContext,
   args: {
-    readonly ownerId: Parameters<ExecuteStage>[0]["principal"]["userId"];
+    readonly ownerId: AdmittedFunder;
     readonly stage: RefineryStage;
     readonly isRefinement: boolean;
     readonly prior: PriorRuns;
@@ -307,7 +308,7 @@ function assertStageReady(stage: RefineryStage, isRefinement: boolean, prior: Pr
 async function resolveStagePass(
   ctx: RefineryContext,
   args: {
-    readonly ownerId: Parameters<ExecuteStage>[0]["principal"]["userId"];
+    readonly ownerId: AdmittedFunder;
     readonly sessionId: Parameters<ExecuteStage>[0]["sessionId"];
     readonly stage: RefineryStage;
     readonly session: RefinerySessionView;

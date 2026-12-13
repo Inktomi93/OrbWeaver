@@ -26,7 +26,7 @@ import type {
   WorkloadResumePolicy,
   WorkloadRunContext,
 } from "@orb/contracts/workloads";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { z } from "zod";
 
 /**
@@ -105,7 +105,7 @@ export interface WorkloadContribution<K extends WorkloadKind = WorkloadKind> {
    */
   readonly modelCalls?: (
     args: WorkloadEstimateScope & {
-      readonly funderUserId: UserId | null;
+      readonly funderUserId: AdmittedFunder | null;
       readonly params: WorkloadParamsByKind[K];
       readonly before: readonly PriorStageCount[];
       readonly signal: AbortSignal;

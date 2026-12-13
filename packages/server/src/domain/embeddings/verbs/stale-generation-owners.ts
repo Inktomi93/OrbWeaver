@@ -3,9 +3,10 @@
 // this read catches a change no user made and a rebuild a crash stopped, so boot can re-index those owners. It also
 // counts the targets the current identity no longer accepts, so boot can say what it re-indexes for. A target stored
 // before the identity narrowed is accepted and has its fingerprint rewritten here, so the first boot after the switch
-// re-indexes nothing for it.
+// re-indexes nothing for it. A disabled owner is skipped: the resolve can probe their encoder.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
+import { admitFunder } from "@orb/contracts/identity";
 import { embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { isUnresolvableBinding, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
@@ -13,7 +14,11 @@ import type { EmbeddingConnectionSnapshot, EmbeddingsContext, EmbeddingsService,
 import { adoptNarrowedFingerprint } from "../persistence/generation.ts";
 import { readGenerationTargets } from "../persistence/space-state.ts";
 
-async function currentConnection(ctx: EmbeddingsContext, ownerId: UserId, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot | null> {
+async function currentConnection(ctx: EmbeddingsContext, storedOwnerId: UserId, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot | null> {
+  const ownerId = await admitFunder(ctx.isAccountEnabled, storedOwnerId);
+  if (ownerId === null) {
+    return null;
+  }
   // An owner whose binding cannot resolve has nothing a re-index could embed with; any other failure propagates to the boot supervisor, which logs it once.
   try {
     // A boot read with no request above it; the resolve keeps its own deadline.

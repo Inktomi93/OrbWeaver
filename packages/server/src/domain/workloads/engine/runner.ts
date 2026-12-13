@@ -22,13 +22,13 @@ import type {
 import { WORKLOAD_RESULT_INVALID, WORKLOAD_RESULT_INVALID_REASON, workloadResultSchemaOf } from "@orb/contracts/workloads";
 import { toError } from "@orb/kit/error-message";
 import { DomainOperationError } from "@orb/kit/errors";
-import type { UserId, WorkloadId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId, WorkloadId } from "@orb/kit/ids";
 import { getLog, withRequestSpan } from "#foundation/observability";
 import type { WorkloadContribution } from "../contract/contribution.ts";
 import type { WorkloadRunnerDeps } from "../contract/service.ts";
 import type { StoredWorkloadResult, WorkloadClaim } from "../contract/workload-row.ts";
 import { deleteTerminalTransientWorkloads, heartbeat, loadWorkloadStatus, markStarted, markTerminal } from "../persistence/queries.ts";
-import { assertRunAuthority, releaseUnrun, resolveTransient, runAccount } from "../substrate/params.ts";
+import { admitRunFunder, assertRunAuthority, releaseUnrun, resolveTransient, runAccount } from "../substrate/params.ts";
 
 // Synthetic acting user for a scheduler/system-triggered row (`ownerId === null`); not a real `users` row.
 const SYSTEM_OWNER_ID = userIdSchema.parse("system");
@@ -54,11 +54,11 @@ function dispatchAndRun(
 
 /** Build the per-dispatch run context — identity ONLY. Anything else a job needs is a dep of its
  *  owning domain's contribution factory, closed over at compose (never a shared per-dispatch bundle). */
-function buildRunContext(workloadId: WorkloadId, row: WorkloadClaim): WorkloadRunContext {
+function buildRunContext(workloadId: WorkloadId, row: WorkloadClaim, funderUserId: AdmittedFunder | null): WorkloadRunContext {
   const userId: UserId = row.ownerId ?? SYSTEM_OWNER_ID;
   return row.ownerId === null
-    ? { workloadId, userId, funderUserId: row.funderUserId, ownerId: null, everyOwnerRun: Object.freeze({}) as EveryOwnerRun }
-    : { workloadId, userId, funderUserId: row.funderUserId, ownerId: row.ownerId, everyOwnerRun: null };
+    ? { workloadId, userId, funderUserId, ownerId: null, everyOwnerRun: Object.freeze({}) as EveryOwnerRun }
+    : { workloadId, userId, funderUserId, ownerId: row.ownerId, everyOwnerRun: null };
 }
 
 /**
@@ -283,8 +283,6 @@ export async function runWorkload(deps: WorkloadRunnerDeps, row: WorkloadRunnabl
   }
   deps.emitEvent({ type: "started", workloadId: row.id, at: deps.now() });
 
-  const ctx = buildRunContext(row.id, claim);
-
   // NOT `AbortSignal.any([signal, …])` (Node-26 program §4.12, deliberate KEEP): `signal` is the WORKER's
   // long-lived shutdown signal and this function runs once per dispatched ROW, so the link's lifetime is the
   // point — the `finally` below removes the listener when the row settles. A composite signal cannot be
@@ -315,6 +313,7 @@ export async function runWorkload(deps: WorkloadRunnerDeps, row: WorkloadRunnabl
   const cancelTimers = startLeaseTimers(deps, row, controller, lease);
   const contribution = withRequestSpan({ traces: deps.traces, requestId: `workload:${row.id}` }, "workload.run", { kind: row.kind }, async () => {
     // The one point every run passes, so a row no door judged, whatever build stored it, still fails here. It judges the claim, the identity the run executes as.
+    let funder: AdmittedFunder | null;
     try {
       await assertRunAuthority(
         deps,
@@ -322,12 +321,13 @@ export async function runWorkload(deps: WorkloadRunnerDeps, row: WorkloadRunnabl
         row.kind,
         row.params,
       );
+      funder = await admitRunFunder(deps, claim.funderUserId);
     } catch (refusal) {
       // The body never starts, so its own cleanup never runs: the owning domain frees what the row held.
       await releaseUnrun(deps.contributions, row.kind, row.params, claim.ownerId);
       throw refusal;
     }
-    return await dispatchAndRun(deps, { ctx, row, report, signal: controller.signal });
+    return await dispatchAndRun(deps, { ctx: buildRunContext(row.id, claim, funder), row, report, signal: controller.signal });
   });
   let leaseFailed = false;
   let outcome:

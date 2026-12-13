@@ -2,11 +2,13 @@
 // @subject packages/server/src/domain/search/persistence/cards.ts
 // @subject packages/server/src/domain/search/persistence/digest-rows.ts
 // @subject packages/server/src/domain/discovery/persistence/embed-store-reads.ts
+
 import { readFile } from "node:fs/promises";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { CorpusSource } from "@orb/contracts/search";
 import { automationRules, chatDigests, chatSegments, embedGenerations, embedGenerationTargets, embedSpaceState } from "@orb/db";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -174,8 +176,13 @@ test("real host handoff into an unrecorded space preserves authorized sources wi
   });
   const query = { queryText: "ledger", mode: "mixB", minScore: 0 } as const;
   const sources = async (ownerId: UserId): Promise<CorpusSource[]> => {
-    const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId, ...query });
-    const discovered = await root.services.search.discover({ signal: new AbortController().signal, ownerId, queryText: query.queryText, topN: 10 });
+    const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId: castId<AdmittedFunder>(ownerId), ...query });
+    const discovered = await root.services.search.discover({
+      signal: new AbortController().signal,
+      ownerId: castId<AdmittedFunder>(ownerId),
+      queryText: query.queryText,
+      topN: 10,
+    });
     return [
       ...corpusHits.map((hit) => hit.source),
       ...discovered.standaloneSegments.map((hit) => hit.source),
@@ -215,5 +222,5 @@ test("real host handoff into an unrecorded space preserves authorized sources wi
     [...new Set(before.map((source) => `${source.kind}:${source.rowId}`))].toSorted(),
   );
   expect(after.map((source) => source.fingerprint)).toEqual(after.map(() => null));
-  expect(await root.services.search.corpus({ signal: new AbortController().signal, ownerId: owner.userId, ...query })).toEqual([]);
+  expect(await root.services.search.corpus({ signal: new AbortController().signal, ownerId: castId<AdmittedFunder>(owner.userId), ...query })).toEqual([]);
 });

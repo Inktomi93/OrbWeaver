@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -109,7 +111,7 @@ test("an image given as a URL or a path is refused before the worker reads it, a
   await using construction = new AsyncDisposableStack();
   const root = await scriptedRoot(construction);
   const signal = new AbortController().signal;
-  const { connection } = await root.app.embeddings.resolveGeneration(root.ownerId, "imageEmbed");
+  const { connection } = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(root.ownerId), "imageEmbed");
 
   // Control: bytes cross to the worker and reach the library's image reader.
   await expect(connection.imageEmbed({ kind: "image", input: new Uint8Array([137, 80, 78, 71]) }, { signal })).rejects.toMatchObject(modelFault(READ_BYTES));

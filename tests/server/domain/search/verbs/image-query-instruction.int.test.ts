@@ -8,6 +8,7 @@
 
 import { readFile } from "node:fs/promises";
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema, RERANK_REQUEST } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -142,7 +143,7 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
   }
   const searched = root.services.search.images({
     signal: request.signal,
-    ownerId: principal.userId,
+    ownerId: ownFunderOf(principal),
     query: QUERY,
     topN: AVATARS.length,
     lens: rerank ? "image-captioned" : "image-raw",

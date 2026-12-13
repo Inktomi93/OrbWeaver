@@ -7,7 +7,7 @@
 // the sweep skips it: a host's embed-space resolve can probe their encoder, so it takes `hostConsentOf`'s proof.
 
 import type { ImportWindow } from "@orb/contracts/chat";
-import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
 import type { BlockSpan, ResolveBackfillMemoryConfig, ResolvedMemoryConfig } from "#src/domain/chat/contract/memory.ts";
 import { loadParticipants } from "#src/domain/chat/persistence/participants-read.ts";
@@ -113,7 +113,7 @@ async function chatCalls(ctx: ChatContext, chatId: ChatId, resolveMemoryConfig: 
  *  builds no digests at all. */
 export async function estimateMemoryBackfillCalls(
   ctx: ChatContext,
-  args: { readonly ownerId: UserId | null; readonly funderUserId: UserId; readonly importWindow: ImportWindow | null; readonly signal: AbortSignal },
+  args: { readonly ownerId: UserId | null; readonly funderUserId: AdmittedFunder; readonly importWindow: ImportWindow | null; readonly signal: AbortSignal },
   resolveMemoryConfig: ResolveBackfillMemoryConfig,
 ): Promise<number> {
   if (!(await digestsDerivable(ctx, args.funderUserId, args.signal))) {

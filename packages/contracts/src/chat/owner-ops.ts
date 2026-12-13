@@ -1,7 +1,7 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 // An op two server domains read keeps its params here beside it (D367).
 
-import type { AssetId, CharacterId, ChatId, ChatParticipantId, EmbedGenerationId, PresetId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, ChatParticipantId, EmbedGenerationId, PresetId, UserId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { Principal } from "#identity";
@@ -102,6 +102,8 @@ interface RoomPictureAsk {
 /** Whose authority a room picture spends, and what of that authority's past pictures the caller may reuse. */
 export interface RoomRunAs {
   readonly principal: Principal;
+  /** The account the picture spends: the room's consenting host, which the seat check just proved. */
+  readonly funder: AdmittedFunder;
   /** The epoch-ms instant a member's history floor opens at: only pictures made at or after it are theirs to reuse.
    *  `null` when the caller reads the room's whole history (the host, or a member with full visibility). */
   readonly reuseFloorAt: number | null;
@@ -164,7 +166,7 @@ export type RequestTurnOp = (params: RequestTurnParams) => Promise<TurnOutcome>;
  *  character, never a sentinel/null).
  */
 export interface MemoryDigestInput {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly model: string;
   readonly key: BlockKey;
   readonly text: string;
@@ -179,7 +181,7 @@ export interface MemoryDigestInput {
  *  overwhelming majority of cases — a block too big for the embed model's window becomes N chunks rather than
  *  one truncated row, each carrying the honest span of the messages its text contains. */
 export interface StoreSegmentParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly model: string;
   readonly generationId: EmbedGenerationId;
   readonly generationEpoch: number;

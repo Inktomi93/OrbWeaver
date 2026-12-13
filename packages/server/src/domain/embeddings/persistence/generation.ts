@@ -8,7 +8,7 @@ import type { Db } from "@orb/db";
 import { embedGenerations, embedGenerationTargets } from "@orb/db";
 import type { VectorWidthMismatch } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
-import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { nonBlankLiteral } from "@orb/kit/strings";
 import type { SQL } from "drizzle-orm";
 import { and, eq, isNull } from "drizzle-orm";
@@ -35,7 +35,7 @@ export async function completeGenerationScope(
  *  A move probes the new width before it purges anything. */
 export async function resolveTargetGeneration(
   ctx: TargetResolveCtx & Pick<EmbeddingsContext, "withStableEmbeddingBinding">,
-  ownerId: UserId,
+  ownerId: AdmittedFunder,
   task: EmbeddingTask,
   via: EmbeddingTask = task,
 ): Promise<PinnedGeneration> {
@@ -44,7 +44,7 @@ export async function resolveTargetGeneration(
 
 /** Choose the image/fallback route and publish its target inside the same owner snapshot. A refused joint-encoder
  *  write must not leave a reader holding the transient fallback route after rollback. */
-export async function resolveImageTargetGeneration(ctx: EmbeddingsContext, ownerId: UserId): Promise<PinnedImageSpace | null> {
+export async function resolveImageTargetGeneration(ctx: EmbeddingsContext, ownerId: AdmittedFunder): Promise<PinnedImageSpace | null> {
   return await ctx.withStableEmbeddingBinding(ownerId, async () => {
     // Runs inside the owner's binding queue, which pins the image target for every reader; no one caller's cancel
     // may leave it half-moved, and each resolve keeps its own deadline.
@@ -61,7 +61,7 @@ export async function resolveImageTargetGeneration(ctx: EmbeddingsContext, owner
  *  acquire that queue again or probe twice. */
 export async function landProvenTarget(
   ctx: TargetResolveCtx,
-  ownerId: UserId,
+  ownerId: AdmittedFunder,
   target: { readonly task: EmbeddingTask; readonly via: EmbeddingTask },
   proven: EmbedGenerationId,
 ): Promise<PinnedGeneration> {
@@ -196,7 +196,7 @@ interface PendingTargetMove {
 export async function pendingTargetMove(
   ctx: Pick<TargetResolveCtx, "db" | "resolveEmbeddingConnection">,
   args: {
-    readonly ownerId: UserId;
+    readonly ownerId: AdmittedFunder;
     readonly task: EmbeddingTask;
     readonly via: EmbeddingTask;
     readonly previewConnection?: UserConnection | undefined;
@@ -222,7 +222,7 @@ export async function pendingTargetMove(
 
 interface ResolveAttempt {
   readonly ctx: TargetResolveCtx;
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly task: EmbeddingTask;
   readonly via: EmbeddingTask;
   readonly proven: EmbedGenerationId | undefined;
@@ -231,7 +231,7 @@ interface ResolveAttempt {
 
 /** What `via` resolves to now. Resolution can span provider/catalog work, so it is read twice and the later answer
  *  wins: an older slow resolver cannot land after a newer binding and reset the target backwards. */
-async function resolveCurrentConnection(ctx: TargetResolveCtx, ownerId: UserId, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot> {
+async function resolveCurrentConnection(ctx: TargetResolveCtx, ownerId: AdmittedFunder, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot> {
   // Runs inside the owner's binding queue, which pins the target every writer of the owner's space shares; no one
   // caller's cancel may leave it half-moved, and each resolve keeps its own deadline.
   const signal = new AbortController().signal;

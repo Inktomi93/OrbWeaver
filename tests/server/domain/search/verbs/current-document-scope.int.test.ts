@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createDb, runMigrations } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -123,7 +125,7 @@ test("room document consent is current at the native scan, not frozen before que
   const search = (): ReturnType<typeof root.services.search.documents> =>
     root.services.search.documents({
       signal: new AbortController().signal,
-      ownerId: owner.userId,
+      ownerId: castId<AdmittedFunder>(owner.userId),
       scope: { chatId },
       queryText: "current document consent",
       k: 10,
@@ -133,7 +135,7 @@ test("room document consent is current at the native scan, not frozen before que
   expect(JSON.stringify(positive)).not.toContain("Unconsented private marker");
   const personal = await root.services.search.documents({
     signal: new AbortController().signal,
-    ownerId: owner.userId,
+    ownerId: castId<AdmittedFunder>(owner.userId),
     scope: { ownerId: owner.userId },
     queryText: "personal bank",
     k: 10,

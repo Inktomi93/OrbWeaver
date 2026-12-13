@@ -92,7 +92,7 @@ test("room admission and subject seating run before host principal, card or Util
   });
   await seatMember(harness, host, room.id, member);
   const portrait = { mode: "character", subjectCharacterId: subject.id } as const;
-  const asHost = { principal: host, reuseFloorAt: null, mayJoinGallery: true };
+  const asHost = { principal: host, funder: host.userId, reuseFloorAt: null, mayJoinGallery: true };
   await expect(access.resolveRoomRunAs(outsider, room.id, portrait)).rejects.toMatchObject({ name: "DomainNotFoundError" });
   expect(resolveConsentingHostUserId).not.toHaveBeenCalled();
   await expect(access.resolveRoomRunAs(member, room.id, portrait)).rejects.toMatchObject({ ref: { kind: "character", id: subject.id } });

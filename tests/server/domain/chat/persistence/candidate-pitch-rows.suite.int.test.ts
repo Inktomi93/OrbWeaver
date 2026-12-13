@@ -5,6 +5,8 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { characterSummaries, characters } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { seedCharacterDistillationsRows } from "@orb/testkit/node/rows";
 import { eq } from "drizzle-orm";
@@ -29,7 +31,7 @@ test("the real owned distillation writer supplies the native candidate pitch", a
   const distilled = await seedCharacterDistillationsRows(room.h.root, {
     signal: new AbortController().signal,
     ownerId: room.h.owner.userId,
-    funderUserId: room.h.owner.userId,
+    funderUserId: castId<AdmittedFunder>(room.h.owner.userId),
     characterId: bryn.id,
   });
   expect(distilled.result).toMatchObject({ distilled: 1 });

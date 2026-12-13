@@ -3,6 +3,7 @@
 // Bumps `updatedAt` (a visible write timestamp), touches NOTHING derived (chunks/attachments unaffected).
 
 import type { DocumentView } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { documents } from "@orb/db";
 import { and, eq } from "drizzle-orm";
 import { DocumentNotFoundError } from "../contract/errors.ts";
@@ -32,7 +33,7 @@ export function createRename(ctx: DatabankContext): DatabankService["rename"] {
     // full reach is resolvable after the write.
     await ctx.fanDatabankRoomsForDocument(id);
     ctx.emitUserEvent(ownerId, { type: "databankChanged" });
-    const counts = await ctx.countChunks({ documentIds: [id], model: await activeSpaceModel(ctx, ownerId, signal) });
+    const counts = await ctx.countChunks({ documentIds: [id], model: await activeSpaceModel(ctx, ownFunderOf(principal), signal) });
     return toDocumentView(await requireOwnedMeta(ctx.db, ownerId, id), counts.get(id) ?? 0);
   };
 }

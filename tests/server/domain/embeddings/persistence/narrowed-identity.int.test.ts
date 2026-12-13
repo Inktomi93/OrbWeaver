@@ -11,8 +11,8 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
 import { characterEmbeddings, embedGenerations, embedGenerationTargets, embedSpaceState } from "@orb/db";
-import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
-import { brandedId } from "@orb/kit/ids";
+import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
+import { brandedId, castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -71,7 +71,7 @@ async function indexedLibrary(
 function searchOf(root: ServerTestHarness, ownerId: UserId): ReturnType<ServerTestHarness["services"]["search"]["search"]> {
   return root.services.search.search({
     signal: new AbortController().signal,
-    ownerId,
+    ownerId: castId<AdmittedFunder>(ownerId),
     query: "orbital ledger",
     over: "entities",
     scope: { kind: "owner" },
@@ -173,7 +173,12 @@ test("a library stored under a fingerprint neither identity mints is a moved enc
   await using root = await createServerHarness({ providerFetch: corpusExecution(), startJobs: false });
   const library = await indexedLibrary(root);
   await root.db.update(embedGenerations).set({ fingerprint: "moved-encoder" }).where(eq(embedGenerations.id, library.generationId));
-  const recall = root.services.search.knn({ signal: new AbortController().signal, ownerId: library.ownerId, query: "orbital ledger", topN: 5 });
+  const recall = root.services.search.knn({
+    signal: new AbortController().signal,
+    ownerId: castId<AdmittedFunder>(library.ownerId),
+    query: "orbital ledger",
+    topN: 5,
+  });
   await expect(recall).rejects.toMatchObject({ code: SEARCH_SPACE_REINDEXING });
   expect(await searchOf(root, library.ownerId)).toMatchObject({ retrieval: "keyword", cause: "reindexing" });
 });

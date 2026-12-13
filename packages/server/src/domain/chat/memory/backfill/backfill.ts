@@ -23,7 +23,7 @@
 import type { BackfillPassResult, ImportWindow } from "@orb/contracts/chat";
 import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import type { SummarizeInput } from "@orb/contracts/role-clients";
-import type { CharacterId, ChatId, ConsentingHostId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, ConsentingHostId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import { isAborted } from "#primitives/abort";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
@@ -121,7 +121,7 @@ interface PlanDeps {
   readonly signal: AbortSignal;
   readonly resolveMemoryConfig: ResolveBackfillMemoryConfig;
   /** Null pauses digest planning; each room host supplies its independent encoder. */
-  readonly funderUserId: UserId | null;
+  readonly funderUserId: AdmittedFunder | null;
 }
 
 /** A cancel or a target move ends the whole sweep and propagates: the runner records the cancel, and the workload's
@@ -197,7 +197,7 @@ async function planOneChat(ctx: ChatContext, deps: PlanDeps, chatId: ChatId, swe
 }
 
 /** Resolve digest funding before planning; unavailable Utility bindings pause digests without blocking segments. */
-async function resolveDigestFunder(ctx: ChatContext, args: MemorySweepArgs): Promise<UserId | null> {
+async function resolveDigestFunder(ctx: ChatContext, args: MemorySweepArgs): Promise<AdmittedFunder | null> {
   if (args.segmentsOnly) {
     return null;
   }
@@ -288,7 +288,7 @@ interface CommitState {
   /** Per bucket, accumulated across PHASE 3 (tier-0 store) + PHASE 4 (consolidation); emitted as the bucket's `memory.build` trace. */
   readonly perPlan: Tier0Counts[];
   readonly signal: AbortSignal;
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
 }
 
 /** One bucket's collected tier-k consolidation work, derived by inference (§7.4). */
@@ -463,7 +463,7 @@ async function commitAllPlans(
   ctx: ChatContext,
   plans: readonly DigestPlan[],
   perPlanTexts: readonly (string | null)[][],
-  run: { readonly signal: AbortSignal; readonly funderUserId: UserId },
+  run: { readonly signal: AbortSignal; readonly funderUserId: AdmittedFunder },
 ): Promise<{ changed: number; failed: number }> {
   const state: CommitState = {
     plans,

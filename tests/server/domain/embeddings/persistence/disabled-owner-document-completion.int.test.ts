@@ -8,7 +8,8 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { embedSpaceState } from "@orb/db";
-import type { UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -87,7 +88,7 @@ test("a bulk databank reindex records no documents completion for a disabled own
   }
   const alternate = await seedEmbeddingConnection(root, gone, { model: CORPUS_ALTERNATE_EMBED_MODEL });
   await tagEncoder(root, gone, alternate.id);
-  await root.app.embeddings.resolveGeneration(gone.userId, "embed");
+  await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(gone.userId), "embed");
   await root.settleBackground();
   // A bulk sweep covers the owners who hold vectors, so the enabled owner's card is embedded first.
   const keptCards = await root.services.workloads.start({ caller: kept, ownerId: kept.userId, mode: "singular", input: CARD_INDEX });
@@ -97,7 +98,7 @@ test("a bulk databank reindex records no documents completion for a disabled own
   // the document rebuild runs, so that run is refused and the documents are not in the new generation.
   await root.services.connection.setBinding({ principal: gone, task: "embed", connectionId: alternate.id });
   await root.settleBackground();
-  const moved = await root.app.embeddings.resolveGeneration(gone.userId, "embed");
+  const moved = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(gone.userId), "embed");
   const goneRuns = (): ReturnType<typeof root.services.workloads.list> =>
     root.services.workloads.list({ caller: admin, ownerId: gone.userId, status: "queued" });
   const forced = await goneRuns();
@@ -121,7 +122,7 @@ test("a bulk databank reindex records no documents completion for a disabled own
       .from(embedSpaceState)
       .where(and(eq(embedSpaceState.ownerId, ownerId), eq(embedSpaceState.scope, "documents")));
   // The positive control: the same pass records the enabled owner's documents against their own target.
-  const keptTarget = await root.app.embeddings.resolveGeneration(kept.userId, "embed");
+  const keptTarget = await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(kept.userId), "embed");
   expect((await documentsScope(kept.userId)).some(({ active, candidate }) => active === keptTarget.id || candidate === keptTarget.id)).toBe(true);
   expect((await documentsScope(gone.userId)).flatMap(({ active, candidate }) => [active, candidate])).not.toContain(moved.id);
 

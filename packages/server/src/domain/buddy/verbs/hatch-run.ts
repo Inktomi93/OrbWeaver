@@ -19,6 +19,7 @@ import type {
 } from "@orb/contracts/buddy";
 import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS, buddyHatchLockSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { resolveSideGenSampling, StructuredOutputError } from "@orb/inference";
@@ -182,7 +183,7 @@ async function packRun(ctx: BuddyContext, principal: Principal): Promise<BuddyHa
 
 async function draftLock(ctx: BuddyContext, { principal, brief, signal }: DraftBuddyHatchLockParams): Promise<BuddyHatchLock> {
   requireEnabled(ctx);
-  const rc = await ctx.roleClientsFor(principal.userId);
+  const rc = await ctx.roleClientsFor(ownFunderOf(principal));
   const resolved = await rc.resolved("structured", signal);
   if (resolved === null) {
     throw new DomainOperationError(BUDDY_OP_CODES.hatchNoDraft, "no model is set to draft the lock");

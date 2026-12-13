@@ -1,7 +1,10 @@
 // @subject packages/server/src/domain/discovery/verbs/views.ts
 // @subject packages/server/src/domain/discovery/persistence/summary-reads.ts
 // The distilled overview, sub-genres, model and time reach a reader through the summary read, for the owner of a distilled card only.
+
 import { createCharacterSchema } from "@orb/contracts/character";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -52,7 +55,12 @@ test("a distilled card reads back its overview, sub-genres, model and time; an u
   );
   root.clock.advance(60_000);
   const distilledAt = root.clock.now();
-  await seedCharacterDistillations(root, { signal: new AbortController().signal, ownerId: root.ownerId, funderUserId: root.ownerId, characterId: keeper.id });
+  await seedCharacterDistillations(root, {
+    signal: new AbortController().signal,
+    ownerId: root.ownerId,
+    funderUserId: castId<AdmittedFunder>(root.ownerId),
+    characterId: keeper.id,
+  });
 
   const owner = await root.internalCallerFor(root.ownerId);
   expect(await owner.discovery.characterSummary({ characterId: keeper.id })).toEqual({

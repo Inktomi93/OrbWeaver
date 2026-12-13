@@ -9,7 +9,8 @@
 // §7.5); an aborted one records nothing, leaves a partial new-generation index, and the rerun finishes it.
 
 import type { EmbedPassResult, StoreResult } from "@orb/contracts/embeddings";
-import type { CharacterId, UserId } from "@orb/kit/ids";
+import { admitFunder } from "@orb/contracts/identity";
+import type { AdmittedFunder, CharacterId, UserId } from "@orb/kit/ids";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { EmbedPassParams } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
@@ -19,9 +20,9 @@ import { requireTaskModel } from "../substrate/task-model.ts";
 interface CardSweep {
   readonly force: boolean | undefined;
   readonly signal: AbortSignal;
-  readonly receipts: Map<UserId, StoreResult>;
-  /** The sweep's enabled read, resolved once per owner. */
-  readonly ownerEnabled: (ownerId: UserId) => Promise<boolean>;
+  readonly receipts: Map<AdmittedFunder, StoreResult>;
+  /** The sweep's enabled read, resolved once per owner: the owner as a funder, or `null` when disabled. */
+  readonly admittedOwner: (ownerId: UserId) => Promise<AdmittedFunder | null>;
 }
 
 /** One card's sweep step: no text or no owner/embed binding ⇒ skipped (a card whose owner has no `embed`
@@ -37,8 +38,9 @@ async function embedOneCard(
   if (text === undefined || text.length === 0) {
     return "skipped";
   }
-  const cardOwnerId = await ctx.loadCharacterOwner(characterId);
-  if (cardOwnerId === null || !(await sweep.ownerEnabled(cardOwnerId))) {
+  const storedOwnerId = await ctx.loadCharacterOwner(characterId);
+  const cardOwnerId = storedOwnerId === null ? null : await sweep.admittedOwner(storedOwnerId);
+  if (cardOwnerId === null) {
     return "skipped";
   }
   const embedModel = await requireTaskModel(ctx, cardOwnerId, sweep.signal);
@@ -67,15 +69,16 @@ export function createEmbedCorpus(ctx: EmbeddingsContext, deps: { readonly store
     let embedded = 0;
     let skipped = 0;
     // Every owner the sweep resolved, with the space it embedded into — the purge set.
-    const receipts = new Map<UserId, StoreResult>();
-    const enabled = new Map<UserId, Promise<boolean>>();
-    const ownerEnabled = (cardOwnerId: UserId): Promise<boolean> => enabled.getOrInsertComputed(cardOwnerId, () => ctx.isAccountEnabled(cardOwnerId));
+    const receipts = new Map<AdmittedFunder, StoreResult>();
+    const admitted = new Map<UserId, Promise<AdmittedFunder | null>>();
+    const admittedOwner = (cardOwnerId: UserId): Promise<AdmittedFunder | null> =>
+      admitted.getOrInsertComputed(cardOwnerId, () => admitFunder(ctx.isAccountEnabled, cardOwnerId));
     const characterIds = await ctx.listCharacterIds(ownerId);
     for (const characterId of characterIds) {
       if (signal.aborted) {
         break;
       }
-      if ((await embedOneCard(ctx, deps, characterId, { force, signal, receipts, ownerEnabled })) === "written") {
+      if ((await embedOneCard(ctx, deps, characterId, { force, signal, receipts, admittedOwner })) === "written") {
         embedded += 1;
       } else {
         skipped += 1;
@@ -84,13 +87,15 @@ export function createEmbedCorpus(ctx: EmbeddingsContext, deps: { readonly store
     }
     // Only a complete sweep may claim the `cards` scope; an aborted one leaves the space moving.
     if (!signal.aborted) {
-      await completeCardSweep(ctx, ownerId, receipts);
+      await completeCardSweep(ctx, ownerId === null ? null : await admittedOwner(ownerId), receipts);
     }
     return { embedded, skipped };
   };
 }
 
-async function completeCardSweep(ctx: EmbeddingsContext, ownerId: UserId | null, receipts: ReadonlyMap<UserId, StoreResult>): Promise<void> {
+// `ownerId` is the narrowed sweep's owner, admitted; `null` for a bulk sweep or a disabled owner, whose space no
+// generation resolve may touch.
+async function completeCardSweep(ctx: EmbeddingsContext, ownerId: AdmittedFunder | null, receipts: ReadonlyMap<AdmittedFunder, StoreResult>): Promise<void> {
   for (const [spaceOwnerId, receipt] of receipts) {
     const generation = await resolveTargetGeneration(ctx, spaceOwnerId, "embed");
     if (generation.id === receipt.generationId && generation.epoch === receipt.generationEpoch) {

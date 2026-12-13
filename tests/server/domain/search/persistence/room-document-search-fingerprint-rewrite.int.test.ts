@@ -7,6 +7,8 @@
 // @subject packages/server/src/domain/search/verbs/documents.ts
 
 import { embedGenerations } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -106,7 +108,7 @@ test.for(ORDERS)(
       (
         await root.services.search.documents({
           signal: new AbortController().signal,
-          ownerId: host.userId,
+          ownerId: castId<AdmittedFunder>(host.userId),
           scope: { chatId },
           queryText: "room document markers",
           k: SEARCH_K,
@@ -128,7 +130,7 @@ test.for(ORDERS)(
     expect(await retrieved()).toEqual(both);
     const rewriter = rewrites === "host" ? host : member;
     const untouched = rewrites === "host" ? member : host;
-    await root.app.embeddings.resolveGeneration(rewriter.userId, "embed");
+    await root.app.embeddings.resolveGeneration(castId<AdmittedFunder>(rewriter.userId), "embed");
     expect(await fingerprintOf(rewriter.userId)).toEqual([narrowed]);
     expect(await fingerprintOf(untouched.userId)).toEqual([STORED_BEFORE_NARROWING]);
 

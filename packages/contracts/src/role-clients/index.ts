@@ -12,7 +12,7 @@
 // The derive roles below are the whole bundle — chat/generateImage reach the executor through their own doors,
 // not here.
 
-import type { ModelId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, ModelId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { NonBlankText } from "@orb/kit/strings";
 import { z } from "zod";
@@ -143,4 +143,4 @@ export interface RoleClients<Signal> {
 
 /** The per-owner role-client bundle read: every domain that embeds, reranks or summarizes on a user's behalf asks
  *  for the bundle bound to that user's connections. */
-export type RoleClientsFor<Signal> = (ownerId: UserId) => Promise<RoleClients<Signal>>;
+export type RoleClientsFor<Signal> = (funder: AdmittedFunder) => Promise<RoleClients<Signal>>;

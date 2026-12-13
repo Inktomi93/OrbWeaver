@@ -11,7 +11,7 @@ import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ResponseFormat, StructuredOptions } from "@orb/contracts/role-clients";
 import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError, soleItemText } from "@orb/inference";
-import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { z } from "zod";
 import { traceStructuredRetry } from "#foundation/observability";
@@ -43,7 +43,7 @@ const NARRATIVE_RESPONSE_FORMAT: ResponseFormat = { name: "comparison_narrative"
 async function compareCharactersDeep(
   ctx: DiscoveryContext,
   deps: AnalyzeDeps,
-  args: { userId: UserId; idA: CharacterId; idB: CharacterId; signal: AbortSignal },
+  args: { userId: AdmittedFunder; idA: CharacterId; idB: CharacterId; signal: AbortSignal },
 ): Promise<CharacterComparisonDeep | null> {
   const base = await deps.compareCharacters(args.userId, args.idA, args.idB);
   if (base === null) {
@@ -104,7 +104,7 @@ const ANSWER_RESPONSE_FORMAT: ResponseFormat = { name: "card_answer", schema: pr
 /** null when the character isn't owned/distilled. Otherwise answers from the recent PLAYED scenes. */
 async function askCard(
   ctx: DiscoveryContext,
-  { userId, characterId, question, signal }: { userId: UserId; characterId: CharacterId; question: string; signal: AbortSignal },
+  { userId, characterId, question, signal }: { userId: AdmittedFunder; characterId: CharacterId; question: string; signal: AbortSignal },
 ): Promise<AskCardAnswer | null> {
   const card = await readOwnedCardFacet(ctx.db, userId, characterId);
   if (card === undefined) {

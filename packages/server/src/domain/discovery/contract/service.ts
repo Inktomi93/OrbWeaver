@@ -51,6 +51,7 @@ import type { ListCorpusOwners, WorkloadEstimateScope, WorkloadRunScope } from "
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type {
+  AdmittedFunder,
   CharacterId,
   CharacterKeywordProfileId,
   ChatDigestId,
@@ -184,7 +185,7 @@ export interface DiscoveryContext {
   /** The cross-domain `similar` seam — search's `similarCharacters`, narrowed to {@link DossierNeighbor} and
    *  bound at the entry root. discovery's only retrieval dependency (analytics ≠ retrieval); enters here so it
    *  threads into the {@link ViewsDeps} the service builds. */
-  readonly similar: (userId: UserId, characterId: CharacterId, topN: number, signal: AbortSignal) => Promise<DossierNeighbor[]>;
+  readonly similar: (userId: AdmittedFunder, characterId: CharacterId, topN: number, signal: AbortSignal) => Promise<DossierNeighbor[]>;
 }
 
 // ── the verb interface ────────────────────────────────────────────────────────
@@ -233,10 +234,10 @@ export interface DiscoveryService {
 
   // ── analyze (semantic understanding — LLM narrative over the diff + grounded card Q&A) ──────────────
   /** {@link compareCharacters} plus a grounded LLM narrative over the same diff. null on self/foreign/undistilled. */
-  readonly compareCharactersDeep: (userId: UserId, idA: CharacterId, idB: CharacterId, signal: AbortSignal) => Promise<CharacterComparisonDeep | null>;
+  readonly compareCharactersDeep: (userId: AdmittedFunder, idA: CharacterId, idB: CharacterId, signal: AbortSignal) => Promise<CharacterComparisonDeep | null>;
   /** Answer a free-text question about ONE owned/distilled character from its recent PLAYED scenes (SEMANTIC
    *  content only). null when the character isn't owned/distilled. */
-  readonly askCard: (userId: UserId, characterId: CharacterId, question: string, signal: AbortSignal) => Promise<AskCardAnswer | null>;
+  readonly askCard: (userId: AdmittedFunder, characterId: CharacterId, question: string, signal: AbortSignal) => Promise<AskCardAnswer | null>;
 
   // ── swipes (regeneration hotspots — the assistant slots with the most alternate takes in one chat) ──
   /** The owner's chat's assistant slots with \>1 variant (re-rolled spots), most takes first (default 20).
@@ -298,7 +299,7 @@ export interface DiscoveryService {
   readonly themeDetail: (userId: UserId, clusterIdx: number, level: ThemeLevel) => Promise<ThemeDetail | null>;
   /** One character's composed DOSSIER — distilled headline facets + portrait↔card alignment (in-RAM cosine) +
    *  nearest neighbours (the injected `similar` search seam). `null` when the character isn't owned/distilled. */
-  readonly characterDossier: (userId: UserId, characterId: CharacterId, signal: AbortSignal) => Promise<CharacterDossier | null>;
+  readonly characterDossier: (userId: AdmittedFunder, characterId: CharacterId, signal: AbortSignal) => Promise<CharacterDossier | null>;
   /** What the distill pass wrote about one owned card beyond its facets: overview, sub-genres, model and time. null
    *  when the character is not the owner's or is undistilled. */
   readonly characterSummary: (userId: UserId, characterId: CharacterId) => Promise<CharacterSummaryView | null>;
