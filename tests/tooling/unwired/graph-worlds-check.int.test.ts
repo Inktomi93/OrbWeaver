@@ -9,6 +9,7 @@ import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { checkWorldsWatched, OPTIONS_PROBE_STEP } from "../../../tooling/src/unwired/graph/worlds-check.ts";
 import { COMPILER_CHANNEL, compilerStartOf } from "../../../tooling/src/unwired/native.ts";
+import { stopCompiler } from "./_compiler-stop.ts";
 import { LIB } from "./_planted.ts";
 
 const ALIAS = "@shared/*";
@@ -203,7 +204,7 @@ test.for(["SIGKILL", "SIGTERM"] as const)(
         if (!killed && line.startsWith(`${WORLD_A}:`)) {
           killed = true;
           for (const compiler of compilers) {
-            compiler.kill(signal);
+            stopCompiler(compiler, signal);
           }
         }
       }).then(

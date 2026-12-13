@@ -2793,13 +2793,14 @@ export default [
   },
   {
     // Code that runs on Node 26 alone, which carries `Map.prototype.getOrInsert`. The client bundle's packages answer to
-    // `orb/browser-support`, whose floor lacks it; the plugin toolchain publishes a Node floor of its own.
+    // `orb/browser-support`, whose floor lacks it; the plugin toolchain publishes a Node floor of its own. A root module of a
+    // client-bundle package can ship in the bundle (`packages/client/browser-targets.ts` does), so none is mounted.
     files: [
       ...rootSources("@server", "@inference", "@workbench", "@db", "@default-content", "@tooling"),
       ...NODE_TOOL_SOURCE,
       "tests/{server,inference,tooling,workbench,db}/**/*.ts",
     ],
-    ignores: ["**/*.d.{ts,mts,cts}"],
+    ignores: ["**/*.d.{ts,mts,cts}", "packages/{client,ui,kit,contracts,plugin-sdk,showcase-plugins}/*.{ts,mts,cts}"],
     plugins: { orb: localPlugin },
     rules: { "orb/prefer-get-or-insert": "error" },
   },

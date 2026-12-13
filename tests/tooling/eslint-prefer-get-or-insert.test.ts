@@ -25,6 +25,8 @@ const DECLARATIONS = [
   "declare const byId: Map<string, number>;",
   "declare const maybe: Map<string, number | undefined>;",
   "declare const nullable: Map<string, number | null>;",
+  "declare const lists: Map<string, number[]>;",
+  "declare const fallback: number;",
   "declare const weak: WeakMap<object, number>;",
   "declare const owner: object;",
   "declare const key: string;",
@@ -79,6 +81,12 @@ test.for([
   ],
   ["a defaulted get then a set", "export function read(): number { const value = byId.get(key) ?? 0; byId.set(key, value); return value; }"],
   ["a defaulted get that sets in a sequence", "export const value = byId.get(key) ?? (byId.set(key, 0), 0);"],
+  ["a sequence that stores and returns one binding", "export const value = byId.get(key) ?? (byId.set(key, fallback), fallback);"],
+  // A constraint that rules out `undefined` and `null` keeps the generic map's stored values present.
+  [
+    "a defaulted get on a map whose type parameter is constrained to objects",
+    "export function read<T extends object>(map: Map<string, T>, build: () => T): T { const value = map.get(key) ?? build(); map.set(key, value); return value; }",
+  ],
 ] as const)("refuses %s", async ([, body]) => {
   expect((await findings(body)).map(({ message }) => message)).toEqual([expect.stringContaining("getOrInsert")]);
 });
@@ -118,6 +126,25 @@ test.for([
     "export function read(): number | null { const value = nullable.get(key) ?? 0; nullable.set(key, value); return value; }",
   ],
   ["a sequence default on a map that may hold null", "export const value = nullable.get(key) ?? (nullable.set(key, 0), 0);"],
+  // Two `[]` are two arrays: the map keeps one and the caller gets the other.
+  ["a sequence that stores one fresh array and returns another", "export const value = lists.get(key) ?? (lists.set(key, []), []);"],
+  // An unconstrained type parameter may be instantiated with `undefined`, which the insert would keep and hand back.
+  [
+    "a get guard on a map of an unconstrained type parameter",
+    "export function read<T>(map: Map<string, T>, build: () => T): T | undefined { let value = map.get(key); if (value === undefined) { value = build(); map.set(key, value); } return value; }",
+  ],
+  [
+    "a defaulted get on a map of an unconstrained type parameter",
+    "export function read<T>(map: Map<string, T>, build: () => T): T { const value = map.get(key) ?? build(); map.set(key, value); return value; }",
+  ],
+  [
+    "a sequence on a map of an unconstrained type parameter",
+    "export function read<T>(map: Map<string, T>, value: T): T { return map.get(key) ?? (map.set(key, value), value); }",
+  ],
+  [
+    "a defaulted get on a map whose type parameter's constraint admits undefined",
+    "export function read<T extends number | undefined>(map: Map<string, T>, build: () => T): T { const value = map.get(key) ?? build(); map.set(key, value); return value; }",
+  ],
 ] as const)("passes %s", async ([, body]) => {
   expect(await findings(body)).toEqual([]);
 });

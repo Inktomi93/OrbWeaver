@@ -3,7 +3,10 @@
 // undefined) { …; map.set(key, v); }`, `const v = map.get(key) ?? value; map.set(key, v);` and `map.get(key) ?? (map.set(key,
 // value), value)`, when the checker gives the receiver `getOrInsertComputed`. A block that would change meaning inside a
 // callback stays: one that awaits or yields, returns or jumps out, touches the map before its insert, or does more after it.
-// The `get` spelling also stays when the map may hold `undefined`, since a stored `undefined` reads as absent there.
+// The `get` spelling also stays when the map may hold `undefined`, since a stored `undefined` reads as absent there, and
+// a `??` spelling when it may hold `null` too. A generic value type may hold whatever its constraint allows, so an
+// unconstrained type parameter, or one whose constraint admits `undefined`, stays. The sequence spelling stores and
+// returns one value only when both are the same binding or the same primitive literal: two `[]` are two arrays.
 // eslint.config.ts mounts it only on Node-only code: the client's browser floor lacks the method.
 
 import type { RuleVisitor } from "@eslint/core";
@@ -54,6 +57,10 @@ function siblingsOf(node: TSESTree.Node): readonly TSESTree.Node[] {
 
 const isUndefined = (node: TSESTree.Node): boolean => node.type === AST_NODE_TYPES.Identifier && node.name === "undefined";
 
+// Whether two evaluations of an expression's text are one value: a binding's name, or a primitive literal.
+const oneValue = (node: TSESTree.Node): boolean =>
+  node.type === AST_NODE_TYPES.Identifier || (node.type === AST_NODE_TYPES.Literal && !(node.value instanceof RegExp));
+
 const FUNCTION_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.FunctionDeclaration,
   ts.SyntaxKind.FunctionExpression,
@@ -81,15 +88,22 @@ export const preferGetOrInsertRule: OrbRule = {
     const text = (node: TSESTree.Node): string => context.sourceCode.getText(node);
     const insertable = (receiver: TSESTree.Expression): boolean =>
       checker.getApparentType(checker.getTypeAtLocation(toTs.get(receiver))).getProperty(INSERT_METHOD) !== undefined;
+    // Whether a type may carry one of `flags`; a generic part carries what its constraint allows, and an unconstrained
+    // one may carry anything.
+    const carries = (type: ts.Type, flags: ts.TypeFlags): boolean =>
+      (type.isUnion() ? type.types : [type]).some((part) => {
+        // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+        if ((part.flags & ts.TypeFlags.Instantiable) !== 0) {
+          const constraint = checker.getBaseConstraintOfType(part);
+          return constraint === undefined || constraint === part || carries(constraint, flags);
+        }
+        // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+        return (part.flags & flags) !== 0;
+      });
     // Whether the value a `set` call stores may carry one of `flags`, from the signature the checker resolved for it.
     const stores = (set: TSESTree.CallExpression, flags: ts.TypeFlags): boolean => {
       const value = checker.getResolvedSignature(toTs.get(set))?.parameters[1];
-      if (value === undefined) {
-        return true;
-      }
-      const type = checker.getTypeOfSymbol(value);
-      // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
-      return (type.isUnion() ? type.types : [type]).some((part) => (part.flags & flags) !== 0);
+      return value === undefined || carries(checker.getTypeOfSymbol(value), flags);
     };
     // Whether statements or a default can run inside the insert's callback unchanged: no await, yield or jump out, and no
     // mention of the map, whose state the insert reads.
@@ -225,6 +239,7 @@ export const preferGetOrInsertRule: OrbRule = {
           text(set.receiver) === text(get.receiver) &&
           text(setKey) === text(getKey) &&
           text(stored) === text(last) &&
+          oneValue(last) &&
           first?.type === AST_NODE_TYPES.CallExpression &&
           movable([last], text(get.receiver)) &&
           insertable(get.receiver) &&

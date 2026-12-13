@@ -5,7 +5,6 @@ import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import process from "node:process";
 import { deserialize, serialize } from "node:v8";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
@@ -22,6 +21,7 @@ import {
   trialGraph,
 } from "../../../tooling/src/unwired/index.ts";
 import { MERGED_CONFIG } from "../../../tooling/src/unwired/worlds.ts";
+import { stopCompiler } from "./_compiler-stop.ts";
 import {
   DEAD_CHANNEL_MESSAGES,
   GRAPH_SOURCE,
@@ -374,14 +374,6 @@ test("a run that throws still saves its heap profile", { timeout: 120_000 }, asy
   expect(existsSync(saved?.slice(SAVED_AT_FAILURE.length) ?? "")).toBe(true);
 });
 
-// Signals the compiler by pid, as an outside guard does.
-function stop(compiler: ChildProcess, signal: NodeJS.Signals): void {
-  if (compiler.pid === undefined) {
-    return;
-  }
-  process.kill(compiler.pid, signal);
-}
-
 // The compiler's process dies after the trial's first group: the run's own error is a dead channel, and disposing the
 // world then fails on the same channel. That second failure is logged, never the thrown error. The compiler traps
 // neither signal, so an out-of-memory guard's SIGTERM ends it as a SIGKILL does, and its end names the signal.
@@ -417,7 +409,7 @@ test.for(["SIGKILL", "SIGTERM"] as const)(
         if (!killed && line.startsWith("trial groups ")) {
           killed = true;
           for (const compiler of compilers) {
-            stop(compiler, signal);
+            stopCompiler(compiler, signal);
           }
         }
       }).then(
