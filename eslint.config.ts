@@ -2572,7 +2572,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       rules: { "orb/no-error-name-comparison": "error" },
     },
     // Inference reads a route's facts and never branches on who the route is (.claude/rules/inference.md). A planner
-    // also reads the folded features alone, and a backend keys no read by dialect (docs/plans/model-facts/design.md).
+    // also reads the folded features alone, and a backend keys no read by dialect (docs/law/inference-model-facts-detail.md, standard 2 and "Decisions").
     {
       files: ["packages/inference/src/**/*.ts"],
       ignores: ["packages/inference/src/plan/**", "packages/inference/src/backends/**"],

@@ -1,4 +1,4 @@
-// Code reads a route's facts, never who the route is (.claude/rules/inference.md, docs/plans/model-facts/design.md). The
+// Code reads a route's facts, never who the route is (.claude/rules/inference.md, docs/law/inference-model-facts-detail.md). The
 // rule refuses, by the checker's type and never by the operand's name, a branch on a route's identity: a comparison or
 // membership test whose operand is one of the closed axes in {@link AXES} (a wire, an api, a dialect, a server's native
 // chat, model-info, catalog-reader or diagnostics protocol, an image-plan wire), and a `ProviderId` or `ModelId` compared
@@ -43,7 +43,7 @@ const MESSAGE =
 const SWITCH_MESSAGE =
   "A switch on a route's identity is total or refused: end it in a default that checks `never` (assertNever, satisfies never), or read a total table keyed by the axis (.claude/rules/inference.md).";
 const TABLE_MESSAGE =
-  "A planner reads the folded route features, never a table keyed by wire or api: the protocol default is the fold's lowest layer (docs/plans/model-facts/design.md).";
+  "A planner reads the folded route features, never a table keyed by wire or api: the protocol default is the fold's lowest layer (docs/law/inference-model-facts-detail.md).";
 
 /** The identity axes, each at the one file that declares its type. `literal` axes are open strings, branched on only
  *  against a literal or a constant; the others are closed unions, refused against anything. The server protocols are

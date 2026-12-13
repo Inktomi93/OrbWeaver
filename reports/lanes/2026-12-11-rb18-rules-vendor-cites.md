@@ -390,7 +390,7 @@ Expect small merge conflicts there.
 | `pnpm typecheck` server, kit, contracts, client, ui, tooling, node, inference, tests-iso | exit 0 after the failure-kind spread fix |
 | `pnpm lint:eslint <122 changed code files>` | exit 0 after the `CHARACTER_CLASS` regex fix |
 | `pnpm exec biome check --write <changed>` | exit 0 |
-| `pnpm test:tools tests/tooling/doc/ops/check.int.test.ts` | 1 inherited red: `docs/plans/model-facts/design.md` cites a missing `tasks.md`; no change under `docs/plans` |
+| `pnpm test:tools tests/tooling/doc/ops/check.int.test.ts` | 1 inherited red: the model-facts plan design cites a missing `tasks.md`; no change under `docs/plans` |
 | `pnpm lint:eslint:parts` (before the fixes) | 14 rule hits as tabled; also 2 conditional-test errors in the cite test, 3 super-linear regexes in `cites.ts` and 1 unnecessary condition in `error-name.ts`, all fixed |
 
 Leg 2:
