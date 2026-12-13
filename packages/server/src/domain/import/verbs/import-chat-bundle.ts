@@ -417,10 +417,13 @@ async function restoreOverlays(args: {
   }
   if (bundle.rpg !== null && importRpgGame !== undefined) {
     const game = remap.kind === "aligned" ? remapRpg(bundle.rpg, remap, characterIds) : null;
-    // An unplaceable campaign is lost only when the room has none to keep, and the op is what knows that.
+    // An unplaceable campaign is lost only when the room has none to keep, and the op is what knows that. A placeable
+    // one comes back unrestored only when the importer no longer hosts the room the file restores into.
     if ((await importRpgGame({ chatId: remap.chatId, hostUserId: ownerId, game })) === "not-restored") {
       skipped.push(
-        "the carried RPG campaign was not re-linked — messages deleted from this room since its first import leave no way to match it to the file's turns",
+        game === null
+          ? "the carried RPG campaign was not re-linked — messages deleted from this room since its first import leave no way to match it to the file's turns"
+          : "the carried RPG campaign was not restored — only the room's present host can restore its campaign",
       );
     }
   }

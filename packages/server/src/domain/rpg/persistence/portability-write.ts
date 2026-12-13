@@ -3,10 +3,11 @@
 // databank/regex portability-write precedent, and chat's own `import-write.ts` one plane over).
 //
 // SCOPE GATE: neither op scopes on an owner, and that is correct rather than a hole — rpg stamps no owner
-// ANYWHERE (D23), authority derives through `rpg_games.chatId → chat_participants`, and BOTH callers run
-// that gate on the CHAT before they get here (the export verb's host gate; the import verb's freshly-minted
-// chat, which the importer owns by construction). Ends if either op ever gains a caller that has not
-// already resolved chat authority.
+// ANYWHERE (D23), and authority derives through `rpg_games.chatId → chat_participants`. The export verb runs its
+// host gate on the CHAT before the export op. The import op gates itself: a re-import reaches the room the file
+// first created through the importer's claim on a character, not through the host seat, so an ex-host still
+// arrives with a handed-off room's id. Only the injected `holdsHostSeat` keeps a former host from replaying a
+// campaign into the new host's room.
 //
 // BOTH halves use ONE `db.batch`. The export's batch is SELECT-only, so its one transaction fixes one
 // database snapshot and never hits the forbidden read→write upgrade; the import's batch is pure-write.
@@ -196,6 +197,9 @@ function snapshotValues(source: RpgPortableSnapshot, id: RpgSnapshotId, gameId: 
 export function createImportRpgGame(input: DbAssemblyInput<RpgPortabilityContext>): ImportRpgGame {
   const ctx: RpgPortabilityContext = { ...input, db: databaseForOwner(input.db) };
   return async ({ chatId, hostUserId, game }): Promise<RpgImportOutcome> => {
+    if (!(await ctx.holdsHostSeat(chatId, hostUserId))) {
+      return "not-restored";
+    }
     const existing = await ctx.db.select({ id: rpgGames.id }).from(rpgGames).where(eq(rpgGames.chatId, chatId)).limit(LIMIT_ONE);
     if (existing[0] !== undefined) {
       return "kept-existing";

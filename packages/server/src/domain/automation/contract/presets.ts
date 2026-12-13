@@ -824,7 +824,7 @@ const STORY_PACING = defineRulePreset({
  *  re-run over an already-covered span reads no settled rows (the route drops for that pass) and a re-covered
  *  span overwrites its OWN titles rather than duplicating. The keeper semantics ride the BRIEF (authored FRESH
  *  from the legacy keeper's proven posture — durable-facts-only, merge-not-repeat, never-surface-a-secret; no
- *  string ports). Model bytes are `neutralizeMacros`'d at the write boundary by the belt (§2 law 7).
+ *  string ports). Model bytes are `neutralizeMacros`'d at the write boundary by the belt (D378).
  *
  *  Knobs: the SPAN FLOOR (the cadence — how many beats accrue between distill passes, so the settled span the
  *  pass reads is at least this deep) and the TARGET BOOK (the `entityRef` chooser over this chat's attached
@@ -1001,7 +1001,7 @@ const THE_NEEDLE = defineRulePreset({
  *  silence is legible instead of ambiguous — the legacy transient-clean lesson, carried without a row.
  *
  *  Law 4: the every-turn arm fires once per beat, so it carries the explicit high cap; the on-demand arm
- *  never fires by itself and needs none. Law 7 (`neutralizeMacros` on the model's bytes) and the variant-pin +
+ *  never fires by itself and needs none. D378 (`neutralizeMacros` on the model's bytes) and the variant-pin +
  *  hash guards are the ARM's, not this def's — one home, in `engine/analysis-arm.ts`. Mint REFUSES on an
  *  active-game chat (D109), inherited from the arm's own admission rows. */
 const PROSE_AUDIT = defineRulePreset({

@@ -588,7 +588,7 @@ export interface PluginHostV1 {
      *  plugin can never shadow a builtin macro or another plugin's. A throw or an overrun resolves the macro
      *  to "" for that turn (the degrade-never-throw law the whole macro plane obeys) — a broken plugin macro
      *  renders empty, it does not eat the turn. The returned text is `neutralizeMacros`'d before it is
-     *  registered: plugin-authored text entering a macro-EXECUTION plane obeys the macro-neutralization law. */
+     *  registered: plugin-authored text entering a macro-EXECUTION plane obeys D378. */
     register: (def: {
       name: string; // /^[a-z][a-z0-9_]{0,40}$/; host prefixes to "plugin_<slug'>_<name>"
       description: string;

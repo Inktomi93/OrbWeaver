@@ -70,6 +70,11 @@ interface AdmittedMembership extends ChatMembership {
 /** The caller's PRESENT role in a chat, or `null` (not a present member, or no such chat; one leak-free answer). */
 export type GetMembership = (chatId: ChatId, userId: UserId) => Promise<AdmittedMembership | null>;
 
+/** Does `userId` hold the chat's PRESENT host seat? The gate a restore overlay asks before it writes room state only
+ *  the host may create: a re-import reaches its room through the importer's claim on a character, so an ex-host
+ *  still arrives with a handed-off room's id. */
+export type HoldsHostSeat = (chatId: ChatId, userId: UserId) => Promise<boolean>;
+
 /** Merge the healed `metadata.rpg` `{gameId}` pointer into the chat. Chat stores the pointer blind: the truth is the
  *  game row. A detach is {@link DetachRpgPointer}. */
 export type SetRpgPointer = (chatId: ChatId, pointer: ChatRpgPointer) => Promise<void>;

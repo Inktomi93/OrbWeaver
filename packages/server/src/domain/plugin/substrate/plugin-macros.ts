@@ -23,9 +23,9 @@
 //      broken plugin macro renders empty; it never eats the turn. A plugin's macros run one at a time on its one
 //      runtime, so each has its own share of the deadline, the k-th of n ending at k/n of it: a stalled macro is
 //      given up on at its share, the host ends its invocation, and the next one runs on what is left.
-//   3. LAW 7 — the guest's answer is `neutralizeMacros`'d before it becomes a body. Plugin-authored text is
+//   3. D378 — the guest's answer is `neutralizeMacros`'d before it becomes a body. Plugin-authored text is
 //      entering a macro-EXECUTION plane (`ctx.resolve` runs over a user-macro body), and
-//       law 7 requires the house primitive at exactly that write boundary.
+//       D378 requires the house primitive at exactly that write boundary.
 
 import { DEADLINE_ABORT_REASON } from "@orb/contracts/chat";
 import type { PluginInvocationScope, PluginMacroAlias, PluginMacroDefs, PluginMacroNames, PluginMacroRegistration } from "@orb/contracts/plugin";
@@ -256,7 +256,7 @@ export function createPluginMacroRegistry(logger: Logger, scheduleTimeout: Sched
 }
 
 /** One resolved macro as a kit `UserMacroDef`: no args, no inputs, and the guest's answer as the BODY —
- *  NEUTRALIZED first (interaction-spec §2 law 7: plugin-authored text entering a macro-execution plane goes
+ *  NEUTRALIZED first (D378: plugin-authored text entering a macro-execution plane goes
  *  through the house primitive at the write boundary, so a plugin can never emit `{{getglobalvar::…}}` and
  *  have the engine resolve it). `strict:false` matches every other authored macro. */
 function toDef(name: string, macro: RegisteredMacro, value: string | null): UserMacroDef {

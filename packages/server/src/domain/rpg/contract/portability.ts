@@ -1,9 +1,10 @@
 // domain/rpg/contract/portability — the TWO portability ops of the chat-anchored campaign (R6), in one
-// contract file because they share one DI bundle and one shape. Standalone factories (db + clock + the id
-// mints only), principal-less by design: the delivery core knows only `ownerId`, and the chat-bundle's
-// export/import verbs already ran their own host/ownership gate on the CHAT before either op is reached
-// (authority is INHERITED through the chat FK chain — D23: rpg stamps no owner anywhere). The databank
-// portability-write is the precedent for the whole shape.
+// contract file because they share one DI bundle and one shape. Standalone factories, principal-less by design:
+// the delivery core knows only `ownerId` (authority is INHERITED through the chat FK chain — D23: rpg stamps no
+// owner anywhere). The export verb runs its host gate on the CHAT before the export op is reached. The import verb
+// runs none: a re-import reaches the room the file first created through the importer's claim on a character, so
+// an ex-host still arrives with a handed-off room's id, and the import op asks chat's `holdsHostSeat` itself. The
+// databank portability-write is the precedent for the whole shape.
 //
 // WHY rpg NEEDS ITS OWN PAIR rather than riding the chat serde: a campaign is six tables the chat domain
 // does not own, and three of them (`rpg_snapshots`, `rpg_journal`, `rpg_turn_tool_calls`) are keyed to
@@ -18,6 +19,7 @@
 // `ImportedChatRemap` the chat write op returns), so rpg never learns what a bundle index is and
 // the serde never learns what a `MessageVariantId` is.
 
+import type { HoldsHostSeat } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import type { Clock } from "@orb/kit/time";
 import type { RpgIdMints } from "./service.ts";
@@ -27,4 +29,5 @@ export interface RpgPortabilityContext {
   readonly db: Db;
   readonly now: Clock;
   readonly ids: RpgIdMints;
+  readonly holdsHostSeat: HoldsHostSeat;
 }

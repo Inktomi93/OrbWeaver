@@ -9,6 +9,7 @@
 
 import type { PresentCharacterSeat } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { chatParticipants, chats } from "@orb/db";
 import type { CharacterId, ChatId, ChatParticipantId, PersonaId, UserId } from "@orb/kit/ids";
@@ -91,6 +92,26 @@ export async function loadPresentVisibilityRows(
     out.set(chatId, { ...verdict, role: captureParticipantRole(verdict.role) });
   }
   return out;
+}
+
+/** Does `userId` hold the room's PRESENT host seat (`kind='human'`, a host role, `leftSeq IS NULL`)? The one gate a
+ *  restore overlay asks before it writes room state only the host may create, since a re-import reaches the room
+ *  through the importer's claim on its character, not through the host seat. */
+export async function holdsHostSeat(db: Db, chatId: ChatId, userId: UserId): Promise<boolean> {
+  const rows = await db
+    .select({ id: chatParticipants.id })
+    .from(chatParticipants)
+    .where(
+      and(
+        eq(chatParticipants.chatId, chatId),
+        eq(chatParticipants.kind, "human"),
+        inArray(chatParticipants.role, HOST_ROLES),
+        eq(chatParticipants.userId, userId),
+        isNull(chatParticipants.leftSeq),
+      ),
+    )
+    .limit(LIMIT_ONE);
+  return rows.length > 0;
 }
 
 /** The user ids of a room's PRESENT human seats (`kind='human'`, `leftSeq IS NULL`); a seat with no user is skipped. */

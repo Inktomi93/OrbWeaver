@@ -18,35 +18,16 @@
 // since is matched by its current export and runs no overlay.
 
 import type { ImportedMemoryStrike, ImportMemoryStrikesOp } from "@orb/contracts/chat";
-import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { chatMemoryStrikes, chatParticipants, messages } from "@orb/db";
 import { chunkBoundValues, chunkInsertRows } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
-import type { CharacterId, ChatId, MessageId, UserId } from "@orb/kit/ids";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { ImportMemoryStrikesContext } from "#src/domain/chat/contract/import.ts";
+import { holdsHostSeat } from "#src/domain/chat/persistence/participants-read.ts";
 import { IMPORTED_STRIKE_HASH } from "./strikes.ts";
-
-const LIMIT_ONE = 1;
-
-async function holdsHostSeat(db: Db, chatId: ChatId, userId: UserId): Promise<boolean> {
-  const rows = await db
-    .select({ id: chatParticipants.id })
-    .from(chatParticipants)
-    .where(
-      and(
-        eq(chatParticipants.chatId, chatId),
-        eq(chatParticipants.kind, "human"),
-        inArray(chatParticipants.role, HOST_ROLES),
-        eq(chatParticipants.userId, userId),
-        isNull(chatParticipants.leftSeq),
-      ),
-    )
-    .limit(LIMIT_ONE);
-  return rows.length > 0;
-}
 
 type PlacedStrike = ImportedMemoryStrike & { readonly seqStart: number; readonly seqEnd: number };
 

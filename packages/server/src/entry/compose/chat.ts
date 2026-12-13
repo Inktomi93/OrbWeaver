@@ -10,6 +10,8 @@ import type {
   DetachRpgPointer,
   GetMembership,
   GetPendingUserText,
+  HoldsHostSeat,
+  LoadHostChatBookEntries,
   RequestTurnOp,
   ResolveCanonWindow,
   ResolveNextTurnAskOp,
@@ -71,6 +73,7 @@ import {
   createGenerationObservationSink,
   createGetMembership,
   createGetPendingUserText,
+  createHoldsHostSeat,
   createLoadConsentingHostUserId,
   createPostNarratorMessage,
   createPromptTransformRegistry,
@@ -173,6 +176,8 @@ export interface ChatComposeInput {
   readonly can: Can;
   /** D121-E: the regex domain's four-scope resolve op (the host-tier sources a turn assembles against). */
   readonly resolveRegexSources: ResolveRegexSources;
+  /** world-info's room-scope lore read, the same one its book rack lists through (D64). */
+  readonly loadHostChatBookEntries: LoadHostChatBookEntries;
   /** The per-FUNDER role-client binder (§8.5b): every chat-side side call — arbiter, digests, extract-quiet —
    *  spends the TRIGGER's rows; the vector writes and reads use the room HOST's (vector tasks are owner-scoped). */
   readonly roleClientsFor: ChatInferenceDeps["roleClientsFor"];
@@ -250,6 +255,8 @@ export interface ChatComposeResult extends AsyncDisposable {
   readonly rpgChatOps: {
     readonly beginGenerationObservation: BeginGenerationObservation;
     readonly getMembership: GetMembership;
+    /** The present-host-seat gate the campaign import asks before it writes a game onto a claimed room. */
+    readonly holdsHostSeat: HoldsHostSeat;
     readonly postNarratorMessage: PostNarratorMessage;
     readonly getPendingUserText: GetPendingUserText;
     /** The opaque pointer write — `createGame`, the `updateConfig` engaged toggle and the game fork call it. */
@@ -448,6 +455,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     // D121-E: the four-scope junction dereference (global/preset/cast/room). Chat owns the UNION
     // (`substrate/regex-tier`), the regex domain owns the STORAGE — one seam, no blob copies.
     resolveRegexSources: input.resolveRegexSources,
+    loadHostChatBookEntries: input.loadHostChatBookEntries,
     tools: input.toolUse === undefined ? null : buildChatToolOps<ResolvedToolSet>(input.toolUse, input.resolveHostPrincipal),
     // Bridges the chat role's streaming AsyncIterable onto the runtime's Promise+onDelta shape — the extracted
     // domain→runtime turn bridge (createRunChatTurnBridge), injecting the leaf `runChatTurn` (the §7.5-1a fence).
@@ -628,6 +636,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     rpgChatOps: {
       beginGenerationObservation: (parent) => createGenerationObservationSink(chatCtx, parent, chatCtx),
       getMembership: createGetMembership(chatCtx),
+      holdsHostSeat: createHoldsHostSeat(chatCtx),
       postNarratorMessage: createPostNarratorMessage(chatCtx, { emit: emitChatEvent, claimChat }),
       getPendingUserText: createGetPendingUserText(chatCtx),
       setRpgPointer: createSetRpgPointer(chatCtx, { claimChat }),
