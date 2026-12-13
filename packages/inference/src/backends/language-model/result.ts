@@ -36,6 +36,7 @@ import type {
   ChatResult,
   FinishedChatResult,
   ProviderScrubSet,
+  ReportedServedModel,
   ResolvedChatKnobs,
   ResolvedSampling,
   ScrubbedText,
@@ -129,7 +130,11 @@ export function replyPriceOf(measured: MeasuredCost | null, responseCache: Respo
 }
 
 /** Image output has modality-specific prices: configured flat chat rates cannot establish its cost. */
-export function generationUsageOf(usage: NestedUsage | undefined, servedModel: string | undefined, measured: MeasuredCost | null): ImageGenerationUsage {
+export function generationUsageOf(
+  usage: NestedUsage | undefined,
+  servedModel: ScrubbedText | undefined,
+  measured: MeasuredCost | null,
+): ReportedServedModel<ImageGenerationUsage> {
   return {
     ...foldTokenUsage(usage),
     servedModel: servedModel ?? null,

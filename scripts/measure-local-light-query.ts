@@ -7,6 +7,7 @@
 // record a finished load leaves. The script links them into scratch trees and never writes there. Linux only: the CPU
 // pin is the CPU affinity the script is started with, which every scenario process inherits, and memory reads
 // `/proc/self/status`. The report records the CPUs the run could use.
+
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { availableParallelism, loadavg, tmpdir } from "node:os";
@@ -15,12 +16,12 @@ import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { Principal } from "@orb/contracts/identity";
-import { handleSchema, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
+import { handleSchema, OWNER_HANDLES_KEY, ownFunderOf } from "@orb/contracts/identity";
 import type { LocalLightQueryWorker } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import { createBuddyDb, createDb, runMigrations } from "@orb/db";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import { buildCardEmbedText, DEFAULT_CHARACTER_CARDS } from "@orb/server/domain/character";
 import { createSessionsRolePolicy } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver } from "@orb/server/entry/auth";
@@ -207,14 +208,14 @@ async function signupRun({ built, signal, principalOf }: Measured): Promise<obje
   await seed;
   const seedMs = at();
   const seedThreadCpuMs = busiest(cpuBefore, await threadCpu());
-  return { seedMs, seedThreadCpuMs, queries, ...(await firstSearches({ built, signal, ownerId: joiner.userId, at })) };
+  return { seedMs, seedThreadCpuMs, queries, ...(await firstSearches({ built, signal, ownerId: ownFunderOf(joiner), at })) };
 }
 
 // Retry the account's first search until it answers, and keep each change in which of its spaces is moving.
 async function firstSearches(input: {
   readonly built: Built;
   readonly signal: AbortSignal;
-  readonly ownerId: Principal["userId"];
+  readonly ownerId: AdmittedFunder;
   readonly at: () => number;
 }): Promise<object> {
   const { built, signal, ownerId, at } = input;

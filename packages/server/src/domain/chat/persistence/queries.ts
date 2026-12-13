@@ -283,24 +283,31 @@ export async function loadChatRow(db: Db, chatId: ChatId): Promise<ChatRow | und
   return r ? toChatRow(r) : undefined;
 }
 
+/** A room's host-handoff nomination: none, or the nominee with the offer that qualifies them. */
+type PendingHandoff = { readonly kind: "none" } | { readonly kind: "nominated"; readonly nomineeUserId: UserId; readonly offer: HandoffOffer };
+
 /** Read the chat's pending host-handoff NOMINATION — the nominee AND the property offer that qualifies it,
  *  as ONE value, because they are one nomination: `acceptHostHandoff` must never execute an offer without
  *  re-proving the nominee, and a second read could observe a re-nominate landing between them.
- *  `pendingHostUserId: null` ⇒ no pending handoff.
+ *  No nominee ⇒ `none`.
  *
  *  The offer blob is PARSED, not cast (the read-seam rule): a corrupt/absent blob degrades to
  *  {@link NO_HANDOFF_OFFER} — the accept then runs the built D64 drop rather than fabricating consent to
  *  copy someone's library out of unparseable bytes. */
-export async function loadPendingHandoff(db: Db, chatId: ChatId): Promise<{ pendingHostUserId: UserId | null; offer: HandoffOffer }> {
+export async function loadPendingHandoff(db: Db, chatId: ChatId): Promise<PendingHandoff> {
   const rows = await db
     .select({ pendingHostUserId: chats.pendingHostUserId, pendingHandoffOffer: chats.pendingHandoffOffer })
     .from(chats)
     .where(eq(chats.id, chatId))
     .limit(LIMIT_ONE);
   const row = rows.at(0);
+  if (row === undefined || row.pendingHostUserId === null) {
+    return { kind: "none" };
+  }
   return {
-    pendingHostUserId: row?.pendingHostUserId ?? null,
-    offer: handoffOfferSchema.catch(NO_HANDOFF_OFFER).parse(row?.pendingHandoffOffer ?? NO_HANDOFF_OFFER),
+    kind: "nominated",
+    nomineeUserId: row.pendingHostUserId,
+    offer: handoffOfferSchema.catch(NO_HANDOFF_OFFER).parse(row.pendingHandoffOffer ?? NO_HANDOFF_OFFER),
   };
 }
 

@@ -47,7 +47,7 @@ import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { TargetSnapshotOp } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
@@ -188,7 +188,7 @@ export interface DatabankContext {
    *  leaves one log record). The scraper adds ZERO guard logic of its own. */
   readonly fetchUrl: ScopedEgress["fetchWebDocument"];
   /** Resolving the live space can wake the owner's encoder, so the read takes the caller's signal. */
-  readonly getActiveEmbedSpace: (ownerId: UserId, signal: AbortSignal) => Promise<ActiveEmbedSpace | null>;
+  readonly getActiveEmbedSpace: (ownerId: AdmittedFunder, signal: AbortSignal) => Promise<ActiveEmbedSpace | null>;
   readonly getDatabankSettings: GetDatabankSettingsOp;
   readonly enqueueIngest: EnqueueIngestOp;
   readonly enqueueReindex: EnqueueReindexOp;

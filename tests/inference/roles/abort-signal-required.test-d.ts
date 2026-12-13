@@ -1,17 +1,18 @@
 // A cancel cannot be left out: the role clients, the runtime resolve, the search ops and a prompt transform all take
 // their AbortSignal as a required field or parameter (docs/law/Spine-TypeScript-and-Patterns.md).
+
 import type { PromptTransform } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { SearchDocumentsOp } from "@orb/contracts/search";
 import type { InferenceRuntime, RoleClientsWithSignal } from "@orb/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 
 declare const roleClients: RoleClientsWithSignal;
 declare const runtime: InferenceRuntime;
 declare const documents: SearchDocumentsOp<AbortSignal>;
 declare const principal: Principal;
-declare const ownerId: UserId;
+declare const ownerId: AdmittedFunder;
 declare const signal: AbortSignal;
 
 test("a role-client call names its signal", () => {

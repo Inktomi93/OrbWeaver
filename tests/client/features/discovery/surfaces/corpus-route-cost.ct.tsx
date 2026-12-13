@@ -8,6 +8,7 @@
 // declared price estimated, in whole or in part, wears the estimate mark and names its estimated share. The route is
 // the server's own, built from real turns on a metered route; only the providers' bytes are scripted.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { meteredRoom, seedCharacterDistillations } from "@orb/testkit/node/composed";
@@ -58,7 +59,7 @@ for (const { why, calls, cost, origin } of CASES) {
     await seedCharacterDistillations(room.root, {
       signal: new AbortController().signal,
       ownerId: room.owner.userId,
-      funderUserId: room.owner.userId,
+      funderUserId: ownFunderOf(room.owner),
       characterId: character.id,
     });
     for (const call of calls) {

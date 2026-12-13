@@ -6,7 +6,7 @@
 import type { BackfillPassResult, ImportWindow, IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { PurgeMemoryVectorsOp } from "@orb/contracts/embeddings";
 import type { TargetSnapshotOp } from "@orb/contracts/workloads";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { MemoryBackfillSweepCounts } from "./memory.ts";
 
 /** A corpus sweep's argument bundle: the enumeration scope (`null` = the bulk all-owners pass) + the signal. */
@@ -18,7 +18,7 @@ interface CorpusSweepArgs {
 /** The memory sweep's arguments: the corpus scope, narrowed to the chats an import wrote when `importWindow` is set
  *  (`null` = every chat in scope). `segmentsOnly` builds the verbatim segments and plans no digest. */
 export type MemorySweepArgs = CorpusSweepArgs &
-  ({ readonly segmentsOnly: true; readonly funderUserId: UserId | null } | { readonly segmentsOnly: false; readonly funderUserId: UserId }) & {
+  ({ readonly segmentsOnly: true; readonly funderUserId: AdmittedFunder | null } | { readonly segmentsOnly: false; readonly funderUserId: AdmittedFunder }) & {
     readonly importWindow: ImportWindow | null;
     /** Called as each phase of {@link MEMORY_SWEEP_STEPS} starts, so the progress row names the running phase. */
     readonly onProgress?: ((step: MemorySweepStep) => void) | undefined;
@@ -32,7 +32,9 @@ export interface ChatWorkloadDeps {
   /** The memory subsystem's corpus-wide segment/digest rebuild (idempotent, hash-diff resumable). */
   readonly backfillMemory: (args: MemorySweepArgs) => Promise<MemoryBackfillSweepCounts>;
   /** The Utility-model calls {@link backfillMemory} would make over the scope, read without planning or writing. */
-  readonly estimateMemoryBackfill: (args: Pick<MemorySweepArgs, "ownerId" | "importWindow" | "signal"> & { readonly funderUserId: UserId }) => Promise<number>;
+  readonly estimateMemoryBackfill: (
+    args: Pick<MemorySweepArgs, "ownerId" | "importWindow" | "signal"> & { readonly funderUserId: AdmittedFunder },
+  ) => Promise<number>;
   /** Mint the synthetic group character for every multi-character room that lacks one (D38). */
   readonly backfillGroupCharacters: (args: CorpusSweepArgs) => Promise<BackfillPassResult>;
   /** The memory sweep's TERMINAL: record `embed_space_state`'s `memory` completion for every space the

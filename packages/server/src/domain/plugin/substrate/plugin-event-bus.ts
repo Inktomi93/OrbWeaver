@@ -40,7 +40,7 @@ import { PLUGIN_PUBSUB_PAYLOAD_MAX_BYTES } from "@orb/contracts/plugin";
 import { DomainConflictError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { Logger, TraceRing } from "#foundation/observability";
-import { createDetachedSupervision } from "#foundation/observability";
+import { createDetachedSupervision, spanText } from "#foundation/observability";
 import type { PluginEventBus, PluginHostOps, PluginRegistrationHandle } from "../contract/ops.ts";
 
 /** One resident subscriber on a channel: the closure that re-enters its guest handler with the JSON payload,
@@ -75,8 +75,11 @@ export function createPluginEventBus(logger: Logger, traces: TraceRing): PluginE
             // policy and never blocks the emitter or a sibling.
             // A rejection is already logged with its plugin and cause by the resident `invoke`, so it is settled
             // here rather than rethrown into a second "detached operation failed" line.
-            superviseDetached(`plugin-pubsub:${sub.emitterSlug}:${sub.name}`, "plugin.pubsub.deliver", { emitterSlug: sub.emitterSlug, name: sub.name }, () =>
-              Promise.allSettled([invoke(sub.handler, payloadJson, { chat: null, automationDepth }, depth)]),
+            superviseDetached(
+              `plugin-pubsub:${sub.emitterSlug}:${sub.name}`,
+              "plugin.pubsub.deliver",
+              { emitterSlug: spanText(sub.emitterSlug), name: spanText(sub.name) },
+              () => Promise.allSettled([invoke(sub.handler, payloadJson, { chat: null, automationDepth }, depth)]),
             );
           },
         };

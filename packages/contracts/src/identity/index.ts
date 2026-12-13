@@ -10,8 +10,8 @@
 // not a list, and `roster` reads as one. `roster` is RESERVED for the saved TEMPLATE concept
 // (`rosterPreset`, "Rosters") and never names this one.
 
-import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
-import { brandedId } from "@orb/kit/ids";
+import type { AdmittedFunder, ExternalId, Handle, UserId } from "@orb/kit/ids";
+import { brandedId, castId } from "@orb/kit/ids";
 import type { ParticipantRole } from "@orb/kit/message-author";
 import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
 import { z } from "zod";
@@ -457,6 +457,21 @@ export interface Principal extends PrincipalMint {
   readonly role: UserRoleState;
   readonly handle: Handle;
   readonly via: "cookie" | "header" | "fallback";
+}
+
+/** The caller's own account as the funder of work it asks for on itself.
+ *
+ *  @remarks Call it only on a request `Principal` at a transport-fed verb: every request path admits an enabled
+ *  account only (Spine-Identity-and-Auth §1.8). A Principal from the frozen-host bridge reads no `enabled`
+ *  gate, so calling this on one would admit a disabled account. */
+export function ownFunderOf(principal: Principal): AdmittedFunder {
+  return castId<AdmittedFunder>(principal.userId);
+}
+
+/** `userId` as a funder when a fresh read finds its account enabled, else `null`: the proof a stored or standing id
+ *  carries no request to give it. A disabled account stands as a departed one, so it funds nothing. */
+export async function admitFunder(isEnabled: ResolveUserEnabled, userId: UserId): Promise<AdmittedFunder | null> {
+  return (await isEnabled(userId)) ? castId<AdmittedFunder>(userId) : null;
 }
 
 /** The canonical viewer identity (`sessions.me`), projected from the request Principal at the transport seam.

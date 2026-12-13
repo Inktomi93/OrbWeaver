@@ -200,6 +200,15 @@ test("a log line's untyped fields keep the app's own values byte for byte and lo
   expect(echoed["drop"]).toBeUndefined();
 });
 
+test("a log line's untyped fields lose a credential spelled in a key, at the top and at depth, and keep an own key", () => {
+  const secrets = resolvedScrubSet({ credential: { secret: SHAPELESS_SECRET }, transport: null });
+  const keyed = quotedFields({ [`billed ${SHAPELESS_SECRET}`]: 1, usage: { [SHAPELESS_SECRET]: { tokensIn: 3 } }, keep: "own" }, secrets);
+  const printed = JSON.stringify(keyed);
+  expect(printed).not.toContain(SHAPELESS_SECRET);
+  expect(printed).toContain('"keep":"own"');
+  expect(printed).toContain('"tokensIn":3');
+});
+
 test("a thrown value in a log line's untyped fields is rebuilt with its class kept and its message scrubbed", () => {
   const secrets = resolvedScrubSet({ credential: { secret: SHAPELESS_SECRET }, transport: null });
   const { err } = quotedFields({ err: new TypeError(`the cache rejected ${SHAPELESS_SECRET}`) }, secrets);

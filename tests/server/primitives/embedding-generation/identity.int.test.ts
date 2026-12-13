@@ -7,6 +7,7 @@
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { EMBEDDING_TASKS } from "@orb/contracts/embeddings";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { Capability, EmbeddingImageItem, EndpointFeatures } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
@@ -180,7 +181,7 @@ test("the same OpenRouter embedder mints one generation id cold and warm", async
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.setBinding({ task: "embed", connectionId: row.id });
 
-  const cold = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  const cold = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
   const coldCapability = cold.connection.capability.kind === "embedding" ? cold.connection.capability.embedding : null;
   // Positive control: the cold read fell back to the floor's guess, so the pair is not trivially equal.
   expect(coldCapability).toMatchObject({ maxInputTokens: EMBEDDING_FLOOR.maxInputTokens });
@@ -188,7 +189,7 @@ test("the same OpenRouter embedder mints one generation id cold and warm", async
 
   up = true;
   await root.services.connection.refreshCatalog({ providerId: provider.id });
-  const warm = await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  const warm = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
   const warmCapability = warm.connection.capability.kind === "embedding" ? warm.connection.capability.embedding : null;
   // Positive control: the catalogue's window won the fold, so this arm really read the warm mirror.
   expect(warmCapability).toMatchObject({ maxInputTokens: CONTEXT_LENGTH });
@@ -363,7 +364,7 @@ async function productionGeneration(
       await caller.connection.setBinding({ task: "imageEmbed", connectionId: row.id });
     }
   }
-  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(root.ownerId, via);
+  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), via);
   return { resolved, space };
 }
 

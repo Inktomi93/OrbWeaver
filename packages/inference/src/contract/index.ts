@@ -80,6 +80,7 @@ export type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "./r
 export type { OwnServerRefusalCause, Resolved, ResolvedOn, ResponseMap } from "./resolved.ts";
 export { chatLabelOf, generationOf, generationReadOf, routesOf, statedOnConnection, withPresetWindow } from "./resolved.ts";
 export type {
+  BackendEmbeddingAccounting,
   EmbeddingExecution,
   EmbedRequest,
   ImageEmbedRequest,
@@ -96,8 +97,10 @@ export type {
 } from "./roles.ts";
 export { embedRequestTimeoutMs, imageRequestTimeoutMs } from "./roles.ts";
 // The http seam's span hook still reads this deps callback through the barrel.
-export type { AddSpanEvent } from "./runtime.ts";
+export type { AddSpanEvent, OwnSpanAttrs } from "./runtime.ts";
+export { NO_PROVIDER_SECRETS, quotedText } from "./sanitize.ts";
 export type {
+  ReportedServedModel,
   Scrubbed,
   ScrubbedError,
   ScrubbedHealth,

@@ -1,16 +1,24 @@
-// The quick-tunnel process over the `cloudflared` package's wrapper (`use`, `Tunnel.quick`, its output events), never
-// its installer. The child stays in this server's process group and dies with it; `--no-autoupdate` keeps the binary
-// from replacing itself past the pin.
+// The quick-tunnel process: the pinned, verified binary spawned directly with the server's child environment, so no
+// reserved or secret name reaches it. The child stays in this server's process group and dies with it;
+// `--no-autoupdate` keeps the binary from replacing itself past the pin.
 //
-// THE URL COMES ONLY FROM THE LINE AFTER CLOUDFLARED'S "created" BANNER. The package's own `url` event matches any
-// `https://<label>.trycloudflare.com` in any output, and the binary prints `https://api.trycloudflare.com` and
-// `https://login.trycloudflare.com` in its error lines; taking one of those would admit a foreign host and show the
-// owner a link that is not theirs. The first banner URL per process wins; later output never replaces it.
+// THE URL COMES ONLY FROM THE LINE AFTER CLOUDFLARED'S "created" BANNER. The binary prints
+// `https://api.trycloudflare.com` and `https://login.trycloudflare.com` in its error lines; matching any
+// `https://<label>.trycloudflare.com` in any output would admit a foreign host and show the owner a link that is not
+// theirs. The first banner URL per process wins; later output never replaces it.
 
+import type { ChildProcessByStdio, SpawnOptionsWithStdioTuple, StdioNull, StdioPipe } from "node:child_process";
+import { spawn } from "node:child_process";
 import process from "node:process";
-import type { ScheduleOp } from "@orb/kit/time";
-import { Tunnel, use } from "cloudflared";
-import type { OwnedRelayProcess, RelayEvents } from "./contract.ts";
+import type { Readable } from "node:stream";
+import type { OwnedRelayProcess, RelayEvents, RelayExecutionDeps } from "./contract.ts";
+
+// The one launch shape the tunnel uses, narrow enough for a test to record its options.
+type SpawnTunnel = (
+  command: string,
+  args: readonly string[],
+  options: SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe>,
+) => ChildProcessByStdio<null, Readable, Readable>;
 
 const QUICK_TUNNEL_PARENT = "trycloudflare.com";
 const QUICK_TUNNEL_LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)+$/u;
@@ -62,12 +70,19 @@ function bannerUrlReader(onUrl: (url: string) => void): (chunk: string) => void 
   };
 }
 
-/** Spawns `executable` as a quick tunnel to `origin`. `onExit` fires once, for an exit or a spawn failure. `schedule`
- *  arms the SIGKILL grace after a stop, so the caller owns the timer. */
-export function spawnQuickTunnel(executable: string, origin: string, events: RelayEvents, schedule: ScheduleOp): OwnedRelayProcess {
-  use(executable);
-  const tunnel = Tunnel.quick(origin, { "--no-autoupdate": true });
-  const child = tunnel.process;
+/** Spawns `executable` as a quick tunnel to `origin`, starting it with `deps.childEnv()`. `onExit` fires once, for an
+ *  exit or a spawn failure. `deps.schedule` arms the SIGKILL grace after a stop, so the caller owns the timer.
+ *  `deps.spawnTunnel` replaces node's `spawn` for a test that reads the launch. */
+export function spawnQuickTunnel(
+  executable: string,
+  origin: string,
+  events: RelayEvents,
+  deps: Pick<RelayExecutionDeps, "schedule" | "childEnv"> & { readonly spawnTunnel?: SpawnTunnel },
+): OwnedRelayProcess {
+  const child = (deps.spawnTunnel ?? spawn)(executable, ["tunnel", "--url", origin, "--no-autoupdate"], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: deps.childEnv(),
+  });
   const settled = new Promise<void>((resolve) => child.once("close", () => resolve()));
   let ended = false;
   let cancelForce: (() => void) | undefined;
@@ -90,12 +105,12 @@ export function spawnQuickTunnel(executable: string, origin: string, events: Rel
       events.onUrl(url);
     }
   });
-  tunnel.on("stderr", read);
-  tunnel.on("stdout", read);
-  tunnel.on("exit", (code, signal) => {
+  child.stdout.setEncoding("utf8").on("data", read);
+  child.stderr.setEncoding("utf8").on("data", read);
+  child.on("exit", (code, signal) => {
     end(`cloudflared exited (code ${String(code)}, signal ${String(signal)})`);
   });
-  tunnel.on("error", (err) => {
+  child.on("error", (err) => {
     child.kill("SIGKILL");
     end(`cloudflared failed: ${err.message}`);
   });
@@ -104,7 +119,7 @@ export function spawnQuickTunnel(executable: string, origin: string, events: Rel
       return;
     }
     child.kill("SIGINT");
-    cancelForce = schedule(() => {
+    cancelForce = deps.schedule(() => {
       child.kill("SIGKILL");
     }, RELAY_STOP_GRACE_MS);
   };

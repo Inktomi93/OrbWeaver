@@ -11,6 +11,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import type { SearchFallbackCause } from "@orb/contracts/search";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
@@ -130,7 +131,7 @@ test("a chat recall's digest search says the encoder is downloading, then waits 
   const recall = box.root.services.search
     .digests(
       {
-        ownerId: box.root.ownerId,
+        ownerId: ownFunderOf(await box.root.principalFor(box.root.ownerId)),
         scope: { chat: room.chat.id },
         queryText: "the lighthouse at dusk",
         mode: "mixB",

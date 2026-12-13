@@ -33,7 +33,7 @@
 import type { ChatDeltaKey, RouteKey, SamplerKnob } from "@orb/contracts/inference";
 import { CHAT_DELTA_KEY, CHAT_DELTA_KEYS, WARNING_CODE } from "@orb/contracts/inference";
 import { z } from "zod";
-import { scrubbedText } from "#backends/http";
+import { quotedText, scrubbedText } from "#backends/http";
 import { filteredFinish } from "#backends/language-model";
 import type { DrainCallbacks, MetadataTable, StreamDrain, WitnessBook } from "#backends/wire";
 import { foldUnnamedFields, foldWitnesses, hasOutcome, witnessBook, witnessUnnamedFields } from "#backends/wire";
@@ -66,7 +66,7 @@ export interface RawTap {
   /** Claims the next text delta when it is the refusal piece the last raw chunks carried, in arrival order. */
   readonly claimsText: NonNullable<DrainCallbacks["claimsText"]>;
   /** The refusal the watched stream carried, or `null` when it carried none. */
-  readonly eventOf: (model: string, at: number) => RefusalEvent | null;
+  readonly eventOf: (model: string, at: number, secrets: ProviderScrubSet) => RefusalEvent | null;
   /** What the stream carried that no table names, once each, in arrival order: the raw chunks this tap reads, and the
    *  stream parts the drain is handed it for (a newer SDK's part type). */
   readonly book: WitnessBook;
@@ -255,8 +255,18 @@ function itemHandlingOf(type: string): string | undefined {
   return found === undefined ? undefined : RESPONSES_ITEM_HANDLING[found];
 }
 
-function refusalEventOf(text: string, model: string, at: number): RefusalEvent | null {
-  return text === "" ? null : { kind: "refusal", at, model, category: REFUSAL_CATEGORY, explanation: text, retried: false, fallbackModel: null };
+function refusalEventOf(text: string, model: string, at: number, secrets: ProviderScrubSet): RefusalEvent | null {
+  return text === ""
+    ? null
+    : {
+        kind: "refusal",
+        at,
+        model: scrubbedText(model, secrets),
+        category: ownText`${REFUSAL_CATEGORY}`,
+        explanation: quotedText(text, secrets),
+        retried: false,
+        fallbackModel: null,
+      };
 }
 
 interface DeltaContext {
@@ -391,7 +401,7 @@ export function chatCompletionsTap(args: {
       }
     },
     claimsText: pieces.claims,
-    eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
+    eventOf: (model, at, secrets): RefusalEvent | null => refusalEventOf(words, model, at, secrets),
     book,
     serviceTier: (): string | undefined => serviceTier,
     ...(args.fingerprint === "raw-chunk" ? { fingerprint: (): string | undefined => fingerprint } : {}),
@@ -440,7 +450,7 @@ export function responsesTap(): RawTap {
         inItems += (item?.content ?? []).map((part) => (part.type === REFUSAL_PART ? (part.refusal ?? "") : "")).join("");
       }
     },
-    eventOf: (model, at): RefusalEvent | null => refusalEventOf(final ?? (streamed === "" ? inItems : streamed), model, at),
+    eventOf: (model, at, secrets): RefusalEvent | null => refusalEventOf(final ?? (streamed === "" ? inItems : streamed), model, at, secrets),
     book,
     samplerWarnings: () => [],
     serviceTier: (): string | undefined => serviceTier,
@@ -472,7 +482,7 @@ interface FoldTapArgs {
  *  arrived and no finish explains it is refused (`foldWitnesses`). A refusal is an answer, so it never trips the backstop. */
 export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; readonly events: readonly RefusalEvent[] } {
   const { tap, drained } = args;
-  const refusal = tap?.eventOf(args.model, args.at) ?? null;
+  const refusal = tap?.eventOf(args.model, args.at, args.secrets) ?? null;
   args.warnings.push(...(tap?.samplerWarnings(args.secrets) ?? []));
   foldWitnesses({
     report: tap?.book.report() ?? { things: [], truncated: false },

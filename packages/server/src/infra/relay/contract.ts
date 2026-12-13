@@ -90,7 +90,7 @@ export interface RelayExecutionDeps {
   readonly fetch: RelayAssetFetch;
   /** Arms the SIGKILL grace for a native child that ignores its stop; the root passes its unref'd timer. */
   readonly schedule: ScheduleOp;
-  /** The environment the archive extractor (`tar`) starts with. */
+  /** The environment the archive extractor (`tar`) and the tunnel child start with. */
   readonly childEnv: InferenceDeps["env"]["childProcessEnv"];
   readonly spawn?: SpawnRelay;
 }

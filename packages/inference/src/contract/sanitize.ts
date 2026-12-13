@@ -104,7 +104,7 @@ declare const quotedFieldsBrand: unique symbol;
 export type QuotedFields = { readonly [field: string]: QuotedValue } & { readonly [quotedFieldsBrand]: true };
 
 /**
- * A record whose values no type names, made fit for a log line: each string leaf kept as it was through
+ * A record whose values no type names, made fit for a log line: each key and each string leaf kept as it was through
  * {@link quotedText}, each thrown value rebuilt by {@link scrubbedError} under its own quoted message, and every other JSON
  * value as it is. A function or a symbol is dropped, as the log serializer drops it.
  *
@@ -113,7 +113,7 @@ export type QuotedFields = { readonly [field: string]: QuotedValue } & { readonl
  */
 export function quotedFields(fields: Readonly<Record<string, unknown>>, secrets: ProviderScrubSet): QuotedFields {
   const walked: { readonly [field: string]: QuotedValue } = Object.fromEntries(
-    Object.entries(fields).map(([field, value]) => [field, quotedValue(value, secrets)]),
+    Object.entries(fields).map(([field, value]) => [quotedText(field, secrets), quotedValue(value, secrets)]),
   );
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- law 4: the QuotedFields brand mints only here, over a record whose every leaf the walk minted (UNSAFE_CAST_HOMES)
   return walked as QuotedFields;

@@ -113,17 +113,25 @@ export function createMirror<T, Missing = unknown>(args: {
     return warm;
   };
 
+  // A key can carry an endpoint's own URL, so a log line or a span event quotes it scrubbed of the warm's credentials.
+  const shownKey = (secrets: ProviderScrubSet): ScrubbedText => quotedText(key, secrets);
+
   // Hold and store a complete fetch, unless an invalidate superseded the warm that fetched it. A fetch whose bytes
   // equal the readable snapshot already stored is held and never written, so a refresh of an unchanged catalog
   // neither rewrites the snapshot nor wakes what reads the store. The snapshot's own age still bounds this: past
   // the ceiling the stored copy is unreadable, so identical bytes are written again.
-  const publish = async (value: T, startedAt: number, current: (() => Promise<boolean>) | undefined): Promise<MirrorWarm<T, Missing>> => {
+  const publish = async (
+    value: T,
+    startedAt: number,
+    current: (() => Promise<boolean>) | undefined,
+    secrets: ProviderScrubSet,
+  ): Promise<MirrorWarm<T, Missing>> => {
     if (epoch !== startedAt) {
       return { ok: true, value };
     }
     // Every later step re-reads the epoch, so a replace that rotates after this read is caught by its invalidate.
     if (current !== undefined && !(await current())) {
-      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.superseded });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: shownKey(secrets), outcome: CACHE_WARM_OUTCOME.superseded });
       return { ok: true, value };
     }
     const at = deps.now();
@@ -134,7 +142,7 @@ export function createMirror<T, Missing = unknown>(args: {
     const bytes = JSON.stringify(value);
     await seed(value, at, bytes);
     if (stored?.bytes === bytes) {
-      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.unchanged });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: shownKey(secrets), outcome: CACHE_WARM_OUTCOME.unchanged });
       return { ok: true, value };
     }
     await deps.snapshotStore.write(key, JSON.stringify({ fetchedAt: at, value }));
@@ -144,12 +152,9 @@ export function createMirror<T, Missing = unknown>(args: {
       await deps.snapshotStore.deletePrefix(key);
       return { ok: true, value };
     }
-    deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.fetch });
+    deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: shownKey(secrets), outcome: CACHE_WARM_OUTCOME.fetch });
     return { ok: true, value };
   };
-
-  // A key can carry an endpoint's own URL, so a log line quotes it scrubbed of the warm's credentials.
-  const shownKey = (secrets: ProviderScrubSet): ScrubbedText => quotedText(key, secrets);
 
   const warmOnce = async (
     signal: AbortSignal,
@@ -165,14 +170,14 @@ export function createMirror<T, Missing = unknown>(args: {
       skipSnapshotOnce = false;
       const snapshot = readSnapshotFirst && (await readSnapshot(startedAt)) ? get() : null;
       if (snapshot !== null) {
-        deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.snapshot });
+        deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: shownKey(secrets), outcome: CACHE_WARM_OUTCOME.snapshot });
         return { ok: true, value: snapshot };
       }
       const fetched = await fetch(mintCatalogDial(deps.fetch, signal));
       if ("complete" in fetched) {
-        return await publish(fetched.complete, startedAt, current);
+        return await publish(fetched.complete, startedAt, current, secrets);
       }
-      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.partial });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: shownKey(secrets), outcome: CACHE_WARM_OUTCOME.partial });
       const reason = scrubbedReason(fetched.reason, secrets);
       deps.warn(
         { cache: shownKey(secrets), reason },
@@ -180,7 +185,7 @@ export function createMirror<T, Missing = unknown>(args: {
       );
       return holdFailure({ ok: false, reason, partial: fetched.partial, missing: fetched.missing }, startedAt, signal);
     } catch (err) {
-      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: key, outcome: CACHE_WARM_OUTCOME.failed });
+      deps.addSpanEvent?.(CACHE_EVENT.warm, { cache: shownKey(secrets), outcome: CACHE_WARM_OUTCOME.failed });
       deps.warn(
         { cache: shownKey(secrets), err: scrubbedCause(err, secrets) },
         "inference: catalog cold-warm failed — capability degrades to the marked-estimated fallback",
@@ -232,16 +237,16 @@ export function createMirror<T, Missing = unknown>(args: {
     warm: async (signal, fetch, secrets, current): Promise<MirrorWarm<T, Missing>> => {
       const hit = get();
       if (hit !== null) {
-        deps.addSpanEvent?.(CACHE_EVENT.hit, { cache: key });
+        deps.addSpanEvent?.(CACHE_EVENT.hit, { cache: shownKey(secrets) });
         return { ok: true, value: hit };
       }
       if (failed !== null && deps.now() - failed.at < FAILED_WARM_HOLD_MS) {
-        deps.addSpanEvent?.(CACHE_EVENT.warmHeldFailure, { cache: key });
+        deps.addSpanEvent?.(CACHE_EVENT.warmHeldFailure, { cache: shownKey(secrets) });
         return failed.warm;
       }
-      deps.addSpanEvent?.(CACHE_EVENT.miss, { cache: key });
+      deps.addSpanEvent?.(CACHE_EVENT.miss, { cache: shownKey(secrets) });
       if (inFlight !== null) {
-        deps.addSpanEvent?.(CACHE_EVENT.warmCoalesced, { cache: key });
+        deps.addSpanEvent?.(CACHE_EVENT.warmCoalesced, { cache: shownKey(secrets) });
         return await inFlight;
       }
       const run: Promise<MirrorWarm<T, Missing>> = warmOnce(signal, fetch, secrets, current).finally(() => {

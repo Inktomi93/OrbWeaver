@@ -15,7 +15,7 @@ import type {
   RefineryStageConfigPatch,
 } from "@orb/contracts/refinery";
 import type { ReportProgress, WorkloadEstimateScope, WorkloadRunScope } from "@orb/contracts/workloads";
-import type { CharacterId, RefineryRunId, RefinerySchemaId, RefinerySessionId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, RefineryRunId, RefinerySchemaId, RefinerySessionId } from "@orb/kit/ids";
 
 interface RefineryActorParams {
   readonly principal: Principal;
@@ -136,7 +136,7 @@ export interface SubmitManualRewriteParams extends RefineryActorParams {
 export type ScoreSweepOptions = WorkloadRunScope & {
   /** WHO FUNDS the sweep — the workload's persisted admitted funder; their `summarize`
    *  binding answers every card in the pass, owner-narrowed or bulk (inference program §7.5-2). */
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   /** FILL (false, the default the contribution passes) scores only cards with no score yet; REFRESH (true)
    *  re-scores every card. See `refineScoreSweepWorkloadParams`. */
   readonly rescoreAll: boolean;

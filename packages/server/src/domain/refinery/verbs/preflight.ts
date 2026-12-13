@@ -18,6 +18,7 @@
 // `substrate/output-budget.ts`: `maxOutputTokens` below is the budget the NEXT RUN WILL ACTUALLY REQUEST,
 // not a static floor the run has no obligation to honour.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { PreflightResult, RefineryRewritePayload, RefinerySessionView, RefineryStage, StagePreflight } from "@orb/contracts/refinery";
 import { REFINERY_STAGE_PAYLOADS, REFINERY_STAGES } from "@orb/contracts/refinery";
 import { DomainNotFoundError } from "@orb/kit/errors";
@@ -75,7 +76,7 @@ function stagePromptsOf(stage: RefineryStage, resolution: Awaited<ReturnType<typ
 
 export function createPreflight(ctx: RefineryContext): RefineryService["preflight"] {
   return async ({ principal, sessionId, signal }) => {
-    const ownerId = principal.userId;
+    const ownerId = ownFunderOf(principal);
     const row = await loadOwnedSessionRow(ctx.db, ownerId, sessionId);
     if (row === undefined) {
       throw new DomainNotFoundError({ kind: "refinery_session", id: sessionId });

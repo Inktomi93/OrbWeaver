@@ -15,6 +15,7 @@
 // every hidden document not on it. Adding a limit here is a correctness change at the far end, not a tuning knob.
 
 import type { ActiveChatDocumentView } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { ListActiveForChatParams } from "../contract/params.ts";
 import type { DatabankContext, DatabankService } from "../contract/service.ts";
 import { loadMetaByIds, toDocumentView } from "../persistence/queries.ts";
@@ -38,7 +39,7 @@ export function createListActiveForChat(ctx: DatabankContext): DatabankService["
     const visibleIds = isHost ? union : union.filter((id) => !hiddenSet.has(id));
     const [metas, counts] = await Promise.all([
       loadMetaByIds(ctx.db, visibleIds),
-      ctx.countChunks({ documentIds: visibleIds, model: await activeSpaceModel(ctx, principal.userId, signal) }),
+      ctx.countChunks({ documentIds: visibleIds, model: await activeSpaceModel(ctx, ownFunderOf(principal), signal) }),
     ]);
     // The credit lookup cannot miss — a meta is loaded only for an id the union produced — but the fallback
     // is an empty list rather than a non-null assertion (the row would simply carry no provenance chip).

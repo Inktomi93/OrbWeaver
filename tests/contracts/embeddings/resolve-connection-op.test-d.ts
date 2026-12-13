@@ -1,6 +1,6 @@
 import type { ResolveEmbeddingConnectionOp } from "@orb/contracts/embeddings";
 import type { UserConnection } from "@orb/contracts/inference";
-import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserConnectionId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 
 interface Snapshot {
@@ -9,7 +9,7 @@ interface Snapshot {
 
 declare const resolve: ResolveEmbeddingConnectionOp<Snapshot, AbortSignal>;
 declare const signal: AbortSignal;
-declare const ownerId: UserId;
+declare const ownerId: AdmittedFunder;
 declare const connectionId: UserConnectionId;
 declare const maybeConnectionId: UserConnectionId | undefined;
 declare const previewConnection: UserConnection;

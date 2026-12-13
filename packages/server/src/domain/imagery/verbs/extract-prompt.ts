@@ -8,7 +8,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { ExtractedPrompt, ExtractionMode } from "@orb/contracts/imagery";
-import type { CharacterId, ChatId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { ImageryNotConfiguredError, PromptExtractionFailedError } from "../contract/errors.ts";
 import type { ExtractPromptParams } from "../contract/params.ts";
@@ -32,6 +32,7 @@ async function extractText(
   args: {
     readonly caller: Principal;
     readonly runAs: Principal;
+    readonly funder: AdmittedFunder;
     readonly chatId: ChatId | undefined;
     readonly mode: ExtractionMode;
     readonly subjectCharacterId: CharacterId | undefined;
@@ -46,7 +47,7 @@ async function extractText(
   const instruction = await ctx.resolvePromptTemplate(args.runAs, args.mode);
   const { text, costUsd, estimated } = await ctx.extractQuiet({
     caller: args.caller,
-    funderUserId: args.runAs.userId,
+    funderUserId: args.funder,
     chatId,
     instruction,
     signal: args.signal,
@@ -66,13 +67,20 @@ async function extractText(
 export function createResolvePrompt(ctx: ImageryContext, deps: { readonly captionAvatar: CaptionAvatar }): ResolvePrompt {
   return async (args) => {
     if (isMultimodalMode(args.mode)) {
-      const captioned = await deps.captionAvatar({ runAs: args.runAs, mode: args.mode, subjectCharacterId: args.subjectCharacterId, signal: args.signal });
+      const captioned = await deps.captionAvatar({
+        runAs: args.runAs,
+        funder: args.funder,
+        mode: args.mode,
+        subjectCharacterId: args.subjectCharacterId,
+        signal: args.signal,
+      });
       if (captioned !== null) {
         return { prompt: captioned.prompt, source: "captioned", costUsd: captioned.costUsd };
       }
       const fell = await extractText(ctx, {
         caller: args.caller,
         runAs: args.runAs,
+        funder: args.funder,
         chatId: args.chatId,
         mode: extractionFallbackFor(args.mode),
         subjectCharacterId: args.subjectCharacterId,
@@ -84,6 +92,7 @@ export function createResolvePrompt(ctx: ImageryContext, deps: { readonly captio
     const extracted = await extractText(ctx, {
       caller: args.caller,
       runAs: args.runAs,
+      funder: args.funder,
       chatId: args.chatId,
       mode: args.mode,
       subjectCharacterId: args.subjectCharacterId,
@@ -96,9 +105,11 @@ export function createResolvePrompt(ctx: ImageryContext, deps: { readonly captio
 
 export function createExtractPrompt(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): ImageryService["extractPrompt"] {
   return async (p: ExtractPromptParams): Promise<ExtractedPrompt> => {
+    const room = await ctx.resolveRoomRunAs(p.caller, p.chatId, { mode: p.mode, subjectCharacterId: p.subjectCharacterId });
     const resolved = await deps.resolvePrompt({
       caller: p.caller,
-      runAs: (await ctx.resolveRoomRunAs(p.caller, p.chatId, { mode: p.mode, subjectCharacterId: p.subjectCharacterId })).principal,
+      runAs: room.principal,
+      funder: room.funder,
       chatId: p.chatId,
       mode: p.mode,
       subjectCharacterId: p.subjectCharacterId,

@@ -1,5 +1,5 @@
 import { DomainOperationError } from "@orb/kit/errors";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 
 /** The owning contribution refused admission before creating a workload row. */
 export const WORKLOAD_NOT_ADMISSIBLE = "not_admissible";
@@ -46,7 +46,7 @@ export const WORKLOAD_RESULT_INVALID_REASON = "This job finished, but its result
 export const WORKLOAD_UNFUNDED = "workload_unfunded";
 
 /** Narrow persisted funding only when a workload requests generative model work. */
-export function requireWorkloadFunder(funderUserId: UserId | null): UserId {
+export function requireWorkloadFunder(funderUserId: AdmittedFunder | null): AdmittedFunder {
   if (funderUserId === null) {
     throw new DomainOperationError(WORKLOAD_UNFUNDED, "This run has no admitted model funder. Start a new run to authorize model work.");
   }

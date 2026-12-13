@@ -31,7 +31,7 @@ import type { PluginDisplayTransformRegistration, PluginInstance } from "@orb/co
 import { errorMessage } from "@orb/kit/error-message";
 import type { PluginId } from "@orb/kit/ids";
 import type { ScheduleOp } from "@orb/kit/time";
-import { addSpanEvent } from "#foundation/observability";
+import { addSpanEvent, spanText } from "#foundation/observability";
 
 import type { TransformForDisplayParams } from "../contract/params.ts";
 import type { PluginDisplayChange, PluginDisplayTransformResult } from "../contract/results.ts";
@@ -77,7 +77,10 @@ async function applyBounded(
     const answer = await Promise.race([invoke(transform.handler, argsJson, orphan.signal), deadline]);
     return typeof answer === "string" ? { text: answer } : answer;
   } catch (error) {
-    addSpanEvent(DISPLAY_TRANSFORM_SKIPPED_EVENT, { transform: transform.name, error: errorMessage(error) });
+    addSpanEvent(DISPLAY_TRANSFORM_SKIPPED_EVENT, {
+      transform: spanText(transform.name),
+      error: spanText(errorMessage(error)),
+    });
     return { skip: "failed" };
   } finally {
     cancelTimer?.();

@@ -83,7 +83,6 @@
     "@trpc/server": "catalog:",
     "@types/html-to-text": "catalog:",
     "acme-client": "catalog:",
-    "cloudflared": "catalog:",
     "drizzle-orm": "catalog:",
     "fflate": "catalog:",
     "hono": "catalog:",

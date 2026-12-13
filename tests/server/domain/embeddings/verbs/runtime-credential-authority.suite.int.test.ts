@@ -1,6 +1,7 @@
 // @subject packages/inference/src/roles/executor.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/resync.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { toChatRequest } from "@orb/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
@@ -40,10 +41,14 @@ test("in-place key replacement before the next pinned call uses the current decr
   const after = "after-replacement-funding-key";
   const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: before });
   const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed", credentialId: key.id });
-  const snapshot = await createResolveEmbeddingConnection(app.runtime, harness.principalFor)(harness.ownerId, "embed", {
-    signal: new AbortController().signal,
-    connectionId: connection.connectionId,
-  });
+  const snapshot = await createResolveEmbeddingConnection(app.runtime, harness.principalFor)(
+    ownFunderOf(await harness.principalFor(harness.ownerId)),
+    "embed",
+    {
+      signal: new AbortController().signal,
+      connectionId: connection.connectionId,
+    },
+  );
   if (snapshot === null) {
     throw new Error("the saved encoder did not resolve");
   }

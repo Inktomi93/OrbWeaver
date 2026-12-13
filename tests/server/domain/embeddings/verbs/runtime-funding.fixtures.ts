@@ -1,4 +1,5 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { FactsReach, ProviderId, Task, TokenPricing } from "@orb/contracts/inference";
 import { builtinProvider, declaredCapabilitySchema, RERANK_REQUEST, TASKS, taskDef, WIRE } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
@@ -418,7 +419,7 @@ export async function pinGeneration(
 ): Promise<Awaited<ReturnType<Fixtures["app"]["embeddings"]["resolveGeneration"]>>> {
   await harness.services.connection.setBinding({ principal: await harness.principalFor(harness.ownerId), task, connectionId });
   await harness.settleBackground();
-  const generation = await harness.app.embeddings.resolveGeneration(harness.ownerId, task);
+  const generation = await harness.app.embeddings.resolveGeneration(ownFunderOf(await harness.principalFor(harness.ownerId)), task);
   await harness.settleBackground();
   return generation;
 }

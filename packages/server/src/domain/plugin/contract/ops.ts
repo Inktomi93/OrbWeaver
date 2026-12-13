@@ -31,7 +31,7 @@ import type {
 } from "@orb/contracts/plugin";
 import type { PluginToolHandle } from "@orb/contracts/tool-use";
 import type { UpsertEntriesOp } from "@orb/contracts/world-info";
-import type { AssetId, CharacterId, ChatId, DocumentId, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, DocumentId, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
 import type { SerialLanes } from "@orb/kit/serial-lanes";
 
 /** Per-plugin serialization for durable rows, guest state, registrations, and provider contributions. */
@@ -253,7 +253,7 @@ export interface PluginHostOps {
      *  the INSTALLER's own CAS through the owner-gated asset read. An unliftable schema or an asset the
      *  installer does not own is a typed refusal of the CALL — never a silent drop, and never the plugin. */
     readonly quiet: (req: {
-      readonly installerUserId: UserId;
+      readonly installerUserId: AdmittedFunder;
       /** The calling install: its `plugin-grant` binding answers before the installer's own. */
       readonly pluginId: PluginId;
       readonly prompt: string;

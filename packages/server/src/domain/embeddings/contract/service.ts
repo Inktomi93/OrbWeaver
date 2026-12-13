@@ -30,6 +30,7 @@ import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { EmbeddingExecution, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import type {
+  AdmittedFunder,
   AssetId,
   CharacterEmbeddingId,
   CharacterId,
@@ -143,7 +144,7 @@ export interface EmbeddingsContext {
   readonly db: Db;
   /** The per-FUNDER role-client bundle (inference program §7.5-2): a vector task is `scope: "owner"`, so the
    *  entity's OWNER funds the embed and DEFINES the space (their `embed`/`imageEmbed` binding). */
-  readonly roleClientsFor: (ownerId: UserId) => Promise<RoleClientsWithSignal>;
+  readonly roleClientsFor: (funder: AdmittedFunder) => Promise<RoleClientsWithSignal>;
   /** The owner's Utility-role preset params (D304), `undefined` under task defaults — avatar analysis sampling. */
   readonly resolveUtilityPresetParams: ResolveUtilityPresetParams;
   /** An analysis item's word lists expanded once, for the route its image is read on. */
@@ -185,7 +186,7 @@ export interface EmbeddingsService {
     assetId: AssetId,
     options: { readonly force?: boolean; readonly embedderChanged?: boolean | undefined; readonly signal: AbortSignal },
   ) => Promise<StoreResult | null>;
-  readonly resolveGeneration: (ownerId: UserId, task: EmbeddingTask, via?: EmbeddingTask) => Promise<PinnedGeneration>;
+  readonly resolveGeneration: (ownerId: AdmittedFunder, task: EmbeddingTask, via?: EmbeddingTask) => Promise<PinnedGeneration>;
   /** Bring the owner's stored targets in line with what their vector bindings resolve to now, moving any that
    *  differ (which queues the rebuild through {@link EmbeddingsContext.onTargetGenerationMoved}). A binding that
    *  cannot resolve yet moves nothing and does not throw: its first write after it can resolve moves it. Every move
@@ -256,7 +257,7 @@ export interface EmbeddingsService {
 }
 
 /** The DI bundle the indexer handlers close over (assembled at `entry/`). */
-export interface EmbeddingsIndexerContext extends Pick<EmbeddingsContext, "roleClientsFor"> {
+export interface EmbeddingsIndexerContext extends Pick<EmbeddingsContext, "roleClientsFor" | "isAccountEnabled"> {
   readonly logger: Logger;
   readonly indexAsset: EmbeddingsService["indexAsset"];
   readonly store: EmbeddingsService["store"];

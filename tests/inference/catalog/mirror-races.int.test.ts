@@ -52,7 +52,7 @@ function harness(initial?: Rows): Harness {
       fetch: (): Promise<Response> => Promise.reject(new Error("the mirror case dials nothing")),
       now: () => now,
       addSpanEvent: (name, attributes) => {
-        const outcome = attributes?.["outcome"];
+        const outcome = attributes["outcome"];
         events.push(typeof outcome === "string" ? `${name}:${outcome}` : name);
       },
       snapshotStore: {

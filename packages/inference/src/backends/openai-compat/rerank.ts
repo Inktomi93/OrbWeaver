@@ -31,7 +31,7 @@ import {
 } from "#backends/http";
 import { reportedCostOf } from "#backends/language-model";
 import { embeddingCostOf } from "#backends/wire";
-import type { RerankRequest, RerankSide, ScrubbedText } from "#contract";
+import type { ReportedServedModel, RerankRequest, RerankSide, ScrubbedText } from "#contract";
 import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
@@ -117,7 +117,12 @@ function toResult(response: RerankResponse, documents: readonly RerankDocument[]
 // One reranker call is one batch: the sent documents are its inputs, and the wire states a total token count and, on a
 // server that bills by search unit, the units. A router that states the charge (OpenRouter's `usage.cost`) is the spend, ahead
 // of any price the connection declares.
-function batchObservationOf(req: RerankRequest, docs: readonly RerankDocument[], response: RerankResponse, at: number): EmbeddingBatchObservation {
+function batchObservationOf(
+  req: RerankRequest,
+  docs: readonly RerankDocument[],
+  response: RerankResponse,
+  at: number,
+): ReportedServedModel<EmbeddingBatchObservation> {
   const totalTokens = response.usage?.total_tokens ?? null;
   const searchUnits = response.usage?.search_units ?? null;
   const carriesImage = (typeof req.query !== "string" && req.query.image !== undefined) || docs.some((doc) => doc.image !== undefined);

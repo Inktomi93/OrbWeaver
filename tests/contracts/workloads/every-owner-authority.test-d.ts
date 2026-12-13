@@ -6,7 +6,7 @@ import type {
   WorkloadRunContext,
   WorkloadRunScope,
 } from "@orb/contracts/workloads";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 
 test("null and request identity cannot stand in for execution authority", () => {
@@ -30,5 +30,5 @@ test("trusted admission states nullable funding and request admission cannot ove
   expectTypeOf<Extract<StartWorkloadParams, { caller: null }>["funderUserId"]>().toEqualTypeOf<UserId | null>();
   expectTypeOf<{ caller: null }>().not.toExtend<Pick<Extract<StartWorkloadParams, { caller: null }>, "caller" | "funderUserId">>();
   expectTypeOf<Extract<StartWorkloadParams, { caller: object }>["funderUserId"]>().toEqualTypeOf<undefined>();
-  expectTypeOf<WorkloadRunContext["funderUserId"]>().toEqualTypeOf<UserId | null>();
+  expectTypeOf<WorkloadRunContext["funderUserId"]>().toEqualTypeOf<AdmittedFunder | null>();
 });

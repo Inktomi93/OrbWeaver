@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/embeddings/indexer/image.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { EMBEDDING_FLOOR } from "@orb/contracts/inference";
 import {
   assets,
@@ -17,7 +18,7 @@ import {
   documents,
   imageIndexSkips,
 } from "@orb/db";
-import type { AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -94,12 +95,12 @@ async function bindEmbedder(root: ServerTestHarness): Promise<Awaited<ReturnType
 }
 
 async function embedSpace(root: ServerTestHarness, ownerId: UserId): Promise<{ readonly space: string }> {
-  const generation = await root.app.embeddings.resolveGeneration(ownerId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(ownerId)), "embed");
   return generation;
 }
 
 function digestOf(args: {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly chatId: ChatId;
   readonly scoped: CharacterId;
   readonly speakers: readonly CharacterId[];
@@ -174,7 +175,7 @@ test("a digest lands nothing once its chat or its scoped character is gone, and 
 
   // Control: with every parent present the digest and its speaker land.
   const digest = (blockIdx: number, chatId: ChatId, scopedId: CharacterId, speakerIds: readonly CharacterId[]): StoreParams =>
-    digestOf({ ownerId: host.userId, chatId, scoped: scopedId, speakers: speakerIds, model: space, blockIdx });
+    digestOf({ ownerId: ownFunderOf(host), chatId, scoped: scopedId, speakers: speakerIds, model: space, blockIdx });
   expect((await root.app.embeddings.store(digest(0, room.chatId, room.characterId, [room.characterId]))).outcome).toBe("written");
   expect(await rows(room.chatId)).toEqual([0]);
 
@@ -217,7 +218,7 @@ test("a verbatim segment lands nothing once its chat is gone", async () => {
     const text = `A verbatim block ${blockIdx}.`;
     return {
       lens: "segment",
-      ownerId: host.userId,
+      ownerId: ownFunderOf(host),
       chatId: room.chatId,
       blockIdx,
       chunkIdx: 0,
@@ -255,7 +256,7 @@ test("a document chunk lands nothing once its document is gone", async () => {
   const chunk = (chunkIdx: number): StoreParams => ({
     lens: "chunk",
     signal: new AbortController().signal,
-    ownerId: host.userId,
+    ownerId: ownFunderOf(host),
     content: `A document slice ${chunkIdx}.`,
     model: space,
     fkRefs: { documentId: document.id, chunkIdx, charStart: 0, charEnd: 1 },

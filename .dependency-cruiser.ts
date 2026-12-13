@@ -662,7 +662,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/infra/plugin-host/warm-runtime-pool.ts": "WarmRuntimePool: the runtime pool its unit suite constructs with a failing retirement",
   "packages/server/src/infra/plugin-host/watchdog-policy.ts":
     "brokerWatchdogFailure: the watchdog's judgement its unit suite drives with an injected clock, which no door reaches inside the watchdog process",
-  "packages/server/src/infra/relay/quick-tunnel.ts": "RELAY_STOP_GRACE_MS: the relay's stop grace",
+  "packages/server/src/infra/relay/quick-tunnel.ts":
+    "RELAY_STOP_GRACE_MS and spawnQuickTunnel: the relay's stop grace, and the tunnel launch its own suite drives with an injected spawn to read the child's environment",
   "packages/server/src/infra/upstream-update/adapter.ts": "parseLatestRelease and parseMainHead: the pure release and head parsers",
   "packages/server/src/entry/compose/portability.ts":
     "LIFECYCLE_DOORS, NON_PORTABLE_CANON and PORTABLE_CANON_TABLES: the D329 portability registries their suites check",

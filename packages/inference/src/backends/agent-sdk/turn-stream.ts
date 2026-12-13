@@ -26,6 +26,7 @@ import type {
   ChatResult,
   ProviderScrubSet,
   RateLimitSnapshot,
+  ReportedServedModel,
   ScrubbedText,
   ToolCallInput,
 } from "#contract";
@@ -173,7 +174,7 @@ interface SdkMetadata {
   warmSpareClaimed: boolean | null;
   sdkSessionId: AgentSdkSessionId | null;
   apiKeySource: AgentSdkApiKeySource | null;
-  servedModel: string | null;
+  servedModel: ScrubbedText | null;
 }
 
 // Owns all turn-local state; `finish()`/`finishWithError()` are the only exits.
@@ -241,7 +242,7 @@ class TurnAccumulator {
     this.startedAt = ctx.now();
   }
 
-  private buildUsage(): ChatUsage {
+  private buildUsage(): ReportedServedModel<ChatUsage> {
     return {
       model: this.ctx.model,
       servedModel: this.meta.servedModel,
@@ -285,7 +286,7 @@ class TurnAccumulator {
       ...(this.sessionId !== null ? { sessionId: this.sessionId } : {}),
       ...(this.meta.apiKeySource !== null ? { apiKeySource: this.meta.apiKeySource } : {}),
       requestedModel: this.ctx.model,
-      ...(this.meta.servedModel !== null ? { servedModel: scrubbedText(this.meta.servedModel, this.ctx.secrets) } : {}),
+      ...(this.meta.servedModel !== null ? { servedModel: this.meta.servedModel } : {}),
       ...(this.ctx.disposition !== undefined ? { disposition: this.ctx.disposition } : {}),
       terminalReason: this.terminalReason,
       numTurns: this.numTurns,
@@ -475,7 +476,7 @@ function handleSystem(acc: TurnAccumulator, message: Narrow<"system">): void {
       return;
     case "init":
       acc.meta.apiKeySource = reportedMember(acc, "apiKeySource", message.apiKeySource, agentSdkApiKeySourceSchema);
-      acc.meta.servedModel = message.model;
+      acc.meta.servedModel = scrubbedText(message.model, acc.ctx.secrets);
       acc.runtimeModel = message.model;
       return;
     default:
@@ -488,17 +489,20 @@ function handleRefusal(
   message: (Narrow<"system"> & { subtype: "model_refusal_fallback" }) | (Narrow<"system"> & { subtype: "model_refusal_no_fallback" }),
 ): void {
   const retried = message.subtype === "model_refusal_fallback";
+  const category =
+    message.api_refusal_category === undefined || message.api_refusal_category === null ? null : scrubbedText(message.api_refusal_category, acc.ctx.secrets);
+  const explanation = message.api_refusal_explanation ?? null;
+  const fallbackModel = retried ? message.fallback_model : null;
   acc.emit({
     kind: "refusal",
     at: acc.ctx.now(),
-    model: message.original_model,
-    category: message.api_refusal_category ?? null,
-    explanation: message.api_refusal_explanation ?? null,
+    model: scrubbedText(message.original_model, acc.ctx.secrets),
+    category,
+    explanation: explanation === null ? null : quotedText(explanation, acc.ctx.secrets),
     retried,
-    fallbackModel: retried ? message.fallback_model : null,
+    fallbackModel: fallbackModel === null ? null : scrubbedText(fallbackModel, acc.ctx.secrets),
   });
-  const category = message.api_refusal_category ?? null;
-  acc.log.refusal({ category: category === null ? null : scrubbedText(category, acc.ctx.secrets), retried });
+  acc.log.refusal({ category, retried });
 }
 
 function handleCompactBoundary(acc: TurnAccumulator, message: Narrow<"system"> & { subtype: "compact_boundary" }): void {
@@ -663,9 +667,10 @@ function detectModelDowngrade(acc: TurnAccumulator, message: Narrow<"result">): 
   const requestedCanon = canonicalize(acc.runtimeModel ?? acc.ctx.model);
   const unexpected = billed.filter((m) => canonicalize(m) !== requestedCanon);
   if (unexpected.length > 0) {
-    acc.meta.servedModel = billed.length === 1 ? (billed[0] ?? null) : null;
-    acc.log.drift({ requested: acc.ctx.model, billed: billed.map((model) => scrubbedText(model, acc.ctx.secrets)) });
-    acc.emit({ kind: "model_downgrade", at: acc.ctx.now(), requested: acc.ctx.model, billed });
+    const shown = billed.map((model) => scrubbedText(model, acc.ctx.secrets));
+    acc.meta.servedModel = shown.length === 1 ? (shown[0] ?? null) : null;
+    acc.log.drift({ requested: acc.ctx.model, billed: shown });
+    acc.emit({ kind: "model_downgrade", at: acc.ctx.now(), requested: acc.ctx.model, billed: shown });
   }
 }
 
@@ -701,8 +706,9 @@ function checkPermissionDenials(acc: TurnAccumulator, message: Narrow<"result">)
   if (toolNames.length === 0) {
     return;
   }
-  acc.emit({ kind: "permission_leak", at: acc.ctx.now(), toolNames });
-  acc.log.leak({ model: acc.ctx.model, toolNames: toolNames.map((name) => scrubbedText(name, acc.ctx.secrets)) });
+  const shown = toolNames.map((name) => scrubbedText(name, acc.ctx.secrets));
+  acc.emit({ kind: "permission_leak", at: acc.ctx.now(), toolNames: shown });
+  acc.log.leak({ model: acc.ctx.model, toolNames: shown });
 }
 
 function handleResult(acc: TurnAccumulator, message: Narrow<"result">): void {

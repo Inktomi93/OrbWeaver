@@ -6,7 +6,7 @@ import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { GetUserSettingsOp } from "@orb/contracts/settings";
 import type { IsToolDrivableByOp, ListDrivableToolNamesOp, ResolveToolsOp } from "@orb/contracts/tool-use";
 import type { ChatToolDefinition, RoleClientsWithSignal, ToolCallInput } from "@orb/inference";
-import type { AssetId, ChatId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, ChatId } from "@orb/kit/ids";
 import type { AutomationOps, ListRuleTools } from "./ops.ts";
 
 export interface AutomationRuntimeDeps<TSet> {
@@ -43,7 +43,7 @@ export interface AutomationRuntimeDeps<TSet> {
       },
     ) => Promise<readonly ToolCallRecord[]>;
   };
-  readonly roleClientsFor: (funderUserId: UserId, actor?: BindingActor) => Promise<RoleClientsWithSignal>;
+  readonly roleClientsFor: (funder: AdmittedFunder, actor?: BindingActor) => Promise<RoleClientsWithSignal>;
   readonly resolveUtilityPresetParams: ResolveUtilityPresetParams;
   readonly newToolCallId: () => ToolCallId;
 }

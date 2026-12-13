@@ -6,7 +6,7 @@
 
 import type { CharacterDossier, HomeView, ThemeDetail, ThemeLevel } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
-import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, UserId } from "@orb/kit/ids";
 import { cosineSim } from "@orb/kit/vector-math";
 
 import type { DiscoveryContext, DiscoveryService, ViewsDeps } from "../contract/service.ts";
@@ -84,7 +84,7 @@ async function themeDetail(db: Db, deps: ViewsDeps, args: { ownerId: UserId; clu
 async function characterDossier(
   db: Db,
   deps: ViewsDeps,
-  args: { ownerId: UserId; characterId: CharacterId; signal: AbortSignal },
+  args: { ownerId: AdmittedFunder; characterId: CharacterId; signal: AbortSignal },
 ): Promise<CharacterDossier | null> {
   const { ownerId, characterId, signal } = args;
   const card = await readOwnedCardFacet(db, ownerId, characterId);

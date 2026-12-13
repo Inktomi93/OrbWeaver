@@ -1,8 +1,8 @@
 // Generation changes rebuild every vector scope under the same owner and supervision contract.
 // Live indexing gates only ordinary catch-up; a moved or stale target must rebuild even when it is off.
 
+import type { WorkloadKind } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
-import type { SpanAttrs } from "#foundation/observability";
 import { createDetachedSupervision } from "#foundation/observability";
 import type { EmbeddingReindexDeps, EmbeddingReindexTriggers } from "../contract/reindex.ts";
 
@@ -12,7 +12,7 @@ const GENERATION_REDERIVED_EVENT = "embeddings.generationRederived";
 
 interface EmbedSweep {
   readonly requestId: string;
-  readonly attrs: SpanAttrs;
+  readonly attrs: { readonly workloadKind: WorkloadKind };
   readonly start: () => Promise<unknown>;
 }
 
@@ -51,7 +51,7 @@ export function createEmbeddingReindexTriggers(deps: EmbeddingReindexDeps): Embe
     const mode = scope === null ? "bulk" : "singular";
     // A rebuild's databank and memory runs carry the flag too, so each holds its own slot beside a plain run.
     const rebuild = embedderChanged ? { embedderChanged } : {};
-    const sweep = (workloadKind: string, start: () => Promise<unknown>): EmbedSweep => ({
+    const sweep = (workloadKind: WorkloadKind, start: () => Promise<unknown>): EmbedSweep => ({
       requestId: `embed-reindex:${workloadKind}:${scope ?? "all"}:${at}`,
       attrs: { workloadKind },
       start,

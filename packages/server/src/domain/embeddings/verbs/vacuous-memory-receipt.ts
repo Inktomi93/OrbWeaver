@@ -2,6 +2,7 @@
 // A disabled owner gets no receipt: resolving one can width-probe their encoder and purge their vectors on a target
 // move, so their memory stays owed until they are enabled, as a departed owner's would.
 
+import { admitFunder } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
 import type { VacuousMemoryReceipt, VacuousMemoryReceiptDeps } from "../contract/reindex.ts";
 
@@ -9,7 +10,8 @@ import type { VacuousMemoryReceipt, VacuousMemoryReceiptDeps } from "../contract
 
 export function createVacuousMemoryReceipt(deps: VacuousMemoryReceiptDeps): (ownerId: UserId) => Promise<VacuousMemoryReceipt | null> {
   return async (ownerId) => {
-    if (!(await deps.isAccountEnabled(ownerId))) {
+    const funder = await admitFunder(deps.isAccountEnabled, ownerId);
+    if (funder === null) {
       return null;
     }
     const enabled = await deps.isMemoryEnabled(ownerId);
@@ -17,7 +19,7 @@ export function createVacuousMemoryReceipt(deps: VacuousMemoryReceiptDeps): (own
     if (enabled && onlyIf === null) {
       return null;
     }
-    const generation = await deps.embeddings.resolveGeneration(ownerId, "embed");
-    return { ownerId, model: generation.space, generationId: generation.id, generationEpoch: generation.epoch, onlyIf };
+    const generation = await deps.embeddings.resolveGeneration(funder, "embed");
+    return { ownerId: funder, model: generation.space, generationId: generation.id, generationEpoch: generation.epoch, onlyIf };
   };
 }

@@ -66,7 +66,11 @@ const DEFAULT_MAX_REDIRECTS = 3;
 // Bounds connect + headers + the redirect chain; the streamed body read is bounded by maxBytes.
 const DEFAULT_DEADLINE_MS = 15_000;
 
-function superviseEgressCleanup(context: EgressContext, reason: string, operation: () => Promise<unknown>): void {
+// Why a cleanup outlived its request, as the trace names it.
+const EGRESS_CLEANUP_REASONS = ["reader-discarded", "body-discarded", "agent-close", "redirect-hop", "provider-body"] as const;
+type EgressCleanupReason = (typeof EGRESS_CLEANUP_REASONS)[number];
+
+function superviseEgressCleanup(context: EgressContext, reason: EgressCleanupReason, operation: () => Promise<unknown>): void {
   context.cleanupSequence += 1;
   const { superviseSettled: settled } = createDetachedSupervision(context.log, context.traces);
   const completion = settled(`egress-cleanup:${String(context.cleanupSequence)}`, "egress.cleanup", { reason }, async () => {

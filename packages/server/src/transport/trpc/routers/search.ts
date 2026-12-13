@@ -3,6 +3,7 @@
 // supplied from the resolved `Principal.userId` — never client input (no caller-supplied owner).
 // Thin: validate → `ctx.services.search.<verb>` → map errors.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import {
   fieldSearchInputSchema,
   fieldSearchResultSchema,
@@ -45,7 +46,7 @@ export const searchRouter = t.router({
     .input(similarArtInputSchema)
     .query(({ ctx, input, signal }) =>
       ctx.services.search.similarArt({
-        ownerId: ctx.auth.userId,
+        ownerId: ownFunderOf(ctx.auth),
         characterId: input.characterId,
         topN: input.topN,
         lens: input.lens,
@@ -61,7 +62,7 @@ export const searchRouter = t.router({
     .query(({ ctx, input, signal }) =>
       ctx.services.search.search({
         signal: procedureSignal(signal),
-        ownerId: ctx.auth.userId,
+        ownerId: ownFunderOf(ctx.auth),
         query: input.query,
         topN: input.topN,
         over: input.over,

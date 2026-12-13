@@ -17,9 +17,10 @@
 
 import type { GoogleProviderMetadata } from "@ai-sdk/google";
 import { z } from "zod";
+import { quotedText, scrubbedText } from "#backends/http";
 import type { StreamDrain } from "#backends/wire";
 import { fieldsReadBy, METADATA_READER, VENDOR_METADATA_WITNESS } from "#backends/wire";
-import type { RefusalEvent } from "#contract";
+import type { ProviderScrubSet, RefusalEvent } from "#contract";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 // Every finish or prompt-block reason Google documents (the generate-content API reference's `FinishReason` and
@@ -168,7 +169,7 @@ function explanationOf(facts: GoogleVendorFacts, verdict: FinishVerdict | undefi
 
 /** The refusal event for a drained turn, or `null` when the turn was not blocked. The vendor's finish reason is the
  *  gate ({@link googleBlocked}). */
-export function googleRefusalOf(drain: StreamDrain, model: string, at: number): RefusalEvent | null {
+export function googleRefusalOf(drain: StreamDrain, model: string, at: number, secrets: ProviderScrubSet): RefusalEvent | null {
   if (!googleBlocked(drain.finish)) {
     return null;
   }
@@ -176,9 +177,9 @@ export function googleRefusalOf(drain: StreamDrain, model: string, at: number): 
   return {
     kind: "refusal",
     at,
-    model,
-    category: facts.blockReason ?? drain.finish.raw ?? drain.finish.unified,
-    explanation: explanationOf(facts, verdictOf(drain.finish.raw)),
+    model: scrubbedText(model, secrets),
+    category: scrubbedText(facts.blockReason ?? drain.finish.raw ?? drain.finish.unified, secrets),
+    explanation: quotedText(explanationOf(facts, verdictOf(drain.finish.raw)), secrets),
     retried: false,
     fallbackModel: null,
   };

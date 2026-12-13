@@ -216,6 +216,7 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     loadCardText,
     loadCharacterOwner,
     roleClientsFor,
+    isAccountEnabled: deps.isAccountEnabled,
     backgroundSignal: deps.backgroundSignal,
   });
   eventBus.subscribe(createEmbeddingsIndexerSubscription({ getEffectiveConfig: deps.getEffectiveConfig, indexer }));

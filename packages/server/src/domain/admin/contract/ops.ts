@@ -2,7 +2,7 @@ import type { GetCharacterCardOp, LoadCharacterCardTextOp } from "@orb/contracts
 import type { CardTextStoreInput, StoreResult } from "@orb/contracts/embeddings";
 import type { ListSessionsForUserOp, RevokeAllSessionsForUserOp, RevokeSessionOp } from "@orb/contracts/session";
 import type { RoleClientsWithSignal } from "@orb/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import type { AdminContext } from "./service.ts";
 import type { LinkExternalIdStatement, LocalUserInsertStatement, RevokeAllForUserStatement } from "./session-statements.ts";
 
@@ -24,5 +24,5 @@ export interface AdminCardEmbedDeps {
   readonly getCard: GetCharacterCardOp;
   readonly loadCardText: LoadCharacterCardTextOp;
   readonly store: (input: CardTextStoreInput & { readonly signal: AbortSignal }) => Promise<StoreResult>;
-  readonly roleClientsFor: (funderUserId: UserId) => Promise<Pick<RoleClientsWithSignal, "resolved">>;
+  readonly roleClientsFor: (funder: AdmittedFunder) => Promise<Pick<RoleClientsWithSignal, "resolved">>;
 }

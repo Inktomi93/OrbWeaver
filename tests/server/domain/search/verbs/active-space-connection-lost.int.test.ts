@@ -4,8 +4,10 @@
 // @subject packages/server/src/domain/search/persistence/space.ts
 // @subject packages/server/src/domain/search/substrate/retrieval-degrade.ts
 // @subject packages/server/src/domain/search/substrate/semantic-fallback.ts
+
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { SEARCH_SPACE_REINDEXING } from "@orb/contracts/search";
 import { userConnections } from "@orb/db";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -60,7 +62,7 @@ async function readyGeneration(held: HeldDb, root: ServerTestHarness): Promise<R
   await root.settleBackground();
   const query = {
     signal: new AbortController().signal,
-    ownerId: principal.userId,
+    ownerId: ownFunderOf(principal),
     query: "orbital ledger",
     over: "entities",
     scope: { kind: "owner" },

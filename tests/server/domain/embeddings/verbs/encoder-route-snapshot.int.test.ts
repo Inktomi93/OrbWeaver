@@ -1,6 +1,8 @@
 // @subject packages/server/src/domain/embeddings/verbs/runtime-connection.ts
 // @subject packages/server/src/domain/embeddings/substrate/seed-embedding.ts
 // @subject packages/server/src/primitives/embedding-generation/binding.ts
+
+import { ownFunderOf } from "@orb/contracts/identity";
 import {
   BUILT_IN_EMBED_DIMS,
   CUSTOM_OPENAI_PROVIDER_ID,
@@ -60,8 +62,14 @@ test("runtime operation capabilities retain stateful chat and concrete embedding
   ).resolved;
   expect(supportsManagedCompaction(resolved)).toBe(true);
   const snapshot = createResolveEmbeddingConnection(app.runtime, async () => ownerPrincipal);
-  const remoteSnapshot = await snapshot(ownerPrincipal.userId, "embed", { signal: new AbortController().signal, connectionId: remote.id });
-  const localSnapshot = await snapshot(ownerPrincipal.userId, "embed", { signal: new AbortController().signal, connectionId: local.id });
+  const remoteSnapshot = await snapshot(ownFunderOf(ownerPrincipal), "embed", {
+    signal: new AbortController().signal,
+    connectionId: remote.id,
+  });
+  const localSnapshot = await snapshot(ownFunderOf(ownerPrincipal), "embed", {
+    signal: new AbortController().signal,
+    connectionId: local.id,
+  });
   expect(remoteSnapshot).toMatchObject({ api: ENCODER_IDENTITY_NO_API, wire: "openai-compat", execution: { widthProbeTimeoutMs: 4321, seedVectors: false } });
   expect(localSnapshot).toMatchObject({ api: ENCODER_IDENTITY_NO_API, wire: "local-light", execution: { widthProbeTimeoutMs: 600_000, seedVectors: true } });
   if (remoteSnapshot === null) {
@@ -132,13 +140,13 @@ test("a shipped avatar stored on the local-light image encoder takes its package
   const avatar = await shippedAvatar();
   const { assetId } = await root.app.assets.store({ automationDepth: 0, principal: owner, ...avatar, kind: "avatar" });
   await root.settleBackground();
-  const generation = await root.app.embeddings.resolveGeneration(owner.userId, "imageEmbed");
+  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(owner), "imageEmbed");
   expect(encoded).toEqual([]);
 
   const seeded = await root.app.embeddings.store({
     signal: new AbortController().signal,
     lens: "image-raw",
-    ownerId: owner.userId,
+    ownerId: ownFunderOf(owner),
     assetId,
     content: avatar.bytes,
     model: generation.space,
@@ -153,7 +161,7 @@ test("a shipped avatar stored on the local-light image encoder takes its package
   const live = await root.app.embeddings.store({
     signal: new AbortController().signal,
     lens: "image-raw",
-    ownerId: owner.userId,
+    ownerId: ownFunderOf(owner),
     assetId,
     content: changed,
     model: generation.space,
@@ -182,7 +190,7 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
     model,
     allowBackground: true,
   });
-  const localSnapshot = await createResolveEmbeddingConnection(root.app.runtime, async () => owner)(owner.userId, "imageEmbed", {
+  const localSnapshot = await createResolveEmbeddingConnection(root.app.runtime, async () => owner)(ownFunderOf(owner), "imageEmbed", {
     signal: new AbortController().signal,
     connectionId: local.id,
   });
@@ -209,14 +217,14 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
   const avatar = await shippedAvatar();
   const { assetId } = await root.app.assets.store({ automationDepth: 0, principal: owner, ...avatar, kind: "avatar" });
   await root.settleBackground();
-  const generation = await root.app.embeddings.resolveGeneration(owner.userId, "imageEmbed");
+  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(owner), "imageEmbed");
   expect(generation.space).toBe(localSpace);
   const sendsBefore = physical.requests.filter(isSend).length;
 
   const stored = await root.app.embeddings.store({
     signal: new AbortController().signal,
     lens: "image-raw",
-    ownerId: owner.userId,
+    ownerId: ownFunderOf(owner),
     assetId,
     content: avatar.bytes,
     model: generation.space,
@@ -240,15 +248,15 @@ test("an explicit connection id that no longer resolves answers null, while the 
     allowBackground: true,
     declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
-  expect(await resolveConnection(owner.userId, "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toMatchObject({
+  expect(await resolveConnection(ownFunderOf(owner), "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toMatchObject({
     connectionId: encoder.id,
   });
 
   await root.services.connection.remove({ principal: owner, connectionId: encoder.id });
 
-  expect(await resolveConnection(owner.userId, "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toBeNull();
+  expect(await resolveConnection(ownFunderOf(owner), "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toBeNull();
   await root.services.connection.setBinding({ principal: owner, task: "embed", connectionId: null });
-  await expect(resolveConnection(owner.userId, "embed", { signal: new AbortController().signal })).rejects.toBeInstanceOf(NoConnectionError);
+  await expect(resolveConnection(ownFunderOf(owner), "embed", { signal: new AbortController().signal })).rejects.toBeInstanceOf(NoConnectionError);
 });
 
 test("an explicit connection id whose lookup fails for any reason but an unresolvable binding rethrows instead of answering null", async () => {
@@ -264,13 +272,13 @@ test("an explicit connection id whose lookup fails for any reason but an unresol
     allowBackground: true,
     declared: { kind: "embedding", embedding: { dims: 3 }, server: { detectServer: false } },
   });
-  expect(await resolveConnection(owner.userId, "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toMatchObject({
+  expect(await resolveConnection(ownFunderOf(owner), "embed", { signal: new AbortController().signal, connectionId: encoder.id })).toMatchObject({
     connectionId: encoder.id,
   });
 
   await using _fault = await withheldTable(root.db, userConnections);
 
-  await expect(resolveConnection(owner.userId, "embed", { signal: new AbortController().signal, connectionId: encoder.id })).rejects.toMatchObject({
+  await expect(resolveConnection(ownFunderOf(owner), "embed", { signal: new AbortController().signal, connectionId: encoder.id })).rejects.toMatchObject({
     cause: expect.objectContaining({ message: expect.stringContaining("no such table") }),
   });
 });

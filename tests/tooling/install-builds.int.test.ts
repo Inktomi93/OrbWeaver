@@ -23,8 +23,6 @@ test("install denies unneeded downloads while approving the required checked med
   expect(builds["node-av"]).toBe(true);
   // onnxruntime-node's postinstall fetches the CUDA providers from api.nuget.org; the CPU binding ships in its tarball.
   expect(builds["onnxruntime-node"]).toBe(false);
-  // cloudflared's postinstall fetches an unpinned binary; the relay controller downloads the pinned one.
-  expect(builds["cloudflared"]).toBe(false);
 });
 
 const PLATFORM_ASSETS = [

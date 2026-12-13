@@ -1,13 +1,13 @@
 import type { ImageLens } from "@orb/contracts/embeddings";
 import type { MemoryQueryOptions, SearchScope, SearchTarget } from "@orb/contracts/search";
-import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, UserId } from "@orb/kit/ids";
 
 // domain/search/contract/params — every verb's *Params: the card-space surface (knn/findCharacters) plus
 // the chat-memory surface (digests/segments/corpus). Card verbs are owner-scoped via characters.ownerId
 // (D20 — the vector substrate carries no ownerId; scope derives from the producer).
 
 export interface KnnParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly signal: AbortSignal;
   readonly query: string;
   readonly topN: number;
@@ -26,7 +26,7 @@ export type DigestsParams = MemoryQueryOptions & { readonly signal: AbortSignal 
 
 /** Ranking is raw cosine distance — hub_score is deliberately not CSLS-applied on this cross-modal path. */
 export interface ImagesParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly signal: AbortSignal;
   readonly query: string;
   readonly topN: number;
@@ -35,7 +35,7 @@ export interface ImagesParams {
 }
 
 export interface DiscoverParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly signal: AbortSignal;
   readonly queryText: string;
   readonly topN: number;
@@ -43,7 +43,7 @@ export interface DiscoverParams {
 }
 
 export interface SimilarArtParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly characterId: CharacterId;
   readonly topN: number;
   readonly lens?: ImageLens | undefined;
@@ -66,7 +66,7 @@ export interface SuggestParams {
 /** The omnibox call: one query text, one target surface, one scope. `lens` is required only when
  *  `over === "images"` (validated at the transport seam + re-checked in the dispatch). */
 export interface UnifiedSearchParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly signal: AbortSignal;
   readonly query: string;
   readonly topN: number;

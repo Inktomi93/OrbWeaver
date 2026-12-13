@@ -52,6 +52,10 @@ test("a run that throws persists its message as the error and no result", async 
 
 test("a row reaped mid-run stays worker_died and the late success of its zombie run is refused", async ({ harness }) => {
   const caller = await harness.principalFor((await harness.actor()).id);
+  // The reap counts every running row. The queue would claim the boot catalog refresh while this row runs, so it ends first.
+  for (const row of await harness.services.workloads.list({ caller: null, kind: "refresh-model-catalog" })) {
+    await executeAdmitted(harness, row.id);
+  }
   const id = await enqueue(harness, caller);
   let reaped = -1;
   using run = vi.spyOn(harness.app.workloadContributions["assets-backfill"], "run").mockImplementationOnce(async () => {

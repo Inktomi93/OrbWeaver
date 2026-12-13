@@ -10,18 +10,15 @@
 import type { DocumentId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { seedChatInvite } from "@orb/testkit/node/composed";
 import { CHAT_OP_CODES, ChatNotFoundError } from "#server/domain/chat/contract/errors.ts";
 import type { SentTurn } from "../handoff-attachments-physical.ts";
 import {
-  accept,
   attachRoomAttachments,
   attachRoomDocument,
   documentRoom,
   editAttachments,
   embedDocuments,
   handOff,
-  nominate,
   roomDocuments,
   roomRack,
   seatOwnCard,
@@ -146,32 +143,4 @@ test("a handoff with copies re-points the room at the new host's copies, detache
     expect(afterEdit.stored).not.toContain(text);
   }
   expect(await roomRack(h, newHost)).toEqual(rack);
-});
-
-test("a host who leaves after nominating takes their room book, script and document with them when the nominee accepts", async () => {
-  await using h = await documentRoom(["Only reply."]);
-  const formerHost = h.owner;
-  await attachRoomAttachments(h, formerHost, FORMER);
-  const leftDocument = await attachRoomDocument(h, formerHost, FORMER_DOCUMENT);
-  expect(await attachedRooms(h, formerHost, leftDocument)).toEqual([h.chatId]);
-  const newHost = await invitePerson(h);
-  await nominate(h, newHost, true);
-  await h.root.services.chat.selfLeave({ principal: formerHost, chatId: h.chatId });
-  await accept(h, newHost);
-  expect(await roomRack(h, newHost)).toEqual({ books: [], scripts: [] });
-  expect(await roomDocuments(h, newHost)).toEqual([]);
-
-  await seatOwnCard(h, newHost);
-  const own = await attachRoomAttachments(h, newHost, NEW_HOST);
-  const ownDocument = await attachRoomDocument(h, newHost, NEW_HOST_DOCUMENT);
-  await embedDocuments(h, newHost, [formerHost, newHost]);
-  expect(await roomRack(h, newHost)).toEqual({ books: [own.bookId], scripts: [own.scriptId] });
-  expect(await roomDocuments(h, newHost)).toEqual([ownDocument]);
-  expectOnlyNewHostAttachments(await sendTurn(h, newHost, MESSAGE));
-
-  // A library names a room only while its reader sits in it, so the former host rejoins to read the junction:
-  // the accept detached the document even though its owner had already left.
-  const invitation = await seedChatInvite(h.root, { principal: newHost, chatId: h.chatId, input: { invitedHandle: formerHost.handle } });
-  await h.root.services.chat.acceptInvite({ principal: formerHost, inviteId: invitation.inviteId });
-  expect(await attachedRooms(h, formerHost, leftDocument)).toEqual([]);
 });

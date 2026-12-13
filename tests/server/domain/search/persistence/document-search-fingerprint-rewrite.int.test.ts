@@ -6,6 +6,7 @@
 // @subject packages/server/src/domain/search/persistence/space.ts
 // @subject packages/server/src/domain/search/verbs/documents.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { embedGenerations } from "@orb/db";
@@ -89,7 +90,7 @@ test("a document search whose generation's fingerprint is rewritten while the qu
   const search = (): ReturnType<typeof root.services.search.documents> =>
     root.services.search.documents({
       signal: new AbortController().signal,
-      ownerId: owner.userId,
+      ownerId: ownFunderOf(owner),
       scope: { ownerId: owner.userId },
       queryText: "the lamp",
       k: 5,
@@ -98,7 +99,7 @@ test("a document search whose generation's fingerprint is rewritten while the qu
   expect((await search()).map((hit) => hit.documentId)).toEqual([created.document.id]);
 
   hold = async (): Promise<void> => {
-    await root.app.embeddings.resolveGeneration(owner.userId, "embed");
+    await root.app.embeddings.resolveGeneration(ownFunderOf(owner), "embed");
   };
   const found = await search();
 

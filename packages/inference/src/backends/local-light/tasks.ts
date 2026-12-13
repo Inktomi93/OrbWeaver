@@ -3,7 +3,6 @@
 // only) and `imageEmbed` (the joint image and text space).
 // jina-clip has two encoders and no fused vector, so a `multimodal` pair embeds only with an explicit text fallback.
 
-import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
 import type { Capability, LocalTextEncoding } from "@orb/contracts/inference";
 import { unpricedCost } from "@orb/contracts/inference";
 
@@ -14,7 +13,15 @@ import type { ModelId } from "@orb/kit/ids";
 import { clampToTokenBudget } from "@orb/kit/tokens";
 import { NO_PROVIDER_SECRETS, providerLogger, RERANK_CLAMPED_EVENT, scrubbedCause, scrubbedText } from "#backends/http";
 import { embeddingCountRefusal, fitToDim, soleOf } from "#backends/wire";
-import type { EmbedRequest, ImageEmbedRequest, RerankRequest, RerankSide, SoleEmbedRequest, SoleImageEmbedRequest } from "#contract";
+import type {
+  BackendEmbeddingAccounting,
+  EmbedRequest,
+  ImageEmbedRequest,
+  RerankRequest,
+  RerankSide,
+  SoleEmbedRequest,
+  SoleImageEmbedRequest,
+} from "#contract";
 import { ownText, ProviderError } from "#contract";
 import { abortableWait, requireActiveSignal } from "#src/contract/abort-wait.ts";
 import type { InferenceLog, LocalLightModelCache } from "#src/contract/runtime.ts";
@@ -37,7 +44,7 @@ function textEncoding(capability: Capability): LocalTextEncoding {
   return capability.embedding.localTextEncoding;
 }
 
-async function observeLocal(accounting: EmbeddingAccounting | undefined, inputCount: number, image: boolean): Promise<void> {
+async function observeLocal(accounting: BackendEmbeddingAccounting | undefined, inputCount: number, image: boolean): Promise<void> {
   if (inputCount === 0) {
     return;
   }
@@ -270,7 +277,7 @@ async function rerankDocuments(cache: LocalLightModelCache, log: InferenceLog, r
 type Finalize = (vec: Float32Array) => Float32Array<ArrayBuffer>;
 interface LocalEmbeddingCompletion {
   readonly finalize: Finalize;
-  readonly accounting: EmbeddingAccounting | undefined;
+  readonly accounting: BackendEmbeddingAccounting | undefined;
   readonly capability: Capability;
 }
 

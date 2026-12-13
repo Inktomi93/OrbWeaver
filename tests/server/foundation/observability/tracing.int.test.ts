@@ -6,9 +6,10 @@ import {
   initTracing,
   setSpanAttrs,
   span,
+  spanText,
   withRequestSpan,
 } from "@orb/server/foundation/observability";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createTestEnv } from "@orb/testkit/node/helpers";
 import { Hono } from "hono";
@@ -115,14 +116,37 @@ test("cancellation propagates the original reason and ends both spans as errors"
   ]);
 });
 
+test("a thrown error's credentials reach no recorded trace, its exception event included", async ({ ids }) => {
+  const requestId = `credential-error:${ids.uuid()}`;
+  const token = ids.uuid();
+  const password = ids.uuid();
+  const failure = new Error(`upstream refused Bearer ${token} with password=${password}`);
+  await expect(
+    withRequestSpan({ traces: rings.traces, requestId }, ROOT, {}, () =>
+      span(CHILD, () => {
+        throw failure;
+      }),
+    ),
+  ).rejects.toBe(failure);
+  const recorded = present(rings.traces.get(requestId));
+  const child = present(recorded.spans.find((entry) => entry.name === CHILD));
+  const exception = present(child.events.find((event) => event.name === "exception"));
+  const shown = String(present(exception.attributes)["exception.message"]);
+  expect(shown).toContain("upstream refused Bearer");
+  expect(shown).not.toContain(token);
+  expect(shown).not.toContain(password);
+  expect(JSON.stringify(recorded)).not.toContain(token);
+  expect(JSON.stringify(recorded)).not.toContain(password);
+});
+
 test("the ring keeps bounded scalar metadata, native arrays and event attributes", async ({ ids }) => {
   const requestId = `metadata:${ids.uuid()}`;
   const long = "metadata".repeat(256);
   await withRequestSpan({ traces: rings.traces, requestId }, ROOT, {}, () =>
     span(CHILD, (active) => {
       active.setAttribute("native.array", ["first", "second"]);
-      setSpanAttrs({ detail: long, count: 2, enabled: true, absent: undefined });
-      addSpanEvent("metadata.event", { detail: long, count: 2, enabled: true });
+      setSpanAttrs({ detail: spanText(long), count: 2, enabled: true, absent: undefined });
+      addSpanEvent("metadata.event", { detail: spanText(long), count: 2, enabled: true });
     }),
   );
   const child = rings.traces.get(requestId)?.spans.find((entry) => entry.name === CHILD);
@@ -131,4 +155,44 @@ test("the ring keeps bounded scalar metadata, native arrays and event attributes
   const bounded = child?.attributes["detail"];
   expect(bounded).toBe(`${long.slice(0, 512)}…`);
   expect(child?.events).toEqual([expect.objectContaining({ name: "metadata.event", attributes: { detail: bounded, count: 2, enabled: true } })]);
+});
+
+test("a credential in a span name, an event name or the request id reaches no trace record", async ({ ids }) => {
+  const own = createObservabilityRings();
+  const token = ids.uuid();
+  const requestId = `plugin-pubsub:Bearer ${token}`;
+  await withRequestSpan({ traces: own.traces, requestId }, `http GET /hooks/Bearer ${token}`, {}, () =>
+    span(`${CHILD} Bearer ${token}`, () => {
+      addSpanEvent(`${CHILD}.event Bearer ${token}`, { count: 1 });
+    }),
+  );
+  const recorded = present(own.traces.recent(1)[0]);
+  expect(recorded.totals.spanCount).toBe(2);
+  expect(recorded.rootName).toMatch(/^http GET \/hooks\/Bearer /u);
+  expect(recorded.spans.flatMap((entry) => entry.events.map((event) => event.name))).toEqual([expect.stringMatching(/^migration\.child\.event Bearer /u)]);
+  expect(JSON.stringify(recorded)).not.toContain(token);
+  // The debug route looks a trace up by the id the response stamped, which is the raw one.
+  expect(own.traces.get(requestId)).toBe(recorded);
+});
+
+test("two client request ids that scrub to one key keep two traces under fresh server ids", async ({ ids, clock }) => {
+  const own = createObservabilityRings();
+  const { observability, observabilityErrorHandler } = createRequestObservability(createLogger(createTestEnv().LOG_LEVEL, own.logs), own, clock.now);
+  const app = new Hono();
+  app.use("*", observability);
+  app.onError(observabilityErrorHandler);
+  app.get("/probe", (c) => c.text("ok"));
+  // Each id passes the request-id syntax and is one long mixed run of letters and digits, a credential's shape.
+  const sent = [ids.uuid(), ids.uuid()].map((uuid) => `${uuid.replaceAll("-", "")}x`);
+  const stamped: string[] = [];
+  for (const requestId of sent) {
+    const response = await app.request("/probe", { headers: { "X-Request-Id": requestId } });
+    stamped.push(present(response.headers.get("X-Request-Id")));
+  }
+  expect(own.traces.recent(sent.length)).toHaveLength(2);
+  expect(nonEmpty(stamped).filter((requestId) => sent.includes(requestId))).toEqual([]);
+  expect(new Set(stamped).size).toBe(2);
+  for (const requestId of stamped) {
+    expect(own.traces.get(requestId)).toMatchObject({ requestId, rootName: "http GET /probe" });
+  }
 });

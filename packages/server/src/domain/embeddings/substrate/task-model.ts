@@ -19,12 +19,12 @@
 
 import { embedDtypeOf, embedSpaceOf, servesImageVectors } from "@orb/contracts/inference";
 import type { RoleClientsFor } from "@orb/contracts/role-clients";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import type { LiveEmbedSpaceDeps } from "../contract/live-embed-space.ts";
 import type { ImageSpace } from "../contract/results.ts";
 
 /** The LIVE `embed` space tag, or `null` when the owner has no connection bound for it. */
-export async function requireTaskModel(ctx: LiveEmbedSpaceDeps, ownerId: UserId, signal: AbortSignal): Promise<string | null> {
+export async function requireTaskModel(ctx: LiveEmbedSpaceDeps, ownerId: AdmittedFunder, signal: AbortSignal): Promise<string | null> {
   const resolved = await (await ctx.roleClientsFor(ownerId)).resolved("embed", signal);
   return resolved === null ? null : embedSpaceOf(resolved.model, embedDtypeOf(resolved.capability));
 }
@@ -42,7 +42,7 @@ export async function requireTaskModel(ctx: LiveEmbedSpaceDeps, ownerId: UserId,
  *  `null` only when the owner has NO vector connection at all; that IS "nothing can be embedded". */
 export async function resolveImageSpace(
   ctx: { readonly roleClientsFor: RoleClientsFor<AbortSignal> },
-  ownerId: UserId,
+  ownerId: AdmittedFunder,
   signal: AbortSignal,
 ): Promise<ImageSpace | null> {
   const rc = await ctx.roleClientsFor(ownerId);

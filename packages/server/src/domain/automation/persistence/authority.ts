@@ -11,8 +11,9 @@
 // chat rules stop firing and its asks stop executing, so nothing a member does in its room spends its
 // connections. Its own requests cannot arrive (no session), so this read is the only gate its rules meet.
 
+import { admitFunder } from "@orb/contracts/identity";
 import { DomainForbiddenError } from "@orb/kit/errors";
-import type { ChatId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, ChatId, UserId } from "@orb/kit/ids";
 import type { AuthorityDeps, PendingSuggestion } from "../contract/ops.ts";
 import { loadMembershipInstance } from "./ask-standing.ts";
 import { loadCallerRole } from "./canon-reads.ts";
@@ -28,28 +29,34 @@ import { loadCallerRole } from "./canon-reads.ts";
  *
  *  THE READ IS AN INJECTED OP, never a local `users` select: that table belongs to `domain/sessions` +
  *  `domain/admin` alone (the no-direct-users-read chokepoint), so the fact crosses as a wired predicate.
- *  Fail-CLOSED on every uncertainty, like its twin: no such user ⇒ false. */
-export function holdsOwnerAuthority(deps: Pick<AuthorityDeps, "isAuthorEnabled">, userId: UserId): Promise<boolean> {
-  return deps.isAuthorEnabled(userId);
+ *  Fail-CLOSED on every uncertainty, like its twin: no such user ⇒ `null`. The standing is the author as a funder, so a
+ *  rule's model work spends only an account this read just proved. */
+export function holdsOwnerAuthority(deps: Pick<AuthorityDeps, "isAuthorEnabled">, userId: UserId): Promise<AdmittedFunder | null> {
+  return admitFunder(deps.isAuthorEnabled, userId);
 }
 
-/** Does `userId` hold HOST authority over `chatId` right now? An enabled account's present host seat, decided by `can()`. */
-export async function holdsChatHostAuthority(deps: AuthorityDeps, chatId: ChatId, userId: UserId): Promise<boolean> {
-  const [principal, role, enabled] = await Promise.all([deps.resolveAuthor(userId), loadCallerRole(deps.db, chatId, userId), deps.isAuthorEnabled(userId)]);
-  if (role === undefined || !enabled) {
-    return false;
+/** Does `userId` hold HOST authority over `chatId` right now? An enabled account's present host seat, decided by `can()`.
+ *  The standing is the author as a funder, `null` when it does not hold. */
+export async function holdsChatHostAuthority(deps: AuthorityDeps, chatId: ChatId, userId: UserId): Promise<AdmittedFunder | null> {
+  const [principal, role, author] = await Promise.all([
+    deps.resolveAuthor(userId),
+    loadCallerRole(deps.db, chatId, userId),
+    admitFunder(deps.isAuthorEnabled, userId),
+  ]);
+  if (role === undefined || author === null) {
+    return null;
   }
-  // the `false` is the denial verdict itself: `decideChat` in `admin/guard.ts` refuses with `DomainForbiddenError`,
-  // and every caller reads the boolean (`dispatch.ts` records `authority_refused`; `confirm-suggestion.ts` refuses
+  // `null` is the denial verdict itself: `decideChat` in `admin/guard.ts` refuses with `DomainForbiddenError`,
+  // and every caller reads it (`dispatch.ts` records `authority_refused`; `confirm-suggestion.ts` refuses
   // `author_lost_authority`). Any other throw rejects.
   try {
     deps.can(principal, "host", { kind: "chat", membership: { role } });
-    return true;
+    return author;
   } catch (error) {
     if (!(error instanceof DomainForbiddenError)) {
       throw error;
     }
-    return false;
+    return null;
   }
 }
 
@@ -68,7 +75,7 @@ export async function holdsChatHostAuthority(deps: AuthorityDeps, chatId: ChatId
 export async function askActorStillStands(deps: AuthorityDeps, ask: PendingSuggestion): Promise<boolean> {
   // Only the plugin arm of the union carries a recorded standing; a nested `source.kind` check cannot narrow it.
   if (!("standing" in ask)) {
-    return await holdsChatHostAuthority(deps, ask.chatId, ask.actorUserId);
+    return (await holdsChatHostAuthority(deps, ask.chatId, ask.actorUserId)) !== null;
   }
   const { hostUserId, installerMembership } = ask.standing;
   const [stillHosts, membership, installerEnabled] = await Promise.all([
@@ -77,7 +84,7 @@ export async function askActorStillStands(deps: AuthorityDeps, ask: PendingSugge
     deps.isAuthorEnabled(ask.actorUserId),
   ]);
   return (
-    stillHosts &&
+    stillHosts !== null &&
     installerEnabled &&
     membership !== undefined &&
     membership.joinSeq === installerMembership.joinSeq &&

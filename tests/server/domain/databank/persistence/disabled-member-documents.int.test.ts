@@ -2,6 +2,7 @@
 // retrieval alike, the way a departed member's do; re-enabling the account restores both.
 // @subject packages/server/src/domain/databank/persistence/scope.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -91,7 +92,7 @@ test("a disabled member's global document leaves the room's panel and retrieval,
     (
       await root.services.search.documents({
         signal: new AbortController().signal,
-        ownerId: host.userId,
+        ownerId: ownFunderOf(host),
         scope: { chatId },
         queryText: "room document markers",
         k: SEARCH_K,

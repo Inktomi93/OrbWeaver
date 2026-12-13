@@ -2,7 +2,7 @@
 // credential-free call shape from `@orb/contracts/role-clients` plus the dispatcher-bound
 // `connection` + `signal`. RESULT shapes live in `@orb/contracts/providers`, not redeclared here.
 
-import type { EmbeddingAccounting } from "@orb/contracts/embeddings";
+import type { EmbeddingAccounting, EmbeddingBatchObservation, EmbeddingBatchSlot } from "@orb/contracts/embeddings";
 import type { EmbedInputType, EndpointFeatures, ImageGenerationUsage, Task, WiresServing } from "@orb/contracts/inference";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { RerankResult, SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
@@ -24,7 +24,7 @@ import type { GenerationObservationCallback } from "./chat.ts";
 import type { GeneratedImage } from "./generation.ts";
 
 import type { Resolved, ResolvedOn } from "./resolved.ts";
-import type { ScrubbedWarning } from "./scrubbed.ts";
+import type { ReportedServedModel, ScrubbedWarning } from "./scrubbed.ts";
 import type { WordedIntent } from "./words.ts";
 
 // The base deadline of one remote embed request when its row states none.
@@ -61,9 +61,21 @@ interface TaskRequestCommon<T extends RoleTask, W extends WiresServing<T>> {
   readonly signal: AbortSignal;
 }
 
+/** A ledger place as a backend fills it: the batch's served model arrives scrubbed. */
+interface BackendEmbeddingBatchSlot extends Omit<EmbeddingBatchSlot, "record"> {
+  readonly record: (batch: ReportedServedModel<EmbeddingBatchObservation>) => void;
+}
+
+/** The embedding ledger as a backend writes it: every batch's served model arrives scrubbed. The server's
+ *  {@link EmbeddingAccounting} is one, since it takes any string there. */
+export interface BackendEmbeddingAccounting extends Omit<EmbeddingAccounting, "reserveBatch" | "recordBatch"> {
+  readonly reserveBatch: () => BackendEmbeddingBatchSlot;
+  readonly recordBatch: (batch: ReportedServedModel<EmbeddingBatchObservation>) => Promise<void>;
+}
+
 /** Text embedding. Empty/whitespace inputs filter to `null` in the result. */
 export interface EmbedRequest<W extends WiresServing<"embed"> = WiresServing<"embed">> extends TaskRequestCommon<"embed", W> {
-  readonly embeddingAccounting?: EmbeddingAccounting | undefined;
+  readonly embeddingAccounting?: BackendEmbeddingAccounting | undefined;
   readonly input: string | readonly string[];
   /** Output dimensionality an MRL model is asked for; the funnel decides it from the capability. */
   readonly dimensions?: number | undefined;
@@ -85,7 +97,7 @@ const RERANK_SIDES = ["query", "document"] as const;
 export type RerankSide = (typeof RERANK_SIDES)[number];
 
 export interface RerankRequest<W extends WiresServing<"rerank"> = WiresServing<"rerank">> extends TaskRequestCommon<"rerank", W> {
-  readonly embeddingAccounting?: EmbeddingAccounting | undefined;
+  readonly embeddingAccounting?: BackendEmbeddingAccounting | undefined;
   readonly query: RerankQuery;
   readonly instruction?: string | undefined;
   readonly documents: readonly RerankDocument[];
@@ -93,7 +105,7 @@ export interface RerankRequest<W extends WiresServing<"rerank"> = WiresServing<"
 }
 
 export interface ImageEmbedRequest<W extends WiresServing<"imageEmbed"> = WiresServing<"imageEmbed">> extends TaskRequestCommon<"imageEmbed", W> {
-  readonly embeddingAccounting?: EmbeddingAccounting | undefined;
+  readonly embeddingAccounting?: BackendEmbeddingAccounting | undefined;
   readonly input: ImageEmbedInput;
 }
 
@@ -158,7 +170,7 @@ export interface ImageGenerateRequest<W extends WiresServing<"generateImage"> = 
 export interface ImageGenerateResult {
   readonly images: readonly GeneratedImage[];
   readonly model: ModelId;
-  readonly usage: ImageGenerationUsage;
+  readonly usage: ReportedServedModel<ImageGenerationUsage>;
   readonly warnings: readonly ScrubbedWarning[];
 }
 

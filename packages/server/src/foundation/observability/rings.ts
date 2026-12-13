@@ -7,6 +7,7 @@ import type { BuddyTraceRecord } from "@orb/contracts/buddy";
 import { createBoundedRing } from "@orb/kit/bounded-ring";
 import type { ObservabilityRings, RequestRecord } from "./contract/logging.ts";
 import { createWireRings } from "./debug/wire-capture.ts";
+import { spanText } from "./span-text.ts";
 import { createTraceRing } from "./tracing.ts";
 
 const LOG_RING_CAPACITY = 2000;
@@ -34,7 +35,7 @@ export function createObservabilityRings(): ObservabilityRings {
   return {
     logs: createBoundedRing(LOG_RING_CAPACITY),
     requests: createBoundedRing(REQUEST_RING_CAPACITY),
-    traces: createTraceRing(),
+    traces: createTraceRing(spanText),
     buddyTrace: createBoundedRing<BuddyTraceRecord>(BUDDY_TRACE_RING_CAPACITY),
     ...createWireRings(),
   };

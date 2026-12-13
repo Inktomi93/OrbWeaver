@@ -3,6 +3,7 @@
 // Red: the card read only `character.get` and the newest thread, so a distilled card's overview and sub-genres never reached a reader.
 import { contextToggleLabel } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -88,7 +89,7 @@ test("a distilled card's Overview shows its summary, sub-genres, and when and by
   await root.services.discovery.distillCharacters({
     signal: new AbortController().signal,
     ownerId: root.ownerId,
-    funderUserId: root.ownerId,
+    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
     characterId: distilled.id,
   });
   const stored = await caller.discovery.characterSummary({ characterId: distilled.id });

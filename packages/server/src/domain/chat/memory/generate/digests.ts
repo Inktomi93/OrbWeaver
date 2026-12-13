@@ -21,7 +21,7 @@ import type { RolePresetParams } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { SummarizeInput } from "@orb/contracts/role-clients";
 import { ProviderError, resolveSideGenSampling, soleItemText } from "@orb/inference";
-import type { CharacterId, ConsentingHostId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ConsentingHostId } from "@orb/kit/ids";
 import type { RowMacroNameContext } from "@orb/kit/macro";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -52,7 +52,7 @@ interface GenerateDigestsArgs {
   readonly scope: MemoryScope;
   /** WHOSE summarize connection the build spends (§8.5b): the turn's trigger on the live path, the workload's
    *  principal on the corpus backfill. */
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   readonly config?: MemoryConfig | null | undefined;
   readonly witnessing?: readonly WitnessInterval[] | undefined;
   readonly signal: AbortSignal;
@@ -62,7 +62,7 @@ interface GenerateDigestsArgs {
 
 /** Whose summarize connection a batch spends, and the cancel of the build or sweep that asked for it. */
 export interface SummarizeFunder {
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   readonly signal: AbortSignal;
   /** The one room's names a server's slop list must leave alone. Absent on a batch that mixes rooms, which then sends
    *  no slop list. */
@@ -78,7 +78,7 @@ function transcriptSpeakerNames(names: RowMacroNameContext): readonly string[] {
 
 /** A summarize call as the memory build fits and sends it: the window of the route it goes out on, and its options. */
 interface SummarizeCall {
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   readonly contextTokens: number;
   readonly opts: RolePresetParams & {
     readonly signal: AbortSignal;
@@ -207,7 +207,7 @@ interface Tier0Pending {
 interface DigestPlan {
   readonly embedSpace: MemoryEmbedSpace;
   readonly scope: MemoryScope;
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   readonly cfg: ReturnType<typeof resolveCfg>;
   readonly existing: ReadonlyMap<string, string>;
   readonly startedAt: number;
@@ -555,7 +555,7 @@ async function consolidateTiers(
     readonly cfg: ReturnType<typeof resolveCfg>;
     readonly existing: ReadonlyMap<string, string>;
     readonly signal: AbortSignal;
-    readonly funderUserId: UserId;
+    readonly funderUserId: AdmittedFunder;
     readonly embedSpace: MemoryEmbedSpace;
     readonly slopAllowNames: readonly string[];
   },
@@ -588,7 +588,7 @@ async function consolidateOneTier(
     readonly tier: number;
     readonly existing: ReadonlyMap<string, string>;
     readonly signal: AbortSignal;
-    readonly funderUserId: UserId;
+    readonly funderUserId: AdmittedFunder;
     readonly embedSpace: MemoryEmbedSpace;
     readonly slopAllowNames: readonly string[];
   },
@@ -626,7 +626,7 @@ export async function collectConsolidationTier(
     readonly tier: number;
     readonly existing: ReadonlyMap<string, string>;
     readonly signal: AbortSignal;
-    readonly funderUserId: UserId;
+    readonly funderUserId: AdmittedFunder;
     readonly embedSpace: MemoryEmbedSpace;
     /** {@link SummarizeFunder.slopAllowNames}. */
     readonly slopAllowNames?: readonly string[] | undefined;

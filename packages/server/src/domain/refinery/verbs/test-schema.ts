@@ -3,6 +3,7 @@
 // The ownership belt runs BEFORE any content verdict (the distill existence-oracle ordering), the draft
 // runs the WHOLE document belt, and the card is untrusted content exactly as in every refinery run.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { StructuredOptions } from "@orb/contracts/role-clients";
 import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError, soleItemText } from "@orb/inference";
@@ -17,7 +18,7 @@ import { buildStageParse } from "../substrate/stage-parse.ts";
 
 export function createTestSchema(ctx: RefineryContext): RefineryService["testSchema"] {
   return async ({ principal, schema, stage, characterId, signal }) => {
-    const ownerId = principal.userId;
+    const ownerId = ownFunderOf(principal);
     // Ownership belt FIRST (existence-oracle ordering) — then the draft belt, then the drill.
     const card = await ctx.loadOwnedCard({ ownerId, characterId });
     if (card === undefined) {

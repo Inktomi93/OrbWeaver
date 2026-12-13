@@ -687,9 +687,23 @@ const PLUGIN_DUMP_SPELLINGS = [
 ];
 
 const PLUGIN_DUMP_MESSAGE =
-  "The membrane never calls the QuickJS binding's `dump`: it walks a guest tree on the HOST stack, so a deep value overflows it and corrupts the shared WASM runtime, and a getter or proxy can answer a depth check and the dump with two different trees. Read a guest value through `tryDumpGuestValue`, which takes the marshal's one bounded walk (`marshal.ts` `fromGuest`) (D46).";
+  "Only the marshal (`marshal.ts`) calls the QuickJS binding's `dump`, on a primitive its walk already bounded: a dump walks a guest tree on the HOST stack, so a deep value overflows it and corrupts the shared WASM runtime, a getter or proxy can answer a depth check and the dump with two different trees, and a dumped promise disposes a handle the host still owns. Read a guest value through the marshal's `fromGuest`, or `tryDumpGuestValue` in the membrane (D46).";
 
 export const PLUGIN_DUMP_SELECTORS = PLUGIN_DUMP_SPELLINGS.map((selector) => ({ selector, message: PLUGIN_DUMP_MESSAGE }));
+
+// The binding's C-string calls, in every member spelling.
+const PLUGIN_STRING_CALL = "/^(getString|newString)$/";
+const PLUGIN_STRING_CALL_SPELLINGS = [
+  `MemberExpression[computed=false][property.name=${PLUGIN_STRING_CALL}]`,
+  `MemberExpression[computed=true][property.value=${PLUGIN_STRING_CALL}]`,
+  `MemberExpression[computed=true][property.type='TemplateLiteral'][property.quasis.0.value.cooked=${PLUGIN_STRING_CALL}]`,
+  `ObjectPattern > Property[key.name=${PLUGIN_STRING_CALL}]`,
+];
+
+const PLUGIN_STRING_CALL_MESSAGE =
+  "Only the marshal (`marshal.ts`) reads or writes a guest string: the binding's `getString` and `newString` pass C strings, so a NUL ends the string and a guest key `a\\0b` reaches the host as `a`, and `getString` runs a guest object's `toString`. Read through the marshal's `fromGuest` and write through `newHostString`.";
+
+export const PLUGIN_STRING_CALL_SELECTORS = PLUGIN_STRING_CALL_SPELLINGS.map((selector) => ({ selector, message: PLUGIN_STRING_CALL_MESSAGE }));
 
 // A key the guest authors and names itself (an action, a surface, a frame call) is not an entity id.
 const GUEST_AUTHORED_KEYS = alternation(["actionId", "surfaceId", "callId"]);

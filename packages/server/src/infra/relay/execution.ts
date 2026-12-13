@@ -37,7 +37,7 @@ export function createOwnedRelayLauncher(deps: RelayExecutionDeps): OwnedRelayLa
           return child;
         }
         // biome-ignore lint/nursery/useDisposables: this exact child transfers to the launcher owner until its native close event.
-        const child = spawnQuickTunnel(executable, origin, events, deps.schedule);
+        const child = spawnQuickTunnel(executable, origin, events, deps);
         children.add(child);
         const forgetChild = (): boolean => children.delete(child);
         void child.settled.then(

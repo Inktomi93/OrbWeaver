@@ -1,6 +1,6 @@
 // Reduced owner projections and admitted installer operations shared by host adapters.
 
-import type { AssetId, ChatId, PluginId, SandboxWireId, UserId, WorldBookId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, ChatId, PluginId, SandboxWireId, UserId, WorldBookId } from "@orb/kit/ids";
 import type { OwnedAssetBytes } from "#assets";
 import type { Principal } from "#identity";
 import type { NotificationEvent, NotificationType, PluginNotificationRecipient } from "#notifications";
@@ -62,7 +62,7 @@ export interface PluginAssetReadOps {
 /** `Signal` is the invocation's cancel: the search embeds the query and may rerank, both provider calls. */
 export interface PluginDocumentReads<Signal> {
   readonly documents: (req: {
-    readonly installerUserId: UserId;
+    readonly installerUserId: AdmittedFunder;
     readonly queryText: string;
     readonly limit?: number;
     readonly signal: Signal;

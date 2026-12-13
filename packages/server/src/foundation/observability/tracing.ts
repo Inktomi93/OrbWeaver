@@ -12,7 +12,7 @@ import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { TracerProvider } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from "@opentelemetry/semantic-conventions";
 import type { RequestTrace, SerializedSpan, SerializedSpanEvent } from "@orb/contracts/debug";
-import type { DbClient, DbStatement } from "@orb/db/driver-contract";
+import type { OwnSpanAttrs, ScrubbedText } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { versionIdentity } from "#foundation/version";
@@ -36,6 +36,9 @@ const MAX_ATTR_LEN = 512;
 const MS_PER_SEC = 1000;
 const NS_PER_MS = 1e6;
 
+// The scrub the ring applies to runtime text at ingest (`spanText`).
+type TextScrub = (raw: string) => ScrubbedText;
+
 interface BucketState {
   spans: SerializedSpan[];
   startedAtMin: number;
@@ -57,22 +60,28 @@ class BucketedTraceRing implements TraceRing {
   /** Reverse lookup so a finished trace can be GET'd by its requestId. */
   private readonly byRequestId = new Map<string, RequestTrace>();
 
-  constructor(cap: number) {
+  private readonly scrub: TextScrub;
+
+  constructor(cap: number, scrub: TextScrub) {
     this.cap = cap;
+    this.scrub = scrub;
     this.traces = new Array<RequestTrace | undefined>(cap);
   }
 
   ingest(readable: ReadableSpan): void {
     // The root carries the request-id attribute; children inherit through the bucket they land in.
-    const requestId = readable.attributes[REQUEST_ID_ATTR];
-    if (typeof requestId !== "string" || requestId.length === 0) {
+    const rawRequestId = readable.attributes[REQUEST_ID_ATTR];
+    if (typeof rawRequestId !== "string" || rawRequestId.length === 0) {
       return;
     }
+    // Request ids, span and event names and an exception's message are runtime text (a request path, a plugin's event
+    // name, any thrown value) that no type admits, so the ring, the only span sink, scrubs them here.
+    const requestId = this.scrub(rawRequestId);
     const bucket = this.bucketFor(requestId);
     if (bucket === undefined) {
       return;
     }
-    const serialized = serializeSpan(readable, requestId);
+    const serialized = serializeSpan(readable, requestId, this.scrub);
     bucket.spans.push(serialized);
     bucket.startedAtMin = Math.min(bucket.startedAtMin, serialized.startedAt);
     // The root span has no parent. Once it lands the whole tree is settled (OTel ends a parent after its
@@ -161,13 +170,15 @@ class BucketedTraceRing implements TraceRing {
   }
 
   get(requestId: string): RequestTrace | undefined {
-    return this.byRequestId.get(requestId);
+    return this.byRequestId.get(this.scrub(requestId));
   }
 }
 
-/** A composition root's empty trace ring; `createObservabilityRings` builds it beside the root's log and request rings. */
-export function createTraceRing(): TraceRing {
-  return new BucketedTraceRing(REQUEST_TRACE_CAPACITY);
+/** A composition root's empty trace ring; `createObservabilityRings` builds it beside the root's log and request rings.
+ *  @remarks The scrub comes from the caller because every guest Worker loads this module, and the scrub's door would
+ *  add its whole module graph to each Worker's heap. */
+export function createTraceRing(scrub: TextScrub): TraceRing {
+  return new BucketedTraceRing(REQUEST_TRACE_CAPACITY, scrub);
 }
 
 /** The one span processor on the global provider: a span started under a request root's context lands in that
@@ -239,9 +250,13 @@ function getTracer(): Tracer {
  * A throw marks the span error, records the message as an event, and re-throws (the caller sees the same
  * shape as without tracing).
  */
-export function span<T>(name: string, fn: (span: Span) => Promise<T> | T, attrs: SpanAttrs = {}): Promise<T> {
+export function span<T, const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs> = Record<never, never>>(
+  name: string,
+  fn: (span: Span) => Promise<T> | T,
+  attrs?: Attrs,
+): Promise<T> {
   const t = getTracer();
-  const opts: SpanOptions = { attributes: cleanAttrs(attrs) };
+  const opts: SpanOptions = { attributes: cleanAttrs(attrs ?? {}) };
   const parent = trace.getActiveSpan();
   if (parent !== undefined) {
     // `attributes` is NOT part of the public OTel `Span` interface — it is the SDK concrete-span property,
@@ -285,10 +300,10 @@ export function span<T>(name: string, fn: (span: Span) => Promise<T> | T, attrs:
  * parentless span: the whole subtree would sit unsealed until evicted as a leak, i.e. silently invisible.
  * `root: true` is the OTel-native detach, and it makes this function's name true from every call site.
  */
-export function withRequestSpan<T>(
+export function withRequestSpan<T, const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(
   request: { readonly traces: TraceRing | null; readonly requestId: string },
   name: string,
-  attrs: SpanAttrs,
+  attrs: Attrs,
   fn: () => Promise<T> | T,
 ): Promise<T> {
   const t = getTracer();
@@ -334,15 +349,21 @@ export function createDetachedSupervision(log: Logger, traces: TraceRing | null)
   const report = (requestId: string, name: string, attrs: SpanAttrs, err: unknown): void => {
     getLog(log).error({ ...cleanAttrs(attrs), err, requestId, spanName: name }, "detached operation failed");
   };
+  // The attributes were judged at the caller's own call, so they pass on under the caller's own `Attrs`.
   return {
-    superviseDetached: (requestId, name, attrs, operation): void => {
-      withRequestSpan({ traces, requestId }, name, attrs, operation).then(
+    superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(requestId: string, name: string, attrs: Attrs, operation: () => unknown): void => {
+      withRequestSpan<unknown, Attrs>({ traces, requestId }, name, attrs, operation).then(
         () => undefined,
         (err: unknown) => report(requestId, name, attrs, err),
       );
     },
-    superviseSettled: (requestId, name, attrs, operation): Promise<void> =>
-      withRequestSpan({ traces, requestId }, name, attrs, operation).then(
+    superviseSettled: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(
+      requestId: string,
+      name: string,
+      attrs: Attrs,
+      operation: () => unknown,
+    ): Promise<void> =>
+      withRequestSpan<unknown, Attrs>({ traces, requestId }, name, attrs, operation).then(
         () => undefined,
         (err: unknown) => report(requestId, name, attrs, err),
       ),
@@ -381,66 +402,33 @@ export function recordThrownRequest(err: unknown): void {
 
 /** Add an event marker to the current span (no-op if there is none) — a point-in-time annotation within a
  *  long-running span (a cache hit, a retry attempt). */
-export function addSpanEvent(name: string, attrs: SpanAttrs = {}): void {
-  trace.getActiveSpan()?.addEvent(name, cleanAttrs(attrs));
+export function addSpanEvent<const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs> = Record<never, never>>(name: string, attrs?: Attrs): void {
+  trace.getActiveSpan()?.addEvent(name, cleanAttrs(attrs ?? {}));
 }
 
 /** Attach attributes to the current span (no-op if there is none) — for info learned mid-span (tokens-out,
  *  the row count a query returned). */
-export function setSpanAttrs(attrs: SpanAttrs): void {
+export function setSpanAttrs<const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(attrs: Attrs): void {
   trace.getActiveSpan()?.setAttributes(cleanAttrs(attrs));
 }
 
-// The right seam for query timing is the database client itself (drizzle's logger is pre-query only). The wrap
-// decorates execute/batch/migrate so every query opens a child span attached to the active span (the procedure →
-// verb chain). It lives here but is INJECTED into `@orb/db`'s `createDb` at the composition root (db cannot import
-// server — the cake), as `@orb/db`'s `DbClientWrap`.
-
-function statementSql(statement: DbStatement | string): string {
-  return typeof statement === "string" ? statement : statement.sql;
-}
-
-/** Decorate a database client so every query opens a child span; injected into `createDb` at `entry/`. */
-export function wrapDbClient(client: DbClient): DbClient {
-  return {
-    get closed(): boolean {
-      return client.closed;
-    },
-    execute: (statement) =>
-      span(
-        "db.execute",
-        async () => {
-          const result = await client.execute(statement);
-          setSpanAttrs({ "db.rows": result.rows.length, "db.rowsAffected": result.rowsAffected });
-          return result;
-        },
-        { "db.method": "execute", "db.sql": statementSql(statement) },
-      ),
-    batch: (statements) => span("db.batch", () => client.batch(statements), { "db.method": "batch", "db.batch.size": statements.length }),
-    migrate: (statements) => span("db.migrate", () => client.migrate(statements), { "db.method": "migrate", "db.batch.size": statements.length }),
-    close: (): void => {
-      client.close();
-    },
-  };
-}
-
-function serializeSpan(readable: ReadableSpan, requestId: string): SerializedSpan {
+function serializeSpan(readable: ReadableSpan, requestId: ScrubbedText, scrub: TextScrub): SerializedSpan {
   const ctx = readable.spanContext();
   const startedAt = hrToMs(readable.startTime);
   const endedAt = hrToMs(readable.endTime);
   return {
     spanId: ctx.spanId,
     parentSpanId: readable.parentSpanContext?.spanId,
-    name: readable.name,
+    name: scrub(readable.name),
     startedAt,
     durationMs: Math.max(0, endedAt - startedAt),
     status: readable.status.code === SpanStatusCode.ERROR ? "error" : "ok",
-    attributes: serializeAttrs(readable.attributes),
+    attributes: { ...serializeAttrs(readable.attributes), [REQUEST_ID_ATTR]: requestId },
     events: readable.events.map((e) => {
       // exactOptionalPropertyTypes: set `attributes` only when populated.
-      const ev: SerializedSpanEvent = { name: e.name, at: hrToMs(e.time) };
+      const ev: SerializedSpanEvent = { name: scrub(e.name), at: hrToMs(e.time) };
       if (e.attributes !== undefined) {
-        ev.attributes = serializeAttrs(e.attributes);
+        ev.attributes = serializeAttrs(e.attributes, scrub);
       }
       return ev;
     }),
@@ -471,11 +459,12 @@ function cleanAttrs(attrs: SpanAttrs): SerializedSpan["attributes"] {
   return out;
 }
 
-function serializeAttrs(raw: Readonly<Record<string, unknown>>): SerializedSpan["attributes"] {
+// An event's string attributes are scrubbed before the cut, so a cut never leaves part of a secret its shape would match.
+function serializeAttrs(raw: Readonly<Record<string, unknown>>, scrub: (raw: string) => string = (text) => text): SerializedSpan["attributes"] {
   const out: SerializedSpan["attributes"] = {};
   for (const [k, v] of Object.entries(raw)) {
     if (typeof v === "string") {
-      out[k] = truncate(v);
+      out[k] = truncate(scrub(v));
     } else if (typeof v === "number" || typeof v === "boolean") {
       out[k] = v;
     } else if (Array.isArray(v)) {

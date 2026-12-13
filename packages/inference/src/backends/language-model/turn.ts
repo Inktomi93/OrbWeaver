@@ -234,6 +234,7 @@ export function openHostedTurn(args: HostedTurnArgs): HostedTurn {
       addSpanEvent: deps.addSpanEvent,
       turnId,
       model: connection.model,
+      secrets: args.secrets,
       startedAt,
       firstDeltaAt: state.firstDeltaAt,
       turn,

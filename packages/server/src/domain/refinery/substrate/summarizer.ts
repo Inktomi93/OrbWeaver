@@ -6,7 +6,7 @@
 import { canFund, requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { RoleClients } from "@orb/contracts/role-clients";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import { RefineryBackgroundRefusedError, RefineryNotConfiguredError } from "../contract/errors.ts";
 import type { ResolveStructuredBinding } from "../contract/planning.ts";
 import type { SummarizerFacts } from "../contract/results.ts";
@@ -17,7 +17,7 @@ import type { SummarizerFacts } from "../contract/results.ts";
 export async function summarizerFactsOf(
   rc: RoleClients<AbortSignal>,
   presetParams: Pick<UserIntent, "maxContextTokens"> | undefined,
-  binding: { readonly ownerId: UserId; readonly resolveStructuredBinding: ResolveStructuredBinding; readonly signal: AbortSignal },
+  binding: { readonly ownerId: AdmittedFunder; readonly resolveStructuredBinding: ResolveStructuredBinding; readonly signal: AbortSignal },
 ): Promise<SummarizerFacts> {
   const resolved = await rc.resolved("structured", binding.signal);
   if (resolved === null) {

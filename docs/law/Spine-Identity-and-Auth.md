@@ -258,19 +258,19 @@ A role read answers exactly one of three questions, and each has one home:
 Ask which question a site answers before "fixing" its spelling. The three homes cross-cite each other;
 collapsing any two of them is a defect, not a cleanup.
 
-Work on a room host's account needs the host's consent, not only the host lookup. `hostConsentOf` in
-`packages/server/src/domain/chat/substrate/participants-humans.ts` answers it: the host must be seated, present
-and enabled, so a disabled host stands as a departed one. Its `consents` variant is the one mint of
-`ConsentingHostId` (`packages/kit/src/ids/index.ts`).
+Model work spends an account only through an `AdmittedFunder` (`packages/kit/src/ids/index.ts`): a `UserId` that a read proved enabled at the time of the spend. These doors take the brand and never a plain `UserId`: the spend wrapper `roleClientsFor` in `packages/server/src/entry/compose/services.ts`, the encoder resolve and the embeddings owner ops, the summary and quiet extract ops, the workload funder, a room run's funder, and the plugin document and search doors. The un-gated principal resolver stays for reads only.
 
-- An op that resolves a connection or runs model work on a room host's account takes `ConsentingHostId`,
-  never a plain `UserId`.
-- A user who funds their own work is not host consent and keeps a plain `UserId`. Examples are a workload
-  funder, an automation rule author and a plugin installer.
-- A request principal that acts on its own account proves itself through its `Principal`, not through this brand.
+These spend paths take a `Principal`, which the resolver can build from a stored id: `resolveGenerateImage` in `packages/server/src/domain/imagery/contract/service.ts`, `resolveBuddyConnection` in `packages/server/src/domain/buddy/contract/service.ts`, and the `principalOf` seams that `packages/server/src/entry/compose/services.ts` builds from the resolver. A caller of one of them proves the account enabled before the call.
 
-`tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
-shows, and `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
+The brand has three mints:
+
+- `ownFunderOf` in `packages/contracts/src/identity/index.ts` mints it from the request `Principal` of a caller who spends their own account. Call it only on the request Principal a transport door hands in, never on a Principal a resolver built from a stored id.
+- `admitFunder` in the same file mints it from a fresh enabled read. A stored id becomes a funder only through it: a workload's stored funder at claim (`admitRunFunder`), an automation author or room host whose standing `packages/server/src/domain/automation/persistence/authority.ts` reads, a plugin installer per spending call, and an owner a sweep or index pass enumerates. A disabled account stands as a departed one.
+- `hostConsentOf` in `packages/server/src/domain/chat/substrate/participants-humans.ts` mints the subtype `ConsentingHostId` for work on a room host's account: the host must be seated, present and enabled. An op that spends a room host's account takes `ConsentingHostId`.
+
+A stored row keeps a plain `UserId`; only one of those reads brands it. `UNSAFE_CAST_HOMES` in `tooling/src/eslint/unsafe-cast.ts` lists each mint expression with its reason.
+
+`tsc` refuses a raw `UserId` at the branded doors, as `tests/server/entry/compose/spend-funder.test-d.ts` and `tests/server/domain/chat/substrate/participants-humans.test-d.ts` show. `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
 overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a
 predicate or cast that names a type parameter over an untyped value, through `as` or an angle-bracket cast. It also
 refuses a cast of a typed value to a type parameter whose constraint admits the value's type, such as `raw as T` with

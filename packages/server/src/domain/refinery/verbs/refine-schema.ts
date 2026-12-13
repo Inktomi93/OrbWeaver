@@ -6,6 +6,7 @@
 // leaf language, so an existing document — including one hand-authored at the raw door, outside
 // the leaf language — is readable material without needing an inverse transpile.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { REFINERY_FORGE_ARM_DEFAULT, refineryGuidanceSchema } from "@orb/contracts/refinery";
 import type { RefineryContext, RefineryService } from "../contract/service.ts";
 import { resolveForgeCall, runForgeTurn } from "../substrate/schema-forge.ts";
@@ -13,7 +14,7 @@ import { resolveForgeCall, runForgeTurn } from "../substrate/schema-forge.ts";
 export function createRefineSchema(ctx: RefineryContext): RefineryService["refineSchema"] {
   return async ({ principal, schema, instruction, stage, arm, signal }) => {
     const ask = refineryGuidanceSchema.parse(instruction);
-    const call = await resolveForgeCall(ctx, principal.userId, signal);
+    const call = await resolveForgeCall(ctx, ownFunderOf(principal), signal);
     const userPrompt = `The schema as it stands today:\n${JSON.stringify(schema)}\n\nChange to make: ${ask}\n\nRe-describe the COMPLETE schema after that change — every field, not just the changed one.`;
     return runForgeTurn({
       stage,

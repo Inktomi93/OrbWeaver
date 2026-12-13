@@ -4,6 +4,7 @@ import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { PromptCacheTtl } from "@orb/contracts/inference";
 import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
+import type { ReportedServedModel } from "./scrubbed.ts";
 import type { PART_PROVENANCE_KEY } from "./wire-vocabulary.ts";
 
 /** One turn's explicit-cache plan. One directive covers every marker the turn places (tools, system block, history),
@@ -46,9 +47,8 @@ export type NormalizeImageBytes = (bytes: Uint8Array) => Promise<NormalizedImage
  *  function so this package imports no image library. */
 export type ImageToPng = (bytes: Uint8Array) => Promise<Uint8Array>;
 
-/** The typed facts the agent-sdk runner accumulates for the `agent-sdk` arm. An interface rather than a bag
- *  because this producer has no SDK object to parse — the frames were already read field by field. */
-export interface AgentSdkTurnFacts {
+// The agent-sdk arm's facts as the runner reads them, field by field: this producer has no SDK object to parse.
+interface AgentSdkTurnReading {
   readonly cacheCreation5mTokens: number | null;
   readonly cacheCreation1hTokens: number | null;
   readonly webSearchRequests: number;
@@ -63,6 +63,10 @@ export interface AgentSdkTurnFacts {
   /** The result frame's usage as the runtime sent it, kept whole in the arm's `raw`; null before a result frame. */
   readonly resultUsage: SDKResultMessage["usage"] | null;
 }
+
+/** The typed facts the agent-sdk runner accumulates for the `agent-sdk` arm. The served model is the runtime's word,
+ *  which reaches the stored generation and the turn's usage, so it carries scrubbed text as every reported usage does. */
+export type AgentSdkTurnFacts = ReportedServedModel<AgentSdkTurnReading>;
 
 export interface AnthropicCacheDirective {
   readonly type: typeof EPHEMERAL;

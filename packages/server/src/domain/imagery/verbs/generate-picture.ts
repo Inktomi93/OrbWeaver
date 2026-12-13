@@ -7,6 +7,7 @@
 
 import type { RoomRunAs } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { GeneratedPicture, GeneratePictureParams, ImageryWarning, PromptSource, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
 import { isPortraitMode } from "@orb/contracts/imagery";
 import type { GenerationCapability } from "@orb/contracts/inference";
@@ -99,7 +100,7 @@ function composeEdit(reference: AvatarReference | undefined): ImageGenerateReque
 async function orchestratorPrompt(
   resolvePrompt: ResolvePrompt,
   p: GeneratePictureParams,
-  runAs: Principal,
+  room: Pick<RoomRunAs, "principal" | "funder">,
   signal: AbortSignal,
 ): Promise<{ readonly prompt: string; readonly source: PromptSource }> {
   const userPrompt = p.prompt?.trim() ?? "";
@@ -120,7 +121,8 @@ async function orchestratorPrompt(
   // branch (`extract-prompt.ts::extractText`), where it can name the mode that actually needs a room.
   return await resolvePrompt({
     caller: p.caller,
-    runAs,
+    runAs: room.principal,
+    funder: room.funder,
     ...(p.chatId === undefined ? {} : { chatId: p.chatId }),
     mode: p.mode,
     subjectCharacterId: p.subjectCharacterId,
@@ -211,7 +213,7 @@ async function curate(ctx: ImageryContext, runAs: Principal, target: CharacterId
 async function runAsFor(ctx: ImageryContext, p: GeneratePictureParams): Promise<RoomRunAs> {
   return p.room === true
     ? await ctx.resolveRoomRunAs(p.caller, p.chatId, { mode: p.mode, subjectCharacterId: p.subjectCharacterId })
-    : { principal: p.caller, reuseFloorAt: null, mayJoinGallery: true };
+    : { principal: p.caller, funder: ownFunderOf(p.caller), reuseFloorAt: null, mayJoinGallery: true };
 }
 
 /** The one mint of {@link HostOwnedAssetId}. Every image of a room picture was stored or reused under `runAs`, which
@@ -254,7 +256,7 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
     assertSizeOffered(p.size, { model: resolution.connection.model, capability: resolution.capability });
 
     // Step 4: resolve the prompt (user | captioned | extracted).
-    const resolved = await orchestratorPrompt(deps.resolvePrompt, p, runAs, p.signal);
+    const resolved = await orchestratorPrompt(deps.resolvePrompt, p, room, p.signal);
     // Step 5: prefix belt — re-assert the mode's required opening on an extracted/captioned prompt; a user's
     // literal words are used verbatim.
     const prompt = resolved.source === "user" ? resolved.prompt : ensurePrefix(resolved.prompt, p.mode);

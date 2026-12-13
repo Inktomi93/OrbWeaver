@@ -1,7 +1,7 @@
 // Databank-facing vector data. The `document_chunks` table is embeddings-owned; databank reaches it through injected
 // ops over these shapes. The embed call's AbortSignal is a runtime type, so the executing domains add it.
 
-import type { DocumentId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, DocumentId, UserId } from "@orb/kit/ids";
 
 /** Embed a databank document chunk. `content` is the chunk slice (kit/chunk output, incl. any overlap prefix) —
  *  the embed input; the store hashes it for the staleness gate. `model` is the caller-supplied active embed space
@@ -9,7 +9,7 @@ import type { DocumentId, UserId } from "@orb/kit/ids";
  *  (discovery-only). Unique key: `(documentId, chunkIdx, model)`. */
 export interface DocumentChunkStoreInput {
   readonly lens: "chunk";
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly content: string;
   readonly model: string;
   readonly fkRefs: {

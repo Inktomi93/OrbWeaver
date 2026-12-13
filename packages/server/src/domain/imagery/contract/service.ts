@@ -23,7 +23,7 @@ import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { GeneratedImage, ImageGenerateRequest, Resolved } from "@orb/inference";
-import type { CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId } from "@orb/kit/ids";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { EditImageParams, ExtractPromptParams, ReadProvenanceParams } from "./params.ts";
 
@@ -38,6 +38,8 @@ interface CaptionAvatarArgs {
   /** Reads the subject's card and avatar, styles and funds the caption. A room caller has passed
    *  `resolveRoomRunAs`' roster gate (the subject is a seat of the room) before this host principal reads. */
   readonly runAs: Principal;
+  /** The account the caption spends: the run-as account, proven by the read that chose it. */
+  readonly funder: AdmittedFunder;
   readonly mode: MultimodalCaptionMode;
   readonly subjectCharacterId: CharacterId | undefined;
   readonly signal: AbortSignal;
@@ -54,8 +56,10 @@ interface ResolvedPrompt {
 interface ResolvePromptArgs {
   /** The requesting human: the extraction viewer and the subject-card reader. */
   readonly caller: Principal;
-  /** The principal the prompt is styled and funded as: the room host in a room (D298), else the caller. */
+  /** The principal the prompt is styled as: the room host in a room (D298), else the caller. */
   readonly runAs: Principal;
+  /** The account the prompt's side generation spends: the run-as account, proven by the read that chose it. */
+  readonly funder: AdmittedFunder;
   /** ABSENT for a chat-less caller (the owner-global automation lane, C5). Only the CAPTION modes can
    *  resolve without one — they read the subject's avatar — and `extractText` refuses typed when an
    *  EXTRACTION mode arrives with no chat, because its prompt comes from chat's quiet shaper reading the
@@ -125,7 +129,7 @@ export interface ImageryContext {
    *  `funderUserId` is the run-as principal whose Utility connection pays. Wired at compose to chat. */
   readonly extractQuiet: (p: {
     readonly caller: Principal;
-    readonly funderUserId: UserId;
+    readonly funderUserId: AdmittedFunder;
     readonly chatId: ChatId;
     readonly instruction: string;
     readonly subjectCharacterId?: CharacterId | undefined;
@@ -145,8 +149,10 @@ export interface ImageryContext {
   /** The D45/D47-6 vision caption op — the ONE captioner (over `summarize`-with-images at compose; a
    *  §9-reject to duplicate). `instruction` is the multimodal template; the image IS the subject. */
   readonly captionImage: (p: {
-    /** Funds the caption and supplies its sampling preset. */
+    /** Supplies the caption's sampling preset. */
     readonly runAs: Principal;
+    /** Funds the caption. */
+    readonly funder: AdmittedFunder;
     readonly bytes: Uint8Array;
     readonly instruction: string;
     readonly signal: AbortSignal;
