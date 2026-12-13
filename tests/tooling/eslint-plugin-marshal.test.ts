@@ -1,0 +1,75 @@
+// The plugin host's value boundary, judged per subject path in the production config: only the marshal calls the
+// binding's `dump`, `getString` and `newString`, and no host file coerces a guest argument element to text.
+import { join } from "node:path";
+import { expect, test } from "@orb/testkit/tooling";
+import { ESLint, Linter } from "eslint";
+import tseslint from "typescript-eslint";
+import { beforeAll } from "vitest";
+import { resolvedConfig } from "./_eslint-config.ts";
+import { scaledBudget } from "./_load-budget.ts";
+
+const ROOT = join(import.meta.dirname, "../..");
+const DUMP = "orb/plugin-dump-guard";
+const STRINGS = "orb/plugin-marshal-strings";
+const COERCION = "orb/plugin-arg-coercion";
+const PLUGIN_HOST = "packages/server/src/infra/plugin-host";
+const MARSHAL = `${PLUGIN_HOST}/marshal.ts`;
+const MEMBRANE = `${PLUGIN_HOST}/membrane.ts`;
+const REALM = `${PLUGIN_HOST}/realm.ts`;
+const SANDBOX = `${PLUGIN_HOST}/sandbox.ts`;
+
+const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
+
+// The first effective-config read loads the whole repository config; later reads reuse it.
+beforeAll(async () => {
+  await eslint.calculateConfigForFile(join(ROOT, REALM));
+}, scaledBudget(60_000));
+
+async function findings(rule: string, path: string, source: string): Promise<number> {
+  const filename = join(ROOT, path);
+  const config = await resolvedConfig(eslint, filename);
+  const messages = new Linter().verify(
+    source,
+    {
+      files: ["**/*.ts"],
+      plugins: config.plugins,
+      languageOptions: { parser: tseslint.parser, parserOptions: { project: false, projectService: false } },
+      rules: { [rule]: config.rules[rule] ?? "off" },
+    },
+    { filename },
+  );
+  expect(
+    messages.filter(({ fatal }) => fatal === true),
+    source,
+  ).toEqual([]);
+  return messages.filter(({ ruleId }) => ruleId === rule).length;
+}
+
+// A template placeholder's opening, so a planted template source is not one of this file's own placeholders.
+const PLACEHOLDER_OPEN = "${";
+const HOST_FN = (body: string): string => `export function read(ctx: any, handle: any, args: readonly unknown[]): unknown {\n  ${body}\n}\n`;
+
+// [name, rule, path, source, findings]: each refused spelling beside the same text in the marshal, where it is the
+// boundary's own read, and beside a neighbour spelling the rule leaves alone.
+const CASES: readonly (readonly [name: string, rule: string, path: string, source: string, count: number])[] = [
+  ["dump: a member call in the realm", DUMP, REALM, HOST_FN("return ctx.dump(handle);"), 1],
+  ["dump: a member call in the membrane", DUMP, MEMBRANE, HOST_FN("return ctx.dump(handle);"), 1],
+  ["dump: a computed literal in the sandbox", DUMP, SANDBOX, HOST_FN('return ctx["dump"](handle);'), 1],
+  ["dump: the marshal's own primitive read", DUMP, MARSHAL, HOST_FN("return ctx.dump(handle);"), 0],
+  ["strings: getString in the membrane", STRINGS, MEMBRANE, HOST_FN("return ctx.getString(handle);"), 1],
+  ["strings: newString in the realm", STRINGS, REALM, HOST_FN('return ctx.newString("text");'), 1],
+  ["strings: a computed literal getString", STRINGS, SANDBOX, HOST_FN('return ctx["getString"](handle);'), 1],
+  ["strings: a template-key newString", STRINGS, SANDBOX, HOST_FN("return ctx[`newString`](handle);"), 1],
+  ["strings: a destructured getString", STRINGS, REALM, HOST_FN("const { getString } = ctx;\n  return getString(handle);"), 1],
+  ["strings: the marshal's own string calls", STRINGS, MARSHAL, HOST_FN('return [ctx.getString(handle), ctx.newString("text")];'), 0],
+  ["strings: the marshal's host string door", STRINGS, MEMBRANE, HOST_FN('return ctx.newHostString("text");'), 0],
+  ["coercion: String of an argument element", COERCION, MEMBRANE, HOST_FN("return String(args[0]);"), 1],
+  ["coercion: a template over an argument element", COERCION, REALM, HOST_FN(`return \`name: ${PLACEHOLDER_OPEN}args[1]}\`;`), 1],
+  ["coercion: String of an argument element in the marshal", COERCION, MARSHAL, HOST_FN("return String(args[0]);"), 1],
+  ["coercion: String of the argument count", COERCION, MEMBRANE, HOST_FN("return String(args.length);"), 0],
+  ["coercion: the intake helper's typeof read", COERCION, MEMBRANE, HOST_FN('const value = args[0];\n  return typeof value === "string" ? value : null;'), 0],
+];
+
+test.for(CASES)("%s", async ([, rule, path, source, count]) => {
+  expect(await findings(rule, path, source)).toBe(count);
+});

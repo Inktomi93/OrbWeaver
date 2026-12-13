@@ -1004,7 +1004,10 @@ const AUTHORED_SRC = rootSources(
   "@scripts",
 );
 
-const PLUGIN_MEMBRANE = "packages/server/src/infra/plugin-host/membrane.ts";
+// The plugin host reads guest values in the membrane, the realm and the sandbox; only the marshal touches the binding's
+// value calls, so the dump and C-string guards cover every other host file.
+const PLUGIN_HOST = "packages/server/src/infra/plugin-host/**/*.ts";
+const PLUGIN_MARSHAL = homes("packages/server/src/infra/plugin-host/marshal.ts");
 
 const NATIVE_CONFIG: FlatConfig.Config[] = [
   {
@@ -3000,7 +3003,13 @@ export default [
     rules: { "orb/no-hand-built-shell-dom": "error" },
   },
   { files: ["tests/ui/**/*.ct.tsx"], plugins: { orb: localPlugin }, rules: { "orb/ui-ct-no-color-literal": "error" } },
-  { files: [PLUGIN_MEMBRANE], plugins: { orb: localPlugin }, rules: { "orb/plugin-dump-guard": "error" } },
+  {
+    files: [PLUGIN_HOST],
+    ignores: PLUGIN_MARSHAL,
+    plugins: { orb: localPlugin },
+    rules: { "orb/plugin-dump-guard": "error", "orb/plugin-marshal-strings": "error" },
+  },
+  { files: [PLUGIN_HOST], plugins: { orb: localPlugin }, rules: { "orb/plugin-arg-coercion": "error" } },
   { files: ["packages/contracts/src/plugin/**/*.ts"], plugins: { orb: localPlugin }, rules: { "orb/sandbox-wire-id": "error" } },
   { files: ["packages/ui/src/**/*.{ts,tsx}"], plugins: { orb: localPlugin }, rules: { "orb/baseui-portal-container-seam": "error" } },
   {

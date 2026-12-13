@@ -46,7 +46,9 @@ import {
   IDENTITY_WRITER_RESTRICTIONS,
   INFRA_AUTH_RESTRICTIONS,
   OWNED_TABLE_RESTRICTIONS,
+  PLUGIN_ARG_COERCION_SELECTORS,
   PLUGIN_DUMP_SELECTORS,
+  PLUGIN_STRING_CALL_SELECTORS,
   ROLE_DATA_RESTRICTIONS,
   SANDBOX_WIRE_ID_RESTRICTIONS,
   SERVER_EVENT_RESTRICTIONS,
@@ -427,6 +429,8 @@ export function createOrbPlugin(options: {
       "disable-directive-reason": disableDirectiveReasonRule,
       "enforcement-claim-cites-checker": enforcementClaimRule,
       "plugin-dump-guard": restrictionRule({ selectors: PLUGIN_DUMP_SELECTORS }),
+      "plugin-marshal-strings": restrictionRule({ selectors: PLUGIN_STRING_CALL_SELECTORS }),
+      "plugin-arg-coercion": restrictionRule({ selectors: PLUGIN_ARG_COERCION_SELECTORS }),
       "browser-no-node-globals": browserNoNodeGlobalsRule(options.browserNodeGlobals),
       "browser-support": browserSupportRule({
         unsupported: options.browserUnsupported,
