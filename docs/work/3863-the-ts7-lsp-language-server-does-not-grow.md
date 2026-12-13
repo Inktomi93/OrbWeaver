@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,3,0,3,0
 area: tooling
+plan: ci-and-release-tooling
 ---
 
 # The ts7-lsp language server does not grow without bound

@@ -55,12 +55,3 @@ export async function signedRoom(): Promise<SignedRoom> {
   const lifetime = construction.move();
   return { image, held, continuation, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
 }
-
-/** Produce continuation state through real generation and guest execution, never a hand-built snapshot. */
-export async function signedContinuation(): Promise<SignedRoom & SignedContinuation> {
-  await using construction = new AsyncDisposableStack();
-  const room = construction.use(await signedRoom());
-  const continued = await room.continuation();
-  const lifetime = construction.move();
-  return { ...room, ...continued, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
-}

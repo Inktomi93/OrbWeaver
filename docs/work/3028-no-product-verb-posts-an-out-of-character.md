@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 3,2,2,1,3
 area: chat
+plan: unwired-code
 ---
 
 # No product verb posts an out-of-character comment message

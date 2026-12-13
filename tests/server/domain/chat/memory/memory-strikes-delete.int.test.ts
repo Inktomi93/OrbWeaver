@@ -1,11 +1,13 @@
 // A member deleting their own messages cannot lift the host's strike, through the composed root: when a member deletes
 // their message at the start of a struck span, at its end, or at both ends with a struck turn between, the struck
 // turn stays out of the next forced turn's prompt and the strike stays listed as matched, with its id for the present
-// host only; the same holds after the host reorders messages across the scene before the delete; and a backup taken
-// after the delete restores the strike into a library that never held the room.
+// host only; the same holds after the host reorders messages across the scene before the delete; the host cannot then
+// move the span's live end across its deleted one; and a backup taken after the delete restores the strike into a
+// library that never held the room.
 // Digests come from the production memory build; only the provider edges are scripted (`recall-world.ts`).
 // @subject packages/server/src/domain/chat/memory/persistence/strikes.ts
 // @subject packages/server/src/domain/export/verbs/export-chat-bundle.ts
+// @subject packages/server/src/domain/chat/verbs/edit.ts
 
 import type { MemoryView } from "@orb/contracts/chat";
 import type { PortableFile } from "@orb/contracts/portability";
@@ -16,6 +18,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { readRoomCanon, SUMMARIZE_TRANSCRIPT_MARKER, summaryReply } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
+import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { wireOf } from "../scenario-physical.ts";
 import { BLOCK_SIZE, fillerLine, redigest, strikeItem, world } from "./recall-world.ts";
@@ -229,6 +232,31 @@ test("after the host reorders lines across a struck scene, a member deleting bot
     carried: [[true, { strikeId, changedSinceStrike: true }]],
     unmatched: [],
   });
+});
+
+test("the host cannot move a struck span's live end across its deleted start, and the struck turn stays out", async () => {
+  const o = await oathWorld();
+  await using w = o.w;
+  const { h } = w;
+  const member = await memberOf(h);
+  const { ends, strikeId } = await wideScene(o, member);
+  const [first, last] = [present(ends[0]), present(ends[1])];
+  const canon = await readRoomCanon(h.root, h.owner, h.chatId);
+  const startSeq = present(canon.find((message) => message.id === first)).seq;
+  const before = present(canon.filter((message) => message.seq < startSeq).at(-1));
+  await h.root.services.chat.deleteMessages({ principal: member, chatId: h.chatId, messageIds: [first] });
+  // In front of the scene, the live end would resolve the span between itself and the deleted start's seq, which holds
+  // no struck turn.
+  const move = (): Promise<void> => h.root.services.chat.moveMessage({ principal: h.owner, chatId: h.chatId, messageId: last, toSeq: before.seq });
+  await expect(move()).rejects.toMatchObject({ code: CHAT_OP_CODES.moveLiftsStrike });
+  await redigest(w);
+  expect(await forcedPrompt(h)).not.toContain(OATH_FACTS);
+
+  // The control: once the host restores the strike, the same move lands and the summary retelling the oath returns.
+  await h.caller.chat.restoreMemory({ chatId: h.chatId, strikeId });
+  await move();
+  await redigest(w);
+  expect(await forcedPrompt(h)).toContain(OATH_FACTS);
 });
 
 function chatArm(h: ChatRoot): NonNullable<ReturnType<ChatRoot["root"]["app"]["portability"]["find"]>> {

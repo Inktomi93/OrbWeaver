@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,3,2,1,1
 area: server
+plan: message-size-bounds
 ---
 
 # A regex replacement whose macros pass the budget empties its match silently

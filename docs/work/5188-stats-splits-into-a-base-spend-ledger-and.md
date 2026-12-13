@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,1,1,1,2
@@ -25,4 +25,4 @@ The ledger domain uses no other domain's ops, the rebuild sits in the aggregator
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Orchestrator re-ruling after the cb-p23-splits review: Tier-1-DB sanctions downward foreign-table reads only. So `spend` (base) holds the ledger writes and reads no foreign table, and `stats` (aggregator) holds the canon scans, the fold, rebuild, reconcile and retirement. Chat and character reach retirement and admission through ops they declare and stats fills. The Done when stands as written.

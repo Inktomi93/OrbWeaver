@@ -16,6 +16,7 @@ export function buildImportContext(wiring: ImportContextWiring): ImportContext {
     profile,
   } = wiring;
   return {
+    principal,
     ownerId: principal.userId,
     ...characterOps,
     storeAsset,

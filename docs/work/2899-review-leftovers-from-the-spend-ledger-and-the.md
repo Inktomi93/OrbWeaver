@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 3,1,1,2,2
 area: server
+plan: test-enforcement
 ---
 
 # Review leftovers from the spend ledger and the security fixes

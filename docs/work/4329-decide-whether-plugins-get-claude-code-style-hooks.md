@@ -1,12 +1,13 @@
 ---
 kind: decision
-status: open
-updated: 2026-12-01
+status: blocked
+updated: 2026-12-13
 priority: P3
 challenge: SSS
 scores: 0,3,0,0,0
 override: SSS
 area: plugins
+blocked: owner
 ---
 
 # Decide whether plugins get Claude Code style hooks on chat tool calls

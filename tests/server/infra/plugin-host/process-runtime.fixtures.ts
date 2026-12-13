@@ -1,6 +1,8 @@
 // Controls only the inherited channel of actual watchdog children; the application owns their lifetime.
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { PluginCapability, PluginView } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { JsonValue } from "@orb/kit/json";
@@ -10,6 +12,8 @@ import type { NativeServerTestHarness } from "@orb/testkit/node/composed";
 import { makePluginBundle } from "@orb/testkit/node/composed";
 import { listProcesses } from "@orb/tooling/floor/host/platform";
 import { parsePluginIpcMessage } from "#server/infra/plugin-host/process-channel.ts";
+
+const BROKER_ENTRY_FILE = basename(fileURLToPath(new URL("../../../../packages/server/src/infra/plugin-host/broker-entry.ts", import.meta.url)));
 
 export const PLUGIN_PROCESS_OPERATIONS = {
   mint: "seam.mintId",
@@ -282,12 +286,18 @@ export function firstChild(edge: ReturnType<typeof createPluginProcessEdge>): Ch
   return child;
 }
 
-/** The broker is the watchdog's one child process, and no production surface names its pid; the process table does on every platform. */
+/**
+ * The broker is the watchdog's child process that runs the broker entry module. No production surface names its pid; the
+ * process table does on every platform. The watchdog's children are not only the broker: Windows lists helper processes
+ * of its own beside it, so the broker is known by the module it runs, never by a child count.
+ */
 export function brokerOf(watchdog: number): number {
   const children = listProcesses().filter((row) => row.ppid === watchdog);
-  const [broker] = children;
-  if (children.length !== 1 || broker === undefined) {
-    throw new Error(`the watchdog runs ${String(children.length)} child processes, not its one broker`);
+  const brokers = children.filter((row) => row.cmdline.includes(BROKER_ENTRY_FILE));
+  const [broker] = brokers;
+  if (brokers.length !== 1 || broker === undefined) {
+    const seen = children.map((row) => `${String(row.pid)}: ${row.cmdline}`).join("; ");
+    throw new Error(`the watchdog runs ${String(brokers.length)} processes of ${BROKER_ENTRY_FILE}, not its one broker; its children: ${seen}`);
   }
   return broker.pid;
 }

@@ -57,7 +57,7 @@ export async function runAnalysisConfirm(deps: AnalysisConfirmDeps, pending: Pen
       // C3 — the CONFIRM-ONLY op (never on `ops`, so no arm can reach it). The two pins travel with the act
       // and are re-checked INSIDE the chat verb against the room as it stands now: a swipe between ask and yes
       // refuses `superseded`, an edit refuses `stale`, and neither touches canon. Nothing renders here — the
-      // bytes were neutralized at the stash (§2 law 7), and the write is a NEW VARIANT of the audited slot, so
+      // bytes were neutralized at the stash (D378), and the write is a NEW VARIANT of the audited slot, so
       // the audited text survives as a swipe and the rewrite is revertible with the control the room has.
       await deps.applyProseRewrite({
         authorUserId,

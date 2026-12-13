@@ -271,8 +271,8 @@ async function filterPool(
   };
   return env.union.filter((d) => {
     const blockSpan = env.fanOut ** d.tier;
-    const first = spans.get(d.blockIdx * blockSpan);
-    const last = spans.get((d.blockIdx + 1) * blockSpan - 1);
+    const first = spans.spanOf(d.generationId, d.blockIdx * blockSpan);
+    const last = spans.spanOf(d.generationId, (d.blockIdx + 1) * blockSpan - 1);
     if (first === undefined || last === undefined) {
       return env.horizons === undefined ? true : drop(d, "unwitnessed");
     }

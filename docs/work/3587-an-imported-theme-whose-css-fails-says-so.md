@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,1,1,2,1
 area: client
+plan: import-robustness
 ---
 
 # An imported theme whose CSS fails says so

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,1,1,2,2
 area: preset
+plan: cross-surface-consistency
 ---
 
 # The preset delete confirmation stays usable with hundreds of preset-only scripts

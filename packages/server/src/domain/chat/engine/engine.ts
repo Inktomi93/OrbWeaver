@@ -240,8 +240,9 @@ async function readCommittedView(ctx: EngineContext, messageId: MessageId): Prom
  * THE FOURTH KEY is the sources the turn CITED (`TurnEconomics.sources`). Citations have no reader and no
  * query today, so the sidecar is their home — the same home the ST import's parsed provenance blob uses —
  * and a key added here needs no DDL because the column's shape is the closed union both sides import. Spans
- * are offsets into THIS reply's text, so a continuation's sidecar REPLACES its parent's rather than merging
- * spans measured against a shorter reply; merging the two would need an offset shift this write does not do.
+ * are offsets into THIS reply's text. A continuation's sidecar replaces its parent's wholesale, except the
+ * sources: `continuedSignatureMetadata` keeps the parent's unchanged and shifts the continuation's by the
+ * parent's length, as it shifts tool offsets, so every stored span reads against the whole stored content.
  *
  * Null (not `{}`) when the turn recorded NONE of them: an empty blob would make the column's "has a sidecar"
  * question a lie and costs a row of JSON for nothing. Takes the whole pipeline result rather than its parts

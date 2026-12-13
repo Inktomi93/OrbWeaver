@@ -16,6 +16,7 @@ import type {
   HistoryFloorSeq,
   InvitePreview,
   LiveOnlyChatBusEvent,
+  LoadHostChatBookEntries,
   MemoryDigestInput,
   MemoryItemKey,
   MemoryView,
@@ -624,6 +625,13 @@ export interface MemoryStrikeOps {
   /** The reorder's re-stamp of every strike's stored seqs onto its live endpoints, for the reorder's own batch after
    *  the re-sequence statements. */
   readonly restampSeqsAfterReorder: (chatId: ChatId) => BatchStmt;
+  /** Would re-sequencing the room's live messages from `before` to `after` take a struck turn out of its strike? The
+   *  reorder refuses such a move before it writes. */
+  readonly reorderLiftsStrike: (args: {
+    readonly chatId: ChatId;
+    readonly before: ReadonlyMap<MessageId, number>;
+    readonly after: ReadonlyMap<MessageId, number>;
+  }) => Promise<boolean>;
   /** The fork's copy of the room's strikes, as statements for the fork's own batch: each strike lands re-keyed onto
    *  every position of the fork's own grid its span overlaps, laid out over the copied messages (`slotIdMap` holds
    *  only those) with `hostUserId`'s memory config. A scoped strike keeps its character only when that character holds
@@ -667,6 +675,9 @@ export interface ChatContext extends EngineContext, ChatAccountingContext, ChatC
    *  the storage. The sources are library rows, never an embed-by-value copy on a settings, preset or card
    *  blob. Called with the turn's frozen `runAsUserId` (D19), so a member can never widen the set. */
   readonly resolveRegexSources: ResolveRegexSources;
+  /** The room-scope arm of the turn's lore pool: the enabled entries of the room's books its host owns (D64).
+   *  Injected from `domain/world-info` at compose, whose book rack lists through the same read. */
+  readonly loadHostChatBookEntries: LoadHostChatBookEntries;
   /** The chat host's active-preset params — used by the quiet-generate factory (compaction), which runs on the
    *  chat connection. Wired at compose. */
   readonly resolveChatPresetParams: ResolveChatPresetParamsOp;

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,0,1
 area: regex
+plan: regex-scripts
 ---
 
 # Give a compaction-covered transcript row no display depth, as the prompt gives it none

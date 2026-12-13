@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,1,1,2,1
 area: preset
+plan: chat-html-and-presets
 ---
 
 # A preset import report stays readable and separates changed from dropped values

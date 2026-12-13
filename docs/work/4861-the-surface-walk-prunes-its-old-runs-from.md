@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-06
+updated: 2026-12-13
 priority: P2
 challenge: D
 scores: 1,0,0,1,0
 area: tooling
+plan: surface-walk
 ---
 
 # The surface walk prunes its old runs from the state folder

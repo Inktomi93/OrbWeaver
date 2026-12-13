@@ -1,12 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,2,2,1,2
 area: chat
-plan: stored-data-integrity
+plan: witnessing-memory
 ---
 
 # A memory block's span reads the union of every embed space's segments

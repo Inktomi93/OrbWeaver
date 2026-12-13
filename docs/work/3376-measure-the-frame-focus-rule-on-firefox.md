@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: A
 scores: 2,2,1,3,1
 area: ui
+plan: chat-html-and-presets
 ---
 
 # Measure the frame focus rule on Firefox

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,1,2,1,1
 area: server
+plan: message-size-bounds
 ---
 
 # A draft with an unpaired surrogate is refused as too large for the macro pass

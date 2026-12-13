@@ -1,8 +1,10 @@
 // Keeps every checked-in generated file current with the sources a commit stages, from the rows in ./table.ts.
 // The pre-commit pass regenerates and restages a row whose sources or outputs are staged, or refuses the commit with the
-// exact next step. Before a merge commit it runs the same pass and stops the merge it restaged a file for (hookRefusals). A generator reads the working tree, so a row whose sources hold unstaged or untracked changes is
-// refused: its output would describe files the commit does not carry. The post-commit pass applies the rule of
-// lefthook.yml's restage-docs job to the outputs (see that job's comment for the temporary-index case).
+// exact next step. Before a merge commit it runs the same pass and stops the merge it restaged a file for (hookRefusals).
+// A generator reads the working tree, so a row whose sources hold unstaged or untracked changes is refused: its output
+// would describe files the commit does not carry. A network row's staged source passes when its generator reruns here and
+// leaves its outputs byte-identical, and is refused when the rerun fails or changes them. The post-commit pass applies the
+// rule of lefthook.yml's restage-docs job to the outputs (see that job's comment for the temporary-index case).
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { execGit, runGit } from "../floor/git/git.ts";
@@ -121,24 +123,55 @@ function driftLines(pass: Pass, files: readonly string[], untracked: ReadonlySet
   });
 }
 
-function coStaged(pass: Pass, row: GeneratedFileRow, touched: readonly string[]): RowOutcome {
+// The refusal for a row whose generator would read source changes this commit does not carry; its own outputs do not count.
+function unreadChanges(pass: Pass, row: GeneratedFileRow): string | null {
+  const unread = matching(pass.unsaved(), sources(row)).filter((path) => !pass.restaged.has(path) && matching([path], row.outputs).length === 0);
+  if (unread.length === 0) {
+    return null;
+  }
+  return `${row.name}: its generator would read changes this commit does not carry in ${unread.join(", ")}. ${pass.merging ? MERGE_UNSAVED_STEP : COMMIT_UNSAVED_STEP}`;
+}
+
+// The outputs the working tree holds apart from the index, tracked or new.
+function changedOutputs(pass: Pass, row: GeneratedFileRow): string[] {
+  return [
+    ...nulList(pass.git.read(["diff", "--name-only", "-z", "--", ...pathspecs(row.outputs)])),
+    ...nulList(pass.git.read(["ls-files", "--others", "--exclude-standard", "-z", "--", ...pathspecs(row.outputs)])),
+  ];
+}
+
+// A row whose generator needs the network: its outputs travel with the staged source, or a rerun proves they need not.
+// The rerun is the proof: a generator that rewrites its outputs byte for byte shows the source change moved nothing, and
+// a rerun that cannot run, or that changes an output, leaves the commit refused with the exact next step.
+function coStaged(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "co-staged" }, touched: readonly string[]): RowOutcome {
   if (matching(pass.staged, row.outputs).length > 0) {
     return CURRENT;
   }
+  const unreadRefusal = unreadChanges(pass, row);
+  if (unreadRefusal !== null) {
+    return { kind: "refused", reason: unreadRefusal };
+  }
   const outputs = row.outputs.join(", ");
+  const next = `Run ${quoted(row.command)} (it needs the network), then stage ${outputs}.`;
+  const run = runNicedSync(row.command[0], row.command.slice(1), { cwd: pass.root, env: inheritedProcessEnv() });
+  if (run.status !== 0) {
+    const exit = run.errorCode ?? `exit ${String(run.status)}`;
+    return { kind: "refused", reason: `${row.name}: ${touched.join(", ")} is staged without ${outputs}, and rerunning it here failed (${exit}). ${next}` };
+  }
+  const changed = changedOutputs(pass, row);
+  if (changed.length === 0) {
+    return CURRENT;
+  }
   return {
     kind: "refused",
-    reason: `${row.name}: ${touched.join(", ")} is staged without ${outputs}. Run ${quoted(row.command)} (it needs the network), then stage ${outputs}.`,
+    reason: `${row.name}: ${touched.join(", ")} is staged without ${outputs}, and rerunning it changed ${changed.join(", ")}. Stage ${changed.join(", ")}.`,
   };
 }
 
 async function regenerate(pass: Pass, row: GeneratedFileRow & { readonly mechanism: "regenerate" }, touched: readonly string[]): Promise<RowOutcome> {
-  const unread = matching(pass.unsaved(), sources(row)).filter((path) => !pass.restaged.has(path) && matching([path], row.outputs).length === 0);
-  if (unread.length > 0) {
-    return {
-      kind: "refused",
-      reason: `${row.name}: its generator would read changes this commit does not carry in ${unread.join(", ")}. ${pass.merging ? MERGE_UNSAVED_STEP : COMMIT_UNSAVED_STEP}`,
-    };
+  const unreadRefusal = unreadChanges(pass, row);
+  if (unreadRefusal !== null) {
+    return { kind: "refused", reason: unreadRefusal };
   }
   const proven = row.provenCurrent !== undefined && (await row.provenCurrent({ root: pass.root, touched, git: pass.git.read }));
   if (!proven) {

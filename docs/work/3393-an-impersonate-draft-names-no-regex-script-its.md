@@ -1,12 +1,13 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: SS
 scores: 2,3,2,1,2
 override: SS
 area: chat
+plan: regex-scripts
 ---
 
 # An impersonate draft names no regex script its passes did not apply

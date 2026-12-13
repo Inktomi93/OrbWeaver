@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-12
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tooling
+plan: major-dep-upgrades
 ---
 
 # chrome-devtools-mcp moves to 1.16 with its heap adapter

@@ -1,13 +1,12 @@
 ---
 kind: decision
-status: blocked
-updated: 2026-12-01
+status: open
+updated: 2026-12-13
 priority: P3
 challenge: SS
 scores: 2,2,3,1,1
 override: SS
 area: security
-blocked: owner
 plan: authorization-and-visibility
 ---
 
@@ -27,4 +26,4 @@ The owner rules which gate changes, both gates read one admission function, and 
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): the deployment's private-endpoint allowlist admits a private IP literal at both write and dial time. Both gates use that one rule.

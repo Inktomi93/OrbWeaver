@@ -1,12 +1,13 @@
 ---
 kind: decision
-status: open
-updated: 2026-12-01
+status: blocked
+updated: 2026-12-13
 priority: P3
 challenge: SSS
 scores: 1,2,1,1,2
 override: SSS
 area: chat
+blocked: owner
 ---
 
 # Rule on a host generate that answers a queued send the drain answers again

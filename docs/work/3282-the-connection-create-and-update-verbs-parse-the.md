@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: connection
+plan: stored-data-integrity
 ---
 
 # The connection create and update verbs parse the declared block before the write

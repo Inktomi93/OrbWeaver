@@ -35,6 +35,8 @@ import type { WalkScope } from "./files-scope.ts";
 import { inScope, walkScope } from "./files-scope.ts";
 import type { Bucket, Finding as GraphFinding, MemberBucket } from "./graph/analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
+import type { ScopeCensus } from "./graph/back-edges.ts";
+import { BACK_EDGE_BLOCKERS, EDGE_SLOPES } from "./graph/back-edges.ts";
 import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
 import type { EdgeVerdict } from "./graph/compose-edges.ts";
 import { EDGE_VERDICTS } from "./graph/compose-edges.ts";
@@ -47,6 +49,8 @@ import { BLOCKERS, blockerOf } from "./graph/functions.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
+import type { PortBlocker } from "./graph/ports.ts";
+import { PORT_BLOCKERS, portBlockerOf } from "./graph/ports.ts";
 import { outsideTable } from "./graph/procedures.ts";
 import { compilerProfileLines, profileLines } from "./graph/profile.ts";
 import type { Origin } from "./graph/provenance.ts";
@@ -269,8 +273,31 @@ const blockerCounts = (functions: readonly { readonly blockedBy: BlockedBy | nul
 const composeVerdicts = (edges: readonly { readonly verdict: EdgeVerdict }[]): string =>
   EDGE_VERDICTS.map((verdict) => `${verdict}=${String(edges.filter((edge) => edge.verdict === verdict).length)}`).join(" ");
 
-// The keyed plan the function census writes beside the shapes report, which `move-declarations` reads as its `plan`.
+// The ports census's rows: the planned count, then each blocker, every kind named so a zero shows.
+const portCounts = (ports: readonly { readonly blockedBy: PortBlocker | null }[]): string =>
+  [
+    `planned=${String(ports.filter(({ blockedBy }) => blockedBy === null).length)}`,
+    ...PORT_BLOCKERS.map((kind) => `${kind}=${String(ports.filter(({ blockedBy }) => blockedBy !== null && portBlockerOf(blockedBy) === kind).length)}`),
+  ].join(" ");
+
+// Each back-edge scope's sets, edges per slope, planned rows and rows per blocker, every kind named so a zero shows.
+const backEdgeCounts = (scopes: readonly ScopeCensus[]): string =>
+  scopes
+    .map(({ scope, items, sets, greedySets, edges, rows }) =>
+      [
+        `${scope} (${items.join(",")}): sets=${String(sets.length)} greedy=${String(greedySets)}`,
+        ...EDGE_SLOPES.map((slope) => `${slope}=${String(edges.filter((edge) => edge.slope === slope).length)}`),
+        `planned=${String(rows.filter(({ to }) => to !== null).length)}`,
+        ...BACK_EDGE_BLOCKERS.map((kind) => `${kind}=${String(rows.filter(({ blockedBy }) => blockedBy === kind).length)}`),
+      ].join(" "),
+    )
+    .join("\n  ");
+const backEdgePlanOut = (items: readonly string[]): string => `reports/unwired/back-edge-moves-${items.join("-")}.json`;
+
+// The keyed plans the function and ports censuses write beside the shapes report, which `move-declarations` reads as
+// its `plan`.
 const FUNCTION_PLAN_OUT = "reports/unwired/contracts-function-moves.json";
+const PORT_PLAN_OUT = "reports/unwired/contracts-port-moves.json";
 
 // The kind an outside-caller row is recorded under: its deliberate entry holds it whatever the tree calls.
 const OUTSIDE_KIND = "outside-caller";
@@ -290,8 +317,12 @@ const SCANS: Readonly<Record<ScanVerb, Scan>> = {
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ root, ledger, log: report }) => unionsGraph(root, { ledger }, report)),
   shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report), {
     counts: (report) =>
-      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}`,
-    sidecars: (report) => ({ [FUNCTION_PLAN_OUT]: report.functionPlan }),
+      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}, D367 op-params credits ${String(report.opParamsCredits)}\nback edges:\n  ${backEdgeCounts(report.backEdges)}`,
+    sidecars: (report) => ({
+      [FUNCTION_PLAN_OUT]: report.functionPlan,
+      [PORT_PLAN_OUT]: report.portPlan,
+      ...Object.fromEntries(report.backEdges.map(({ items, plan }) => [backEdgePlanOut(items), plan])),
+    }),
   }),
   procedures: scan({ out: "reports/unwired/procedures.json", family: "procedures" }, (options) => proceduresGraph(options, options.log), {
     counts: outsideTable,

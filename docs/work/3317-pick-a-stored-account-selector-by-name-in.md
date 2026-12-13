@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,1,2,1
 area: regex
+plan: regex-scripts
 ---
 
 # Pick a stored account selector by name in the regex author lists

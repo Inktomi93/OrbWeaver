@@ -392,12 +392,12 @@ function remapMemoryStrikes(
  *  discarded it. The room still imports either way; the loss is now NAMED. */
 async function restoreOverlays(args: {
   readonly profile: ImportProfileDeps;
-  readonly ownerId: ImportContext["ownerId"];
+  readonly importer: ImportContext["principal"];
   readonly bundle: PortableChat;
   readonly remap: ImportedChatRemap;
   readonly characterIds: ResolvedCharacterIds;
 }): Promise<readonly string[]> {
-  const { profile, ownerId, bundle, remap, characterIds } = args;
+  const { profile, importer, bundle, remap, characterIds } = args;
   const { attachChatTagByName, importRpgGame } = profile;
   const skipped: string[] = [];
   if (attachChatTagByName === undefined && bundle.tagNames.length > 0) {
@@ -412,13 +412,16 @@ async function restoreOverlays(args: {
     // name must not race each other into the `(ownerId, name)` unique index.
     await bundle.tagNames.reduce<Promise<void>>(async (chain, tagName) => {
       await chain;
-      await attachChatTagByName({ ownerId, chatId: remap.chatId, tagName });
+      await attachChatTagByName({ ownerId: importer.userId, chatId: remap.chatId, tagName });
     }, Promise.resolve());
   }
   if (bundle.rpg !== null && importRpgGame !== undefined) {
     const game = remap.kind === "aligned" ? remapRpg(bundle.rpg, remap, characterIds) : null;
     // An unplaceable campaign is lost only when the room has none to keep, and the op is what knows that.
-    if ((await importRpgGame({ chatId: remap.chatId, hostUserId: ownerId, game })) === "not-restored") {
+    const outcome = await importRpgGame({ chatId: remap.chatId, importer, game });
+    if (outcome === "not-host") {
+      skipped.push("the carried RPG campaign was not restored — only the room's present host can restore its campaign");
+    } else if (outcome === "not-restored") {
       skipped.push(
         "the carried RPG campaign was not re-linked — messages deleted from this room since its first import leave no way to match it to the file's turns",
       );
@@ -430,7 +433,7 @@ async function restoreOverlays(args: {
 
 /** The strike overlay. Returns the operator-facing line when the carried strikes could not restore, else null. */
 async function restoreMemoryStrikes(args: Parameters<typeof restoreOverlays>[0]): Promise<string | null> {
-  const { profile, ownerId, bundle, remap, characterIds } = args;
+  const { profile, importer, bundle, remap, characterIds } = args;
   const strikes = bundle.memoryStrikes ?? [];
   if (strikes.length === 0) {
     return null;
@@ -441,7 +444,7 @@ async function restoreMemoryStrikes(args: Parameters<typeof restoreOverlays>[0])
   if (remap.kind !== "aligned") {
     return `${strikes.length} struck memory item(s) not re-linked — messages deleted from this room since its first import leave no way to match them to the file's turns`;
   }
-  await profile.importMemoryStrikes({ chatId: remap.chatId, hostUserId: ownerId, strikes: remapMemoryStrikes(strikes, remap, characterIds) });
+  await profile.importMemoryStrikes({ chatId: remap.chatId, importer, strikes: remapMemoryStrikes(strikes, remap, characterIds) });
   return null;
 }
 
@@ -509,7 +512,7 @@ async function writeBundle(args: {
   }
   const personaIdByName = await resolvePersonas(profile, ctx.ownerId, referencedPersonaNames(bundle));
   const result = await profile.bulkImportChats({
-    ownerId: ctx.ownerId,
+    importer: ctx.principal,
     characterId: characterIds.primary.characterId,
     chats: [toChatInput({ bundle: await relinkCarriedAssets(profile, ctx.ownerId, bundle), characterIds, personaIdByName, filename, importHash })],
   });
@@ -525,7 +528,7 @@ async function writeBundle(args: {
   }
   const skippedOverlays = [
     ...skippedChatRowsOf(result.refusedRows).map((row) => row.reason),
-    ...(await restoreOverlays({ profile, ownerId: ctx.ownerId, bundle, remap, characterIds })),
+    ...(await restoreOverlays({ profile, importer: ctx.principal, bundle, remap, characterIds })),
   ];
   return { ok: true, created: result.chatsImported > 0, title: await titleOf(remap.chatId), skippedOverlays, memoryChatIds: result.realConversationsWritten };
 }

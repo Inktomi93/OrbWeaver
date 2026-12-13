@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 2,0,1,0,2
 area: regex
+plan: regex-scripts
 ---
 
 # Move the regex roster and author-scope copy into names modules

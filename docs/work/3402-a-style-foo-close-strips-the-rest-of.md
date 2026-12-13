@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,0,2
+plan: chat-html-and-presets
 ---
 
 # A '\</style foo>' close strips the rest of a reply on the inert path

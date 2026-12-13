@@ -26,12 +26,14 @@ import {
   createFindImportedChatHashes,
   createImportMemoryStrikes,
   createListImportedTokenUsageCandidates,
+  createPermitsRoomHost,
 } from "#domain/chat";
 import type { DatabankPortabilityAssemblyContext } from "#domain/databank";
 import { createHeldDocumentHashes } from "#domain/databank";
 import type { ExportService } from "#domain/export";
 import type { GalleryAssemblyContext } from "#domain/gallery";
 import { createHeldGalleryHashes, createImportGalleryImage } from "#domain/gallery";
+import { can } from "#domain/guards";
 import type { ImageryPortabilityService } from "#domain/imagery";
 import type {
   ExportCurrentCard,
@@ -193,7 +195,11 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     findPersonaByName: ({ ownerId, name }: { readonly ownerId: UserId; readonly name: string }): Promise<PersonaId | null> => findPersonaByName(ownerId, name),
     attachChatTagByName: deps.attachChatTag,
     importRpgGame: deps.importRpgGame,
-    importMemoryStrikes: createImportMemoryStrikes({ db, newMemoryStrikeId: minter(ID_PREFIX.chatMemoryStrike, deps.idSource) }),
+    importMemoryStrikes: createImportMemoryStrikes({
+      db,
+      newMemoryStrikeId: minter(ID_PREFIX.chatMemoryStrike, deps.idSource),
+      permitsRoomHost: createPermitsRoomHost({ db, can }),
+    }),
     findOwnedAssetIdsByHash: deps.assets.ownedAssetIdsByHash,
     resolveOwnerPrincipal: deps.resolveOwnerPrincipal,
   };

@@ -13,6 +13,8 @@
 //   server tier, when a server importer at or
 //   below the domain tier would reach a domain, when the destination already binds a moving name, when an importer
 //   would import its own importer back, or when a dynamic import names it.
+// - A move never founds a db schema module: the schema barrel and the producer-domain naming rule (Tier-1-DB.md) own
+//   that layout, so the run refuses before it writes a module neither knows.
 
 import { domainFolderOf, domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
 import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts";
@@ -92,6 +94,8 @@ export const JOIN_REFUSALS = [
   "dynamic-importer",
   "name-taken",
   "cycle",
+  "new-schema-module",
+  "private-crossing",
 ] as const;
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 
@@ -149,6 +153,7 @@ export interface Joined {
 }
 
 const PORTS = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)\.ts$/u;
+const SCHEMA_MODULE = /^packages\/db\/src\/schema\/[^/]+\.ts$/u;
 
 // The name `statement` re-exports `exposed` as, when it re-exports it.
 const reexportedAs = (statement: ScannedStatement, exposed: string): string | undefined =>
@@ -232,7 +237,10 @@ function neededLine(
   if (edge !== null) {
     plan.refusals.push(edge);
   }
-  const specifier = target === null ? needed.specifier : spell(target, needed.imported, needed.typeOnly);
+  // a package or alias specifier that still names the same file from the destination stays as written: respelling it
+  // through a door would widen that door with a name it never offered
+  const kept = target !== null && target === from && !needed.specifier.startsWith(".") && resolveModule(group.to, needed.specifier) === target;
+  const specifier = target === null || kept ? needed.specifier : spell(target, needed.imported, needed.typeOnly);
   return specifier === null ? null : { ...needed, specifier };
 }
 
@@ -256,10 +264,24 @@ function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | 
       lines.push(line);
     }
   }
-  for (const { name, typeOnly } of group.departure.kept) {
-    const specifier = spell(group.file, name, typeOnly);
-    if (specifier !== null) {
-      lines.push({ specifier, imported: name, local: name, typeOnly });
+  // A kept helper the source already exports may gain a door re-export. One it keeps private is imported only where no
+  // door must gain it: a door export would publish what the source kept private.
+  for (const { name, typeOnly, exported } of group.departure.kept) {
+    try {
+      const { specifier, reexport } = spellThroughDoor(group.to, group.file, name);
+      if (reexport !== null && exported) {
+        plan.doorExports.push({ ...reexport, typeOnly });
+      }
+      if (reexport === null || exported) {
+        lines.push({ specifier, imported: name, local: name, typeOnly });
+      } else {
+        plan.refusals.push({
+          outcome: "private-crossing",
+          detail: `${group.to} would import ${name}, private to ${group.file}, through ${reexport.door}`,
+        });
+      }
+    } catch (error) {
+      plan.refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
     }
   }
   return lines;
@@ -403,11 +425,21 @@ export type DeclaredAt = (path: string) => ReadonlySet<string> | null;
 
 // Every refusal a group earns past its survey: the plan's own, an import loop, and a name the destination already binds.
 function groupRefusals(group: SurveyedGroup, plan: GroupPlan, declaredAt: DeclaredAt): readonly { readonly outcome: JoinRefusal; readonly detail: string }[] {
-  const taken = [...(declaredAt(group.to) ?? [])].filter((name) => group.departure.names.includes(name));
+  const declared = declaredAt(group.to);
+  const taken = [...(declared ?? [])].filter((name) => group.departure.names.includes(name));
+  const founds = declared === null && SCHEMA_MODULE.test(group.to);
   return [
     ...plan.refusals,
     ...cycles(group, plan),
     ...(taken.length > 0 ? [{ outcome: "name-taken" as const, detail: `${group.to} already declares ${taken.join(", ")}` }] : []),
+    ...(founds
+      ? [
+          {
+            outcome: "new-schema-module" as const,
+            detail: `${group.to} would be a new schema module, which the schema barrel and its producer-domain rule do not list`,
+          },
+        ]
+      : []),
   ];
 }
 

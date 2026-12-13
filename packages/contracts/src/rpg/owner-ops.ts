@@ -1,6 +1,7 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 
 import type { CharacterId, ChatId, MessageId, MessageVariantId, UserId } from "@orb/kit/ids";
+import type { Principal } from "#identity";
 import type { RpgGameConfig } from "./config.ts";
 import type { RPG_GAME_MODES, RPG_GAME_STATUSES, RPG_JOURNAL_TYPES } from "./enums.ts";
 import type { RpgRecordedToolCall } from "./extraction.ts";
@@ -74,9 +75,10 @@ export interface RpgPortableGame {
  *  gameless chat's bundle is byte-identical either way). */
 export type ExportRpgGame = (args: { readonly chatId: ChatId }) => Promise<RpgPortableGame | null>;
 
-/** What {@link ImportRpgGame} did: wrote the carried campaign, kept the game the chat already has, or wrote
- *  nothing because the caller had no placeable campaign for a gameless chat. */
-const RPG_IMPORT_OUTCOMES = ["restored", "kept-existing", "not-restored"] as const;
+/** What {@link ImportRpgGame} did: wrote the carried campaign, kept the game the chat already has, wrote nothing
+ *  because the caller had no placeable campaign for a gameless chat, or wrote nothing because the importer is not
+ *  the room's present host. `not-host` is decided before the game read, so it says nothing about the room's game. */
+const RPG_IMPORT_OUTCOMES = ["restored", "kept-existing", "not-restored", "not-host"] as const;
 export type RpgImportOutcome = (typeof RPG_IMPORT_OUTCOMES)[number];
 
 /** Write a carried campaign onto an imported chat. Every message/variant reference is ALREADY remapped to this
@@ -85,9 +87,10 @@ export type RpgImportOutcome = (typeof RPG_IMPORT_OUTCOMES)[number];
  *  caller could not place the carried campaign on this chat's rows; the op then only reports whether a game is
  *  kept, so the kept-or-lost rule has this one home and no caller re-reads `rpg_games`.
  *
- *  `hostUserId` fills the sheet actor XOR's user arm (a carried host sheet re-keys onto the importer). */
+ *  `importer` is the authenticated importer: the op asks the chat host gate with it, and its user id fills the sheet
+ *  actor XOR's user arm (a carried host sheet re-keys onto the importer). */
 export type ImportRpgGame = (args: {
   readonly chatId: ChatId;
-  readonly hostUserId: UserId;
+  readonly importer: Principal;
   readonly game: RpgPortableGame | null;
 }) => Promise<RpgImportOutcome>;

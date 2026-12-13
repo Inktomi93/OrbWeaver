@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: C
 scores: 2,0,1,0,1
 area: stats
+plan: checked-law
 ---
 
 # The embedding and compaction spend sentence is true in the app

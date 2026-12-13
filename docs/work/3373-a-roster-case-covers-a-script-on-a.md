@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,0,1,2,0
 area: chat
+plan: regex-scripts
 ---
 
 # A roster case covers a script on a switched-off tier that also runs from an allowed one

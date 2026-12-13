@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: C
 scores: 1,2,0,1,1
 area: tooling
+plan: checked-law
 ---
 
 # The board never reuses the id of a landed item

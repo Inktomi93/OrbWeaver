@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,1,2,1,1
 area: plugin
+plan: inference-flow
 ---
 
 # Detached plugin deliveries and pool waits end at shutdown

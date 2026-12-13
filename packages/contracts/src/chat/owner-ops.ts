@@ -1,7 +1,18 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 // An op two server domains read keeps its params here beside it (D367).
 
-import type { AdmittedFunder, AssetId, CharacterId, ChatId, ChatParticipantId, ConsentingHostId, EmbedGenerationId, PresetId, UserId } from "@orb/kit/ids";
+import type {
+  AdmittedFunder,
+  AssetId,
+  CharacterId,
+  ChatId,
+  ChatParticipantId,
+  ConsentingHostId,
+  EmbedGenerationId,
+  PresetId,
+  UserId,
+  WorldEntryId,
+} from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { Principal } from "#identity";
@@ -249,6 +260,24 @@ interface ResolvedRegexSources {
 }
 
 export type ResolveRegexSources = (args: ResolveRegexSourcesArgs) => Promise<ResolvedRegexSources>;
+
+/** One enabled entry of a world book attached to the room, as the turn's lore pool expands it. `metadata` stays raw:
+ *  the pool's resolvers read it. */
+export interface HostChatBookEntry {
+  readonly id: WorldEntryId;
+  readonly title: string;
+  readonly content: string;
+  readonly enabled: boolean;
+  readonly priority: number;
+  readonly keys: unknown;
+  readonly ignoreBudget: boolean;
+  readonly metadata: unknown;
+}
+
+/** The enabled entries of the books attached to the room that its host owns (D64): the room-scope arm of the turn's
+ *  lore pool. world-info implements it over the same read the room's book rack lists, so the rack and the prompt never
+ *  disagree about which books the room applies. */
+export type LoadHostChatBookEntries = (args: { readonly chatId: ChatId; readonly hostUserId: UserId }) => Promise<readonly HostChatBookEntry[]>;
 
 /** The room-membership gate: resolves for a participant, throws for anyone else. Chat owns the guard and every
  *  consumer domain takes it as an injected op. */

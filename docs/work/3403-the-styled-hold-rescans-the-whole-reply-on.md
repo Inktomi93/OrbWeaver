@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 1,3,0,3,2
+plan: chat-html-and-presets
 ---
 
 # The styled hold rescans the whole reply on every streamed chunk

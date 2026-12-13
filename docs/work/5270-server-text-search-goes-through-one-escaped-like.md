@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-11
+updated: 2026-12-13
 priority: P2
 challenge: C
 scores: 2,0,1,1,1
 area: search
+plan: search-behavior
 ---
 
 # Server text search goes through one escaped LIKE predicate

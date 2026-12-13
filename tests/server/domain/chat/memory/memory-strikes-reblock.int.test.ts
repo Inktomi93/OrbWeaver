@@ -100,8 +100,7 @@ test("a new host after a handoff and a smaller block size keeps the struck scene
 
   await w.h.caller.settings.updateAppSettings({ partial: { memoryDefaults: { blockSize: 1 } } });
   await w.activate(member);
-  // Which summary carries the strike is not pinned here: the new host's sweep writes the room's spans into their own
-  // embed space beside the old host's, and the span read folds both (draft item filed with this case).
+  // Which summary carries the strike on the new host's grid is pinned in `memory-strikes-handoff-spans.int.test.ts`.
   const asHost = await w.h.root.services.chat.memoryView({ principal: member, chatId: w.h.chatId });
   expect(asHost.items.filter((item) => item.strike !== null).map((item) => item.strike)).toEqual([{ strikeId, changedSinceStrike: true }]);
   expect(nonEmpty(scenePieces(asHost, "storm")).every(([, strike, retells]) => strike !== null || retells)).toBe(true);

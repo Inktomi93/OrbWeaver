@@ -16,6 +16,7 @@ import type { VarOp } from "@orb/kit/macro";
 import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
+import type { Principal } from "#identity";
 import type { GenerationUsage } from "../inference/usage.ts";
 import { storedGenerationUsageLegSchema } from "../inference/usage.ts";
 import type { UserMacroValues } from "../preset/index.ts";
@@ -271,18 +272,21 @@ export interface BulkImportChatsResult {
   readonly realConversationsWritten: readonly ChatId[];
   /** How many ALREADY-IMPORTED chats this run back-filled persona attribution onto (the dedup-skip arm's
    *  HEAL). A re-import is idempotent by `importHash`, so a corpus imported before the mapper could resolve
-   *  its persona would stay unattributed forever without this: the skip branch now fills the room's
-   *  `anchorPersonaId`, the host seat's `activePersonaId` and each user slot's `personaId` **only where they
-   *  are still NULL** — never overwriting a choice the owner made after the import. Counted per CHAT, and
+   *  its persona would stay unattributed forever without this: the skip branch now fills the importer's seat's
+   *  `activePersonaId` and, while the importer may act as the room's host, the room's `anchorPersonaId` and each
+   *  user slot's `personaId`, **only where they are still NULL** — never overwriting a choice the owner made after
+   *  the import. Counted per CHAT, and
    *  zero on a run that healed nothing (including every fresh import). */
   readonly chatsPersonaHealed: number;
   /** The variants this run refused as over-long, in input order. Empty when every row landed. */
   readonly refusedRows: readonly BulkImportRefusedRow[];
 }
 
-/** The chat-owned bulk-import write op. Throws `DomainNotFoundError` when the target character is not the owner's. */
+/** The chat-owned bulk-import write op. Throws `DomainNotFoundError` when the target character is not the importer's.
+ *  The importer is a principal because the dedup-skip persona heal writes host-only room state, which it may do
+ *  only while the importer may act as that room's host. */
 export type BulkImportChatsOp = (args: {
-  readonly ownerId: UserId;
+  readonly importer: Principal;
   readonly characterId: CharacterId;
   readonly chats: readonly BulkImportChatInput[];
 }) => Promise<BulkImportChatsResult>;

@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 1,1,0,3,1
 area: testing
+plan: ci-and-release-tooling
 ---
 
 # Run the component tests locally on pinned cores to show slow-runner races

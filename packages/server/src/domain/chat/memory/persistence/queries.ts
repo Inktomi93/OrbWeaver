@@ -165,6 +165,7 @@ export async function loadDigestsForScope(
   const rows = await db
     .select({
       id: chatDigests.id,
+      generationId: chatDigests.generationId,
       scopedCharacterId: chatDigests.scopedCharacterId,
       isGroup: chatDigests.isGroup,
       tier: chatDigests.tier,
@@ -213,29 +214,48 @@ export async function loadWitnessHorizons(db: Db, chatId: ChatId, characterId: C
   return rows.map((r) => ({ joinSeq: r.joinSeq, leftSeq: r.leftSeq }));
 }
 
-/** The `blockIdx → seq-span` map for a chat's segments (the recall WITNESSING filter resolves a digest's
- *  block range to its `messages.seq` span via `chat_segments`, then tests it against the speaker's horizons —
- *  §4). Segments are chat-wide (not scope-keyed), so one map serves both the shared + scoped buckets.
+/** One block's seq-span. */
+export interface BlockSeqSpan {
+  readonly seqStart: number;
+  readonly seqEnd: number;
+}
+
+/** A chat's segment spans per embed generation: `generation → blockIdx → seq-span`. */
+export interface SegmentSpans {
+  /** The span of block `blockIdx` on `generationId`'s grid, or undefined when that generation holds no segment there. */
+  readonly spanOf: (generationId: EmbedGenerationId, blockIdx: number) => BlockSeqSpan | undefined;
+}
+
+/** The `generation → blockIdx → seq-span` map for a chat's segments (the recall WITNESSING filter and the strike match
+ *  resolve a digest's block range to its `messages.seq` span via `chat_segments`, then test it against the speaker's
+ *  horizons — §4). Segments are chat-wide (not scope-keyed), so one read serves both the shared + scoped buckets.
+ *
+ *  A BLOCK INDEX MEANS A GRID, AND A GRID BELONGS TO ONE EMBED GENERATION. Two hosts' generations can hold one room on
+ *  different grids (the old host's rows stay while the new host's sweep indexes the room at the block size now in
+ *  force), so a digest reads the span from the segments of its own generation: folding both would widen every block
+ *  to the union of its old and new spans.
  *
  *  AGGREGATED ACROSS CHUNKS: a block is a row set, and the filter asks about the BLOCK's span, so the
  *  min/max fold is the honest answer (`min(seq_start)`, `max(seq_end)` over the block's chunks). Reading one
  *  arbitrary chunk's span instead would shrink a chunked block's witnessing window and hide real digests. */
-export async function loadSegmentSpans(db: Db, chatId: ChatId): Promise<Map<number, { seqStart: number; seqEnd: number }>> {
+export async function loadSegmentSpans(db: Db, chatId: ChatId): Promise<SegmentSpans> {
   const rows = await db
     .select({
+      generationId: chatSegments.generationId,
       blockIdx: chatSegments.blockIdx,
       seqStart: min(chatSegments.seqStart),
       seqEnd: max(chatSegments.seqEnd),
     })
     .from(chatSegments)
     .where(eq(chatSegments.chatId, chatId))
-    .groupBy(chatSegments.blockIdx);
+    .groupBy(chatSegments.generationId, chatSegments.blockIdx);
   // query-local lookup map for segment spans. Ends if it outlives the call.
-  const out = new Map<number, { seqStart: number; seqEnd: number }>();
+  const byGeneration = new Map<EmbedGenerationId, Map<number, BlockSeqSpan>>();
   for (const r of rows) {
     if (r.seqStart !== null && r.seqEnd !== null) {
-      out.set(r.blockIdx, { seqStart: r.seqStart, seqEnd: r.seqEnd });
+      const blocks = byGeneration.getOrInsertComputed(r.generationId, () => new Map<number, BlockSeqSpan>());
+      blocks.set(r.blockIdx, { seqStart: r.seqStart, seqEnd: r.seqEnd });
     }
   }
-  return out;
+  return { spanOf: (generationId, blockIdx) => byGeneration.get(generationId)?.get(blockIdx) };
 }

@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,2,1,3,1
 area: tooling
+plan: cross-platform
 ---
 
 # Strict process table refuses a process that is mid-exit

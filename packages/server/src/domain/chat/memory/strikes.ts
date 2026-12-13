@@ -27,6 +27,11 @@
 // `packages/kit/src/recall/index.ts`), so the struck turns that survive stay inside the span. A delete at the tail
 // frees its seq for the next append, which the span then covers too: over-dropping is the safe side.
 //
+// A HOST'S REORDER NEVER LIFTS A STRIKE. A strike covers whatever sits between its endpoints by seq, so a move that
+// carries an endpoint past the other end (live or gone) or a struck turn out past an end would return struck turns to
+// memory. The strike is a privacy act and the reorder is cosmetic, so `moveMessage` refuses such a move
+// (`reorderLiftsStrike` in `packages/kit/src/recall/index.ts`); the host restores the strike first to make it.
+//
 // A FORK RE-KEYS EACH STRIKE ONTO EVERY FORK POSITION ITS SPAN OVERLAPS. The fork slices its own grid from its first
 // copied ingestible message, so under a history floor its blocks cut the story at other seqs than the room's. A strike
 // of tier k lands on every complete tier-k position of the fork (tier-0 blocks, and the arcs `tier0RangeOf` builds from
@@ -54,7 +59,7 @@ import { memoryOffReason, memoryViewStatus, NO_HISTORY_FLOOR } from "@orb/contra
 import type { BatchStmt } from "@orb/db/query";
 import type { CharacterId, ChatId, MessageId, UserId } from "@orb/kit/ids";
 import type { ResolvedStrike, StrikeMatch } from "@orb/kit/recall";
-import { matchStrikes, tier0RangeOf } from "@orb/kit/recall";
+import { matchStrikes, reorderLiftsStrike, tier0RangeOf } from "@orb/kit/recall";
 import type { ChatContext, MemoryStrikeOps } from "#src/domain/chat/contract/context.ts";
 import { CHAT_OP_CODES, ChatOperationError } from "#src/domain/chat/contract/errors.ts";
 import { loadParticipants } from "#src/domain/chat/persistence/participants-read.ts";
@@ -289,6 +294,11 @@ export async function writeMemoryStrike(
 
 export async function restoreMemoryStrike(ctx: ChatContext, args: Parameters<MemoryStrikeOps["restore"]>[0]): Promise<boolean> {
   return await deleteSpanStrikes(ctx.db, args.chatId, args.strikeId);
+}
+
+export async function reorderLiftsRoomStrike(ctx: ChatContext, args: Parameters<MemoryStrikeOps["reorderLiftsStrike"]>[0]): Promise<boolean> {
+  const strikes = await loadResolvedStrikes(ctx.db, args.chatId);
+  return strikes.some((strike) => reorderLiftsStrike(strike, args.before, args.after));
 }
 
 /** A copied ingestible message: its id in the fork, and its seq (a fork keeps every copied seq). */

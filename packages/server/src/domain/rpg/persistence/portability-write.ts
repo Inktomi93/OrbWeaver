@@ -3,10 +3,11 @@
 // databank/regex portability-write precedent, and chat's own `import-write.ts` one plane over).
 //
 // SCOPE GATE: neither op scopes on an owner, and that is correct rather than a hole — rpg stamps no owner
-// ANYWHERE (D23), authority derives through `rpg_games.chatId → chat_participants`, and BOTH callers run
-// that gate on the CHAT before they get here (the export verb's host gate; the import verb's freshly-minted
-// chat, which the importer owns by construction). Ends if either op ever gains a caller that has not
-// already resolved chat authority.
+// ANYWHERE (D23), and authority derives through `rpg_games.chatId → chat_participants`. The export verb runs its
+// host gate on the CHAT before the export op. The import op gates itself: a re-import reaches the room the file
+// first created through the importer's claim on a character, not through the host seat, so an ex-host still
+// arrives with a handed-off room's id. Only the injected `permitsRoomHost` keeps a former host from replaying a
+// campaign into the new host's room.
 //
 // BOTH halves use ONE `db.batch`. The export's batch is SELECT-only, so its one transaction fixes one
 // database snapshot and never hits the forbidden read→write upgrade; the import's batch is pure-write.
@@ -195,7 +196,11 @@ function snapshotValues(source: RpgPortableSnapshot, id: RpgSnapshotId, gameId: 
 
 export function createImportRpgGame(input: DbAssemblyInput<RpgPortabilityContext>): ImportRpgGame {
   const ctx: RpgPortabilityContext = { ...input, db: databaseForOwner(input.db) };
-  return async ({ chatId, hostUserId, game }): Promise<RpgImportOutcome> => {
+  return async ({ chatId, importer, game }): Promise<RpgImportOutcome> => {
+    // Before the game read: a former host must not learn whether the room has a game.
+    if (!(await ctx.permitsRoomHost(importer, chatId))) {
+      return "not-host";
+    }
     const existing = await ctx.db.select({ id: rpgGames.id }).from(rpgGames).where(eq(rpgGames.chatId, chatId)).limit(LIMIT_ONE);
     if (existing[0] !== undefined) {
       return "kept-existing";
@@ -227,7 +232,7 @@ export function createImportRpgGame(input: DbAssemblyInput<RpgPortabilityContext
           // The actor XOR: a carried character sheet keeps its (already-remapped) card; the host sheet
           // re-keys onto the importer, who is the room's only human.
           characterId: sheet.characterId,
-          userId: sheet.characterId === null ? hostUserId : null,
+          userId: sheet.characterId === null ? importer.userId : null,
           sheet: sheet.sheet,
           createdAt: at,
           updatedAt: at,

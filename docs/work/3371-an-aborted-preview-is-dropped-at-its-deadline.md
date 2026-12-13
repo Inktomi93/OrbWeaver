@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: D
 scores: 1,0,1,0,0
 area: regex
+plan: regex-scripts
 ---
 
 # An aborted preview is dropped at its deadline instead of requeued

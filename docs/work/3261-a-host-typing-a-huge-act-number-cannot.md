@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,0,1,2,0
 area: rpg
+plan: rpg-correctness
 ---
 
 # A host typing a huge act number cannot freeze the act rail

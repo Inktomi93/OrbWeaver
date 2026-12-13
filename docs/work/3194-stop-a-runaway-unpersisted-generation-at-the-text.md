@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,0,1,1,1
 area: server
+plan: message-size-bounds
 ---
 
 # Stop a runaway unpersisted generation at the text cap

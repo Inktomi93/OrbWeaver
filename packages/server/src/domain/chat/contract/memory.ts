@@ -1,7 +1,7 @@
 import type { ChatBusEvent, MemoryBackfillResult, MemoryRecallSlice } from "@orb/contracts/chat";
 import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import type { MemoryRetrievalMode } from "@orb/contracts/search";
-import type { CharacterId, ChatDigestId, ChatId, ConsentingHostId, PersonaId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatDigestId, ChatId, ConsentingHostId, EmbedGenerationId, PersonaId, UserId } from "@orb/kit/ids";
 import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { RecorderFilter } from "#foundation/observability";
@@ -166,9 +166,12 @@ export interface SummarizerBudget {
 /** A `chat_digests` row as memory reads it — the NON-vector facets (the `embedding`/`hubScore`/`model`/`dim`
  *  columns are search's/discovery's, never read here). `contentHash` is the staleness key; `text` is the
  *  stored distilled body (§2b) that fills `{{memory}}`; `topicAnchor` + `keywords` are the retrieval facets
- *  (used for the consolidation delta prompt). `scopedCharacterId` is a real `CharacterId` (inv 8). */
+ *  (used for the consolidation delta prompt). `scopedCharacterId` is a real `CharacterId` (inv 8). `generationId` is
+ *  the embed space the row was built in: its block index counts blocks on that space's grid, so the span a block
+ *  covers is read from the segments of the same generation. */
 export interface DigestRow {
   readonly id: ChatDigestId;
+  readonly generationId: EmbedGenerationId;
   readonly scopedCharacterId: CharacterId;
   readonly tier: number;
   readonly blockIdx: number;

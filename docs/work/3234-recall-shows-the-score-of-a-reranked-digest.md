@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,2,1,1
 area: search
+plan: stored-data-integrity
 ---
 
 # Recall shows the score of a reranked digest it drops

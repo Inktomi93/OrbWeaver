@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,2,1,2,2
 area: client
+plan: inference-flow
 ---
 
 # The Connections group's fast sections do not wait on the Model roles read that warms provider facts

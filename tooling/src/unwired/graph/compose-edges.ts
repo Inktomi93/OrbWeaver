@@ -12,6 +12,7 @@ import {
   isCallExpression,
   isFunctionExpression,
   isIdentifier,
+  isInterfaceDeclaration,
   isObjectLiteralExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
@@ -33,7 +34,7 @@ const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const CALL_LABEL = "call";
 
 /** An edge's verdict against DOMAIN_TIERS. */
-export const EDGE_VERDICTS = ["use", "implement", "event", "refused-event", "refused-upward", "refused-same-rank", "refused-until-split", "unplaced"] as const;
+export const EDGE_VERDICTS = ["use", "implement", "event", "refused-upward", "refused-same-rank", "refused-until-split", "unplaced"] as const;
 export type EdgeVerdict = (typeof EDGE_VERDICTS)[number];
 
 /** One op a compose file hands from one domain to another. */
@@ -46,6 +47,8 @@ export interface ComposeEdge {
   readonly consumer: string;
   /** The domain that declares the op's type, or null for a type no domain declares. */
   readonly typeDomain: string | null;
+  /** The op's named type as a mover row, `<file>:<name>`: an alias or an interface; null for an anonymous type. */
+  readonly typeRow: string | null;
   /** `<provider tier>/<band> -> <consumer tier>/<band>`, or the unplaced side's folder. */
   readonly tiers: string;
   readonly verdict: EdgeVerdict;
@@ -153,11 +156,13 @@ function providerFiles(world: NativeWorld, candidates: readonly Candidate[]): re
   });
 }
 
-// Each value's slot type: the file declaring its symbol, an alias's or a type literal's; the alias's name; and whether a
-// value of it can be called, which makes it an op rather than data handed through.
+// Each value's slot type: the file declaring its symbol, an alias's or a type literal's; the alias's name; the name of
+// the alias or interface that declares it; and whether a value of it can be called, which makes it an op rather than
+// data handed through.
 interface SlotType {
   readonly file: string | null;
   readonly alias: string | null;
+  readonly named: string | null;
   readonly callable: boolean;
 }
 
@@ -169,10 +174,13 @@ function slotTypes(world: NativeWorld, candidates: readonly Candidate[]): readon
   );
   const declarations = world.batch(symbols.map((symbol) => symbol?.declarations[0]?.resolve.gen() ?? answer<Node | undefined>(undefined)));
   return symbols.map((symbol, index) => {
-    const parent = declarations[index]?.parent;
+    const declaration = declarations[index];
+    const parent = declaration?.parent;
+    const alias = parent !== undefined && isTypeAliasDeclaration(parent) ? parent.name.text : null;
     return {
       file: filesOf(world, symbol)[0] ?? null,
-      alias: parent !== undefined && isTypeAliasDeclaration(parent) ? parent.name.text : null,
+      alias,
+      named: alias ?? (declaration !== undefined && isInterfaceDeclaration(declaration) ? declaration.name.text : null),
       callable: (calls[index]?.length ?? 0) > 0,
     };
   });
@@ -183,7 +191,9 @@ const rankLabel = (rank: DomainRank | null, domain: string): string => (rank ===
 // An event emitter's type is an `Emit…` alias: the house names every bus's emit op so, in contracts and in domain contracts.
 const EVENT_EMITTER = /^Emit[A-Z]/u;
 
-// The consumer of an emitter is the domain that emits; the provider listens, or carries the bus that does.
+// The consumer of an emitter is the domain that emits; the provider listens, or carries the bus that does. A provider
+// below the emitter offers its own emit op, which the emitter uses; one at or above it listens through the emitter's
+// need, which it implements at any rank.
 function verdictOf(
   provider: DomainRank | null,
   consumer: DomainRank | null,
@@ -193,7 +203,7 @@ function verdictOf(
     return "unplaced";
   }
   if (event) {
-    return ranksBelow(provider, consumer) ? "refused-event" : "event";
+    return ranksBelow(provider, consumer) ? "use" : "event";
   }
   if (implement) {
     return "implement";
@@ -264,6 +274,7 @@ function edgesOf(
       provider,
       consumer,
       typeDomain,
+      typeRow: type.file === null || type.named === null ? null : `${type.file}:${type.named}`,
       tiers: `${rankLabel(from, provider)} -> ${rankLabel(to, consumer)}`,
       verdict: awaits.length > 0 ? "refused-until-split" : verdict,
       awaits,

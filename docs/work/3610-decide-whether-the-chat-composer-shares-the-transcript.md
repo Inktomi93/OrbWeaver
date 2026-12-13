@@ -1,13 +1,13 @@
 ---
 kind: decision
-status: blocked
-updated: 2026-12-01
+status: open
+updated: 2026-12-13
 priority: P2
 challenge: SSS
 scores: 1,2,1,2,1
 override: SSS
 area: chat
-blocked: owner
+plan: cross-surface-consistency
 ---
 
 # Decide whether the chat composer shares the transcript's text column or spans the whole track
@@ -26,4 +26,4 @@ The owner picks A or B, the ruling is recorded, and a work item to build it is m
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): option A. The bubble text column centres under the composer, so both ride one column. The composer-width rule stands.

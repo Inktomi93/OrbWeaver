@@ -1,6 +1,6 @@
 // @subject packages/inference/src/backends/anthropic-messages/events.ts
 // The SDK's Anthropic stream schema is a closed union, so an event type, a content block type or a delta type it does not
-// model is a parse miss that fails the turn. A vendor adding one must not break a route (decision 18): the SDK never sees
+// model is a parse miss that fails the turn. A vendor adding one must not break a route (standard 6 in `docs/law/inference-model-facts-detail.md`): the SDK never sees
 // the frame, the turn completes and carries an `unmodelled_wire_field` warning naming the thing and the route, and the turn
 // is refused only when it ended with no content. Each case streams the real bytes through the production executor, with
 // only the provider's reply scripted.

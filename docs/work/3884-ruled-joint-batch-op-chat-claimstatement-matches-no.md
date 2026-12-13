@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,2,0,0,0
 area: tooling
+plan: typed-enforcers
 ---
 
 # Ruled joint-batch op chat.claimStatement matches no port member

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,3,0,1,1
 area: ci
+plan: ci-and-release-tooling
 ---
 
 # Dependabot update runs fail on the release branch

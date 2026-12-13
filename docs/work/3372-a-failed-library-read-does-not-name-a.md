@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,1,1,2,1
 area: chat
+plan: regex-scripts
 ---
 
 # A failed library read does not name a live script as gone from the library

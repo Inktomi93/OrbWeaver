@@ -29,7 +29,15 @@ import type {
   RpgTrackerValues,
   RpgWeather,
 } from "@orb/contracts/rpg";
-import { RPG_CHECKPOINT_TRIGGERS, RPG_GAME_MODES, RPG_GAME_STATUSES, RPG_JOURNAL_TYPES, RPG_SNAPSHOT_KIND, RPG_SNAPSHOT_KINDS } from "@orb/contracts/rpg";
+import {
+  RPG_CHECKPOINT_SNAPSHOT_KINDS,
+  RPG_CHECKPOINT_TRIGGERS,
+  RPG_GAME_MODES,
+  RPG_GAME_STATUSES,
+  RPG_JOURNAL_TYPES,
+  RPG_SNAPSHOT_KIND,
+  RPG_SNAPSHOT_KINDS,
+} from "@orb/contracts/rpg";
 import type {
   CharacterId,
   ChatId,
@@ -46,12 +54,12 @@ import type {
 } from "@orb/kit/ids";
 import type { UnreadableJsonText } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn, storedJsonText } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
+import { foreignKeyOnDelete } from "../query/foreign-key.ts";
 import { characters } from "./character.ts";
 import { chats, messages, messageVariants } from "./chat.ts";
-import { RPG_CHECKPOINT_SNAPSHOT_KINDS } from "./enums.ts";
 import { presets } from "./preset.ts";
 import { users } from "./users.ts";
 
@@ -423,11 +431,14 @@ export const rpgCheckpoints = sqliteTable(
     // The snapshot FK is RESTRICT: every snapshot delete must PROBE this table to decide whether to refuse,
     // and without an index over its child key that probe is a full scan (FK-index test).
     index("rpg_checkpoints_snapshot_idx").on(t.snapshotId, t.snapshotKind),
-    foreignKey({
-      columns: [t.snapshotId, t.snapshotKind],
-      foreignColumns: [rpgSnapshots.id, rpgSnapshots.kind],
-      name: "rpg_checkpoints_snapshot_fk",
-    }).onDelete("restrict"),
+    foreignKeyOnDelete(
+      {
+        columns: [t.snapshotId, t.snapshotKind],
+        foreignColumns: [rpgSnapshots.id, rpgSnapshots.kind],
+        name: "rpg_checkpoints_snapshot_fk",
+      },
+      "restrict",
+    ),
     check("rpg_checkpoints_snapshot_kind_check", sql.raw(`snapshot_kind = '${RPG_SNAPSHOT_KIND.bookmark}'`)),
     check("rpg_checkpoints_trigger_check", sql.raw(`trigger in (${checkList(RPG_CHECKPOINT_TRIGGERS)})`)),
   ],
