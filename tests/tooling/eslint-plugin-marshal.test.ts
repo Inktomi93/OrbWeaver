@@ -73,6 +73,10 @@ const CASES: readonly (readonly [name: string, rule: string, path: string, sourc
   ["coercion: String of an optional argument element", COERCION, REALM, HOST_FN("return String(args?.[0]);"), 1],
   ["coercion: String of a destructured argument element", COERCION, MEMBRANE, HOST_FN("const [first] = args;\n  return String(first);"), 1],
   ["coercion: a template over an element alias", COERCION, SANDBOX, HOST_FN(`const first = args[0];\n  return \`name: ${PLACEHOLDER_OPEN}first}\`;`), 1],
+  ["coercion: String of an element of an args alias", COERCION, MEMBRANE, HOST_FN("const list = args;\n  return String(list[0]);"), 1],
+  ["coercion: a template over args.at", COERCION, REALM, HOST_FN(`return \`name: ${PLACEHOLDER_OPEN}args.at(0)}\`;`), 1],
+  ["coercion: String of an optional args.at", COERCION, SANDBOX, HOST_FN("return String(args?.at(-1));"), 1],
+  ["coercion: String of a host list's at", COERCION, MEMBRANE, HOST_FN("const list = [handle];\n  return String(list.at(0));"), 0],
   ["coercion: a sum over the argument count", COERCION, MEMBRANE, HOST_FN("return args.length + 1;"), 0],
   ["coercion: String of a binding destructured from a host array", COERCION, MEMBRANE, HOST_FN("const [first] = [handle];\n  return String(first);"), 0],
 ];
