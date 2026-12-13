@@ -70,9 +70,10 @@ describe("the walker's carried tag reaches the printed row from every census-tak
   });
 
   test("the tag is COPIED, never aliased — a later mutation of the walker census cannot rewrite a filed row", () => {
-    const source = census();
+    const carried: Record<string, number> = { pseudo: 1 };
+    const source: RelationalCensusAccountingInput = { ...census(), carried };
     const { accounting } = accountedFindings("selection-idiom", [SUBJECT], NO_FINDING, { census: source, samplesAreJudged: true });
-    (source.carried as Record<string, number>)["pseudo"] = 99;
+    carried["pseudo"] = 99;
     expect(accounting.carried).toStrictEqual({ pseudo: 1 });
   });
 });

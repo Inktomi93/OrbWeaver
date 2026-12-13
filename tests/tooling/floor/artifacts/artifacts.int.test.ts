@@ -6,6 +6,7 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { RunSlot } from "@orb/tooling/floor/artifacts/artifacts";
 import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
+import { z } from "zod";
 import { scaledBudget } from "../../_load-budget.ts";
 
 // ── FINISHING IS NOT PUBLISHING ────────────────────────────────────────────────────────────────
@@ -53,7 +54,7 @@ test("an adopted run slot transfers its in-flight ownership without minting anot
   writeFileSync(markerPath, JSON.stringify({ runId: slot.runId, pid: 1, checkout: "stale", startedAt: "2026-09-01T00:00:00.000Z" }));
 
   const adopted = A.transferRunSlotOwnership(root, slot);
-  const marker = JSON.parse(readFileSync(markerPath, "utf8")) as { readonly runId: string; readonly pid: number };
+  const marker = A.readMarker(slot.dir);
   expect(adopted.dir).toBe(slot.dir);
   expect(marker).toMatchObject({ runId: slot.runId, pid: process.pid });
   expect(readdirSync(join(root, "reports", "runs", "ct"))).toEqual([slot.runId]);
@@ -184,6 +185,8 @@ sleep(600);
 writeFileSync(path, JSON.stringify({ runId: id, complete: true }));
 `;
 
+const survivorSchema = z.object({ runId: runIdSchema, complete: z.boolean() });
+
 test("PLANTED CONTROL: the old fixed-path writer loses one of two concurrent runs", { timeout: scaledBudget(60_000) }, async ({ plantedTree }) => {
   const root = await plantedTree({ "old-writer.mjs": OLD_WRITER });
   const target = join(root, "fixed-report.json");
@@ -195,7 +198,7 @@ test("PLANTED CONTROL: the old fixed-path writer loses one of two concurrent run
     spawnNiced(process.execPath, [writer, target, "run-B", "300"]),
   ]);
 
-  const survivor = JSON.parse(readFileSync(target, "utf8")) as { runId: string; complete: boolean };
+  const survivor = survivorSchema.parse(JSON.parse(readFileSync(target, "utf8")));
   // ONE artifact, ONE identity: run A finished and wrote a complete verdict, and it is simply gone. That
   // is the defect — not a torn file, an ERASED run, with no way for A's launcher to tell.
   expect(survivor.runId).toBe("run-B");
@@ -278,10 +281,7 @@ test("past the age floor the count cap applies, and the pruned run is RECORDED r
 
   // THE RECEIPT: a bounded ledger beside the slots names what was deleted and when, so `--reports` can
   // answer a citation that no longer resolves with `PRUNED <id> <when>` instead of with silence.
-  const ledger = readFileSync(join(base, ".pruned.jsonl"), "utf8")
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line) as { readonly runId: string; readonly prunedAt: string });
+  const ledger = A.prunedRuns(root, RETENTION_INSTRUMENT);
   expect(ledger.map((row) => row.runId)).toEqual(["ancient-00"]);
   expect(Number.isFinite(Date.parse(ledger[0]?.prunedAt ?? ""))).toBe(true);
 });

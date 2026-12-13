@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { APPEARANCE_PRESET_FLAG } from "@orb/tooling/floor/appearance/appearance-flags";
 import { afterAll, beforeAll, vi } from "vitest";
+import { z } from "zod";
 import { scaledBudget } from "../../_load-budget.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -113,6 +114,11 @@ async function runSnapAt(
   return { status, stdout, stderr };
 }
 
+/** The manifest's environment, of which these cases read the appearance arm and the OS motion query. */
+const manifestSchema = z.object({
+  environment: z.object({ appearance: z.record(z.string(), z.unknown()).nullable(), appearanceApplied: z.boolean().nullable(), reducedMotion: z.boolean() }),
+});
+
 const READ_STATE = "(()=>JSON.stringify(document.documentElement.dataset))()";
 
 test("the shim changes what the PAGE reads, and the origin's stored settings never move", async () => {
@@ -149,9 +155,7 @@ test("the manifest records WHICH arm was measured, so a report cannot be read ag
   const shimmed = await runSnap([APPEARANCE_PRESET_FLAG, "compact", "--json", "--out", manifestShot, "--eval", READ_STATE]);
   expect(shimmed.status, shimmed.stdout + shimmed.stderr).toBe(0);
 
-  const manifest = JSON.parse(readFileSync(manifestJson, "utf8")) as {
-    environment: { appearance: Record<string, unknown> | null; appearanceApplied: boolean | null; reducedMotion: boolean };
-  };
+  const manifest = manifestSchema.parse(JSON.parse(readFileSync(manifestJson, "utf8")));
 
   // The app-setting arm is recorded as data; the OS media query stays its own separate field.
   expect(manifest.environment.appearance?.["density"]).toBe("compact");
@@ -165,9 +169,7 @@ test("the manifest distinguishes a requested appearance patch from one never app
   const manifestJson = `${scratch}/orb-snap-appearance-manifest.json`;
   const shimmed = await runSnapAt("/no-settings", ["--appearance", '{"density":"compact"}', "--json", "--out", manifestShot]);
   expect(shimmed.status, shimmed.stdout + shimmed.stderr).toBe(0);
-  const manifest = JSON.parse(readFileSync(manifestJson, "utf8")) as {
-    environment: { appearance: Record<string, unknown> | null; appearanceApplied: boolean | null };
-  };
+  const manifest = manifestSchema.parse(JSON.parse(readFileSync(manifestJson, "utf8")));
   expect(manifest.environment.appearance).toEqual({ density: "compact" });
   expect(manifest.environment.appearanceApplied).toBe(false);
 });
