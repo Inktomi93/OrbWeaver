@@ -4,12 +4,12 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "packageManager": "pnpm@12.15.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=26.11.1",
+    "node": ">=26.15.0",
     "runtime": {
       "name": "node",
-      "version": "26.11.1",
+      "version": "26.15.0",
       "onFail": "download"
     }
   },
@@ -193,12 +193,9 @@
     "#client/*": "./packages/client/src/*",
     "#contracts/*": "./packages/contracts/src/*",
     "#db/*": "./packages/db/src/*",
-    "#default-content/*": "./packages/default-content/src/*",
     "#inference/*": "./packages/inference/src/*",
-    "#kit/*": "./packages/kit/src/*",
     "#plugin-toolchain/*": "./packages/plugin-toolchain/src/*",
     "#server/*": "./packages/server/src/*",
-    "#showcase-plugins/*": "./packages/showcase-plugins/src/*",
     "#ui/*": "./packages/ui/src/*",
     "#workbench/*": "./packages/workbench/src/*"
   }

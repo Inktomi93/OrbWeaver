@@ -140,7 +140,7 @@ test("a running build's console shows a step while the next step's model call is
   // emitted before the page joined, and the wake listener hands over each later one.
   let delivered = 0;
   const nextEvent = async (signal: AbortSignal): Promise<WorkloadEvent | undefined> => {
-    for (;;) {
+    while (true) {
       if (signal.aborted) {
         return undefined;
       }
@@ -284,7 +284,7 @@ test("the Changes view invalidates the transcript once per lifecycle event and p
     awaitRooms: [{ channel: "workloads", workloadId: id }],
     dropConnectionCount: Number.MAX_SAFE_INTEGER,
     frames: async (signal) => {
-      for (;;) {
+      while (true) {
         if (signal.aborted) {
           return [];
         }

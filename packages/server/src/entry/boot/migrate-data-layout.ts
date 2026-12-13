@@ -309,7 +309,6 @@ function applyMove(root: string, move: PlannedMove, rename: Rename): void {
     rename(from, to);
   } catch (err) {
     const code = errnoCode(err) ?? "unknown error";
-    // biome-ignore lint/style/useErrorCause: the cause is passed as the third argument; the rule only reads the second.
     throw new DataLayoutRefusal(
       "move-failed",
       `boot/data-layout: could not move ${from} to ${to} (${code}): ${wayOut(root, move)}, or fix ${to} and start again. ${join(root, LAYOUT_JOURNAL)} keeps the remaining moves for the next boot.`,

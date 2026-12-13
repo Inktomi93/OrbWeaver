@@ -57,8 +57,7 @@
     "./world-info": "./src/world-info/index.ts"
   },
   "imports": {
-    "#*": "./src/*/index.ts",
-    "#src/*": "./src/*"
+    "#*": "./src/*/index.ts"
   },
   "dependencies": {
     "@orb/kit": "workspace:*",

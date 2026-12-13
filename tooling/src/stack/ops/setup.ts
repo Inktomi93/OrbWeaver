@@ -87,7 +87,7 @@ function lineReader(opts: SetupRunOpts): LineReader {
   const lines = rl[Symbol.asyncIterator]();
   return {
     ask: async <T>(prompt: string, parse: (raw: string) => AnswerParse<T>): Promise<{ readonly value: T } | null> => {
-      for (;;) {
+      while (true) {
         rl.setPrompt(prompt);
         opts.output.write(prompt);
         const next = await lines.next();

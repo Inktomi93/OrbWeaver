@@ -528,7 +528,7 @@ async function runBanned(
   let stopped = false;
   // Each cut position's step bias, every phrase cut there so far, so the step at a position steers off all of them.
   const biasAt = new Map<number, Readonly<Record<string, number>>>();
-  attempts: for (;;) {
+  attempts: while (true) {
     const remaining = cap === undefined ? undefined : cap - (await turn.kept(accepted, deps, req.signal));
     // A turn whose only attempt was cut has no answer to end on, so its step still runs, one token past a spent cap.
     if (remaining !== undefined && remaining <= 0 && turn.results.length > 0) {

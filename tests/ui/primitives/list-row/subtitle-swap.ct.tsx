@@ -28,7 +28,8 @@ test.describe("coarse pointer", () => {
     await expect(subtitle).toHaveCSS("visibility", "visible");
     await expect(reveal).toHaveCSS("visibility", "hidden");
 
-    await row.blur();
+    // Focus the control before the row: a blurred row stays the Tab starting point, so the next Tab would pass it.
+    await component.getByRole("button", { name: "Before the row", exact: true }).focus();
     await page.keyboard.press("Tab");
     await expect(row).toBeFocused();
     await expect(subtitle).toHaveCSS("visibility", "hidden");

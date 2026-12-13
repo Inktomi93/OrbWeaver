@@ -442,7 +442,7 @@ interface CallEnd {
 // array element, a conditional branch and the platform's JSON serialization. Null for any other end.
 function* callEndOf(world: NativeWorld, value: Node): APIRequestGenerator<CallEnd | null> {
   let at = outerOf(value);
-  for (;;) {
+  while (true) {
     const { parent } = at;
     if (isPropertyAssignment(parent) || isShorthandPropertyAssignment(parent) || isSpreadAssignment(parent)) {
       at = outerOf(parent.parent);

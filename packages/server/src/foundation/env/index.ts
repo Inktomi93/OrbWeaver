@@ -17,20 +17,9 @@ import { CONTAINER_MARKER_FILES } from "./container.ts";
 import type { Env } from "./record/index.ts";
 import { childEnvFrom, childRefusedEnvNames, exportsOwnerFallback, parseEnv } from "./record/index.ts";
 
-export { resolveAllowedHosts } from "./allowed-hosts.ts";
 export { diagnosticsPostureWarnings, resolveDiagnosticsPosture } from "./diagnostics.ts";
 export type { Env } from "./record/index.ts";
-export {
-  AUTH_MODE_DEFAULT_FALLBACK,
-  allowedHostsInput,
-  bindPostureInput,
-  diagnosticsPostureInput,
-  ENV_KEYS,
-  installKind,
-  ownerFallbackCredentialInput,
-  ownerFallbackPeerInput,
-  personaAutoSeedAdmits,
-} from "./record/index.ts";
+export { bindPostureInput, diagnosticsPostureInput, ownerFallbackPeerInput } from "./record/index.ts";
 
 // The `.env` file the loader below reads, cwd-relative — exactly the path dotenv resolved
 // (`path.resolve(process.cwd(), ".env")`), so a prod launch (`pnpm stack up prod` / `up-fg prod`, both

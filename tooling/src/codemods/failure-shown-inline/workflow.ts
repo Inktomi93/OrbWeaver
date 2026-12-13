@@ -4,7 +4,7 @@ import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the JSON { factories, calls } map from hook names and consumer calls to surface names */
+  /** Path, relative to the target directory, of the JSON \{ factories, calls \} map from hook names and consumer calls to surface names */
   readonly map?: string;
 }
 

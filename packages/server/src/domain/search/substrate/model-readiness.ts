@@ -26,7 +26,6 @@ export function forPersonSearch(ctx: SearchContext): SearchContext {
         throw error;
       }
       ctx.logger.warn({ err: error }, "search: the query embed failed; the person's search answers without semantic retrieval");
-      // biome-ignore lint/style/useErrorCause: the cause is passed as the third argument; the rule only reads the second.
       throw new SearchError(SEARCH_MODEL_UNAVAILABLE, UNAVAILABLE_MESSAGE, { cause: error });
     }
   }

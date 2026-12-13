@@ -463,7 +463,7 @@ export function assertLocalCorpusOutputRouting(parent: string, directory: string
   if (ancestor !== root && !ancestor.startsWith(`${root}${sep}`)) {
     throw new Error("Private corpus output escapes its private parent");
   }
-  for (;;) {
+  while (true) {
     if (existsSync(join(ancestor, ".git"))) {
       throw new Error("Private corpus output cannot enter a repository");
     }

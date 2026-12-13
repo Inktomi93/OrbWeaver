@@ -4,7 +4,7 @@ import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the JSON array of { file, line, name, brand, module } rows pnpm brand-flow listed */
+  /** Path, relative to the target directory, of the JSON array of \{ file, line, name, brand, module \} rows pnpm brand-flow listed */
   readonly rows?: string;
 }
 

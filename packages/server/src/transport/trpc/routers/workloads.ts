@@ -87,7 +87,7 @@ export const workloadsRouter = t.router({
             after: z.array(wireStartWorkloadEnvelope).max(WORKLOAD_KINDS.length).optional(),
           })
           // A chain is one person's pass over their own library; a bulk sweep is never chained.
-          .refine((value) => value.after === undefined || value.mode === "singular", { path: ["after"], message: "only a singular run is chained" }),
+          .refine((value) => value.after === undefined || value.mode === "singular", { path: ["after"], error: "only a singular run is chained" }),
       ),
     )
     .query(({ ctx, input, signal }) => {

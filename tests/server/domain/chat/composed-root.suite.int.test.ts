@@ -85,7 +85,7 @@ async function withRefusal(status: number, prove: (h: ChatRoot, send: () => Prom
       (value) => ({ status: "success" as const, value }),
       (error: Error) => ({ status: "error" as const, error }),
     );
-    for (;;) {
+    while (true) {
       const event = await Promise.race([completed, nextTimer.promise.then((ms) => ({ status: "timer" as const, ms }))]);
       if (event.status === "error") {
         throw event.error;

@@ -147,7 +147,7 @@ export async function runStageKeeper(band: number): Promise<number> {
   const home = markerRoot(root);
   const ttlMs = stageLimits().ttlMs;
   const pollMs = keeperPollMs(ttlMs);
-  for (;;) {
+  while (true) {
     const row = readBands(home).find((candidate) => candidate.band === band) ?? null;
     const nowMs = Date.now();
     if (row === null) {

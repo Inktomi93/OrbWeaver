@@ -47,7 +47,7 @@ const TOOL_MANIFEST = pluginManifestSchema.parse({
 const TOOL_SOURCE = `let calls = 0; orb.host(1).tools.register({ name: ${JSON.stringify(TOOL_NAME)}, description: ${JSON.stringify(TOOL_DESCRIPTION)}, parameters: ${JSON.stringify(TOOL_PARAMETERS)}, handler: (args) => String(++calls) + ":" + args.marker });`;
 
 async function nextSuggestion(events: AsyncIterator<AutomationBusEvent>): Promise<Extract<AutomationBusEvent, { type: "suggestionRaised" }>> {
-  for (;;) {
+  while (true) {
     const next = await events.next();
     if (next.done) {
       throw new Error("native automation stream ended before raising the ask");

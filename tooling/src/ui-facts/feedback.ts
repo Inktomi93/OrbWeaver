@@ -297,7 +297,7 @@ const PASSING_LINKS = new Set(["then", "finally"]);
  *  a `.map` callback that returns it, or a `Promise.all` over it. A `.catch` or a two-handler `.then` ends the chain. */
 function rejectingChain(call: ts.Expression): ts.Expression {
   let at: ts.Expression = call;
-  for (;;) {
+  while (true) {
     const parent = at.parent;
     const link = ts.isPropertyAccessExpression(parent) && parent.expression === at ? parent.parent : undefined;
     if (

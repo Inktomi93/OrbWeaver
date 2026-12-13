@@ -1,0 +1,29 @@
+diff --git a/lib/rules/selector-no-unmatchable/index.mjs b/lib/rules/selector-no-unmatchable/index.mjs
+index 83f09304e2e4b42bfa5fedaad6515947f5929c2c..84b052f790dde3c2de66d84c4183ef6c7de3f437 100644
+--- a/lib/rules/selector-no-unmatchable/index.mjs
++++ b/lib/rules/selector-no-unmatchable/index.mjs
+@@ -48,6 +48,10 @@ const meta = {
+ 
+ const negationAndRelationalPseudoClasses = new Set(['has', 'not']);
+ 
++// css-view-transitions-1 places the old and new images as the children of their image pair, so `:only-child`
++// matches the one that has no partner (a group that only leaves, or only enters).
++const viewTransitionImagePseudoElements = new Set(['view-transition-old', 'view-transition-new']);
++
+ /** @type {Array<(context: CheckContext) => string | undefined>} */
+ const checks = [
+ 	checkUnrepresentablePseudoElements,
+@@ -291,10 +295,12 @@ function checkPseudoClassingPseudoElements({
+ 
+ 		if (elementRepresentingPseudoElements.has(normalizePseudoName(firstNode.value))) continue;
+ 
++		const imageInPair = viewTransitionImagePseudoElements.has(normalizePseudoName(firstNode.value));
+ 		const structuralPseudo = compoundNodes.find(
+ 			(node) =>
+ 				selectorParser.isPseudoClass(node) &&
+-				treeStructuralPseudoClasses.has(normalizePseudoName(node.value)),
++				treeStructuralPseudoClasses.has(normalizePseudoName(node.value)) &&
++				!(imageInPair && normalizePseudoName(node.value) === 'only-child'),
+ 		);
+ 
+ 		if (structuralPseudo) {

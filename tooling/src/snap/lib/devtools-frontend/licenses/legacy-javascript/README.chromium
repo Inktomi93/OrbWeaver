@@ -1,8 +1,8 @@
 Name: legacy-javascript
 Short Name: legacy-javascript
 URL: https://github.com/GoogleChrome/lighthouse/tree/main/core/lib/legacy-javascript
-Version: 0.0.1
-Revision: 410adb1220ca0d36c317f64cdbc652b798561413
+Version: 0.0.4
+Revision: 0fbb25065f4f450706610b872edb1ab279504cc8
 Update Mechanism: Manual
 License: Apache-2.0
 License File: LICENSE

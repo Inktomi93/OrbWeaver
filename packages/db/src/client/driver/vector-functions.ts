@@ -90,7 +90,6 @@ function asSqlFunction<Args extends SQLOutputValue[]>(fn: (...args: Args) => SQL
     try {
       return fn(...args);
     } catch (error) {
-      // biome-ignore lint/style/useErrorCause: DbDriverError takes the cause in its third argument's options, which the rule does not read.
       throw new DbDriverError(Error.isError(error) ? error.message : String(error), SQLITE_ERROR_CODE, { cause: error });
     }
   };

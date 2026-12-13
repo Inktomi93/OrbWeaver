@@ -261,7 +261,7 @@ function keepsUnknown(type: TSESTree.TypeNode): boolean {
 
 function unwrapBody(node: TSESTree.Node): TSESTree.Node {
   let current = node;
-  for (;;) {
+  while (true) {
     if (current.type === AST_NODE_TYPES.AwaitExpression) {
       current = current.argument;
     } else if (current.type === AST_NODE_TYPES.ChainExpression) {

@@ -12,7 +12,7 @@ import type { ChatId } from "@orb/kit/ids";
 import type { AppRouter } from "@orb/server";
 import type { DataTag, QueryClient, UnusedSkipTokenOptions } from "@tanstack/react-query";
 import type { HTTPLinkOptions, TRPCClient, TRPCClientErrorLike } from "@trpc/client";
-import { createTRPCClient, httpBatchLink, httpLink, httpSubscriptionLink, loggerLink, splitLink } from "@trpc/client";
+import { createTRPCClient, httpBatchLink, httpLink, httpSubscriptionLink, loggerLink, routerType, splitLink } from "@trpc/client";
 import type { inferOutput, TRPCOptionsProxy, TRPCQueryKey, TRPCQueryOptionsResult } from "@trpc/tanstack-react-query";
 import { createTRPCContext, createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { formatTrpcOp, IS_DEV, refusalOfAnswer } from "#lib";
@@ -132,7 +132,8 @@ export function createTrpcClient(url: string = TRPC_URL): TrpcClient {
     fetch: jsonOnlyFetch,
     headers: () => ({ [CSRF_HEADER]: "1" }),
   } as const satisfies HTTPLinkOptions<AppRouter["_def"]["_config"]["$types"]>;
-  return createTRPCClient<AppRouter>({
+  return createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       splitLink({
         condition: (op) => op.type === "subscription",

@@ -326,7 +326,7 @@ export function replaceAngleSpans(text: string, replacement: string, allowEmpty:
   let out = "";
   let copied = 0;
   let search = 0;
-  for (;;) {
+  while (true) {
     const open = text.indexOf("<", search);
     const close = open === -1 ? -1 : text.indexOf(">", open + 1);
     if (close === -1) {

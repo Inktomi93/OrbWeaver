@@ -30,7 +30,7 @@ import { CATALOG_READER_DEFS, catalogReadersImpliedBy, DIAGNOSTICS_ROUTES, inspe
 // A built-in row's id is bare and a plugin row's is namespaced. The parse refuses the other spelling in each place, so
 //  the two populations can never cross.
 const builtinProviderDefSchema = providerDefSchema.refine((row) => !isPluginProviderId(row.id), {
-  message: `a built-in provider id is bare, never ${PLUGIN_PROVIDER_ID_PREFIX}-namespaced`,
+  error: `a built-in provider id is bare, never ${PLUGIN_PROVIDER_ID_PREFIX}-namespaced`,
   path: ["id"],
 }) satisfies z.ZodType<ProviderDef, ProviderDefInput>;
 

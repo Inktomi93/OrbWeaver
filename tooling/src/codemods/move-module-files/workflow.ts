@@ -4,7 +4,7 @@ import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the JSON { moves: { old: new } } of target-relative file paths */
+  /** Path, relative to the target directory, of the JSON \{ moves: \{ old: new \} \} of target-relative file paths */
   readonly plan?: string;
 }
 

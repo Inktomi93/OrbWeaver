@@ -545,7 +545,7 @@ function sameLiteral(calls: readonly CallShape[], index: number): string | null 
 // constant handed on by name supplies through its call (`handedConstants`).
 function reachesCall(literal: Node): boolean {
   let at = literal;
-  for (;;) {
+  while (true) {
     const { parent } = at;
     if (isParenthesizedExpression(parent) || isAsExpression(parent) || isSatisfiesExpression(parent) || isNonNullExpression(parent)) {
       at = parent;

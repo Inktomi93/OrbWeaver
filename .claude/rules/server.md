@@ -73,5 +73,6 @@ Server, inference and launcher code runs on native Windows and macOS installs an
 
 ## infra
 
-- fflate's `zipSync` derives its DOS date from local time and throws on mtime 0 or
-  1980-01-01Z; use a mid-year UTC stamp for deterministic archives.
+- fflate's `zipSync` fills an entry's DOS date through local-time getters and throws on mtime 0 or 1980-01-01, so
+  an epoch number packs different bytes in different time zones. Stamp `PLUGIN_BUNDLE_ENTRY_MTIME` from
+  `@orb/contracts/plugin`, a civil time with no zone.

@@ -17,7 +17,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { captureCookieAuth, createServerHarness, makeAssetBytes, seedAdminProvider } from "@orb/testkit/node/composed";
 import { resolvedFor } from "@orb/testkit/node/helpers";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { createTRPCClient, httpBatchLink, routerType } from "@trpc/client";
 import { proseOverrideFromLegacy } from "#contracts/prose-slot/index.ts";
 import { SIZE_PRESETS } from "#server/domain/imagery/substrate/size.ts";
 import {
@@ -163,7 +163,8 @@ test("a member's room image uses the host's image connection and live negative p
   expect(refusal).toContain("BAD_REQUEST");
   expect(refusal).toContain("prompt");
   expect(wire.requests).toHaveLength(0);
-  const memberCaller = createTRPCClient<AppRouter>({
+  const memberCaller = createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       httpBatchLink({
         url,

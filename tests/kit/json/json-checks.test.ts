@@ -61,7 +61,7 @@ test("the bounded check refuses past its depth with its code, before a deep valu
 });
 
 test("the depth check answers at its bound with no walk on the stack, however deep the decoded value nests", () => {
-  expect(nestsPastJsonMaxDepth({ big: Number.POSITIVE_INFINITY, value: nestedArrays(JSON_MAX_DEPTH - 1) })).toBe(false);
+  expect(nestsPastJsonMaxDepth({ infinite: Number.POSITIVE_INFINITY, value: nestedArrays(JSON_MAX_DEPTH - 1) })).toBe(false);
   expect(nestsPastJsonMaxDepth({ value: nestedArrays(JSON_MAX_DEPTH) })).toBe(true);
   expect(nestsPastJsonMaxDepth(present(parseJsonText(`${"[".repeat(1_000_000)}1${"]".repeat(1_000_000)}`)))).toBe(true);
 });

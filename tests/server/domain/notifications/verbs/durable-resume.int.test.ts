@@ -57,7 +57,7 @@ describe("replaySince — direction, strictness, and the short page", () => {
 
     const delivered: number[] = [];
     let watermark = 0;
-    for (;;) {
+    while (true) {
       const page = await svc.replaySince({ principal: actors.alice, afterSeq: watermark, limit: 3 });
       for (const row of page) {
         delivered.push(row.seq);

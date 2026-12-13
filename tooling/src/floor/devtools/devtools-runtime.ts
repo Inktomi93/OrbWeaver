@@ -169,11 +169,12 @@ function bridgeSource(inputs: readonly DevToolsCascadeInput[], inspectedMedia: P
     }
     if (!target) throw new Error("DevTools SDK has no primary page target");
     const dom = target.model(SDK.DOMModel.DOMModel); const css = target.model(SDK.CSSModel.CSSModel);
-    const emulation = target.model(SDK.EmulationModel.EmulationModel);
-    if (!dom || !css || !emulation) throw new Error("DevTools SDK DOM/CSS/Emulation models are unavailable");
+    if (!dom || !css) throw new Error("DevTools SDK DOM/CSS models are unavailable");
     // The frontend attach clears target media before CSSModel observes it. Restore through the SAME
-    // official SDK connection so CSSModel receives mediaQueryResultChanged before reading winners.
-    await emulation.emulateCSSMedia("", mediaFeatures);
+    // official SDK connection, then tell CSSModel, so it re-reads media results before reading winners: the two
+    // steps EmulationModel's own media update takes, which the SDK keeps private.
+    await target.emulationAgent().invoke_setEmulatedMedia({ media: "", features: mediaFeatures });
+    css.mediaQueryResultChanged();
     const documentNode = await dom.requestDocument(); if (!documentNode) throw new Error("DevTools SDK document is unavailable");
     const output = [];
     for (const input of inputs) {

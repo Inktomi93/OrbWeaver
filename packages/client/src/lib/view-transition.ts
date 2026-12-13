@@ -25,6 +25,7 @@
 
 import { prefersReducedMotionNow } from "@orb/ui/lib";
 import { TOKENS } from "@orb/ui/tokens";
+import { surfaceDeferredFailure } from "./deferred-failure.ts";
 import { SHELL_SWAP_DEADLINE_PROPERTY } from "./view-transition-names.ts";
 import type { ViewTransitionVisibility } from "./view-transition-settlement.ts";
 import { isDocumentHidden, observeViewTransition } from "./view-transition-settlement.ts";
@@ -72,12 +73,6 @@ let activeTransition: TaskTransition | null = null;
 /** True from a transition's update callback starting until its destination hold ends: a swap raised in that
  *  window (inside the callback, or from an effect that runs during the hold) is part of the transition. */
 let holdingTransition = false;
-
-/** Ends a detached promise by re-throwing, so a failure reaches the global handler instead of vanishing. Used where
- *  `globalThis.reportError` is not typed (the node-world tests compile this package without the DOM lib). */
-export function surfaceDeferredFailure(error: unknown): never {
-  throw error;
-}
 
 function runWhenTransitionsSettle(observed: TaskTransition, effect: () => void): void {
   const finished = observed.finished;

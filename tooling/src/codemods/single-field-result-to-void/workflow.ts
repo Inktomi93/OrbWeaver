@@ -4,7 +4,7 @@ import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the JSON { verbs: [{ verb, field, resultType, verbFile, serviceFile, routerFile }] } plan */
+  /** Path, relative to the target directory, of the JSON \{ verbs: [\{ verb, field, resultType, verbFile, serviceFile, routerFile \}] \} plan */
   readonly plan?: string;
 }
 

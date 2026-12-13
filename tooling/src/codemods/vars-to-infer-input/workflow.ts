@@ -4,7 +4,7 @@ import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the JSON { sites: [{ file, type }], skip: [{ type, reason }] } plan */
+  /** Path, relative to the target directory, of the JSON \{ sites: [\{ file, type \}], skip: [\{ type, reason \}] \} plan */
   readonly plan?: string;
   /** rewrite replaces the type arguments; assert appends a type-level equality check per site so a typecheck proves the plan first */
   readonly mode?: string;

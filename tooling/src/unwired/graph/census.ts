@@ -161,7 +161,7 @@ interface Context {
 function assertionRun(value: Node, slots: Slots): { readonly top: Node; readonly held: readonly string[] } {
   const held = new Set<string>();
   let top = value;
-  for (;;) {
+  while (true) {
     const { parent } = top;
     const label = ASSERTIONS.get(parent.kind);
     if (label !== undefined && slots.of(parent, top).name === EXPRESSION) {
@@ -178,7 +178,7 @@ function assertionRun(value: Node, slots: Slots): { readonly top: Node; readonly
 function contextOf(reference: Node, slots: Slots): Context {
   const steps = [formatSyntaxKind(reference.kind)];
   let child = reference;
-  for (;;) {
+  while (true) {
     const run = assertionRun(child, slots);
     if (run.held.length > 0) {
       steps.push(`wrap(${run.held.join(",")})`);

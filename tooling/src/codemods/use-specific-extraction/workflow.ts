@@ -4,7 +4,7 @@ import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the { extractions: [...] } map; maps/ holds one per primitive family */
+  /** Path, relative to the target directory, of the \{ extractions: [...] \} map; maps/ holds one per primitive family */
   readonly map?: string;
 }
 

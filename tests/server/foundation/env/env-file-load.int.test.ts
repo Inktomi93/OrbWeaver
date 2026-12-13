@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { AuthModeSource } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_FILL_KEY, AUTH_FALLBACK_KEY, AUTH_MODE_KEY, DEFAULT_USER_HANDLE_KEY, OWNER_FALLBACK, OWNER_GROUP_KEY } from "@orb/contracts/identity";
 import { ENV_NO_FILE_KEY, ENV_NO_OVERRIDE_KEY } from "@orb/kit/env-file";
-import { AUTH_MODE_DEFAULT_FALLBACK } from "@orb/server/foundation/env";
+import { AUTH_MODE_DEFAULT_FALLBACK } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 

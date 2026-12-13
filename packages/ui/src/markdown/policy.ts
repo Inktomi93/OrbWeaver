@@ -246,6 +246,7 @@ const AUTHOR_NAME_PREFIX = "user-content-";
 // The hast properties that name an element, or point at one by its id.
 const ELEMENT_NAME_PROPERTIES: readonly string[] = ["id", "name", "ariaDescribedBy", "ariaLabelledBy", "htmlFor", "headers"];
 const FRAGMENT = "#";
+const PREFIXED_FRAGMENT = `${FRAGMENT}${AUTHOR_NAME_PREFIX}`;
 
 // Minimal structural hast shapes; ui carries no hast type dependency (the `reveal-plugin.ts` precedent).
 interface HastNode {
@@ -260,7 +261,7 @@ function isHastNode(value: unknown): value is HastNode {
 
 function prefixFragments(node: HastNode): void {
   const href = node.properties?.["href"];
-  if (node.properties !== undefined && typeof href === "string" && href.startsWith(FRAGMENT)) {
+  if (node.properties !== undefined && typeof href === "string" && href.startsWith(FRAGMENT) && !href.startsWith(PREFIXED_FRAGMENT)) {
     node.properties["href"] = `${FRAGMENT}${AUTHOR_NAME_PREFIX}${href.slice(FRAGMENT.length)}`;
   }
   for (const child of node.children ?? []) {
@@ -270,9 +271,10 @@ function prefixFragments(node: HastNode): void {
 
 /**
  * The rehype step after the sanitizer: every in-message link (`href="#…"`) takes the prefix the sanitizer gave every
- * id, so an anchor the author wrote and a footnote's links still land on their targets. Each side is prefixed once,
- * whatever it held: a footnote's generated `user-content-fn-1` becomes `user-content-user-content-fn-1` on the id and on
- * the link alike.
+ * id, so an anchor the author wrote lands on its target and a link to an element the message did not draw names none.
+ * A link that already carries the prefix is left alone: a footnote's generated `#user-content-fn-1` already points at
+ * its target once Streamdown's `undoubleClobberPrefix` step, which runs next, turns the sanitizer's
+ * `user-content-user-content-fn-1` id back into `user-content-fn-1`.
  */
 function prefixFragmentLinks(): (tree: unknown) => void {
   return (tree) => {

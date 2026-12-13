@@ -237,7 +237,7 @@ async function bootSession(opts: Args, ctx: SessionCallContext): Promise<number 
   const bootExpired = bootBudget(child.pid);
   let offset = 0;
   try {
-    for (;;) {
+    while (true) {
       offset = relayLog(logPath, offset);
       if (child.hasExited()) {
         print(`SESSION BOOT FAILED  ${name}'s daemon exited during boot — its log is above (${logPath})`);

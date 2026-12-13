@@ -43,7 +43,7 @@ const SQL_NAMES = new WeakMap<NativeWorld, ColumnsBySqlName>();
 // The first string argument of the call a builder chain starts from: `text("plugin_id").notNull()` names `plugin_id`.
 function builderName(initializer: Expression): string | null {
   let node: Node = initializer;
-  for (;;) {
+  while (true) {
     if (isCallExpression(node) && isPropertyAccessExpression(node.expression)) {
       node = node.expression.expression;
     } else if (isCallExpression(node)) {

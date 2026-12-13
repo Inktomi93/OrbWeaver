@@ -91,16 +91,22 @@ export function useCountUp(target: number | null, arrived = false): number {
   shownRef.current = shown;
   // "This hook has a value to ramp FROM." True at mount whenever a number is on screen, and true for an
   // arrival (whose from-value is the 0 above) — a false here means the first number simply appears.
-  const seenRef = useRef(target !== null);
+  const [seen, setSeen] = useState(target !== null);
+  // A figure with nothing to ramp from, and every figure under reduced motion, is the target on this render: the
+  // guard holds once `shown` has caught up, so the render settles in one extra pass.
+  if (target !== null && (reducedMotion || !seen) && shown !== target) {
+    setShown(target);
+  }
+  if (target !== null && !seen) {
+    setSeen(true);
+  }
 
   useEffect(() => {
-    if (target === null) {
+    if (target === null || reducedMotion) {
       return;
     }
     const from = shownRef.current;
-    if (reducedMotion || !seenRef.current || from === target) {
-      seenRef.current = true;
-      setShown(target);
+    if (from === target) {
       return;
     }
     const places = decimalsOf(target);

@@ -39,7 +39,7 @@ async function runOutrun(held: Pick<HeldDb, "hold">, root: ServerTestHarness, id
   );
   let raced = 0;
   try {
-    for (;;) {
+    while (true) {
       const step = await Promise.race([gate.reached.then(() => "held" as const), outcome.then(() => "settled" as const)]);
       if (step === "settled") {
         return { raced, error: await outcome };

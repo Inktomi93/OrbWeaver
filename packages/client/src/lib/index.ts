@@ -189,6 +189,7 @@ export { corpusDestinationIdentity } from "./corpus-destination.ts";
 export type { CorpusMode, CorpusModeContribution } from "./corpus-modes.ts";
 export { CORPUS_MODE_LABELS, CORPUS_MODES, CORPUS_WHOLE_LABEL, isCorpusMode } from "./corpus-modes.ts";
 export { createRegistryContext } from "./create-registry-context.tsx";
+export { surfaceDeferredFailure } from "./deferred-failure.ts";
 export { IS_DEV } from "./dev-flag.ts";
 export type { DialogSubmit } from "./dialog-submit.ts";
 export { DIALOG_PENDING_VERBS, DIALOG_VERBS } from "./dialog-verbs.ts";
@@ -520,7 +521,7 @@ export { SEARCH_DEBOUNCE_MS, useDebouncedValue } from "./use-debounced-value.ts"
 export { useElapsedSeconds } from "./use-elapsed-seconds.ts";
 export { holdArrivalWhilePending, landFocus, useFocusListArrival, useFocusOnMount, useFocusOnSwap } from "./use-focus-on-mount.ts";
 export { useRouterUrlReplace } from "./use-router-url-replace.ts";
-export { joinViewTransition, motionIsReduced, runAfterViewTransition, surfaceDeferredFailure } from "./view-transition.ts";
+export { joinViewTransition, motionIsReduced, runAfterViewTransition } from "./view-transition.ts";
 export { WORD_LISTS_GROUP_ID } from "./word-lists-group-id.ts";
 export {
   antislopSlopLine,

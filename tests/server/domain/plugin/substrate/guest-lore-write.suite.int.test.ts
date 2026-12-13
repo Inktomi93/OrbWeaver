@@ -185,7 +185,7 @@ async function memberAsks(h: ChatRoot, cancellation: AbortController): Promise<{
   const events = h.root.app.liveBuses.automation.subscribeAutomation(h.chatId, AbortSignal.any([cancellation.signal, AbortSignal.timeout(ASK_WAIT_MS)]));
   const stream = events[Symbol.asyncIterator]();
   const nextAsk = async (): Promise<string> => {
-    for (;;) {
+    while (true) {
       const next = await stream.next();
       if (next.done === true) {
         throw new Error("the automation stream ended before an ask");

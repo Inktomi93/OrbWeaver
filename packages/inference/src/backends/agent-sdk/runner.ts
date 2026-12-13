@@ -446,7 +446,7 @@ async function* idleBounded(stream: AsyncIterable<SDKMessage>, idle: IdleAbort, 
   });
   const frames = stream[Symbol.asyncIterator]();
   try {
-    for (;;) {
+    while (true) {
       const next = await Promise.race([frames.next(), tripped]);
       if (next.done === true) {
         return;

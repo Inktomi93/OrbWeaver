@@ -224,7 +224,13 @@ export function WalkerScreenReaderOnlyStory(): ReactElement {
       <button data-testid={storyTestId("srSkipModern")} style={{ ...srOnly, clipPath: "inset(50%)", top: 0 }} type="button">
         Skip to content
       </button>
-      <button data-testid={storyTestId("srSkipLegacy")} style={{ ...srOnly, clip: "rect(0px, 0px, 0px, 0px)", top: 40 }} type="button">
+      <button
+        data-testid={storyTestId("srSkipLegacy")}
+        // The deprecated `clip` spelling is the case under test, so it is set by name past the typed style object.
+        ref={(node): void => node?.style.setProperty("clip", "rect(0px, 0px, 0px, 0px)")}
+        style={{ ...srOnly, top: 40 }}
+        type="button"
+      >
         Skip to content
       </button>
       <button data-testid={storyTestId("srNameless")} style={{ ...srOnly, clipPath: "inset(50%)", top: 80 }} type="button" />

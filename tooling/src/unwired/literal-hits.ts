@@ -650,7 +650,7 @@ function dataPaths(source: SourceFile): ReadonlyMap<string, readonly (readonly D
 function pathOf(key: PropertyAssignment): DataStep[] {
   const steps: DataStep[] = [];
   let node: Node = key.parent;
-  for (;;) {
+  while (true) {
     const { parent } = node;
     if (isArrayLiteralExpression(parent)) {
       steps.unshift(ITEM);

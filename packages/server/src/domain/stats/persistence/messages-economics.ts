@@ -48,7 +48,7 @@ const COST_PAGE_ROWS = 5000;
 async function readSelectedCostSamples(db: Db, ownerId: UserId): Promise<SelectedCostMaps> {
   const cost = createSelectedCostAccumulator(ownerId);
   let lastId = "";
-  for (;;) {
+  while (true) {
     // keyset pagination bounds the selected canon corpus at COST_PAGE_ROWS, never one query per entity; ends if this reader stops paging.
     const rows = await db
       .select({

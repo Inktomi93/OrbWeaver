@@ -217,7 +217,7 @@ export async function acquireHostSlot(pool: HostSlotPool, deps: HostSlotDeps = {
   let announced = false;
   let steals = 0;
   try {
-    for (;;) {
+    while (true) {
       const nowMs = waiter.now().getTime();
       writeTicket(waiter, nowMs);
       const admitted = isHead(waiter, nowMs) ? admitHead(waiter, nowMs) : null;

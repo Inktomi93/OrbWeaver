@@ -121,7 +121,7 @@ export async function dismissActiveOfType(
   now: number,
 ): Promise<NotificationRow[]> {
   const current = alias(notifications, "current_notification");
-  for (;;) {
+  while (true) {
     const stored = await db
       .select(TEXT_ROW_COLS)
       .from(notifications)
@@ -326,7 +326,7 @@ export async function dismissScoped(
   notificationId: NotificationId,
   now: number,
 ): Promise<NotificationRow | undefined> {
-  for (;;) {
+  while (true) {
     const snapshot = await loadRecipientSnapshot(db, recipientUserId, notificationId);
     if (snapshot === undefined) {
       return undefined;

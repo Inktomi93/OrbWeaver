@@ -66,10 +66,11 @@ export async function plantPreRouteUsageLegs(root: ServerProducerRoot, variantId
   const planted = await root.db
     .update(messageVariants)
     .set({
-      metadata: sql`json_set(${messageVariants.metadata}, '$.usageLegs', (
+      // json() restores the subtype SQLite 3.54 drops from a scalar subquery, or json_set stores the list as a string.
+      metadata: sql`json_set(${messageVariants.metadata}, '$.usageLegs', json((
         SELECT json_group_array(json_remove(json_set(leg.value, '$.wire', json_extract(leg.value, '$.route.wire')), '$.route'))
         FROM json_each(${messageVariants.metadata}, '$.usageLegs') AS leg
-      ))`,
+      )))`,
     })
     .where(and(eq(messageVariants.id, variantId), sql`json_array_length(${messageVariants.metadata}, '$.usageLegs') > 0`))
     .returning({ id: messageVariants.id });

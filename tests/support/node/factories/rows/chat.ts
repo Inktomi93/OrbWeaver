@@ -95,7 +95,7 @@ export async function duringChatLanding<T>(db: Db, landing: Promise<unknown>, du
     progress.settled = true;
   };
   landing.then(markSettled, markSettled);
-  for (;;) {
+  while (true) {
     await new Promise((resolve) => setImmediate(resolve));
     const chatId = await landingRoomWithMessages(db);
     if (chatId !== null) {

@@ -382,7 +382,7 @@ async function selectInlineBodyReferencedAssetIds(db: Db, ownerId: UserId | null
   // query-local per-author candidate index for the reference live-set. Ends if it outlives the call.
   const candidates = new Map<UserId, Set<AssetId>>();
   let after: MessageVariantId | undefined;
-  for (;;) {
+  while (true) {
     // deliberate keyset paging — each round trip is one bounded page of image-bearing bodies, so memory stays flat on a large corpus. Ends if the driver gains a streaming cursor.
     const page = await db
       .select({

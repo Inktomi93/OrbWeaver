@@ -2,14 +2,15 @@ import { CSRF_HEADER } from "@orb/contracts/identity";
 import { TRPC_BATCH_MAX_ITEMS } from "@orb/contracts/rpc";
 import type { AppRouter } from "@orb/server";
 import type { TRPCClient } from "@trpc/client";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { createTRPCClient, httpBatchLink, routerType } from "@trpc/client";
 
 /** The public native client preserves the router's serialized output types. */
 export type TrpcClient = TRPCClient<AppRouter>;
 
 /** Bind the native transport without importing a runner's default host, data, or authentication configuration. */
 export function createTrpcClient(baseUrl: string, headers: Readonly<Record<string, string>> = {}): TrpcClient {
-  return createTRPCClient<AppRouter>({
+  return createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       httpBatchLink({
         url: `${baseUrl}/api/trpc`,

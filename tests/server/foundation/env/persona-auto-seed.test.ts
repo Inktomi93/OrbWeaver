@@ -1,9 +1,9 @@
-// @subject packages/server/src/foundation/env/index.ts
+// @subject packages/server/src/foundation/env/record/index.ts
 
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
-import { personaAutoSeedAdmits } from "@orb/server/foundation/env";
 import type { EnvSwitch } from "@orb/server/foundation/env/record";
+import { personaAutoSeedAdmits } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
 import { describe } from "vitest";
 

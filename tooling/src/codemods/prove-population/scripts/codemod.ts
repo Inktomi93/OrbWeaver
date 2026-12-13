@@ -181,20 +181,20 @@ function heldZero(expectCall: SgNode<TS>): boolean {
   return matcher !== null && EQUALITY_MATCHERS.has(matcher.name) && matcher.arg === "0";
 }
 
-const methodCallee = (node: SgNode<TS> | null): SgNode<TS> | null => {
+const methodCallee = (node: SgNode<TS> | null): SgNode<TS, "member_expression"> | null => {
   const callee = node?.kind() === "call_expression" ? node.field("function") : null;
-  return callee?.kind() === "member_expression" ? callee : null;
+  return callee?.is("member_expression") === true ? callee : null;
 };
 
 /** The `filter` callee under an empty-equality check: the subject itself, or the object of the subject's `.length`. */
 function emptyFilterCallee(expectCall: SgNode<TS>, subject: SgNode<TS>): SgNode<TS> | null {
   if (heldEmpty(expectCall)) {
     const callee = methodCallee(subject);
-    return callee?.field("property")?.text() === "filter" ? callee : null;
+    return callee?.field("property").text() === "filter" ? callee : null;
   }
   if (subject.kind() === "member_expression" && !isOptional(subject) && subject.field("property")?.text() === "length" && heldZero(expectCall)) {
     const callee = methodCallee(subject.field("object"));
-    return callee?.field("property")?.text() === "filter" ? callee : null;
+    return callee?.field("property").text() === "filter" ? callee : null;
   }
   return null;
 }
@@ -205,7 +205,7 @@ function emptyFilterCallee(expectCall: SgNode<TS>, subject: SgNode<TS>): SgNode<
  */
 function planProven(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned): void {
   const callee = methodCallee(subject);
-  const method = callee?.field("property")?.text();
+  const method = callee?.field("property").text();
   if (method === "every") {
     planReceiver(callee, "every", plan);
   } else if (method === "some" && heldFalse(expectCall)) {

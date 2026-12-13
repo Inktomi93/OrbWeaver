@@ -550,6 +550,8 @@ function devFsDeny(workspaceRoot: string): readonly string[] {
 }
 
 let fsFilter: Promise<ResolvedConfig> | null = null;
+// The environment vite serves browser modules from.
+const CLIENT_ENVIRONMENT = "client";
 
 /**
  * DOES THE DEV SERVER SERVE THIS ABSOLUTE PATH? — the `/@fs/` filter's own question, answered by VITE'S
@@ -575,7 +577,14 @@ export async function devServerServes(absolutePath: string): Promise<boolean> {
     },
     "serve",
   );
-  return isFileLoadingAllowed(await fsFilter, absolutePath);
+  const config = await fsFilter;
+  const client = config.environments[CLIENT_ENVIRONMENT];
+  if (client === undefined) {
+    throw new Error(`vite resolved no ${CLIENT_ENVIRONMENT} environment`);
+  }
+  // The dev middleware asks with the browser environment's view: its options over the top-level config. The
+  // environment's resolve options carry no `alias`, so the top-level resolve stays underneath them.
+  return isFileLoadingAllowed({ ...config, ...client, resolve: { ...config.resolve, ...client.resolve } }, absolutePath);
 }
 
 const compressBrotli = promisify(brotliCompress);

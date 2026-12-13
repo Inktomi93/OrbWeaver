@@ -1423,7 +1423,7 @@ const BASE_DEPTH = 8;
 // an array of parts, as `new Blob([JSON.stringify(value)])` takes them.
 function consumerOf(start: Node): { readonly node: Node; readonly parent: Node } {
   let node = start;
-  for (;;) {
+  while (true) {
     const { parent } = node;
     const concatenated = isBinaryExpression(parent) && parent.operatorToken.kind === SyntaxKind.PlusToken;
     if (
