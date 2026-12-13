@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/chat/persistence/identity.ts
+// @subject packages/server/src/domain/chat/substrate/chat-identity.ts
 // The room's identity set is read through its two public doors, `getChat` and `listMessages`; no row is read or written
 // here. Coverage is member-gated: every id the room's roster, pin or stored lines name resolves, whoever owns it.
 import type { ChatIdentity } from "@orb/contracts/chat";

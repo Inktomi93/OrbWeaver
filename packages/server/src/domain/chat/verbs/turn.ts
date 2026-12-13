@@ -132,7 +132,6 @@ import {
 } from "../persistence/canon-write.ts";
 import { loadGlobalPlaneGate } from "../persistence/global-plane-gate.ts";
 import { commitHostFencedWrite } from "../persistence/host-fenced-write.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { claimPendingTurn, insertPendingTurn, loadPendingTurns, loadPendingTurnsForHost, loadPendingTurnsForReclaim } from "../persistence/invites.ts";
 import { loadTailIsUserMessage } from "../persistence/message-window.ts";
 import { loadParticipants, loadPresentRole } from "../persistence/participants-read.ts";
@@ -152,6 +151,7 @@ import { commitRetainedCanonStats } from "../persistence/retained-canon.ts";
 import { prepareContinueRestoreForRoleData } from "../persistence/role-encoding.ts";
 import { abortSettlesOwedReply, registryAbortReason } from "../substrate/abort-cause.ts";
 import { isBelowHistoryFloor } from "../substrate/auth/index.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { stampGameState, swapGameState } from "../substrate/game-state-injections.ts";
 import { refuseClosedAdmission } from "../substrate/handoff-barrier.ts";
 import { createViewerTextScrub, projectViewReturnForViewer, stripMessagesForViewer, viewerReadsHidden } from "../substrate/member-visibility.ts";
@@ -437,7 +437,7 @@ async function transcriptLines(ctx: ChatContext, rows: readonly MessageView[]): 
   if (rows.length === 0) {
     return [];
   }
-  const names = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: rows }));
+  const names = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: rows }));
   return projectRpgTranscript(rows, names).map((line, i) => ({
     speakerName: line.speakerName ?? (line.role === "user" ? DEFAULT_PERSONA_NAME : null),
     text: line.content,
@@ -947,7 +947,10 @@ async function buildTurnContext(
 // copied from, and only when the room's pin is absent or the host's own: room text has no reliable author.
 async function stageTurnGlobalVariables(ctx: ChatContext, args: { readonly chatId: ChatId; readonly runAsUserId: UserId }): Promise<TurnGlobalVariables> {
   const gate = await loadGlobalPlaneGate(ctx.db, args.chatId);
-  if (gate !== undefined && !gate.everShared && (gate.pinOwnerId === null || gate.pinOwnerId === args.runAsUserId)) {
+  const pin = gate?.anchorPersonaId ?? null;
+  // A pin whose persona is gone has no owner, as the old left join read it.
+  const pinOwnerId = pin === null ? null : ((await ctx.ownerReads.personas([pin])).get(pin)?.ownerId ?? null);
+  if (gate !== undefined && !gate.everShared && (pinOwnerId === null || pinOwnerId === args.runAsUserId)) {
     return { mode: "staged", values: await ctx.loadGlobalVariables(args.runAsUserId), writes: [], heldReads: [] };
   }
   return { mode: "held", values: {}, writes: [], heldReads: [] };

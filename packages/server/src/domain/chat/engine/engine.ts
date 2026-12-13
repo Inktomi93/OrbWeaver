@@ -107,7 +107,6 @@ import {
   insertMessageAssetStatements,
 } from "../persistence/canon-write.ts";
 import { createGenerationObservationSession } from "../persistence/generation-observation.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { holdsLock, refreshLock, releaseLock, tryAcquireLock } from "../persistence/lock.ts";
 import { loadInlineReplyAssetIds } from "../persistence/message-asset-links.ts";
 import {
@@ -127,6 +126,7 @@ import {
 import { prepareRetainedCanonStats } from "../persistence/retained-canon.ts";
 import { runtimeVariablesUpdateStatement } from "../persistence/runtime-variables.ts";
 import { abortKeepsStreamedText, registryAbortReason } from "../substrate/abort-cause.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { continuedSignatureMetadata } from "../substrate/content-signatures.ts";
 import { projectInlineReplyImages } from "../substrate/inline-reply-images.ts";
@@ -2207,7 +2207,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     const slotSeq = resolveSlotSeq(persist, target, maxSeq);
     // Builds the per-chat identity producer from the full loaded canon's distinct characterId/personaId
     // stamps, engine-side (the ids aren't knowable in turn prep) — projected through the names-only arm.
-    const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canonAll }));
+    const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: canonAll }));
     // Per-speaker witnessed recall (D6): a scoped round's each speaker recalls its OWN egocentric memory,
     // horizon-filtered by ITS join/leave presence — so a late joiner never recalls scenes before it arrived.
     // Merged/narrator/solo/agent turns keep the round-level `memory` (byte-identical). A fresh shape, never a
@@ -2592,7 +2592,7 @@ async function generateTextUnpersisted(
   const connection = prep.connection;
 
   const canonAll = await loadCanonHistory(ctx.db, prep.claim.chatId);
-  const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canonAll }));
+  const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: canonAll }));
   const turnId = ctx.newChatTurnId();
   const observations = createGenerationObservationSession(ctx, { chatId: prep.claim.chatId, turnId, sourceMessageId: null, sourceVariantId: null });
   try {

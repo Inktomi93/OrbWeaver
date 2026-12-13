@@ -556,16 +556,12 @@ export const SERVER_IMPORT_HOMES = [
 ] as const;
 
 /**
- * Chat's co-participant art gate: the files that decide which art a room member may load.
+ * The chat domain, which reads character, persona and asset rows only through the owner ops its contract declares.
  * @remarks Dependency-cruiser cannot tell the named exports of the `@orb/db` door apart (D335), so ESLint's
- * `no-restricted-imports` refuses these tables in these files. A direct join would skip the owner reads the gate
- * depends on. Add a chat file here once it stops importing the tables.
+ * `no-restricted-imports` refuses these tables under this directory. A direct join would skip the owner's scope rule,
+ * which the art gate and every seat guard depend on.
  */
-export const CHAT_ART_GATE_SOURCES = [
-  `${SERVER_SOURCE_ROOT}domain/chat/persistence/co-participant-assets.ts`,
-  `${SERVER_SOURCE_ROOT}domain/chat/verbs/load-co-participant-owner.ts`,
-  `${SERVER_SOURCE_ROOT}domain/chat/verbs/load-chat-asset-refs.ts`,
-] as const;
+export const CHAT_ART_GATE_ROOT = `${SERVER_SOURCE_ROOT}domain/chat/`;
 
 /** The other domains' tables the art gate reads through owner ops, through either door that exports them. */
 export const CHAT_ART_GATE_RESTRICTION = {

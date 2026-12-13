@@ -30,7 +30,6 @@ import type {
 } from "../contract/params.ts";
 import type { ChatService } from "../contract/service.ts";
 import { requireHost } from "../guard.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import {
   acceptInviteByIdAtomic,
   declineInviteById,
@@ -43,6 +42,7 @@ import {
 } from "../persistence/invites.ts";
 import { loadChatRow, loadMemberChat } from "../persistence/queries.ts";
 import { toChatDetail } from "../substrate/chat-detail.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { resolveViewerOwnedCharacterIds } from "../substrate/viewer-gallery.ts";
 
 /** The collaborators the invite verbs close over (see the file header). */
@@ -265,7 +265,7 @@ function createRedeemInvite(ctx: ChatContext, deps: InviteDeps): ChatService["re
     if (!participants.some((p) => p.userId === principal.userId)) {
       throw new ChatNotFoundError(chatId);
     }
-    const identities = await loadChatIdentityProducer(ctx.db, { participants, anchorPersonaId: chat.anchorPersonaId });
+    const identities = await loadChatIdentityProducer(ctx.ownerReads, { participants, anchorPersonaId: chat.anchorPersonaId });
     return {
       chat: toChatDetail({
         chat,
@@ -324,7 +324,7 @@ function createAcceptInvite(ctx: ChatContext, deps: InviteDeps): ChatService["ac
     if (!participants.some((p) => p.userId === principal.userId)) {
       throw new ChatNotFoundError(chatId);
     }
-    const identities = await loadChatIdentityProducer(ctx.db, { participants, anchorPersonaId: chat.anchorPersonaId });
+    const identities = await loadChatIdentityProducer(ctx.ownerReads, { participants, anchorPersonaId: chat.anchorPersonaId });
     return {
       chat: toChatDetail({
         chat,

@@ -22,6 +22,7 @@ export type { ImageryRoomAccessDeps } from "./contract/imagery-access.ts";
 export type { ImageRefAssets } from "./contract/media-ref.ts";
 export type { MemoryRecallRecorder } from "./contract/memory.ts";
 export { toolRecurseLimitSchema } from "./contract/metadata.ts";
+export type { ChatOwnerReads } from "./contract/owner-reads.ts";
 export type { ChatPublicationDeps } from "./contract/publication.ts";
 export type { ReactToolHandlerDeps } from "./contract/react-tool.ts";
 export type { ChatRoomInputs } from "./contract/room-inputs.ts";
@@ -56,7 +57,7 @@ export {
   hasRedeemableInvite,
   isCharacterSeated,
   loadMembersPictureCharacters,
-  loadPluginCharacters,
+  loadPluginCharacterSeats,
   loadPluginMessages,
   loadPresentCharacterSeats,
   loadPresentHostUserId,
@@ -82,6 +83,7 @@ export { createResolveChatUserMacroDefs } from "./substrate/macro-readers.ts";
 // fan-out (transport) must apply the identical per-subscriber strip the durable replay applies, off the
 // `viewerIsHost` flag `chatEventBounds` resolves; the verdict is chat's ONE implementation everywhere.
 export { scrubDeltaEventForMember, stripChatEventForMember } from "./substrate/member-visibility.ts";
+export { namePluginMessages, pluginCharacterViews } from "./substrate/plugin-views.ts";
 // The D50 PromptTransform registrar — created ONCE at compose; its `apply` is wired
 // as `ChatContext.promptTransforms`, its `register`/`unregister` onto automation's rule lifecycle + the plugin
 // host (a later chunk). Zero registrants ⇒ byte-identical no-op. (`PromptTransformRegistry` type is homed in

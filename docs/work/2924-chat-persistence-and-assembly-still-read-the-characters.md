@@ -13,7 +13,7 @@ plan: typed-enforcers
 
 ## What
 
-`packages/server/src/domain/chat/persistence/visible-rooms.ts`, `packages/server/src/domain/chat/persistence/queries.ts`, `packages/server/src/domain/chat/persistence/background-write.ts`, `packages/server/src/domain/chat/persistence/import-write.ts`, `packages/server/src/domain/chat/persistence/seat-characters.ts`, `packages/server/src/domain/chat/persistence/plugin-reads.ts`, `packages/server/src/domain/chat/persistence/identity.ts`, `packages/server/src/domain/chat/persistence/reactions.ts` and `packages/server/src/domain/chat/assembly/world-info/pool.ts` import `characters`, `personas` or `assets` from `@orb/db`. The co-participant art gate in `packages/server/src/domain/chat/persistence/co-participant-assets.ts` no longer does; it reads those rows through handle-free ops the owner domains build at compose.
+`packages/server/src/domain/chat/persistence/visible-rooms.ts`, `packages/server/src/domain/chat/persistence/queries.ts`, `packages/server/src/domain/chat/persistence/background-write.ts`, `packages/server/src/domain/chat/persistence/import-write.ts`, `packages/server/src/domain/chat/substrate/seatable-characters.ts`, `packages/server/src/domain/chat/persistence/plugin-reads.ts`, `packages/server/src/domain/chat/substrate/chat-identity.ts`, `packages/server/src/domain/chat/persistence/reactions.ts` and `packages/server/src/domain/chat/assembly/world-info/pool.ts` import `characters`, `personas` or `assets` from `@orb/db`. The co-participant art gate in `packages/server/src/domain/chat/persistence/co-participant-assets.ts` no longer does; it reads those rows through handle-free ops the owner domains build at compose.
 
 ## Why
 

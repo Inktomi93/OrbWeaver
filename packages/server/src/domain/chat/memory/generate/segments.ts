@@ -27,8 +27,9 @@ import { getLog } from "#foundation/observability";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
 import type { MemoryConfig, MsgRow, SegmentPassCounts } from "#src/domain/chat/contract/memory.ts";
+import { loadTranscriptNames } from "#src/domain/chat/substrate/chat-identity.ts";
 import { resolveCfg } from "../constants.ts";
-import { loadCanonThroughSeq, loadChatMeta, loadSegmentHashes, loadTranscriptNames } from "../persistence/queries.ts";
+import { loadCanonThroughSeq, loadChatMeta, loadSegmentHashes } from "../persistence/queries.ts";
 
 import { chunkBlockForEmbedWindow } from "./substrate/token-guard.ts";
 import { blockHash, sliceBlocks } from "./substrate/transcript.ts";
@@ -80,7 +81,7 @@ export async function collectSegments(ctx: ChatContext, args: GenerateSegmentsAr
   const embedSpace = await ctx.resolveMemoryEmbedSpace(args.embedOwnerId);
 
   const canon = await loadCanonThroughSeq(ctx.db, args.chatId, cutoff);
-  const macroNames = await loadTranscriptNames(ctx.db, canon);
+  const macroNames = await loadTranscriptNames(ctx.ownerReads, canon);
   const blocks = sliceBlocks(canon, cfg.blockSize);
   const embedContextTokens = await ctx.embedContextTokens(embedSpace.ownerId, args.signal);
 

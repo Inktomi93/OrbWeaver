@@ -4,7 +4,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import eslintConfig from "../../eslint.config.ts";
-import { CHAT_ART_GATE_SOURCES, SERVER_IMPORT_HOMES } from "../../tooling/src/eslint/security-policy.ts";
+import { CHAT_ART_GATE_ROOT, SERVER_IMPORT_HOMES } from "../../tooling/src/eslint/security-policy.ts";
 import { SERVER_SOURCE_ROOT } from "../../tooling/src/floor/shared-facts/source-globs.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
 
@@ -58,8 +58,9 @@ test("the configured PNG import restriction preserves aliases, nested doors and 
   expect(await linted(repoRoot, cases)).toEqual(cases);
 });
 
-test("chat's art gate refuses the asset, character and persona tables through either db door, and only in the gate", async ({ repoRoot }) => {
-  const [gate] = CHAT_ART_GATE_SOURCES;
+test("chat refuses the asset, character and persona tables through either db door, and only chat", async ({ repoRoot }) => {
+  const gate = `${CHAT_ART_GATE_ROOT}persistence/probe.ts`;
+  const mintHome = `${CHAT_ART_GATE_ROOT}verbs/resolve-viewer-visibility.ts`;
   const cases: readonly ImportCase[] = [
     [gate, 'import { assets } from "@orb/db";', 1],
     [gate, 'import { characters as owned } from "@orb/db/schema";', 1],
@@ -68,8 +69,11 @@ test("chat's art gate refuses the asset, character and persona tables through ei
     [gate, 'export { personas } from "@orb/db";', 1],
     [gate, 'import { chats, messageAssets } from "@orb/db";', 0],
     [gate, 'import { settings } from "@orb/db";', 1],
-    ...CHAT_ART_GATE_SOURCES.map((path): ImportCase => [path, 'import { personas } from "@orb/db";', 1]),
-    [`${SERVER_SOURCE_ROOT}domain/chat/persistence/identity.ts`, 'import { assets } from "@orb/db";', 0],
+    [`${CHAT_ART_GATE_ROOT}assembly/world-info/probe.ts`, 'import { personas } from "@orb/db";', 1],
+    // A row's home under chat keeps its own row lifted and still refuses the gate's tables.
+    [mintHome, 'import { mintViewerVisibility } from "../substrate/viewer-visibility-registry.ts";', 0],
+    [mintHome, 'import { characters } from "@orb/db";', 1],
+    [`${SERVER_SOURCE_ROOT}domain/character/persistence/probe.ts`, 'import { assets, characters, personas } from "@orb/db";', 0],
   ];
   expect(await linted(repoRoot, cases)).toEqual(cases);
 });

@@ -30,8 +30,9 @@ import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
 import type { BlockSpan, DigestRow, MemoryConfig, MemoryPassCounts, MemoryScope, Tier0Counts, WitnessInterval } from "#src/domain/chat/contract/memory.ts";
 import type { SideGenRoute } from "#src/domain/chat/contract/side-gen.ts";
+import { loadTranscriptNames } from "#src/domain/chat/substrate/chat-identity.ts";
 import { resolveCfg } from "../constants.ts";
-import { loadCanonThroughSeq, loadChatMeta, loadDigestHashes, loadDigestSpeakers, loadDigestsForScope, loadTranscriptNames } from "../persistence/queries.ts";
+import { loadCanonThroughSeq, loadChatMeta, loadDigestHashes, loadDigestSpeakers, loadDigestsForScope } from "../persistence/queries.ts";
 
 import { parseDigest } from "./substrate/parse.ts";
 import { consolidationSystemPrompt, consolidationUserPrompt, digestSystemPrompt, digestUserPrompt } from "./substrate/prompts.ts";
@@ -235,7 +236,7 @@ export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): 
     return null;
   }
   const canon = await loadCanonThroughSeq(ctx.db, chatId, cutoff);
-  const macroNames = await loadTranscriptNames(ctx.db, canon);
+  const macroNames = await loadTranscriptNames(ctx.ownerReads, canon);
   const slopAllowNames = transcriptSpeakerNames(ctx, macroNames);
   // Read only once a block has aged out: a funder with no Utility model has no window, and a pass with
   // nothing to digest must still complete. The window is the route's the call is sent on, asked with its names.

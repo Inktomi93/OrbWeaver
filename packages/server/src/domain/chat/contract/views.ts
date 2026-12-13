@@ -13,8 +13,9 @@ import type {
   ChatSummary as WireChatSummary,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
+import type { PluginMessageView } from "@orb/contracts/plugin";
 import type { CorpusSourceOutcome } from "@orb/contracts/search";
-import type { ChatTurnId, Handle } from "@orb/kit/ids";
+import type { CharacterId, ChatTurnId, Handle } from "@orb/kit/ids";
 
 export type MessageWindowAnchor = Pick<MessageView, "id" | "seq">;
 export type MessageWindowResolution =
@@ -85,3 +86,6 @@ export interface ResolvedAnchor {
   readonly state: AnchorState;
   readonly ownerHandle: Handle | null;
 }
+
+/** A plugin's view of one canon row before its author is named (`namePluginMessages`). */
+export type PluginMessageRow = Omit<PluginMessageView, "authorDisplayName" | "characterId"> & { readonly characterId: CharacterId | null };

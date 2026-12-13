@@ -26,17 +26,7 @@ import { DEFAULT_MESSAGE_KIND, MESSAGE_TEXT_MAX_CHARS } from "@orb/contracts/cha
 import type { ProviderId } from "@orb/contracts/inference";
 import { generationUsageSchema, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
-import {
-  characters,
-  chatGenerationObservations,
-  chatImportClaims,
-  chatInjections,
-  chatParticipants,
-  chats,
-  messageAssets,
-  messages,
-  messageVariants,
-} from "@orb/db";
+import { chatGenerationObservations, chatImportClaims, chatInjections, chatParticipants, chats, messageAssets, messages, messageVariants } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany, batchStmt, chunkBoundValues, insertRowsAsJson, isConstraintViolation } from "@orb/db/query";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
@@ -49,10 +39,11 @@ import { yieldToLoop } from "#primitives/abort";
 import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
 import type { ChatImportAssemblyContext, ChatImportContext } from "../contract/import.ts";
 import { parseChatMetadata } from "../contract/metadata.ts";
+import type { ChatOwnerReads } from "../contract/owner-reads.ts";
 import { importedObservationRows } from "../substrate/import-observations.ts";
+import { assertSeatableCharacters } from "../substrate/seatable-characters.ts";
 import { carriesAssetBackground, guardedChatId } from "./background-write.ts";
 import { deleteLandingChat, LANDING_STAGE_CHARS, LANDING_STAGE_ROWS } from "./import-landing.ts";
-import { assertSeatableCharacters } from "./seat-characters.ts";
 
 // The binds an id-list read holds beside its list (an owner, a scope flag), reserved so the whole statement fits the cap.
 const SCOPED_FILTER_BIND_BUDGET = 2;
@@ -669,7 +660,7 @@ function openingStmts({ ctx, chatId, ci, characterId }: OneChatArgs): BatchStmt[
   return [
     batchStmt(
       db.insert(chats).values({
-        id: guardedChatId(db, chatId, metadata),
+        id: guardedChatId(ctx.ownerReads.assetExistsSql, chatId, metadata),
         title: ci.title,
         anchorPersonaId: ci.anchorPersonaId,
         importedFrom: ci.importedFrom,
@@ -876,9 +867,14 @@ async function planOneChat(args: Omit<OneChatArgs, "existingAssetIds" | "narrato
  *  primary, every chat's extra roster, every slot's named speaker, every per-seat knob — must be the
  *  caller's, and every named speaker and knob must be seated in its own room. A foreign or unseated id
  *  anywhere refuses the whole run rather than landing a partially-correct room. */
-async function assertImportPreconditions(db: Db, ownerId: UserId, characterId: CharacterId, input: readonly BulkImportChatInput[]): Promise<void> {
+async function assertImportPreconditions(
+  reads: Pick<ChatOwnerReads, "seatableCharacterIds">,
+  ownerId: UserId,
+  characterId: CharacterId,
+  input: readonly BulkImportChatInput[],
+): Promise<void> {
   // EVERY seat (the primary + any extra roster id) must be the caller's own card, checked before a row is written.
-  await assertSeatableCharacters(db, ownerId, everyReferencedCharacter(characterId, input));
+  await assertSeatableCharacters(reads, ownerId, everyReferencedCharacter(characterId, input));
   for (const ci of input) {
     assertSeatedSpeakers(ci, characterId);
     assertSeatedKnobs(ci, characterId);
@@ -1048,7 +1044,7 @@ async function importOneChat(args: {
 }
 
 /** The read-only twin of {@link createBulkImportChats}'s dedup gate, for a preview that must not write. */
-export function createFindImportedChatHashes(assembly: Pick<ChatImportAssemblyContext, "db">): FindImportedChatHashes {
+export function createFindImportedChatHashes(assembly: Pick<ChatImportAssemblyContext, "db" | "ownerReads">): FindImportedChatHashes {
   const db = databaseForOwner(assembly.db);
   return async ({ ownerId, characterId, hashes }): Promise<ReadonlySet<string>> => {
     const found = new Set<string>();
@@ -1057,8 +1053,13 @@ export function createFindImportedChatHashes(assembly: Pick<ChatImportAssemblyCo
       const rows = await db
         .select({ importHash: chatImportClaims.importHash })
         .from(chatImportClaims)
-        .innerJoin(characters, eq(characters.id, chatImportClaims.characterId))
-        .where(and(eq(chatImportClaims.characterId, characterId), eq(characters.ownerId, ownerId), inArray(chatImportClaims.importHash, chunk)));
+        .where(
+          and(
+            eq(chatImportClaims.characterId, characterId),
+            assembly.ownerReads.characterOwnedSql(chatImportClaims.characterId, ownerId),
+            inArray(chatImportClaims.importHash, chunk),
+          ),
+        );
       for (const row of rows) {
         found.add(row.importHash);
       }
@@ -1077,7 +1078,7 @@ export function createBulkImportChats(assembly: ChatImportAssemblyContext): Bulk
   };
   return async ({ ownerId, characterId, chats: input }): Promise<BulkImportChatsResult> => {
     const { db } = ctx;
-    await assertImportPreconditions(db, ownerId, characterId, input);
+    await assertImportPreconditions(ctx.ownerReads, ownerId, characterId, input);
     const existing = await loadExistingImports(
       db,
       characterId,

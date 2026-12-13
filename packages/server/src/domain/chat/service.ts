@@ -113,6 +113,7 @@ export function createChatService(
       logger: ctx.logger,
       traces: ctx.traces,
       db: ctx.db,
+      ownerReads: ctx.ownerReads,
       now: ctx.now,
       newMessageId: ctx.newMessageId,
       newMessageVariantId: ctx.newMessageVariantId,

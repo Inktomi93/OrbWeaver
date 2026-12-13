@@ -30,7 +30,7 @@ export interface PluginChatReads {
    *  bridge resolves the installer's membership via `resolveViewerVisibility` FIRST and short-circuits a
    *  non-member to `[]`, so this read is reached only for a member of THIS room and carries no owner filter (a
    *  room's roster is the room's own member-visible state). Wired at compose to the principal-free
-   *  `loadPluginCharacters` reader. Reduced to id/name/avatar — never a co-participant's full card. */
+   *  `loadPluginCharacterSeats` read, named by `pluginCharacterViews`. Reduced to id/name/avatar — never a co-participant's full card. */
   readonly listCharacters: (chatId: ChatId) => Promise<readonly PluginCharacterView[]>;
 }
 

@@ -22,10 +22,11 @@
 import type { HistoryFloorSeq } from "@orb/contracts/chat";
 import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
-import { characters, chatParticipants, messageReactions, messages, messageVariants, personas } from "@orb/db";
-import type { ChatId, ChatParticipantId, MessageId, MessageReactionId, MessageVariantId, UserId } from "@orb/kit/ids";
+import { chatParticipants, messageReactions, messages, messageVariants } from "@orb/db";
+import type { CharacterId, ChatId, ChatParticipantId, MessageId, MessageReactionId, MessageVariantId, UserId } from "@orb/kit/ids";
 import type { MessageKind } from "@orb/kit/message-author";
 import { and, desc, eq, gte, inArray, isNull, max } from "drizzle-orm";
+import type { ChatOwnerReads } from "../contract/owner-reads.ts";
 import type { StoredSegmentAnchor } from "../contract/params.ts";
 
 const LIMIT_ONE = 1;
@@ -85,13 +86,23 @@ export async function loadVariantSlotInChat(
  *  span grammar's key set. The SERVER-SIDE MIRROR of the client's `speakerThemesByName` keys
  *  (`features/chat/lib/attribution.ts` — character seats only): the two must key the same names or a
  *  picker-computed segment index and this side's validation parse would disagree about the same bytes. */
-export async function loadPresentCharacterNames(db: Db, chatId: ChatId): Promise<readonly string[]> {
+export async function loadPresentCharacterNames(db: Db, reads: Pick<ChatOwnerReads, "characters">, chatId: ChatId): Promise<readonly string[]> {
+  const ids = await presentCharacterIds(db, chatId);
+  const cards = await reads.characters(ids);
+  // A seat whose card is gone names nobody, as the old inner join dropped it.
+  return ids.flatMap((id) => {
+    const name = cards.get(id)?.name;
+    return name === undefined ? [] : [name];
+  });
+}
+
+// The character of each present character seat, in seat order.
+async function presentCharacterIds(db: Db, chatId: ChatId): Promise<CharacterId[]> {
   const rows = await db
-    .select({ name: characters.name })
+    .select({ characterId: chatParticipants.characterId })
     .from(chatParticipants)
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
     .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.kind, "character"), isNull(chatParticipants.leftSeq)));
-  return rows.map((r) => r.name);
+  return rows.flatMap((r) => (r.characterId === null ? [] : [r.characterId]));
 }
 
 /** The room's PRESENT HOST's userId (role `host`, not departed), or `null` for a hostless/stale room — the one
@@ -117,16 +128,23 @@ export async function loadPresentHostUserId(db: Db, chatId: ChatId): Promise<Use
  *  the same kill-switch `substrate/participant-actor::isArbiterEligible` applies to speaking. */
 export async function loadCharacterSeatByName(
   db: Db,
+  reads: Pick<ChatOwnerReads, "characters">,
   chatId: ChatId,
   name: string,
 ): Promise<{ readonly participantId: ChatParticipantId; readonly characterName: string; readonly disabled: boolean } | undefined> {
-  const rows = await db
-    .select({ participantId: chatParticipants.id, characterName: characters.name, disabled: chatParticipants.disabled })
+  const seats = await db
+    .select({ participantId: chatParticipants.id, characterId: chatParticipants.characterId, disabled: chatParticipants.disabled })
     .from(chatParticipants)
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
-    .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.kind, "character"), isNull(chatParticipants.leftSeq), eq(characters.name, name.trim())))
-    .limit(LIMIT_ONE);
-  return rows.at(0);
+    .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.kind, "character"), isNull(chatParticipants.leftSeq)));
+  const cards = await reads.characters(seats.flatMap((seat) => (seat.characterId === null ? [] : [seat.characterId])));
+  const wanted = name.trim();
+  for (const seat of seats) {
+    const characterName = seat.characterId === null ? undefined : cards.get(seat.characterId)?.name;
+    if (characterName === wanted) {
+      return { participantId: seat.participantId, characterName, disabled: seat.disabled };
+    }
+  }
+  return undefined;
 }
 
 /** The room's NEWEST committed slot AT OR ABOVE `floorSeq`, with its SELECTED variant — the `react` tool's one
@@ -243,8 +261,9 @@ export function listChatReactions(
  *  resolves here rather than in the contribution because it is ONE LEFT-JOIN pair on a read this bounded —
  *  a character seat carries its character's name, a human seat its active persona's (the in-fiction
  *  identity; the "User" floor is the caller's, matching the engine's `userSpeakerName` posture). */
-export function listAttributionReactions(
+export async function listAttributionReactions(
   db: Db,
+  reads: Pick<ChatOwnerReads, "characters" | "personas">,
   chatId: ChatId,
   opts: { readonly slotWindow: number; readonly floorSeq: HistoryFloorSeq },
 ): Promise<
@@ -269,28 +288,33 @@ export function listAttributionReactions(
     .groupBy(messages.id)
     .orderBy(desc(max(messageReactions.createdAt)), desc(max(messageReactions.id)))
     .limit(opts.slotWindow);
-  return (
-    db
-      .select({
-        messageId: messages.id,
-        messageKind: messages.kind,
-        content: messageVariants.content,
-        emoji: messageReactions.emoji,
-        segmentIndex: messageReactions.segmentIndex,
-        segmentSpeaker: messageReactions.segmentSpeaker,
-        segmentSnippet: messageReactions.segmentSnippet,
-        reactorCharacterName: characters.name,
-        reactorPersonaName: personas.name,
-      })
-      .from(messageReactions)
-      .innerJoin(messageVariants, eq(messageVariants.id, messageReactions.variantId))
-      .innerJoin(messages, and(eq(messages.id, messageVariants.messageId), eq(messages.selectedVariantId, messageVariants.id)))
-      .innerJoin(chatParticipants, eq(chatParticipants.id, messageReactions.reactorParticipantId))
-      .leftJoin(characters, eq(characters.id, chatParticipants.characterId))
-      .leftJoin(personas, eq(personas.id, chatParticipants.activePersonaId))
-      .where(inArray(messages.id, recentSlots))
-      // Chronological by slot, then by reaction age — the contribution walks this in narration order and
-      // applies the per-message K cap on the NEWEST rows (it slices from the tail per message).
-      .orderBy(messages.seq, messageReactions.createdAt, messageReactions.id)
-  );
+  const rows = await db
+    .select({
+      messageId: messages.id,
+      messageKind: messages.kind,
+      content: messageVariants.content,
+      emoji: messageReactions.emoji,
+      segmentIndex: messageReactions.segmentIndex,
+      segmentSpeaker: messageReactions.segmentSpeaker,
+      segmentSnippet: messageReactions.segmentSnippet,
+      reactorCharacterId: chatParticipants.characterId,
+      reactorPersonaId: chatParticipants.activePersonaId,
+    })
+    .from(messageReactions)
+    .innerJoin(messageVariants, eq(messageVariants.id, messageReactions.variantId))
+    .innerJoin(messages, and(eq(messages.id, messageVariants.messageId), eq(messages.selectedVariantId, messageVariants.id)))
+    .innerJoin(chatParticipants, eq(chatParticipants.id, messageReactions.reactorParticipantId))
+    .where(inArray(messages.id, recentSlots))
+    // Chronological by slot, then by reaction age — the contribution walks this in narration order and
+    // applies the per-message K cap on the NEWEST rows (it slices from the tail per message).
+    .orderBy(messages.seq, messageReactions.createdAt, messageReactions.id);
+  const [cards, personaRows] = await Promise.all([
+    reads.characters(rows.flatMap((r) => (r.reactorCharacterId === null ? [] : [r.reactorCharacterId]))),
+    reads.personas(rows.flatMap((r) => (r.reactorPersonaId === null ? [] : [r.reactorPersonaId]))),
+  ]);
+  return rows.map(({ reactorCharacterId, reactorPersonaId, ...row }) => ({
+    ...row,
+    reactorCharacterName: (reactorCharacterId === null ? undefined : cards.get(reactorCharacterId)?.name) ?? null,
+    reactorPersonaName: (reactorPersonaId === null ? undefined : personaRows.get(reactorPersonaId)?.name) ?? null,
+  }));
 }

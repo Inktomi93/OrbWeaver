@@ -53,7 +53,7 @@ updated: 2026-10-05
 A chat read yields the identity-directory producer (`ChatIdentity[]`,
 `@orb/contracts/chat/producers.ts`) — ONE
 kind-discriminated entry per identity the chat references, **member-gated** (any member may read it),
-loaded via `loadChatIdentityProducer` (`packages/server/src/domain/chat/persistence/identity.ts`):
+loaded via `loadChatIdentityProducer` (`packages/server/src/domain/chat/substrate/chat-identity.ts`):
 
 - `{ kind: "persona"; id; name; description; avatarHash }` — description backs `{{persona}}`
 - `{ kind: "character"; id; name; avatarHash }` — deliberately NO description (a card's description is not

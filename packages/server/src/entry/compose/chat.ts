@@ -116,6 +116,7 @@ import { createRegexTest, openRegexPass, REGEX_TEXT_PASS_BUDGET_MS, regexHistory
 import { captureUserRole } from "#primitives/role-data";
 import type { LiveBuses } from "#transport/trpc";
 import { mintPrincipal } from "../auth/principal-mint.ts";
+import { createChatOwnerReads } from "./chat-owner-reads.ts";
 import { createReactToolDefinition } from "./chat-tools.ts";
 import { minter } from "./minter.ts";
 
@@ -410,11 +411,13 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     () => input.settings.getEffectiveConfig().promptTransformDeadlineMs,
   );
 
+  const chatOwnerReads = createChatOwnerReads(db);
   const chatCtx: ChatAssemblyContext = {
     logger: input.logger,
     traces: input.traces,
     resolveCorpusSourceState: input.search.resolveCorpusSourceState,
     db,
+    ownerReads: chatOwnerReads,
     now,
     timers,
     backgroundSignal: input.backgroundSignal,
@@ -577,7 +580,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     // projection, order 0) plus whatever later rows wire in (C1's automation guidance is the next one).
     // Absent input ⇒ chat's alone ⇒ byte-identical, and the registry is never null so a game turn's state
     // block can never be silently dropped by a forgotten wiring.
-    teaching: [...createChatTeachingContributions({ db }), ...(input.teaching ?? [])],
+    teaching: [...createChatTeachingContributions({ db, ownerReads: chatOwnerReads }), ...(input.teaching ?? [])],
     // The D50 PromptTransform apply op — the registry's `apply`. Zero registrants ⇒ byte-identical.
     promptTransforms: promptTransformRegistry.apply,
     // The per-user global plane (D46) is automation's table: the turn's read cache, and the upserts the reply batch places.

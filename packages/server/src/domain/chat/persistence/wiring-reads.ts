@@ -9,7 +9,7 @@ import { migratePluginToolWireNames as migrateToolCallNames } from "./migrate-pl
 import { migrateSeededRoomBackgrounds as migrateBackgrounds } from "./migrate-seeded-backgrounds.ts";
 import { migrateHandoffOfferVocab as migrateOfferVocab, repairStaleJoinSeq as repairJoinSeq } from "./participant.ts";
 import { loadPresentCharacterSeats as readCharacterSeats, loadPresentJoinedAt as readJoinedAt, isCharacterSeated as readSeated } from "./participants-read.ts";
-import { loadPluginCharacters as readPluginCharacters, loadPluginMessages as readPluginMessages } from "./plugin-reads.ts";
+import { loadPluginCharacterSeats as readPluginCharacterSeats, loadPluginMessages as readPluginMessages } from "./plugin-reads.ts";
 import { loadChatRow } from "./queries.ts";
 import { loadPresentHostUserId as readHost } from "./reactions.ts";
 
@@ -44,9 +44,9 @@ export function loadPluginMessages(db: DatabaseHandle, chatId: ChatId, opts: Par
   return readPluginMessages(databaseForOwner(db), chatId, opts);
 }
 
-/** Reuse the reduced present-character projection, never expose the private query context. */
-export function loadPluginCharacters(db: DatabaseHandle, chatId: ChatId): ReturnType<typeof readPluginCharacters> {
-  return readPluginCharacters(databaseForOwner(db), chatId);
+/** The present character seats a plugin's roster names, never exposing the private query context. */
+export function loadPluginCharacterSeats(db: DatabaseHandle, chatId: ChatId): ReturnType<typeof readPluginCharacterSeats> {
+  return readPluginCharacterSeats(databaseForOwner(db), chatId);
 }
 
 /** Seed retirement remains scoped to the actual host by its existing write owner. */

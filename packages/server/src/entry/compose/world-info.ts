@@ -32,6 +32,7 @@ import type { AuditWiring, Logger } from "#foundation/observability";
 import type { LiveBuses } from "#transport/trpc";
 import { createHostPrincipalResolver } from "../auth/index.ts";
 import type { ChatComposeResult } from "./chat.ts";
+import { createChatOwnerReads } from "./chat-owner-reads.ts";
 import { minter } from "./minter.ts";
 import { createDeleteReachCapture } from "./room-reach.ts";
 
@@ -88,6 +89,7 @@ export function buildWorldInfo(deps: WorldInfoComposeDeps): WorldInfoComposeResu
     resolveChatHost: (chatId) => loadPresentHostUserId(db, chatId),
     readInheritedChatBooks: createReadInheritedChatBooks({
       db,
+      ownerReads: createChatOwnerReads(db),
       can,
       getCard: async ({ ownerId, characterId }) => deps.character.getCard({ principal: await resolvePrincipal(ownerId), characterId }),
       resolveUserEnabled: createResolveUserEnabled(deps.sessions),
@@ -119,6 +121,7 @@ export function buildWorldInfo(deps: WorldInfoComposeDeps): WorldInfoComposeResu
 
   const bulkImportChats = createBulkImportChats({
     db,
+    ownerReads: createChatOwnerReads(db),
     bumpStatsCanonVersion: createStatsBatchWiring(deps.idSource, deps.now).bumpStatsCanonVersion,
     now,
     newChatId: minter(ID_PREFIX.chat, deps.idSource),

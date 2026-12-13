@@ -16,7 +16,7 @@ import { classifyParticipant } from "../substrate/participant-actor.ts";
 import { humanSeatPersonasOf, lorePersonaIdsOf, presentAndEnabledHumanUserIdsOf } from "../substrate/participants-humans.ts";
 
 export function createReadInheritedChatBooks(
-  input: DbAssemblyInput<Pick<ChatContext, "db" | "can" | "getCard" | "resolveUserEnabled">>,
+  input: DbAssemblyInput<Pick<ChatContext, "db" | "can" | "getCard" | "resolveUserEnabled" | "ownerReads">>,
   assembly: Pick<ChatAssemblyOps, "loadInheritedWorldBooks">,
 ) {
   const ctx = { ...input, db: databaseForOwner(input.db) };
@@ -33,7 +33,7 @@ export function createReadInheritedChatBooks(
     });
     const cards = await Promise.all(characterIds.map((characterId) => ctx.getCard({ ownerId, characterId })));
     const consent = await presentAndEnabledHumanUserIdsOf(ctx, participants);
-    const books = await assembly.loadInheritedWorldBooks(ctx.db, {
+    const books = await assembly.loadInheritedWorldBooks(ctx, {
       chatId,
       ownerId,
       characterIds: characterIds.filter((_id, index) => cards[index] !== null),

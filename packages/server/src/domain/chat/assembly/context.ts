@@ -966,7 +966,7 @@ export async function buildAssembleContext(ctx: ChatContext, input: BuildAssembl
   // are exactly the cards this turn refuses to speak for; feeding the raw list let a card the ownership read
   // REFUSED still contribute its character-scope lore. The pool's own per-arm owner predicates are the second
   // belt (`world-info/pool.ts` FLAG[attachment-scope]) — this one decides WHICH IDS, that one WHOSE BOOK.
-  const pool = await loadWorldInfoPool(ctx.db, {
+  const pool = await loadWorldInfoPool(ctx, {
     chatId: input.chatId,
     ownerId: input.ownerId,
     characterIds: present.map((p) => p.characterId),

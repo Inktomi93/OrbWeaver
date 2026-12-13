@@ -7,11 +7,11 @@ import type { GetMessageWindowParams } from "../contract/params.ts";
 import type { ChatService } from "../contract/service.ts";
 import type { MessageWindowAnchor, MessageWindowResolution } from "../contract/views.ts";
 import { requireParticipant } from "../guard.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { positionCanonPage } from "../persistence/message-positions.ts";
 import { loadWindowAnchor, loadWindowRange } from "../persistence/message-window.ts";
 import { loadPageCursors } from "../persistence/page-cursors.ts";
 import { loadMessagesPage } from "../persistence/queries.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { viewerReadsHidden } from "../substrate/member-visibility.ts";
 
 const WINDOW_SIZE = 40;
@@ -40,7 +40,7 @@ export function createMessageWindow(ctx: ChatContext, deps: { readonly loadParti
     const reasoningHostOnly = readsHidden ? false : ((await ctx.rpg?.resolveReasoningHostOnly(chatId)) ?? false);
     const messages = await positionCanonPage(ctx.db, chatId, floor, readsHidden ? canon : canon.map((row) => projectViewForMember(row, reasoningHostOnly)));
     const participants = await deps.loadParticipantViews(chatId);
-    const identities = await loadChatIdentityProducer(ctx.db, { participants, messages });
+    const identities = await loadChatIdentityProducer(ctx.ownerReads, { participants, messages });
     const firstSeq = messages[0]?.seq;
     const lastSeq = messages.at(-1)?.seq;
     const cursors = await loadPageCursors(ctx.db, chatId, { firstSeq, lastSeq, floorSeq: floor });

@@ -132,10 +132,9 @@ import type { HistoryBudgetInput, HistoryMacroNames } from "../contract/results.
 import type { ChatService } from "../contract/service.ts";
 import type { ChatBusReplayEvent, ChatDetailData, ChatEventAttach, ChatLineageData, ChatListPageData, ChatSummaryData } from "../contract/views.ts";
 import { gateLineagePerAncestor, requireHost, requireParticipant } from "../guard.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { loadInlineReplyAssetIds } from "../persistence/message-asset-links.ts";
 import { loadMessagePositions, positionCanonPage } from "../persistence/message-positions.ts";
-import { isNarratorAuthorOf } from "../persistence/narrator-author.ts";
+import { stampsNarratorRowOf } from "../persistence/narrator-author.ts";
 import { loadPageCursors } from "../persistence/page-cursors.ts";
 import { loadParticipants, loadPresentVisibilityRows } from "../persistence/participants-read.ts";
 import type { ChatEventLogRow } from "../persistence/queries.ts";
@@ -162,6 +161,7 @@ import {
 import { assemblyTimeZone } from "../substrate/assembly-time-zone.ts";
 import { clampMemberCard, isBelowHistoryFloor, resolveCardVisibility, resolveHistoryFloorSeq } from "../substrate/auth/index.ts";
 import { toChatDetail } from "../substrate/chat-detail.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
 import { scrubChatEventReplayForMember, stripMemberCardForViewer, viewerReadsHidden } from "../substrate/member-visibility.ts";
@@ -433,7 +433,7 @@ async function buildSummaries(ctx: ReadContext, deps: ReadDeps, rows: readonly C
   const viewerTurns = await loadViewerLastTurns(db, chatIds, viewerUserId);
   const batched = await deps.loadParticipantViewsBatch(chatIds);
   const enriched = rows.map((row) => ({ row, names: batched.get(row.id) ?? [] }));
-  const identityNames = buildIdentityNameContext(await loadChatIdentityProducer(db, { messages: [...lastMessages.values()] }));
+  const identityNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: [...lastMessages.values()] }));
   return await Promise.all(
     enriched.map(async ({ row, names }) => {
       const last = lastMessages.get(row.id);
@@ -845,7 +845,7 @@ function chatCountFilter({ includeArchived, characterId, search, beforeRecencyAt
 }
 
 function createCountChats(ctx: ReadContext): ChatService["countChats"] {
-  return async (params) => await countMemberChats(ctx.db, params.principal.userId, chatCountFilter(params));
+  return async (params) => await countMemberChats(ctx, params.principal.userId, chatCountFilter(params));
 }
 
 /** Page the canonical membership scope, retaining truthful census and compound recency cursor. */
@@ -853,13 +853,13 @@ function createListChats(ctx: ReadContext, deps: ReadDeps): ChatService["listCha
   return async ({ principal, includeArchived, characterId, search, beforeRecencyAt, limit, cursor }: ListChatsParams): Promise<ChatListPageData> => {
     const filter = chatCountFilter({ principal, includeArchived, characterId, search, beforeRecencyAt });
     const pageSize = Math.min(Math.max(limit ?? CHAT_LIST_DEFAULT_LIMIT, 1), CHAT_LIST_MAX_LIMIT);
-    const rows = await listMemberChats(ctx.db, principal.userId, {
+    const rows = await listMemberChats(ctx, principal.userId, {
       ...filter,
       limit: pageSize,
       ...(cursor !== undefined ? { cursor } : {}),
     });
-    const totalCount = await countMemberChats(ctx.db, principal.userId, filter);
-    const viewerLastTurnAt = await loadViewerLastTurnAt(ctx.db, principal.userId, filter);
+    const totalCount = await countMemberChats(ctx, principal.userId, filter);
+    const viewerLastTurnAt = await loadViewerLastTurnAt(ctx, principal.userId, filter);
     const items = await buildSummaries(ctx, deps, rows, principal.userId);
     const last = rows.at(-1);
     // The cursor is the SORT key, never the row stamp: `recencyAt` is what `listMemberChats` ordered on.
@@ -921,7 +921,7 @@ function createGetChat(ctx: ReadContext, deps: ReadDeps): ChatService["getChat"]
     const membership = await requireParticipant(ctx, principal, chatId);
     const participants = await deps.loadParticipantViews(chatId);
     const anchorPersonaId = membership.chat.anchorPersonaId;
-    const identities = await loadChatIdentityProducer(ctx.db, { participants, anchorPersonaId });
+    const identities = await loadChatIdentityProducer(ctx.ownerReads, { participants, anchorPersonaId });
     return toChatDetail({
       chat: membership.chat,
       participants,
@@ -1223,7 +1223,7 @@ function createListMessages(ctx: ReadContext, deps: ReadDeps): ChatService["list
     const projected = readsHidden ? chronological : chronological.map((v) => projectViewForMember(v, reasoningHostOnly));
     const messages = await positionCanonPage(ctx.db, chatId, membership.historyFloorSeq, projected);
     const participants = await deps.loadParticipantViews(chatId);
-    const identities = await loadChatIdentityProducer(ctx.db, { participants, messages, anchorPersonaId: membership.chat.anchorPersonaId });
+    const identities = await loadChatIdentityProducer(ctx.ownerReads, { participants, messages, anchorPersonaId: membership.chat.anchorPersonaId });
     const firstSeq = messages[0]?.seq ?? (afterSeq === undefined ? beforeSeq : afterSeq + 1);
     const lastSeq = messages.at(-1)?.seq ?? (beforeSeq === undefined ? afterSeq : Math.max(0, beforeSeq - 1));
     const cursors = await loadPageCursors(ctx.db, chatId, { firstSeq, lastSeq, floorSeq: membership.historyFloorSeq });
@@ -1251,7 +1251,7 @@ function createListMessageVariants(ctx: ReadContext): ChatService["listMessageVa
 }
 
 /** `resolveAuthorRenderPolicy` — the card frame's policy read: a present seat's own policy, else the room's narrator
- *  policy for an id this room's canon proves is a narrator author (`isNarratorAuthorOf`), else nothing. A narrator row
+ *  policy for an id this room's canon proves is a narrator author (`stampsNarratorRowOf` plus the synthetic flag), else nothing. A narrator row
  *  from before a host handoff carries the earlier host's group character, so it takes the present room's rule as the
  *  transcript row does. A group character never holds a seat (`seatableCharacterIds`), so the seat read cannot stand
  *  in for it. */
@@ -1264,7 +1264,11 @@ function createResolveAuthorRenderPolicy(ctx: ReadContext, deps: ReadDeps): Chat
       return seat.renderPolicy;
     }
     const narrator = resolveNarratorRenderPolicy(participants);
-    if (narrator !== undefined && (await isNarratorAuthorOf(ctx.db, chatId, characterId, membership.historyFloorSeq))) {
+    if (
+      narrator !== undefined &&
+      (await stampsNarratorRowOf(ctx.db, chatId, characterId, membership.historyFloorSeq)) &&
+      (await ctx.ownerReads.characters([characterId])).get(characterId)?.synthetic === true
+    ) {
       return narrator.renderPolicy;
     }
     return undefined;
@@ -1428,7 +1432,7 @@ async function shapeNextTurn(
   // (client-display parity), exactly as the engine builds it for a real turn.
   // the fit preview returns NUMBERS + one boundary id, never canon bytes: the canon is token-counted and discarded. The fit budget is deliberately room-wide (one shared window), and the boundary id is the ratified id plane.
   const canon = await loadCanonHistory(ctx.db, chatId);
-  const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canon }));
+  const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: canon }));
   const inChatInjections = turnInChatInjections(assembleContext, assembled);
   const { ask, intent: params } = await nextTurnAsk(ctx, inputs, { assembleContext, tools: args.turnTools, inChatInjections, render: args.render });
   const route = previewRouteOf(ctx, ask);

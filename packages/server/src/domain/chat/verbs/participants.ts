@@ -103,13 +103,13 @@ import {
 } from "../persistence/participant.ts";
 import { captureParticipantRow, characterEverSeatedInChat, characterSeatedInAnotherChat, loadParticipants } from "../persistence/participants-read.ts";
 import { loadHasUserMessage, loadMaxMessageSeq } from "../persistence/queries.ts";
-import { assertSeatableCharacters } from "../persistence/seat-characters.ts";
 import type { SaveGreetingTexts } from "../substrate/greeting-regex.ts";
 import { viewerHoldsHost } from "../substrate/member-visibility.ts";
 import { assertForcedCharacterMember, classifyParticipant } from "../substrate/participant-actor.ts";
 import { REMOVED_CHARACTER_LABEL } from "../substrate/participant-name.ts";
 import { hostUserIdOf } from "../substrate/participants-host.ts";
 import { regexAllowOf } from "../substrate/regex-tier.ts";
+import { assertSeatableCharacters } from "../substrate/seatable-characters.ts";
 import { appendRetainedChatRebaseDeltas, appendStatsDeltas, canonMessageDelta, seatChatDelta } from "../substrate/stats-delta.ts";
 
 /** The emit op the mutating roster verbs close over. Production returns `false` only when the total bus
@@ -183,7 +183,10 @@ async function commitMetadataUpdate<K extends keyof ChatMetadata>(args: {
 }): Promise<void> {
   const { ctx, ownerId, claim, effective, authority } = args;
   const { chatId } = claim;
-  const available = authority === "owned" ? ownedBackgroundAvailable(ctx.db, ownerId, effective) : carriedBackgroundAvailable(ctx.db, effective);
+  const available =
+    authority === "owned"
+      ? ownedBackgroundAvailable(ctx.ownerReads.assetExistsSql, ownerId, effective)
+      : carriedBackgroundAvailable(ctx.ownerReads.assetExistsSql, effective);
   const statement = chatMetadataSetStatement(ctx.db, { chatId, key: args.key, value: args.value, guard: available, now: ctx.now() });
   const statements: BatchStmt[] = [];
   ctx.bumpStatsCanonVersion(statements, ctx.db, ownerId);
@@ -816,7 +819,7 @@ function createAddCharacterToChat(
     const { chat, admission } = await requireHost(ctx, principal, chatId);
     // The character must be the host's own card (owner-scoped read — foreign or synthetic == missing, leak-free).
     // A roster character is always host-owned, keeping the stats rebuild's ownerId attribution consistent.
-    await assertSeatableCharacters(ctx.db, principal.userId, [characterId]);
+    await assertSeatableCharacters(ctx.ownerReads, principal.userId, [characterId]);
     const card = await ctx.getCard({ ownerId: principal.userId, characterId });
     if (card === null) {
       throw new DomainNotFoundError({ kind: "character", id: characterId });

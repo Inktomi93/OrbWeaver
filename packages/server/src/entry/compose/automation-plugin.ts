@@ -73,8 +73,9 @@ import { createPluginCascadeScope, createPluginHost } from "#infra/plugin-host";
 import type { LiveBuses } from "#transport/trpc";
 import { createAutomationOps } from "./automation-watcher.ts";
 import type { ChatComposeResult } from "./chat.ts";
+import { createChatOwnerReads } from "./chat-owner-reads.ts";
 import { minter } from "./minter.ts";
-import { loadPluginCharacters, loadPluginMessages } from "./plugin-chat-reads.ts";
+import { loadPluginCharacterSeats, loadPluginMessages, namePluginMessages, pluginCharacterViews } from "./plugin-chat-reads.ts";
 import { createVisibleRoomsReader } from "./visible-rooms.ts";
 
 /** What the automation+plugin seam needs from the composition root. */
@@ -346,14 +347,15 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     newEventId: () => `plugin-event:${newOpaqueId()}`,
     cascadeCause: pluginCascade.current,
   });
+  const chatOwnerReads = createChatOwnerReads(db);
   const pluginHostOps: PluginHostOps = {
     chat: {
-      listMessages: (chatId, opts) => loadPluginMessages(db, chatId, opts),
+      listMessages: async (chatId, opts) => await namePluginMessages(chatOwnerReads, await loadPluginMessages(db, chatId, opts)),
       resolveViewerVisibility: deps.resolveViewerVisibility,
       requireHost: async (chatId, installerUserId) => {
         await chatGuards.requireHost(await deps.resolveOwnerPrincipal(installerUserId), chatId);
       },
-      listCharacters: (chatId) => loadPluginCharacters(db, chatId),
+      listCharacters: async (chatId) => await pluginCharacterViews(chatOwnerReads, await loadPluginCharacterSeats(db, chatId)),
       getVariables: automationOps.chat.readVariables,
       applyVariableOps: automationOps.chat.applyVariableOps,
       requestTurn: pluginRuntime.requestTurn,

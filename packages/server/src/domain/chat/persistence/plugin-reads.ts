@@ -1,12 +1,13 @@
 // Canon reaches guests only after the SQL history floor and server-side hidden-content strip.
 
-import type { PluginCharacterView, PluginChatReads, PluginMessageView } from "@orb/contracts/plugin";
+import type { PluginCharacterView, PluginChatReads } from "@orb/contracts/plugin";
 import { PLUGIN_READ_CONTENT_MAX_CHARS } from "@orb/contracts/plugin";
 import type { Db } from "@orb/db";
-import { characters, chatParticipants, messages, messageVariants } from "@orb/db";
+import { chatParticipants, messages, messageVariants } from "@orb/db";
 import { stripHiddenSpans } from "@orb/kit/content";
-import type { ChatId } from "@orb/kit/ids";
+import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { and, desc, eq, gte, isNull } from "drizzle-orm";
+import type { PluginMessageRow } from "../contract/views.ts";
 import { assertResolvedVisibility } from "../substrate/viewer-visibility-registry.ts";
 
 const PLUGIN_MESSAGE_DEFAULT_LIMIT = 20;
@@ -24,7 +25,7 @@ const PLUGIN_MESSAGE_MAX_LIMIT = 50;
  * member never receives a GM-plane secret; the host reveal plane reads verbatim. Stripping here — not a
  * post-filter — keeps the security predicate at the read.
  */
-export async function loadPluginMessages(db: Db, chatId: ChatId, opts: Parameters<PluginChatReads["listMessages"]>[1]): Promise<readonly PluginMessageView[]> {
+export async function loadPluginMessages(db: Db, chatId: ChatId, opts: Parameters<PluginChatReads["listMessages"]>[1]): Promise<readonly PluginMessageRow[]> {
   assertResolvedVisibility(opts.visibility, chatId);
   const { historyFloorSeq, readsHidden } = opts.visibility;
   const limit = Math.min(opts.limit ?? PLUGIN_MESSAGE_DEFAULT_LIMIT, PLUGIN_MESSAGE_MAX_LIMIT);
@@ -33,13 +34,11 @@ export async function loadPluginMessages(db: Db, chatId: ChatId, opts: Parameter
       id: messages.id,
       role: messages.role,
       characterId: messages.characterId,
-      authorName: characters.name,
       seq: messages.seq,
       content: messageVariants.content,
     })
     .from(messages)
     .innerJoin(messageVariants, eq(messageVariants.id, messages.selectedVariantId))
-    .leftJoin(characters, eq(characters.id, messages.characterId))
     .where(and(eq(messages.chatId, chatId), gte(messages.seq, historyFloorSeq)))
     .orderBy(desc(messages.seq))
     .limit(limit);
@@ -51,7 +50,6 @@ export async function loadPluginMessages(db: Db, chatId: ChatId, opts: Parameter
       return {
         id: r.id,
         role: r.role,
-        authorDisplayName: r.authorName ?? r.role,
         characterId: r.characterId,
         seq: r.seq,
         content: body.length > PLUGIN_READ_CONTENT_MAX_CHARS ? body.slice(0, PLUGIN_READ_CONTENT_MAX_CHARS) : body,
@@ -61,8 +59,8 @@ export async function loadPluginMessages(db: Db, chatId: ChatId, opts: Parameter
 }
 
 /**
- * The invocation chat's PRESENT CHARACTER roster, projected to the reduced {@link PluginCharacterView}
- * (the ST `context.characters` parity arm): id/name/avatar only, never a co-participant's full card.
+ * The invocation chat's PRESENT CHARACTER seats, in join order, for the reduced {@link PluginCharacterView} roster
+ * (the ST `context.characters` parity arm) that `pluginCharacterViews` names: never a co-participant's full card.
  *
  * SCOPED TO THIS ROOM AND MEMBER-GATED UPSTREAM. This is a principal-free read of `chat_participants` for ONE
  * `chatId`, exactly the `loadPluginMessages` posture: the caller (`domain/plugin/substrate/bridge`) resolves the
@@ -73,18 +71,12 @@ export async function loadPluginMessages(db: Db, chatId: ChatId, opts: Parameter
  *
  * PRESENT CHARACTER SEATS ONLY: `kind = 'character'` (human seats are participants, not characters — the ST
  * `getCharacters` surface exposes this same set) and `left_seq IS NULL` (a departed seat is not present roster).
- * `avatarAssetId` crosses as inert text a guest may hand to an `image` node or `assets.read`.
  */
-export async function loadPluginCharacters(db: Db, chatId: ChatId): Promise<readonly PluginCharacterView[]> {
-  const rows = await db
-    .select({
-      characterId: chatParticipants.characterId,
-      name: characters.name,
-      avatarAssetId: characters.avatarAssetId,
-    })
+export async function loadPluginCharacterSeats(db: Db, chatId: ChatId): Promise<readonly CharacterId[]> {
+  const seats = await db
+    .select({ characterId: chatParticipants.characterId })
     .from(chatParticipants)
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
     .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.kind, "character"), isNull(chatParticipants.leftSeq)))
     .orderBy(chatParticipants.joinSeq);
-  return rows.map((r) => ({ id: r.characterId ?? "", name: r.name, avatarAssetId: r.avatarAssetId }));
+  return seats.flatMap((seat) => (seat.characterId === null ? [] : [seat.characterId]));
 }

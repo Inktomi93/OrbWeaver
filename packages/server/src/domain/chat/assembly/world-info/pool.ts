@@ -29,10 +29,17 @@
 import type { AssembleWorldEntry, AssembleWorldEntryAttachment } from "@orb/contracts/chat";
 import type { ChatBookView, InheritedBookSource } from "@orb/contracts/world-info";
 import type { Db } from "@orb/db";
-import { characterBooks, characters, chatBooks, globalBooks, personaBooks, personas, worldBooks, worldEntries } from "@orb/db";
+import { characterBooks, chatBooks, globalBooks, personaBooks, worldBooks, worldEntries } from "@orb/db";
 import type { CharacterId, ChatId, PersonaId, UserId, WorldBookId, WorldEntryId } from "@orb/kit/ids";
 import { resolveEntryInjection, resolveEntryKeyMode, resolveEntryPosition, resolveEntryScope } from "@orb/kit/world-info";
 import { and, eq, inArray } from "drizzle-orm";
+import type { ChatCharacterRow, ChatOwnerReads, ChatPersonaRow } from "#src/domain/chat/contract/owner-reads.ts";
+
+/** The pool's database and the character and persona rows its source names and persona owners come from. */
+export interface WorldInfoPoolSource {
+  readonly db: Db;
+  readonly ownerReads: Pick<ChatOwnerReads, "characters" | "personas">;
+}
 
 interface WorldInfoPoolTarget {
   readonly chatId: ChatId;
@@ -113,7 +120,7 @@ function dedupeByEntryId(sources: readonly AssembleWorldEntry[][]): AssembleWorl
 /** Fetch the merged, deduped per-turn World-Info pool — four parallel SQL reads, one Map-based dedup. There
  *  is no master toggle; an empty result (no books attached) is the "no lore" path. */
 async function loadWorldInfoSources(
-  db: Db,
+  src: WorldInfoPoolSource,
   target: WorldInfoPoolTarget,
 ): Promise<{
   chatRows: BookExpansionRow[];
@@ -129,10 +136,20 @@ async function loadWorldInfoSources(
     personaDescription: string;
   })[];
 }> {
+  const { db, ownerReads } = src;
   const characterIds = [...target.characterIds];
   const personaIds = [...target.personaIds];
+  const [cards, personaRowsById] = await Promise.all([
+    characterIds.length === 0 ? new Map<CharacterId, ChatCharacterRow>() : ownerReads.characters(characterIds),
+    personaIds.length === 0 ? new Map<PersonaId, ChatPersonaRow>() : ownerReads.personas(personaIds),
+  ]);
+  // A persona's books apply only while the persona exists, and outside member-persona lore only the host's own.
+  const lorePersonaIds = personaIds.filter((id) => {
+    const persona = personaRowsById.get(id);
+    return persona !== undefined && (target.memberPersonaLore || persona.ownerId === target.ownerId);
+  });
 
-  const [chatRows, characterRows, globalRows, personaRows] = await Promise.all([
+  const [chatRows, characterBookRows, globalRows, personaBookRows] = await Promise.all([
     // chat → scoped to the HOST owner (see FLAG[attachment-scope]): a row a former host left on the room applies nothing.
     db
       .select(entryColumns)
@@ -146,9 +163,8 @@ async function loadWorldInfoSources(
     characterIds.length === 0
       ? Promise.resolve([])
       : db
-          .select({ ...entryColumns, book: bookColumns, sourceName: characters.name })
+          .select({ ...entryColumns, book: bookColumns, characterId: characterBooks.characterId })
           .from(characterBooks)
-          .innerJoin(characters, eq(characters.id, characterBooks.characterId))
           .innerJoin(worldEntries, eq(characterBooks.worldBookId, worldEntries.worldBookId))
           .innerJoin(worldBooks, eq(worldBooks.id, characterBooks.worldBookId))
           .where(and(inArray(characterBooks.characterId, characterIds), eq(worldBooks.ownerId, target.ownerId), eq(worldEntries.enabled, true))),
@@ -162,23 +178,27 @@ async function loadWorldInfoSources(
     // persona → scoped to the PERSONA'S OWN owner, NOT `target.ownerId` (see FLAG[attachment-scope]).
     // the scope is `personaIds`, the room's present human seats' active personas and its `chats.anchorPersonaId` pin (`lorePersonaIdsOf`, or the editing/selecting member's own seat persona), resolved by the turn caller after the room authority gate; `setActivePersona` seats only a member's own persona, and the pin is a host-gated room column that holds past its owner's leave (D315). The personas row has no owner pin because a shared room legitimately carries members' personas. Ends if a caller-supplied persona id reaches the pool.
     // each book is pinned to its persona's owner by `eq(worldBooks.ownerId, personas.ownerId)`, and the personas are the room's own in `personaIds` (see the personas waiver above), so a book joins only when the persona's own owner holds it. Ends if a caller-supplied persona id reaches the pool or the owner match is dropped.
-    personaIds.length === 0
+    lorePersonaIds.length === 0
       ? Promise.resolve([])
       : db
-          .select({ ...entryColumns, book: bookColumns, personaId: personas.id, personaName: personas.name, personaDescription: personas.description })
+          .select({ ...entryColumns, book: bookColumns, personaId: personaBooks.personaId })
           .from(personaBooks)
           .innerJoin(worldEntries, eq(personaBooks.worldBookId, worldEntries.worldBookId))
           .innerJoin(worldBooks, eq(worldBooks.id, personaBooks.worldBookId))
-          .innerJoin(personas, eq(personas.id, personaBooks.personaId))
-          .where(
-            and(
-              inArray(personaBooks.personaId, personaIds),
-              eq(worldBooks.ownerId, personas.ownerId),
-              eq(worldEntries.enabled, true),
-              target.memberPersonaLore ? undefined : eq(personas.ownerId, target.ownerId),
-            ),
-          ),
+          .where(and(inArray(personaBooks.personaId, lorePersonaIds), eq(worldEntries.enabled, true))),
   ]);
+  // Each book is pinned to its persona's own owner: a book another account holds never joins.
+  const personaRows = personaBookRows.flatMap((row) => {
+    const persona = personaRowsById.get(row.personaId);
+    return persona === undefined || row.book.ownerId !== persona.ownerId
+      ? []
+      : [{ ...row, personaName: persona.name, personaDescription: persona.description }];
+  });
+  // A character whose card is gone contributes no lore, as the old inner join dropped it.
+  const characterRows = characterBookRows.flatMap(({ characterId, ...row }) => {
+    const sourceName = cards.get(characterId)?.name;
+    return sourceName === undefined ? [] : [{ ...row, sourceName }];
+  });
 
   // `inArray` keeps no order and the entry dedupe is first-wins, so `personaIds` order is applied here: a seat
   // outranks the pin on a book both hold, whichever persona row is older.
@@ -188,8 +208,8 @@ async function loadWorldInfoSources(
 }
 
 /** The inherited rack and the assembler read the same owner-belted eligible entry sources. */
-export async function loadInheritedWorldBooks(db: Db, target: WorldInfoPoolTarget): Promise<ChatBookView[]> {
-  const { characterRows, globalRows, personaRows } = await loadWorldInfoSources(db, target);
+export async function loadInheritedWorldBooks(src: WorldInfoPoolSource, target: WorldInfoPoolTarget): Promise<ChatBookView[]> {
+  const { characterRows, globalRows, personaRows } = await loadWorldInfoSources(src, target);
   // Named fields, not `...row.book`: a column added to `bookColumns` must not ride onto the strict wire view.
   // The rack never shows an inherited book's description, so it is always null.
   const inherited = (
@@ -216,8 +236,8 @@ export async function loadInheritedWorldBooks(db: Db, target: WorldInfoPoolTarge
 }
 
 /** Macro routing and entry precedence are unchanged by the rack's source projection. */
-export async function loadWorldInfoPool(db: Db, target: WorldInfoPoolTarget): Promise<AssembleWorldEntry[]> {
-  const { chatRows, characterRows, globalRows, personaRows } = await loadWorldInfoSources(db, target);
+export async function loadWorldInfoPool(src: WorldInfoPoolSource, target: WorldInfoPoolTarget): Promise<AssembleWorldEntry[]> {
+  const { chatRows, characterRows, globalRows, personaRows } = await loadWorldInfoSources(src, target);
   const chat = { source: "chat" } as const;
   return dedupeByEntryId([
     chatRows.map((r) => fromBookExpansion(r, chat)),

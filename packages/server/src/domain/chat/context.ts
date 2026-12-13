@@ -37,12 +37,11 @@ import { smartArbitrate } from "./engine/smart-arbitrate.ts";
 import { resolveTurnIdentity } from "./engine/turn-identity.ts";
 import { backfillGroupCharacters, backfillMemory } from "./memory/backfill/backfill.ts";
 import { estimateMemoryBackfillCalls } from "./memory/backfill/estimate.ts";
-import { loadTranscriptNames } from "./memory/persistence/queries.ts";
 import { restampStrikeSeqsStatement } from "./memory/persistence/strikes.ts";
 import { recallMemory } from "./memory/recall/recall.ts";
 import { buildMemoryView, forkMemoryStrikes, restampStrikesForHandoff, restoreMemoryStrike, writeMemoryStrike } from "./memory/strikes.ts";
 import { emptyMemoryScopePredicate, loadBackfillChatIds } from "./persistence/backfill-scope.ts";
-import { loadPersonaOwnerId } from "./persistence/identity.ts";
+import { loadTranscriptNames } from "./substrate/chat-identity.ts";
 import { resolveAnchorState } from "./substrate/participants-humans.ts";
 
 // The pin's standing, plus the persona owner's handle when the pin is held.
@@ -51,7 +50,7 @@ async function resolveAnchor(ctx: ChatContext, ...[participants, anchorPersonaId
   if (state !== "held" || anchorPersonaId === null) {
     return { state, ownerHandle: null };
   }
-  const ownerId = await loadPersonaOwnerId(ctx.db, anchorPersonaId);
+  const ownerId = (await ctx.ownerReads.personas([anchorPersonaId])).get(anchorPersonaId)?.ownerId ?? null;
   const publics = ownerId === null ? null : await ctx.resolveUserPublics(ownerId, anchorPersonaId);
   return { state, ownerHandle: publics?.handle ?? null };
 }
