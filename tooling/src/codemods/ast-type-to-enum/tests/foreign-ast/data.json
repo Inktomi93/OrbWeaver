@@ -1,0 +1,10 @@
+[
+  {
+    "data": {
+      "skipped": {
+        "foreign AST": 4
+      }
+    },
+    "file": "input.ts"
+  }
+]

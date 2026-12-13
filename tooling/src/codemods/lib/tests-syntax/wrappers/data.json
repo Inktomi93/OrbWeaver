@@ -1,0 +1,39 @@
+[
+  {
+    "data": {
+      "keys": [
+        "plain -> plain",
+        "\"quoted-key\" -> quoted-key",
+        "3 -> 3",
+        "[\"computed\"] -> computed",
+        "[dynamic] -> ?",
+        "\"esc\\\"aped\" -> ?",
+        "[`tpl${x}`] -> ?"
+      ],
+      "members": [
+        "node.type -> type",
+        "node[\"type\"] -> type",
+        "node[key] -> ?",
+        "node?.callee.name -> name",
+        "node?.callee -> callee",
+        "(node as Thing).kind -> kind",
+        "node[`kind`] -> kind",
+        "node.#hidden -> #hidden"
+      ],
+      "strings": [
+        "\"type\" -> type",
+        "`kind` -> kind",
+        "\"quoted-key\" -> quoted-key",
+        "\"computed\" -> computed",
+        "\"esc\\\"aped\" -> ?",
+        "`tpl${x}` -> ?"
+      ],
+      "unwrapped": [
+        "((value as Row)!) satisfies Base -> value; outer of it: arguments",
+        "plain -> plain; outer of it: arguments",
+        "(/* note */ inner) -> inner; outer of it: arguments"
+      ]
+    },
+    "file": "input.ts"
+  }
+]

@@ -7,6 +7,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_SITES_FILE = "codemod-strict-object-sites.json";
@@ -27,7 +28,7 @@ function isObjectMode(value: unknown): value is ObjectMode {
 
 function readPlan(targetDir: string, sitesFile: string): ReadonlyMap<string, ObjectMode> {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, sitesFile)));
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error(`${sitesFile}: expected an object of "<path>:<line>:<ordinal>" keys`);
   }
   const plan = new Map<string, ObjectMode>();

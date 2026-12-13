@@ -1,0 +1,15 @@
+{
+  "interfaces": [
+    {
+      "row": "other.ts:EmptyStateProps",
+      "modes": [
+        [
+          "decoration"
+        ],
+        [
+          "icon"
+        ]
+      ]
+    }
+  ]
+}

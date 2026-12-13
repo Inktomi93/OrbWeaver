@@ -1,14 +1,19 @@
 // Hands each planned call a value read from its nearest enclosing parameter: `getLog()` becomes `getLog(ctx.logger)`
-// when the nearest function binding one of the plan's binder names binds `ctx`. The callee must be the plan's import,
-// proved through the semantic lookup, so a local function of the same name stays. A call with no binder in scope, a
-// value already in the planned position, or a skipped position with no filler is refused with its reason.
+// when the nearest parameter named by one of the plan's binders is `ctx`, and no nearer declaration shadows it. The
+// callee must be the plan's import, proved through the semantic lookup, so a local function of the same name stays. A
+// call with no binder in scope, a value already in the planned position, or a skipped position with no filler is
+// refused with its reason. A call is keyed among its own thread's calls (`lib/site-key.ts`), so a plan the site plan
+// writes names it; a call through a member, `ns.getLog()`, is not matched.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 // The TSX grammar is a superset; the TypeScript step's nodes carry the same kinds.
 import type TSX from "codemod/ast-grep/langs/tsx";
-import { files } from "codemod/files";
 import { warn } from "codemod/runtime";
-import { symbols } from "codemod/semantic";
+import { bindsPlanned, importBinding } from "../../lib/binding.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { optionalField, planField, planList, planNumber, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
+import { nearestBinder } from "../../lib/scope.ts";
+import { SiteKeys } from "../../lib/site-key.ts";
 import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_PLAN = "codemod-thread-parameter.json";
@@ -17,7 +22,7 @@ const DEFAULT_PLAN = "codemod-thread-parameter.json";
 interface Thread {
   /** The callee's exported name. */
   readonly callee: string;
-  /** The path, or a path suffix, of the file that declares it: an import that resolves must reach this declaration. */
+  /** The declaring file's path relative to the target, or its tail from a directory: an import that resolves must reach it. */
   readonly declaredIn: string;
   /** The specifier an import must spell when its module does not resolve in the workspace. */
   readonly from: string;
@@ -30,156 +35,27 @@ interface Thread {
   /** The text for each position before `argument` a call leaves out, by position. */
   readonly fill: readonly string[];
   /** `<path>#<enclosing names>#<ordinal>` keys of the calls to change; absent, every call of the callee. */
-  readonly sites?: readonly string[];
+  readonly sites: readonly string[] | undefined;
 }
 
 const CALL: RuleConfig<TSX> = { rule: { kind: "call_expression", has: { field: "function", kind: "identifier" } } };
-const FUNCTION_KINDS: ReadonlySet<string> = new Set([
-  "function_declaration",
-  "function_expression",
-  "arrow_function",
-  "method_definition",
-  "generator_function_declaration",
-]);
-const NAMED_FUNCTION_KINDS: ReadonlySet<string> = new Set(["function_declaration", "generator_function_declaration", "method_definition", "class_declaration"]);
-// A declarator or an object member names the function it holds in this field: `const send = () => ...`, `{ send: () => ... }`.
-const HOLDER_FIELDS: ReadonlyMap<string, "name" | "key"> = new Map([
-  ["variable_declarator", "name"],
-  ["pair", "key"],
-]);
-const PARAMETER_KINDS: ReadonlySet<string> = new Set(["required_parameter", "optional_parameter"]);
 
 /** Every call of a plain name; the plan decides which ones change. */
 export const getSelector: GetSelector<TSX> = () => CALL;
 
-function strings(value: unknown, field: string, index: number): readonly string[] {
-  if (!(Array.isArray(value) && value.every((entry) => typeof entry === "string"))) {
-    throw new Error(`thread ${index}: ${field} must be a list of strings`);
-  }
-  return value;
-}
-
-function parseThread(entry: unknown, index: number): Thread {
-  if (entry === null || typeof entry !== "object") {
-    throw new Error(`thread ${index} is not an object`);
-  }
-  const raw = entry as Record<string, unknown>;
-  const { callee, declaredIn, from, argument, field } = raw;
-  if (typeof callee !== "string" || typeof declaredIn !== "string" || typeof from !== "string" || typeof field !== "string" || typeof argument !== "number") {
-    throw new Error(`thread ${index}: callee, declaredIn, from and field must be strings and argument a number`);
-  }
+const readThread: PlanReader<Thread> = (value, at) => {
+  const record = planObject(value, at);
   return {
-    callee,
-    declaredIn,
-    from,
-    argument,
-    field,
-    binders: strings(raw["binders"], "binders", index),
-    fill: raw["fill"] === undefined ? [] : strings(raw["fill"], "fill", index),
-    ...(raw["sites"] === undefined ? {} : { sites: strings(raw["sites"], "sites", index) }),
+    callee: planField(record, at, "callee", planString),
+    declaredIn: planField(record, at, "declaredIn", planString),
+    from: planField(record, at, "from", planString),
+    argument: planField(record, at, "argument", planNumber),
+    binders: planField(record, at, "binders", planStrings),
+    field: planField(record, at, "field", planString),
+    fill: optionalField(record, at, "fill", planStrings) ?? [],
+    sites: optionalField(record, at, "sites", planStrings),
   };
-}
-
-function readPlan(path: string): readonly Thread[] {
-  const parsed: unknown = JSON.parse(files.read(path));
-  if (!Array.isArray(parsed)) {
-    throw new Error(`${path}: expected a list of threads`);
-  }
-  return parsed.map(parseThread);
-}
-
-// A parameter binds its own identifier, or the top-level shorthand names of a destructured object (`{ ctx, input }`, the
-// tRPC procedure shape). A renamed or nested destructure binds no binder under its name.
-function patternNames(pattern: SgNode<TSX>): readonly string[] {
-  if (pattern.is("identifier")) {
-    return [pattern.text()];
-  }
-  if (pattern.is("object_pattern")) {
-    return pattern
-      .children()
-      .filter((child) => child.is("shorthand_property_identifier_pattern"))
-      .map((child) => child.text());
-  }
-  return [];
-}
-
-function parameterNames(fn: SgNode<TSX>): readonly string[] {
-  const bare = fn.field("parameter");
-  if (bare !== null) {
-    return patternNames(bare);
-  }
-  return (fn.field("parameters")?.children() ?? [])
-    .filter((child) => PARAMETER_KINDS.has(child.kind()))
-    .flatMap((child) => {
-      const pattern = child.field("pattern");
-      return pattern === null ? [] : patternNames(pattern);
-    });
-}
-
-/** The binder the nearest enclosing function binds, or undefined when no enclosing function binds one. */
-function nearestBinder(call: SgNode<TSX>, binders: readonly string[]): string | undefined {
-  for (const fn of call.ancestors().filter((ancestor) => FUNCTION_KINDS.has(ancestor.kind()))) {
-    const bound = binders.find((binder) => parameterNames(fn).includes(binder));
-    if (bound !== undefined) {
-      return bound;
-    }
-  }
-  return undefined;
-}
-
-/** The name a declaration gives the function it holds, or undefined for an anonymous one. */
-function declaredName(node: SgNode<TSX>): string | undefined {
-  if (NAMED_FUNCTION_KINDS.has(node.kind())) {
-    return node.field("name")?.text();
-  }
-  const holder = HOLDER_FIELDS.get(node.kind());
-  const value = holder === undefined ? null : node.field("value");
-  return holder !== undefined && value !== null && FUNCTION_KINDS.has(value.kind()) ? node.field(holder)?.text() : undefined;
-}
-
-/** The names of the declarations around `call`, outermost first, joined by dots; `module` at the top level. */
-function scopeNames(call: SgNode<TSX>): string {
-  const names = call
-    .ancestors()
-    .map(declaredName)
-    .filter((name) => name !== undefined)
-    .toReversed();
-  return names.length === 0 ? "module" : names.join(".");
-}
-
-/** The module and exported name the import binding `localName` reads, from the file's own import statements. */
-function importedAs(root: SgNode<TSX>, localName: string): { readonly from: string; readonly name: string } | null {
-  for (const statement of root.findAll({ rule: { kind: "import_statement" } })) {
-    const from = statement
-      .field("source")
-      ?.find({ rule: { kind: "string_fragment" } })
-      ?.text();
-    for (const specifier of statement.findAll({ rule: { kind: "import_specifier" } })) {
-      const name = specifier.field("name");
-      if (from !== undefined && name !== null && (specifier.field("alias") ?? name).text() === localName) {
-        return { from, name: name.text() };
-      }
-    }
-  }
-  return null;
-}
-
-/** Whether the callee resolves to the thread's import: an import, never a local of the same text, from that module. */
-function isPlannedCallee(callee: SgNode<TSX>, thread: Thread, language: string): boolean {
-  const [definition] = symbols(language === "tsx" ? "tsx" : "typescript").definition.get(callee.key()) ?? [];
-  if (definition === undefined) {
-    return false;
-  }
-  // `external` is an import whose module resolves in the workspace: the node is the declaration itself, reached through
-  // any specifier or barrel. The run's target sets the workspace, so it must hold the declaring file.
-  if (definition.kind === "external") {
-    return definition.node.getRoot().relativeFilename().endsWith(thread.declaredIn) && definition.node.text() === thread.callee;
-  }
-  // A module that does not resolve leaves the import itself as the definition; its specifier is all there is to check.
-  const imported = definition.node.ancestors().some((ancestor) => ancestor.kind() === "import_statement");
-  const binding = imported ? importedAs(callee.getRoot().root(), callee.text()) : null;
-  return binding?.from === thread.from && binding.name === thread.callee;
-}
+};
 
 // A call whose position already holds a value is threaded already, or takes its own; a rerun counts it and moves on.
 const PRESENT = { present: true } as const;
@@ -191,11 +67,12 @@ function threadEdit(call: SgNode<TSX>, thread: Thread): Edit | typeof PRESENT | 
   if (args === null || given.length > thread.argument) {
     return PRESENT;
   }
-  const binder = nearestBinder(call, thread.binders);
+  // A nearer declaration of a binder's name shadows the parameter, so the text would read it instead.
+  const binder = nearestBinder(call, thread.binders, (binding) => binding.kind === "parameter");
   if (binder === undefined) {
-    return { skip: `no enclosing parameter is one of ${thread.binders.join(", ")}` };
+    return { skip: `no enclosing parameter is one of ${thread.binders.join(", ")}, unshadowed` };
   }
-  const value = `${binder}.${thread.field}`;
+  const value = `${binder.name}.${thread.field}`;
   const filler = Array.from({ length: thread.argument - given.length }, (_unused, offset) => thread.fill[given.length + offset]);
   if (filler.some((text) => text === undefined)) {
     return { skip: "a skipped position has no filler" };
@@ -209,41 +86,46 @@ function threadEdit(call: SgNode<TSX>, thread: Thread): Edit | typeof PRESENT | 
   return { startPos: end, endPos: end, insertedText: added.map((text) => `, ${text}`).join("") };
 }
 
+/** The thread whose callee `callee` is, by its own name or the name its import reads, once the binding proof agrees. */
+function plannedThread(callee: SgNode<TSX>, threads: readonly Thread[], language: string): Thread | undefined {
+  const imported = importBinding(callee.getRoot().root(), callee.text())?.name;
+  const thread = threads.find((each) => callee.text() === each.callee || imported === each.callee);
+  const planned = thread !== undefined && bindsPlanned(callee, { name: thread.callee, from: thread.from, declaredIn: thread.declaredIn }, language);
+  return planned ? thread : undefined;
+}
+
 const codemod: Codemod<TSX> = withCounts((root, options) => {
   const file = root.relativeFilename();
-  const threads = readPlan(options.params["plan"] ?? DEFAULT_PLAN);
+  const threads = readPlan(options.params["plan"] ?? DEFAULT_PLAN, planList(readThread));
   const rootNode = root.root();
   const edits: Edit[] = [];
-  const ordinals = new Map<string, number>();
+  // Each thread is one target: its calls are keyed among its own sites, as the site plan keys one symbol's references.
+  const keys = new Map(threads.map((thread) => [thread, new SiteKeys(file)]));
   for (const call of options.matches ?? rootNode.findAll(CALL)) {
     const callee = call.field("function");
-    const thread = threads.find((each) => callee?.text() === each.callee || (callee !== null && importedAs(rootNode, callee.text())?.name === each.callee));
-    if (callee === null || thread === undefined || !isPlannedCallee(callee, thread, options.language)) {
-      continue;
+    const thread = callee === null ? undefined : plannedThread(callee, threads, options.language);
+    const key = callee === null || thread === undefined ? undefined : keys.get(thread)?.keyOf(callee);
+    if (thread !== undefined && key !== undefined && (thread.sites?.includes(key) ?? true)) {
+      edits.push(...threadSite(call, thread, key));
     }
-    // A site is keyed by where it sits, never by its line: `<path>#<enclosing names>#<ordinal>`, the ordinal counting
-    // this callee's calls in that scope in source order, so an edit above the site leaves its key alone.
-    const scope = `${file}#${scopeNames(call)}`;
-    const ordinal = ordinals.get(scope) ?? 0;
-    ordinals.set(scope, ordinal + 1);
-    const key = `${scope}#${ordinal}`;
-    if (!(thread.sites?.includes(key) ?? true)) {
-      continue;
-    }
-    const edit = threadEdit(call, thread);
-    if ("present" in edit) {
-      count("present", thread.callee);
-      continue;
-    }
-    if ("skip" in edit) {
-      count("refused", thread.callee);
-      warn(`refused ${key} ${thread.callee}: ${edit.skip}`, { site: key });
-      continue;
-    }
-    count("threaded", thread.callee);
-    edits.push(edit);
   }
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
 });
+
+/** The edit one planned call takes, counted by outcome; none for a call that has its value or is refused. */
+function threadSite(call: SgNode<TSX>, thread: Thread, key: string): readonly Edit[] {
+  const edit = threadEdit(call, thread);
+  if ("present" in edit) {
+    count("present", thread.callee);
+    return [];
+  }
+  if ("skip" in edit) {
+    count("refused", thread.callee);
+    warn(`refused ${key} ${thread.callee}: ${edit.skip}`, { site: key });
+    return [];
+  }
+  count("threaded", thread.callee);
+  return [edit];
+}
 
 export default codemod;

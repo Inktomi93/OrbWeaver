@@ -1,5 +1,6 @@
 import { SCRUBBER_FACTORY } from "./ambient.ts";
 import type { OwnedTableRow } from "./owned-table.ts";
+import { SERVER_SOURCE_ROOT } from "./source-globs.ts";
 import { alternation, FIREHOSE_SYMBOL, memberNamed } from "./syntax.ts";
 
 const POST_ROW_IDENTITY_NAMES = alternation([
@@ -507,9 +508,6 @@ export const ROLE_DATA_RESTRICTIONS = ROLE_DATA_EXPORTS.map(({ path, names }, in
     },
   ],
 }));
-
-/** The root of every server source a server import restriction judges. */
-export const SERVER_SOURCE_ROOT = "packages/server/src/";
 
 /**
  * Every server import restriction, with the server sources that may make the import. A home ending in `/` is a

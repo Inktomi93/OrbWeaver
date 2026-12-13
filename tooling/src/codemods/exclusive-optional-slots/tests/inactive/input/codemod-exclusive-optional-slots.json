@@ -1,0 +1,18 @@
+{
+  "interfaces": [
+    {
+      "row": "a.ts:SandboxFrameProps",
+      "modes": [
+        [
+          "heightPx"
+        ],
+        [
+          "fill"
+        ]
+      ],
+      "inactive": {
+        "fill": "false"
+      }
+    }
+  ]
+}

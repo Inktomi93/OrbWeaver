@@ -32,12 +32,10 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, ConditionalType, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
+import { isDbSchemaFile } from "../eslint/source-globs.ts";
 import { DRIZZLE_PACKAGE, DRIZZLE_PRIMARY_KEY } from "./graph/library-names.ts";
 import type { NativeWorld, PropertyName } from "./native.ts";
 import { constituents, DEFAULT_LIBRARY, isPropertyName, resolvedSymbol } from "./native.ts";
-
-/** The Drizzle schema directory: every table definition lives here. */
-export const DB_SCHEMA = "packages/db/src/schema/";
 
 /** One Drizzle table definition: the name its table is bound to and its column keys, each the column's declaration. */
 export interface SchemaTable {
@@ -114,7 +112,7 @@ function candidateCalls(world: NativeWorld): readonly CallExpression[] {
     }
     node.forEachChild(visit);
   };
-  for (const file of world.files.filter((source) => world.siteOf(source).file.startsWith(DB_SCHEMA))) {
+  for (const file of world.files.filter((source) => isDbSchemaFile(world.siteOf(source).file))) {
     file.forEachChild(visit);
   }
   return calls;
