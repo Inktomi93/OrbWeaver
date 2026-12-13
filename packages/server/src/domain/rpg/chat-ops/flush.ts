@@ -482,7 +482,7 @@ async function recordTurnCalls(
   if (calls.length === 0 && produced.failure === null) {
     return;
   }
-  await recordTurnToolCalls(ctx.db, {
+  await recordTurnToolCalls(ctx.db, turn.claim, {
     id: ctx.ids.turnToolCalls(),
     gameId: game.id,
     messageId: turn.messageId,

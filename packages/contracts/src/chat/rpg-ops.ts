@@ -219,8 +219,8 @@ export type ResolvePresetOverrideOp = (chatId: ChatId) => Promise<PresetId | nul
 /** A game turn's gather contribution, or `null` for a non-game chat. `Result` adds the runtime-typed terminal tools. */
 export type GatherTurnContextOp<Result extends ChatRpgGatherData> = (args: GatherTurnContextArgs) => Promise<Result | null>;
 
-/** The send path's hook after the user row commits. */
-export type RpgUserCommitOp = (chatId: ChatId, messageId: MessageId) => Promise<void>;
+/** The send path's hook after the user row commits, under the claim the user row took. */
+export type RpgUserCommitOp = (claim: RoomClaim, messageId: MessageId) => Promise<void>;
 
 /** Marks a turn that responds to the latest user slot, so only it may consume a queued die. */
 export type MarkDicePreRollEligibleOp = (turnId: ChatTurnId) => void;

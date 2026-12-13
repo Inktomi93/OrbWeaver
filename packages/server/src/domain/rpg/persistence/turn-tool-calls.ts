@@ -25,11 +25,13 @@
 //
 // No parse-on-read belt beyond the one below: `calls` is the only JSON column.
 
+import type { RoomClaim } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { rpgTurnToolCalls } from "@orb/db";
 import type { RpgGameId } from "@orb/kit/ids";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { NewRpgTurnToolCalls, RpgTurnToolCallsRow } from "../contract/service.ts";
+import { claimedRowSelect, gameOutsideClaim } from "./claimed-game.ts";
 
 /** Record one folded turn's calls. `id`/`now` injected (determinism).
  *
@@ -37,10 +39,11 @@ import type { NewRpgTurnToolCalls, RpgTurnToolCallsRow } from "../contract/servi
  *  unique index. A record is a description of one completed turn, so the newest description of it wins — and
  *  a state write must never be able to fail a turn on an observability row (the flush's standing
  *  errors-as-data posture). */
-export async function recordTurnToolCalls(db: Db, values: NewRpgTurnToolCalls): Promise<RpgTurnToolCallsRow> {
+export async function recordTurnToolCalls(db: Db, claim: RoomClaim, values: NewRpgTurnToolCalls): Promise<RpgTurnToolCallsRow> {
+  // INSERT … SELECT over the claimed game: a game outside the claim's room records nothing.
   const rows = await db
     .insert(rpgTurnToolCalls)
-    .values(values)
+    .select(claimedRowSelect(claim, rpgTurnToolCalls, values))
     .onConflictDoUpdate({
       target: rpgTurnToolCalls.variantId,
       // `failure` is in the set for the same reason `calls` is: the newest description of the turn wins WHOLE.
@@ -50,7 +53,7 @@ export async function recordTurnToolCalls(db: Db, values: NewRpgTurnToolCalls): 
     .returning();
   const row = rows[0];
   if (!row) {
-    throw new Error("recordTurnToolCalls: no row returned");
+    throw gameOutsideClaim(claim);
   }
   return row;
 }

@@ -12,6 +12,7 @@ import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedChatInvite } from "@orb/testkit/node/composed";
 import { and, eq, isNull } from "drizzle-orm";
+import { vi } from "vitest";
 import { ChatNotFoundError } from "#server/domain/chat/contract/errors.ts";
 import { invitePerson, messageText } from "../persona-cache-physical.ts";
 import { B_CHAT_MODEL, B_HOST_KEY, saveSpeakerConnection, speakerInputs, speakerRoom } from "../verbs/speaker-funding-physical.ts";
@@ -220,6 +221,35 @@ test("after the host leaves, a member's press for the owed tail is refused and r
   await expect(h.root.services.chat.replyToTail({ principal: member, chatId: h.chatId, timeZone: UTC_TIME_ZONE })).rejects.toBeInstanceOf(ChatNotFoundError);
   expect(await assistants(room)).toEqual([]);
   expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toEqual([]);
+});
+
+test("a host who leaves while the drain loads the room drops the owed row as consent and spends nothing of theirs", async () => {
+  await using room = await speakerRoom({}, { characters: [ARIA], group: LIST });
+  const { h } = room;
+  const member = await invitePerson(h);
+  await queue(room, member);
+  // The room load reads the seats, proves the frozen host's consent, then resolves the seated cards; the host's seat
+  // leaves at that card read, after the consent read and before the round's claim.
+  const getCard = h.root.services.character.getCard;
+  let left = 0;
+  using _hook = vi.spyOn(h.root.services.character, "getCard").mockImplementation(async (params) => {
+    if (left === 0) {
+      left += 1;
+      await h.root.db
+        .update(chatParticipants)
+        .set({ leftSeq: 1 })
+        .where(and(eq(chatParticipants.chatId, h.chatId), eq(chatParticipants.userId, h.owner.userId)));
+    }
+    return await getCard(params);
+  });
+  await expect(h.root.services.chat.drainDeferredTurns({ all: true })).resolves.toEqual({ ran: 0, dropped: 1 });
+  expect(left).toBe(1);
+  expect(await assistants(room)).toEqual([]);
+  expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toEqual([]);
+  const inbox = await h.root.services.notifications.list({ principal: member });
+  expect(inbox.items.filter((item) => item.type === "deferred-turn-dropped").map((item) => item.payload)).toEqual([
+    { type: "deferred-turn-dropped", recipientUserId: member.userId, chatId: h.chatId, reason: "consent" },
+  ]);
 });
 
 test("a physical provider fault requeues the identical frozen row without a permanent-drop notification", async () => {

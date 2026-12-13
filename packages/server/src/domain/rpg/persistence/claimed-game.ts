@@ -47,13 +47,9 @@ function insertable(column: SQLiteColumn): boolean {
   return column.generated === undefined || column.generated.type === "byDefault";
 }
 
-/** Insert `row` into `table` only when its game sits in the claim's room, unexecuted so a batch can carry it. */
-export function claimedInsertStatement<T extends SQLiteTable>(
-  db: Db,
-  claim: RoomClaim,
-  table: T,
-  row: T["$inferInsert"] & { readonly gameId: RpgGameId },
-): AwaitableBatchStmt<T["$inferSelect"][]> {
+/** The select an INSERT … SELECT writes `row` from: one row when its game sits in the claim's room, none otherwise. Its
+ *  WHERE also keeps an upsert's ON CONFLICT unambiguous to SQLite's parser. */
+export function claimedRowSelect<T extends SQLiteTable>(claim: RoomClaim, table: T, row: T["$inferInsert"] & { readonly gameId: RpgGameId }): SQL {
   const columns: Readonly<Record<string, SQLiteColumn>> = getTableColumns(table);
   const values = Object.entries(columns)
     .filter(([, column]) => insertable(column))
@@ -61,9 +57,19 @@ export function claimedInsertStatement<T extends SQLiteTable>(
       const value: unknown = (row as Record<string, unknown>)[key];
       return value === undefined ? absentValue(column) : boundValue(value, column);
     });
+  return sql`select ${sql.join(values, sql`, `)} from ${rpgGames} where ${rpgGames.id} = ${row.gameId} and ${rpgGames.chatId} = ${claim.chatId}`;
+}
+
+/** Insert `row` into `table` only when its game sits in the claim's room, unexecuted so a batch can carry it. */
+export function claimedInsertStatement<T extends SQLiteTable>(
+  db: Db,
+  claim: RoomClaim,
+  table: T,
+  row: T["$inferInsert"] & { readonly gameId: RpgGameId },
+): AwaitableBatchStmt<T["$inferSelect"][]> {
   return db
     .insert(table)
-    .select(sql`select ${sql.join(values, sql`, `)} from ${rpgGames} where ${rpgGames.id} = ${row.gameId} and ${rpgGames.chatId} = ${claim.chatId}`)
+    .select(claimedRowSelect(claim, table, row))
     .returning();
 }
 

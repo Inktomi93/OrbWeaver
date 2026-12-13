@@ -1778,11 +1778,12 @@ function rpgUserCommitRequestId(messageId: MessageId): string {
  *  (byte-identical no-op); fire-and-forget so a background snapshot-commit never blocks or fails the send.
  *  Wrapped in its own DETACHED root (`withRequestSpan`) for the same reason the engine's rpg round is: it
  *  outlives the request, so without a root of its own its cost and its failures are invisible. */
-function fireRpgUserCommit(ctx: ChatContext, chatId: ChatId, messageId: MessageId): void {
+function fireRpgUserCommit(ctx: ChatContext, claim: RoomClaim, messageId: MessageId): void {
+  const { chatId } = claim;
   if (ctx.rpg !== null) {
     const rpg = ctx.rpg;
     const settled = withRequestSpan({ traces: ctx.traces, requestId: rpgUserCommitRequestId(messageId) }, RPG_USER_COMMIT_SPAN, { chatId, messageId }, () =>
-      rpg.onUserCommit(chatId, messageId),
+      rpg.onUserCommit(claim, messageId),
     ).catch((err: unknown) => getLog(ctx.logger).warn({ err, chatId, messageId }, "rpg: user-commit failed (message already committed)"));
     ctx.trackBackground(settled, chatId);
   }
@@ -1901,7 +1902,7 @@ async function commitUserTurn(
     await freezeGreetingVolatiles(ctx, deps, { claim, assembleContext: built.assembleContext, priorCanon, freezeRegistry: built.freezeMacroRegistry });
   }
 
-  fireRpgUserCommit(ctx, chatId, userView.id);
+  fireRpgUserCommit(ctx, claim, userView.id);
 
   return { membership, room, identity, connection, group, userView, built, claim };
 }
@@ -3008,10 +3009,11 @@ async function runDeferredRound(
   const identity = { triggeredBy: row.triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
   // The round runs as the frozen host, so the host's present seat is its gate. The consent read above already refused a
   // host who left (D332 settles a handoff's owed rounds before the swap), so this refuses only a leave between the two
-  // reads. The claim is a no-op: the user line this round answers claimed the room when it committed.
+  // reads, and refuses it as that read would: the frozen host withdrew consent. The claim is a no-op: the user line this
+  // round answers claimed the room when it committed.
   const host = await deps.getMembership(row.chatId, room.hostUserId);
   if (host === null) {
-    throw new ChatNotFoundError(row.chatId);
+    throw new ChatHostWithoutConsentError(row.chatId);
   }
   const claim = await deps.claimChat(host.admission);
   const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });

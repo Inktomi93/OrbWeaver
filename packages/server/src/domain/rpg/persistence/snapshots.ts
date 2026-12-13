@@ -64,7 +64,7 @@ import { RpgStateCorruptError } from "../contract/errors.ts";
 import type { SnapshotGameRef, SnapshotWriteBase, TurnSnapshotTarget } from "../contract/params.ts";
 import type { NewRpgJournal, NewRpgSnapshot, ResolvedSnapshotHead, RpgSnapshotRow, WriteStagedSnapshotResult } from "../contract/service.ts";
 import { snapshotRowToState } from "../contract/service.ts";
-import { gameOutsideClaim, inClaimedRoom, insertIntoClaimedGame } from "./claimed-game.ts";
+import { claimedInsertStatement, claimedRowSelect, gameOutsideClaim, inClaimedRoom, insertIntoClaimedGame } from "./claimed-game.ts";
 
 const LIMIT_ONE = 1;
 const COMMITTED = 1;
@@ -124,9 +124,13 @@ function parseSnapshotRow(row: RpgSnapshotRow): RpgSnapshotRow {
   };
 }
 
-// The snapshot keyed on `variantId` (the UNIQUE swipe key), parsed, or `undefined`.
-async function findSnapshotByVariant(db: Db, variantId: MessageVariantId): Promise<RpgSnapshotRow | undefined> {
-  const rows = await db.select().from(rpgSnapshots).where(eq(rpgSnapshots.variantId, variantId)).limit(LIMIT_ONE);
+// The claimed room's snapshot keyed on `variantId` (the UNIQUE swipe key), parsed, or `undefined`.
+async function findClaimedSnapshotByVariant(db: Db, claim: RoomClaim, variantId: MessageVariantId): Promise<RpgSnapshotRow | undefined> {
+  const rows = await db
+    .select()
+    .from(rpgSnapshots)
+    .where(and(eq(rpgSnapshots.variantId, variantId), inClaimedRoom(claim, rpgSnapshots.gameId)))
+    .limit(LIMIT_ONE);
   return rows[0] ? parseSnapshotRow(rows[0]) : undefined;
 }
 
@@ -539,10 +543,10 @@ function snapshotInsertFrom(
  * beat back; the post-commit read returns the canonical row identity. */
 export async function writeStagedSnapshotAndJournal(
   db: Db,
-  state: RpgSnapshotState,
-  target: TurnSnapshotTarget,
-  journal: readonly NewRpgJournal[],
+  claim: RoomClaim,
+  staged: { readonly state: RpgSnapshotState; readonly target: TurnSnapshotTarget; readonly journal: readonly NewRpgJournal[] },
 ): Promise<WriteStagedSnapshotResult> {
+  const { state, target, journal } = staged;
   const parsed = rpgSnapshotStateSchema.safeParse(state);
   if (!parsed.success) {
     // The full field-path + reason (e.g. `actorState.0.pools.0.max: expected >= 1`) — the drop's WHY.
@@ -551,9 +555,10 @@ export async function writeStagedSnapshotAndJournal(
   const next = snapshotInsertFrom(state, { fieldLocks: state.fieldLocks, committed: UNCOMMITTED, arm: turnArmKeys(target) }, target);
   // One write statement covers fresh turn and continuation. The conflict arm preserves the existing row's id
   // and committed bit while replacing only mutable state, eliminating the pre-read/update-zero race.
+  // Both the row and the journal are INSERT … SELECT over the claimed game, so a game outside the room writes neither.
   const snapshotStatement = db
     .insert(rpgSnapshots)
-    .values(next)
+    .select(claimedRowSelect(claim, rpgSnapshots, next))
     .onConflictDoUpdate({
       target: rpgSnapshots.variantId,
       targetWhere: TURN_ARM_ROW,
@@ -573,10 +578,10 @@ export async function writeStagedSnapshotAndJournal(
       },
     });
 
-  await db.batch(batchMany([batchStmt(snapshotStatement), ...journal.map((entry) => batchStmt(db.insert(rpgJournal).values(entry)))]));
-  const row = await findSnapshotByVariant(db, target.variantId);
+  await db.batch(batchMany([batchStmt(snapshotStatement), ...journal.map((entry) => claimedInsertStatement(db, claim, rpgJournal, entry))]));
+  const row = await findClaimedSnapshotByVariant(db, claim, target.variantId);
   if (row === undefined) {
-    throw new Error("writeStagedSnapshotAndJournal: committed snapshot not found by variant");
+    throw gameOutsideClaim(claim);
   }
   return { ok: true, row };
 }
@@ -635,9 +640,13 @@ export function buildRestoredSnapshotStatement(db: Db, base: RpgSnapshotRow, tar
   );
 }
 
-/** Lock in the state the user was seeing: set `committed=1` on one variant's snapshot (`onUserCommit`). */
-export async function commitSnapshotForVariant(db: Db, variantId: MessageVariantId): Promise<void> {
-  await db.update(rpgSnapshots).set({ committed: COMMITTED }).where(eq(rpgSnapshots.variantId, variantId));
+/** Lock in the state the user was seeing: set `committed=1` on one variant's snapshot (`onUserCommit`), when that
+ *  snapshot's game sits in the claimed room. A variant with no snapshot there commits nothing. */
+export async function commitSnapshotForVariant(db: Db, claim: RoomClaim, variantId: MessageVariantId): Promise<void> {
+  await db
+    .update(rpgSnapshots)
+    .set({ committed: COMMITTED })
+    .where(and(eq(rpgSnapshots.variantId, variantId), inClaimedRoom(claim, rpgSnapshots.gameId)));
 }
 
 /** The seq of the chat's LAST VISIBLE ASSISTANT SLOT, or `undefined` on a chat with none — "which beat is the

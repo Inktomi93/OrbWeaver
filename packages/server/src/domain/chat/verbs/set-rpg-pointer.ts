@@ -72,8 +72,9 @@ export function createDetachRpgPointer(input: ChatAssemblyContext, deps: SetRpgP
   return async (admission) => {
     const { chatId } = admission;
     const chat = await loadChatRow(ctx.db, chatId);
-    if (chat === undefined) {
-      return; // racing delete — nothing to detach
+    // A racing delete, or a room that never pointed at a game: nothing to detach, and a no-op leaves a husk a husk (D166).
+    if (chat?.metadata.rpg === undefined) {
+      return;
     }
     const claim = await deps.claimChat(admission);
     const guard = carriedBackgroundAvailable(ctx.db, dropRpgPointer(chat.metadata));

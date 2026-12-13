@@ -7,7 +7,7 @@
 // The delivery-mode branch (§4.6 amendment) lives in the gather (terminal tools vs none) + the flush (fold the
 // turn's own calls vs run the dedicated post-commit round). See `./gather` + `./flush`.
 
-import type { GatherTurnContextArgs, RpgTurnCompletedParams } from "@orb/contracts/chat";
+import type { GatherTurnContextArgs, RoomClaim, RpgTurnCompletedParams } from "@orb/contracts/chat";
 import type { RpgExtractionMode } from "@orb/contracts/rpg";
 import { isDeceptionActive } from "@orb/contracts/rpg";
 import { statementToken } from "@orb/db/wiring-owner";
@@ -45,7 +45,8 @@ export function createRpgChatOps(input: RpgAssemblyContext): RpgChatOps {
   // SEND path: lock in the state the user was replying to (the last visible assistant slot's snapshot,
   // committed 0 → 1). A non-game/disengaged chat / a vanished message / a first user turn is a
   // byte-identical no-op.
-  async function onUserCommit(chatId: ChatId, messageId: MessageId): Promise<void> {
+  async function onUserCommit(claim: RoomClaim, messageId: MessageId): Promise<void> {
+    const { chatId } = claim;
     const game = await findEngagedGame(chatId);
     if (game === undefined) {
       return;
@@ -56,7 +57,7 @@ export function createRpgChatOps(input: RpgAssemblyContext): RpgChatOps {
     }
     const variantId = await findLastAssistantSelectedVariant(ctx.db, chatId, userSeq);
     if (variantId !== undefined) {
-      await commitSnapshotForVariant(ctx.db, variantId);
+      await commitSnapshotForVariant(ctx.db, claim, variantId);
     }
   }
 

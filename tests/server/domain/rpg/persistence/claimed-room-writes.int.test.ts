@@ -11,7 +11,7 @@
 
 import type { RoomClaim } from "@orb/contracts/chat";
 import { RPG_CHECKPOINT_TRIGGERS, RPG_JOURNAL_TYPES, RPG_SNAPSHOT_KIND, rpgSheetSchema } from "@orb/contracts/rpg";
-import { rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots } from "@orb/db";
+import { rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots, rpgTurnToolCalls } from "@orb/db";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -24,7 +24,8 @@ import { insertCheckpoint } from "#server/domain/rpg/persistence/checkpoints.ts"
 import { updateGame } from "#server/domain/rpg/persistence/games.ts";
 import { deleteJournalEntry, insertJournalEntry, updateJournalEntry } from "#server/domain/rpg/persistence/journal.ts";
 import { upsertSheet } from "#server/domain/rpg/persistence/sheets.ts";
-import { updateSnapshotState, writeHandSnapshot } from "#server/domain/rpg/persistence/snapshots.ts";
+import { commitSnapshotForVariant, updateSnapshotState, writeHandSnapshot, writeStagedSnapshotAndJournal } from "#server/domain/rpg/persistence/snapshots.ts";
+import { recordTurnToolCalls } from "#server/domain/rpg/persistence/turn-tool-calls.ts";
 import { defaultSnapshotState } from "#server/domain/rpg/substrate/default-state.ts";
 
 type Principal = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
@@ -132,6 +133,41 @@ test("each rpg door refuses another room's game under this room's claim, writing
   );
   expect(await rowsOf(rpgCheckpoints)).toBe(1);
   expect(await deleteJournalEntry(root.db, claimB, gameB.id, written.id)).toBe(true);
+
+  // The turn-arm writes: a turn's snapshot and journal, its tool-call record, and the user-commit lock-in.
+  const beat = await seedMessageRows(root, { principal: host, chatId: roomB, content: "A later beat in room B." });
+  const at = { messageId: beat.slot.id, variantId: beat.variant.id };
+  const staged = (): Parameters<typeof writeStagedSnapshotAndJournal>[2] => ({
+    state,
+    target: { id: root.ids.typeId(ID_PREFIX.rpgSnapshot), gameId: gameB.id, now, ...at },
+    journal: [{ ...entry, id: root.ids.typeId(ID_PREFIX.rpgJournal), variantId: beat.variant.id, sourceMessageId: beat.slot.id }],
+  });
+  const record = (): Parameters<typeof recordTurnToolCalls>[2] => ({
+    id: root.ids.typeId(ID_PREFIX.rpgTurnToolCalls),
+    gameId: gameB.id,
+    ...at,
+    calls: [],
+    failure: "planted",
+    createdAt: now,
+  });
+  const journalBefore = await rowsOf(rpgJournal);
+  await expect(writeStagedSnapshotAndJournal(root.db, claimA, staged())).rejects.toMatchObject(refused);
+  await expect(recordTurnToolCalls(root.db, claimA, record())).rejects.toMatchObject(refused);
+  expect(await root.db.select().from(rpgSnapshots).where(eq(rpgSnapshots.variantId, beat.variant.id))).toEqual([]);
+  expect(await rowsOf(rpgJournal)).toBe(journalBefore);
+  expect(await root.db.select().from(rpgTurnToolCalls).where(eq(rpgTurnToolCalls.gameId, gameB.id))).toEqual([]);
+  // Positive control: room B's claim writes the uncommitted turn row, its journal and its record.
+  const staging = await writeStagedSnapshotAndJournal(root.db, claimB, staged());
+  expect(staging).toMatchObject({ ok: true, row: { gameId: gameB.id, variantId: beat.variant.id, committed: 0 } });
+  expect(await rowsOf(rpgJournal)).toBe(journalBefore + 1);
+  expect(await recordTurnToolCalls(root.db, claimB, record())).toMatchObject({ gameId: gameB.id, failure: "planted" });
+  // The lock-in under room A's claim leaves room B's turn row uncommitted; room B's claim commits it.
+  const committedOf = async (): Promise<unknown> =>
+    (await root.db.select({ committed: rpgSnapshots.committed }).from(rpgSnapshots).where(eq(rpgSnapshots.variantId, beat.variant.id)))[0]?.committed;
+  await commitSnapshotForVariant(root.db, claimA, beat.variant.id);
+  expect(await committedOf()).toBe(0);
+  await commitSnapshotForVariant(root.db, claimB, beat.variant.id);
+  expect(await committedOf()).toBe(1);
 });
 
 test("the host's detach of a dangling pointer claims the unclaimed room, and the member and the stranger are refused first", async () => {
@@ -155,4 +191,18 @@ test("the host's detach of a dangling pointer claims the unclaimed room, and the
   const invitation = await seedChatInvite(root, { principal: host, chatId: husk, input: { invitedHandle: member.handle } });
   await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
   await expect(root.services.rpg.detachDanglingPointer({ principal: member, chatId: husk })).rejects.toBeInstanceOf(DomainForbiddenError);
+});
+
+test("the host's detach on a room that never pointed at a game writes nothing and leaves the husk unclaimed", async () => {
+  await using root = await createServerHarness();
+  const { owner: host } = await seedCorpusActors(root);
+  const plain = (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" })).chat.id;
+  await root.services.rpg.detachDanglingPointer({ principal: host, chatId: plain });
+  expect(await listed(root, host, plain)).toBe(false);
+  expect((await root.services.chat.getChat({ principal: host, chatId: plain })).rpg).toBeNull();
+  // Positive control: a husk that does point at a vanished game is claimed by the same detach.
+  const dangling = (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none", startAsGame: {} })).chat.id;
+  await root.db.delete(rpgGames).where(eq(rpgGames.chatId, dangling));
+  await root.services.rpg.detachDanglingPointer({ principal: host, chatId: dangling });
+  expect(await listed(root, host, dangling)).toBe(true);
 });

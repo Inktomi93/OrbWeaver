@@ -303,7 +303,7 @@ export function commitTurnWrite(ctx: RpgContext, room: ClaimedTurnWrite, input: 
  *  the chain is not re-entrant: a nested `writeHandState` would wait on a tail only this call can settle. */
 async function commitOwnedTurnWrite(ctx: RpgContext, room: ClaimedTurnWrite, input: TurnWriteInput): Promise<TurnWriteOutcome> {
   const composed = await composeOnCurrentBase(ctx, room.game, input);
-  const written = await writeStagedSnapshotAndJournal(ctx.db, composed.state, input.target, input.journal);
+  const written = await writeStagedSnapshotAndJournal(ctx.db, room.claim, { state: composed.state, target: input.target, journal: input.journal });
   if (!written.ok) {
     return { kind: "dropped", reason: written.reason };
   }
