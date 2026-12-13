@@ -550,7 +550,23 @@ const CLOCK_SYNTAX = {
 // A test reads the same ambient clock the package selector names, and the ambient PRNG beside it (Spine-Testing §3).
 const mathAt = (path: string): string =>
   `:matches([${path}.type='Identifier'][${path}.name='Math'], [${path}.type='MemberExpression'][${path}.object.name='globalThis'][${path}.property.name='Math'])`;
+// A credential or a run's own identity must differ on every run, so its mint draws from `node:crypto`; every other
+// value a test names draws from a seeded or run-scoped source. `TEST_SECRET_HOMES` names the files that mint one.
+const CRYPTO_RANDOM_NAMES = "/^(randomUUID|randomBytes|randomInt|randomFill|randomFillSync|getRandomValues)$/";
+const TEST_CRYPTO_RANDOM_RESTRICTION = {
+  selector: `:matches(${[
+    String.raw`ImportDeclaration[source.value=/^(node:)?crypto$/] > ImportSpecifier[imported.name=${CRYPTO_RANDOM_NAMES}]`,
+    `MemberExpression[property.name=${CRYPTO_RANDOM_NAMES}]:matches([object.name=/^(crypto|webcrypto)$/], [object.property.name=/^(crypto|webcrypto)$/])`,
+  ].join(", ")})`,
+  message:
+    "A test draws ids and names from a seeded or run-scoped source (createSeededIds from @orb/testkit/iso, runName in tests/e2e/support/run-names.ts) (Spine-Testing §3); crypto randomness differs on every run. A credential mints in a TEST_SECRET_HOMES file.",
+};
+const TEST_SECRET_HOMES = {
+  "tests/e2e/support/modes.ts": "the run token that names this run's disposable state, and a run-only password for an account a spec mints",
+  "tests/e2e/support/oidc-issuer.ts": "the fake issuer's authorization codes and access tokens",
+} as const satisfies Readonly<Record<string, string>>;
 const TEST_DETERMINISM_SYNTAX = [
+  TEST_CRYPTO_RANDOM_RESTRICTION,
   {
     selector: CLOCK_SYNTAX.selector,
     message:
@@ -3121,6 +3137,10 @@ export default [
   {
     files: ["tests/db/client/**/*.{ts,tsx}", "tests/support/node/db.ts", "tests/support/node/db-holder.ts"],
     rules: { "no-restricted-syntax": restrictedSyntax(...CLIENT_SUBJECT_TEST_SYNTAX) },
+  },
+  {
+    files: Object.keys(TEST_SECRET_HOMES),
+    rules: { "no-restricted-syntax": restrictedSyntax(...TEST_SYNTAX.filter((restriction) => restriction !== TEST_CRYPTO_RANDOM_RESTRICTION)) },
   },
   {
     files: ["tests/e2e/**/*.spec.ts"],

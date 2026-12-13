@@ -1,7 +1,6 @@
 // E2E (LOCAL): the /api/_debug token states, and D17 over real password-login cookies: an owner session opens the
 // door, a plain user or a delegated admin does not, and the wire ring holding another account's prompt bytes stays shut.
 
-import { randomBytes } from "node:crypto";
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { handleSchema } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -12,18 +11,14 @@ import { expect, test } from "./support/corpus-test.ts";
 import { ALL_ADMITTED, bugReportStatus, debugOutcomes, describeDebugTokenStates, gateRefusalReason, operatorToken, RELAYED } from "./support/debug-gate.ts";
 import { startFixtureProvider } from "./support/fixture-provider.ts";
 import { E2E_RUN_PORTS, LOCAL_MEMBER, LOCAL_OWNER } from "./support/modes.ts";
+import { runMarker } from "./support/run-names.ts";
 import { CASE_LIVE_TURN_MS } from "./support/timeouts.ts";
 
 const ADMIN_PASSWORD = "debug-gate-admin-password";
-const MARKER_BYTES = 4;
-
-function marker(label: string): string {
-  return `${label}-${randomBytes(MARKER_BYTES).toString("hex")}`;
-}
 
 /** A delegated admin: a real account the owner promoted, signed in with its own password. */
 async function delegatedAdmin(origin: string): Promise<ActorClient> {
-  const handle = handleSchema.parse(marker("debug-gate-admin"));
+  const handle = handleSchema.parse(runMarker("debug-gate-admin"));
   await ownerActor(origin).trpc.admin.createUser.mutate({ handle, password: ADMIN_PASSWORD, role: "admin" });
   const admin = await loginLocal(origin, handle, ADMIN_PASSWORD);
   expect((await admin.whoami()).role).toBe("admin");
@@ -57,11 +52,11 @@ test.describe("D17: a DELEGATED admin is not the box operator — the wire ring 
     test.setTimeout(CASE_LIVE_TURN_MS);
     const origin = baseURL ?? "";
     const owner = ownerActor(origin);
-    const promptMarker = marker("debug-gate-foreign-prompt");
+    const promptMarker = runMarker("debug-gate-foreign-prompt");
     await using fixture = await startFixtureProvider(E2E_RUN_PORTS.fixtureProvider);
     let restoreProvider: (() => Promise<void>) | undefined;
     const character = await owner.trpc.character.create.mutate({
-      input: { handle: marker("debug-gate-card"), name: "Warden", description: "wire ring witness" },
+      input: { handle: runMarker("debug-gate-card"), name: "Warden", description: "wire ring witness" },
     });
     try {
       restoreProvider = await configureCustomProvider(owner, fixture.baseUrl, "fixture-model");

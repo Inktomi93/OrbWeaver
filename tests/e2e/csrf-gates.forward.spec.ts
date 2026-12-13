@@ -2,24 +2,19 @@
 // proxy's own credential), so the byte ingests need the CSRF header on it too, while the tRPC mount rests on its
 // JSON-only guard (Spine-Identity-and-Auth invariant 9). `sessions.me` projects the header principal without its
 // subject or provenance.
-import { randomBytes } from "node:crypto";
 import { CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { DATABANK_UPLOAD_ROUTE } from "@orb/contracts/uploads";
 import { actorViaHeader, importsIdle, rawTrpcCall } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { E2E_SSO_GROUPS } from "./support/modes.ts";
+import { runMarker } from "./support/run-names.ts";
 
 const INGEST_ROUTES = ["/api/assets/upload", DATABANK_UPLOAD_ROUTE, PORTABILITY_ROUTES.importCards, PORTABILITY_ROUTES.restoreCardLorebook] as const;
-const MARKER_BYTES = 4;
-
-function marker(label: string): string {
-  return `${label}-${randomBytes(MARKER_BYTES).toString("hex")}`;
-}
 
 test("a header-authed JSON tRPC mutation runs without the CSRF header", async ({ baseURL }) => {
   const sso = await actorViaHeader(baseURL ?? "", { handle: handleSchema.parse("csrf-sso-writer"), sub: "csrf-sso-writer", groups: [E2E_SSO_GROUPS.member] });
-  const name = marker("header-json");
+  const name = runMarker("header-json");
   const admitted = await rawTrpcCall(baseURL ?? "", { procedure: "tag.createTag", input: { input: { name } }, kind: "mutation" }, sso.headers);
   expect(admitted.status).toBe(200);
   expect((await sso.trpc.tag.listTagsWithUsage.query()).map((tag) => tag.name)).toContain(name);
@@ -51,8 +46,8 @@ test("a bundle import on the header arm needs the CSRF header", async ({ baseURL
 });
 
 test("leaks no other Principal field (externalId / via stay off the wire)", async ({ baseURL }) => {
-  const subject = marker("sso-subject");
-  const handle = handleSchema.parse(marker("viewer-projection"));
+  const subject = runMarker("sso-subject");
+  const handle = handleSchema.parse(runMarker("viewer-projection"));
   const sso = await actorViaHeader(baseURL ?? "", { handle, sub: subject, groups: [E2E_SSO_GROUPS.member] });
   const response = await fetch(`${baseURL ?? ""}/api/trpc/sessions.me`, { headers: { ...sso.headers, [CSRF_HEADER]: "1" } });
   const text = await response.text();

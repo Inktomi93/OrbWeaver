@@ -2679,10 +2679,10 @@ const DOMAIN_AUTHORITY = [
   },
   {
     name: "domain-substrate-mediates-subsystems",
-    comment: "Root composition surfaces may assemble subsystems; verbs receive them through substrate injection.",
+    comment: "Root composition surfaces may assemble subsystems; a verb at any depth under verbs/ receives them injected from the composition root.",
     severity: "error",
     from: {
-      path: `${SRV}domain/([^/]+)/(verbs/)?[^/]+\\.ts$`,
+      path: `${SRV}domain/([^/]+)/(verbs/.+|[^/]+)\\.ts$`,
       pathNot: `${SRV}domain/[^/]+/(service|index|context|workload-contributions)\\.ts$`,
     },
     to: {

@@ -24,6 +24,7 @@ import { addMemberToChat, configureCustomProvider, loginLocal, ownerActor } from
 import { expect, test } from "./support/corpus-test.ts";
 import { FIXTURE_COVER_MARKER, startFixtureProvider } from "./support/fixture-provider.ts";
 import { E2E_RUN_PORTS, LOCAL_MEMBER } from "./support/modes.ts";
+import { runSocketId } from "./support/run-names.ts";
 import { collectChatRoomFrames, openChatRoomCollection, requireSatisfied } from "./support/sse.ts";
 import { CASE_LIVE_FOLLOW_UP_MS, CASE_LIVE_TURN_MS } from "./support/timeouts.ts";
 import type { TrpcClientOutput, TrpcInput } from "./support/trpc.ts";
@@ -222,6 +223,7 @@ test("D16 from-join: a member's list + durable replay carry NO row below their o
     // browser bus seeds itself with on attach). Same verdict, the other half of the stream.
     const memberReplay = requireSatisfied(
       await collectChatRoomFrames({
+        socketId: runSocketId(),
         baseUrl: origin,
         headers: member.headers,
         chatId,
@@ -244,6 +246,7 @@ test("D16 from-join: a member's list + durable replay carry NO row below their o
 
     const hostReplay = requireSatisfied(
       await collectChatRoomFrames({
+        socketId: runSocketId(),
         baseUrl: origin,
         headers: host.headers,
         chatId,
@@ -472,6 +475,7 @@ test("D122 TRIGGER: a MEMBER-triggered turn ships THEIR persona in the assembled
     // the turn is what a real co-present host has, and it is the difference between a live turn and a
     // silently deferred one (this cost a run to find).
     const hostSocket = await openChatRoomCollection({
+      socketId: runSocketId(),
       baseUrl: origin,
       headers: host.headers,
       chatId,

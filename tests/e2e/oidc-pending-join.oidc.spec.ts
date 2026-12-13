@@ -1,17 +1,16 @@
 // A signed-out invitee whose IdP identity has no account is held as a pending join by the real OIDC callback;
 // leaving it retires the invite and drops only the pendingJoin param. The issuer and code grant are real.
-import { randomBytes } from "node:crypto";
 import { continueWithName, PENDING_JOIN_NOT_NOW_NAME } from "#client/features/auth/lib/pending-join-names.ts";
 import { ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { E2E_SSO_GROUPS, OIDC_CLIENT, oidcIssuerTls } from "./support/modes.ts";
 import type { OidcIssuer } from "./support/oidc-issuer.ts";
 import { stageIssuerIdentity, startOidcIssuer } from "./support/oidc-issuer.ts";
+import { runMarker } from "./support/run-names.ts";
 import { serverNow } from "./support/server-clock.ts";
 import { WAIT_SETTLE_MS } from "./support/timeouts.ts";
 
 const INVITE_TTL_MS = 10 * 60_000;
-const JOINER_SUFFIX_BYTES = 4;
 // The extra query bytes and hash the dismissal must keep, around two pendingJoin params it must drop.
 const NOISY_PENDING_LANDING = "/login?space=%20&pendingJoin=1&plus=+&pendingJoin=1#turn-4";
 const NOISY_AFTER_LEAVING = "/login?space=%20&plus=+#turn-4";
@@ -52,7 +51,7 @@ test("leaving an OIDC pending join retires its invite and preserves other query 
       chatId: started.chat.id,
       input: { allowSignup: true, maxUses: 1, expiresAt: (await serverNow(baseURL ?? "")) + INVITE_TTL_MS },
     });
-    const joiner = `oidc-joiner-${randomBytes(JOINER_SUFFIX_BYTES).toString("hex")}`;
+    const joiner = runMarker("oidc-joiner");
     await stageIssuerIdentity(issuer.url, { sub: joiner, preferredUsername: joiner, groups: [E2E_SSO_GROUPS.member] }, oidcIssuerTls().cert);
 
     await page.goto(`/join/${invite.token}`);
