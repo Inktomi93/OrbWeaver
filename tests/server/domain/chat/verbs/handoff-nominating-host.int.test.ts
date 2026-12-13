@@ -1,5 +1,6 @@
-// A host handoff is the nominating host's offer: once that host leaves, removes their own seat or is disabled, the
-// nominee's accept is refused, and while the host is present and enabled the same nomination is accepted.
+// A host handoff is the nominating host's offer: once that host leaves or is disabled, the nominee's accept is refused,
+// and while the host is present and enabled the same nomination is accepted. A host departs only by leaving, which
+// archives the room and clears the nomination; a host's kick of their own seat is refused.
 // @subject packages/server/src/domain/chat/guard.ts
 // @subject packages/server/src/domain/chat/verbs/participants.ts
 // @subject packages/server/src/domain/chat/persistence/participant.ts
@@ -52,15 +53,15 @@ test("a host's self-leave clears their nomination, and the nominee's accept is r
   expect(await hostOf(root, room)).toEqual([]);
 });
 
-test("a host who removed their own seat leaves no offer: the nomination stands, and the accept is refused", async () => {
+test("a host's kick of their own seat is refused, so the host stays seated and the nomination is still accepted", async () => {
   await using root = await createServerHarness(MULTI_HUMAN);
   const room = await nominatedRoom(root);
-  await root.services.chat.kick({ principal: room.host, chatId: room.chatId, userId: room.host.userId });
-  expect((await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId })).pendingHostUserId).toBe(room.nominee.userId);
-  await expect(root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId })).rejects.toMatchObject({
-    code: CHAT_OP_CODES.handoffHostGone,
+  await expect(root.services.chat.kick({ principal: room.host, chatId: room.chatId, userId: room.host.userId })).rejects.toMatchObject({
+    code: CHAT_OP_CODES.kickSelf,
   });
-  expect(await hostOf(root, room)).toEqual([]);
+  expect(await hostOf(root, room)).toEqual([room.host.userId]);
+  await root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId });
+  expect(await hostOf(root, room)).toEqual([room.nominee.userId]);
 });
 
 test("a disabled host's nomination is refused, and the same nomination is accepted once the host is enabled again", async () => {

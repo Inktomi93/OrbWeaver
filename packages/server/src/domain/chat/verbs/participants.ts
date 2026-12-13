@@ -1007,7 +1007,8 @@ function createSetSeatKnobs(ctx: ChatContext, emit: EmitChatEvent, claimChat: Cl
   };
 }
 
-/** `kick` — host-only. Stamps leftSeq on the target's present row. For a HUMAN it delivers the durable
+/** `kick` — host-only. Stamps leftSeq on the target's present row; the host's own seat is refused (`kickSelf`), because
+ *  a host departs only through `selfLeave`. For a HUMAN it delivers the durable
  *  `kicked` notification in the SAME batch — a crash can't remove the member without the notification, or
  *  vice versa. For an AGENT seat it stamps leftSeq DIRECTLY: an agent principal is sessionless and has no
  *  inbox (D60, doc 06 §3/§4), so `notifications.record` refuses an agent recipient — coupling the unseat to
@@ -1018,6 +1019,9 @@ function createSetSeatKnobs(ctx: ChatContext, emit: EmitChatEvent, claimChat: Cl
 function createKick(ctx: ChatContext, emit: EmitChatEvent, releaseWaiting: ParticipantDeps["releaseWaiting"]): ChatService["kick"] {
   return async ({ principal, chatId, userId }: KickParticipantParams): Promise<void> => {
     await requireHost(ctx, principal, chatId);
+    if (userId === principal.userId) {
+      throw new ChatOperationError(CHAT_OP_CODES.kickSelf, `chat ${chatId}: the host leaves through leave, which archives the room`);
+    }
     const target = (await loadParticipants(ctx.db, chatId)).find((p) => p.userId === userId);
     if (target === undefined) {
       return;
