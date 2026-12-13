@@ -1,9 +1,8 @@
 ---
 kind: plan
-status: parked
-updated: 2026-11-12
+status: active
+updated: 2026-12-13
 rank: 13
-blocked: owner
 ---
 
 # Inference flow: owners, ports and callers

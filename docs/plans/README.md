@@ -22,13 +22,13 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 9 | [Cross-surface visual consistency](cross-surface-consistency/design.md) | active |
 | 10 | [Automated product surface review](surface-walk/design.md) | active |
 | 11 | [Find and judge every unwired and dead piece of code](unwired-code/design.md) | active |
+| 13 | [Inference flow: owners, ports and callers](inference-flow/design.md) | active |
 | 15 | [Stats and spend stay true after a delete, a regenerate, an import and a rebuild](stats-and-spend/design.md) | active |
 | 17 | [Imported presets and HTML in chat draw as their authors meant, safely](chat-html-and-presets/design.md) | active |
 | 18 | [A reply that cited the web keeps its citations](source-parts-storage/design.md) | active |
 | 20 | [A companion each user keeps builds sandboxed plugins for them](buddy/design.md) | active |
 | 21 | [Model-keyed capability facts, routes, and the axes above them](model-facts/design.md) | active |
 | 23 | [Each package and each server domain has one job, and every dependency between them points one way](package-and-domain-layering/design.md) | active |
-| 13 | [Inference flow: owners, ports and callers](inference-flow/design.md) | parked |
 | 14 | [Restoration register](restoration-register/design.md) | parked |
 | 16 | [Ideas the owner has not yet chosen](ideas/design.md) | parked |
 | 19 | [A Google reply that hits the output cap continues in the same turn, and the record says so](google-continuation-token/design.md) | parked |
