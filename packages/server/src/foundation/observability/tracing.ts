@@ -66,10 +66,13 @@ class BucketedTraceRing implements TraceRing {
 
   ingest(readable: ReadableSpan): void {
     // The root carries the request-id attribute; children inherit through the bucket they land in.
-    const requestId = readable.attributes[REQUEST_ID_ATTR];
-    if (typeof requestId !== "string" || requestId.length === 0) {
+    const rawRequestId = readable.attributes[REQUEST_ID_ATTR];
+    if (typeof rawRequestId !== "string" || rawRequestId.length === 0) {
       return;
     }
+    // Request ids and span names are built from runtime text (a request path, a plugin's event name) and no type
+    // admits them, so the ring, the only span sink, scrubs them as an attribute value is scrubbed at its source.
+    const requestId = spanText(rawRequestId);
     const bucket = this.bucketFor(requestId);
     if (bucket === undefined) {
       return;
@@ -163,7 +166,7 @@ class BucketedTraceRing implements TraceRing {
   }
 
   get(requestId: string): RequestTrace | undefined {
-    return this.byRequestId.get(requestId);
+    return this.byRequestId.get(spanText(requestId));
   }
 }
 
@@ -436,21 +439,21 @@ export function wrapDbClient(client: DbClient): DbClient {
   };
 }
 
-function serializeSpan(readable: ReadableSpan, requestId: string): SerializedSpan {
+function serializeSpan(readable: ReadableSpan, requestId: ScrubbedText): SerializedSpan {
   const ctx = readable.spanContext();
   const startedAt = hrToMs(readable.startTime);
   const endedAt = hrToMs(readable.endTime);
   return {
     spanId: ctx.spanId,
     parentSpanId: readable.parentSpanContext?.spanId,
-    name: readable.name,
+    name: spanText(readable.name),
     startedAt,
     durationMs: Math.max(0, endedAt - startedAt),
     status: readable.status.code === SpanStatusCode.ERROR ? "error" : "ok",
-    attributes: serializeAttrs(readable.attributes),
+    attributes: { ...serializeAttrs(readable.attributes), [REQUEST_ID_ATTR]: requestId },
     events: readable.events.map((e) => {
       // exactOptionalPropertyTypes: set `attributes` only when populated.
-      const ev: SerializedSpanEvent = { name: e.name, at: hrToMs(e.time) };
+      const ev: SerializedSpanEvent = { name: spanText(e.name), at: hrToMs(e.time) };
       if (e.attributes !== undefined) {
         ev.attributes = serializeAttrs(e.attributes);
       }

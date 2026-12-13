@@ -156,3 +156,21 @@ test("the ring keeps bounded scalar metadata, native arrays and event attributes
   expect(bounded).toBe(`${long.slice(0, 512)}…`);
   expect(child?.events).toEqual([expect.objectContaining({ name: "metadata.event", attributes: { detail: bounded, count: 2, enabled: true } })]);
 });
+
+test("a credential in a span name, an event name or the request id reaches no trace record", async ({ ids }) => {
+  const own = createObservabilityRings();
+  const token = ids.uuid();
+  const requestId = `plugin-pubsub:Bearer ${token}`;
+  await withRequestSpan({ traces: own.traces, requestId }, `http GET /hooks/Bearer ${token}`, {}, () =>
+    span(`${CHILD} Bearer ${token}`, () => {
+      addSpanEvent(`${CHILD}.event Bearer ${token}`, { count: 1 });
+    }),
+  );
+  const recorded = present(own.traces.recent(1)[0]);
+  expect(recorded.totals.spanCount).toBe(2);
+  expect(recorded.rootName).toMatch(/^http GET \/hooks\/Bearer /u);
+  expect(recorded.spans.flatMap((entry) => entry.events.map((event) => event.name))).toEqual([expect.stringMatching(/^migration\.child\.event Bearer /u)]);
+  expect(JSON.stringify(recorded)).not.toContain(token);
+  // The debug route looks a trace up by the id the response stamped, which is the raw one.
+  expect(own.traces.get(requestId)).toBe(recorded);
+});
