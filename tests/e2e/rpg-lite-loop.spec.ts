@@ -36,10 +36,10 @@
 // SEED (owner rule): NEVER seed the "Mira" character in a live-inference seed — she destabilizes the 8B →
 // flaky asserts. Each spec mints its OWN spec-owned chatless probe card (Thornwick) on a fresh chat.
 
+import { characterHandleSchema } from "@orb/contracts/character";
 import type { RpgActorRef } from "@orb/contracts/rpg";
 import { isPlainObject } from "@orb/kit/guards";
 import type { CharacterHandle, CharacterId, ChatId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";
 import { RPG_LOOP_JOURNEYS } from "@orb/testkit/node/helpers";
 import { pageArray } from "@orb/tooling/floor/browser/page-validate";
@@ -193,7 +193,7 @@ async function seedGame(
 test("rpg-lite: born-default empty state + every hand-plane write is FE=BE=DB consistent", async ({ page }) => {
   test.setTimeout(CASE_LIVE_TURN_MS);
   await using tape = await startTapeProvider("rpg-lite-loop/hand-planes", []);
-  const { chatId, characterId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-hand"), tape);
+  const { chatId, characterId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-hand"), tape);
   try {
     // ── BORN-DEFAULT (no-born-seed synthesis): a freeform lite game starts with NO snapshot row, so the read
     // synthesizes the empty steady state — null ambient, no beats, no conditions, roster actors with null
@@ -383,7 +383,7 @@ test("rpg-lite: born-default empty state + every hand-plane write is FE=BE=DB co
 test("rpg-lite: a hand edit auto-locks (canon wins) and the delta reaches the next turn's reminder", async ({ page: _page }) => {
   test.setTimeout(CASE_LIVE_TURN_MS);
   await using tape = await startTapeProvider("rpg-lite-loop/hand-lock", []);
-  const { chatId, characterId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-lock"), tape);
+  const { chatId, characterId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-lock"), tape);
   try {
     const view = await getTrackerView(chatId);
     const ref = characterRef(view, characterId);
@@ -424,7 +424,7 @@ const STATE_CHANGE_NARRATION =
 test("rpg-lite (born default): a recorded character turn + state capture moves the snapshot and re-renders the panel", async ({ page }) => {
   test.setTimeout(CASE_LIVE_LOOP_MS);
   await using tape = await startTapeProvider(RPG_LOOP_JOURNEYS.bornDefault.tape, RPG_LOOP_JOURNEYS.bornDefault.steps);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-default"), tape);
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-default"), tape);
   try {
     // Pre-seed a KNOWN state so the reminder carries it into the turn's prompt (the steering proof): the model
     // reads a location the GM set, and the wire capture must contain it.
@@ -524,7 +524,7 @@ test("rpg-lite (born default): a recorded character turn + state capture moves t
 test("rpg-lite (cheap): the tool-round state-round arm wires end-to-end without corrupting canon", async ({ page }) => {
   test.setTimeout(CASE_LIVE_LOOP_MS);
   await using tape = await startTapeProvider(RPG_LOOP_JOURNEYS.cheap.tape, RPG_LOOP_JOURNEYS.cheap.steps);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-cheap"), tape);
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-cheap"), tape);
   try {
     await setExtractionMode(chatId, "cheap");
     expect((await getGame(chatId)).extractionMode).toBe("cheap");
@@ -559,7 +559,7 @@ test("rpg-lite (cheap): the tool-round state-round arm wires end-to-end without 
 test("rpg-lite: the tracker view is swipe-consistent — every plane resolves from ONE current snapshot", async () => {
   test.setTimeout(WAIT_STREAM_MS);
   await using tape = await startTapeProvider("rpg-lite-loop/swipe", []);
-  const { chatId, characterId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-swipe"), tape);
+  const { chatId, characterId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-swipe"), tape);
   try {
     const ref = characterRef(await getTrackerView(chatId), characterId);
     await editSnapshot(chatId, { location: "The Glass Bridge" });
@@ -590,7 +590,7 @@ test("rpg-lite: the tracker view is swipe-consistent — every plane resolves fr
 test("rpg-lite: checkpoint captures the snapshot and restore rewinds it (FE=BE)", async () => {
   test.setTimeout(CASE_STREAM_MS);
   await using tape = await startTapeProvider("rpg-lite-loop/checkpoint", []);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-checkpoint"), tape);
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-checkpoint"), tape);
   try {
     await editSnapshot(chatId, { location: "The Old Chapel", recentEvents: ["Lit the first candle"] });
     const checkpointId = await createCheckpoint(chatId, "at the chapel");
@@ -618,7 +618,7 @@ test("rpg-lite: checkpoint captures the snapshot and restore rewinds it (FE=BE)"
 test("rpg-lite (sad paths): a deleted turn leaves the snapshot readable + an idle abort is a clean no-op", async () => {
   test.setTimeout(CASE_STREAM_MS);
   await using tape = await startTapeProvider("rpg-lite-loop/sad-paths", []);
-  const { chatId, characterId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-sad"), tape);
+  const { chatId, characterId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-sad"), tape);
   try {
     // Hand-edit posts narrator rows; a subsequent read must stay well-formed after we delete one.
     await editSnapshot(chatId, { location: "The Watchtower" });
@@ -668,7 +668,7 @@ test("rpg-lite (readonly): a capability-absent connection is born read-only but 
   // seedGame binds `chat` to the tape connection; we UNBIND it for THIS spec, then rely on cleanup's
   // binding-restore. A fresh game read with no chat connection resolves readonly-by-construction.
   await using tape = await startTapeProvider("rpg-lite-loop/readonly", []);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-rpg-readonly"), tape);
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-rpg-readonly"), tape);
   try {
     await setChatBinding(null);
     // The game read now derives read-only (`no-connection` ⇒ no write path).

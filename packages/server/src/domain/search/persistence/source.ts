@@ -1,4 +1,5 @@
 import type { HistoryFloorSeq } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { CorpusSource, CorpusSourceState } from "@orb/contracts/search";
 import type { ReadOnlyDb } from "@orb/db";
 import { characters, chatDigests, chatParticipants, chatSegments, chats, embedGenerations, messages } from "@orb/db";
@@ -81,7 +82,7 @@ export async function readOwnedDigestSourceRows(db: ReadOnlyDb, ownerId: UserId,
       and(
         eq(chatParticipants.chatId, chatDigests.chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, ownerId),
         isNull(chatParticipants.leftSeq),
       ),
@@ -122,7 +123,12 @@ export async function readCorpusSourceState(db: ReadOnlyDb, source: CorpusSource
     .from(embedGenerations)
     .innerJoin(
       chatParticipants,
-      and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.kind, "human"), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)),
+      and(
+        eq(chatParticipants.chatId, chatId),
+        eq(chatParticipants.kind, "human"),
+        inArray(chatParticipants.role, HOST_ROLES),
+        isNull(chatParticipants.leftSeq),
+      ),
     )
     .where(and(eq(embedGenerations.id, source.generationId), eq(embedGenerations.ownerId, chatParticipants.userId)))
     .limit(1);

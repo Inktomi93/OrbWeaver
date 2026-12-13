@@ -5,14 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { OWNER_HANDLES_KEY } from "@orb/contracts/identity";
+import { characterHandleSchema } from "@orb/contracts/character";
+import { handleSchema, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
 import { createBuddyDb, createDb, runMigrations } from "@orb/db";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { SeedVectorKind } from "@orb/default-content";
 import { readSeedAvatar } from "@orb/default-content";
-import type { CharacterHandle, Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { buildCardEmbedText, DEFAULT_CHARACTER_CARDS } from "@orb/server/domain/character";
 import { createSessionsRolePolicy } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver } from "@orb/server/entry/auth";
@@ -22,7 +21,7 @@ import { env } from "@orb/server/foundation/env";
 import { createAuditWiring } from "@orb/server/foundation/observability";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const SEED_AUTHOR = castId<Handle>("seed-vector-author");
+const SEED_AUTHOR = handleSchema.parse("seed-vector-author");
 const output = join(root, "packages/default-content/embeddings.json");
 const scratch = await mkdtemp(join(tmpdir(), "orb-seed-vectors-"));
 // Native database extensions may create sidecars relative to cwd; keep them inside the disposable run.
@@ -95,7 +94,7 @@ try {
     });
     add({ kind: "card-text", source: card.input.handle, content: text, textEncodingVersion: textEncoding }, await roles.embed(text, { signal }));
   }
-  const avatars = [...DEFAULT_CHARACTER_CARDS.map((card) => card.input.handle), castId<CharacterHandle>("persona-you")];
+  const avatars = [...DEFAULT_CHARACTER_CARDS.map((card) => card.input.handle), characterHandleSchema.parse("persona-you")];
   // Image embedding runs through the executor, as every production image embed does.
   const { resolved: imageEncoder } = await built.runtime.resolve({
     reach: "full",

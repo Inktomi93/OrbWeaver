@@ -6,8 +6,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Db } from "@orb/db";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import type { ServicesResult } from "@orb/server/entry/compose";
 import type { createCaller, Services } from "@orb/server/transport/trpc";
 import { test as base } from "vitest";
@@ -19,6 +17,7 @@ import type { CorpusHarnessOptions, CorpusServerHarness } from "./corpus.ts";
 import type { ActorSpec, ServerHarnessOptions, ServerTestHarness } from "./server.ts";
 // Side-effect: register the custom matchers (toThrowTRPCError / toThrowProviderError) + their types.
 import "./matchers.ts";
+import { handleSchema } from "@orb/contracts/identity";
 
 /** The server-side tRPC caller type (through the full middleware ladder). */
 export type AppCaller = ReturnType<typeof createCaller>;
@@ -182,10 +181,10 @@ export const test = base.extend<Fixtures>({
     await use(await harness.internalCallerFor(harness.ownerId));
   },
   adminCaller: async ({ harness }, use): Promise<void> => {
-    await use(await seedInternalCaller(harness, { handle: castId<Handle>("fixture-admin"), role: "admin" }));
+    await use(await seedInternalCaller(harness, { handle: handleSchema.parse("fixture-admin"), role: "admin" }));
   },
   otherCaller: async ({ harness }, use): Promise<void> => {
-    await use(await seedInternalCaller(harness, { handle: castId<Handle>("fixture-other") }));
+    await use(await seedInternalCaller(harness, { handle: handleSchema.parse("fixture-other") }));
   },
   anonCaller: async ({ harness }, use): Promise<void> => {
     await use(await harness.internalCallerFor(null));

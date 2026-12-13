@@ -1,9 +1,9 @@
 // Variant census: the axes and values each door declares, and for each the values the client writes and at how many sites.
 // A literal counts as written. So does a value reached through a same-file const map, a conditional or a `??`/`||` of literals.
 // What the syntax cannot reach (a prop, a call, an import) is counted per reason, and an axis with any such use cannot claim a value unused.
-import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
+import { manifestExports } from "../../floor/shared-facts/package-names.ts";
 import { isJoinerCall } from "./class-expression.ts";
 import type { FileFacts } from "./file-facts.ts";
 import type { Elem, Source } from "./source.ts";
@@ -15,9 +15,8 @@ const DOOR_EXPORT = /^\.\/([^/]+)$/u;
 
 /** door name to its directory under packages/ui/src, from the package exports map, in the POSIX form a Source path has. */
 export function doorDirs(root: string): ReadonlyMap<string, string> {
-  const pkg = JSON.parse(readFileSync(join(root, "packages/ui/package.json"), "utf8")) as { readonly exports: Readonly<Record<string, unknown>> };
   const map = new Map<string, string>();
-  for (const [key, target] of Object.entries(pkg.exports)) {
+  for (const [key, target] of Object.entries(manifestExports(join(root, "packages/ui/package.json")))) {
     const door = DOOR_EXPORT.exec(key)?.[1];
     if (door !== undefined && typeof target === "string") {
       map.set(door, posix.dirname(posix.join("packages/ui", target)));

@@ -1,10 +1,11 @@
 // Ranked digest and segment pools enforce current host scope, and the query's width, in SQL before any limit.
 
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { ReadOnlyDb } from "@orb/db";
 import { chatDigests, chatParticipants, chatSegments, embedGenerations } from "@orb/db";
 import type { CharacterId, ChatDigestId, ChatId, ChatSegmentId, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { toVectorBlob } from "./nearest.ts";
 import type { DigestScopeParams } from "./scope.ts";
 import { digestScopeCond, segmentScopeCond } from "./scope.ts";
@@ -56,7 +57,14 @@ export async function hostedChatIds(db: ReadOnlyDb, ownerId: UserId): Promise<Ch
   const rows = await db
     .select({ chatId: chatParticipants.chatId })
     .from(chatParticipants)
-    .where(and(eq(chatParticipants.userId, ownerId), eq(chatParticipants.kind, "human"), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)));
+    .where(
+      and(
+        eq(chatParticipants.userId, ownerId),
+        eq(chatParticipants.kind, "human"),
+        inArray(chatParticipants.role, HOST_ROLES),
+        isNull(chatParticipants.leftSeq),
+      ),
+    );
   return rows.map((row) => row.chatId);
 }
 

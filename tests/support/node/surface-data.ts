@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import process from "node:process";
 import type { AuthMode } from "@orb/contracts/identity";
-import { AUTH_MODE_KEY, AUTH_MODES, CSRF_HEADER, DEFAULT_USER_HANDLE_KEY, OWNER_HANDLES_KEY, viewerViewSchema } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, AUTH_MODES, CSRF_HEADER, DEFAULT_USER_HANDLE_KEY, OWNER_HANDLES_KEY, OWNER_ROLES, viewerViewSchema } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, userConnectionSchema } from "@orb/contracts/inference";
 import type {
   assets as assetTable,
@@ -339,10 +339,10 @@ async function datasetInventory(layout: DataLayout, idleRequired: boolean): Prom
   const { createDb, pendingTurns, users, workloads } = await import("@orb/db");
   const { ownFileDb } = await import("./db.ts");
   const { ACTIVE_WORKLOAD_STATUSES } = await import("@orb/contracts/workloads");
-  const { count, eq, inArray } = await import("drizzle-orm");
+  const { count, inArray } = await import("drizzle-orm");
   await using held = ownFileDb(await createDb(layout.databaseUrl));
   const db = held.db;
-  const owners = await db.select({ id: users.id, handle: users.handle, enabled: users.enabled }).from(users).where(eq(users.role, "owner"));
+  const owners = await db.select({ id: users.id, handle: users.handle, enabled: users.enabled }).from(users).where(inArray(users.role, OWNER_ROLES));
   const owner = owners[0];
   if (owners.length !== 1 || owner === undefined || !owner.enabled) {
     throw new Error("Surface dataset requires its existing enabled singleton owner");

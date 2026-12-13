@@ -13,6 +13,13 @@
 // The identity helpers restate a role check when spelled around one: `userRoleChanged` handed a fixed role is an
 // equality, and a comparison on what `roleGrantAction` answers decides by role outside the action table. Both helpers are
 // recognised by their declaration in the identity home, through any import alias.
+//
+// A SQL predicate restates a role the same way: a comparison drizzle declares (`eq`, `ne`, `inArray`, `notInArray` and
+// the rest of its conditions module, by declaration through any import alias) on a column whose data type is a whole
+// role, under any table alias, takes its roles from a list the identity contracts derive (`HOST_ROLES`, `OWNER_ROLES`)
+// or one the kernel hands in. Refused there: a value typed by role words (a literal, a role-typed or narrowed scalar),
+// an array literal with any element of its own, and a `const` binding whose initializer is either, followed through the
+// binding rather than judged by its name. A spread, a conditional and a wrapper are judged by what they hold.
 
 import type { RuleVisitor } from "@eslint/core";
 import { roleGrantAction, USER_ROLES, userRoleChanged } from "@orb/contracts/identity";
@@ -21,6 +28,7 @@ import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
+import { DRIZZLE_PACKAGE, librarySources } from "./library-source.ts";
 import { targetOf } from "./literal-types.ts";
 import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
@@ -32,6 +40,10 @@ const FIXED_CHANGE_MESSAGE =
   "`userRoleChanged` handed a fixed role is a role equality: compare two roles a loader read, or ask a named predicate in @orb/contracts/identity (Spine-Identity-and-Auth.md invariant 6).";
 const GRANT_COMPARISON_MESSAGE =
   "A comparison on what `roleGrantAction` answers decides by role outside the action table: hand the action to `can` (Spine-Identity-and-Auth.md invariant 6).";
+const ROLE_COLUMN_MESSAGE =
+  "A SQL predicate on a role column takes its roles from a list @orb/contracts/identity derives (HOST_ROLES, OWNER_ROLES) or the kernel hands in; a role spelled or held here restates what the role means (Spine-Identity-and-Auth.md invariant 6).";
+/** The file, inside drizzle's package, that declares its comparison operators. */
+const DRIZZLE_CONDITIONS = "sql/expressions/conditions.";
 /** The literal set of each role type, read from the tuple its home exports. */
 const ROLE_SETS: readonly ReadonlySet<string>[] = [new Set(USER_ROLES), new Set(PARTICIPANT_ROLES)];
 /** The file that declares the identity helpers this rule recognises. */
@@ -171,12 +183,75 @@ function holdsGrantAction(checker: ts.TypeChecker, node: ts.Node, depth = 0): bo
   );
 }
 
+// Whether a type is a drizzle column whose data type is a whole role: the column's `_` config carries its `data` type.
+function isRoleColumn(checker: ts.TypeChecker, type: ts.Type): boolean {
+  const config = type.getProperty("_");
+  const data = config === undefined ? undefined : checker.getTypeOfSymbol(config).getProperty("data");
+  return data !== undefined && isWholeRole(stringLiterals(checker.getTypeOfSymbol(data)));
+}
+
+// Whether a value handed to a role-column comparison spells or holds its roles at the site: a value typed by role
+// words, an array literal with an element of its own, or a `const` whose initializer is one. A spread, a conditional
+// and a wrapper are judged by what they hold; any other value (a derived list, a field or parameter the kernel hands
+// in, a call) is a list read from elsewhere.
+function spellsRoles(checker: ts.TypeChecker, node: ts.Node, depth = 0): boolean {
+  const value = skipWrappers(node);
+  if (depth > DERIVATION_DEPTH_MAX) {
+    return false;
+  }
+  if (ts.isArrayLiteralExpression(value)) {
+    return value.elements.some((element) => !ts.isSpreadElement(element) || spellsRoles(checker, element.expression, depth + 1));
+  }
+  if (ts.isConditionalExpression(value)) {
+    return spellsRoles(checker, value.whenTrue, depth + 1) || spellsRoles(checker, value.whenFalse, depth + 1);
+  }
+  const type = checker.getTypeAtLocation(value);
+  const literals = stringLiterals(type.isTypeParameter() ? (checker.getBaseConstraintOfType(type) ?? type) : type);
+  if (literals !== undefined && ROLE_SETS.some((role) => [...literals].every((literal) => role.has(literal)))) {
+    return true;
+  }
+  const symbol = ts.isIdentifier(value) ? checker.getSymbolAtLocation(value) : undefined;
+  const declaration = symbol === undefined ? undefined : targetOf(checker, symbol).valueDeclaration;
+  return (
+    declaration !== undefined &&
+    ts.isVariableDeclaration(declaration) &&
+    // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript NodeFlags is a compiler-owned bitfield.
+    (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 &&
+    declaration.initializer !== undefined &&
+    spellsRoles(checker, declaration.initializer, depth + 1)
+  );
+}
+
 /** Refuses a comparison, switch, membership test or keyed lookup on a role-typed operand outside the identity contracts,
- *  a fixed role handed to `userRoleChanged`, and a comparison on what `roleGrantAction` answers. */
+ *  a fixed role handed to `userRoleChanged`, a comparison on what `roleGrantAction` answers, and a drizzle comparison on
+ *  a role column handed a role it spells or holds instead of a derived list. */
 export const roleComparisonRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
-    const { checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
+    const { program, checker, esTreeNodeToTSNodeMap: toTs, tsNodeToESTreeNodeMap: toEs } = requireTypeServices(context);
+    const sources = librarySources(program, context.cwd);
+    // A call to one of drizzle's comparison operators, by the declaration its callee resolves to.
+    const drizzleComparison = (call: ts.CallExpression): boolean => {
+      const callee = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
+      const symbol = checker.getSymbolAtLocation(callee);
+      const declarations = symbol === undefined ? [] : (targetOf(checker, symbol).declarations ?? []);
+      return declarations.some((declaration) => {
+        const home = sources.packageOf(declaration.getSourceFile());
+        return home?.name === DRIZZLE_PACKAGE && home.path.startsWith(DRIZZLE_CONDITIONS);
+      });
+    };
+    // Each value a comparison hands beside a role column that spells or holds its roles.
+    const reportRoleColumnValues = (call: ts.CallExpression): void => {
+      const roleColumns = call.arguments.filter((argument) => isRoleColumn(checker, checker.getTypeAtLocation(argument)));
+      if (roleColumns.length === 0) {
+        return;
+      }
+      for (const argument of call.arguments) {
+        if (!roleColumns.includes(argument) && spellsRoles(checker, argument)) {
+          context.report({ node: toEs.get(argument), message: ROLE_COLUMN_MESSAGE });
+        }
+      }
+    };
     const roleType = (type: ts.Type): boolean => isWholeRole(stringLiterals(type.isTypeParameter() ? (checker.getBaseConstraintOfType(type) ?? type) : type));
     const narrowedRole = (tsNode: ts.Node, type: ts.Type): boolean => {
       const literals = stringLiterals(type.isTypeParameter() ? (checker.getBaseConstraintOfType(type) ?? type) : type);
@@ -246,6 +321,10 @@ export const roleComparisonRule: OrbRule = {
           if (node.arguments.some((argument) => argument.type !== AST_NODE_TYPES.SpreadElement && fixedRole(argument))) {
             report(node, FIXED_CHANGE_MESSAGE);
           }
+          return;
+        }
+        if (drizzleComparison(toTs.get(node))) {
+          reportRoleColumnValues(toTs.get(node));
           return;
         }
         const [probe] = node.arguments;

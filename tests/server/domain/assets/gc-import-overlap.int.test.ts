@@ -4,11 +4,11 @@
 // @subject packages/server/src/domain/workloads/persistence/queries.ts
 // @subject packages/server/src/domain/workloads/engine/runner.ts
 
+import { characterHandleSchema } from "@orb/contracts/character";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
-import type { CharacterHandle, WorkloadId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { WorkloadId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createQueueScanner } from "@orb/testkit/node/composed";
@@ -50,7 +50,7 @@ async function backup(): Promise<Backup> {
   // Its own id band: asset ids are restored verbatim, and the target mints its own from the fixture band.
   const source = await openBox({ loopbackOwner: true, ids: createSeededIds(SOURCE_ID_CURSOR) });
   const attachment = await store(source, "attachment");
-  await attach(source, await openRoom(source, castId<CharacterHandle>(RESTORED_HANDLE)), attachment);
+  await attach(source, await openRoom(source, characterHandleSchema.parse(RESTORED_HANDLE)), attachment);
   const download = await source.root.http.request(EXPORT_ROUTE);
   expect(download.status).toBe(200);
   return { bundle: new Uint8Array(await download.arrayBuffer()), attachment };

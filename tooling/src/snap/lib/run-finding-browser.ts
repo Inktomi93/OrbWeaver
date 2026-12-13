@@ -3,6 +3,7 @@
 // re-exported here so callers keep one import surface.
 
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
+import { jsonObjectSchema } from "@orb/kit/json";
 import { aggregateDimension, exactDimension, exactScope, pageIndex, scopeV1 } from "../../floor/artifacts/artifact-scope.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { DriveFailure } from "../contract/actions.ts";
@@ -309,7 +310,7 @@ function coreMapDrafts(artifact: SnapRunArtifact, rows: readonly unknown[]): Fin
 }
 
 async function readCoreDrafts(artifact: SnapRunArtifact, diagnostics: readonly FindingDraft[]): Promise<readonly FindingDraft[]> {
-  const rows = parseCoreRows(artifact.path, record(await readJson(artifact.path)));
+  const rows = parseCoreRows(artifact.path, await readJson(artifact.path, jsonObjectSchema));
   return [
     // Drive failures lead: a step that never ran is the reason every row under it is suspect.
     ...coreDriveFailureDrafts(artifact, rows.captures),
@@ -373,8 +374,7 @@ function harEntryDraft(value: unknown, artifact: SnapRunArtifact): FindingDraft 
 }
 
 async function readHarDrafts(artifact: SnapRunArtifact): Promise<readonly FindingDraft[]> {
-  const parsed = record(await readJson(artifact.path));
-  const entries = record(parsed?.["log"])?.["entries"];
+  const entries = record((await readJson(artifact.path, jsonObjectSchema))["log"])?.["entries"];
   if (!Array.isArray(entries)) {
     throw new Error(`${artifact.path} has no HAR entry population`);
   }

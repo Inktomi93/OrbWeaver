@@ -7,13 +7,14 @@ import {
   CSRF_HEADER,
   DEFAULT_USER_HANDLE_KEY,
   FORWARD_AUTH_TRUSTED_PROXIES_KEY,
+  handleSchema,
   OIDC_ADMIN_GROUPS_KEY,
   OWNER_HANDLES_KEY,
   SESSION_COOKIE_NAMES,
+  userIdSchema,
 } from "@orb/contracts/identity";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
-import type { Handle, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { Handle } from "@orb/kit/ids";
 import type { SessionsRolePolicyConfig } from "@orb/server/domain/sessions";
 import { authConfigFromEnv, createAuthSeam } from "@orb/server/entry/auth";
 import { expect, test } from "@orb/testkit/node";
@@ -32,7 +33,7 @@ const TRUSTED_PROXIES = ["10.0.0.0/8"];
 const TRUSTED_PEER_RANGE = "10.0.0.0/8";
 const TRUSTED_LAN_PEER = "10.0.0.7";
 /** Verification's placeholder handle; the owner policy below deliberately differs from it (the D135 shape). */
-const PLACEHOLDER_HANDLE = castId<Handle>("owner");
+const PLACEHOLDER_HANDLE = handleSchema.parse("owner");
 const REAL_OWNER_HANDLE = "owner@example.test";
 const FORWARD_USER_HEADER = "x-forwarded-user";
 const FORWARD_GROUPS_HEADER = "x-forwarded-groups";
@@ -150,7 +151,7 @@ test("the empty-owner-handles guard is LOAD-BEARING: OWNER_HANDLES=',,' still re
   await using root = await single({
     defaultHandle: PLACEHOLDER_HANDLE,
     rolePolicyConfig: policy({ [OWNER_HANDLES_KEY]: ",," }),
-    ownerId: castId<UserId>("seam-arms-unseeded-owner"),
+    ownerId: userIdSchema.parse("seam-arms-unseeded-owner"),
   });
   expect(root.app.sessions.rolePolicy.ownerHandles()).toEqual([]);
   const ensure = vi.spyOn(root.app.sessions, "ensureUser");
@@ -162,7 +163,7 @@ test("the empty-owner-handles guard is LOAD-BEARING: OWNER_HANDLES=',,' still re
 
 test("a valid cookie resolves DIRECTLY via sessions.validate (userId carried, role re-read)", async () => {
   await using root = await local();
-  const member = await signedInMember(root, castId<Handle>("alice"));
+  const member = await signedInMember(root, handleSchema.parse("alice"));
   const ensure = vi.spyOn(root.app.sessions, "ensureUser");
   const provision = vi.spyOn(root.app.sessions, "provisionIdentity");
   expect(await wireViewer(root, { cookie: member.cookie })).toEqual({ userId: member.id, handle: "alice", globalRole: "user" });
@@ -174,7 +175,7 @@ test("a valid cookie resolves DIRECTLY via sessions.validate (userId carried, ro
 
 test("an invalid cookie under fallback=deny is unauthenticated (null), not the owner", async () => {
   await using root = await local();
-  const member = await signedInMember(root, castId<Handle>("stale-cookie"));
+  const member = await signedInMember(root, handleSchema.parse("stale-cookie"));
   expect((await authMe(root, { cookie: member.cookie })).authenticated).toBe(true);
   const [name] = member.cookie.split("=");
   expect(await authMe(root, { cookie: `${name ?? ""}=stale` })).toEqual(ANONYMOUS);
@@ -183,7 +184,7 @@ test("an invalid cookie under fallback=deny is unauthenticated (null), not the o
 test("an https request ignores a planted insecure-name cookie; the same cookie authenticates over http", async () => {
   let peer = LAN_PEER;
   await using root = await local(() => peer);
-  const planted = await signedInMember(root, castId<Handle>("planted-name"));
+  const planted = await signedInMember(root, handleSchema.parse("planted-name"));
   expect(planted.cookie.split("=")[0]).toBe(SESSION_COOKIE_NAMES.http);
   const validate = vi.spyOn(root.app.sessions, "validate");
   peer = PROXY_PEER;
@@ -197,7 +198,7 @@ test("an https request ignores a planted insecure-name cookie; the same cookie a
 test("an http request never reads the __Host- cookie", async () => {
   let peer = PROXY_PEER;
   await using root = await local(() => peer);
-  const secure = await signedInMember(root, castId<Handle>("secure-only"), { "x-forwarded-proto": "https" });
+  const secure = await signedInMember(root, handleSchema.parse("secure-only"), { "x-forwarded-proto": "https" });
   expect(secure.cookie.split("=")[0]).toBe(SESSION_COOKIE_NAMES.https);
   const validate = vi.spyOn(root.app.sessions, "validate");
   peer = LAN_PEER;
@@ -226,7 +227,7 @@ test("an SSO header upserts via provisionIdentity and carries the resolved role"
   });
   // The unsigned header path carries no subject, so the upserted row holds none.
   expect(provision.mock.calls.map(([identity]) => identity.externalId)).toEqual([null]);
-  expect((await readAccounts(root)).filter(({ handle }) => handle === castId<Handle>("carol")).map(({ externalId }) => ({ externalId }))).toEqual([
+  expect((await readAccounts(root)).filter(({ handle }) => handle === handleSchema.parse("carol")).map(({ externalId }) => ({ externalId }))).toEqual([
     { externalId: null },
   ]);
 });
@@ -236,7 +237,7 @@ test("B1 anti-spoof: an SSO header from an UNTRUSTED peer is rejected even with 
   const provision = vi.spyOn(root.app.sessions, "provisionIdentity");
   expect(await authMe(root, { [FORWARD_USER_HEADER]: "spoofed-owner", "x-forwarded-for": PROXY_PEER })).toEqual(ANONYMOUS);
   expect(provision).not.toHaveBeenCalled();
-  expect((await readAccounts(root)).filter(({ handle }) => handle === castId<Handle>("spoofed-owner"))).toEqual([]);
+  expect((await readAccounts(root)).filter(({ handle }) => handle === handleSchema.parse("spoofed-owner"))).toEqual([]);
 });
 
 // A relay cannot start in forward-header mode, so its registry is bound here exactly as the root binds it at boot.
@@ -268,7 +269,7 @@ test("the seam hands its relay registry to the header path: an SSO header on a r
 test("a disabled SSO row is gated to null (disable takes effect next request, not JWT-baked)", async () => {
   await using root = await forward(() => PROXY_PEER);
   expect((await authMe(root, { [FORWARD_USER_HEADER]: "dave" })).authenticated).toBe(true);
-  const dave = (await readAccounts(root)).find(({ handle }) => handle === castId<Handle>("dave"));
+  const dave = (await readAccounts(root)).find(({ handle }) => handle === handleSchema.parse("dave"));
   if (dave === undefined) {
     throw new Error("the header arm provisioned no row for dave");
   }
@@ -327,10 +328,10 @@ test("debugGateAdmits requires a CREDENTIAL as well as the OWNER role", async ()
   }
   await using box = await local();
   expect(await debugStatus(box, { cookie: await claimedOwnerCookie(box) })).toBe(200);
-  const admin = await signedInMember(box, castId<Handle>("debug-admin"));
+  const admin = await signedInMember(box, handleSchema.parse("debug-admin"));
   await box.services.admin.setRole({ principal: await box.principalFor(box.ownerId), userId: admin.id, role: "admin" });
   expect(await debugStatus(box, { cookie: admin.cookie })).toBe(404);
-  expect(await debugStatus(box, { cookie: (await signedInMember(box, castId<Handle>("debug-user"))).cookie })).toBe(404);
+  expect(await debugStatus(box, { cookie: (await signedInMember(box, handleSchema.parse("debug-user"))).cookie })).toBe(404);
   expect(await debugStatus(box)).toBe(404);
 });
 
@@ -364,7 +365,7 @@ test("createHostPrincipalResolver mints the host Principal from the LIVE row (re
 
 test("createHostPrincipalResolver degrades an unknown id to role=user (fail-closed for privileged gates)", async () => {
   await using root = await single();
-  const unknown = castId<UserId>("seam-arms-no-such-row");
+  const unknown = userIdSchema.parse("seam-arms-no-such-row");
   const principal = await root.principalFor(unknown);
   expect(isOwner(principal)).toBe(false);
   expect(principal).toMatchObject({ userId: unknown, handle: unknown });

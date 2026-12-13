@@ -18,7 +18,7 @@ export interface DumpStamp {
   readonly head: string | null;
 }
 
-const DumpEnvelope = z.object({
+const DumpEnvelope = z.strictObject({
   format: z.number(),
   builtAt: z.string(),
   head: z.string().nullable(),

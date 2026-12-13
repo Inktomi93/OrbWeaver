@@ -84,7 +84,8 @@ function decodedUserinfo(encoded: string): string {
 export function diskSafeUrl(raw: string): DiskSafeUrl {
   const lead = strippedLeadLength(raw);
   // The query is masked even where the parser reads `raw` only against a base: navigation resolves it, token and all.
-  return `${raw.slice(0, lead)}${maskPathQueryAndFragment(maskUserinfo(raw.slice(lead)))}` as DiskSafeUrl;
+  const masked = `${raw.slice(0, lead)}${maskPathQueryAndFragment(maskUserinfo(raw.slice(lead)))}`;
+  return masked as DiskSafeUrl;
 }
 
 /** The default artifact base for a route, built from the masked route: it becomes a file name, a batch id and a printed line. */
@@ -217,12 +218,15 @@ export function diskSafeArgv(argv: readonly string[]): DiskSafeArgv {
     projected.push(mask === undefined ? maskArgument(token) : mask(token));
     mask = mask === undefined ? PRIVATE_VALUE_FLAGS.get(splitPageSuffix(token).flag) : undefined;
   }
-  return projected as unknown as DiskSafeArgv;
+  // The brand sits on a readonly list, so the masked array is read as one before it is minted.
+  const kept: readonly string[] = projected;
+  return kept as DiskSafeArgv;
 }
 
 /** The one-line name of a session request: its masked arguments, or `fallback` for a request that carries none. */
 export function diskSafeOp(argv: readonly string[], fallback: string): DiskSafeOp {
-  return (diskSafeArgv(argv).join(" ") || fallback) as DiskSafeOp;
+  const op = diskSafeArgv(argv).join(" ") || fallback;
+  return op as DiskSafeOp;
 }
 
 /** An op read back from a stored row. It goes through the projection again, so a hand-edited or older row cannot carry a value. */

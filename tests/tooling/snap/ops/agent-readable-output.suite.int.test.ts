@@ -9,6 +9,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
+import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { installOutputSink } from "@orb/tooling/floor/cli/log";
 import { BOX_LOAD_ENV } from "@orb/tooling/floor/host/load-budget";
@@ -193,7 +194,7 @@ test("#1666/#1659 — a NON-console annotation is named by its disposition, neve
     try {
       path = await completeSnapRun(
         {
-          slot: { instrument: "snap", runId, dir, relDir: join("reports", "runs", "snap", runId), racing: [] },
+          slot: { instrument: "snap", runId: runIdSchema.parse(runId), dir, relDir: join("reports", "runs", "snap", runId), racing: [] },
           root: repoRoot,
           exit: EXIT.clean,
           error: null,

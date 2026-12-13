@@ -2,45 +2,41 @@
 // the sites it must leave for review, and the proof that a rerun of the census closed them. A report: it moves nothing itself.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import type { ComponentTables, Hit } from "../eslint/index.ts";
 import { doorOf, kebab } from "../eslint/index.ts";
 import { moveRefusal } from "./move-proof.ts";
 
-/** One class token on one element, written where the census saw it. The codemod reads this shape; keep both in step. */
-interface PlannedSite {
-  readonly path: string;
-  readonly line: number;
-  /** The column of the string that holds the class; two elements can share a line. */
-  readonly column: number;
-  /** The import the element must resolve to: the module specifier and the exported name. */
-  readonly source: string;
-  readonly name: string;
-  readonly attribute: "className";
-  readonly token: string;
-  readonly prop: string;
-  readonly value: string;
-}
+// One class token on one element, written where the census saw it. The codemod reads this shape; keep both in step.
+// `column` is the column of the string that holds the class, since two elements can share a line; `source` and `name`
+// are the import the element must resolve to: the module specifier and the exported name.
+const plannedSiteSchema = z
+  .strictObject({
+    path: z.string(),
+    line: z.number(),
+    column: z.number(),
+    source: z.string(),
+    name: z.string(),
+    attribute: z.literal("className"),
+    token: z.string(),
+    prop: z.string(),
+    value: z.string(),
+  })
+  .readonly();
+type PlannedSite = z.infer<typeof plannedSiteSchema>;
 
-interface ReviewSite {
-  readonly path: string;
-  readonly line: number;
-  readonly token: string;
-  readonly reason: string;
-}
+const siteNoteSchema = z.strictObject({ path: z.string(), line: z.number(), token: z.string(), reason: z.string() }).readonly();
+type ReviewSite = z.infer<typeof siteNoteSchema>;
 
-export interface MigrationPlan {
-  readonly owner: string;
-  readonly sites: readonly PlannedSite[];
-  readonly review: readonly ReviewSite[];
-}
+// The plan this module writes and reads back, and the skip files the codemod writes beside it.
+const migrationPlanSchema = z
+  .strictObject({ owner: z.string(), sites: z.array(plannedSiteSchema).readonly(), review: z.array(siteNoteSchema).readonly() })
+  .readonly();
+export type MigrationPlan = z.infer<typeof migrationPlanSchema>;
 
 /** A site the codemod read and left alone, with the reason it printed. */
-export interface Skip {
-  readonly path: string;
-  readonly line: number;
-  readonly token: string;
-  readonly reason: string;
-}
+export type Skip = z.infer<typeof siteNoteSchema>;
+const skipFileSchema = z.array(siteNoteSchema).readonly();
 
 export interface Proof {
   readonly planned: number;
@@ -186,7 +182,7 @@ export function writePlan(root: string, map: string, plan: MigrationPlan): void 
 }
 
 export function readPlan(root: string, map: string): MigrationPlan {
-  return JSON.parse(readFileSync(join(root, map), "utf8")) as MigrationPlan;
+  return migrationPlanSchema.parse(JSON.parse(readFileSync(join(root, map), "utf8")));
 }
 
 /** The skips the codemod recorded, one file per source file it skipped a site in. */
@@ -195,7 +191,7 @@ export function readSkips(root: string, map: string): readonly Skip[] {
   return existsSync(dir)
     ? readdirSync(dir)
         .toSorted()
-        .flatMap((name) => JSON.parse(readFileSync(join(dir, name), "utf8")) as readonly Skip[])
+        .flatMap((name) => skipFileSchema.parse(JSON.parse(readFileSync(join(dir, name), "utf8"))))
     : [];
 }
 

@@ -3,8 +3,7 @@
 // This remains model-free: a fresh character supplies one durable greeting, Rename is the claiming write,
 // and the library row proves the hidden→visible transition without driving a turn.
 
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
 import type { Page } from "@playwright/test";
 import { CHAT_DELETE_NAME, CHAT_SELECT_MESSAGES_NAME } from "#client/features/chat/lib/chat-options-names.ts";
 import { CHAT_LIST_NAME, CHAT_MESSAGE_INPUT_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
@@ -27,7 +26,7 @@ import { createLiteGame, mintFreshCharacter, removeCharacter, trpc } from "./sup
 
 // The spec-owned character is re-minted chatless for every run, so its Chat CTA must create a fresh husk
 // rather than resume an existing room.
-const DRAFT_HANDLE = castId<CharacterHandle>("e2e-draft-probe");
+const DRAFT_HANDLE = characterHandleSchema.parse("e2e-draft-probe");
 const DRAFT_CHARACTER = "Draft Probe";
 const DRAFT_GREETING = "A fresh page, waiting for the first word.";
 

@@ -13,6 +13,7 @@
 import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import type { ParticipantRole } from "@orb/kit/message-author";
+import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
 import { z } from "zod";
 import type { ParticipantRoleState, UserRoleState } from "./role-data.ts";
 
@@ -520,6 +521,12 @@ export function userRoleSatisfies(role: UserRole, action: GlobalAction): boolean
   const actions: readonly GlobalAction[] = GLOBAL_ACTIONS_OF_ROLE[role];
   return actions.includes(action);
 }
+
+/** The participant roles that hold room authority, read from {@link isHostRole}: the list a SQL predicate on a role column takes. */
+export const HOST_ROLES: readonly ParticipantRole[] = PARTICIPANT_ROLES.filter(isHostRole);
+
+/** The user roles that satisfy the `owner` action, read from {@link userRoleSatisfies}: the list a SQL predicate on a role column takes. */
+export const OWNER_ROLES: readonly UserRole[] = USER_ROLES.filter((role) => userRoleSatisfies(role, "owner"));
 
 // The global action a caller needs to grant each role: a regular account is delegated-admin work, an elevated one is
 // the owner's. A mapped record over the closed tuple, so a new role must name its gate here.

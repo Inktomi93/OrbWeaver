@@ -1,7 +1,6 @@
 // @subject packages/server/src/transport/debug-recorders/rpg.ts
 
-import type { ChatId, ChatTurnId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createRpgTraceInspector } from "@orb/server/transport/debug-recorders";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -11,10 +10,10 @@ test("real RPG reads combine chat, raw turn and cap filters, excluding turn-less
   ids,
   clock,
 }) => {
-  const chatId = castId<ChatId>(ids.next("chat"));
-  const otherChatId = castId<ChatId>(ids.next("chat"));
-  const turnId = castId<ChatTurnId>(ids.next("chat_turn"));
-  const otherTurnId = castId<ChatTurnId>(ids.next("chat_turn"));
+  const chatId = ids.typeId(ID_PREFIX.chat);
+  const otherChatId = ids.typeId(ID_PREFIX.chat);
+  const turnId = ids.typeId(ID_PREFIX.chatTurn);
+  const otherTurnId = ids.typeId(ID_PREFIX.chatTurn);
   // The flight recorder a root composes with RPG tracing on, stamping from the root's clock.
   await using root = await createServerHarness({ rpgTrace: true, clock });
   const recorder = root.app.rpgTrace;

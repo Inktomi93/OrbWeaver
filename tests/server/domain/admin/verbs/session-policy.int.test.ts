@@ -5,8 +5,7 @@
 
 import { sessions } from "@orb/db";
 import { DomainForbiddenError } from "@orb/kit/errors";
-import type { SocketId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { refuseWrites } from "@orb/testkit/node/composed";
@@ -33,7 +32,7 @@ test("a single-device admin kick ends every target socket, including another dev
     { userId: stranger.id, sessionId: null },
   ];
   for (const [i, spec] of specs.entries()) {
-    app.sockets.goLive(app.sockets.adopt(spec.userId, castId<SocketId>(ids.next("socket")), spec.sessionId), {
+    app.sockets.goLive(app.sockets.adopt(spec.userId, brandedId("SocketId").parse(ids.next("socket")), spec.sessionId), {
       onAttach: vi.fn(),
       onAnnounce: vi.fn(),
       onDetach: vi.fn(),
@@ -67,7 +66,7 @@ test("revoke-all evicts session-less SSO even when the target has no cookie sess
   const actor = await harness.actor({ role: "admin" });
   const target = await harness.actor();
   const evicted = vi.fn();
-  app.sockets.goLive(app.sockets.adopt(target.id, castId<SocketId>(ids.next("socket")), null), {
+  app.sockets.goLive(app.sockets.adopt(target.id, brandedId("SocketId").parse(ids.next("socket")), null), {
     onAttach: vi.fn(),
     onAnnounce: vi.fn(),
     onDetach: vi.fn(),
@@ -83,7 +82,7 @@ test("a refused durable revoke does not evict live sockets or invalidate a cooki
   const session = await app.sessions.create({ userId: target.id });
   const sessionId = present(await app.sessions.validate(session.token)).sessionId;
   const evicted = vi.fn();
-  app.sockets.goLive(app.sockets.adopt(target.id, castId<SocketId>(ids.next("socket")), sessionId), {
+  app.sockets.goLive(app.sockets.adopt(target.id, brandedId("SocketId").parse(ids.next("socket")), sessionId), {
     onAttach: vi.fn(),
     onAnnounce: vi.fn(),
     onDetach: vi.fn(),

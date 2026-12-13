@@ -1,11 +1,9 @@
 // @subject tests/support/node/corpus-auth.ts
 // @subject tests/support/node/share.ts
 // @subject tests/support/node/factories/notification.ts
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, SIGN_IN_TARGET_MODES } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, externalIdSchema, SIGN_IN_TARGET_MODES } from "@orb/contracts/identity";
 import { PRESENCE_READ_MAX_USER_IDS } from "@orb/contracts/notifications";
 import type { LogLevel } from "@orb/contracts/settings";
-import type { ExternalId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { installKind } from "@orb/server/foundation/env/record";
 import { captureAccountViews } from "./corpus-auth.ts";
 import { captureNotificationViews } from "./factories/notification.ts";
@@ -21,7 +19,7 @@ test("native account and sharing suppliers keep request identity and owner-only 
   const owner = await root.principalFor(root.ownerId);
   const admin = await root.actor({ role: "admin" });
   const subject = "private-native-supplier-subject";
-  const member = await root.actor({ externalId: castId<ExternalId>(subject) });
+  const member = await root.actor({ externalId: externalIdSchema.parse(subject) });
   const ownerCaller = await root.internalCallerFor(root.ownerId);
   const adminCaller = await root.internalCallerFor(admin.id);
   const memberCaller = await root.internalCallerFor(member.id);

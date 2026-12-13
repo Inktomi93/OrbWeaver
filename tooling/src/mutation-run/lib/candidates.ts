@@ -5,6 +5,8 @@
 // CANDIDATE_MIN_SORTS rankings is a candidate, ordered by the sum of its positions, a sort that misses it counting as one
 // past the end. Positions are read from the full ranking, before the logic-file filter, as the hotspot tool prints them.
 
+import { z } from "zod";
+
 export const CANDIDATE_SORTS = ["defect", "hot", "fix", "recent", "ratio", "churn"] as const;
 export type CandidateSort = (typeof CANDIDATE_SORTS)[number];
 export const CANDIDATE_DEPTH = 150;
@@ -19,10 +21,10 @@ const TEXT_OR_BARREL_FILE = /(?:^|[/-])(?:variants|copy|names|labels|index)\.ts$
 const WIRING_DIRS = ["/entry/compose/", "/contract/", "/migrations/"] as const;
 const CONTRACTS_PACKAGE = "packages/contracts/";
 
+/** `pnpm hotspots --json` output: its rows, of which only the path is read here, so the rest of each row strips. */
+export const hotspotRowsSchema = z.array(z.object({ path: z.string() }).strip().readonly()).readonly();
 /** A hotspot row as `pnpm hotspots --json` prints it; only the path is read here. */
-export interface HotspotRow {
-  readonly path: string;
-}
+export type HotspotRow = z.infer<typeof hotspotRowsSchema>[number];
 
 export function isLogicFile(path: string): boolean {
   return MUTABLE_SOURCE.test(path) && !TEXT_OR_BARREL_FILE.test(path) && !WIRING_DIRS.some((dir) => path.includes(dir)) && !path.startsWith(CONTRACTS_PACKAGE);

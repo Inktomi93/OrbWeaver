@@ -34,8 +34,8 @@ export const PACKAGE_EFFECT_CLASS = {
 } as const satisfies Readonly<Record<string, PackageEffectClass>>;
 
 const SIDE_EFFECTS_FIELD = "sideEffects";
-const manifestSchema = z.object({ name: z.string().trim().min(1), private: z.boolean().optional(), [SIDE_EFFECTS_FIELD]: z.json().optional() });
-const workspaceSchema = z.object({ packages: z.array(z.string().min(1)) });
+const manifestSchema = z.object({ name: z.string().trim().min(1), private: z.boolean().optional(), [SIDE_EFFECTS_FIELD]: z.json().optional() }).strip();
+const workspaceSchema = z.object({ packages: z.array(z.string().min(1)) }).strip();
 
 /**
  * Read one authored package manifest: a regular file whose real path stays under `admittedRoot`, strict UTF-8, parsed.
