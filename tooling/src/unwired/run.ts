@@ -48,7 +48,7 @@ import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
 import type { PortBlocker } from "./graph/ports.ts";
-import { PORT_BLOCKERS } from "./graph/ports.ts";
+import { PORT_BLOCKERS, portBlockerOf } from "./graph/ports.ts";
 import { outsideTable } from "./graph/procedures.ts";
 import { compilerProfileLines, profileLines } from "./graph/profile.ts";
 import type { Origin } from "./graph/provenance.ts";
@@ -275,7 +275,7 @@ const composeVerdicts = (edges: readonly { readonly verdict: EdgeVerdict }[]): s
 const portCounts = (ports: readonly { readonly blockedBy: PortBlocker | null }[]): string =>
   [
     `planned=${String(ports.filter(({ blockedBy }) => blockedBy === null).length)}`,
-    ...PORT_BLOCKERS.map((kind) => `${kind}=${String(ports.filter(({ blockedBy }) => blockedBy === kind).length)}`),
+    ...PORT_BLOCKERS.map((kind) => `${kind}=${String(ports.filter(({ blockedBy }) => blockedBy !== null && portBlockerOf(blockedBy) === kind).length)}`),
   ].join(" ");
 
 // The keyed plans the function and ports censuses write beside the shapes report, which `move-declarations` reads as

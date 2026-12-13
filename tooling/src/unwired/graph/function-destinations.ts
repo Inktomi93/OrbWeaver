@@ -55,6 +55,9 @@ const DOOR_FILE = "index.ts";
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const SERVER_PACKAGE = "server";
 const PRIMITIVES_AREA = "primitives";
+const SERDE = "serde/";
+const SERDE_LIB = "serde/lib/";
+const CODEC = "codec";
 /** The option that keeps a declaration where it is. */
 export const STAY_IN_CONTRACTS = "stay in contracts";
 /** The option that founds a kit module for an engine, its name the engine's job. */
@@ -64,13 +67,17 @@ export const NEW_KIT_MODULE = "a new kit module named for its job";
 export interface Destination {
   readonly to: string | null;
   readonly options: readonly string[];
+  /** The folder rule its one option waits on, which a later item lands. */
+  readonly awaits?: string;
 }
 
-/** What the rules read beyond the row: the server domains, the production files of the program and the row's form. */
+/** What the rules read beyond the row: the server domains, the production files of the program, the row's form and the
+ *  domains its vocabulary names. */
 export interface DestinationFacts {
   readonly domainNames: ReadonlySet<string>;
   readonly productionFiles: ReadonlySet<string>;
   readonly form: { readonly kit: readonly string[] };
+  readonly vocabulary: readonly string[];
 }
 
 const UNPLANNED: Destination = { to: null, options: [] };
@@ -117,19 +124,35 @@ function moduleOf(root: string, file: string, held: ReadonlySet<string>): string
 interface ModuleAsk {
   readonly files: readonly string[];
   readonly held: ReadonlySet<string>;
+  readonly vocabulary: readonly string[];
   /** Where the module lands, when not under `root` itself. */
   readonly into?: string;
   /** Whether readers in no module of `root` found a new module named after the contracts area. */
   readonly founds?: boolean;
 }
 
+// D376: `primitives/serde` keeps only its domain-free `lib/`, and an entity codec lives in `domain/<d>/codec/`, so what
+// several serde modules read goes to `lib/` when no domain owns its vocabulary, and to its domain's codec once 5414
+// founds that folder.
+function sharedCodec(file: string, vocabulary: readonly string[]): Destination {
+  const [owner] = vocabulary;
+  if (owner === undefined) {
+    return planned(`${SERVER_ROOT}${PRIMITIVES_AREA}/${SERDE_LIB}${fileBase(file)}`);
+  }
+  const codecs = vocabulary.map((domain) => `${DOMAIN_ROOT}${domain}/${CODEC}/${fileBase(file)}`);
+  return vocabulary.length === 1 ? { to: null, options: codecs, awaits: CODEC } : ruling(codecs);
+}
+
 // The one module under `root` the readers sit in, as the same-named module under `into`; a new module when asked and
-// no reader sits in one; a ruling otherwise.
-function oneModule(root: string, file: string, { files, held, into = root, founds = false }: ModuleAsk): Destination {
+// no reader sits in one; the shared codec home when they sit in several serde modules; a ruling otherwise.
+function oneModule(root: string, file: string, { files, held, vocabulary, into = root, founds = false }: ModuleAsk): Destination {
   const modules = [...new Set(files.flatMap((each) => (each.startsWith(root) ? (moduleOf(root, each, held) ?? []) : [])))].toSorted();
   const [only] = modules;
   if (modules.length === 1 && only !== undefined) {
     return planned(`${into}${only}/${fileBase(file)}`);
+  }
+  if (modules.length > 1 && into === `${SERVER_ROOT}${PRIMITIVES_AREA}/` && modules.every((each) => each.startsWith(SERDE))) {
+    return sharedCodec(file, vocabulary);
   }
   if (modules.length === 0) {
     return founds ? planned(`${into}${areaOf(file)}/${DOOR_FILE}`) : ruling([`${into}${areaOf(file)}/${fileBase(file)}`, STAY_IN_CONTRACTS]);
@@ -170,7 +193,13 @@ function packageDestination(file: string, { target, files }: Placed, consumers: 
     const below = belowDoor(consumers);
     return below === undefined
       ? planned(`${DOMAIN_ROOT}${one}/${DOMAIN_LOGIC}/${file.slice(file.lastIndexOf("/") + 1)}`)
-      : oneModule(`${SERVER_ROOT}${below}/`, file, { files, held: facts.productionFiles, into: `${SERVER_ROOT}${PRIMITIVES_AREA}/`, founds: true });
+      : oneModule(`${SERVER_ROOT}${below}/`, file, {
+          files,
+          held: facts.productionFiles,
+          vocabulary: facts.vocabulary,
+          into: `${SERVER_ROOT}${PRIMITIVES_AREA}/`,
+          founds: true,
+        });
   }
   switch (one) {
     case "client":
@@ -178,7 +207,7 @@ function packageDestination(file: string, { target, files }: Placed, consumers: 
     case "inference":
       return inferenceDestination(file, files);
     case "db":
-      return oneModule(DB_ROOT, file, { files, held: facts.productionFiles });
+      return oneModule(DB_ROOT, file, { files, held: facts.productionFiles, vocabulary: facts.vocabulary });
     default:
       return UNPLANNED;
   }
@@ -190,12 +219,15 @@ export function destinationOf(file: string, placed: Placed, consumers: Consumers
     case "package":
       return packageDestination(file, placed, consumers, facts);
     case "primitives":
-      return oneModule(`${SERVER_ROOT}${PRIMITIVES_AREA}/`, file, { files: placed.files, held: facts.productionFiles, founds: true });
+      return oneModule(`${SERVER_ROOT}${PRIMITIVES_AREA}/`, file, {
+        files: placed.files,
+        held: facts.productionFiles,
+        vocabulary: facts.vocabulary,
+        founds: true,
+      });
     case "kit":
       return kitDestination(facts);
     case "needs-ruling":
-      // a domain ruling names its domains; logic that reads contracts values and no type names none
-      return placed.target.length === 0 ? ruling([STAY_IN_CONTRACTS, NEW_KIT_MODULE]) : UNPLANNED;
     case "contracts":
     case "owner-injected":
     case "unread":

@@ -41,11 +41,40 @@ const TREE = {
     "export type SetPointer = (id: string) => string;",
     // the client reads it too: wire, never a port
     "export type CountWords = (text: string) => string;",
-    // a staying contracts value reads it: it stays with that value
+    // a contracts value the client and the server read stays, and keeps it
     "export type KeepSeat = (id: string) => string;",
     "export const SEAT_KEEPER: KeepSeat | null = null;",
-    // two domains read it and no edge carries it
+    // two domains read it, no edge carries it and its area names no domain: the lowest reader's
     "export interface RoomRef {\n  readonly id: string;\n}",
+    // a contracts function that leaves for chat reads it: it waits for that function
+    "export interface RoomIdParams {\n  readonly roomId: string;\n}",
+    "export const roomIdOf = (params: RoomIdParams): string => params.roomId;",
+    // one domain reads it: no port, its reader's own type
+    "export interface ChatOnly {\n  readonly id: string;\n}",
+  ].join("\n"),
+  // regex owns it and every other reader ranks above: regex's own op
+  [`${CONTRACTS}/regex/scripts.ts`]: "export interface ScriptCard {\n  readonly body: string;\n}",
+  // rpg owns it and its other reader ranks below: a lower reader can only implement it, rpg's need
+  [`${CONTRACTS}/rpg/answer.ts`]: "export interface RpgAnswer {\n  readonly text: string;\n}",
+  // chat owns it, regex reads from below and rpg from above: one needs file serves both
+  [`${CONTRACTS}/chat/visible.ts`]: "export interface VisibleRooms {\n  readonly ids: readonly string[];\n}",
+  [`${DOMAIN}/chat/reads.ts`]: [
+    `import type { ScriptCard } from "${FROM_DOMAIN}/regex/scripts.ts";`,
+    `import type { RpgAnswer } from "${FROM_DOMAIN}/rpg/answer.ts";`,
+    `import type { VisibleRooms } from "${FROM_DOMAIN}/chat/visible.ts";`,
+    `import type { ChatOnly } from "${FROM_DOMAIN}/ops/index.ts";`,
+    `import { roomIdOf, SEAT_KEEPER } from "${FROM_DOMAIN}/ops/index.ts";`,
+    "export const chatReads = (card: ScriptCard, answer: RpgAnswer, rooms: VisibleRooms, only: ChatOnly): string => card.body + answer.text + rooms.ids.join() + only.id + roomIdOf({ roomId: 'r' }) + String(SEAT_KEEPER);",
+  ].join("\n"),
+  [`${DOMAIN}/regex/reads.ts`]: [
+    `import type { ScriptCard } from "${FROM_DOMAIN}/regex/scripts.ts";`,
+    `import type { VisibleRooms } from "${FROM_DOMAIN}/chat/visible.ts";`,
+    "export const regexReads = (card: ScriptCard, rooms: VisibleRooms): string => card.body + rooms.ids.join();",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/reads.ts`]: [
+    `import type { RpgAnswer } from "${FROM_DOMAIN}/rpg/answer.ts";`,
+    `import type { VisibleRooms } from "${FROM_DOMAIN}/chat/visible.ts";`,
+    "export const rpgReads = (answer: RpgAnswer, rooms: VisibleRooms): string => answer.text + rooms.ids.join();",
   ].join("\n"),
   // preset declares a port character fills: an implement, preset's need
   [`${CONTRACTS}/preset/ports.ts`]: "export type CardPort = (id: string) => string;",
@@ -98,18 +127,29 @@ test("each server-to-server contracts type gets the ports-tier file its compose 
       .toSorted(),
   ).toEqual([
     "CardPort packages/server/src/ports/preset.needs.ts [preset:readCard <- character implement]",
+    "ChatOnly one-reader packages/server/src/domain/chat/contract/ops.ts []",
     "GetMembership packages/server/src/ports/chat.ts [rpg:getMembership <- chat use]",
     "KeepSeat kept-by packages/contracts/src/ops/index.ts:SEAT_KEEPER [rpg:keepSeat <- chat use]",
     // the op's params travel with it: no edge names them
     "MembershipParams packages/server/src/ports/chat.ts []",
-    "ReadName needs-ruling packages/server/src/ports/chat.ts | packages/server/src/ports/regex.ts [character:readName <- regex use; rpg:readName <- chat use]",
-    "RoomRef needs-ruling chat | rpg []",
+    // two providers offer one op: the lower-ranked provider's file, which both reach downward
+    "ReadName packages/server/src/ports/regex.ts [character:readName <- regex use; rpg:readName <- chat use]",
+    "RoomIdParams reader-moves-first:packages/contracts/src/ops/index.ts:roomIdOf []",
+    "RoomRef packages/server/src/ports/chat.ts []",
+    "RpgAnswer packages/server/src/ports/rpg.needs.ts []",
+    "ScriptCard packages/server/src/ports/regex.ts []",
     "SetPointer refused-edge [chat:setPointer <- rpg refused-until-split]",
+    "VisibleRooms packages/server/src/ports/chat.needs.ts []",
   ]);
-  // the plan runs in DOMAIN_TIERS order: an entity's needs before a room's ops
+  // the plan runs in DOMAIN_TIERS order: entities, then rooms, then features
   expect(report.portPlan.moves).toEqual([
+    { row: `${CONTRACTS}/ops/index.ts:ReadName`, to: "packages/server/src/ports/regex.ts" },
+    { row: `${CONTRACTS}/regex/scripts.ts:ScriptCard`, to: "packages/server/src/ports/regex.ts" },
     { row: `${CONTRACTS}/preset/ports.ts:CardPort`, to: "packages/server/src/ports/preset.needs.ts" },
+    { row: `${CONTRACTS}/chat/visible.ts:VisibleRooms`, to: "packages/server/src/ports/chat.needs.ts" },
     { row: `${CONTRACTS}/ops/index.ts:GetMembership`, to: "packages/server/src/ports/chat.ts" },
     { row: `${CONTRACTS}/ops/index.ts:MembershipParams`, to: "packages/server/src/ports/chat.ts" },
+    { row: `${CONTRACTS}/ops/index.ts:RoomRef`, to: "packages/server/src/ports/chat.ts" },
+    { row: `${CONTRACTS}/rpg/answer.ts:RpgAnswer`, to: "packages/server/src/ports/rpg.needs.ts" },
   ]);
 });

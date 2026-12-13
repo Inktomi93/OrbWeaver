@@ -118,6 +118,8 @@ export interface ContractsType {
   readonly readers: readonly string[];
   /** The contracts statements no row declares that read it, by `<file>:<line>`. */
   readonly fixed: readonly string[];
+  /** The server domain its contracts area is named for, which owns its vocabulary (5179); null for none. */
+  readonly owner: string | null;
 }
 
 export interface FunctionsCensus {
@@ -382,10 +384,14 @@ function serverPlaced(domains: readonly string[], vocabulary: readonly string[])
   return { home: vocabulary.length === 1 ? "owner-injected" : "needs-ruling", target: vocabulary };
 }
 
-// The five homes, for a function read by `packages` and, within the server, by `domains`. Logic several packages compute
-// stays in contracts when it names a contracts or db type: a wire-meaning form (Core-0 §2). Logic that names nothing
-// from either is an engine, kit's; logic that reads their values and no type needs a ruling.
-function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly string[], form: Form): Home {
+// The five homes, for a declaration read by `packages` and, within the server, by `domains`. What several packages read
+// stays in contracts (Core-0 §2) when it is a wire-meaning form: a constant or table both sides agree on, logic that
+// names a contracts or db type or reads a contracts value, or product logic the domain its vocabulary names computes
+// itself. Only a function that is none of these is an engine, kit's.
+function placed(
+  { packages, domains, keptBy }: Consumers,
+  { kind, vocabulary, form }: Pick<FunctionRow, "vocabulary" | "form"> & { readonly kind: Declared["kind"] },
+): Home {
   if (keptBy.length > 0) {
     return { home: "contracts", target: [] };
   }
@@ -393,10 +399,9 @@ function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly s
     return { home: "unread", target: [] };
   }
   if (packages.length > 1) {
-    if (form.types.length > 0) {
-      return { home: "contracts", target: [] };
-    }
-    return { home: form.values.length === 0 ? KIT_PACKAGE : "needs-ruling", target: [] };
+    const productLogic = vocabulary.some((domain) => domains.includes(domain));
+    const wire = kind !== "function" || form.types.length > 0 || form.values.length > 0 || productLogic;
+    return { home: wire ? "contracts" : KIT_PACKAGE, target: [] };
   }
   const [only = ""] = packages;
   return only === SERVER_PACKAGE ? serverPlaced(domains, vocabulary) : { home: "package", target: [only] };
@@ -488,7 +493,8 @@ function homeOf({ row, kind, exported }: Declared, census: Census, homes: Readon
     return undefined;
   }
   const consumers = consumersOf(read, homes, census.domainNames);
-  return { ...placed(consumers, census.vocabulary.get(row) ?? [], census.forms.get(row) ?? NO_FORM), files: consumers.files };
+  const facts = { kind, vocabulary: census.vocabulary.get(row) ?? [], form: census.forms.get(row) ?? NO_FORM };
+  return { ...placed(consumers, facts), files: consumers.files };
 }
 
 function settle(declared: readonly Declared[], census: Census): ReadonlyMap<string, Placed> {
@@ -512,7 +518,10 @@ function settle(declared: readonly Declared[], census: Census): ReadonlyMap<stri
 }
 
 // What a leaving declaration with no planned file waits on: a destination with options waits on a ruling.
-function blockerFor({ home, target }: Placed, consumers: Consumers, { options }: Destination, domainNames: ReadonlySet<string>): BlockedBy {
+function blockerFor({ home, target }: Placed, consumers: Consumers, { options, awaits }: Destination, domainNames: ReadonlySet<string>): BlockedBy {
+  if (awaits !== undefined) {
+    return `placement-rule:${awaits}`;
+  }
   if (options.length > 0) {
     return "needs-ruling";
   }
@@ -578,7 +587,8 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
     const home: Placed = homes.get(row) ?? { home: "unread", target: [], files: [] };
     const consumers = consumersOf(census.readers.get(row) ?? emptyReaders(), homes, domainNames);
     const form = census.forms.get(row) ?? NO_FORM;
-    return { row, home, consumers, form, destination: destinationOf(file, home, consumers, { domainNames, productionFiles, form }) };
+    const vocabulary = census.vocabulary.get(row) ?? [];
+    return { row, home, consumers, form, destination: destinationOf(file, home, consumers, { domainNames, productionFiles, form, vocabulary }) };
   });
   const planned = new Map(placedRows.flatMap(({ row, destination: { to } }) => (to === null ? [] : [[row, to] as const])));
   const held = movingThisRound(declared, census.readers, planned);
@@ -624,6 +634,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
             areas: sorted(readers?.areas),
             readers: sorted(readers?.callers),
             fixed: sorted(readers?.fixed),
+            owner: domainOfFile(file, domainNames),
           },
         ]
       : [];

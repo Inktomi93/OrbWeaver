@@ -602,7 +602,8 @@ export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesRe
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
   const census = functionsPass(world);
   const edges = composeEdgesPass(world);
-  const ports = portsPass(census.types, edges.edges);
+  const leaving = new Set(census.functions.filter(({ home }) => home !== "contracts" && home !== "unread").map(({ row }) => row));
+  const ports = portsPass(census.types, edges.edges, leaving);
   return {
     scanned: types.length,
     ...bucket(findings, options, sides),

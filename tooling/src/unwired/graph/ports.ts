@@ -1,16 +1,23 @@
 // The ports census: every server-to-server op and port type still in @orb/contracts, and the file of the server ports
 // tier it moves to (5183).
-// - A row is an exported contracts type only the server reads: in two or more domains, or as the type of an op compose
-//   hands between two (./compose-edges.ts). A type another package reads is wire, and stays.
+// - A candidate is an exported contracts type no package but the server reads: read by the server, by a contracts
+//   function that leaves contracts, or by another candidate. A type another package reads is wire, and stays; one only
+//   staying contracts declarations read is contracts' own. Every candidate yields exactly one row.
 // - The compose edge decides the file. A use edge's type is the provider's own op, `ports/<provider>.ts`; an implement
 //   or event edge's type is a port its consumer needs, `ports/<consumer>.needs.ts`.
 // - A type no edge carries travels with the contracts types that read it when they all go to one file: an op's params
 //   and result go with the op.
-// - A type whose edges name two files, or that two domains read with no edge and no moving reader, needs a ruling. A
-//   type carried by an edge the tier table refuses waits on that edge. A type a staying contracts declaration reads
-//   stays with it.
+// - Edges that offer one op from two providers put it with the lower-ranked provider, so both reach it downward.
+// - A type two domains read with no edge belongs to the domain its contracts area is named for (5179). Readers all
+//   above that owner use it, `ports/<owner>.ts`; a reader below it can only implement it, so it is the owner's need,
+//   `ports/<owner>.needs.ts`, which a higher reader also imports downward. A type no reader owns goes to its lowest
+//   reader's `ports/<reader>.ts`, the one file every reader imports downward.
+// - Edges that mix a use and a need, two readers tied at the lowest rank, or an unplaced domain need a ruling. A type
+//   carried by an edge the tier table refuses waits on that edge. A type a staying contracts declaration reads stays
+//   with it; one a leaving contracts function reads waits for that function to move. A type no two domains share is
+//   no port: it belongs to its one reader.
 import type { DomainRank } from "../../floor/shared-facts/domain-tiers.ts";
-import { domainRankOf } from "../../floor/shared-facts/domain-tiers.ts";
+import { domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
 import type { ComposeEdge } from "./compose-edges.ts";
 import type { ContractsType } from "./functions.ts";
 
@@ -20,10 +27,23 @@ const SERVER_PACKAGE = "server";
 const USE_SUFFIX = ".ts";
 const NEEDS_SUFFIX = ".needs.ts";
 const MIN_DOMAINS = 2;
+const CONTRACT_FOLDER = "contract";
+const DOOR_FILE = "index.ts";
+const CONTRACTS_ROOT = "packages/contracts/src/";
 
-/** What keeps a port type from a planned file. */
-export const PORT_BLOCKERS = ["needs-ruling", "refused-edge", "kept-by"] as const;
-export type PortBlocker = (typeof PORT_BLOCKERS)[number];
+/** The kinds of step that keep a port type from a planned file, each the prefix of its {@link PortBlocker} value. */
+export const PORT_BLOCKERS = ["needs-ruling", "refused-edge", "kept-by", "one-reader", "reader-moves-first"] as const;
+/** What keeps a port type from a planned file; `reader-moves-first` names the leaving contracts function. */
+export type PortBlocker = Exclude<(typeof PORT_BLOCKERS)[number], "reader-moves-first"> | `reader-moves-first:${string}`;
+
+/** The kind of a {@link PortBlocker} value, without the reader it names. */
+export const portBlockerOf = (blocker: PortBlocker): (typeof PORT_BLOCKERS)[number] => {
+  const kind = PORT_BLOCKERS.find((each) => blocker === each || blocker.startsWith(`${each}:`));
+  if (kind === undefined) {
+    throw new Error(`${blocker} names no port blocker kind`);
+  }
+  return kind;
+};
 
 /** One server-to-server type in contracts and its ports-tier file. */
 export interface PortRow {
@@ -78,7 +98,23 @@ const serverOnly = ({ packages }: ContractsType): boolean => packages.every((nam
 const planned = (to: string): Placement => ({ to, options: [], blockedBy: null });
 const blocked = (blockedBy: PortBlocker, options: readonly string[]): Placement => ({ to: null, options, blockedBy });
 
-// An edge-carried type's file: the one its edges agree on.
+const domainRank = (domain: string): DomainRank | null => domainRankOf(`${DOMAIN_ROOT}${domain}/index.ts`);
+
+// The one lowest-ranked of the domains, or null when one is unplaced or two tie at the bottom.
+function lowestOf(domains: readonly string[]): string | null {
+  const ranked = domains.flatMap((domain) => {
+    const rank = domainRank(domain);
+    return rank === null ? [] : [{ domain, rank }];
+  });
+  if (ranked.length < domains.length) {
+    return null;
+  }
+  const lowest = ranked.filter(({ rank }) => ranked.every((other) => !ranksBelow(other.rank, rank)));
+  const [only] = lowest;
+  return lowest.length === 1 && only !== undefined ? only.domain : null;
+}
+
+// An edge-carried type's file: the one its edges agree on, or the lowest provider's when every edge is a use.
 function carriedPlacement(carried: readonly ComposeEdge[]): Placement {
   const files = carried.map(edgeFile);
   if (files.includes(null)) {
@@ -86,7 +122,25 @@ function carriedPlacement(carried: readonly ComposeEdge[]): Placement {
   }
   const distinct = [...new Set(files.flatMap((file) => file ?? []))].toSorted();
   const [one] = distinct;
-  return distinct.length === 1 && one !== undefined ? planned(one) : blocked("needs-ruling", distinct);
+  if (distinct.length === 1 && one !== undefined) {
+    return planned(one);
+  }
+  const lowest = carried.every(({ verdict }) => verdict === "use") ? lowestOf([...new Set(carried.map(({ provider }) => provider))]) : null;
+  return lowest === null ? blocked("needs-ruling", distinct) : planned(portFile(lowest, USE_SUFFIX));
+}
+
+// A type two domains read with no edge: its owner's use or needs file, or its lowest reader's.
+function readPlacement({ owner, domains }: ContractsType): Placement {
+  const ownerRank = owner === null ? null : domainRank(owner);
+  if (owner === null || ownerRank === null || !domains.includes(owner)) {
+    const lowest = lowestOf(domains);
+    return lowest === null ? blocked("needs-ruling", domains) : planned(portFile(lowest, USE_SUFFIX));
+  }
+  const others = domains.filter((domain) => domain !== owner).flatMap((domain) => domainRank(domain) ?? []);
+  if (others.length < domains.length - 1) {
+    return blocked("needs-ruling", domains);
+  }
+  return planned(portFile(owner, others.every((rank) => ranksBelow(ownerRank, rank)) ? USE_SUFFIX : NEEDS_SUFFIX));
 }
 
 // The types no edge carries that travel with their readers: every reader is a type planned into one file.
@@ -108,24 +162,68 @@ function travel(types: readonly ContractsType[], placed: Map<string, Placement>)
   }
 }
 
-// A planned type a staying contracts declaration reads stays with it, which can keep what it reads in turn.
-function keep(types: readonly ContractsType[], placed: Map<string, Placement>): void {
+// What holds a type whose contracts readers do not all move with it: a leaving function that must move first, or a
+// staying declaration that keeps it; null when every reader is a planned port type.
+function heldBy(type: ContractsType, placed: ReadonlyMap<string, Placement>, leaving: ReadonlySet<string>): Placement | null {
+  const moving = type.readers.find((reader) => leaving.has(reader));
+  if (moving !== undefined) {
+    return blocked(`reader-moves-first:${moving}`, []);
+  }
+  const staying = [...type.fixed, ...type.readers.filter((reader) => typeof placed.get(reader)?.to !== "string")];
+  return staying.length > 0 ? blocked("kept-by", staying) : null;
+}
+
+// A planned type a contracts reader holds stays, which can hold what it reads in turn.
+function keep(types: readonly ContractsType[], placed: Map<string, Placement>, leaving: ReadonlySet<string>): void {
   let kept = true;
   while (kept) {
     kept = false;
     for (const type of types) {
-      const moves = (row: string): boolean => typeof placed.get(row)?.to === "string";
-      const staying = [...type.fixed, ...type.readers.filter((reader) => !moves(reader))];
-      if (moves(type.row) && staying.length > 0) {
-        placed.set(type.row, blocked("kept-by", staying));
+      const held = typeof placed.get(type.row)?.to === "string" ? heldBy(type, placed, leaving) : null;
+      if (held !== null) {
+        placed.set(type.row, held);
         kept = true;
       }
     }
   }
 }
 
+// The candidates: server-only types the server reads, or a leaving contracts function or another candidate reads.
+function candidatesOf(types: readonly ContractsType[], leaving: ReadonlySet<string>): readonly ContractsType[] {
+  const rows = new Set(
+    types.filter((type) => serverOnly(type) && (type.packages.length > 0 || type.readers.some((reader) => leaving.has(reader)))).map(({ row }) => row),
+  );
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const type of types) {
+      if (!rows.has(type.row) && serverOnly(type) && type.readers.some((reader) => rows.has(reader))) {
+        rows.add(type.row);
+        grew = true;
+      }
+    }
+  }
+  return types.filter(({ row }) => rows.has(row));
+}
+
+// A candidate nothing above placed: what holds it, or its one reader's own home, or a ruling.
+function lastPlacement(type: ContractsType, placed: ReadonlyMap<string, Placement>, leaving: ReadonlySet<string>): Placement {
+  const held = heldBy(type, placed, leaving);
+  if (held !== null) {
+    return held;
+  }
+  const [domain] = type.domains;
+  if (type.domains.length === 1 && domain !== undefined) {
+    // a door file's row takes its contracts area's name, as the function census names it
+    const base = type.file.slice(type.file.lastIndexOf("/") + 1);
+    const area = type.file.slice(CONTRACTS_ROOT.length).split("/")[0] ?? domain;
+    return blocked("one-reader", [`${DOMAIN_ROOT}${domain}/${CONTRACT_FOLDER}/${base === DOOR_FILE ? `${area}.ts` : base}`]);
+  }
+  return type.domains.length === 0 ? blocked("one-reader", type.areas) : blocked("needs-ruling", type.domains);
+}
+
 const domainOfPort = (file: string): string => file.slice(PORTS_ROOT.length).replace(NEEDS_SUFFIX, "").replace(USE_SUFFIX, "");
-const rankOf = (file: string): DomainRank | null => domainRankOf(`${DOMAIN_ROOT}${domainOfPort(file)}/index.ts`);
+const rankOf = (file: string): DomainRank | null => domainRank(domainOfPort(file));
 
 // DOMAIN_TIERS order: the lower tier and band first, an unplaced domain last.
 function byRank(a: { readonly row: string; readonly to: string }, b: { readonly row: string; readonly to: string }): number {
@@ -136,42 +234,40 @@ function byRank(a: { readonly row: string; readonly to: string }, b: { readonly 
   return left.tierIndex - right.tierIndex || left.band - right.band || a.to.localeCompare(b.to) || a.row.localeCompare(b.row);
 }
 
-/** Place every server-to-server contracts type in the ports tier, from the compose edges that carry it. */
-export function portsPass(types: readonly ContractsType[], edges: readonly ComposeEdge[]): PortsCensus {
+/** Place every server-to-server contracts type in the ports tier, from the compose edges that carry it. `leaving` holds
+ *  the contracts functions the function census moves out. */
+export function portsPass(allTypes: readonly ContractsType[], edges: readonly ComposeEdge[], leaving: ReadonlySet<string>): PortsCensus {
   const byRow = Map.groupBy(
     edges.filter(({ typeRow }) => typeRow !== null),
     ({ typeRow }) => typeRow ?? "",
   );
+  const types = candidatesOf(allTypes, leaving);
   const placed = new Map<string, Placement>();
   for (const type of types) {
     const carried = byRow.get(type.row) ?? [];
-    if (serverOnly(type) && carried.length > 0) {
+    if (carried.length > 0) {
       placed.set(type.row, carriedPlacement(carried));
     }
   }
   travel(types, placed);
   for (const type of types) {
-    if (!placed.has(type.row) && serverOnly(type) && type.domains.length >= MIN_DOMAINS) {
-      placed.set(type.row, blocked("needs-ruling", type.domains));
+    if (!placed.has(type.row) && type.domains.length >= MIN_DOMAINS) {
+      placed.set(type.row, readPlacement(type));
     }
   }
-  keep(types, placed);
-  const rows = types.flatMap((type): PortRow[] => {
-    const placement = placed.get(type.row);
-    return placement === undefined
-      ? []
-      : [
-          {
-            row: type.row,
-            file: type.file,
-            line: type.line,
-            name: type.name,
-            domains: type.domains,
-            areas: type.areas,
-            edges: (byRow.get(type.row) ?? []).map(({ slot, provider, verdict }) => `${slot} <- ${provider} ${verdict}`).toSorted(),
-            ...placement,
-          },
-        ];
-  });
+  keep(types, placed, leaving);
+  // One row per candidate by construction: a type the rules above leave unplaced takes its last placement, never no row.
+  const rows = types.map(
+    (type): PortRow => ({
+      row: type.row,
+      file: type.file,
+      line: type.line,
+      name: type.name,
+      domains: type.domains,
+      areas: type.areas,
+      edges: (byRow.get(type.row) ?? []).map(({ slot, provider, verdict }) => `${slot} <- ${provider} ${verdict}`).toSorted(),
+      ...placed.getOrInsertComputed(type.row, () => lastPlacement(type, placed, leaving)),
+    }),
+  );
   return { rows, plan: { moves: rows.flatMap(({ row, to }) => (to === null ? [] : [{ row, to }])).toSorted(byRank) } };
 }
