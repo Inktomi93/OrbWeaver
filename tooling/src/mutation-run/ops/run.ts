@@ -102,8 +102,7 @@ async function runStryker({ files, tests, mutate, workerThread }: MutationPlan, 
 function sourceLineReader(root: string): (file: string, line: number) => string {
   const cache = new Map<string, readonly string[]>();
   return (file, line) => {
-    const lines = cache.get(file) ?? readFileSync(join(root, file), "utf8").split("\n");
-    cache.set(file, lines);
+    const lines = cache.getOrInsertComputed(file, () => readFileSync(join(root, file), "utf8").split("\n"));
     return lines[line - 1] ?? "";
   };
 }

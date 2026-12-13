@@ -83,8 +83,7 @@ export function lockPalette(frame: Rgba, palette: readonly Rgb[]): void {
     const green = frame.data[offset + 1] ?? 0;
     const blue = frame.data[offset + BLUE] ?? 0;
     const key = (red * (OPAQUE + 1) + green) * (OPAQUE + 1) + blue;
-    const color = memo.get(key) ?? nearest(palette, red, green, blue);
-    memo.set(key, color);
+    const color = memo.getOrInsertComputed(key, () => nearest(palette, red, green, blue));
     frame.data.set(color, offset);
   }
 }

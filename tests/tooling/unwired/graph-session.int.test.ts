@@ -3,14 +3,11 @@
 // records name the sites and phases they measure.
 import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
-import { existsSync, readFileSync, readSync, writeFileSync, writeSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import process from "node:process";
 import { deserialize, serialize } from "node:v8";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { readMember } from "../../../tooling/src/floor/instrument/member.ts";
-import { COMPILER_STOPPED_FROM_OUTSIDE } from "../../../tooling/src/unwired/graph/compiler-watch.ts";
 import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/graph/profile.ts";
 import type { Ablation, GraphOptions, GraphScan, WithSession } from "../../../tooling/src/unwired/index.ts";
 import {
@@ -376,146 +373,69 @@ test("a run that throws still saves its heap profile", { timeout: 120_000 }, asy
   expect(existsSync(saved?.slice(SAVED_AT_FAILURE.length) ?? "")).toBe(true);
 });
 
-// The compiler's wire format: a three-element msgpack array of a message type, a method and a payload, both binary.
-const TUPLE = 0x93;
-const REQUEST = 1;
-const BIN8 = 0xc4;
-const BIN16 = 0xc5;
-const BIN32 = 0xc6;
-// The byte width of each binary marker's length.
-const BIN_WIDTH: Readonly<Record<number, number>> = { [BIN8]: 1, [BIN16]: 2, [BIN32]: 4 };
-const PROBE = Buffer.from("unwired.probe");
-const PROBE_REQUEST = Buffer.from([TUPLE, REQUEST, BIN8, PROBE.length, ...PROBE, BIN8, 0]);
-
-// A stream's underlying pipe handle, which carries its file descriptor.
-const hasPipeFd = (handle: unknown): handle is { readonly fd: number } =>
-  typeof handle === "object" && handle !== null && "fd" in handle && typeof handle.fd === "number";
-
-function pipeFd(stream: unknown): number {
-  const handle: unknown = typeof stream === "object" && stream !== null ? readMember(stream, "_handle") : undefined;
-  if (!hasPipeFd(handle)) {
-    throw new Error("the compiler's stdio carries no pipe descriptor");
-  }
-  return handle.fd;
-}
-
-// Reads exactly `size` bytes, or null when the compiler's end of the pipe closed first.
-function take(fd: number, size: number): Buffer | null {
-  const bytes = Buffer.alloc(size);
-  for (let at = 0; at < size; ) {
-    const read = readSync(fd, bytes, at, size - at, null);
-    if (read === 0) {
-      return null;
-    }
-    at += read;
-  }
-  return bytes;
-}
-
-function takeBin(fd: number): Buffer | null {
-  const marker = take(fd, 1);
-  const width = marker === null ? undefined : BIN_WIDTH[marker[0] ?? 0];
-  const length = width === undefined ? null : take(fd, width);
-  return width === undefined || length === null ? null : take(fd, length.readUIntBE(0, width));
-}
-
-// Whether the compiler still answered one request of a method it does not know, which it refuses without state.
-function stillAnswers(compiler: ChildProcess): boolean {
-  try {
-    writeSync(pipeFd(compiler.stdin), PROBE_REQUEST);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EPIPE") {
-      return false;
-    }
-    throw error;
-  }
-  const fd = pipeFd(compiler.stdout);
-  return take(fd, 2) !== null && takeBin(fd) !== null && takeBin(fd) !== null;
-}
-
-// Signals the compiler by pid, as an outside guard does: the handle's own kill marks the compiler closed by the run.
-function stop(compiler: ChildProcess, signal: NodeJS.Signals): void {
-  if (compiler.pid === undefined) {
-    return;
-  }
-  process.kill(compiler.pid, signal);
-  while (signal === "SIGTERM" && stillAnswers(compiler)) {
-    // An answered probe is a request the compiler read before its SIGTERM handler ran; the loop ends at its exit.
-  }
-}
-
 // The compiler's process dies after the trial's first group: the run's own error is a dead channel, and disposing the
-// world then fails on the same channel. That second failure is logged, never the thrown error. The compiler traps
-// SIGTERM and exits 0, as it does when an out-of-memory guard stops it, so its end names the outside stop.
-//
-// A trapped SIGTERM only marks the compiler stopping: it answers each request it reads until its signal handler has
-// run, then exits before reading the next, and it never exits while it waits for one. The run is synchronous and idle
-// inside its progress callback, so the case asks the compiler there until its end of the pipe closes, and the run's
-// next request always meets a dead channel.
-test.for([
-  ["SIGKILL", "ended by signal SIGKILL"],
-  ["SIGTERM", COMPILER_STOPPED_FROM_OUTSIDE],
-] as const)(
-  "a compiler that dies mid-run by %s leaves the run's own error thrown and the failed disposal logged",
-  { timeout: 120_000 },
-  async ([signal, end], { plantedTree }) => {
-    const root = await plantedTree(
-      graphTree({
-        [FILE]: [
-          "export interface Row { readonly a: string; readonly b: string }",
-          'export const row: Row = { a: "1", b: "2" };',
-          "export const a = (): string => row.a;",
-        ].join("\n"),
-      }),
-    );
-    const lines: string[] = [];
-    // Only the compilers this run started die: the worker shares its other children with earlier suites, such as the
-    // compiler dependency-cruiser keeps for the module's life, whose pipe a kill would close under its next write.
-    const compilers: ChildProcess[] = [];
-    const watch = (message: unknown): void => {
-      const start = compilerStartOf(message);
-      if (start !== undefined) {
-        compilers.push(start.process);
-      }
-    };
-    let killed = false;
-    subscribe(COMPILER_CHANNEL, watch);
-    let failed: unknown;
-    try {
-      failed = await trialGraph(root, { buckets: ["member-write-only"], limit: null }, (line) => {
-        lines.push(line);
-        if (!killed && line.startsWith("trial groups ")) {
-          killed = true;
-          for (const compiler of compilers) {
-            stop(compiler, signal);
-          }
-        }
-      }).then(
-        () => null,
-        (error: unknown) => error,
-      );
-    } finally {
-      unsubscribe(COMPILER_CHANNEL, watch);
+// world then fails on the same channel. That second failure is logged, never the thrown error. A SIGKILL ends the
+// compiler at once, so the run's next request meets the death; how an outside SIGTERM is told from the world's own
+// close is `compiler-watch.int.test.ts`'s case.
+test("a compiler that dies mid-run by SIGKILL leaves the run's own error thrown and the failed disposal logged", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const root = await plantedTree(
+    graphTree({
+      [FILE]: [
+        "export interface Row { readonly a: string; readonly b: string }",
+        'export const row: Row = { a: "1", b: "2" };',
+        "export const a = (): string => row.a;",
+      ].join("\n"),
+    }),
+  );
+  const lines: string[] = [];
+  // Only the compilers this run started die: the worker shares its other children with earlier suites, such as the
+  // compiler dependency-cruiser keeps for the module's life, whose pipe a kill would close under its next write.
+  const compilers: ChildProcess[] = [];
+  const watch = (message: unknown): void => {
+    const start = compilerStartOf(message);
+    if (start !== undefined) {
+      compilers.push(start.process);
     }
-    expect(killed).toBe(true);
-    expect(failed).toBeInstanceOf(Error);
-    expect(failed).not.toBeInstanceOf(SuppressedError);
-    expect(lines.some((line) => line.includes("did not dispose cleanly"))).toBe(true);
-    // The session names how its compiler ended, when the run failed and the step it was in; the compilers its worlds
-    // closed themselves are no news.
-    expect(lines.filter((line) => line.startsWith("the compiler for "))).toEqual([
-      expect.stringMatching(
-        new RegExp(
-          `^the compiler for ${MERGED_CONFIG.replaceAll(".", String.raw`\.`)} \\(pid \\d+, started in open\\) ${RegExp.escape(end)}; the run failed at \\d{4}-\\S+Z in work$`,
-          "u",
-        ),
+  };
+  let killed = false;
+  subscribe(COMPILER_CHANNEL, watch);
+  let failed: unknown;
+  try {
+    failed = await trialGraph(root, { buckets: ["member-write-only"], limit: null }, (line) => {
+      lines.push(line);
+      if (!killed && line.startsWith("trial groups ")) {
+        killed = true;
+        for (const compiler of compilers) {
+          compiler.kill("SIGKILL");
+        }
+      }
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+  } finally {
+    unsubscribe(COMPILER_CHANNEL, watch);
+  }
+  expect(killed).toBe(true);
+  expect(failed).toBeInstanceOf(Error);
+  expect(failed).not.toBeInstanceOf(SuppressedError);
+  expect(lines.some((line) => line.includes("did not dispose cleanly"))).toBe(true);
+  // The session names how its compiler ended, when the run failed and the step it was in; the compilers its worlds
+  // closed themselves are no news.
+  expect(lines.filter((line) => line.startsWith("the compiler for "))).toEqual([
+    expect.stringMatching(
+      new RegExp(
+        `^the compiler for ${MERGED_CONFIG.replaceAll(".", String.raw`\.`)} \\(pid \\d+, started in open\\) ended by signal SIGKILL; the run failed at \\d{4}-\\S+Z in work$`,
+        "u",
       ),
-    ]);
-    // The run's own error is the dead channel the compiler left, not the disposal's. The next write can hit the broken
-    // pipe before the read sees end of input, so either is the first observation of the death; nothing else is.
-    expect(DEAD_CHANNEL_MESSAGES.some((prefix) => (failed as Error).message.startsWith(prefix))).toBe(true);
-  },
-);
+    ),
+  ]);
+  // The run's own error is the dead channel the compiler left, not the disposal's. The next write can hit the broken
+  // pipe before the read sees end of input, so either is the first observation of the death; nothing else is.
+  expect(DEAD_CHANNEL_MESSAGES.some((prefix) => (failed as Error).message.startsWith(prefix))).toBe(true);
+});
 
 test("the graph verbs refuse a build's options and a compiler profile on a dump before any world loads", { timeout: 120_000 }, async ({ runCli, scratch }) => {
   const onDump = (flag: string): ReturnType<typeof runCli> => runCli("unwired", ["graph", `--root=${scratch}`, `--from=${join(scratch, "graph.dump")}`, flag]);

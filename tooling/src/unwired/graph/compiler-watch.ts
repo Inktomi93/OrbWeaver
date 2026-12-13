@@ -6,7 +6,7 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CompilerStart } from "../native.ts";
-import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerStartOf } from "../native.ts";
+import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerEndingOf, compilerStartOf } from "../native.ts";
 
 // How long a failed run waits for a compiler it did not close to report its exit: a dead compiler's pipe fails at once,
 // and Node delivers the exit on the next turns of its loop.
@@ -18,26 +18,25 @@ interface StartedCompiler {
   readonly step: string;
 }
 
-/** The end of a compiler nothing in the run closed that exited 0: the compiler traps SIGTERM and SIGINT and exits clean,
- *  so a signal from outside the run stopped it, such as an out-of-memory guard's (earlyoom sends SIGTERM). */
-export const COMPILER_STOPPED_FROM_OUTSIDE = "exited with code 0, stopped by a SIGTERM or SIGINT from outside the run, such as an out-of-memory guard's";
-
-// How a compiler process ended, or null while it runs.
+// How a compiler process ended, or null while it runs. The compiler traps no signal, so an out-of-memory guard's
+// SIGTERM (earlyoom's) ends it by that signal.
 const endOf = (child: ChildProcess): string | null => {
   if (child.signalCode !== null) {
     return `ended by signal ${child.signalCode}`;
   }
-  if (child.exitCode === 0 && !child.killed) {
-    return COMPILER_STOPPED_FROM_OUTSIDE;
-  }
   return child.exitCode === null ? null : `exited with code ${String(child.exitCode)}`;
 };
 
-// A compiler its world closed: asked to stop, and gone with exit code 0.
-const closedClean = (child: ChildProcess): boolean => child.killed && child.signalCode === null && child.exitCode === 0;
+// The API's close ends the compiler's input and then sends it SIGTERM, so a compiler its world closed is gone by
+// whichever lands first: exit code 0 at the end of its input, or the signal.
+const endedByClose = (child: ChildProcess): boolean => child.exitCode === 0 || child.signalCode === "SIGTERM";
 
 export class CompilerWatch implements Disposable {
   readonly #started: StartedCompiler[] = [];
+  // The compilers a world closed while they still answered. An outside SIGTERM ends a compiler the same way the close
+  // does, and the close's own kill reaches a dead compiler that is not yet reaped, so neither `killed` nor the signal
+  // tells the two apart: only whether the compiler answered as its world closed it.
+  readonly #closedLive = new WeakSet<ChildProcess>();
   readonly #step: () => string;
   readonly #onCompiler = (message: unknown): void => {
     const start = compilerStartOf(message);
@@ -45,6 +44,13 @@ export class CompilerWatch implements Disposable {
       this.#started.push({ start, step: this.#step() });
       this.#onStart(start);
     }
+  };
+  readonly #onCompilerEnding = (message: unknown): void => {
+    const ending = compilerEndingOf(message);
+    if (ending?.answering === true) {
+      this.#closedLive.add(ending.process);
+    }
+    this.#onEnding();
   };
   readonly #onStart: (start: CompilerStart) => void;
   readonly #onEnding: () => void;
@@ -56,12 +62,12 @@ export class CompilerWatch implements Disposable {
     this.#onStart = onStart;
     this.#onEnding = onEnding;
     subscribe(COMPILER_CHANNEL, this.#onCompiler);
-    subscribe(COMPILER_ENDING_CHANNEL, this.#onEnding);
+    subscribe(COMPILER_ENDING_CHANNEL, this.#onCompilerEnding);
   }
 
   /** Log each compiler that ended on its own before the run failed, with its exit code or signal, when the run failed
-   *  and the step it was in. A compiler its world closed ends clean (`killed`, exit code 0) and is no news; one that died
-   *  first and was closed after it still ended by its own signal or code. */
+   *  and the step it was in. A compiler its world closed while it still answered is no news; one that died first and
+   *  was closed after it still ended by its own signal or code. */
   async noteEnds(failedAt: Date, step: string, log: (line: string) => void): Promise<void> {
     const open = this.#started;
     const pending = open.filter(({ start }) => endOf(start.process) === null).map(({ start }) => once(start.process, "exit"));
@@ -72,7 +78,7 @@ export class CompilerWatch implements Disposable {
     }
     for (const { start, step: started } of open) {
       const end = endOf(start.process);
-      if (end !== null && !closedClean(start.process)) {
+      if (end !== null && !(this.#closedLive.has(start.process) && endedByClose(start.process))) {
         log(
           `the compiler for ${start.config} (pid ${String(start.process.pid)}, started in ${started}) ${end}; the run failed at ${failedAt.toISOString()} in ${step}`,
         );
@@ -82,6 +88,6 @@ export class CompilerWatch implements Disposable {
 
   [Symbol.dispose](): void {
     unsubscribe(COMPILER_CHANNEL, this.#onCompiler);
-    unsubscribe(COMPILER_ENDING_CHANNEL, this.#onEnding);
+    unsubscribe(COMPILER_ENDING_CHANNEL, this.#onCompilerEnding);
   }
 }

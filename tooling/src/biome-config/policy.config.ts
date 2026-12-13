@@ -578,7 +578,7 @@ export const BIOME_POLICY = {
       linter: {
         enabled: false,
         rules: {
-          recommended: false,
+          preset: "none",
         },
       },
     },

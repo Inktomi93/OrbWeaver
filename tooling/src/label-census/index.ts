@@ -530,11 +530,10 @@ class NameResolver {
   }
 
   parsed(path: string): ParsedTest | undefined {
-    if (!this.#parsed.has(path)) {
+    return this.#parsed.getOrInsertComputed(path, () => {
       const source = this.#read(path);
-      this.#parsed.set(path, source === undefined ? undefined : parsedTest(source, this.#aliases));
-    }
-    return this.#parsed.get(path);
+      return source === undefined ? undefined : parsedTest(source, this.#aliases);
+    });
   }
 
   // Every name expression an argument can hold: its arms, the elements of a list, and what a local constant declares.

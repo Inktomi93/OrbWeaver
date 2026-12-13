@@ -723,9 +723,7 @@ function operatorEgressAllowlist(raw: string | undefined): {
   // The narrower spelling is the host's last word, the precedence the private-endpoint allowlist rules.
   const allowlist = new Map<string, ReadonlySet<number> | null>(scoped);
   for (const host of bare) {
-    if (!allowlist.has(host)) {
-      allowlist.set(host, null);
-    }
+    allowlist.getOrInsert(host, null);
   }
   return { allowlist, refused };
 }

@@ -458,9 +458,7 @@ export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<Mi
   // Dedupe by id in list order — a row present in two lists keeps its first (chat-list) entry.
   const byId = new Map<string, ModelCatalogEntry>();
   for (const entry of [chat, ...kinds.flatMap((kind) => (kind.status === "fulfilled" ? [kind.value] : []))].flat()) {
-    if (!byId.has(entry.id)) {
-      byId.set(entry.id, entry);
-    }
+    byId.getOrInsert(entry.id, entry);
   }
   const entries = [...byId.values()];
   const failed = KIND_LISTS.flatMap((list, index) => {

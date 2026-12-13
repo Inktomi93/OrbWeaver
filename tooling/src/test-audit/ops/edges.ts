@@ -166,8 +166,7 @@ export function buildEdges(inputs: BuildInputs): BuildSummary {
       edges.push(...held.map((ref): Edge => ({ ...base, ...ref, edgeRevision: auditCase.revision, source: "trace" })));
       continue;
     }
-    const filled = reached.get(auditCase.testPath) ?? codegraphRefs(codegraph, auditCase.testPath);
-    reached.set(auditCase.testPath, filled);
+    const filled = reached.getOrInsertComputed(auditCase.testPath, () => codegraphRefs(codegraph, auditCase.testPath));
     if (filled.length === 0) {
       unreached += 1;
     }

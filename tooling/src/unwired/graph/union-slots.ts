@@ -1952,7 +1952,9 @@ function* expandedRead(
 // The members named `property` in an interface or a type literal, and what an interface extends, still scoped to it.
 function memberSteps(members: readonly Node[], property: string, bindings: Bindings): readonly Scoped[] {
   return members.flatMap((member) =>
-    isPropertySignatureDeclaration(member) && propertyName(member.name) === property ? [{ node: member.type, property: null, bindings }] : [],
+    isPropertySignatureDeclaration(member) && propertyName(member.name) === property && member.type !== undefined
+      ? [{ node: member.type, property: null, bindings }]
+      : [],
   );
 }
 

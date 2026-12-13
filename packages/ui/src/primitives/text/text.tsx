@@ -27,7 +27,7 @@ type TextAxes = Omit<VariantProps<typeof textVariants>, "tone" | "ink">;
 
 // `hoverCue` and the line cap leave the recipe's independent axes for `TextCue` and `TextCap`, because one arm erases another axis.
 // `prose` leaves for `TextProse`, which pairs it with the measure.
-interface TextOwnProps extends ComponentProps<"p">, Omit<TextAxes, "hoverCue" | "clamp" | "lines" | "receded" | "unpainted" | "prose"> {
+interface TextOwnProps extends ComponentProps<"p">, Omit<TextAxes, "hoverCue" | "clamp" | "lines" | "truncate" | "receded" | "unpainted" | "prose"> {
   /** @defaultValue "p" — the body intrinsic to render. Headings use <Heading>, never `as="h1"`. */
   as?: TextElement;
 }
@@ -36,7 +36,10 @@ interface TextOwnProps extends ComponentProps<"p">, Omit<TextAxes, "hoverCue" | 
 type TextCue = { hoverCue?: "lift" | undefined } | { hoverCue?: "nudge" | undefined; width?: undefined };
 
 // `lines` caps the run at N lines and reserves them, and its `line-clamp` replaces the cap `clamp` wrote: a run takes one of the two.
-type TextCap = { clamp?: TextAxes["clamp"]; lines?: undefined } | { clamp?: undefined; lines?: TextAxes["lines"] };
+// `truncate`'s nowrap replaces the `whitespace-normal` that lets a `lines` clamp wrap, so `lines` takes no `truncate` either.
+type TextCap =
+  | { clamp?: TextAxes["clamp"]; lines?: undefined; truncate?: TextAxes["truncate"] }
+  | { clamp?: undefined; lines?: TextAxes["lines"]; truncate?: false | undefined };
 
 // `unpainted` hides the run's paint while keeping its box and name, and `receded`'s opacity would replace it: a run takes one of the two.
 type TextPaint = { receded?: TextAxes["receded"]; unpainted?: undefined } | { receded?: undefined; unpainted?: TextAxes["unpainted"] };
@@ -203,7 +206,7 @@ export function Text({
   );
 }
 
-interface HeadingOwnProps extends ComponentProps<"h1">, Omit<TextAxes, "hoverCue" | "clamp" | "lines" | "receded" | "unpainted" | "prose"> {
+interface HeadingOwnProps extends ComponentProps<"h1">, Omit<TextAxes, "hoverCue" | "clamp" | "lines" | "truncate" | "receded" | "unpainted" | "prose"> {
   /** The heading rank 1-6 — REQUIRED, renders the matching real h1-h6 (no styled-div headings). */
   level: HeadingLevel;
 }

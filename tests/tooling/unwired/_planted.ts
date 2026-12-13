@@ -462,19 +462,30 @@ export function tailwindVariants(): Record<string, string> {
 // The server package owns hono; the route pass recognises a route and a parameter read by hono's own declarations.
 const SERVER_MANIFEST = join(import.meta.dirname, "../../../packages/server/package.json");
 const HONO_PACKAGE = "hono";
-const HONO_TYPES = "dist/types";
 
-/** The installed hono declarations at `node_modules/hono`. */
+// The `types` entry of an installed package's manifest.
+function typesEntry(packageFolder: string): string {
+  const manifest: unknown = JSON.parse(readFileSync(join(packageFolder, "package.json"), "utf8"));
+  if (typeof manifest !== "object" || manifest === null || !("types" in manifest) || typeof manifest.types !== "string") {
+    throw new Error(`${packageFolder}/package.json names no types entry`);
+  }
+  return manifest.types;
+}
+
+/** The installed hono declarations at `node_modules/hono`, from the folder its manifest's `types` entry sits in. */
 export function hono(): Record<string, string> {
   // hono's exports map hides its package.json, so its folder is read off the module it resolves to
   const entry = createRequire(SERVER_MANIFEST).resolve(HONO_PACKAGE);
   const folder = `${sep}node_modules${sep}${HONO_PACKAGE}${sep}`;
-  const types = join(entry.slice(0, entry.lastIndexOf(folder) + folder.length), HONO_TYPES);
+  const packageFolder = entry.slice(0, entry.lastIndexOf(folder) + folder.length);
+  const typesFile = typesEntry(packageFolder);
+  const typesFolder = dirname(typesFile);
+  const types = join(packageFolder, typesFolder);
   const at = `node_modules/${HONO_PACKAGE}`;
   const declarations = readdirSync(types, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(DECLARATION));
   return {
-    [`${at}/package.json`]: JSON.stringify({ name: HONO_PACKAGE, types: `${HONO_TYPES}/index.d.ts` }),
-    ...Object.fromEntries(declarations.map((name) => [`${at}/${HONO_TYPES}/${name}`, readFileSync(join(types, name), "utf8")])),
+    [`${at}/package.json`]: JSON.stringify({ name: HONO_PACKAGE, types: typesFile }),
+    ...Object.fromEntries(declarations.map((name) => [`${at}/${typesFolder}/${name}`, readFileSync(join(types, name), "utf8")])),
   };
 }
 

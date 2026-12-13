@@ -50,10 +50,7 @@ export function programForSource(root: string, configPath: string, fileName: str
     if (name === fileName) {
       return ts.createSourceFile(name, source, version, true);
     }
-    if (!owner.parsed.has(name)) {
-      owner.parsed.set(name, read(name, version, onError, create));
-    }
-    return owner.parsed.get(name);
+    return owner.parsed.getOrInsertComputed(name, () => read(name, version, onError, create));
   };
   const exists = host.fileExists.bind(host);
   host.fileExists = (name): boolean => name === fileName || exists(name);

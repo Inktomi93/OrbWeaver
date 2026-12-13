@@ -23,6 +23,7 @@ import {
   wireJsonRule,
 } from "./general.ts";
 import { DB_SCHEMA_RESTRICTIONS, SERVER_HARD_RESTRICTIONS, TYPE_SHAPE_RESTRICTIONS } from "./general-policy.ts";
+import { preferGetOrInsertRule } from "./get-or-insert.ts";
 import { handBuiltScrubRule, rawInjectedFetchRule, unboundedReplyReadRule } from "./inference-http.ts";
 import { inlineUnionAliasRule } from "./inline-union.ts";
 import { moduleStateRule } from "./module-state.ts";
@@ -360,6 +361,7 @@ export function createOrbPlugin(options: {
       "no-direct-row-reads": directRowReadRule,
       "no-context-returntype": contextReturnTypeRule,
       "prefer-to-sorted": preferToSortedRule,
+      "prefer-get-or-insert": preferGetOrInsertRule,
       "no-resolution-cast": noResolutionCastRule,
       "sole-item-read": soleItemReadRule,
       "closed-model-ids": closedModelIdsRule,

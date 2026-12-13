@@ -989,7 +989,7 @@ export function keyLiterals(node: Node | undefined): readonly string[] | null {
 // A pattern literal's members, a nested literal's too: `{ _: { name: infer N } }` matches by every key it spells.
 function patternMembers(node: TypeNode): readonly PropertySignatureDeclaration[] {
   return typeLiteralsIn(node).flatMap(({ members }) =>
-    members.filter(isPropertySignatureDeclaration).flatMap((member) => [member, ...patternMembers(member.type)]),
+    members.filter(isPropertySignatureDeclaration).flatMap((member) => [member, ...(member.type === undefined ? [] : patternMembers(member.type))]),
   );
 }
 

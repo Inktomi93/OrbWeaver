@@ -107,8 +107,7 @@ function rosterLabels(speakerCandidates: readonly SpeakerCandidate[]): RoundLabe
     if (trimmed.length === 0) {
       return name;
     }
-    const known = others.get(identity) ?? next(trimmed);
-    others.set(identity, known);
+    const known = others.getOrInsertComputed(identity, () => next(trimmed));
     return known;
   };
   return { seats, other };

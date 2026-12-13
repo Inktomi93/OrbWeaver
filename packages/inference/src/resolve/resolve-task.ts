@@ -247,8 +247,7 @@ export async function modelTasks(ctx: ResolverContext, connection: UserConnectio
   const folds = new Map<string, ReturnType<typeof connectionCapability>>();
   const foldOf = (slot: SelectedRoute): ReturnType<typeof connectionCapability> => {
     const key = `${String(provider.routes.indexOf(slot.route))}:${slot.api ?? ""}`;
-    const folded = folds.get(key) ?? connectionCapability(ctx, { provider, behaved, connection, kind, slot });
-    folds.set(key, folded);
+    const folded = folds.getOrInsertComputed(key, () => connectionCapability(ctx, { provider, behaved, connection, kind, slot }));
     return folded;
   };
   return tasks.filter((task) =>

@@ -59,8 +59,7 @@ function indexManifest(manifest: StagedManifest): StagedNode {
     const leaf = segments.pop() ?? file.path;
     let node = root;
     for (const segment of segments) {
-      const child = node.directories.get(segment) ?? emptyNode();
-      node.directories.set(segment, child);
+      const child = node.directories.getOrInsertComputed(segment, () => emptyNode());
       node = child;
     }
     node.files.set(leaf, file);

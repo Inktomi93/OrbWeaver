@@ -339,8 +339,7 @@ export function referencedClassConstants(sources: readonly Source[]): ClassConst
   const readers = new Map<string, ConstantReader[]>();
   const queue: string[] = [];
   const keyOf = (path: string, sf: ts.SourceFile, name: string): string | undefined => {
-    const brought = imports.get(path) ?? importedConstants(path, sf, known);
-    imports.set(path, brought);
+    const brought = imports.getOrInsertComputed(path, () => importedConstants(path, sf, known));
     return constInitializers(sf).has(name) ? `${path}#${name}` : brought.get(name);
   };
   const wear = (key: string, reader: ConstantReader): void => {

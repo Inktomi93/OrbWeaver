@@ -106,8 +106,7 @@ export function createRpgFlushBarrier(onTimeout: FlushBarrierOnTimeout, schedule
       } else {
         turnSignal.addEventListener("abort", onTurnAbort, { once: true });
       }
-      const set = inFlight.get(chatId) ?? new Set<InFlightFlush>();
-      inFlight.set(chatId, set);
+      const set = inFlight.getOrInsertComputed(chatId, () => new Set<InFlightFlush>());
       const entry: InFlightFlush = { ownerUserId, controller, tracked: Promise.resolve() };
       // Registered BEFORE the body runs: the in-flight entry must exist the instant `onTurnCompleted` is called
       // (the stale-read race the header describes) AND before `run` can reach its first await.

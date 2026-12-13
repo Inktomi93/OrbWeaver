@@ -104,9 +104,7 @@ function dedupeByEntryId(sources: readonly AssembleWorldEntry[][]): AssembleWorl
   const seen = new Map<WorldEntryId, AssembleWorldEntry>();
   for (const source of sources) {
     for (const entry of source) {
-      if (!seen.has(entry.id)) {
-        seen.set(entry.id, entry);
-      }
+      seen.getOrInsert(entry.id, entry);
     }
   }
   return [...seen.values()];

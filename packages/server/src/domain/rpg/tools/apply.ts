@@ -64,9 +64,7 @@ export function buildActorRefIndex(participants: readonly { readonly actorRef: R
   const player = participants.find((r) => r.actorRef.kind === "user");
   if (player !== undefined) {
     for (const alias of PLAYER_SELF_ALIASES) {
-      if (!index.has(alias)) {
-        index.set(alias, player.actorRef);
-      }
+      index.getOrInsert(alias, player.actorRef);
     }
   }
   return index;

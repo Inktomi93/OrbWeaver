@@ -62,6 +62,18 @@ index 135007c7b03047daf5be89bcb028955cd2af77eb..eb29d5831294aa5cc7aad4a202dd5a64
    /**
     * Returns a string identifying the operating system platform for which
     * the Node.js binary was compiled. The value is set at compile time.
+diff --git a/types/modules/ast-grep.d.ts b/types/modules/ast-grep.d.ts
+--- a/types/modules/ast-grep.d.ts
++++ b/types/modules/ast-grep.d.ts
+@@ -695,7 +695,7 @@
+    * All named nodes' kinds that are usable in ast-grep rule
+    * NOTE: SgNode can return kind not in this list
+    */
+-  export type NamedKinds<M extends TypesMap> = ResolveType<M, keyof M & string>;
++  export type NamedKinds<M extends TypesMap> = ResolveType<M, keyof M & string> & string;
+
+   /**
+    * See open-ended unions / string literal completion in TypeScript
 diff --git a/types/modules/runtime.d.ts b/types/modules/runtime.d.ts
 index 5b49621959a2f34ebed3edbe4759c2eceb26a92c..ab01b73b667a95c02d646e63f9d0b2ec90f78fb8 100644
 --- a/types/modules/runtime.d.ts

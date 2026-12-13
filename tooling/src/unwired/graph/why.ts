@@ -100,9 +100,7 @@ export function carriedEntries(
   const given = new Map<string, CarryStep>();
   for (const step of steps) {
     const id = stepId(step.to, step.role, step.product);
-    if (!given.has(id)) {
-      given.set(id, step);
-    }
+    given.getOrInsert(id, step);
   }
   const label = (key: DeclKey): string => {
     const info = decls.get(key);
@@ -157,11 +155,7 @@ export class WhyTracker {
   }
 
   note(key: DeclKey, role: Role, file: string, at: number): void {
-    let candidate = this.#candidates.get(key);
-    if (candidate === undefined) {
-      candidate = this.#candidate(key);
-      this.#candidates.set(key, candidate);
-    }
+    const candidate = this.#candidates.getOrInsertComputed(key, () => this.#candidate(key));
     if (!candidate) {
       return;
     }

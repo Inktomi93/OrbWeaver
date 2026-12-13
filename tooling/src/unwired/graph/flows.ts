@@ -593,9 +593,7 @@ function shadowedBySpread(node: Node | undefined): ReadonlySet<string> {
 function siteNodesOf(sites: FileSites): ReadonlyMap<number, Node> {
   const out = new Map<number, Node>();
   const add = (at: number, node: Node): void => {
-    if (!out.has(at)) {
-      out.set(at, node);
-    }
+    out.getOrInsert(at, node);
   };
   for (const { node } of sites.handedWhole) {
     const value = isSpreadElement(node) ? node.expression : node;
@@ -2623,10 +2621,20 @@ function* declaredPropertyType(state: GraphState, signature: Signature, { index,
   return at;
 }
 
-// A type's arms besides `null` and `undefined` when every one is a type parameter, else null.
+// A type's arms besides `null` and `undefined` when every one is a type parameter, else null. An intersection arm
+// counts by its type parameter members: the call infers them from the value (`variants?: V & Record<…>`), and the rest
+// of the intersection only checks it.
 function* typeParameterArms(type: Type): APIRequestGenerator<readonly Type[] | null> {
   const arms = (yield* constituents(type)).filter((arm) => !(hasFlag(arm.flags, TypeFlags.Undefined) || hasFlag(arm.flags, TypeFlags.Null)));
-  return arms.length > 0 && arms.every((arm) => arm.isTypeParameter()) ? arms : null;
+  const parameters: Type[] = [];
+  for (const arm of arms) {
+    const members = arm.isIntersectionType() ? (yield* arm.getTypes.gen()).filter((member) => member.isTypeParameter()) : [arm];
+    if (members.length === 0 || !members.every((member) => member.isTypeParameter())) {
+      return null;
+    }
+    parameters.push(...members);
+  }
+  return parameters.length > 0 ? parameters : null;
 }
 
 // A declared type without its `null` and `undefined` arms. A type typed only by unconstrained type parameters is kept

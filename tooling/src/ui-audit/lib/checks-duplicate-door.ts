@@ -27,9 +27,7 @@ function doorHomes(bucket: readonly ActionDoorInput[]): ActionDoorInput[] {
   const lists = new Map<string, Map<string, Map<string, ActionDoorInput>>>();
   for (const door of bucket) {
     const home = door.listKey === null || door.itemKey === null ? free : nestedMap(nestedMap(lists, door.listKey), door.itemKey);
-    if (!home.has(door.path)) {
-      home.set(door.path, door);
-    }
+    home.getOrInsert(door.path, door);
   }
   const homes = [...free.values()];
   for (const items of lists.values()) {

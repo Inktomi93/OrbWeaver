@@ -393,9 +393,7 @@ async function importCollectedWorlds(
       reused += 1;
     }
     // A multi-profile upload can carry one name twice; the first profile's book keeps it, as personas do.
-    if (!landed.has(world.book.name)) {
-      landed.set(world.book.name, bookResult.worldBookId);
-    }
+    landed.getOrInsert(world.book.name, bookResult.worldBookId);
     notes.push({
       name: bookResult.name,
       renamedFrom: bookResult.renamedFrom,
