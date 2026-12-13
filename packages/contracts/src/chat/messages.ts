@@ -83,6 +83,17 @@ export const CHAT_MESSAGE_LIST_MAX_LIMIT = 100;
  *  row over 50,000 is a user message in an imported SillyTavern chat. A real row over the cap moves this number;
  *  it never shortens the row. */
 export const MESSAGE_TEXT_MAX_CHARS = 4_000_000;
+/** The `message_variants` columns, by their drizzle names, that {@link MESSAGE_TEXT_MAX_CHARS} caps. The canon writers
+ *  check each one, and `orb/canon-text-write` refuses a write of one outside them. */
+export const MESSAGE_TEXT_CAPPED_COLUMNS = [
+  "content",
+  "rawContent",
+  "reasoning",
+  "preContinueContent",
+  "preContinueReasoning",
+  "lastContinuationContent",
+  "lastContinuationReasoning",
+] as const;
 /** The longest file name a sent attachment is named by in the transcript and to the model. */
 export const ATTACHMENT_NAME_MAX_CHARS = 200;
 /** The alt a sent attachment carries when no file name came with it: the transcript names it by its kind instead. */

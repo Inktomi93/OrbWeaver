@@ -1,9 +1,10 @@
 // Exercise the effective native identity-root and vector-substrate boundaries through the real flat config.
 import { join } from "node:path";
+import { MESSAGE_TEXT_CAPPED_COLUMNS } from "@orb/contracts/chat";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { CANON_TEXT_COLUMNS, VECTOR_TABLES } from "../../tooling/src/eslint/security-policy.ts";
+import { VECTOR_TABLES } from "../../tooling/src/eslint/security-policy.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
 import { scaledBudget } from "./_load-budget.ts";
 
@@ -531,7 +532,7 @@ test("only the canon writers insert a message variant or write its text, whateve
   ]) {
     for (const source of [
       "export const w = (db: D) => db.update(messageVariants).set({ content }).where(w);",
-      ...CANON_TEXT_COLUMNS.map((column) => `export const w = (db: D, text: string) => db.update(messageVariants).set({ ${column}: text });`),
+      ...MESSAGE_TEXT_CAPPED_COLUMNS.map((column) => `export const w = (db: D, text: string) => db.update(messageVariants).set({ ${column}: text });`),
       'export const w = (db: D, text: string) => db.update(messageVariants).set({ "content": text });',
       "export const w = (db: D, key: string, text: string) => db.update(messageVariants).set({ [key]: text });",
       "export const w = (tx: D, text: string) => tx.update(schema.messageVariants).set({ reasoning: text });",

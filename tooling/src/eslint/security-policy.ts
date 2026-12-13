@@ -1,3 +1,4 @@
+import { MESSAGE_TEXT_CAPPED_COLUMNS } from "@orb/contracts/chat";
 import { SERVER_SOURCE_ROOT } from "../floor/shared-facts/source-globs.ts";
 import { SCRUBBER_FACTORY } from "./ambient.ts";
 import type { OwnedTableRow } from "./owned-table.ts";
@@ -219,18 +220,6 @@ const RAW_USERS_WRITE_TEXT = "/\\b(?:insert(?:\\s+or\\s+\\w+)?\\s+into|replace\\
 
 const RAW_USERS_WRITE_HEAD = "/\\b(?:insert(?:\\s+or\\s+\\w+)?\\s+into|replace\\s+into|update(?:\\s+or\\s+\\w+)?)\\s+[`\"']?$/i";
 
-/** The `messageVariants` text columns the canon writers cap at `MESSAGE_TEXT_MAX_CHARS`; `CappedTextColumn` in
- *  `packages/server/src/domain/chat/persistence/canon-write.ts` names the same set. */
-export const CANON_TEXT_COLUMNS = [
-  "content",
-  "rawContent",
-  "reasoning",
-  "preContinueContent",
-  "preContinueReasoning",
-  "lastContinuationContent",
-  "lastContinuationReasoning",
-] as const;
-
 const variantsTableAt = (path: string): string =>
   `:matches([${path}.type='Identifier'][${path}.name='messageVariants'], [${path}.type='MemberExpression']${memberAt(path, "messageVariants")}, [${path}.type=/^TS(As|Satisfies|NonNull)Expression$/][${path}.expression.name='messageVariants'])`;
 
@@ -247,7 +236,7 @@ export const CANON_TEXT_WRITE_RESTRICTIONS = [
     selectors: [
       `CallExpression${memberAt("callee", "insert")}${variantsTableAt("arguments.0")}`,
       `CallExpression:matches([callee.name='insertRowsAsJson'], ${memberAt("callee", "insertRowsAsJson")})${variantsTableAt("arguments.1")}`,
-      `${VARIANTS_UPDATE_SET} > ObjectExpression > Property${keySpelled(alternation(CANON_TEXT_COLUMNS))}`,
+      `${VARIANTS_UPDATE_SET} > ObjectExpression > Property${keySpelled(alternation(MESSAGE_TEXT_CAPPED_COLUMNS))}`,
       `${VARIANTS_UPDATE_SET} > ObjectExpression > ${DYNAMIC_KEY}`,
       `CallExpression${DYNAMIC_CALLEE}${variantsTableAt("arguments.0")}`,
       // Rebinding hides the table name from every write position above.
