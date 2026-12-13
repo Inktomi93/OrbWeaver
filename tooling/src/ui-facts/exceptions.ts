@@ -1,6 +1,7 @@
 // The checked-in exceptions: a site the report leaves out, each with the ruling that permits it. An entry without a citation is refused.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { UsageError } from "../floor/cli/run-tool.ts";
 import type { Site } from "./sites.ts";
 
@@ -16,14 +17,18 @@ export interface ExceptionEntry {
   readonly ruling: string;
 }
 
+// The file is authored beside this reader, so every key is declared and a misspelt one refuses.
+const exceptionsFileSchema = z.strictObject({ entries: z.array(z.unknown()).optional() });
+const exceptionEntrySchema = z.strictObject({ kind: z.string(), at: z.string(), ruling: z.string().regex(CITATION) });
+
 export function parseExceptions(text: string): readonly ExceptionEntry[] {
-  const parsed = JSON.parse(text) as { readonly entries?: readonly Partial<ExceptionEntry>[] };
-  const entries = parsed.entries ?? [];
+  const entries = exceptionsFileSchema.parse(JSON.parse(text)).entries ?? [];
   return entries.map((entry, index) => {
-    if (entry.kind === undefined || entry.at === undefined || entry.ruling === undefined || !CITATION.test(entry.ruling)) {
+    const parsed = exceptionEntrySchema.safeParse(entry);
+    if (!parsed.success) {
       throw new UsageError(`${EXCEPTIONS_FILE} entry ${index}: kind, at and a ruling that cites a D-number or a docs/law or docs/adr path are required`);
     }
-    return { kind: entry.kind, at: entry.at, ruling: entry.ruling };
+    return parsed.data;
   });
 }
 

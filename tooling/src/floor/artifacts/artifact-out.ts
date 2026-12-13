@@ -11,6 +11,7 @@ import type { InstrumentCurrentScope } from "./artifact-scope.ts";
 import { instrumentCurrentScopeSchema } from "./artifact-scope.ts";
 import type { RunAlias, RunSlot } from "./artifacts.ts";
 import { openRunSlot, print, publishRunSlot, REPO_ROOT, reportsPath } from "./artifacts.ts";
+import { runIdSchema } from "./run-retention.ts";
 
 // ── THE RENDERED INSTRUMENTS' RUN ────────────────────────────────────────────────────────────
 // The run-slot machinery slots the VERDICT instruments (verify, structure, test, ct) and deliberately left the
@@ -200,7 +201,7 @@ export interface InstrumentRunCompletion {
  *  owns both. Two callers: the daemon's per-call adoption, and the session sweep settling a dead
  *  session's slot through `publishRunSlot(root, slot, [])`. */
 export function adoptRunSlot(root: string, instrument: string, slotDir: string): RunSlot {
-  return { instrument, runId: basename(slotDir), dir: slotDir, relDir: relative(root, slotDir), racing: [] };
+  return { instrument, runId: runIdSchema.parse(basename(slotDir)), dir: slotDir, relDir: relative(root, slotDir), racing: [] };
 }
 
 /** Open THIS process's instrument run. Every `artifactDir`/`artifactFile` call after it lands in the

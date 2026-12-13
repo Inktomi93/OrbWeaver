@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import process, { env } from "node:process";
 import { pnpmInvocation } from "@orb/tooling/floor/host/platform";
 import { parse } from "yaml";
+import { z } from "zod";
 
 const WORKSPACE_FILE = "pnpm-workspace.yaml";
 // Longer than any one release wave, so a child published a few minutes after its parent is mature too.
@@ -14,14 +15,17 @@ const RESOLVE_MARGIN_MINUTES = 60;
 const TYPESCRIPT = "typescript";
 const PLAYWRIGHT = "@playwright/test";
 
-interface Workspace {
-  readonly minimumReleaseAge: number;
-  readonly catalog: Readonly<Record<string, string>>;
-  readonly patchedDependencies?: Readonly<Record<string, string>>;
-}
+// The workspace settings this script reads; pnpm owns the rest of the file.
+const workspaceSchema = z
+  .object({
+    minimumReleaseAge: z.number(),
+    catalog: z.record(z.string(), z.string()),
+    patchedDependencies: z.record(z.string(), z.string()).optional(),
+  })
+  .strip();
 
-function readWorkspace(): Workspace {
-  return parse(readFileSync(WORKSPACE_FILE, "utf8")) as Workspace;
+function readWorkspace(): z.infer<typeof workspaceSchema> {
+  return workspaceSchema.parse(parse(readFileSync(WORKSPACE_FILE, "utf8")));
 }
 
 /** `@scope/name@1.2.3` → `@scope/name`: the version starts at the last `@` that is not the scope's. */

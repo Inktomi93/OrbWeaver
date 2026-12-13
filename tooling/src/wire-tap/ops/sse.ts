@@ -178,6 +178,11 @@ export async function sseOp(argv: readonly string[]): Promise<number> {
     // operator read the transcript as covering both (#971).
     throw new UsageError("usage: pnpm sse-tap <chatId>");
   }
+  const parsedChatId = typeIdSchema(ID_PREFIX.chat).safeParse(chatIdArg);
+  if (!parsedChatId.success) {
+    throw new UsageError(`usage: pnpm sse-tap <chatId> — "${chatIdArg}" is not a chat id`);
+  }
+  const chatId = parsedChatId.data;
   const env = readEnv();
   const client = buildClient(env);
 
@@ -185,7 +190,6 @@ export async function sseOp(argv: readonly string[]): Promise<number> {
   process.stdout.write("press Ctrl-C to exit\n\n");
 
   const socketId = brandedId("SocketId").parse(globalThis.crypto.randomUUID());
-  const chatId = typeIdSchema(ID_PREFIX.chat).parse(chatIdArg);
   // ZERO HYGIENE (#409): the frame POPULATION this tap observed. A silent room is a legitimate outcome
   // here — unlike a budget probe, a tap has no apparatus-absence signal to key on (the withhold-not-
   // throw gate above means a non-member gets an OPEN, SILENT stream) — so an empty population stays a
