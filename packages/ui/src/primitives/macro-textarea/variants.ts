@@ -26,7 +26,7 @@ export const macroTextareaVariants = tv({
         data-inside:mbs-0
       `,
     ],
-    groupLabel: "px-block py-field text-label leading-label font-semibold tracking-caps text-muted-foreground uppercase",
+    groupLabel: `px-block py-field ${CAPTION} font-semibold tracking-caps uppercase`,
     item: [
       `
         flex cursor-pointer items-start justify-between gap-block px-block py-field text-start text-body leading-body text-foreground outline-none select-none

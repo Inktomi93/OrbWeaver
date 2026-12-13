@@ -1,4 +1,4 @@
-import { tv } from "#lib";
+import { FIELD_ROW, tv } from "#lib";
 
 // The copy control's frame. The row wraps, so a failed copy's field (`basis-full`) takes a whole line of
 // its own in place of the subject, and the press and status follow on the next line. An empty status is
@@ -8,7 +8,7 @@ export const copyButtonVariants = tv({
   slots: {
     // The failed state caps the whole block at the prose measure: the field keeps a full line of its own
     // (a cap on the field alone would let the button wrap up beside it) without spanning a wide page.
-    root: "flex flex-wrap items-center gap-field data-[state=failed]:max-inline-(--reading-measure-prose)",
+    root: `${FIELD_ROW} flex-wrap data-[state=failed]:max-inline-(--reading-measure-prose)`,
     // `contents` adds no box, but the wrap rule inherits through it: the subject is machine text (a version line, a command, a link) with few
     // break points, and a flex item holds its longest unbroken run as its minimum, so at enlarged text that run held the row wider than its
     // column. `wrap-anywhere` also lowers that minimum, so the run breaks inside the column.

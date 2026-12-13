@@ -1,4 +1,4 @@
-import { CAPTION, FIELD_STACK, FOCUS_RING, tv } from "#lib";
+import { CAPTION, FIELD_STACK, FOCUS_RING, ROW_STRIP, tv } from "#lib";
 
 /**
  * The tool-call-block skin (work order item 14 / D48) — a card-surface `<details>` disclosure.
@@ -10,13 +10,13 @@ export const toolCallBlockVariants = tv({
     // `rounded-base`, not `rounded-card`: a tool call is GROUPED CONTENT inside the transcript's message
     // bubble, which is itself the elevated island (UI-Density-Law.md §2.1 D6 — `card` is the floating step).
     root: "rounded-base border border-border bg-card text-card-foreground tone-host-card",
-    summary: `flex cursor-pointer list-outside items-center gap-row px-block py-row text-body leading-body font-medium text-foreground outline-none ${FOCUS_RING}`,
+    summary: `${ROW_STRIP} cursor-pointer list-outside px-block py-row text-body leading-body font-medium text-foreground outline-none ${FOCUS_RING}`,
     name: "font-mono text-code leading-label-relaxed",
     status: "contents",
     duration: `ms-auto ${CAPTION}`,
     body: "flex flex-col gap-block border-bs border-border p-block",
     section: FIELD_STACK,
-    sectionLabel: "text-label leading-label font-medium text-muted-foreground",
+    sectionLabel: `${CAPTION} font-medium`,
     pre: "overflow-x-auto rounded-control bg-muted p-block font-mono text-code leading-label-relaxed whitespace-pre-wrap text-accent-foreground",
   },
 });

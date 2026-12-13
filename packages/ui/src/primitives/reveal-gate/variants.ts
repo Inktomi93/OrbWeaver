@@ -1,4 +1,4 @@
-import { CAPTION, COLOR_MOTION, DISABLED_STATE_NATIVE, FIELD_LABEL, FIELD_STACK, FOCUS_RING, ROW_STRIP, tv } from "#lib";
+import { CAPTION, COLOR_MOTION, DISABLED_STATE_NATIVE, FIELD_LABEL, FIELD_STACK, FOCUS_RING, INLINE_FIELD_ROW, ROW_STRIP, tv } from "#lib";
 
 /**
  * Slot classes for the reveal-gate (ui-package-design §6.1 / work-order #17). This is a
@@ -11,7 +11,7 @@ export const revealGateVariants = tv({
     root: FIELD_STACK,
     placeholder: `${ROW_STRIP} rounded-control border border-dashed border-border bg-muted p-row text-muted-foreground`,
     trigger: `
-      inline-flex cursor-pointer items-center gap-field rounded-control ${FIELD_LABEL} ${COLOR_MOTION}
+      ${INLINE_FIELD_ROW} cursor-pointer rounded-control ${FIELD_LABEL} ${COLOR_MOTION}
       outline-none min-block-(--size-touch-target)
       hover:text-primary
       ${DISABLED_STATE_NATIVE}
@@ -19,9 +19,9 @@ export const revealGateVariants = tv({
     `,
     // tabIndex={-1} focus target when !hideable — no visible focus ring of its own (the reveal
     // already gave the user the result; this is a silent landing spot, not a control).
-    content: "flex flex-col items-start gap-field outline-none",
+    content: `${FIELD_STACK} items-start outline-none`,
     hideTrigger: `
-      inline-flex cursor-pointer items-center gap-field self-start ${CAPTION} ${COLOR_MOTION} outline-none min-block-(--size-touch-target)
+      ${INLINE_FIELD_ROW} cursor-pointer self-start ${CAPTION} ${COLOR_MOTION} outline-none min-block-(--size-touch-target)
       hover:text-foreground
       ${DISABLED_STATE_NATIVE}
       ${FOCUS_RING}

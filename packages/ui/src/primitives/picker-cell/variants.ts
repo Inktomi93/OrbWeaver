@@ -1,4 +1,4 @@
-import { COLOR_MOTION, CORNER, DISABLED_STATE, FIELD_STACK, FOCUS_RING, SELECTION_RING_CHECKED, tv } from "#lib";
+import { COLOR_MOTION, CORNER, DISABLED_STATE, FIELD_ROW, FIELD_STACK, FOCUS_RING, SELECTION_RING_CHECKED, tv } from "#lib";
 
 // picker-cell — the ONE cell anatomy every single-choice PICTURE picker in this app wears (#929 E6).
 //
@@ -73,7 +73,7 @@ export const pickerCellVariants = tv({
     // The FOOTER is reserved whether or not a description exists — the reason two cards in one row used to
     // differ by 13px of height.
     body: "flex flex-1 flex-col gap-tight min-inline-0",
-    titleRow: "flex flex-wrap items-center justify-between gap-field min-inline-0",
+    titleRow: `${FIELD_ROW} flex-wrap justify-between min-inline-0`,
     label: "min-inline-0",
     meta: "shrink-0",
     // 13px, muted — NOT `voice="gloss"` (10.5px). `undersized-ui-text` fired 8x of 16 judged on the

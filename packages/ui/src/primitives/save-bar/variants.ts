@@ -1,4 +1,4 @@
-import { CAPTION, tv } from "#lib";
+import { CAPTION, ROW_STRIP, tv } from "#lib";
 
 // The plate a bar that pins itself paints: the card ground, its edge and its inset.
 const OWN_PLATE = "z-(--z-raised) border-border bg-card px-block py-row tone-host-card";
@@ -14,7 +14,7 @@ export const saveBarVariants = tv({
   slots: {
     // `flex-wrap` + `@container/save-bar` are what make the `meta` slot's narrow arm possible: the DIAGNOSTIC
     // drops to a line of its own below the identity instead of eating it (see the `meta` slot).
-    root: "@container/save-bar flex flex-wrap items-center justify-between gap-row",
+    root: `@container/save-bar ${ROW_STRIP} flex-wrap justify-between`,
     // `grow`: the identity CLAIMS the free width rather than merely being allowed to shrink into it. Below `@cq-15` it
     // takes a whole line, so the status wraps under it instead of the kind label running over the status.
     // Under `@cq-15` the identity may wrap: the name takes whole lines and the kind label drops under it, so enlarged text
@@ -35,7 +35,7 @@ export const saveBarVariants = tv({
     // own — so nothing is hidden, abbreviated or put behind a tap: the full census stays on screen and
     // readable, it simply stops competing with the name for the same 430px.
     meta: "order-last basis-full text-start @cq-28/save-bar:order-0 @cq-28/save-bar:basis-auto @cq-28/save-bar:text-end",
-    actions: "flex shrink-0 items-center gap-row",
+    actions: `${ROW_STRIP} shrink-0`,
   },
   variants: {
     // A bar that fills its pane unpins (`usePinnedBarCap`): it flows with the content and the controls under it are reachable.

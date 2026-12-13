@@ -1,4 +1,17 @@
-import { CAP, COLOR_MOTION, DISABLED_ACTIVE, DISABLED_STATE, FOCUS_RING, FOCUS_RING_INSET, GROUND, GROW, SCROLLER_Y, tv } from "#lib";
+import {
+  CAP,
+  CAPTION,
+  COLOR_MOTION,
+  DISABLED_ACTIVE,
+  DISABLED_STATE,
+  FOCUS_RING,
+  FOCUS_RING_INSET,
+  GROUND,
+  GROW,
+  INLINE_FIELD_ROW,
+  SCROLLER_Y,
+  tv,
+} from "#lib";
 import type { Tone } from "#tokens";
 
 // The tabs skin (D62 UIP-307) — an UNDERLINE strip, not a segmented pill: the list is a plain row
@@ -21,8 +34,7 @@ export const tabsVariants = tv({
     ],
     tab: [
       `
-        relative z-(--z-raised) inline-flex cursor-pointer items-center justify-center gap-field text-label leading-label font-medium whitespace-nowrap
-        text-muted-foreground select-none
+        relative z-(--z-raised) ${INLINE_FIELD_ROW} cursor-pointer justify-center ${CAPTION} font-medium whitespace-nowrap select-none
       `,
       `${COLOR_MOTION} hover:text-foreground`,
       // The focus ring is per-LAYOUT (see the `layout` variant): a strip tab takes the offset ring every

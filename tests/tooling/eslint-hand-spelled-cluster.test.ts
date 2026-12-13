@@ -1,6 +1,6 @@
 // orb/no-hand-spelled-cluster through the repository's resolved config and the real `@orb/ui` lib: a class run that a
 // shared lib constant owns, in any order and inside any class text, is refused in the client and `@orb/ui`, including a
-// lib constant that spells a smaller one by hand; a constant's own declaration, a split or partial run, a run under a
+// lib constant that spells a smaller one by hand, and a run the site's own classes split; a constant's own declaration, a partial run, a run under a
 // variant and the same words outside class text pass.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
@@ -42,6 +42,7 @@ const names = (messages: readonly string[]): readonly (string | undefined)[] => 
 
 // The class text a run hides in, each spelled from the constant's live value so a retuned cluster keeps the case honest.
 const shuffled = FIELD_STACK.split(" ").toReversed().join(" ");
+const [stackDisplay = "", ...stackRest] = FIELD_STACK.split(" ");
 
 test.for([
   ["the whole string", `export const a = ${JSON.stringify(FIELD_STACK)};`, ["FIELD_STACK"]],
@@ -50,6 +51,13 @@ test.for([
   ["a slot of a tv() table", `import { tv } from "#lib";\nexport const v = tv({ slots: { root: "shrink-0 ${CAPTION}" } });`, ["CAPTION"]],
   ["a text chunk of a template", `import { WIDTH } from "#lib";\nexport const a = \`\${WIDTH.prose}\n  ${FIELD_STACK} p-field\n\`;`, ["FIELD_STACK"]],
   ["two clusters in one string", `export const a = "${FIELD_STACK} ${CAPTION}";`, ["FIELD_STACK", "CAPTION"]],
+  ["a run split by the site's own classes", `export const a = "${stackDisplay} flex-wrap ${stackRest.join(" ")}";`, ["FIELD_STACK"]],
+  // The row's tokens are all here too; the stack's display and direction come first, so the column is a stack.
+  [
+    "a centered column, as the stack and not the row",
+    `export const a = "${stackDisplay} ${stackRest[0]} items-center ${stackRest.slice(1).join(" ")}";`,
+    ["FIELD_STACK"],
+  ],
 ] as const)("refuses %s in @orb/ui", async ([, source, expected]) => {
   expect(names(await findings(UI_PROBE, source))).toEqual(expected);
 });
@@ -69,7 +77,6 @@ test("refuses a lib constant that spells a smaller one by hand, and passes the s
 test.for([
   ["the constant itself", `import { FIELD_STACK } from "#lib";\nexport const a = \`\${FIELD_STACK} p-field\`;`, UI_PROBE],
   ["a constant's own declaration in its home", `export const FIELD_STACK = ${JSON.stringify(FIELD_STACK)};`, SLOTS],
-  ["a run split by another class", `export const a = "flex flex-wrap flex-col gap-field";`, UI_PROBE],
   ["part of a run", `export const a = "flex flex-col";`, UI_PROBE],
   ["a run under a variant", `export const a = "md:flex flex-col gap-field";`, UI_PROBE],
   ["an object key", `export const a = { ${JSON.stringify(FIELD_STACK)}: 1 };`, UI_PROBE],

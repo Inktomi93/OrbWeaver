@@ -54,7 +54,7 @@ export const commandVariants = tv({
     group: "flex flex-col",
     groupHeading: `px-row py-field ${CAPTION}`,
     item: `
-      flex cursor-default items-center gap-row rounded-control px-row text-body leading-body orb-skip-offscreen outline-none select-none
+      ${ROW_STRIP} cursor-default rounded-control px-row text-body leading-body orb-skip-offscreen outline-none select-none
       min-block-(--size-control-sm)
       ${DISABLED_STATE_ARIA}
       data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground

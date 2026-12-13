@@ -1,4 +1,4 @@
-import { CAPTION, ROW_STRIP, tv } from "#lib";
+import { CAPTION, ROW_STRIP, SCROLLER, tv } from "#lib";
 
 /**
  * The immersive-card chrome skin — a card-surface frame around the sandboxed render:
@@ -10,11 +10,11 @@ export const immersiveCardVariants = tv({
   slots: {
     root: "flex flex-col overflow-hidden rounded-card border border-border bg-card text-card-foreground inline-full tone-host-card",
     header: `${ROW_STRIP} border-be border-border py-row ps-block pe-row`,
-    title: "flex-1 truncate text-label leading-label font-medium text-muted-foreground",
+    title: `flex-1 truncate ${CAPTION} font-medium`,
     origin: CAPTION,
     originNote: "sr-only",
     pre: `
-      relative m-0 overflow-auto overscroll-contain bg-muted p-block font-mono text-code leading-label-relaxed whitespace-pre-wrap text-accent-foreground
+      ${SCROLLER} m-0 bg-muted p-block font-mono text-code leading-label-relaxed whitespace-pre-wrap text-accent-foreground
       inline-full
     `,
     lightboxHeader: ROW_STRIP,
@@ -37,7 +37,7 @@ export const inertCardVariants = tv({
   slots: {
     root: "flex flex-col overflow-hidden rounded-card border border-dashed border-border bg-card text-card-foreground inline-full tone-host-card",
     header: `${ROW_STRIP} border-be border-dashed border-border py-row ps-block pe-row`,
-    title: "flex-1 truncate text-label leading-label font-medium text-muted-foreground",
+    title: `flex-1 truncate ${CAPTION} font-medium`,
     body: "p-block",
   },
 });

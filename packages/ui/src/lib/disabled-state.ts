@@ -61,16 +61,6 @@ export const DISABLED_FIELD_INK_WITHIN = "group-data-disabled/disabled:text-mute
 /** {@link DISABLED_FIELD}'s box on a group whose disabled input is a descendant (a combobox or autocomplete input group); the input paints {@link DISABLED_FIELD_INK_NATIVE}. */
 export const DISABLED_FIELD_WITHIN = "has-data-disabled:pointer-events-none has-data-disabled:bg-muted";
 
-/** A selection control's box or track: the muted pair at every state, its check, dot or thumb carrying the on and off meaning. */
-export const DISABLED_SELECTION = `
-  data-disabled:pointer-events-none data-disabled:bg-muted data-disabled:text-muted-foreground
-  data-checked:data-disabled:border-input-border data-checked:data-disabled:bg-muted data-checked:data-disabled:text-muted-foreground
-  data-indeterminate:data-disabled:border-input-border data-indeterminate:data-disabled:bg-muted data-indeterminate:data-disabled:text-muted-foreground
-`;
-
-/** A slider's range and knob on their own `data-disabled` parts: the muted ink as their fill, at full strength, over the muted rail. */
-export const DISABLED_MARK = "data-disabled:bg-muted-foreground data-disabled:opacity-100";
-
 // A disabled switch sits on the muted track on and off, so it is never louder than an enabled one, and its knob carries
 // the state: the muted ink at full strength at the on end, dimmed by the derived step at the off end. D355's solve judges
 // the dimmed knob over the muted track, which bounds the full-strength one too.
@@ -79,6 +69,15 @@ export const DISABLED_SWITCH = `
   data-disabled:pointer-events-none data-disabled:bg-muted
   data-checked:data-disabled:border-input-border data-checked:data-disabled:bg-muted
 `;
+
+/** A selection control's box or track: the switch track's muted pair with its ink at every state, its check, dot or thumb carrying the on and off meaning. */
+export const DISABLED_SELECTION = `
+  ${DISABLED_SWITCH} data-disabled:text-muted-foreground data-checked:data-disabled:text-muted-foreground
+  data-indeterminate:data-disabled:border-input-border data-indeterminate:data-disabled:bg-muted data-indeterminate:data-disabled:text-muted-foreground
+`;
+
+/** A slider's range and knob on their own `data-disabled` parts: the muted ink as their fill, at full strength, over the muted rail. */
+export const DISABLED_MARK = "data-disabled:bg-muted-foreground data-disabled:opacity-100";
 
 /** A switch's knob: the muted ink, dimmed by the derived step when off and at full strength when on. */
 export const DISABLED_SWITCH_THUMB = `

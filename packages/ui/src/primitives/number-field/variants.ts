@@ -1,5 +1,6 @@
 import type { ControlSize } from "#lib";
 import {
+  CAPTION,
   COLOR_MOTION,
   CONTROL_BLOCK,
   CONTROL_INLINE,
@@ -9,6 +10,7 @@ import {
   DISABLED_POINTER,
   FIELD_STACK,
   FOCUS_RING_INSET,
+  ROW_STRIP,
   TONE_TINT_PRESS,
   TOUCH_TARGET_PSEUDO,
   tv,
@@ -40,7 +42,7 @@ const STACKED_INCREMENT_REACH = "@max-cq-12:before:inset-s-0 @max-cq-12:before:i
 export const numberFieldVariants = tv({
   slots: {
     root: `${FIELD_STACK} ${DISABLED_POINTER}`,
-    scrubArea: "flex cursor-ew-resize items-center gap-row text-label leading-label font-medium text-muted-foreground select-none inline-fit",
+    scrubArea: `${ROW_STRIP} cursor-ew-resize ${CAPTION} font-medium select-none inline-fit`,
     scrubCursor: "flex text-foreground",
     // The parts take the group's ink, so a disabled field swaps every part to the muted ink from the one box that swaps its fill.
     group: [

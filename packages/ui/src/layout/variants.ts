@@ -24,6 +24,7 @@ import {
   HOVER_DIM,
   HOVER_REVEAL,
   INERT_UNTIL_HOVER,
+  INLINE_FIELD_ROW,
   MAX_HEIGHT,
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -34,6 +35,7 @@ import {
   READING_INSET,
   RECEDED,
   RECEDED_MUTED_SEAT,
+  ROW_STRIP,
   SCROLL_FADE_X_CLASS,
   SCROLL_FADE_Y_CLASS,
   SCROLLER_Y,
@@ -436,8 +438,7 @@ export const stackVariants = tv({
 
 // Inline bleed preserves glyph hit areas inside the scroller; scroll padding clears its sticky action footer. A landscape phone's
 // dialog popup inset is the row step, so its body reaches exactly that far and no further: past the popup's padding box it would only be clipped.
-const DIALOG_SCROLL_CLASS =
-  "relative -mx-glyph-bleed min-block-0 overflow-x-hidden overflow-y-auto overscroll-contain px-glyph-bleed scroll-pbe-(--size-dialog-footer-clear) dialog-short:glass-short:-mx-row dialog-short:glass-short:px-row";
+const DIALOG_SCROLL_CLASS = `${SCROLLER_Y} -mx-glyph-bleed min-block-0 overflow-x-hidden px-glyph-bleed scroll-pbe-(--size-dialog-footer-clear) dialog-short:glass-short:-mx-row dialog-short:glass-short:px-row`;
 
 export const dialogBodyVariants = tv({
   base: DIALOG_SCROLL_CLASS,
@@ -890,14 +891,14 @@ export const containerVariants = tv({
 });
 
 export const toolbarVariants = tv({
-  base: "flex flex-row items-center gap-row px-block block-(--size-control-md)",
+  base: `${ROW_STRIP} flex-row px-block block-(--size-control-md)`,
 });
 
 // Meets the touch floor via h-control-sm, pointer-conditional (44px coarse/unknown, 32px fine).
 export const toolbarButtonVariants = tv({
   base: `
-    inline-flex items-center justify-center gap-field rounded-control text-label leading-label text-foreground select-none block-(--size-control-sm)
-    min-inline-(--size-control-sm)
+    ${INLINE_FIELD_ROW}
+    justify-center rounded-control text-label leading-label text-foreground select-none block-(--size-control-sm) min-inline-(--size-control-sm)
     hover:bg-accent
     focus-visible:outline-none
     ${DISABLED_STATE_NATIVE}
@@ -914,7 +915,7 @@ export const toolbarSeparatorVariants = tv({
 // `disabled` that cascades to its items): tighter than the strip's own `gap-row` so a related cluster
 // reads as one unit against its neighbours. It paints no disabled state of its own: each item it disables paints it, so the group never dims twice.
 export const toolbarGroupVariants = tv({
-  base: "flex flex-row items-center gap-field",
+  base: `${FIELD_ROW} flex-row`,
 });
 
 // The trailing metadata link ("Edited 51m ago"). Label type, muted until hover — it is a toolbar ITEM
