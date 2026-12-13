@@ -1255,7 +1255,9 @@ test("reading a looping opacity animation at rest leaves its phase and play-stat
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const after = await page.evaluate(() => {
     const animation = document.getAnimations()[0];
-    return { state: animation?.playState, time: Number(animation?.currentTime), seen: Reflect.get(globalThis, "__seenAnimationEvents") as string[] };
+    const seen: unknown = Reflect.get(globalThis, "__seenAnimationEvents");
+    // null when the recorder is gone, so a lost listener list fails the empty-list assertion instead of passing as one.
+    return { state: animation?.playState, time: Number(animation?.currentTime), seen: Array.isArray(seen) ? seen.map(String) : null };
   });
   expect(after.seen, "the walker's read is invisible to page animation listeners").toStrictEqual([]);
   expect(after.state).toBe("running");

@@ -6,7 +6,10 @@ import { pathToFileURL } from "node:url";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
+import { z } from "zod";
 import { scaledBudget } from "./_load-budget.ts";
+
+const observedSchema = z.object({ ids: z.array(z.string()), excluded: z.array(z.string()) });
 
 test("the initial native scan includes UI satellites while keeping UI source outside the prebundle", { timeout: scaledBudget(60_000) }, async ({
   repoRoot,
@@ -31,7 +34,7 @@ try {
   );
   const result = await spawnNiced("node", [driver], { cwd: repoRoot, timeoutMs: scaledBudget(60_000) });
   expect(result.code, result.stderr).toBe(0);
-  const observed = JSON.parse(result.stdout.trim().split("\n").at(-1) ?? "") as { readonly ids: readonly string[]; readonly excluded: readonly string[] };
+  const observed = observedSchema.parse(JSON.parse(result.stdout.trim().split("\n").at(-1) ?? ""));
   expect(observed.ids).toEqual(
     expect.arrayContaining([
       "@base-ui/react/accordion",

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "@babel/parser";
+import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/tooling";
 import { shouldIgnoreArid } from "@orb/tooling/mutation-arid";
 
@@ -29,15 +30,20 @@ interface Tally {
   readonly matchedTypes: string[];
 }
 
-interface AstNode {
-  readonly type?: unknown;
-  readonly test?: unknown;
-  readonly loc?: { readonly start: { readonly line: number } };
+type AridPath = Parameters<typeof shouldIgnoreArid>[0];
+
+/** The node shape the rule reads, plus the position babel attaches to it. */
+type BabelNode = AridPath["node"] & { readonly loc?: { readonly start: { readonly line: number } } };
+
+/** A babel node's only key the rule requires is `type`; it reads every other key defensively, as it does off Stryker's untyped path. */
+function isBabelNode(value: unknown): value is BabelNode {
+  return isPlainObject(value) && typeof value["type"] === "string";
 }
 
 /** Census one node: count the arm if it is a `SwitchCase`, and record it if the predicate claims it.
- *  `path` is the duck-typed shape the Stryker plugin hands the rule — node plus its parent chain. */
-function census(n: AstNode, path: unknown, tally: Tally): void {
+ *  `path` is the node plus its parent chain, the shape Stryker hands the rule. */
+function census(path: AridPath & { readonly node: BabelNode }, tally: Tally): void {
+  const n = path.node;
   if (n.type === "SwitchCase") {
     tally.switchCases += 1;
     const { test: caseValue } = n;
@@ -45,32 +51,28 @@ function census(n: AstNode, path: unknown, tally: Tally): void {
       tally.defaultArms += 1;
     }
   }
-  if (shouldIgnoreArid(path as Parameters<typeof shouldIgnoreArid>[0]) !== undefined) {
+  if (shouldIgnoreArid(path) !== undefined) {
     const loc = n.loc;
     tally.matchedLines.push(loc === undefined ? -1 : loc.start.line);
-    tally.matchedTypes.push(n.type as string);
+    tally.matchedTypes.push(n.type);
   }
 }
 
-function walk(node: unknown, parentPath: unknown, tally: Tally): void {
-  if (node === null || typeof node !== "object") {
-    return;
-  }
+function walk(node: unknown, parentPath: AridPath | null, tally: Tally): void {
   if (Array.isArray(node)) {
     for (const child of node) {
       walk(child, parentPath, tally);
     }
     return;
   }
-  const n = node as AstNode;
-  if (typeof n.type !== "string") {
+  if (!isBabelNode(node)) {
     return;
   }
   const path = { node, parentPath };
-  census(n, path, tally);
-  for (const key of Object.keys(node)) {
+  census(path, tally);
+  for (const [key, child] of Object.entries(node)) {
     if (!SKIP_KEYS.has(key)) {
-      walk((node as Record<string, unknown>)[key], path, tally);
+      walk(child, path, tally);
     }
   }
 }
@@ -80,7 +82,7 @@ const PROSE_TYPES: readonly string[] = ["StringLiteral", "TemplateLiteral"];
 function walkReal(repoRoot: string): Walked {
   const ast = parse(readFileSync(join(repoRoot, SUBJECT), "utf8"), { sourceType: "module", plugins: ["typescript"] });
   const tally: Tally = { switchCases: 0, defaultArms: 0, matchedLines: [], matchedTypes: [] };
-  walk(ast.program, undefined, tally);
+  walk(ast.program, null, tally);
   return tally;
 }
 

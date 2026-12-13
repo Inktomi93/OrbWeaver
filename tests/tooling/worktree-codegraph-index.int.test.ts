@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, plantDir, plantFile, plantLink, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
+import { z } from "zod";
 
 const SCRIPT_REL = "scripts/worktree-codegraph-index.sh";
 const MAIN_WITNESS = "main-index";
@@ -11,11 +12,8 @@ const FAILED_SYNC_EXIT = 9;
 const REFUSED_MAIN_EXIT = 2;
 const NO_MAIN_INDEX_EXIT = 1;
 
-interface SyncCall {
-  command: string;
-  project: string;
-  values: string[];
-}
+const syncCallSchema = z.object({ command: z.string(), project: z.string(), values: z.array(z.string()) });
+type SyncCall = z.output<typeof syncCallSchema>;
 
 function git(cwd: string, ...args: string[]): void {
   execFixtureGit(cwd, ["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main", ...args]);
@@ -74,7 +72,7 @@ function syncCalls(log: string): SyncCall[] {
   return readFileSync(log, "utf8")
     .split("\n")
     .filter((line) => line !== "")
-    .map((line) => JSON.parse(line) as SyncCall);
+    .map((line) => syncCallSchema.parse(JSON.parse(line)));
 }
 
 function runScript(repoRoot: string, cwd: string): { status: number | null; stdout: string; stderr: string } {

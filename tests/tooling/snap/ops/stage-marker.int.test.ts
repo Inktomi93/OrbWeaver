@@ -27,10 +27,11 @@ import { expect, test } from "@orb/testkit/tooling";
 import { REPO_ROOT } from "@orb/tooling/floor/artifacts/artifacts";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { vi } from "vitest";
+import { z } from "zod";
 import type { PortOwner } from "../../../../tooling/src/floor/host/platform.ts";
 import { stageBandPorts } from "../../../../tooling/src/floor/host/ports.ts";
 import { releaseLockDir } from "../../../../tooling/src/floor/process/dir-lock.ts";
-import type { StageBandsFile, StageRow } from "../../../../tooling/src/snap/contract/stage.ts";
+import type { StageRow } from "../../../../tooling/src/snap/contract/stage.ts";
 import { diskSafeOp } from "../../../../tooling/src/snap/lib/disk-safe-argv.ts";
 import { BANDS_REL, LEGACY_ACTIVE_REL, STAGE_ROOT_REL } from "../../../../tooling/src/snap/lib/stage-plan.ts";
 import { stageBindingAlive } from "../../../../tooling/src/snap/ops/stage-census.ts";
@@ -47,7 +48,7 @@ import {
   writeRow,
 } from "../../../../tooling/src/snap/ops/stage-marker.ts";
 import { scaledBudget } from "../../_load-budget.ts";
-import type { SweepChildMode, SweepChildReport } from "./_stage-sweep-child.ts";
+import type { SweepChildMode } from "./_stage-sweep-child.ts";
 
 // Wall clock only — every arm asserts a STRUCTURAL fact (a file's contents, a band index, a verdict
 // string), so this file stays in the parallel lane and scales its budget rather than withholding.
@@ -130,7 +131,7 @@ test("a row written under one checkout's table home is read back under another's
   expect(rows[0]?.band).toBe(2);
   expect(rows[0]?.serverPort).toBe(stageBandPorts(2).server);
   // The file is versioned, and the rows are sorted by band so a human diff of the table is stable.
-  const file = JSON.parse(readFileSync(join(home, BANDS_REL), "utf8")) as StageBandsFile;
+  const file = z.object({ v: z.number() }).parse(JSON.parse(readFileSync(join(home, BANDS_REL), "utf8")));
   expect(file.v).toBe(1);
 });
 
@@ -570,9 +571,11 @@ test("T4 — one vanished port marks the registered band dead with the operation
 // ── the LIVE-USE guard, through the real session registry, census and evidence builder ────────────────
 
 const SWEEP_CHILD = fileURLToPath(new URL("./_stage-sweep-child.ts", import.meta.url));
+// The child prints its `SweepChildReport`; the cases compare the verdict against literals, so it is read as text.
+const sweepChildReportSchema = z.object({ sessions: z.array(z.string()), verdict: z.string() });
 
 /** Run the sweep child over a six-hour-idle row on band 0, from a stage-rooted cwd, and read its report. */
-async function sweepChild(label: string, mode: SweepChildMode): Promise<SweepChildReport> {
+async function sweepChild(label: string, mode: SweepChildMode): Promise<z.output<typeof sweepChildReportSchema>> {
   const home = scratchHome(label);
   const sessionHome = scratchHome(`${label}-sessions`);
   // The cwd is what makes the child's own pid a stage-rooted holder of the band it plants as bound.
@@ -585,7 +588,7 @@ async function sweepChild(label: string, mode: SweepChildMode): Promise<SweepChi
     timeoutMs: CASE_BUDGET_MS,
   });
   expect(child.code, child.stdout + child.stderr).toBe(0);
-  return JSON.parse(child.stdout) as SweepChildReport;
+  return sweepChildReportSchema.parse(JSON.parse(child.stdout));
 }
 
 test("A STAGE WITH A LIVE SESSION SURVIVES ITS IDLE TTL — the binding, the registry and the guard, end to end", async () => {

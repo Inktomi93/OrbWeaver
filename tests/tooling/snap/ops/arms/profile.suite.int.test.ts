@@ -12,12 +12,16 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
+import { evidenceWindowIdSchema } from "@orb/tooling/floor/artifacts/artifact-scope";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
 import { vi } from "vitest";
+import { z } from "zod";
 import { REACT_PROFILE_SUPPORTED_MINOR } from "../../../../../tooling/src/snap/contract/react-profile.ts";
+import { readReactProfileSummary } from "../../../../../tooling/src/snap/lib/react-profile-receipt.ts";
 import { scaledBudget } from "../../../_load-budget.ts";
 import { listeningAddress } from "../../../_server-address.ts";
 
@@ -118,71 +122,76 @@ interface ViteServer {
   readonly close: () => Promise<void>;
 }
 
-interface ProfileArtifact {
-  readonly summary: {
-    readonly rendererCount: number;
-    readonly commitCount: number;
-    readonly componentCount: number;
-    readonly updateEventCount: number;
-    readonly userTimingCount: number;
-    readonly reactTraceEventCount: number;
-    readonly retainedHiddenCompositeRenderCount: number;
-  };
-  readonly gaps: readonly unknown[];
-  readonly ranked: readonly {
-    readonly name: string;
-    readonly path: string;
-    readonly contextIndex: number;
-    readonly pageIndex: number;
-    readonly totalActualDurationMs: number;
-    readonly selfTimeMs: number;
-    readonly subtreeTimeMs: number;
-    readonly maxTreeBaseDurationMs: number;
-  }[];
-  readonly pages: readonly {
-    readonly contextIndex: number;
-    readonly pageIndex: number;
-    readonly windowId: string;
-    readonly renderers: readonly { readonly id: number }[];
-    readonly commits: readonly {
-      readonly id: number;
-      readonly updaters: readonly { readonly path: string | null }[];
-      readonly fibers: readonly FiberArtifact[];
-    }[];
-    readonly limits: {
-      readonly maxFibersPerCommit: number;
-      readonly maxPreviewDepth: number;
-      readonly maxPreviewArrayEntries: number;
-      readonly maxPreviewObjectKeys: number;
-    };
-  }[];
-  readonly trace: { readonly eventCount: number; readonly calibration: unknown; readonly reactEvents: readonly { readonly epochMs: number | null }[] };
+function isViteServer(value: unknown): value is ViteServer {
+  return isPlainObject(value) && typeof value["middlewares"] === "function" && typeof value["close"] === "function";
 }
 
-interface ProfileSummaryArtifact {
-  readonly summary: ProfileArtifact["summary"];
-  readonly gaps: readonly unknown[];
-  readonly hottest: ProfileArtifact["ranked"];
-  readonly artifacts: { readonly rawFiber: string; readonly trace: string };
-}
+// The fields the cases read off the raw profile artifact; nested objects keep every other key, so a case that
+// compares a row with the summary's or stringifies a page still sees the whole row.
+const fiberSchema = z.looseObject({
+  id: z.number(),
+  parentId: z.number().nullable(),
+  childIds: z.array(z.number()),
+  segment: z.string(),
+  activityState: z.enum(["active", "retained-hidden"]),
+  name: z.string(),
+  type: z.string(),
+  key: z.string().nullable(),
+  sourceStack: z.string().nullable(),
+  props: z.unknown(),
+  state: z.unknown(),
+  context: z.array(z.unknown()),
+  hooks: z.array(z.unknown()),
+  boundary: z.looseObject({ type: z.string().optional(), status: z.string().optional(), errorBoundary: z.boolean().optional() }).nullable(),
+  reason: z.looseObject({ kind: z.string(), hooks: z.array(z.number()) }),
+});
 
-interface FiberArtifact {
-  readonly id: number;
-  readonly parentId: number | null;
-  readonly childIds: readonly number[];
-  readonly segment: string;
-  readonly activityState: "active" | "retained-hidden";
-  readonly name: string;
-  readonly type: string;
-  readonly key: string | null;
-  readonly sourceStack: string | null;
-  readonly props: unknown;
-  readonly state: unknown;
-  readonly context: readonly unknown[];
-  readonly hooks: readonly unknown[];
-  readonly boundary: { readonly type?: string; readonly status?: string; readonly errorBoundary?: boolean } | null;
-  readonly reason: { readonly kind: string; readonly hooks: readonly number[] };
-}
+const profileArtifactSchema = z.looseObject({
+  summary: z.looseObject({
+    rendererCount: z.number(),
+    commitCount: z.number(),
+    componentCount: z.number(),
+    updateEventCount: z.number(),
+    userTimingCount: z.number(),
+    reactTraceEventCount: z.number(),
+    retainedHiddenCompositeRenderCount: z.number(),
+  }),
+  gaps: z.array(z.unknown()),
+  ranked: z.array(
+    z.looseObject({
+      name: z.string(),
+      path: z.string(),
+      contextIndex: z.number(),
+      pageIndex: z.number(),
+      totalActualDurationMs: z.number(),
+      selfTimeMs: z.number(),
+      subtreeTimeMs: z.number(),
+      maxTreeBaseDurationMs: z.number(),
+    }),
+  ),
+  pages: z.array(
+    z.looseObject({
+      contextIndex: z.number(),
+      pageIndex: z.number(),
+      windowId: evidenceWindowIdSchema,
+      renderers: z.array(z.looseObject({ id: z.number() })),
+      commits: z.array(
+        z.looseObject({
+          id: z.number(),
+          updaters: z.array(z.looseObject({ path: z.string().nullable() })),
+          fibers: z.array(fiberSchema),
+        }),
+      ),
+      limits: z.looseObject({
+        maxFibersPerCommit: z.number(),
+        maxPreviewDepth: z.number(),
+        maxPreviewArrayEntries: z.number(),
+        maxPreviewObjectKeys: z.number(),
+      }),
+    }),
+  ),
+  trace: z.looseObject({ eventCount: z.number(), calibration: z.unknown(), reactEvents: z.array(z.looseObject({ epochMs: z.number().nullable() })) }),
+});
 
 interface FixtureServer {
   readonly base: string;
@@ -210,8 +219,17 @@ async function startFixture(repoRoot: string, plantedTree: (files: Readonly<Reco
   // Vite reads `port: 0` as unset and walks up from 5173, which lands on a real Orb app port (the fixture stack's
   // 5175) when parallel suites hold the ports below it; snap then judges the route as the app's. Middleware mode
   // behind a server bound to port 0 gets a true ephemeral port.
-  const vite = (await import(viteUrl)) as { readonly createServer: (config: unknown) => Promise<ViteServer> };
-  const middleware = await vite.createServer({ root, configFile: false, logLevel: "silent", appType: "spa", server: { middlewareMode: true, hmr: false } });
+  const vite: unknown = await import(viteUrl);
+  const createViteServer = isPlainObject(vite) ? vite["createServer"] : undefined;
+  if (typeof createViteServer !== "function") {
+    throw new Error("the client's vite exports no createServer");
+  }
+  const middleware: unknown = await Reflect.apply(createViteServer, vite, [
+    { root, configFile: false, logLevel: "silent", appType: "spa", server: { middlewareMode: true, hmr: false } },
+  ]);
+  if (!isViteServer(middleware)) {
+    throw new Error("vite's createServer returned no middleware server");
+  }
   const server = createServer(middleware.middlewares);
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -250,12 +268,12 @@ function runIndexPath(stdout: string): string {
   return path;
 }
 
-async function readArtifact(stdout: string): Promise<ProfileArtifact> {
-  return JSON.parse(await readFile(artifactPath(stdout), "utf8")) as ProfileArtifact;
+async function readArtifact(stdout: string): Promise<z.output<typeof profileArtifactSchema>> {
+  return profileArtifactSchema.parse(JSON.parse(await readFile(artifactPath(stdout), "utf8")));
 }
 
-async function readSummary(stdout: string): Promise<ProfileSummaryArtifact> {
-  return JSON.parse(await readFile(summaryPath(stdout), "utf8")) as ProfileSummaryArtifact;
+function readSummary(stdout: string): ReturnType<typeof readReactProfileSummary> {
+  return readReactProfileSummary(summaryPath(stdout));
 }
 
 test("the real React renderer ranks the planted hot component and retains the agent-readable evidence", async ({ plantedTree, repoRoot, runCli }) => {
