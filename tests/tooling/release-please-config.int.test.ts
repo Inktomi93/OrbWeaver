@@ -67,7 +67,8 @@ test("release-please JSON version bumps remain formatted without relaxing whites
   const biome = join(repoRoot, "node_modules/.bin/biome");
   const clean = await spawnNiced(biome, args, { cwd: tree });
   expect(clean.code, clean.stderr).toBe(0);
-  expect(clean.stdout).toContain(`Checked ${paths.length} files`);
+  // Biome reports its checked-file summary on stderr; a run that checked fewer files than planted would pass the exit code alone.
+  expect(clean.stderr).toContain(`Checked ${paths.length} files`);
   for (const [path, content] of generated) {
     expect(read(tree, path)).toBe(content);
     expect(z.object({ version: z.string() }).parse(JSON.parse(content)).version).toBe("9.8.7");
