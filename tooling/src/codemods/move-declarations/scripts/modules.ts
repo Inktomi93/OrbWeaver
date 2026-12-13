@@ -160,8 +160,8 @@ export interface DoorSpelling {
 
 /**
  * The specifier `importer` writes to import `name` from the file `target`: the import policy's form inside one package,
- * else the door of `target`'s package that opens on it or on the nearest index above it. A door that does not export
- * `name` yet is named with the re-export it must gain.
+ * which names another directory module by its front door, else the door of `target`'s package that opens on it or on
+ * the nearest index above it. A door that does not export `name` yet is named with the re-export it must gain.
  *
  * @throws Error naming the reason when no door opens on `target`.
  */
@@ -171,7 +171,12 @@ export function spellThroughDoor(importer: string, target: string, name: string)
     throw new Error(`${target} sits outside every package's src`);
   }
   if (packageOf(importer) === pkg) {
-    return { specifier: planSpecifier(importer, target, packageManifest), reexport: null };
+    const specifier = planSpecifier(importer, target, packageManifest);
+    const door = resolveModule(importer, specifier);
+    return {
+      specifier,
+      reexport: door === null || door === target || exportsName(door, name, target) ? null : { door, name, from: planSpecifier(door, target, packageManifest) },
+    };
   }
   const doors = [...doorsOf(pkg)].filter(([, opens]) => opens === target || (opens.endsWith("/index.ts") && target.startsWith(`${dirOf(opens)}/`)));
   const [door] = doors.toSorted(([, a], [, b]) => b.length - a.length);

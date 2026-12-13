@@ -6,14 +6,19 @@
 // - A module exposes a moved name when it declares it, re-exports it by name, or re-exports `*` from a module that
 //   exposes it. Each re-export by name of a moved name is dropped; each importer of an exposing module is repointed at
 //   the destination by `move-import-names`.
+// - An importer in another module of the same package is spelled through that module's front door, which gains the
+//   re-export. Another package's importer is refused when its door lacks the name: that door is the package's API.
 // - A move is refused when the destination is another domain's internals for an importer or a needed import, when a
-//   needed import climbs `DOMAIN_TIERS` into a ports file of the same or a higher rank, when the destination already
-//   binds a moving name, when an importer would import its own importer back, or when a dynamic import names it.
+//   needed import climbs `DOMAIN_TIERS` into a ports file of the same or a higher rank, when a server importer at or
+//   below the domain tier would reach a domain, when the destination already binds a moving name, when an importer
+//   would import its own importer back, or when a dynamic import names it.
 
 import { domainFolderOf, domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
+import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { splitRowKey } from "../../lib/site-key.ts";
+import { packageOf } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
 import { resolveModule, spellFor, spellForTest, spellThroughDoor } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
@@ -332,11 +337,19 @@ function suiteFor(group: SurveyedGroup, test: string, suites: MutablePlan["suite
   suites.push({ file: test, to: `${destinationMirror}${test.slice(test.lastIndexOf("/") + 1)}` });
 }
 
+const DOMAIN_RANK = tierRank({ pkg: "server", tier: "domain", domain: null });
+
+// A server importer outside every domain whose tier sits at or below the domain tier, which no domain door serves.
+function belowDomain(importer: string): string | null {
+  const placement = placementOf(importer);
+  return placement !== null && placement.tier !== null && placement.tier !== "domain" && tierRank(placement) <= DOMAIN_RANK ? placement.tier : null;
+}
+
 function importerPlan(
   group: SurveyedGroup,
   statement: ScannedStatement,
   name: string,
-  { refusals, suites }: Pick<MutablePlan, "refusals" | "suites">,
+  { refusals, suites, doorExports }: Pick<MutablePlan, "refusals" | "suites" | "doorExports">,
 ): GroupPlan["importers"] {
   const from = domainOf(statement.file);
   const into = domainOf(group.to);
@@ -344,10 +357,24 @@ function importerPlan(
     refusals.push({ outcome: "cross-domain-importer", detail: `${statement.file} would import ${group.to}, another domain's internals` });
     return [];
   }
+  const below = into === null ? null : belowDomain(statement.file);
+  if (below !== null) {
+    refusals.push({
+      outcome: "upward-edge",
+      detail: `${statement.file} (${below}) would import ${group.to}, which only a tier above the domain may reach through its door`,
+    });
+    return [];
+  }
   try {
     if (statement.file.startsWith(TESTS)) {
       suiteFor(group, statement.file, suites);
       return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];
+    }
+    const typeOnly = statement.names.every((each) => each.imported !== name || each.typeOnly);
+    const { specifier, reexport } = spellThroughDoor(statement.file, group.to, name);
+    if (reexport !== null && packageOf(statement.file) === packageOf(group.to)) {
+      doorExports.push({ ...reexport, typeOnly });
+      return [{ file: statement.file, specifier: statement.specifier, name, to: specifier }];
     }
     return [{ file: statement.file, specifier: statement.specifier, name, to: spellFor(statement.file, group.to, name) }];
   } catch (error) {

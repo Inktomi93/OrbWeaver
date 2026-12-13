@@ -7,11 +7,14 @@
 //   included, and inherits from the declarations that read it as part of the move closure: a reader that leaves makes
 //   its own destination a consumer, and a reader that stays keeps it in contracts (`keptBy`). A value is judged like a
 //   function, so a schema the client reads keeps what it calls and a constant only server code reads leaves with it. A
-//   type declaration is no node and always keeps what it reads. The homes settle by a fixed point over the readers.
+//   type declaration is a node too: an exported one is a wire shape that stays and keeps what it reads, and a private
+//   one follows its readers like a private helper. The homes settle by a fixed point over the readers.
+// - A doc comment reads nothing: a `{@link}` names a declaration without using it, so it keeps nothing in contracts.
 // - The owning domain is the domain whose contracts area holds the function's own file. A function in an area no domain
 //   names is owned by the domains whose declarations its text names; several of them need a ruling.
-// - A server reader outside every domain (transport, entry, primitives) is an area, never a domain: a function one domain
-//   and such an area read is that domain's, with no plan file, since the area reaches it only through the domain's door.
+// - A server reader outside every domain (transport, entry, infra) is an area, never a domain: a function one domain and
+//   such an area read is that domain's. An area above the domain tier reaches it through the domain's door, which the
+//   mover writes; an area at or below it cannot, so the row waits on the placement rule for the lowest such area.
 // - Usage is only an answer over the whole program. The shapes verb takes no `--files`, and the report header names the
 //   walk it ran.
 import type { Identifier, Node, SourceFile } from "@typescript/native/ast";
@@ -22,10 +25,14 @@ import {
   isFunctionExpression,
   isIdentifier,
   isImportDeclaration,
+  isInterfaceDeclaration,
+  isJSDoc,
   isSourceFile,
+  isTypeAliasDeclaration,
   isVariableStatement,
   SyntaxKind,
 } from "@typescript/native/ast";
+import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 import type { NativeWorld } from "../native.ts";
 import { eachDescendant, lineOf } from "../native.ts";
 import { isProduction } from "../worlds.ts";
@@ -35,6 +42,7 @@ const SERVER_PACKAGE = "server";
 const KIT_PACKAGE = "kit";
 const PRIMITIVES_AREA = "primitives";
 const DOMAIN_ROOT = "packages/server/src/domain/";
+const SERVER_ROOT = "packages/server/src/";
 const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
 const SERVER_AREA = /^packages\/server\/src\/([^/]+)\//u;
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
@@ -77,14 +85,14 @@ export interface FunctionRow {
 }
 
 /** The kinds of step a leaving declaration waits on, each the prefix of its {@link BlockedBy} value. */
-export const BLOCKERS = ["placement-rule", "door-export", "ports-tier", "reader-moves-first", "needs-ruling"] as const;
+export const BLOCKERS = ["placement-rule", "ports-tier", "reader-moves-first", "needs-ruling"] as const;
 
 /**
- * What unblocks a leaving declaration: a folder rule that places a module of that package, a door re-export for the
- * server areas that read it, the ports tier its owner implements it through, a contracts reader that must leave
- * first, or an owner ruling between the domains its text names.
+ * What unblocks a leaving declaration: a folder rule that places a module of that package or server area, the ports
+ * tier its owner implements it through, a contracts reader that must leave first, or an owner ruling between the
+ * domains its text names.
  */
-export type BlockedBy = `placement-rule:${string}` | "door-export" | "ports-tier" | `reader-moves-first:${string}` | "needs-ruling";
+export type BlockedBy = `placement-rule:${string}` | "ports-tier" | `reader-moves-first:${string}` | "needs-ruling";
 
 /** The kind of a {@link BlockedBy} value, without the package or reader it names. */
 export const blockerOf = (blocked: BlockedBy): (typeof BLOCKERS)[number] => {
@@ -111,7 +119,8 @@ interface Declared {
   readonly file: string;
   readonly name: Identifier;
   readonly statement: Node;
-  readonly kind: DeclarationKind;
+  /** A type declaration is a node of the closure, never a row. */
+  readonly kind: DeclarationKind | "type";
   /** False for a private helper, which moves only in its caller's closure and gets no row of its own. */
   readonly exported: boolean;
 }
@@ -140,27 +149,34 @@ interface Consumers {
 }
 
 const hasExport = (node: Node): boolean =>
-  (isFunctionDeclaration(node) || isVariableStatement(node)) && node.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword) === true;
+  (isFunctionDeclaration(node) || isVariableStatement(node) || isTypeAliasDeclaration(node) || isInterfaceDeclaration(node)) &&
+  node.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword) === true;
 
 const kindOf = (initializer: Node | undefined): DeclarationKind =>
   initializer !== undefined && (isArrowFunction(initializer) || isFunctionExpression(initializer)) ? "function" : "value";
 
-// Each function and value a contracts file declares at top level, once per name: an overload's signatures share the
-// body's name. A type declaration is no node: it stays, so it keeps whatever it reads.
+// The names a top-level statement declares, with their kinds. An overload signature has no body and declares nothing.
+function namesOf(statement: Node): readonly { readonly name: Identifier; readonly kind: Declared["kind"] }[] {
+  if (isFunctionDeclaration(statement)) {
+    return statement.name === undefined || statement.body === undefined ? [] : [{ name: statement.name, kind: "function" }];
+  }
+  if (isTypeAliasDeclaration(statement) || isInterfaceDeclaration(statement)) {
+    return [{ name: statement.name, kind: "type" }];
+  }
+  return isVariableStatement(statement)
+    ? statement.declarationList.declarations.flatMap(({ name, initializer }) => (isIdentifier(name) ? [{ name, kind: kindOf(initializer) }] : []))
+    : [];
+}
+
+// Each function, value and type a contracts file declares at top level, once per name: an overload's signatures share
+// the body's name, and an interface's merged declarations its first.
 function declaredIn(world: NativeWorld, source: SourceFile): readonly Declared[] {
   const file = world.siteOf(source).file;
   const found = new Map<string, Declared>();
-  const add = (name: Identifier, statement: Node, kind: DeclarationKind): void => {
-    found.set(name.text, { row: `${file}:${name.text}`, file, name, statement, kind, exported: hasExport(statement) });
-  };
   for (const statement of source.statements) {
-    if (isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
-      add(statement.name, statement, "function");
-    } else if (isVariableStatement(statement)) {
-      for (const { name, initializer } of statement.declarationList.declarations) {
-        if (isIdentifier(name)) {
-          add(name, statement, kindOf(initializer));
-        }
+    for (const { name, kind } of namesOf(statement)) {
+      if (!(kind === "type" && found.has(name.text))) {
+        found.set(name.text, { row: `${file}:${name.text}`, file, name, statement, kind, exported: hasExport(statement) });
       }
     }
   }
@@ -169,10 +185,10 @@ function declaredIn(world: NativeWorld, source: SourceFile): readonly Declared[]
 
 const packageOf = (file: string): string => PACKAGE_FILE.exec(file)?.[1] ?? file.slice(0, file.indexOf("/"));
 
-// Whether a reference only passes the name on: an import or export statement names it without reading it.
-function passesOn(node: Node): boolean {
+// Whether a reference reads nothing: an import or export statement passes the name on, and a doc comment only names it.
+function readsNothing(node: Node): boolean {
   for (let at = node; !isSourceFile(at); at = at.parent) {
-    if (isImportDeclaration(at) || isExportDeclaration(at)) {
+    if (isImportDeclaration(at) || isExportDeclaration(at) || isJSDoc(at)) {
       return true;
     }
   }
@@ -236,7 +252,7 @@ function readersOf(world: NativeWorld, declared: readonly Declared[]): ReadonlyM
     const node = nodes[index];
     const own = declared[at];
     const into = own === undefined ? undefined : readers.get(own.row);
-    if (node !== undefined && own !== undefined && into !== undefined && !passesOn(node)) {
+    if (node !== undefined && own !== undefined && into !== undefined && !readsNothing(node)) {
       recordReader(world, node, { own: own.row, into, byStatement });
     }
   }
@@ -363,7 +379,19 @@ interface Census {
   readonly domainNames: ReadonlySet<string>;
 }
 
-function settle(declared: readonly Declared[], { readers, vocabulary, domainNames }: Census): ReadonlyMap<string, Placed> {
+// An exported type is a wire shape: it stays in contracts whoever reads it.
+const WIRE_SHAPE: Placed = { home: "contracts", target: [] };
+
+// A node's home this round, from what its readers have settled so far.
+function homeOf({ row, kind, exported }: Declared, { readers, vocabulary, domainNames }: Census, homes: ReadonlyMap<string, Placed>): Placed | undefined {
+  if (kind === "type" && exported) {
+    return WIRE_SHAPE;
+  }
+  const read = readers.get(row);
+  return read === undefined ? undefined : placed(consumersOf(read, homes, domainNames), vocabulary.get(row) ?? []);
+}
+
+function settle(declared: readonly Declared[], census: Census): ReadonlyMap<string, Placed> {
   const homes = new Map<string, Placed>();
   // Each round settles at least one more caller chain, so a census still changing after one round per function loops.
   for (let changed = true, round = 0; changed; round += 1) {
@@ -371,9 +399,9 @@ function settle(declared: readonly Declared[], { readers, vocabulary, domainName
       throw new Error(`the contracts function homes did not settle after ${String(round)} rounds`);
     }
     changed = false;
-    for (const { row } of declared) {
-      const read = readers.get(row);
-      const next = read === undefined ? undefined : placed(consumersOf(read, homes, domainNames), vocabulary.get(row) ?? []);
+    for (const node of declared) {
+      const { row } = node;
+      const next = homeOf(node, census, homes);
       if (next !== undefined && !samePlace(homes.get(row), next)) {
         homes.set(row, next);
         changed = true;
@@ -383,11 +411,21 @@ function settle(declared: readonly Declared[], { readers, vocabulary, domainName
   return homes;
 }
 
-// A one-domain function's file in that domain's substrate, named after the contracts file it leaves. A server area that
-// also reads it reaches it through the domain's door, which the census cannot write, so it plans no file.
+const DOMAIN_RANK = tierRank({ pkg: SERVER_PACKAGE, tier: "domain", domain: null });
+const areaRank = (area: string): number => {
+  const placement = placementOf(`${SERVER_ROOT}${area}/`);
+  return placement === null ? DOMAIN_RANK : tierRank(placement);
+};
+
+// The lowest server area that reads it from at or below the domain tier, which no domain door can serve.
+const belowDoor = ({ areas }: Consumers): string | undefined =>
+  areas.filter((area) => areaRank(area) <= DOMAIN_RANK).toSorted((a, b) => areaRank(a) - areaRank(b))[0];
+
+// A one-domain function's file in that domain's substrate, named after the contracts file it leaves. A server area above
+// the domain tier reaches it through the domain's door, which the mover writes.
 function destinationOf(file: string, { home, target }: Placed, consumers: Consumers, domainNames: ReadonlySet<string>): string | null {
   const [domain] = target;
-  return home === "package" && target.length === 1 && domain !== undefined && domainNames.has(domain) && consumers.areas.length === 0
+  return home === "package" && target.length === 1 && domain !== undefined && domainNames.has(domain) && belowDoor(consumers) === undefined
     ? `${DOMAIN_ROOT}${domain}/${DOMAIN_LOGIC}/${file.slice(file.lastIndexOf("/") + 1)}`
     : null;
 }
@@ -398,8 +436,9 @@ function blockerFor({ home, target }: Placed, consumers: Consumers, domainNames:
   if (home === "package" && one !== undefined && !domainNames.has(one)) {
     return `placement-rule:${one}`;
   }
-  if (home === "package" && consumers.areas.length > 0) {
-    return "door-export";
+  const below = belowDoor(consumers);
+  if (home === "package" && below !== undefined) {
+    return `placement-rule:${below}`;
   }
   if (home === "needs-ruling") {
     return "needs-ruling";
@@ -459,7 +498,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
   const held = movingThisRound(declared, census.readers, planned);
   const functions = declared.flatMap(({ row, file, name, kind, exported }, index): FunctionRow[] => {
     const placedRow = placedRows[index];
-    if (!exported || placedRow === undefined) {
+    if (!exported || kind === "type" || placedRow === undefined) {
       return [];
     }
     const { home, consumers } = placedRow;

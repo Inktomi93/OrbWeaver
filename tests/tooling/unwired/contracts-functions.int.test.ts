@@ -11,6 +11,7 @@ const STATS = "packages/contracts/src/stats";
 const DOMAIN = "packages/server/src/domain";
 const FROM_DOMAIN = "../../../../../contracts/src";
 const FROM_TRANSPORT = "../../../../contracts/src";
+const FROM_INFRA = "../../../contracts/src";
 const FROM_CLIENT = "../../contracts/src";
 
 const reads = (from: string, names: Readonly<Record<string, readonly string[]>>): string =>
@@ -55,9 +56,19 @@ const TREE = {
     // two server domains read it, and it sits in rpg's area: rpg owns the injected op, though chat ranks lower
     "export function sheetLabel(sheet: RpgSheet): string {\n  return 'hp ' + String(sheet.hp);\n}",
     "export function unreadHelper(): number {\n  return 1;\n}",
+    // a doc link reads nothing: the staying interface whose comment names it keeps nothing
+    "export const linkedHp = (hp: number): number => hp + 2;",
+    "/** A sheet as {@link linkedHp} scores it. */\nexport interface LinkedSheet {\n  readonly hp: number;\n}",
+    // a private type whose one reader leaves travels in the closure, with the private function it names
+    "export const noteHp = (hp: number): string => String(hp);",
+    "function noteMember(hp: number): { readonly note: string } {\n  return { note: noteHp(hp) };\n}",
+    "type NoteMember = ReturnType<typeof noteMember>;",
+    "export function buildNotes(): readonly NoteMember[] {\n  return [noteMember(1)];\n}",
+    // the rpg domain and server infra read it: infra ranks below the domain and cannot reach its door
+    "export const cacheHp = (hp: number): number => hp;",
   ].join("\n"),
   [`${RPG}/index.ts`]:
-    'export { absHp, buildPrompt, keyPart, capHp, clampHp, floorHp, HP_LIMIT, healSheet, promptHp, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, typedHp, unreadHelper, viewSheet } from "./engine.ts";',
+    'export { absHp, buildNotes, buildPrompt, cacheHp, keyPart, capHp, clampHp, floorHp, HP_LIMIT, healSheet, linkedHp, noteHp, promptHp, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, typedHp, unreadHelper, viewSheet } from "./engine.ts";',
   [`${TEXT}/trim.ts`]: [
     // two packages and no domain's vocabulary: kit
     "export const squeeze = (value: string): string => value.trim();",
@@ -79,14 +90,27 @@ const TREE = {
   ),
   [`${DOMAIN}/rpg/verbs/play.ts`]: [
     reads(FROM_DOMAIN, {
-      "rpg/index.ts": ["buildPrompt", "healSheet", "HP_LIMIT", "repairSheet", "sheetKey", "sheetLabel", "START_HP", "typedHp", "viewSheet"],
+      "rpg/index.ts": [
+        "buildNotes",
+        "buildPrompt",
+        "cacheHp",
+        "healSheet",
+        "HP_LIMIT",
+        "linkedHp",
+        "repairSheet",
+        "sheetKey",
+        "sheetLabel",
+        "START_HP",
+        "typedHp",
+        "viewSheet",
+      ],
       "text/trim.ts": ["lower", "squeeze"],
       "text/both.ts": ["pair"],
       "stats/spend.ts": ["spendOf"],
     }),
     'import type { ChatRoom } from "../../../../../contracts/src/chat/room.ts";',
     "declare const room: ChatRoom;",
-    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room)];",
+    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1)];",
   ].join("\n"),
   [`${DOMAIN}/chat/verbs/send.ts`]: [
     reads(FROM_DOMAIN, { "rpg/index.ts": ["sheetLabel"], "text/trim.ts": ["lower"], "text/both.ts": ["pair"], "stats/spend.ts": ["spendOf"] }),
@@ -98,6 +122,7 @@ const TREE = {
     reads(FROM_TRANSPORT, { "rpg/index.ts": ["sheetKey", "sheetRoute"] }),
     "export const routed = [sheetKey({ hp: 4 }), sheetRoute({ hp: 4 })];",
   ].join("\n"),
+  "packages/server/src/infra/sheet-cache.ts": [reads(FROM_INFRA, { "rpg/index.ts": ["cacheHp"] }), "export const cached = cacheHp(5);"].join("\n"),
   "packages/client/src/view.ts": [
     reads(FROM_CLIENT, { "text/trim.ts": ["clientOnly", "squeeze"], "rpg/index.ts": ["START_HP", "viewSheet"] }),
     "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP];",
@@ -121,14 +146,18 @@ test("each contracts function gets its home from its whole-program consumers, an
       .toSorted(),
   ).toEqual([
     "function absHp |||engine.ts:START_HP|rpg contracts:",
+    "function buildNotes server|rpg|||rpg package:rpg",
     "function buildPrompt server|rpg|||rpg package:rpg",
+    "function cacheHp server|rpg|infra||rpg package:rpg",
     "function capHp server|rpg|||rpg package:rpg",
     "function clampHp server|rpg||engine.ts:floorHp|rpg contracts:",
     "function clientOnly client|||| package:client",
     "function floorHp |||engine.ts:viewSheet|rpg contracts:",
     "function healSheet server|rpg|||rpg package:rpg",
     "function keyPart server|rpg|||rpg package:rpg",
+    "function linkedHp server|rpg|||rpg package:rpg",
     "function lower server|chat,rpg||| primitives:",
+    "function noteHp server|rpg|||rpg package:rpg",
     "function pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
     "function promptHp server|rpg|||rpg package:rpg",
     "function repairSheet server|rpg|||rpg package:rpg",
@@ -138,7 +167,7 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function spendOf server|chat,rpg|||stats owner-injected:stats",
     "function squeeze client,server|rpg||| kit:",
     "function truncHp server|rpg|||rpg package:rpg",
-    "function typedHp server|rpg||engine.ts:27|rpg contracts:",
+    "function typedHp server|rpg||engine.ts:TypedHp|rpg contracts:",
     "function unreadHelper ||||rpg unread:",
     "function viewSheet client,server|rpg|||rpg contracts:",
     "value HP_LIMIT server|rpg|||rpg package:rpg",
@@ -146,18 +175,30 @@ test("each contracts function gets its home from its whole-program consumers, an
   ]);
   // a declaration that leaves with no planned file says why, so the plan's gaps stay visible
   expect(report.functions.flatMap(({ name, blockedBy }) => (blockedBy === null ? [] : [`${name}: ${blockedBy}`])).toSorted()).toEqual([
+    "cacheHp: placement-rule:infra",
     "clientOnly: placement-rule:client",
-    "keyPart: reader-moves-first:packages/contracts/src/rpg/engine.ts:sheetKey",
     "lower: placement-rule:primitives",
     "pair: needs-ruling",
-    "sheetKey: door-export",
     "sheetLabel: ports-tier",
-    "sheetRoute: door-export",
     "spendOf: ports-tier",
     "squeeze: placement-rule:kit",
   ]);
   expect(report.functionPlan.moves).toEqual(
-    ["repairSheet", "healSheet", "truncHp", "capHp", "HP_LIMIT", "promptHp", "buildPrompt"].map((name) => ({
+    [
+      "repairSheet",
+      "healSheet",
+      "truncHp",
+      "capHp",
+      "HP_LIMIT",
+      "promptHp",
+      "buildPrompt",
+      "sheetKey",
+      "keyPart",
+      "sheetRoute",
+      "linkedHp",
+      "noteHp",
+      "buildNotes",
+    ].map((name) => ({
       row: `${RPG}/engine.ts:${name}`,
       to: `${DOMAIN}/rpg/substrate/engine.ts`,
     })),
