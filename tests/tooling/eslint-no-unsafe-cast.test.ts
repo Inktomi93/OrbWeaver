@@ -617,6 +617,45 @@ test.for([
     found: "names a type parameter",
   },
   {
+    name: "a cast of an untyped value to a type parameter",
+    source: "export function a<T>(value: unknown): T {\n  return value as T;\n}",
+    found: "cast of an untyped value to a type parameter",
+  },
+  {
+    name: "a cast of an untyped value beside a typed fallback to a type parameter",
+    source: "export function a<T>(value: unknown, fallback: T): T {\n  return (value ?? fallback) as T;\n}",
+    found: "cast of an untyped value to a type parameter",
+  },
+  {
+    name: "an angle-bracket cast of an untyped value to a type parameter",
+    source: "export function a<T>(value: unknown): T {\n  return <T>value;\n}",
+    found: "cast of an untyped value to a type parameter",
+  },
+  {
+    name: "a cast of a typed value to its own type parameter",
+    source: "export function a<T extends string>(value: T | number): T {\n  return value as T;\n}",
+    found: null,
+  },
+  // A union names each of its arms: the brand arm is minted as the brand alone would be.
+  { name: "a plain string cast to a union holding a brand", source: "export const a = raw as ProbeId | number;", found: "plain string named as a brand" },
+  {
+    name: "a predicate that makes a plain string a union holding a brand",
+    source: "export const a = (value: string | number): value is ProbeId | number => value !== '';",
+    found: "type predicate that adds a brand",
+  },
+  {
+    name: "a literal without the mark cast to a union holding a witness",
+    source: "export const a = { bare: 1 } as Painted | number;",
+    found: "plain value named as a brand",
+  },
+  { name: "a number cast to a union holding a brand and number", source: "declare const n: number;\nexport const a = n as ProbeId | number;", found: null },
+  { name: "a plain string cast to a union holding a brand and string", source: "export const a = raw as ProbeId | string;", found: null },
+  // An angle-bracket cast asserts what `as` asserts.
+  { name: "an angle-bracket cast of a plain string to a brand", source: "export const a = <ProbeId>raw;", found: "plain string named as a brand" },
+  { name: "an angle-bracket double cast through unknown", source: "export const a = <ProbeView>(<unknown>raw);", found: "double cast" },
+  { name: "an angle-bracket cast of an unknown value to a contract", source: "export const a = <ProbeView>loose;", found: "contract, row or branded" },
+  { name: "an angle-bracket cast of a brand to its own brand", source: "export const a = <ProbeId>id;", found: null },
+  {
     name: "a typed value narrowed to its own type parameter",
     source: "export const a = <T extends string>(value: T | number): value is T => typeof value === 'string';",
     found: null,

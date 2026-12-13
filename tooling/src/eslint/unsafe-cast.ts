@@ -1,10 +1,10 @@
 // A cast that tells the checker a lie it cannot catch: a double cast through `unknown`, a parsed JSON blob named as a
-// type, an untyped value named as a contract, row, brand or object type, a predicate that names a type parameter over an
-// untyped value, a brand stripped to its string, and a plain value made a brand outside the seam that owns the brand. A
-// brand, a phantom mark on a base type or a witness object keyed by a house mark, mints by any construct that asserts it
-// with no check `tsc` reads: `castId`, `as`, a type or assertion predicate, an overload whose brand return its
-// implementation does not declare, and zod's `custom` schema named by a brand. zod's `custom` is recognised by its
-// declaration in the zod package, through any import alias.
+// type, an untyped value named as a contract, row, brand or object type, a cast or predicate that names a type parameter
+// over an untyped value, a brand stripped to its string, and a plain value made a brand outside the seam that owns the
+// brand. A brand, a phantom mark on a base type or a witness object keyed by a house mark, mints by any construct that
+// asserts it with no check `tsc` reads: `castId`, `as` or an angle-bracket cast (to the brand or a union holding it), a
+// type or assertion predicate, an overload whose brand return its implementation does not declare, and zod's `custom`
+// schema named by a brand. zod's `custom` is recognised by its declaration in the zod package, through any import alias.
 
 import { relative } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
@@ -227,7 +227,7 @@ const isConstCast = (annotation: TSESTree.TypeNode): boolean =>
   annotation.type === AST_NODE_TYPES.TSTypeReference && annotation.typeName.type === AST_NODE_TYPES.Identifier && annotation.typeName.name === "const";
 
 // `(LIST as readonly string[]).includes(value)` widens a literal tuple to test a string against it; nothing is asserted about the value.
-const isIncludesReceiver = (node: TSESTree.TSAsExpression): boolean =>
+const isIncludesReceiver = (node: Assertion): boolean =>
   node.parent.type === AST_NODE_TYPES.MemberExpression &&
   node.parent.object === node &&
   node.parent.property.type === AST_NODE_TYPES.Identifier &&
@@ -251,6 +251,8 @@ const MINTED_BY_OVERLOAD =
   "an overload that returns a brand its implementation does not declare mints it with no cast for this rule to see: return the brand from the implementation through its one mint";
 const MINTED_BY_CUSTOM_SCHEMA =
   "a zod `custom` schema named by a brand mints it from whatever its callback lets through: parse with the brand's schema (`typeIdSchema`, `brandedId`), or mint it at a home seam";
+const GENERIC_CAST =
+  "a cast of an untyped value to a type parameter names it whatever the caller asks for, a brand or a contract included: take the schema that checks it";
 const GENERIC_PREDICATE =
   "a predicate that names a type parameter over an untyped value narrows it to whatever the caller asks for, a brand or a contract included: take the schema that checks it";
 
@@ -349,6 +351,18 @@ function isOpaque(checker: ts.TypeChecker, type: ts.Type): boolean {
   const port = ts6OpaquePort(checker);
   const arms = (type.isUnion() ? type.types : [type]).filter((member) => !isNullish(member));
   return arms.length > 0 && arms.every((arm) => settle(opaqueArm(port, arm)));
+}
+
+// A cast to a type parameter, alone or beside `null` and `undefined`, from a value whose every arm the parameter does not
+// already hold is opaque: `(raw ?? fallback) as T` adds `T` to the `{}` arm as blindly as `raw as T` adds it to `unknown`.
+function launders(checker: ts.TypeChecker, target: ts.Type, carried: ts.Type): boolean {
+  const named = (target.isUnion() ? target.types : [target]).filter((arm) => !isNullish(arm));
+  if (named.length === 0 || !named.every((arm) => arm.isTypeParameter())) {
+    return false;
+  }
+  const port = ts6OpaquePort(checker);
+  const added = (carried.isUnion() ? carried.types : [carried]).filter((arm) => !(isNullish(arm) || checker.isTypeAssignableTo(arm, target)));
+  return added.length > 0 && added.every((arm) => settle(opaqueArm(port, arm)));
 }
 
 // The platform's library declares this identifier: its global scope (`globalThis`, a module symbol with no declaration)
@@ -498,9 +512,12 @@ function namesRow(type: ts.Type): boolean {
 }
 
 // What the syntax alone settles; null when the checker has to be asked.
-function syntacticReason(node: TSESTree.TSAsExpression): string | null {
+function syntacticReason(node: Assertion): string | null {
   const { expression } = node;
-  if (expression.type === AST_NODE_TYPES.TSAsExpression && UNTYPED.has(expression.typeAnnotation.type)) {
+  if (
+    (expression.type === AST_NODE_TYPES.TSAsExpression || expression.type === AST_NODE_TYPES.TSTypeAssertion) &&
+    UNTYPED.has(expression.typeAnnotation.type)
+  ) {
     return DOUBLE_CAST;
   }
   return isJsonParse(expression) ? JSON_CAST : null;
@@ -508,13 +525,16 @@ function syntacticReason(node: TSESTree.TSAsExpression): string | null {
 
 interface Judge {
   readonly checker: ts.TypeChecker;
+  // A value that carries a brand: the brand, alone or beside `null` and `undefined`.
   readonly isBrand: (type: ts.Type) => boolean;
+  // A type a cast or predicate names that holds a brand in any arm: `raw as ProbeId | number` mints the `ProbeId` arm.
+  readonly namesBrand: (type: ts.Type) => boolean;
   // The file is a mint home: a plain string may become a brand here.
   readonly mints: boolean;
 }
 
-function untypedReason({ checker, isBrand }: Judge, target: ts.Type): string | null {
-  if (declaredInContract(checker, target) || namesRow(target) || isBrand(target)) {
+function untypedReason({ checker, namesBrand }: Judge, target: ts.Type): string | null {
+  if (declaredInContract(checker, target) || namesRow(target) || namesBrand(target)) {
     return UNTYPED_CAST;
   }
   if (isShape(target)) {
@@ -608,10 +628,10 @@ function wrapsForeign(judge: Judge, type: ts.Type, file: ts.SourceFile, seen = n
 // is, and a brand is never handed over by a supplier outside the tree. In a contracts module or a `contract/` folder,
 // where every local shape is a wire shape, only a bare call or construct signature is a shim.
 function standInReason(judge: Judge, target: ts.Type, file: ts.SourceFile): string | null {
-  const { checker, isBrand } = judge;
+  const { checker, namesBrand } = judge;
   const arms = namedArms(checker, target);
   const shim = (arm: ts.Type): boolean => declaredIn(arm, file) && isBareSignature(checker, arm);
-  if (isBrand(target) || arms.some((arm) => wrapsForeign(judge, arm, file))) {
+  if (namesBrand(target) || arms.some((arm) => wrapsForeign(judge, arm, file))) {
     return UNTYPED_CAST;
   }
   const shims = arms.every((arm) => declaredIn(arm, file)) && (!CONTRACT_FILE.test(file.fileName) || arms.every(shim));
@@ -623,13 +643,19 @@ function standInReason(judge: Judge, target: ts.Type, file: ts.SourceFile): stri
 const OPERANDS = ["stand-in", "spelled-literal", "value"] as const;
 type Operand = (typeof OPERANDS)[number];
 
+// `raw as T` and `<T>raw` assert the same thing.
+type Assertion = TSESTree.TSAsExpression | TSESTree.TSTypeAssertion;
+
 interface Cast {
-  readonly node: TSESTree.TSAsExpression;
+  readonly node: Assertion;
   readonly operand: Operand;
   readonly file: ts.SourceFile;
 }
 
 function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Type, carried: ts.Type): string | null {
+  if (operand !== "spelled-literal" && launders(judge.checker, target, carried)) {
+    return GENERIC_CAST;
+  }
   if (operand !== "spelled-literal" && isOpaque(judge.checker, carried)) {
     return operand === "stand-in" ? standInReason(judge, target, file) : untypedReason(judge, target);
   }
@@ -638,7 +664,7 @@ function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Typ
   }
   // Only a cast that adds the brand is a mint. One the checker already accepts narrows nothing, and one that only drops
   // `null` or `undefined` from a value already branded is a non-null assertion, not a mint.
-  if (judge.mints || !judge.isBrand(target) || judge.checker.isTypeAssignableTo(judge.checker.getNonNullableType(carried), target)) {
+  if (judge.mints || !judge.namesBrand(target) || judge.checker.isTypeAssignableTo(judge.checker.getNonNullableType(carried), target)) {
     return null;
   }
   // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
@@ -646,7 +672,7 @@ function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Typ
 }
 
 // What a predicate asserts about its parameter: a brand it adds, or whatever a type parameter names over an untyped value.
-function predicateReason({ checker, isBrand }: Judge, node: TSESTree.TSTypePredicate, predicateNode: ts.Node): string | null {
+function predicateReason({ checker, namesBrand }: Judge, node: TSESTree.TSTypePredicate, predicateNode: ts.Node): string | null {
   if (node.typeAnnotation === null || node.parameterName.type !== AST_NODE_TYPES.Identifier) {
     return null;
   }
@@ -661,12 +687,12 @@ function predicateReason({ checker, isBrand }: Judge, node: TSESTree.TSTypePredi
   if (target.isTypeParameter() && isOpaque(checker, narrowed)) {
     return GENERIC_PREDICATE;
   }
-  return isBrand(target) && !checker.isTypeAssignableTo(checker.getNonNullableType(narrowed), target) ? MINTED_BY_PREDICATE : null;
+  return namesBrand(target) && !checker.isTypeAssignableTo(checker.getNonNullableType(narrowed), target) ? MINTED_BY_PREDICATE : null;
 }
 
 // `function f(u: UserId): ConsentingHostId; function f(u: UserId): UserId { … }` mints the brand at every call: the
 // overload's return is a promise the implementation never makes. An ambient overload set has no implementation to judge.
-function overloadMints({ checker, isBrand }: Judge, declaration: ts.Node): boolean {
+function overloadMints({ checker, namesBrand }: Judge, declaration: ts.Node): boolean {
   if (!ts.isFunctionLike(declaration) || declaration.name === undefined) {
     return false;
   }
@@ -678,7 +704,7 @@ function overloadMints({ checker, isBrand }: Judge, declaration: ts.Node): boole
   return (
     promised !== undefined &&
     kept !== undefined &&
-    isBrand(promised) &&
+    namesBrand(promised) &&
     !checker.isTypeAssignableTo(checker.getNonNullableType(kept), checker.getNonNullableType(promised))
   );
 }
@@ -707,15 +733,20 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       const platform = platformDeclared(program, checker);
       const sources = librarySources(program, context.cwd);
       const marks: MarkScope = { sources, checker, file: program.getSourceFile(context.filename) };
+      // A brand beside `null` or `undefined` is still the brand: `raw as UserId | null` mints as `raw as UserId` does.
+      const isBrand = (type: ts.Type): boolean => {
+        const present = checker.getNonNullableType(type);
+        if (isUntyped(present) || isNever(present)) {
+          return false;
+        }
+        return isPhantomBrand(marks, present) || isWitness(marks, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
+      };
       const scope: Judge = {
         checker,
-        // A brand beside `null` or `undefined` is still the brand: `raw as UserId | null` mints as `raw as UserId` does.
-        isBrand: (type) => {
+        isBrand,
+        namesBrand: (type) => {
           const present = checker.getNonNullableType(type);
-          if (isUntyped(present) || isNever(present)) {
-            return false;
-          }
-          return isPhantomBrand(marks, present) || isWitness(marks, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
+          return isBrand(present) || (present.isUnion() && present.types.some(isBrand));
         },
         mints: Object.hasOwn(mintHomes, filename),
       };
@@ -743,7 +774,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
         }
         return isSpelledLiteral(expression) ? "spelled-literal" : "value";
       };
-      const judge = (node: TSESTree.TSAsExpression): void => {
+      const judge = (node: Assertion): void => {
         if (
           isConstCast(node.typeAnnotation) ||
           UNTYPED.has(node.typeAnnotation.type) ||
@@ -781,7 +812,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
           return;
         }
         const [argument] = node.typeArguments?.params ?? [];
-        if (argument !== undefined && scope.isBrand(checker.getTypeFromTypeNode(toTs.get(argument) as ts.TypeNode))) {
+        if (argument !== undefined && scope.namesBrand(checker.getTypeFromTypeNode(toTs.get(argument) as ts.TypeNode))) {
           context.report({ node, message: MINTED_BY_CUSTOM_SCHEMA });
         }
       };
@@ -791,6 +822,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       };
       return {
         TSAsExpression: judge,
+        TSTypeAssertion: judge,
         CallExpression: call,
         TSTypePredicate: predicate,
         TSDeclareFunction: overload,

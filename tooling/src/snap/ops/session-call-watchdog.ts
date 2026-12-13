@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import type { Request } from "@playwright/test";
 import { print } from "../../floor/artifacts/artifacts.ts";
 import type { ProbeSession } from "../../floor/browser/browser-contract.ts";
@@ -8,7 +9,6 @@ import type { DiskSafeOp } from "../contract/disk-safe-argv.ts";
 import type { Args, SnapAction } from "../contract/types.ts";
 import { SNAP_BASES_MS, STEP_SETTLE_MS } from "../lib/budgets.ts";
 import { openCallPhaseLedger } from "./call-phases.ts";
-import { MS_PER_SECOND } from "./flags-support.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap --session <name> <route>");
 

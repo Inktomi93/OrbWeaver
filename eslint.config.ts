@@ -638,6 +638,7 @@ const TYPE_SAFETY_RULES: Linter.RulesRecord = {
   "@typescript-eslint/no-unsafe-return": "error",
   "@typescript-eslint/no-unsafe-argument": "error",
   "@typescript-eslint/no-unsafe-member-access": "error",
+  "@typescript-eslint/no-unsafe-class-instance-assignment": "error",
   "@typescript-eslint/no-explicit-any": "error",
   "@typescript-eslint/no-for-in-array": "error",
   "@typescript-eslint/no-array-delete": "error",
@@ -2975,6 +2976,13 @@ export default [
       "orb/no-tail-recorder-read": "error",
       "orb/owned-root-alias": "error",
     },
+  },
+  {
+    // Typed: the received value is judged by the class its type names.
+    files: TEST_TYPED_SOURCE,
+    ignores: ["**/*.d.{ts,mts,cts}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-structural-match-on-private-class": "error" },
   },
   {
     files: ["tests/**/*.ct.tsx", "tests/e2e/**/*.spec.ts"],
