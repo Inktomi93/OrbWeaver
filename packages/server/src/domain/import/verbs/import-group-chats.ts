@@ -187,7 +187,7 @@ export function createImportGroupChats(ctx: ImportContext): Pick<ImportService, 
       );
     }
     const chats = disambiguateChatTitles(built);
-    const counts = await profile.bulkImportChats({ ownerId: ctx.ownerId, characterId: primary.characterId, chats });
+    const counts = await profile.bulkImportChats({ importer: ctx.principal, characterId: primary.characterId, chats });
     return {
       // The write answers its remaps in input order, one per transcript.
       rooms: group.chats.flatMap((chat, i) => {

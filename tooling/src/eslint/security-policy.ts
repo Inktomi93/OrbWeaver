@@ -570,7 +570,6 @@ const ROLE_DATA_EXPORTS = [
       "loadPresentVisibilityRow",
       "loadPresentVisibilityRows",
       "loadPresentJoinedAt",
-      "holdsHostSeat",
       "loadPresentHumanUserIds",
       "loadPresentCharacterSeats",
       "isCharacterSeated",

@@ -114,7 +114,6 @@ export function buildRpg(deps: RpgComposeDeps): RpgComposeResult {
     // host verdict, exactly as chat/automation do. Wired here, never imported by the domain (§2 flow).
     can,
     getMembership: deps.rpgChatOps.getMembership,
-    holdsHostSeat: deps.rpgChatOps.holdsHostSeat,
     getPendingUserText: deps.rpgChatOps.getPendingUserText,
     // The DATA-PROJECTION verdict the member-facing reads belt on (hidden-span posture + the D16
     // floor), off chat's ONE cross-domain op. Distinct from `getMembership`, which answers the ENFORCEMENT
@@ -161,7 +160,8 @@ export function buildRpg(deps: RpgComposeDeps): RpgComposeResult {
   return {
     service,
     chatOps: createRpgChatOps(ctx),
-    importGame: createImportRpgGame(ctx),
+    // The host gate reaches the campaign import alone; every other rpg verb decides authority in `guard.ts`.
+    importGame: createImportRpgGame({ ...ctx, permitsRoomHost: deps.rpgChatOps.permitsRoomHost }),
     [Symbol.asyncDispose]: () => lifetime.disposeAsync(),
   };
 }

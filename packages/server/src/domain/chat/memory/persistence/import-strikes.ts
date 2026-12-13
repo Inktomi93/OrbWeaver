@@ -1,10 +1,10 @@
 // domain/chat/memory/persistence/import-strikes — the chat-owned write of a restored room's memory strikes, injected
 // into the chat bundle import (import writes no chat table).
 //
-// THE HOST-SEAT CHECK IS THE ONLY GUARD ON THE CLAIMED-ROOM PATH. A re-import matches the room the file first
-// created through the importer's claim on its character, not through the host seat, so an ex-host who handed the
-// room off still reaches this op with that room's id. Only `holdsHostSeat` keeps them from writing strikes into the
-// new host's room. The endpoint check is a second check: the remap resolves endpoints from the target room. A strike
+// THE HOST GATE IS THE ONLY GUARD ON THE CLAIMED-ROOM PATH. A re-import matches the room the file first created
+// through the importer's claim on its character, not through the host seat, so an ex-host who handed the room off
+// still reaches this op with that room's id. Only the injected `permitsRoomHost` keeps them from writing strikes into
+// the new host's room. The endpoint check is a second check: the remap resolves endpoints from the target room. A strike
 // whose endpoints are not this room's messages is dropped, never written at a guess; one whose character holds no
 // seat here is written as a shared strike, since the character only records which copy was struck.
 //
@@ -26,7 +26,6 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { ImportMemoryStrikesContext } from "#src/domain/chat/contract/import.ts";
-import { holdsHostSeat } from "#src/domain/chat/persistence/participants-read.ts";
 import { IMPORTED_STRIKE_HASH } from "./strikes.ts";
 
 type PlacedStrike = ImportedMemoryStrike & { readonly seqStart: number; readonly seqEnd: number };
@@ -72,8 +71,8 @@ async function placeable(db: Db, chatId: ChatId, strikes: readonly ImportedMemor
 
 export function createImportMemoryStrikes(input: DbAssemblyInput<ImportMemoryStrikesContext>): ImportMemoryStrikesOp {
   const ctx: ImportMemoryStrikesContext = { ...input, db: databaseForOwner(input.db) };
-  return async ({ chatId, hostUserId, strikes }) => {
-    if (strikes.length === 0 || !(await holdsHostSeat(ctx.db, chatId, hostUserId))) {
+  return async ({ chatId, importer, strikes }) => {
+    if (strikes.length === 0 || !(await ctx.permitsRoomHost(importer, chatId))) {
       return;
     }
     const rows = (await placeable(ctx.db, chatId, strikes)).map((s) => ({

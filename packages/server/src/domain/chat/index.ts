@@ -108,13 +108,13 @@ export { emitPictureWarnings } from "./verbs/generate-image.ts";
 export { createGenerationObservationSink } from "./verbs/generation-observation-sink.ts";
 export { createGetMembership } from "./verbs/get-membership.ts";
 export { createGetPendingUserText } from "./verbs/get-pending-user-text.ts";
-export { createHoldsHostSeat } from "./verbs/holds-host-seat.ts";
 // The two co-participant asset reference checks assets consumes (`AssetsContext`): room membership is chat's data.
 export { createLoadChatAssetRefs } from "./verbs/load-chat-asset-refs.ts";
 export { createLoadCoParticipantOwner } from "./verbs/load-co-participant-owner.ts";
 export { createLoadConsentingHostUserId } from "./verbs/load-consenting-host.ts";
 export { createChatMemorySearchOps } from "./verbs/memory-search.ts";
 export { setParticipantActivePersona } from "./verbs/participants.ts";
+export { createPermitsRoomHost } from "./verbs/permits-room-host.ts";
 export { createPluginChatAuthority } from "./verbs/plugin-authority.ts";
 export { createPostNarratorMessage } from "./verbs/post-narrator-message.ts";
 export { createReactToolHandler } from "./verbs/react-tool-handler.ts";

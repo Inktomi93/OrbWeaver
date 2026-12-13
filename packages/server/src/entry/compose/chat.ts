@@ -10,8 +10,8 @@ import type {
   DetachRpgPointer,
   GetMembership,
   GetPendingUserText,
-  HoldsHostSeat,
   LoadHostChatBookEntries,
+  PermitsRoomHost,
   RequestTurnOp,
   ResolveCanonWindow,
   ResolveNextTurnAskOp,
@@ -73,8 +73,8 @@ import {
   createGenerationObservationSink,
   createGetMembership,
   createGetPendingUserText,
-  createHoldsHostSeat,
   createLoadConsentingHostUserId,
+  createPermitsRoomHost,
   createPostNarratorMessage,
   createPromptTransformRegistry,
   createReactAsCharacter,
@@ -250,13 +250,13 @@ export interface ChatComposeInput {
 export interface ChatComposeResult extends AsyncDisposable {
   readonly service: ChatService;
   readonly emitBusEvent: EmitDurableChatEventOp;
-  /** The generic, principal-free chat ops domain/rpg receives by injection — built over chat's own
+  /** The generic chat ops domain/rpg receives by injection — built over chat's own
    *  ctx here (chat never learns rpg). Wired onto `RpgContext.chat` at the rpg compose block. */
   readonly rpgChatOps: {
     readonly beginGenerationObservation: BeginGenerationObservation;
     readonly getMembership: GetMembership;
-    /** The present-host-seat gate the campaign import asks before it writes a game onto a claimed room. */
-    readonly holdsHostSeat: HoldsHostSeat;
+    /** The host gate the campaign import asks before it writes a game onto a claimed room. */
+    readonly permitsRoomHost: PermitsRoomHost;
     readonly postNarratorMessage: PostNarratorMessage;
     readonly getPendingUserText: GetPendingUserText;
     /** The opaque pointer write — `createGame`, the `updateConfig` engaged toggle and the game fork call it. */
@@ -636,7 +636,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     rpgChatOps: {
       beginGenerationObservation: (parent) => createGenerationObservationSink(chatCtx, parent, chatCtx),
       getMembership: createGetMembership(chatCtx),
-      holdsHostSeat: createHoldsHostSeat(chatCtx),
+      permitsRoomHost: createPermitsRoomHost(chatCtx),
       postNarratorMessage: createPostNarratorMessage(chatCtx, { emit: emitChatEvent, claimChat }),
       getPendingUserText: createGetPendingUserText(chatCtx),
       setRpgPointer: createSetRpgPointer(chatCtx, { claimChat }),
