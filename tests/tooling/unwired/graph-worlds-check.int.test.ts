@@ -162,8 +162,12 @@ test("the merged program resolves a world's types entry from the world's own fol
 });
 
 // Every compiler the check starts, the options probe's included, goes through native.ts startAPI, which publishes it for
-// a watcher; one that dies mid-run is named with its signal and the step the run was in.
-test("a compiler the check starts is watched, and one killed mid-run is named with its signal and step", { timeout: 240_000 }, async ({ plantedTree }) => {
+// a watcher; one that dies mid-run is named with its signal and the step the run was in. The world's `using` closes the
+// dead compiler before the watch reports; `compiler-watch.int.test.ts` holds how that close is told from an outside
+// SIGTERM.
+test("a compiler the check starts is watched, and one killed mid-run by SIGKILL is named with its signal and step", { timeout: 240_000 }, async ({
+  plantedTree,
+}) => {
   const root = await plantedTree({ ...TREE });
   const started: string[] = [];
   const watch = (message: unknown): void => {

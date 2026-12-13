@@ -349,9 +349,7 @@ async function visualArchetypes(db: Db, ownerId: UserId, k = DEFAULT_VISUAL_K): 
   }
   // A character with card facets but no caption row still contributes its CONTEXT chips.
   for (const [characterId, context] of genreTone) {
-    if (!labels.has(characterId)) {
-      labels.set(characterId, { ...context, facets: undefined });
-    }
+    labels.getOrInsertComputed(characterId, () => ({ ...context, facets: undefined }));
   }
   const out: VisualArchetype[] = [];
   for (const [, rows] of groupByModel(avatars)) {

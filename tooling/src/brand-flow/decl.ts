@@ -25,11 +25,7 @@ const lineStarts = new WeakMap<object, readonly number[]>();
 
 function lineOf(node: Node): number {
   const source = node.getSourceFile();
-  let starts = lineStarts.get(source);
-  if (starts === undefined) {
-    starts = [0, ...[...source.text.matchAll(/\n/gu)].map((match) => match.index + 1)];
-    lineStarts.set(source, starts);
-  }
+  const starts = lineStarts.getOrInsertComputed(source, () => [0, ...[...source.text.matchAll(/\n/gu)].map((match) => match.index + 1)]);
   const position = node.getStart(source);
   return starts.findLastIndex((start) => start <= position) + 1;
 }

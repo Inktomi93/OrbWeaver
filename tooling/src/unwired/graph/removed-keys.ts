@@ -224,9 +224,7 @@ function readDeclaration(node: InterfaceDeclaration | TypeAliasDeclaration | Var
   if (!isIdentifier(node.name)) {
     return;
   }
-  if (!into.counts.has(node.name.text)) {
-    into.counts.set(node.name.text, new Map());
-  }
+  into.counts.getOrInsertComputed(node.name.text, () => new Map());
   const text = isVariableDeclaration(node) ? stringOf(node.initializer) : null;
   if (text !== null) {
     into.constants.set(node.name.text, text);

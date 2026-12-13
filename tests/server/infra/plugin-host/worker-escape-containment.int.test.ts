@@ -137,8 +137,7 @@ async function startProbedBroker(directory: string, ids: ReturnType<typeof creat
   const reports: string[] = [];
   const waiting = new Map<string, PromiseWithResolvers<void>>();
   const awaitReport = (prefix: string): PromiseWithResolvers<void> => {
-    const waiter = waiting.get(prefix) ?? Promise.withResolvers<void>();
-    waiting.set(prefix, waiter);
+    const waiter = waiting.getOrInsertComputed(prefix, () => Promise.withResolvers<void>());
     return waiter;
   };
   const stderr: string[] = [];

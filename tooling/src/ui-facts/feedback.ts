@@ -221,14 +221,12 @@ const localCheckers = new WeakMap<ts.SourceFile, ts.TypeChecker>();
 
 function callbackBody(name: ts.Identifier): ts.ConciseBody | undefined {
   const file = name.getSourceFile();
-  let checker = localCheckers.get(file);
-  if (checker === undefined) {
+  const checker = localCheckers.getOrInsertComputed(file, () => {
     const options: ts.CompilerOptions = { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve, types: [] };
     const host = ts.createCompilerHost(options);
     host.getSourceFile = (path): ts.SourceFile | undefined => (path === file.fileName ? file : undefined);
-    checker = ts.createProgram([file.fileName], options, host).getTypeChecker();
-    localCheckers.set(file, checker);
-  }
+    return ts.createProgram([file.fileName], options, host).getTypeChecker();
+  });
   const declaration = checker.getSymbolAtLocation(name)?.valueDeclaration;
   if (declaration === undefined || declaration.getSourceFile() !== file) {
     return undefined;

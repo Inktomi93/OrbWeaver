@@ -291,8 +291,7 @@ function reachableValueKeys(spec: VariantMatrixSpec): Set<string> {
 
 function addCell(state: MatrixState, assignment: VariantAssignment): VariantCell {
   const id = variantCellId(state.spec.axes, assignment);
-  const cell = state.cells.get(id) ?? { id, assignment };
-  state.cells.set(id, cell);
+  const cell = state.cells.getOrInsertComputed(id, () => ({ id, assignment }));
   for (const pair of cellPairs(state.spec.axes, assignment)) {
     state.uncoveredPairs.delete(pair);
   }

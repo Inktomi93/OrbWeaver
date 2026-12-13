@@ -59,8 +59,8 @@ export function listingOf(models: readonly ModelCatalogEntry[], door: ListingDoo
     const off = curatedUnlisted({ model: model.id, route: door.route });
     if (off !== undefined) {
       unlisted.push(`${model.id}: ${off.reason} (${off.cite})`);
-    } else if (!byId.has(model.id)) {
-      byId.set(model.id, model);
+    } else {
+      byId.getOrInsert(model.id, model);
     }
   }
   reportUnlisted(door, door.label, models.length, unlisted);

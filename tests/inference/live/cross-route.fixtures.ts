@@ -620,13 +620,10 @@ type CredentialId = Awaited<ReturnType<ServerTestHarness["services"]["credential
 const CREDENTIALS = new WeakMap<ServerTestHarness, Map<string, Promise<CredentialId>>>();
 
 function credentialFor(root: ServerTestHarness, providerId: string, key: string): Promise<CredentialId> {
-  const byProvider = CREDENTIALS.get(root) ?? new Map<string, Promise<CredentialId>>();
-  CREDENTIALS.set(root, byProvider);
-  const stored =
-    byProvider.get(providerId) ??
-    root.principalFor(root.ownerId).then(async (principal) => (await root.services.credentials.add({ principal, provider: providerId, key })).id);
-  byProvider.set(providerId, stored);
-  return stored;
+  const byProvider = CREDENTIALS.getOrInsertComputed(root, () => new Map<string, Promise<CredentialId>>());
+  return byProvider.getOrInsertComputed(providerId, () =>
+    root.principalFor(root.ownerId).then(async (principal) => (await root.services.credentials.add({ principal, provider: providerId, key })).id),
+  );
 }
 
 /** The connection's stored declaration: the model's kind, and on an OpenRouter chat or Responses route the echo ask. */
@@ -642,10 +639,8 @@ const CONNECTIONS = new WeakMap<ServerTestHarness, Map<string, Promise<Resolved<
 
 /** The route's connection on this root, created on its first turn. */
 export function connectionOn(root: ServerTestHarness, route: LiveRoute, key: string): Promise<Resolved<"chat">> {
-  const byRoute = CONNECTIONS.get(root) ?? new Map<string, Promise<Resolved<"chat">>>();
-  CONNECTIONS.set(root, byRoute);
-  const connection = byRoute.get(route.label) ?? createConnection(root, route, key);
-  byRoute.set(route.label, connection);
+  const byRoute = CONNECTIONS.getOrInsertComputed(root, () => new Map<string, Promise<Resolved<"chat">>>());
+  const connection = byRoute.getOrInsertComputed(route.label, () => createConnection(root, route, key));
   return connection;
 }
 

@@ -37,26 +37,22 @@ export class WorldConfigs {
 
   /** A tsconfig file's own JSON, comments allowed, with nothing resolved through `extends`. */
   json(config: string): unknown {
-    if (!this.#json.has(config)) {
+    return this.#json.getOrInsertComputed(config, () => {
       const read = this.#api.readConfigFile(join(this.root, config));
       if (read.error !== undefined) {
         throw new Error(`${config}: ${read.error.text}`);
       }
-      this.#json.set(config, read.config);
-    }
-    return this.#json.get(config);
+      return read.config;
+    });
   }
 
   /** One world's parsed tsconfig: its files, and its options as the compiler resolves them through `extends`. */
   parse(config: string): ParsedWorld {
-    let parsed = this.#parsed.get(config);
-    if (parsed === undefined) {
+    return this.#parsed.getOrInsertComputed(config, () => {
       // a config the compiler cannot read or parse stops here, named, as the one the compiler would refuse
       this.json(config);
-      parsed = this.#api.parseConfigFile(join(this.root, config));
-      this.#parsed.set(config, parsed);
-    }
-    return parsed;
+      return this.#api.parseConfigFile(join(this.root, config));
+    });
   }
 
   /** The file each `types` entry in `names` of a world resolves to when the world's options resolve it from `directory`,
@@ -64,9 +60,7 @@ export class WorldConfigs {
    *  holds, so the entries are the `/// <reference types>` lines of a one-file program on the world's options, sited in
    *  `directory`. */
   typeFiles(config: string, directory: string, names: readonly string[]): ReadonlyMap<string, string | undefined> {
-    const key = `${config}\n${directory}`;
-    let found = this.#types.get(key);
-    if (found === undefined) {
+    return this.#types.getOrInsertComputed(`${config}\n${directory}`, () => {
       const probeConfig = join(directory, TYPES_PROBE_CONFIG);
       const probeFile = join(directory, TYPES_PROBE_FILE);
       const files = {
@@ -84,15 +78,13 @@ export class WorldConfigs {
       if (project === undefined || source === undefined) {
         throw new Error(`${config}: the TypeScript 7.1 API loaded no program to resolve its types from ${directory}`);
       }
-      found = new Map(
+      return new Map(
         source.typeReferenceDirectives.map((directive) => [
           directive.fileName,
           project.program.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(directive, probeFile)?.resolvedFileName,
         ]),
       );
-      this.#types.set(key, found);
-    }
-    return found;
+    });
   }
 }
 

@@ -378,8 +378,7 @@ export async function forkMemoryStrikes(ctx: ChatContext, args: Parameters<Memor
   });
   const tiers = new Map<number, ForkTier>();
   const tierAt = (tier: number): ForkTier => {
-    const grid = tiers.get(tier) ?? forkTier(copied, cfg, tier);
-    tiers.set(tier, grid);
+    const grid = tiers.getOrInsertComputed(tier, () => forkTier(copied, cfg, tier));
     return grid;
   };
   const carried = carryStrikes(strikes, (strike) => slotIdMap.has(strike.messageStartId) && slotIdMap.has(strike.messageEndId), tierAt);

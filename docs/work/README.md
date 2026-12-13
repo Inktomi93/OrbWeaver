@@ -799,6 +799,7 @@ None.
 - [3618](3618-decide-whether-a-member-s-or-system-row.md) P2 Decide whether a member's or system row's stylesheet carries into later replies `chat-html-and-presets` (owner)
 - [4176](4176-show-the-collected-data-contracts-holds-and-never.md) P3 Show the collected data contracts holds and never displays that the unwired judge pass found `unwired-code` (on 4284)
 - [4205](4205-move-drizzle-to-1-0-once-a-stable.md) P3 Move Drizzle to 1.0 once a stable release ships (owner)
+- [5405](5405-the-plugin-check-runs-on-typescript-7-under.md) P3 The plugin check runs on TypeScript 7 under a ruled sandbox design (owner)
 
 ## Done
 

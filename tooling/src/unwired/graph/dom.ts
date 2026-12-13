@@ -275,9 +275,7 @@ function readSheets(root: string, sheets: readonly string[]): Selectors {
 function selectorOf(out: Selectors, sheet: string, node: CssNode): void {
   if (node.type === "ClassSelector") {
     const name = ident.decode(node.name);
-    if (!out.classes.has(name)) {
-      out.classes.set(name, sheet);
-    }
+    out.classes.getOrInsert(name, sheet);
     return;
   }
   if (node.type !== "AttributeSelector" || !node.name.name.startsWith(DATA)) {

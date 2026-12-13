@@ -440,8 +440,7 @@ class Census {
   #count(site: CountedSite): void {
     const { context, found } = site;
     const shape = context.steps.slice(0, SHAPE_STEPS).join(STEP_JOIN);
-    const tally = this.#shapes.get(shape) ?? newTally();
-    this.#shapes.set(shape, tally);
+    const tally = this.#shapes.getOrInsertComputed(shape, () => newTally());
     tally.sites += 1;
     tally.classes[found] += 1;
     this.#sites[found] += 1;
@@ -482,9 +481,7 @@ class Census {
     if (product && expected.some((role) => READS.has(role))) {
       tally.unreadProductReads += 1;
       const member = `${bucket} ${label}`;
-      if (!tally.unreadMembers.has(member)) {
-        tally.unreadMembers.set(member, line);
-      }
+      tally.unreadMembers.getOrInsert(member, line);
     }
   }
 

@@ -148,8 +148,7 @@ async function startDiscoveryProxy(revision: string, cache: Map<string, Promise<
           return;
         }
         const path = pathForDevToolsRequest(request.url, revision);
-        const pending = cache.get(path) ?? fetchAsset(path);
-        cache.set(path, pending);
+        const pending = cache.getOrInsertComputed(path, () => fetchAsset(path));
         const asset = await pending;
         response.writeHead(HTTP_STATUS.ok, { "content-type": asset.mimeType, "x-content-type-options": "nosniff" }).end(asset.body);
       } catch (error) {

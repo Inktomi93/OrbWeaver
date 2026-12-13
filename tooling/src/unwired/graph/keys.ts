@@ -923,7 +923,7 @@ function keyofParameterIndex(declaration: Node): number | undefined {
   if (!(isPropertySignatureDeclaration(declaration) && isInterfaceDeclaration(declaration.parent))) {
     return undefined;
   }
-  const operand = keyofOperand(declaration.type);
+  const operand = declaration.type === undefined ? undefined : keyofOperand(declaration.type);
   const name = operand !== undefined && isTypeReferenceNode(operand) && isIdentifier(operand.typeName) ? operand.typeName.text : undefined;
   const index = (declaration.parent.typeParameters ?? []).findIndex((parameter) => parameter.name.text === name);
   return index < 0 ? undefined : index;

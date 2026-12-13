@@ -62,8 +62,7 @@ export function readTestCorpus(root: string): TestCorpus {
   return {
     files: found.filter(runnable).toSorted(),
     text: (file): string => {
-      const cached = texts.get(file) ?? readFileSync(join(root, file), "utf8");
-      texts.set(file, cached);
+      const cached = texts.getOrInsertComputed(file, () => readFileSync(join(root, file), "utf8"));
       return cached;
     },
   };

@@ -29,8 +29,7 @@ export function exactPathPattern(paths: readonly string[]): string {
   for (const path of paths) {
     let folder = root;
     for (const segment of path.split("/")) {
-      const next: Folder = folder.children.get(segment) ?? { file: false, children: new Map() };
-      folder.children.set(segment, next);
+      const next: Folder = folder.children.getOrInsertComputed(segment, () => ({ file: false, children: new Map() }));
       folder = next;
     }
     folder.file = true;

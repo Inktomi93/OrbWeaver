@@ -971,8 +971,7 @@ function grepNames(root: string, names: readonly string[]): ReadonlyMap<string, 
   for (const part of patternParts(names)) {
     const words = wordsOf(part);
     for (const line of gitGrep(root, null, ["-I", "-P", "-e", wordPattern(part)])) {
-      const found = byFile.get(line.file) ?? [];
-      byFile.set(line.file, found);
+      const found = byFile.getOrInsert(line.file, []);
       found.push(...[...line.text.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
     }
   }
