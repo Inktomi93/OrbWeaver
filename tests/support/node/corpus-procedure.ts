@@ -10,5 +10,8 @@ export function procedureAt(caller: object, path: string): Procedure {
   if (typeof procedure !== "function") {
     throw new Error(`The corpus root has no procedure ${path}`);
   }
-  return (input) => Reflect.apply(procedure, group, [input]) as Promise<unknown>;
+  return (input) => {
+    const answer: unknown = Reflect.apply(procedure, group, [input]);
+    return Promise.resolve(answer);
+  };
 }

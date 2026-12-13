@@ -7,15 +7,22 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import type { DevToolsAssetManifest, DevToolsAssetPin, DevToolsClosureFile, DevToolsClosureInput } from "@orb/tooling/floor/devtools/devtools-assets";
-import { adjudicateDevToolsClosure, readChromiumBrowserVersion, verifyDevToolsAssets } from "@orb/tooling/floor/devtools/devtools-assets";
+import {
+  adjudicateDevToolsClosure,
+  parseDevToolsAssetManifest,
+  parseDevToolsAssetPin,
+  readChromiumBrowserVersion,
+  verifyDevToolsAssets,
+} from "@orb/tooling/floor/devtools/devtools-assets";
 import { startDevToolsAssetServer } from "@orb/tooling/floor/devtools/devtools-assets-server";
 import { afterEach } from "vitest";
 import dependencyCruiser from "../../../../.dependency-cruiser.ts";
+import { parseBiomeConfig } from "../../_biome-config.ts";
 
 const REAL_PIN = fileURLToPath(new URL("../../../../tooling/src/snap/lib/devtools-frontend/pin.json", import.meta.url));
 const REAL_ROOT = fileURLToPath(new URL("../../../../tooling/src/snap/lib/devtools-frontend", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
-const REAL_REVISION = (JSON.parse(readFileSync(REAL_PIN, "utf8")) as { devtoolsFrontendRevision: string }).devtoolsFrontendRevision;
+const REAL_REVISION = parseDevToolsAssetPin(JSON.parse(readFileSync(REAL_PIN, "utf8"))).devtoolsFrontendRevision;
 const ASSET_ROOT = "tooling/src/snap/lib/devtools-frontend";
 const roots: string[] = [];
 
@@ -28,7 +35,7 @@ function untrackedManifestResources(resources: readonly { readonly file: string 
 }
 
 async function syntheticRoot(): Promise<{ readonly root: string; readonly asset: string; readonly notice: string }> {
-  const realPin = JSON.parse(await readFile(REAL_PIN, "utf8")) as Record<string, unknown>;
+  const realPin = parseDevToolsAssetPin(JSON.parse(await readFile(REAL_PIN, "utf8")));
   const root = await mkdtemp(join(tmpdir(), "orb-devtools-assets-test-"));
   roots.push(root);
   const asset = "assets/serve_rev/@33c2f401a9c8ddad2159eb0ab83aa244a5247361/inspector.html";
@@ -73,8 +80,8 @@ async function syntheticRoot(): Promise<{ readonly root: string; readonly asset:
   };
   const pin = {
     schemaVersion: 1,
-    playwrightVersion: realPin["playwrightVersion"],
-    browserVersion: realPin["browserVersion"],
+    playwrightVersion: realPin.playwrightVersion,
+    browserVersion: realPin.browserVersion,
     chromiumRevision: "3188f8a607ae7e067593be8aab7f02d2451fec07",
     devtoolsFrontendRevision: "33c2f401a9c8ddad2159eb0ab83aa244a5247361",
     protocolVersion: "1.3",
@@ -201,9 +208,8 @@ test("the formatter worker cannot disappear from the generated closure", async (
 test("the installed Playwright and Chromium versions must match the tuple pin", async () => {
   const { root } = await syntheticRoot();
   const pinPath = join(root, "pin.json");
-  const pin = JSON.parse(await readFile(pinPath, "utf8")) as Record<string, unknown>;
-  pin["playwrightVersion"] = "0.0.0-planted-drift";
-  await writeFile(pinPath, canonical(pin));
+  const pin = parseDevToolsAssetPin(JSON.parse(await readFile(pinPath, "utf8")));
+  await writeFile(pinPath, canonical({ ...pin, playwrightVersion: "0.0.0-planted-drift" }));
   expect(() => verifyDevToolsAssets(root)).toThrow("Playwright/Chromium tuple drift");
 });
 
@@ -246,11 +252,9 @@ test("a verified canonical closure remains served after its root alias disappear
 });
 
 test("every real manifest resource is Git-tracked, including resources beneath ignored directory names", async () => {
-  const manifest = JSON.parse(
-    await readFile(fileURLToPath(new URL("../../../../tooling/src/snap/lib/devtools-frontend/manifest.json", import.meta.url)), "utf8"),
-  ) as {
-    readonly resources: readonly { readonly file: string }[];
-  };
+  const manifest = parseDevToolsAssetManifest(
+    JSON.parse(await readFile(fileURLToPath(new URL("../../../../tooling/src/snap/lib/devtools-frontend/manifest.json", import.meta.url)), "utf8")),
+  );
   const tracked = new Set(execFileSync("git", ["ls-files", "--", ASSET_ROOT], { cwd: REPO_ROOT, encoding: "utf8" }).split("\n").filter(Boolean));
   const ignoredCoverageResource = `${ASSET_ROOT}/assets/serve_rev/@${REAL_REVISION}/panels/coverage/coverage-meta.js`;
   const plantedMissing = new Set(tracked);
@@ -287,8 +291,8 @@ function adjudicationInput(root: string): DevToolsClosureInput {
 
 test("the pure adjudicator and the filesystem entry point cannot drift apart", async () => {
   const { root, asset } = await syntheticRoot();
-  const pin = JSON.parse(await readFile(join(root, "pin.json"), "utf8")) as Record<string, unknown>;
-  const installed = { version: String(pin["playwrightVersion"]), browserVersion: String(pin["browserVersion"]) };
+  const pin = parseDevToolsAssetPin(JSON.parse(await readFile(join(root, "pin.json"), "utf8")));
+  const installed = { version: pin.playwrightVersion, browserVersion: pin.browserVersion };
 
   // Clean: both callers agree, and the adjudicator returns the same parsed pin the runtime publishes.
   const viaRuntime = verifyDevToolsAssets(root);
@@ -312,8 +316,8 @@ test("the pure adjudicator and the filesystem entry point cannot drift apart", a
 });
 
 test("the generated closure is excluded exactly from first-party source analyzers", async () => {
-  const biome = JSON.parse(await readFile(join(REPO_ROOT, "biome.json"), "utf8")) as { readonly files: { readonly includes: readonly string[] } };
-  const biomeRows = biome.files.includes.filter((row) => row.includes("devtools-frontend"));
+  const biome = parseBiomeConfig(await readFile(join(REPO_ROOT, "biome.json"), "utf8"));
+  const biomeRows = (biome.files?.includes ?? []).filter((row) => row.includes("devtools-frontend"));
   const depcruiseRows = dependencyCruiser.options.exclude.path.filter((row) => row.includes("devtools-frontend"));
 
   expect(biomeRows).toEqual([`!${ASSET_ROOT}`]);

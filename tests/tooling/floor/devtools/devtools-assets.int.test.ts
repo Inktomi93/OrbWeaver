@@ -2,7 +2,7 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join, normalize, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-import { verifyDevToolsAssets } from "../../../../tooling/src/floor/devtools/devtools-assets.ts";
+import { parseDevToolsLicenses, verifyDevToolsAssets } from "../../../../tooling/src/floor/devtools/devtools-assets.ts";
 
 // The manifest is slash-authored even when its filesystem census uses Windows separators.
 vi.mock("node:path", async (importOriginal) => {
@@ -22,14 +22,19 @@ test("Windows normalization and filesystem census preserve the exact committed D
 test("Windows asset validation still refuses noncanonical and escaping declared members", ({ repoRoot, scratch }) => {
   cpSync(join(repoRoot, "tooling/src/snap/lib/devtools-frontend"), scratch, { recursive: true });
   const licensePath = join(scratch, "licenses.json");
-  const licenses = JSON.parse(readFileSync(licensePath, "utf8")) as { families: { notices: { file: string }[] }[] };
-  const notice = licenses.families[0]?.notices[0];
-  if (notice === undefined) {
+  const licenses = parseDevToolsLicenses(JSON.parse(readFileSync(licensePath, "utf8")));
+  if (licenses.families[0]?.notices[0] === undefined) {
     throw new Error("the real closure has no license notice for the path control");
   }
+  // The first family's first notice names the planted path; every other member stays as the closure ships it.
+  const withFirstNotice = (file: string): typeof licenses => ({
+    ...licenses,
+    families: licenses.families.map((family, familyIndex) =>
+      familyIndex === 0 ? { ...family, notices: family.notices.map((notice, noticeIndex) => (noticeIndex === 0 ? { ...notice, file } : notice)) } : family,
+    ),
+  });
   for (const path of ["../escape", "/absolute", "licenses//LICENSE", "licenses/../LICENSE", "C:/escape", "licenses\\LICENSE"]) {
-    notice.file = path;
-    writeFileSync(licensePath, JSON.stringify(licenses));
+    writeFileSync(licensePath, JSON.stringify(withFirstNotice(path)));
     expect(() => verifyDevToolsAssets(scratch)).toThrow("is not a canonical relative path");
   }
 });

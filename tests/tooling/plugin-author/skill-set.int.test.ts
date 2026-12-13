@@ -8,7 +8,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
+import { z } from "zod";
 import { packPluginSdk, SKILL_INDEX, SKILLS_DIRECTORY, SkillSetError, skillSetProblems } from "../../../tooling/src/plugin-author-skills/index.ts";
+
+const packedManifestSchema = z.looseObject({ version: z.string() });
 
 const SDK = fileURLToPath(new URL("../../../packages/plugin-sdk", import.meta.url));
 const AUTHORING_VERSION = fileURLToPath(new URL("../../../packages/plugin-authoring-version.txt", import.meta.url));
@@ -66,7 +69,7 @@ test("the release step packs every skill at the SDK's version, and refuses to pa
     await mkdir(unpacked);
     const extracted = await spawnNiced("tar", ["-xzf", join(packed, tarball ?? ""), "-C", unpacked], { cwd: scratch });
     expect(extracted.code).toBe(0);
-    const manifest = JSON.parse(await readFile(join(unpacked, "package", "package.json"), "utf8")) as { readonly version: string };
+    const manifest = packedManifestSchema.parse(JSON.parse(await readFile(join(unpacked, "package", "package.json"), "utf8")));
     expect(manifest.version).toBe((await readFile(AUTHORING_VERSION, "utf8")).trim());
     expect((await readdir(join(unpacked, "package", SKILLS_DIRECTORY))).toSorted()).toEqual((await readdir(join(SDK, SKILLS_DIRECTORY))).toSorted());
 
