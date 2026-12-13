@@ -8,7 +8,7 @@
 // a row edited since the backup keeps its edit and the backup's version lands beside it, and an imported row still
 // matches by its stored key without an export. A persona file names its avatar by content hash, so a persona with art
 // is found again too.
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
@@ -34,8 +34,8 @@ import {
   worldEntries,
 } from "@orb/db";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import type { CharacterHandle, CharacterId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { CharacterId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, finiteReplies, makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -62,7 +62,7 @@ const SOURCE_ID_CURSOR = 2 ** 29;
 const IMAGE_MODEL = modelIdSchema.parse("bridge-image-v1");
 const INTENT = { maxContextTokens: 32_000, maxOutputTokens: 128 };
 const REPLIES = ["The warden lifts the lantern.", "The bridge holds tonight.", "The warden shakes his head."];
-const WARDEN = castId<CharacterHandle>("bridge-warden");
+const WARDEN = characterHandleSchema.parse("bridge-warden");
 const WARDEN_DESCRIPTION = "A warden guards the bridge.";
 /** The characters the owner writes in the app beside the warden, so the exporter count is per character. */
 const PLAIN_CHARACTERS = [

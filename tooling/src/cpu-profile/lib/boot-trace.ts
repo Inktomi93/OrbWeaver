@@ -2,7 +2,7 @@
 // the report; this summary keeps the actual boot metric and the six insight families observed in the
 // Chrome-MCP retirement census without trying to serialize trace-engine Maps, Sets, or event graphs.
 
-import { finiteNumberOrNull } from "@orb/kit/guards";
+import { finiteNumberOrNull, isPlainObject } from "@orb/kit/guards";
 import type { BootTraceInsightName, BootTraceInsightReceipt, BootTraceReceipt } from "../contract/types.ts";
 import { BOOT_TRACE_INSIGHTS } from "../contract/types.ts";
 
@@ -17,7 +17,7 @@ interface InsightSetLike {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  return isPlainObject(value) ? value : {};
 }
 
 function size(value: unknown): number {
@@ -83,9 +83,8 @@ function navigationSet(insights: unknown): InsightSetLike {
     throw new Error("boot trace analyzer did not return an insight-set Map");
   }
   for (const candidate of insights.values()) {
-    const set = candidate as InsightSetLike;
-    if (set.navigation !== undefined) {
-      return set;
+    if (isPlainObject(candidate) && candidate["navigation"] !== undefined) {
+      return candidate;
     }
   }
   throw new Error("boot trace has no navigation insight set; capture must begin before page navigation");

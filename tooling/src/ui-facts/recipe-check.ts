@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import { cn } from "@orb/ui/lib";
 import ts from "typescript";
 import type { ClassExpression, ComponentRecipe, ComponentTables, Elem } from "../eslint/index.ts";
@@ -147,7 +148,11 @@ function classSet(
 
 async function loadRecipes(root: string, recipe: ComponentRecipe): Promise<readonly Recipe[]> {
   const loaded = await Promise.all(
-    recipe.applied.map(async ({ file, name }) => ((await import(pathToFileURL(join(root, file)).href)) as Readonly<Record<string, Recipe | undefined>>)[name]),
+    recipe.applied.map(async ({ file, name }) => {
+      const table: unknown = await import(pathToFileURL(join(root, file)).href);
+      const exported = isPlainObject(table) ? table[name] : undefined;
+      return typeof exported === "function" ? (exported as Recipe) : undefined;
+    }),
   );
   return loaded.flatMap((one) => one ?? []);
 }

@@ -337,7 +337,7 @@ export function beginRunArms(session: ProbeSession, opts: Args, readers: SnapRat
       }
     },
     failures: (): ArmFailureCounts => mergeArmFailures(live.map(([arm, instance]) => [arm, instance.failures()] as const)),
-    denominators: () => Object.assign({}, ...live.map(([, instance]) => instance.denominators())) as Readonly<Record<string, VerdictDenominator>>,
+    denominators: () => Object.fromEntries(live.flatMap(([, instance]) => Object.entries(instance.denominators()))),
     pairs: () => new Map(live.map(([arm, instance]) => [arm, instance.pairs()])),
     facts: (artifacts) => live.flatMap(([arm, , facts]) => facts(artifacts[arm] ?? [])),
     exit: (code: number): number => live.reduce((current, [, instance]) => instance.exit(current), code),

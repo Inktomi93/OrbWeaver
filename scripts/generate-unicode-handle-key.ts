@@ -108,8 +108,13 @@ if (!UNICODE_DATA_VERSION.startsWith(`${engine}.`)) {
 }
 
 const names = Object.keys(SOURCES) as SourceName[];
-const downloaded = await Promise.all(names.map(fetchSource));
-const texts = Object.fromEntries(names.map((name, at) => [name, downloaded[at] ?? ""])) as Record<SourceName, string>;
+const [caseFolding, derivedCore, confusables, aliases] = await Promise.all([
+  fetchSource("caseFolding"),
+  fetchSource("derivedCore"),
+  fetchSource("confusables"),
+  fetchSource("aliases"),
+]);
+const texts: Readonly<Record<SourceName, string>> = { caseFolding, derivedCore, confusables, aliases };
 
 const mismatched = names.filter((name) => sha256(texts[name]) !== SOURCES[name].sha256);
 if (mismatched.length > 0) {

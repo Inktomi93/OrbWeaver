@@ -11,12 +11,13 @@ import { resourceFromAttributes } from "@opentelemetry/resources";
 import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { TracerProvider } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from "@opentelemetry/semantic-conventions";
+import type { RequestTrace, SerializedSpan, SerializedSpanEvent } from "@orb/contracts/debug";
 import type { DbClient, DbStatement } from "@orb/db/driver-contract";
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
 import { versionIdentity } from "#foundation/version";
 import type { Logger } from "./contract/logging.ts";
-import type { DetachedSupervision, RequestTrace, SerializedSpan, SerializedSpanEvent, SpanAttrs, TraceRing } from "./contract/tracing.ts";
+import type { DetachedSupervision, SpanAttrs, TraceRing } from "./contract/tracing.ts";
 import { getLog } from "./logger.ts";
 
 const TRACER_NAME = "orbweaver";

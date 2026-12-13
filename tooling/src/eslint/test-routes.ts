@@ -87,8 +87,10 @@ function typeAnswersRequests(native: Native, value: TSESTree.Node): boolean {
 const isNode = (value: unknown): value is TSESTree.Node => typeof value === "object" && value !== null && "type" in value;
 
 function childNodes(context: OrbRuleContext, node: TSESTree.Node): readonly TSESTree.Node[] {
-  const record = node as unknown as Record<string, unknown>;
-  return (context.sourceCode.visitorKeys?.[node.type] ?? []).flatMap((key) => [record[key]].flat().filter(isNode));
+  return (context.sourceCode.visitorKeys?.[node.type] ?? []).flatMap((key) => {
+    const child: unknown = Reflect.get(node, key);
+    return [child].flat().filter(isNode);
+  });
 }
 
 // The expressions a responder function returns on any path, not entering nested functions.

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import type { CliResult, ToolFixtures } from "@orb/testkit/tooling";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { checkWorldsWatched, OPTIONS_PROBE_STEP } from "../../../tooling/src/unwired/graph/worlds-check.ts";
 import { COMPILER_CHANNEL, compilerStartOf } from "../../../tooling/src/unwired/native.ts";
@@ -17,9 +18,12 @@ const WORLD_A = "packages/a/tsconfig.json";
 const WORLD_B = "packages/b/tsconfig.json";
 const DOM_LIB = "/lib.dom.d.ts";
 
+// The planted config re-read whole, so a world's own options and files survive the case's loosening.
+const plantedConfigSchema = z.looseObject({ compilerOptions: z.looseObject({}) });
+
 // A planted package config: the shared fixture options with the alias, and any option the case loosens.
 const world = (overrides: Readonly<Record<string, boolean | readonly string[]>> = {}): string => {
-  const config = JSON.parse(plantedTsconfig({ lib: LIB, paths: { [ALIAS]: ["./shared/*"] } })) as { readonly compilerOptions: object };
+  const config = plantedConfigSchema.parse(JSON.parse(plantedTsconfig({ lib: LIB, paths: { [ALIAS]: ["./shared/*"] } })));
   return JSON.stringify({ ...config, compilerOptions: { ...config.compilerOptions, ...overrides } });
 };
 

@@ -5,6 +5,7 @@ import { ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process
 import { closeSync, openSync } from "node:fs";
 import process from "node:process";
 import { toError } from "@orb/kit/error-message";
+import { isPlainObject } from "@orb/kit/guards";
 import { spawn as crossSpawn, spawnSync as crossSpawnSync } from "cross-spawn";
 import { budget } from "../host/load-budget.ts";
 import { processGroup } from "../host/process-tree.ts";
@@ -177,7 +178,7 @@ function capturedStdio(): ["ignore", "pipe", "pipe"] {
  *  a private message format; asking whether the DIAGNOSIS IS ALREADY IN THE MESSAGE is the property the
  *  caller cares about, and it stays correct if node reformats. */
 function withCapturedStderr(error: unknown): never {
-  const stderr = typeof error === "object" && error !== null ? (error as { readonly stderr?: unknown }).stderr : undefined;
+  const stderr = isPlainObject(error) ? error["stderr"] : undefined;
   let text = "";
   if (typeof stderr === "string") {
     text = stderr.trim();

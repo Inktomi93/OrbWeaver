@@ -28,7 +28,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
+import { z } from "zod";
 import { scaledBudget } from "./_load-budget.ts";
+
+/** The driver's last stdout line: per rewrite cycle, whether the server's transform carried the new bytes. */
+const freshSchema = z.object({ fresh: z.array(z.boolean()) });
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const RUN_BUDGET_MS = scaledBudget(60_000);
@@ -87,7 +91,7 @@ async function servedAcrossRewrites(withPlugin: boolean): Promise<readonly boole
     const result = await spawnNiced("node", [driver, base], { cwd: REPO_ROOT, timeoutMs: RUN_BUDGET_MS });
     expect(result.code, result.stderr || result.stdout).toBe(0);
     const line = result.stdout.trim().split("\n").at(-1) ?? "";
-    return (JSON.parse(line) as { readonly fresh: readonly boolean[] }).fresh;
+    return freshSchema.parse(JSON.parse(line)).fresh;
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

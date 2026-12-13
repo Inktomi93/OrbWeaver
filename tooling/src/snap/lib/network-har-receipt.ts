@@ -1,6 +1,8 @@
 // Structured population and limit metadata for a validated HAR. Kept separate from the CDP-to-HAR
 // serializer because this recursive inventory is a different concern and the serializer is a hard-size
 // tooling file.
+
+import { isPlainObject } from "@orb/kit/guards";
 import type { InstrumentArtifactLimitReceipt } from "../../floor/artifacts/artifact-out.ts";
 import { browserEvidenceRetentionBatchSchema } from "../../floor/browser/browser-evidence-ring.ts";
 import { readMember } from "../../floor/instrument/member.ts";
@@ -92,10 +94,10 @@ function collectLimitEvents(value: unknown, path: string, events: InstrumentArti
     }
     return;
   }
-  if (typeof value !== "object" || value === null) {
+  if (!isPlainObject(value)) {
     return;
   }
-  const record = value as Readonly<Record<string, unknown>>;
+  const record = value;
   events.push(...measuredLimitEvents(record));
   const collection = limitEvent(record["_orbCollectionLimit"], path, "collection-limit");
   const omission = limitEvent(record["_orbOmission"], path, "omission");

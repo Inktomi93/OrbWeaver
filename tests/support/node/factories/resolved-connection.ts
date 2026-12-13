@@ -1,6 +1,7 @@
 // Resolved-connection fixtures; reusable capability defaults live in the ISO builder home.
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
+import { userIdSchema } from "@orb/contracts/identity";
 import type {
   CachePolicy,
   Capability,
@@ -19,6 +20,7 @@ import {
   DIALECT,
   describeRoute,
   foldRouteFeatures,
+  modelIdSchema,
   primaryRoute,
   providerDialect,
   providerWire,
@@ -29,8 +31,8 @@ import {
   taskDef,
 } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
-import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
-import { castId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
+import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import type { SessionWire } from "../../../../packages/inference/src/contract/chat.ts";
 import { holdsSession, holdsTranscript } from "../../../../packages/inference/src/contract/chat.ts";
 import type { AddressOn, OfferedRoute, OfferedRoutes, ResolvedBase, UnpinnedRoutes } from "../../../../packages/inference/src/contract/resolved.ts";
@@ -46,7 +48,7 @@ const viewIds = createIdSource(createSeededIds().next);
 /** The default keyless endpoint provider a test connection resolves through. */
 export const TEST_PROVIDER_ID = CUSTOM_OPENAI_PROVIDER_ID;
 export const TEST_BASE_URL = "http://127.0.0.1:8703/v1";
-export const TEST_OWNER_ID: UserId = castId<UserId>("user_test_owner");
+export const TEST_OWNER_ID: UserId = userIdSchema.parse("user_test_owner");
 /**
  * The connection id every fake `roleClients` bundle resolves to.
  *
@@ -100,7 +102,7 @@ function resolvedFields<T extends Task>(
     connectionId: TEST_CONNECTION_ID,
     providerId: provider.id,
     route: routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features }),
-    model: castId<ModelId>("test-model"),
+    model: modelIdSchema.parse("test-model"),
     capability,
     facts: facts ?? makeCapabilityFacts(capability),
     requirement: requirementMet(capability, taskDef(task).requires),
@@ -110,7 +112,7 @@ function resolvedFields<T extends Task>(
     transport: null,
     allowBackground: false,
     promptCache: SHIPPED_PROMPT_CACHE,
-    factsModel: rest.model ?? castId<ModelId>("test-model"),
+    factsModel: rest.model ?? modelIdSchema.parse("test-model"),
     ...rest,
   };
 }

@@ -4,6 +4,7 @@
 // number[]` over selector STRINGS, which silently disabled the restoration withholding), so every
 // shape the page hands back is VALIDATED here and a violation is a loud INSTRUMENT ERROR, never a
 // quietly dropped or quietly trusted sample.
+import { isPlainObject } from "../../floor/browser/page-validate.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { GlowShadowInput, RadialGlowInput } from "../contract/samples.ts";
 import type { HoverCensusResult, HoverForcedReadRow, HoverGroupReadResult } from "../contract/samples-hover.ts";
@@ -24,31 +25,32 @@ export function pageJsonString(raw: unknown, label: string): string {
 /** The forced-state pass's DENOMINATOR, straight off `page.evaluate`. Its `rest` length IS the candidate
  *  space every index below is bounded by, and its counters are the withheld population — so a malformed
  *  census would silently shrink the space the whole pass is judged against. */
-export function hoverCensusResult(parsed: unknown, label: string): HoverCensusResult {
-  if (typeof parsed !== "object" || parsed === null) {
+export function hoverCensusResult(census: unknown, label: string): HoverCensusResult {
+  const parsed = census;
+  if (!isPlainObject(parsed)) {
     throw new Error(`INSTRUMENT ERROR: ${label} returned ${typeof parsed}, not a hover census`);
   }
-  const census = parsed as { rest?: unknown; groups?: unknown; attrGroups?: unknown; census?: unknown };
+  const { rest, groups, attrGroups, census: counters } = parsed;
   for (const [field, value] of [
-    ["rest", census.rest],
-    ["groups", census.groups],
-    ["attrGroups", census.attrGroups],
+    ["rest", rest],
+    ["groups", groups],
+    ["attrGroups", attrGroups],
   ] as const) {
     if (!Array.isArray(value)) {
       throw new Error(`INSTRUMENT ERROR: ${label} returned ${Array.isArray(value) ? "an array" : typeof value} for "${field}", not a list`);
     }
   }
-  if (typeof census.census !== "object" || census.census === null) {
+  if (typeof counters !== "object" || counters === null) {
     throw new Error(`INSTRUMENT ERROR: ${label} returned no counters — the withheld population would read as zero`);
   }
   // Every counter, not a hand-listed subset: the shape is a flat number map, so a non-number is a broken
   // segment whichever key carries it, and a list here would drift as counters are added.
-  for (const [key, value] of Object.entries(census.census)) {
+  for (const [key, value] of Object.entries(counters)) {
     if (typeof value !== "number" || !Number.isFinite(value)) {
       throw new Error(`INSTRUMENT ERROR: ${label} returned ${typeof value} for the "${key}" counter, not a number`);
     }
   }
-  return parsed as HoverCensusResult;
+  return census as HoverCensusResult;
 }
 
 /** The attribute mechanism's SAME-TASK restore proof. It was read as
@@ -57,7 +59,7 @@ export function hoverCensusResult(parsed: unknown, label: string): HoverCensusRe
  *  group as `notRestored` while looking like a working refusal. */
 export function attrRestored(raw: string, label: string): boolean {
   const parsed: unknown = JSON.parse(raw);
-  const restored = (parsed as { restored?: unknown }).restored;
+  const restored = isPlainObject(parsed) ? parsed["restored"] : undefined;
   if (typeof restored !== "boolean") {
     throw new Error(
       `INSTRUMENT ERROR: ${label} returned ${restored === undefined ? "nothing" : typeof restored} for "restored", not the same-task restore proof`,
@@ -96,9 +98,8 @@ function forcedReadRows(parsed: unknown, bound: number): HoverForcedReadRow[] {
 
 /** The glow rows a forced state added over the rest snapshot. */
 function stateGlowRows(parsed: unknown, label: string): { shadows: GlowShadowInput[]; radials: RadialGlowInput[] } {
-  const result = parsed as { shadows?: unknown; radials?: unknown };
-  const shadows = Array.isArray(result.shadows) ? result.shadows : null;
-  const radials = Array.isArray(result.radials) ? result.radials : null;
+  const shadows = isPlainObject(parsed) && Array.isArray(parsed["shadows"]) ? parsed["shadows"] : null;
+  const radials = isPlainObject(parsed) && Array.isArray(parsed["radials"]) ? parsed["radials"] : null;
   if (shadows === null || radials === null) {
     throw new Error(`INSTRUMENT ERROR: ${label} returned no glow row lists`);
   }
@@ -120,10 +121,10 @@ function stateGlowRows(parsed: unknown, label: string): { shadows: GlowShadowInp
 /** One group read (either mechanism) settled at the seam: contrast reads + the glow deltas. */
 export function groupReadResult(raw: string, bound: number, label: string): HoverGroupReadResult {
   const parsed: unknown = JSON.parse(raw);
-  if (typeof parsed !== "object" || parsed === null) {
+  if (!isPlainObject(parsed)) {
     throw new Error(`INSTRUMENT ERROR: ${label} returned ${typeof parsed}, not a group read`);
   }
-  const reads = forcedReadRows((parsed as { reads?: unknown }).reads, bound);
+  const reads = forcedReadRows(parsed["reads"], bound);
   const glow = stateGlowRows(parsed, label);
   return { reads, shadows: glow.shadows, radials: glow.radials };
 }

@@ -15,16 +15,10 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 import { GRID_COMPOSITED_WITHOUT_RESAMPLE, GRID_INHERITED_LANDING } from "../../../../../tooling/src/ui-audit/lib/checks-grid.ts";
 
 configureRelationalCliBudget();
-
-interface GridReport {
-  readonly findings: readonly { readonly rule: string; readonly value: string; readonly selector: string }[];
-  readonly populationAccounting?: Readonly<
-    Record<string, { readonly candidates: number; readonly judged: number; readonly excluded: Readonly<Record<string, number>> }>
-  >;
-}
 
 /** One promoted host on the grid holding one text element offset by a quarter CSS pixel of its own — 16/64, so
  *  Chromium's LayoutUnit carries it exactly and the landing is the authored one rather than a rounding artefact. The
@@ -53,8 +47,8 @@ test("in Chromium Law 4 EXCLUDES promoted text by name and counts all three excl
   expect(res.stdout).toMatch(/POPULATION\s+off-grid-text candidates=3 judged=0 /u);
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
 
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
-  expect(report.populationAccounting?.["off-grid-text"]?.excluded).toEqual({ [GRID_COMPOSITED_WITHOUT_RESAMPLE]: 1, readingSurface: 1, snapped: 1 });
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  expect(report.populationAccounting["off-grid-text"]?.excluded).toEqual({ [GRID_COMPOSITED_WITHOUT_RESAMPLE]: 1, readingSurface: 1, snapped: 1 });
   expect(nonEmpty(report.findings).filter((finding) => finding.rule === "off-grid-text")).toEqual([]);
 });
 
@@ -85,9 +79,9 @@ test("Law 4 EXCLUDES screen-reader-only text by its own reason, before the promo
   expect(res.stdout).toMatch(/POPULATION\s+off-grid-text candidates=3 judged=0 /u);
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
 
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
   // SERIALIZED, not only printed — the JSON is what a consumer reads.
-  expect(report.populationAccounting?.["off-grid-text"]?.excluded, "the exclusions are carried in the report, not only in stdout").toEqual({
+  expect(report.populationAccounting["off-grid-text"]?.excluded, "the exclusions are carried in the report, not only in stdout").toEqual({
     srOnly: 2,
     [GRID_COMPOSITED_WITHOUT_RESAMPLE]: 1,
   });
@@ -118,7 +112,7 @@ test("in Chromium Law 4 EXCLUDES text under each of the three promotion shapes b
   const res = await runSnap(["--file", join(scratch, "promotion-kinds.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
 
   expect(res.stdout).toMatch(new RegExp(`POPULATION\\s+off-grid-text candidates=3 judged=0 .*excluded\\(${GRID_COMPOSITED_WITHOUT_RESAMPLE}=3\\)`, "u"));
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
   expect(report.findings, "no promoted layer resamples its glyphs in Chromium (§10)").toEqual([]);
 });
 
@@ -147,8 +141,8 @@ test("in Chromium Law 3 EXCLUDES every promotion root by name, element or pseudo
     new RegExp(`POPULATION\\s+promoted-layer-offset candidates=5 judged=0 .*excluded\\(${GRID_COMPOSITED_WITHOUT_RESAMPLE}=5\\)`, "u"),
   );
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
-  expect(report.populationAccounting?.["promoted-layer-offset"]?.excluded[GRID_COMPOSITED_WITHOUT_RESAMPLE], "carried in the report, not only stdout").toBe(5);
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  expect(report.populationAccounting["promoted-layer-offset"]?.excluded[GRID_COMPOSITED_WITHOUT_RESAMPLE], "carried in the report, not only stdout").toBe(5);
   expect(report.findings).toEqual([]);
 });
 
@@ -192,8 +186,8 @@ test("Law 2 EXCLUDES a whole-pixel translation that keeps its frame's landing, a
 
   expect(res.stdout).toMatch(new RegExp(`POPULATION\\s+off-grid-transform candidates=4 judged=2 .*excluded\\(${GRID_INHERITED_LANDING}=2\\)`, "u"));
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
-  expect(report.populationAccounting?.["off-grid-transform"]?.excluded[GRID_INHERITED_LANDING], "carried in the report, not only stdout").toBe(2);
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  expect(report.populationAccounting["off-grid-transform"]?.excluded[GRID_INHERITED_LANDING], "carried in the report, not only stdout").toBe(2);
   const subjects = report.findings
     .filter((finding) => finding.rule === "off-grid-transform")
     .map((finding) => finding.selector)
@@ -250,8 +244,8 @@ test("the landing fraction is measured in DEVICE pixels, so the same CSS offset 
   expect(desktop.stdout).not.toContain("INSTRUMENT ERROR");
   expect(mobile.stdout).not.toContain("INSTRUMENT ERROR");
 
-  const desktopReport = JSON.parse(await readFile(auditReport(desktop.stdout), "utf8")) as GridReport;
-  const mobileReport = JSON.parse(await readFile(auditReport(mobile.stdout), "utf8")) as GridReport;
+  const desktopReport = parseDesignAuditReport(await readFile(auditReport(desktop.stdout), "utf8"));
+  const mobileReport = parseDesignAuditReport(await readFile(auditReport(mobile.stdout), "utf8"));
   const desktopValue = desktopReport.findings.find((finding) => finding.rule === "off-grid-transform")?.value;
   const mobileValue = mobileReport.findings.find((finding) => finding.rule === "off-grid-transform")?.value;
   expect(desktopValue, "at DPR 1 a quarter-CSS-pixel offset is a quarter DEVICE pixel").toContain("top 0.250 / left 0.000 device px off the grid at DPR 1");
@@ -278,9 +272,9 @@ test("a screen-reader-only transform and promoted layer leave the grid rules und
   const res = await runSnap(["--file", join(scratch, "sr-only-grid.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
 
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
-  const transform = report.populationAccounting?.["off-grid-transform"];
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  const transform = report.populationAccounting["off-grid-transform"];
   expect(transform, res.stdout).toMatchObject({ candidates: 2, judged: 1, excluded: { srOnly: 1 } });
-  const promoted = report.populationAccounting?.["promoted-layer-offset"];
+  const promoted = report.populationAccounting["promoted-layer-offset"];
   expect(promoted, res.stdout).toMatchObject({ candidates: 2, excluded: { srOnly: 1, [GRID_COMPOSITED_WITHOUT_RESAMPLE]: 1 } });
 });

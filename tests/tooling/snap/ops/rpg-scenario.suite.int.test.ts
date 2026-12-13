@@ -9,9 +9,12 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
-import { parseSnapArgs, prepareScenario, SNAP_HELP } from "@orb/tooling/snap";
+import { parseScenarioSpec, parseSnapArgs, prepareScenario, SNAP_HELP } from "@orb/tooling/snap";
 import { vi } from "vitest";
+import { z } from "zod";
+import type { ScenarioSpec } from "../../../../tooling/src/snap/contract/scenario.ts";
 import { SNAP_SCENARIO_PRESET_NAMES, scenarioPresetFile } from "../../../../tooling/src/snap/contract/scenario-presets.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -26,14 +29,18 @@ interface FixtureMode {
   readonly gameLocked?: boolean;
 }
 
-interface ScenarioManifest {
-  readonly captures: ReadonlyArray<{
-    readonly evalResults: ReadonlyArray<{ readonly text: string; readonly failed: boolean }>;
-    readonly assertions: ReadonlyArray<{ readonly line: string; readonly failed: boolean }>;
-    readonly mapShell: { readonly status: string } | null;
-  }>;
-  readonly scenario: { readonly checkpoints: ReadonlyArray<{ readonly name: string; readonly screenshot: string | null }> };
-}
+// Loose captures: the failure tests serialize the whole capture, so an unread member must survive the parse.
+const scenarioManifestSchema = z.object({
+  captures: z.array(
+    z.looseObject({
+      evalResults: z.array(z.object({ text: z.string(), failed: z.boolean() })),
+      assertions: z.array(z.object({ line: z.string(), failed: z.boolean() })),
+      mapShell: z.object({ status: z.string() }).nullable(),
+    }),
+  ),
+  scenario: z.object({ checkpoints: z.array(z.object({ name: z.string(), screenshot: z.string().nullable() })) }),
+});
+type ScenarioManifest = z.infer<typeof scenarioManifestSchema>;
 
 function fixtureHtml(mode: FixtureMode): string {
   const config = JSON.stringify({ seedFailure: false, navRefusal: false, gameLocked: false, ...mode });
@@ -100,34 +107,31 @@ function indexPath(stdout: string): string {
 }
 
 async function manifest(stdout: string): Promise<ScenarioManifest> {
-  const index = JSON.parse(await readFile(indexPath(stdout), "utf8")) as {
-    readonly artifacts: ReadonlyArray<{ readonly path: string; readonly producer: string; readonly channel: string; readonly schema: string }>;
-  };
+  const index = await readSnapRunIndex(indexPath(stdout));
   const artifact = index.artifacts.find(
     (candidate) => candidate.producer === "snap" && candidate.channel === "capture-manifest" && candidate.schema === "snap-manifest-v1",
   );
   if (artifact === undefined) {
     throw new Error("scenario run index did not retain its capture manifest");
   }
-  return JSON.parse(await readFile(artifact.path, "utf8")) as ScenarioManifest;
+  return scenarioManifestSchema.parse(JSON.parse(await readFile(artifact.path, "utf8")));
 }
 
 function evalPayloads(data: ScenarioManifest): readonly unknown[] {
   return data.captures.flatMap((capture) => capture.evalResults.filter((result) => !result.failed).map((result) => JSON.parse(result.text)));
 }
 
-async function presetSource(): Promise<Record<string, unknown>> {
+async function presetSource(): Promise<ScenarioSpec> {
   const file = scenarioPresetFile("rpg-game");
   if (file === null) {
     throw new Error("rpg-game preset is absent");
   }
-  return JSON.parse(await readFile(new URL(`../../../../tooling/src/snap/ops/scenarios/${file}`, import.meta.url), "utf8")) as Record<string, unknown>;
+  return parseScenarioSpec(await readFile(new URL(`../../../../tooling/src/snap/ops/scenarios/${file}`, import.meta.url), "utf8"), "rpg-game");
 }
 
 async function oneCheckpointScenario(scratch: string, checkpointName: string): Promise<string> {
   const source = await presetSource();
-  const checkpoints = source["checkpoints"] as ReadonlyArray<{ readonly name: string; readonly args: readonly string[] }>;
-  const checkpoint = checkpoints.find((candidate) => candidate.name === checkpointName);
+  const checkpoint = source.checkpoints.find((candidate) => candidate.name === checkpointName);
   if (checkpoint === undefined) {
     throw new Error(`rpg-game checkpoint ${checkpointName} is absent`);
   }

@@ -430,7 +430,7 @@ test("the client build excludes stamp-only git refs while the assembler keeps it
 
 test("the runtime assembler invokes the checked version-stamp entry without pnpm chatter in version.json", ({ repoRoot }) => {
   const assembler = read(repoRoot, "docker/assemble-runtime.sh");
-  const manifest = JSON.parse(read(repoRoot, "package.json")) as { scripts?: Record<string, string> };
+  const manifest = z.looseObject({ scripts: z.record(z.string(), z.string()).optional() }).parse(JSON.parse(read(repoRoot, "package.json")));
   expect(manifest.scripts?.["build:version-stamp"]).toBe("node scripts/build-version-stamp.ts");
   // After the hoisted `--prod` deploy rewrote the root workspace state, pnpm's dep check would try a
   // TTY-only reinstall and abort the image build; the stamp call must opt out of it.
@@ -496,6 +496,11 @@ test("compose publishes on loopback by default, ships a credentialed login mode,
   expect(read(repoRoot, ".gitignore")).toMatch(/^docker\/orbweaver\.local\.env$/mu);
 });
 
+// The service a compose file declares, with every key it carries: the hardening pins read each key, and a control plants
+// the file back with one removed.
+const orbweaverComposeSchema = z.looseObject({ services: z.looseObject({ orbweaver: z.record(z.string(), z.unknown()) }) });
+const loggingSchema = z.object({ driver: z.unknown().optional(), options: z.record(z.string(), z.unknown()).optional() });
+
 // The runtime hardening lives in compose, not the image, so every key of it is pinned here. Each entry names the
 // key and says whether the parsed `orbweaver` service still carries the shipped value.
 const COMPOSE_HARDENING: readonly (readonly [string, (service: Record<string, unknown>) => boolean])[] = [
@@ -510,14 +515,14 @@ const COMPOSE_HARDENING: readonly (readonly [string, (service: Record<string, un
   [
     "logging",
     (s): boolean => {
-      const logging = s["logging"] as { driver?: unknown; options?: Record<string, unknown> } | undefined;
+      const { data: logging } = loggingSchema.safeParse(s["logging"]);
       return logging?.driver === "json-file" && logging.options?.["max-size"] !== undefined && logging.options["max-file"] !== undefined;
     },
   ],
 ];
 
 function hardeningMisses(composeText: string): string[] {
-  const service = (parse(composeText) as { services: { orbweaver: Record<string, unknown> } }).services.orbweaver;
+  const service = orbweaverComposeSchema.parse(parse(composeText)).services.orbweaver;
   return COMPOSE_HARDENING.filter(([, holds]) => !holds(service)).map(([key]) => key);
 }
 
@@ -526,7 +531,7 @@ test("the shipped compose carries every runtime hardening key, and dropping any 
   expect(hardeningMisses(compose)).toEqual([]);
   // Control: a copy with each key removed in turn must be flagged for exactly that key.
   for (const [key] of COMPOSE_HARDENING) {
-    const doc = parse(compose) as { services: { orbweaver: Record<string, unknown> } };
+    const doc = orbweaverComposeSchema.parse(parse(compose));
     // JSON.stringify drops an undefined value, so the key is absent from the serialized compose.
     doc.services.orbweaver[key] = undefined;
     expect(hardeningMisses(JSON.stringify(doc)), key).toEqual([key]);
@@ -597,6 +602,15 @@ test("a generated first-boot password never reaches the container log", ({ repoR
   expect(`${later.stdout}${later.stderr}`).not.toContain(password);
 });
 
+// What `docker compose config --format json` resolves: an environment value is a string, or null for a key the file leaves unset.
+const resolvedOrbweaverSchema = z.object({ services: z.object({ orbweaver: z.object({ environment: z.record(z.string(), z.string().nullable()) }) }) });
+const resolvedServicesSchema = z.object({
+  services: z.record(
+    z.string(),
+    z.object({ ports: z.array(z.record(z.string(), z.unknown())).optional(), environment: z.record(z.string(), z.string().nullable()).optional() }),
+  ),
+});
+
 test("every compose shape resolves (the base and every overlay)", ({ repoRoot, scratch, skip }) => {
   const probe = spawnSync("docker", ["compose", "version"], { encoding: "utf8" });
   if (probe.status !== 0) {
@@ -643,8 +657,7 @@ test("every compose shape resolves (the base and every overlay)", ({ repoRoot, s
       encoding: "utf8",
     });
     expect(result.status, result.stderr).toBe(0);
-    const parsed = JSON.parse(result.stdout) as { services: { orbweaver: { environment: Record<string, string | null> } } };
-    return parsed.services.orbweaver.environment;
+    return resolvedOrbweaverSchema.parse(JSON.parse(result.stdout)).services.orbweaver.environment;
   };
   const base = resolvedEnv(["docker-compose.yaml"]);
   expect(base["BIND_HOST"]).toBe("0.0.0.0");
@@ -665,9 +678,7 @@ test("every compose shape resolves (the base and every overlay)", ({ repoRoot, s
     { cwd: repoRoot, encoding: "utf8" },
   );
   expect(tunnel.status, tunnel.stderr).toBe(0);
-  const services = (
-    JSON.parse(tunnel.stdout) as { services: Record<string, { ports?: readonly Readonly<Record<string, unknown>>[]; environment?: Record<string, string> }> }
-  ).services;
+  const { services } = resolvedServicesSchema.parse(JSON.parse(tunnel.stdout));
   expect(services["cloudflared"]?.ports ?? []).toEqual([]);
   expect(services["cloudflared"]?.environment?.["TUNNEL_TOKEN"]).toBe("placeholder-token");
   expect(services["orbweaver"]?.ports?.map((port) => port["host_ip"])).toEqual(["127.0.0.1"]);
@@ -677,7 +688,9 @@ test("every compose shape resolves (the base and every overlay)", ({ repoRoot, s
 // on one side alone leaves the other on the older release, so the image tag must name the relay pin's version, and the
 // image stays pinned by digest.
 test("the tunnel overlay runs the cloudflared release the share relay pins", ({ repoRoot }) => {
-  const overlay = parse(read(repoRoot, "docker/compose.cloudflared.yaml")) as { services: { cloudflared: { image: string } } };
+  const overlay = z
+    .object({ services: z.object({ cloudflared: z.object({ image: z.string() }) }) })
+    .parse(parse(read(repoRoot, "docker/compose.cloudflared.yaml")));
   const image = /^cloudflare\/cloudflared:(?<tag>[^@]+)@sha256:[0-9a-f]{64}$/u.exec(overlay.services.cloudflared.image);
   expect(image?.groups?.["tag"], overlay.services.cloudflared.image).toBe(CLOUDFLARED_PIN.version);
 });
@@ -716,12 +729,12 @@ appendFileSync(${JSON.stringify(callsPath)}, lines.join("\\n"));
   expect(readFileSync(callsPath, "utf8")).toContain("<exec zsh -l>");
 });
 
+const projectSettingsSchema = z.looseObject({ permissions: z.looseObject({ defaultMode: z.string().optional() }).optional() });
+
 test("the devcontainer persists bypass in the container only, never in project settings", ({ repoRoot }) => {
   const config = readFileSync(join(repoRoot, ".devcontainer/devcontainer.json"), "utf8");
   const readme = readFileSync(join(repoRoot, ".devcontainer/README.md"), "utf8");
-  const projectSettings = JSON.parse(readFileSync(join(repoRoot, ".claude/settings.json"), "utf8")) as {
-    permissions?: { defaultMode?: string };
-  };
+  const projectSettings = projectSettingsSchema.parse(JSON.parse(readFileSync(join(repoRoot, ".claude/settings.json"), "utf8")));
 
   // the extension inside the container boots permissive…
   expect(config).toContain('"claudeCode.allowDangerouslySkipPermissions": true');

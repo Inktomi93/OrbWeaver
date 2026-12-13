@@ -10,6 +10,7 @@ import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { PNPM_EXECPATH_ENV } from "@orb/tooling/floor/host/platform";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
+import { z } from "zod";
 
 const SCRIPT = fileURLToPath(new URL("../../scripts/lint-changed.ts", import.meta.url));
 const RECORDER_EXIT_ENV = "LINT_CHANGED_RECORDER_EXIT";
@@ -60,7 +61,7 @@ function runScript(planted: Planted, recorderExit = 0): { readonly status: numbe
 }
 
 function recordedArgv(planted: Planted): readonly string[] {
-  return JSON.parse(readFileSync(planted.argvLog, "utf8")) as string[];
+  return z.array(z.string()).parse(JSON.parse(readFileSync(planted.argvLog, "utf8")));
 }
 
 test("committed, staged, unstaged and untracked changes since the merge base reach ESLint, and nothing else does", ({ scratch }) => {

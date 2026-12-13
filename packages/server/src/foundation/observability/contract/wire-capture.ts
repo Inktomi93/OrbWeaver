@@ -1,6 +1,5 @@
-import type { ToolCallRecord, TurnAbortReason } from "@orb/contracts/chat";
-import type { WireCapture } from "@orb/contracts/debug";
-import type { GenerationUsageLeg, ProviderId, ResolvedWarning } from "@orb/contracts/inference";
+import type { WireCapture, WireOutcomeRow } from "@orb/contracts/debug";
+import type { ProviderId } from "@orb/contracts/inference";
 import type { ChatRunnerEvent } from "@orb/inference";
 import type { LookupText } from "@orb/kit/ids";
 
@@ -11,35 +10,11 @@ export interface WireCaptureFilter {
   readonly limit?: number | undefined;
 }
 
-/** Arguments remain the raw model text: malformed calls are diagnostic evidence, not parseable input. */
-export interface WireToolCall extends Pick<ToolCallRecord, "name"> {
-  readonly args: ToolCallRecord["arguments"];
-}
+export type WireToolCall = WireOutcomeRow["toolCalls"][number];
 
-/** Diagnostic codes remain raw strings rather than claiming application warning-schema admission. */
-export interface WireWarning extends Pick<ResolvedWarning, "message"> {
-  readonly code: string;
-}
+export type WireWarning = WireOutcomeRow["warnings"][number];
 
-/**
- * Outcome metadata preserves unknown reasons and absent accounting, never parsed reply bodies.
- * Tokens sum all model calls; the output ceiling applies per call, so modelCalls is their denominator.
- */
-export interface WireOutcome extends Readonly<Pick<GenerationUsageLeg, "tokensOut" | "maxOutputTokens" | "modelCalls" | "stopReason" | "terminalReason">> {
-  /** The room the turn ran in. Absent on a buddy build step, which has no chat and carries `buddyStep` instead. */
-  readonly chatId?: NonNullable<WireCapture["chatId"]> | undefined;
-  /** The buddy build step the turn ran for. */
-  readonly buddyStep?: WireCapture["buddyStep"];
-  readonly at: WireCapture["at"];
-  readonly model: WireCapture["model"] | null;
-  /** Engine lifecycle, not provider termination: a returned but refused generation is still completed. */
-  readonly disposition: "completed" | TurnAbortReason;
-  readonly finishReason: string | null;
-  readonly contentChars: number;
-  readonly reasoningChars: number;
-  readonly reasoningEffort: string | null;
-  readonly toolCalls: readonly WireToolCall[];
-  readonly warnings: readonly WireWarning[];
-  /** The runner's other events: refusals, billed-model changes, denied tools and the runner's diagnostics. The debug route names each field of each kind. */
+/** The outcome ring's row: the wire row of `@orb/contracts/debug`, with the runner events still typed as the runner's. */
+export interface WireOutcome extends Omit<WireOutcomeRow, "events"> {
   readonly events: readonly ChatRunnerEvent[];
 }

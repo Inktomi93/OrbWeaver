@@ -9,12 +9,17 @@ import type { IncomingMessage, Server } from "node:http";
 import { createServer } from "node:http";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { createSeededIds } from "@orb/testkit/iso";
 import type { CliResult, ToolFixtures } from "@orb/testkit/tooling";
 import { expect, test } from "@orb/testkit/tooling";
 import { scaledBudget } from "../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(30_000);
 const TAP_COOKIE = "orb_session_insecure=tap-cookie";
+const ids = createSeededIds();
+const TAPPED_CHAT = ids.typeId(ID_PREFIX.chat);
+const OTHER_CHAT = ids.typeId(ID_PREFIX.chat);
 
 /** The same wire, with the frames removed: a stream that opens and closes having delivered NOTHING —
  *  which the op's own header says can mean "not a member", not only "no events" (#409). */
@@ -86,7 +91,7 @@ function fixtureServer(body: string = SSE_BODY, cookie?: string): Promise<{ serv
 test("the tap reports the planted frames frame-for-frame and exits clean on `return`", async ({ runCli }) => {
   const { server, port } = await fixtureServer();
   try {
-    const res = await runCli("wire-tap", ["sse", "chat-proof-1"], {
+    const res = await runCli("wire-tap", ["sse", TAPPED_CHAT], {
       timeoutMs: CLI_TIMEOUT_MS,
       // biome-ignore lint/style/useNamingConvention: SSE_TAP_BASE is the tap's own env-var spelling.
       env: { SSE_TAP_BASE: `http://127.0.0.1:${port}` },
@@ -111,7 +116,7 @@ test("a stream that delivered NO frames reports an empty population, never a bar
   // the op's header carries: silence can mean "not a member", not only "no events".
   const { server, port } = await fixtureServer(SILENT_SSE_BODY);
   try {
-    const res = await runCli("wire-tap", ["sse", "chat-proof-silent"], {
+    const res = await runCli("wire-tap", ["sse", TAPPED_CHAT], {
       timeoutMs: CLI_TIMEOUT_MS,
       // biome-ignore lint/style/useNamingConvention: SSE_TAP_BASE is the tap's own env-var spelling.
       env: { SSE_TAP_BASE: `http://127.0.0.1:${port}` },
@@ -127,7 +132,7 @@ test("a stream that delivered NO frames reports an empty population, never a bar
 test("a stream that ends before its `return` event exits non-zero and names the early end", async ({ runCli }) => {
   const { server, port } = await fixtureServer(EARLY_END_SSE_BODY);
   try {
-    const res = await runCli("wire-tap", ["sse", "chat-proof-early"], {
+    const res = await runCli("wire-tap", ["sse", TAPPED_CHAT], {
       timeoutMs: CLI_TIMEOUT_MS,
       // biome-ignore lint/style/useNamingConvention: SSE_TAP_BASE is the tap's own env-var spelling.
       env: { SSE_TAP_BASE: `http://127.0.0.1:${port}` },
@@ -154,7 +159,7 @@ test("the fixture refuses a connect sent as GET, so the frame cases prove the ta
 test("the operator's cookie rides the connect, so a cookie-mode stack admits the tap", async ({ runCli }) => {
   const { server, port } = await fixtureServer(SSE_BODY, TAP_COOKIE);
   try {
-    const res = await runCli("wire-tap", ["sse", "chat-proof-cookie"], {
+    const res = await runCli("wire-tap", ["sse", TAPPED_CHAT], {
       timeoutMs: CLI_TIMEOUT_MS,
       // biome-ignore lint/style/useNamingConvention: SSE_TAP_BASE and SSE_TAP_COOKIE are the tap's own env-var spellings.
       env: { SSE_TAP_BASE: `http://127.0.0.1:${port}`, SSE_TAP_COOKIE: TAP_COOKIE },
@@ -168,6 +173,12 @@ test("the operator's cookie rides the connect, so a cookie-mode stack admits the
 
 test("a missing chatId is CLI misuse", async ({ runCli }) => {
   const res = await runCli("wire-tap", ["sse"]);
+  await expect(res).toExitWith(3);
+});
+
+test("an id that is not a chat id is CLI misuse, never a tap of a room that cannot exist", async ({ runCli }) => {
+  const res = await runCli("wire-tap", ["sse", ids.typeId(ID_PREFIX.message)]);
+  expect(res.stderr).toContain("is not a chat id");
   await expect(res).toExitWith(3);
 });
 
@@ -236,6 +247,6 @@ test("a server that publishes NO enabled field cannot be interpreted — exit 2,
 test("trailing tokens after the chatId are misuse, never a silently single-room tap", async ({ runCli }) => {
   // They used to be dropped, so `sse-tap a b` tapped only room `a` while the operator read the
   // transcript as covering both (#971).
-  const res = await runCli("wire-tap", ["sse", "chat-proof-1", "chat-proof-2"]);
+  const res = await runCli("wire-tap", ["sse", TAPPED_CHAT, OTHER_CHAT]);
   await expect(res).toExitWith(3);
 });

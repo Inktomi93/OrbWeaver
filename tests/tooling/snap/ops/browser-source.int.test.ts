@@ -5,8 +5,10 @@
 // run's own. A run that hangs past its deadline is ended by the host, and the host's next run still runs.
 import { createServer } from "node:http";
 import { expect, test } from "@orb/testkit/tooling";
+import { evidenceWindowIdSchema } from "@orb/tooling/floor/artifacts/artifact-scope";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { vi } from "vitest";
+import { z } from "zod";
 import type { OwnLifetimeMode } from "../../../../tooling/src/snap/ops/command.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 import { listeningAddress } from "../../_server-address.ts";
@@ -52,16 +54,17 @@ const READ_STATE = `({
 const PLANT_THEN_READ = `(() => { localStorage.setItem("planted", "1"); sessionStorage.setItem("planted", "1"); document.cookie = "planted=1; path=/"; return ${READ_STATE}; })()`;
 const READ_PROFILE_WINDOW = "({ windowId: globalThis.__ORB_SNAP_REACT_PROFILE__.snapshotMeta().windowId })";
 
-interface ContextState {
-  readonly stored: string | null;
-  readonly seeded: string | null;
-  readonly session: string | null;
-  readonly cookie: string;
-  readonly width: number;
-  readonly dark: boolean;
-  readonly reducedMotion: boolean;
-  readonly probeStyle: boolean;
-}
+const contextStateSchema = z.object({
+  stored: z.string().nullable(),
+  seeded: z.string().nullable(),
+  session: z.string().nullable(),
+  cookie: z.string(),
+  width: z.number(),
+  dark: z.boolean(),
+  reducedMotion: z.boolean(),
+  probeStyle: z.boolean(),
+});
+const profileWindowSchema = z.object({ windowId: evidenceWindowIdSchema });
 
 function evalBlock(stdout: string): string {
   const start = stdout.indexOf(EVAL_HEADER);
@@ -71,8 +74,8 @@ function evalBlock(stdout: string): string {
   return body.slice(0, body.indexOf("\n}") + 2);
 }
 
-function evalState(stdout: string): ContextState {
-  return JSON.parse(evalBlock(stdout)) as ContextState;
+function evalState(stdout: string): z.output<typeof contextStateSchema> {
+  return contextStateSchema.parse(JSON.parse(evalBlock(stdout)));
 }
 
 function captured(re: RegExp, stdout: string): readonly number[] {
@@ -195,7 +198,7 @@ test("each run numbers its React profile window from 1, as its own launch would"
     const res = await runSnap(["/", "--base", origin.base, "--react-profile", "--eval", READ_PROFILE_WINDOW, ...QUIET], RUN);
     // The page mounts no React renderer, which the arm reports as a tool error after the window was opened and read.
     await expect(res, `run ${String(run)}`).toExitWith(EXIT.toolError);
-    windowIds.push((JSON.parse(evalBlock(res.stdout)) as { readonly windowId: string }).windowId);
+    windowIds.push(profileWindowSchema.parse(JSON.parse(evalBlock(res.stdout))).windowId);
   }
   expect(windowIds.map((id) => id.slice(id.lastIndexOf("-") + 1))).toEqual(["1", "1"]);
 });

@@ -21,9 +21,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { errnoCode } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/tooling";
 import { processInfo } from "@orb/tooling/floor/host/platform";
 import { execNicedSync, execNicedSyncBuffer, platformSpawn, runNicedSync, spawnNiced, spawnNicedTranscript } from "@orb/tooling/floor/process/proc";
+import { z } from "zod";
 import { scaledBudget } from "../../_load-budget.ts";
 
 test("the synchronous door forwards stdin byte-for-byte while retaining captured streams and exit status", () => {
@@ -75,15 +77,13 @@ const DEADLINE_MS = 1500;
 /** How long we allow the door to settle PAST its own deadline before calling it a hang. */
 const SETTLE_SLACK_MS = scaledBudget(20_000);
 
-interface ChildPids {
-  readonly parent: number;
-  readonly kid: number;
-}
+const childPidsSchema = z.object({ parent: z.number(), kid: z.number() });
+type ChildPids = z.output<typeof childPidsSchema>;
 
 async function readPids(file: string): Promise<ChildPids> {
   for (let i = 0; i < PID_WAIT_TICKS; i += 1) {
     if (existsSync(file)) {
-      return JSON.parse(readFileSync(file, "utf8")) as ChildPids;
+      return childPidsSchema.parse(JSON.parse(readFileSync(file, "utf8")));
     }
     await sleep(PID_WAIT_TICK_MS);
   }
@@ -129,7 +129,7 @@ test("spawnNicedTranscript: a wedged child settles AT the deadline, says so, and
       timeoutMs: DEADLINE_MS,
     });
     const elapsed = elapsedNowMs() - started;
-    pids = JSON.parse(readFileSync(pidFile, "utf8")) as ChildPids;
+    pids = childPidsSchema.parse(JSON.parse(readFileSync(pidFile, "utf8")));
 
     // It SETTLED — the whole point. Before the fix this promise never resolved at all.
     expect(elapsed, "the door must settle at its own deadline, not run forever").toBeLessThan(DEADLINE_MS + SETTLE_SLACK_MS);
@@ -285,8 +285,8 @@ test("#2211 THE DEFECT PROOF — on an ENOBUFS kill the diagnosis reaches the ME
     thrown = error;
   }
 
-  expect((thrown as { code?: string }).code, "the tiny ceiling must KILL rather than truncate").toBe("ENOBUFS");
-  expect(occurrences((thrown as Error).message, DIAGNOSIS)).toBe(1);
+  expect(errnoCode(thrown), "the tiny ceiling must KILL rather than truncate").toBe("ENOBUFS");
+  expect(thrown instanceof Error ? occurrences(thrown.message, DIAGNOSIS) : null).toBe(1);
 });
 
 test("#2211 — the caller's maxBuffer is FORWARDED: without it the ceiling is node's, not the caller's", () => {
@@ -301,7 +301,7 @@ test("#2211 — the caller's maxBuffer is FORWARDED: without it the ceiling is n
   }
 
   expect(thrown, "a 64KiB payload under a 1KiB ceiling must not come back as a value").toBeInstanceOf(Error);
-  expect((thrown as { code?: string }).code).toBe("ENOBUFS");
+  expect(errnoCode(thrown)).toBe("ENOBUFS");
 });
 
 test("#2211 NEGATIVE CONTROL — the SAME payload under a generous ceiling comes back WHOLE", () => {
@@ -391,6 +391,6 @@ test("#2272 CONTROL — the de-duplication does NOT cost the ENOBUFS repair: sti
     thrown = error;
   }
 
-  expect((thrown as { code?: string }).code, "the tiny ceiling must KILL rather than truncate").toBe("ENOBUFS");
-  expect(occurrences((thrown as Error).message, DIAGNOSIS), "node appended nothing here — the helper is the whole repair").toBe(1);
+  expect(errnoCode(thrown), "the tiny ceiling must KILL rather than truncate").toBe("ENOBUFS");
+  expect(thrown instanceof Error ? occurrences(thrown.message, DIAGNOSIS) : null, "node appended nothing here — the helper is the whole repair").toBe(1);
 });

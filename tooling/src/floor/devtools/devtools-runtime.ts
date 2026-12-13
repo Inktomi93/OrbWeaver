@@ -5,7 +5,9 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 import type { ProbeMedia } from "../browser/browser-media.ts";
 import { applyProbeMedia, readProbeMedia } from "../browser/browser-media.ts";
 import { CSS_PSEUDO_TYPE, splitPseudoSelector } from "../browser/css-pseudo-selector.ts";
@@ -66,6 +68,9 @@ export interface DevToolsCascadeRuntime {
   readonly close: () => Promise<void>;
 }
 
+// The members of a DevTools `/json/list` row this runtime reads; the endpoint answers many more.
+const debuggingTargetsSchema = z.array(z.object({ id: z.string(), type: z.string() }).strip());
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -102,7 +107,7 @@ async function targetIdentity(page: Page, pin: DevToolsAssetPin, profileDir: str
   ) {
     throw new Error(`browser tuple drift: ${version.product}/${version.revision}/CDP-${version.protocolVersion}`);
   }
-  const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Array<{ id: string; type: string }>;
+  const targets = debuggingTargetsSchema.parse(await (await fetch(`http://127.0.0.1:${port}/json/list`)).json());
   if (!targets.some((candidate) => candidate.id === target.targetInfo.targetId && candidate.type === "page")) {
     throw new Error("captured product target is absent from the ephemeral debugging endpoint");
   }
@@ -251,20 +256,20 @@ function boundedText(value: unknown, label: string): string {
 }
 
 function boundedInteger(value: unknown, label: string): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new Error(`${label} is not a non-negative integer`);
   }
-  return value as number;
+  return value;
 }
 
 function parseRange(value: unknown, label: string): DevToolsCascadeRawDeclaration["range"] {
   if (value === null) {
     return null;
   }
-  if (typeof value !== "object") {
+  if (!isPlainObject(value)) {
     throw new Error(`${label} is not an object`);
   }
-  const range = value as Record<string, unknown>;
+  const range = value;
   return {
     startLine: boundedInteger(range["startLine"], `${label}.startLine`),
     startColumn: boundedInteger(range["startColumn"], `${label}.startColumn`),
@@ -275,10 +280,10 @@ function parseRange(value: unknown, label: string): DevToolsCascadeRawDeclaratio
 
 function parseDeclaration(entry: unknown, receiptIndex: number, declarationIndex: number): DevToolsCascadeRawDeclaration {
   const label = `cascade declaration ${receiptIndex}/${declarationIndex}`;
-  if (typeof entry !== "object" || entry === null) {
+  if (!isPlainObject(entry)) {
     throw new Error(`${label} is not an object`);
   }
-  const declaration = entry as Record<string, unknown>;
+  const declaration = entry;
   const state = declaration["state"];
   if (state !== "Active" && state !== "Overloaded") {
     throw new Error(`${label} has an unknown state`);
@@ -299,21 +304,21 @@ function parseDeclaration(entry: unknown, receiptIndex: number, declarationIndex
 }
 
 function validateBridgeOutput(value: unknown, inputs: readonly DevToolsCascadeInput[], targetId: string, expectedUrl: string): DevToolsCascadeRawReceipt[] {
-  if (typeof value !== "object" || value === null) {
+  if (!isPlainObject(value)) {
     throw new Error("DevTools SDK bridge returned a non-object");
   }
-  const bridge = value as { inspectedUrl?: unknown; output?: unknown; bridgeError?: unknown };
-  if (typeof bridge.bridgeError === "string") {
-    throw new Error(bridge.bridgeError);
+  const { bridgeError, inspectedUrl, output } = value;
+  if (typeof bridgeError === "string") {
+    throw new Error(bridgeError);
   }
-  if (bridge.inspectedUrl !== expectedUrl || !Array.isArray(bridge.output) || bridge.output.length !== inputs.length) {
+  if (inspectedUrl !== expectedUrl || !Array.isArray(output) || output.length !== inputs.length) {
     throw new Error("DevTools SDK bridge returned the wrong target or query population");
   }
-  return bridge.output.map((raw, index): DevToolsCascadeRawReceipt => {
-    if (typeof raw !== "object" || raw === null) {
+  return output.map((raw: unknown, index): DevToolsCascadeRawReceipt => {
+    if (!isPlainObject(raw)) {
       throw new Error(`cascade receipt ${index} is not an object`);
     }
-    const row = raw as Record<string, unknown>;
+    const row = raw;
     if (!Array.isArray(row["declarations"]) || row["declarations"].length > MAX_DECLARATIONS) {
       throw new Error(`cascade receipt ${index} declaration population is invalid`);
     }

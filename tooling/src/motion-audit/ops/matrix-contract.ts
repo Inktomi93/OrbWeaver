@@ -2,6 +2,7 @@
 // the live Appearance carrier, the measured interaction comes from the existing selector contract, and
 // the browser arms use the shared full device descriptor.
 
+import { z } from "zod";
 import type { RuntimeAppearanceContract } from "../../floor/appearance/appearance-matrix.ts";
 import { APP_REDUCED_MOTION_ON, APP_REDUCED_MOTION_SYSTEM, deriveAppearanceContract } from "../../floor/appearance/appearance-matrix.ts";
 import { MOBILE_DEVICE } from "../../floor/browser/browser-environment.ts";
@@ -122,30 +123,21 @@ export function planMotionAppearanceMatrix(contract: RuntimeAppearanceContract, 
   return { ...provisional, staticExpected: { candidateId: candidate.id, controlId: control.id } };
 }
 
-function payloadFor<T>(
-  matrix: Pick<MotionAppearanceMatrix, "axes">,
-  assignment: VariantAssignment,
-  axisId: string,
-  accepts: (payload: unknown) => payload is T,
-): T {
+function payloadFor<T>(matrix: Pick<MotionAppearanceMatrix, "axes">, assignment: VariantAssignment, axisId: string, schema: z.ZodType<T>): T {
   const axis = matrix.axes.find((candidate) => candidate.id === axisId);
-  const value = axis?.values.find((candidate) => candidate.id === assignment[axisId]);
-  if (value === undefined || !accepts(value.payload)) {
+  const payload = schema.safeParse(axis?.values.find((candidate) => candidate.id === assignment[axisId])?.payload);
+  if (!payload.success) {
     return instrumentRefusal(`motion cell is missing or has malformed ${axisId}`);
   }
-  return value.payload;
+  return payload.data;
 }
-
-const isNullableString = (payload: unknown): payload is string | null => payload === null || typeof payload === "string";
-const isBoolean = (payload: unknown): payload is boolean => typeof payload === "boolean";
-const isString = (payload: unknown): payload is string => typeof payload === "string";
 
 export function motionMatrixVariant(matrix: Pick<MotionAppearanceMatrix, "axes">, cell: VariantMatrixPlan["cells"][number], index = 0): MotionMatrixVariant {
   return {
     id: variantArtifactId(cell.id, index),
-    selector: payloadFor(matrix, cell.assignment, SCENARIO_AXIS, isNullableString),
-    appReducedMotion: payloadFor(matrix, cell.assignment, APP_MOTION_AXIS, isString) === APP_REDUCED_MOTION_ON,
-    osReducedMotion: payloadFor(matrix, cell.assignment, OS_MOTION_AXIS, isBoolean),
-    device: payloadFor(matrix, cell.assignment, DEVICE_AXIS, isNullableString),
+    selector: payloadFor(matrix, cell.assignment, SCENARIO_AXIS, z.string().nullable()),
+    appReducedMotion: payloadFor(matrix, cell.assignment, APP_MOTION_AXIS, z.string()) === APP_REDUCED_MOTION_ON,
+    osReducedMotion: payloadFor(matrix, cell.assignment, OS_MOTION_AXIS, z.boolean()),
+    device: payloadFor(matrix, cell.assignment, DEVICE_AXIS, z.string().nullable()),
   };
 }

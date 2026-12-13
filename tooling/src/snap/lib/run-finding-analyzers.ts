@@ -1,4 +1,5 @@
 // Browser-free readers for analyzer-owned structured evidence. They preserve producer thresholds and gaps.
+import { jsonObjectSchema } from "@orb/kit/json";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { SnapAnalyzerProblem, SnapAnalyzerProblemKind, SnapAnalyzerProducer } from "../contract/analyzer.ts";
 import { isSnapAnalyzerProducer, snapAnalyzerArm } from "../contract/analyzer.ts";
@@ -113,7 +114,7 @@ export async function lighthouseFindingDrafts(artifacts: readonly SnapRunArtifac
   for (const artifact of artifacts.filter((candidate) => candidate.producer === "lighthouse" && candidate.relativePath.endsWith(".json"))) {
     // composite display files parser drift as a finding: malformedFinding in run-finding-common.ts keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (completeSnapRun in ops/run-bundle.ts). Ends if malformedFinding stops retaining the caught error.
     try {
-      for (const audit of failedAudits(await readJson(artifact.path))) {
+      for (const audit of failedAudits(await readJson(artifact.path, jsonObjectSchema))) {
         // axe already wrote the diagnosis and captured the element. Printing the selectors alone
         // made every a11y finding a two-call errand: read the row, then go re-measure what axe measured.
         const explanation = [...new Set(audit.nodes.map((node) => node.explanation).filter((value) => value !== null))].join(" · ");
@@ -152,8 +153,7 @@ export async function reactFindingDrafts(artifacts: readonly SnapRunArtifact[]):
   for (const artifact of selected) {
     // composite display files parser drift as a finding: malformedFinding in run-finding-common.ts keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (completeSnapRun in ops/run-bundle.ts). Ends if malformedFinding stops retaining the caught error.
     try {
-      const parsed = record(await readJson(artifact.path));
-      const gaps = parsed?.["gaps"];
+      const gaps = (await readJson(artifact.path, jsonObjectSchema))["gaps"];
       if (!Array.isArray(gaps)) {
         throw new Error(`${artifact.path} has no React gap population`);
       }

@@ -112,7 +112,7 @@ export interface BrokenImageInput {
   readonly reason: "empty-src" | "failed-load";
 }
 
-export type { ObscuredScanInput, SubjectAccountingInput, ThemeRenderInput } from "./samples-evidence.ts";
+export type { DocumentFrameInput, ObscuredScanInput, SubjectAccountingInput, ThemeRenderInput } from "./samples-evidence.ts";
 // ── The interactive census (tap targets · names · landmark · tabindex · doors · silhouettes · reach) ──
 // Re-exported, not re-declared: these shapes moved to contract/samples-interactive.ts
 // (#797). `contract/samples.ts` stays the one door onto the sample vocabulary —

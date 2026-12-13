@@ -29,7 +29,7 @@ test("probe cleanup reports every independent teardown failure", async () => {
 
   const failure = await closeProbeSession(session).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(AggregateError);
-  expect((failure as AggregateError).errors).toEqual([firstFailure, secondFailure, browserFailure]);
+  expect(failure instanceof AggregateError ? failure.errors : null).toEqual([firstFailure, secondFailure, browserFailure]);
 });
 
 test("probe ownership closes resources when the driven body throws", async () => {
@@ -54,7 +54,7 @@ test("probe ownership preserves the body failure and also surfaces cleanup failu
 
   const failure = await withProbeSession(session, () => Promise.reject(bodyFailure)).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(AggregateError);
-  expect((failure as AggregateError).errors).toEqual([bodyFailure, cleanupFailure]);
+  expect(failure instanceof AggregateError ? failure.errors : null).toEqual([bodyFailure, cleanupFailure]);
 });
 
 test("probe ownership closes resources after an early successful return", async () => {

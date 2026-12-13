@@ -3,6 +3,7 @@
 // (summary rows); only a full trace renders a waterfall.
 import { readFileSync } from "node:fs";
 import process from "node:process";
+import { text } from "node:stream/consumers";
 import type { RequestTrace } from "@orb/server/foundation/observability";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
@@ -14,11 +15,7 @@ import { renderTrace } from "../lib/render.ts";
 refuseDirectInvocation(import.meta.url, "pnpm trace:render | pnpm trace:tail | pnpm trace:fire");
 
 async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(chunk as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf-8");
+  return await text(process.stdin);
 }
 
 export async function renderOp(argv: readonly string[]): Promise<number> {

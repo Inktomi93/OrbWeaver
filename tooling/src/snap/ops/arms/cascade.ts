@@ -1,6 +1,7 @@
 // Snap's browser-cascade producer. It reads #949's unchanged merge handle and joins official SDK
 // declaration-state evidence behind one `cssEvidence` manifest member; there is no second app bridge.
 
+import { isPlainObject } from "@orb/kit/guards";
 import type { CssMergeConflict, CssMergeReceipt, CssMergeTraceSnapshot } from "@orb/ui/css-merge-contract";
 import { aggregateScope } from "../../../floor/artifacts/artifact-scope.ts";
 import type { ResultPair } from "../../../floor/artifacts/artifacts.ts";
@@ -22,10 +23,10 @@ function errorMessage(error: unknown): string {
 }
 
 function record(value: unknown, label: string): Readonly<Record<string, unknown>> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     throw new Error(`${label} is not an object`);
   }
-  return value as Readonly<Record<string, unknown>>;
+  return value;
 }
 
 function nonnegativeCount(value: unknown, label: string): number {

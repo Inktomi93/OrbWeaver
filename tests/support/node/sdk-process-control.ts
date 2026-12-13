@@ -3,36 +3,43 @@ import { readdir, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import process from "node:process";
-import type { AgentSdkQuery, AgentSdkSessionId } from "@orb/inference";
+import type { AgentSdkSessionId } from "@orb/inference";
+import { z } from "zod";
 
 export { readSdkProcessInput } from "./sdk-process.ts";
 
-type SdkPrompt = Exclude<Parameters<AgentSdkQuery>[0]["prompt"], string>;
-/** The SDK-owned user record, derived from the Query prompt type. */
-export type SdkUserInput = SdkPrompt extends AsyncIterable<infer Message> ? Message : never;
+// Each record keeps the fields the native Query wrote beyond the ones read here, because a stand-in mirrors a user record
+// into its transcript whole.
+const sdkUserInputSchema = z.looseObject({
+  type: z.literal("user"),
+  message: z.looseObject({ content: z.union([z.string(), z.array(z.looseObject({ type: z.string(), text: z.string().optional() }))]) }),
+});
+const sdkControlRequestSchema = z.looseObject({
+  type: z.literal("control_request"),
+  ["request_id"]: z.string(),
+  request: z.looseObject({ subtype: z.string() }),
+});
+const sdkControlResponseSchema = z.looseObject({ type: z.literal("control_response") });
+const sdkStdinMessageSchema = z.discriminatedUnion("type", [sdkUserInputSchema, sdkControlRequestSchema, sdkControlResponseSchema]);
 
-interface SdkControlRequestInput {
-  readonly type: "control_request";
-  readonly ["request_id"]: string;
-  readonly request: { readonly subtype: string };
-}
+/** The user record the native Query writes to the physical executable's stdin. */
+export type SdkUserInput = z.infer<typeof sdkUserInputSchema>;
 
 /** A record the native Query writes to the physical executable's stdin. */
-export type SdkStdinMessage = SdkUserInput | SdkControlRequestInput;
+export type SdkStdinMessage = z.infer<typeof sdkStdinMessageSchema>;
 
 /** A scripted stdout record; the native Query owns decoding it. */
 export type SdkOutputFrame = Readonly<Record<string, unknown>> & { readonly type: string };
 
-/** Decode one stdin line from the native Query. */
+/** Decode one stdin line from the native Query; a record of a kind no stand-in answers is refused here. */
 export function parseSdkStdinMessage(line: string): SdkStdinMessage {
-  // The native Query is the only writer of this pipe, so its records are trusted rather than re-validated.
-  return JSON.parse(line) as SdkStdinMessage;
+  return sdkStdinMessageSchema.parse(JSON.parse(line));
 }
 
 /** The prompt text of a user record; a non-text block contributes an empty line part. */
 export function sdkUserPromptText(message: SdkUserInput): string {
   const content = message.message.content;
-  return typeof content === "string" ? content : content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+  return typeof content === "string" ? content : content.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("\n");
 }
 
 /** Inspect only the actual query-owned materialized resume; no fixture chooses a project key or seed identity. */

@@ -4,12 +4,44 @@ import process from "node:process";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, plantDir, plantFile, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-import type { Hit } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
-import { byPlace } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
+import { z } from "zod";
+import type { Hit, KeepCode } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
+import { byPlace, CATEGORIES, KEEP_REASONS, VERDICTS } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
 import { loadValueTokens } from "../../../tooling/src/eslint/ui-classes/tokens.ts";
 import { runUiFacts } from "../../../tooling/src/ui-facts/index.ts";
 import type { MigrationPlan } from "../../../tooling/src/ui-facts/migration.ts";
+import { readPlan } from "../../../tooling/src/ui-facts/migration.ts";
 import { plantTheme } from "./_theme.ts";
+
+const isKeepCode = (value: string): value is KeepCode => Object.hasOwn(KEEP_REASONS, value);
+
+// The census file has no reader of its own: `runUiFacts` writes `facts` as JSON. A hit's `where` and `layer` are closed
+// unions the census module does not export, so this schema spells them; annotating it `z.ZodType<Hit>` fails the
+// compile when a value it admits is one the census no longer writes, and the parse fails when the census writes one it lacks.
+const hitSchema: z.ZodType<Hit> = z.strictObject({
+  category: z.enum(CATEGORIES),
+  path: z.string(),
+  line: z.number(),
+  section: z.string(),
+  layer: z.enum(["client", "ui"]),
+  where: z.enum(["sheet", "query", "string", "constant", "timer", "prop", "class", "style", "element", "cluster"]),
+  detail: z.string(),
+  verdict: z.enum(VERDICTS),
+  match: z.string().nullable(),
+  owner: z.string(),
+  reason: z.string(),
+  keep: z.string().refine(isKeepCode).nullable(),
+  element: z
+    .strictObject({
+      source: z.string(),
+      name: z.string(),
+      carried: z.boolean(),
+      place: z.strictObject({ plain: z.boolean(), peers: z.array(z.string()), opaque: z.string().nullable(), column: z.number() }),
+      props: z.record(z.string(), z.string().nullable()),
+    })
+    .nullable(),
+});
+const censusFileSchema = z.looseObject({ handRolling: z.array(hitSchema) });
 
 const REPO_ROOT = join(import.meta.dirname, "../../..");
 const THEME = [
@@ -93,7 +125,7 @@ function census(root: string, only = "hand-rolling"): { readonly hits: readonly 
   } finally {
     write.mockRestore();
   }
-  const json = JSON.parse(readFileSync(join(root, "census/ui-facts.json"), "utf8")) as { readonly handRolling: readonly Hit[] };
+  const json = censusFileSchema.parse(JSON.parse(readFileSync(join(root, "census/ui-facts.json"), "utf8")));
   return { hits: json.handRolling, markdown: readFileSync(join(root, "census/ui-facts.md"), "utf8") };
 }
 
@@ -1022,7 +1054,7 @@ function migrate(root: string, mode: "plan" | "prove", owner = "row.justify"): {
   }
 }
 
-const planOf = (root: string): MigrationPlan => JSON.parse(readFileSync(join(root, MAP), "utf8")) as MigrationPlan;
+const planOf = (root: string): MigrationPlan => readPlan(root, MAP);
 
 const MIGRATING = [
   'import { Row, Row as Line } from "@orb/ui/layout";',

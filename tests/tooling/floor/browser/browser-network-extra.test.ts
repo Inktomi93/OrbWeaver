@@ -39,9 +39,9 @@ test("over-cap eviction removes the oldest whole queue across request and respon
   assign(extras, { requestId: "new", kind: "requestExtra", value: "new-1" });
 
   expect(extras.state()).toEqual({ requestIds: 1, responseIds: 1 });
-  expect(extras.take("old", "requestExtra")).toBeNull();
-  expect(extras.take("response", "responseExtra")).toBe("response-1");
-  expect(extras.take("new", "requestExtra")).toBe("new-1");
+  expect(extras.takeRequest("old")).toBeNull();
+  expect(extras.takeResponse("response")).toBe("response-1");
+  expect(extras.takeRequest("new")).toBe("new-1");
   expect(aggregate(extras)).toMatchObject({ observed: 4, retained: 2, dropped: 2, complete: false });
 });
 
@@ -54,15 +54,15 @@ test("active-only overflow is retained beyond the cap without fabricating drops"
 
   expect(extras.state()).toEqual({ requestIds: 2, responseIds: 1 });
   expect(aggregate(extras)).toMatchObject({ observed: 3, retained: 3, dropped: 0, complete: true });
-  expect(extras.take("a", "requestExtra")).toBe("a");
-  expect(extras.take("b", "responseExtra")).toBe("b");
-  expect(extras.take("c", "requestExtra")).toBe("c");
+  expect(extras.takeRequest("a")).toBe("a");
+  expect(extras.takeResponse("b")).toBe("b");
+  expect(extras.takeRequest("c")).toBe("c");
 });
 
 test("take, discard, and clear reconcile the retained counter before later trims", () => {
   const taken = new PendingNetworkExtras(3);
   assign(taken, { requestId: "consumed", kind: "requestExtra", value: "consumed" });
-  expect(taken.take("consumed", "requestExtra")).toBe("consumed");
+  expect(taken.takeRequest("consumed")).toBe("consumed");
   assign(taken, { requestId: "a", kind: "requestExtra", value: "a" });
   assign(taken, { requestId: "b", kind: "requestExtra", value: "b" });
   assign(taken, { requestId: "c", kind: "requestExtra", value: "c" });
@@ -93,7 +93,7 @@ test("a large planted cap retains the exact newest population without a timing b
 
   expect(extras.state()).toEqual({ requestIds: capacity / 2, responseIds: capacity / 2 });
   expect(aggregate(extras)).toMatchObject({ observed: capacity + overflow, retained: capacity, dropped: overflow, complete: false });
-  expect(extras.take("request-0", "requestExtra")).toBeNull();
-  expect(extras.take(`request-${String(overflow)}`, "requestExtra")).toBe(String(overflow));
-  expect(extras.take(`request-${String(capacity + overflow - 1)}`, "responseExtra")).toBe(String(capacity + overflow - 1));
+  expect(extras.takeRequest("request-0")).toBeNull();
+  expect(extras.takeRequest(`request-${String(overflow)}`)).toBe(String(overflow));
+  expect(extras.takeResponse(`request-${String(capacity + overflow - 1)}`)).toBe(String(capacity + overflow - 1));
 });

@@ -98,15 +98,20 @@ async function readProfileCommit(page: Page, commitIndex: number): Promise<unkno
 async function readProfilePayload(page: Page): Promise<unknown> {
   const meta = await page.evaluate(READ_REACT_PROFILE_SCRIPT);
   const metaRecord = recordOf(meta);
-  const commitCount = finiteNumberOrNull(metaRecord?.["commitCount"]);
-  if (metaRecord === null || commitCount === null || !Number.isInteger(commitCount) || commitCount < 0) {
+  if (metaRecord === null) {
+    return meta;
+  }
+  // The page counts its commits so the arm can page them in; the count is spent here and is not part of the payload.
+  const { commitCount: counted, ...payload } = metaRecord;
+  const commitCount = finiteNumberOrNull(counted);
+  if (commitCount === null || !Number.isInteger(commitCount) || commitCount < 0) {
     return meta;
   }
   const commits: unknown[] = [];
   for (let commitIndex = 0; commitIndex < commitCount; commitIndex += 1) {
     commits.push(await readProfileCommit(page, commitIndex));
   }
-  return { ...metaRecord, commits };
+  return { ...payload, commits };
 }
 
 async function readProfilePages(session: ProbeSession): Promise<ReactProfilePageEvidence[]> {

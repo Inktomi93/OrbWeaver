@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { errorMessage } from "@orb/kit/error-message";
+import { isPlainObject } from "@orb/kit/guards";
 import { readMember } from "../../floor/instrument/member.ts";
 import type {
   HeapClassSummary,
@@ -54,10 +55,10 @@ export interface HeapParsedRetainers {
 }
 
 function record(value: unknown, label: string): Readonly<Record<string, unknown>> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     throw new Error(`HEAP PARSER ERROR: ${label} is not an object`);
   }
-  return value as Readonly<Record<string, unknown>>;
+  return value;
 }
 
 function array(value: unknown, label: string): readonly unknown[] {

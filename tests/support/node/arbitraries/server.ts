@@ -8,8 +8,7 @@
 // from the round trip this one asserts. `greetings[0]` is never group-only and the group-only greetings stay
 // last: that is the shape `cardGreetings` folds a card back into.
 import type { CardDepthPrompt, Greeting } from "@orb/contracts/character";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
 import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { ExportCardFields } from "@orb/server/primitives/serde/card";
@@ -85,7 +84,7 @@ const vendorObject = (keys: readonly string[]): fc.Arbitrary<Record<string, unkn
 
 /** One card as the export verb projects it to `buildCardV3`: every field set, the way a live row has it. */
 export const exportCardFields: fc.Arbitrary<ExportCardFields> = fc.record({
-  handle: fc.constant(castId<CharacterHandle>("aria")),
+  handle: fc.constant(characterHandleSchema.parse("aria")),
   name: nonBlank(LINE_MAX),
   description: nullableText(LINE_MAX),
   personality: nullableText(LINE_MAX),

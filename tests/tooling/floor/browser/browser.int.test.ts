@@ -24,6 +24,7 @@ import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { currentRunMarker } from "@orb/tooling/floor/process/run-marker";
 import { chromium } from "@playwright/test";
 import { afterAll, vi } from "vitest";
+import { z } from "zod";
 import { scaledBudget } from "../../_load-budget.ts";
 
 // THE FILE-LEVEL CEILING (residue, measured 2026-09-03). vitest.config.ts states the law for this
@@ -69,9 +70,24 @@ function fixture(name: string, body: string): string {
   return path;
 }
 
-function manifest(name: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(REPORT_SNAPS, `${name}.json`), "utf8")) as Record<string, unknown>;
+/** A snap run's manifest, read through the slice of it a case asserts on. */
+function manifest<Slice extends z.ZodType>(name: string, slice: Slice): z.output<Slice> {
+  return slice.parse(JSON.parse(readFileSync(join(REPORT_SNAPS, `${name}.json`), "utf8")));
 }
+
+// A `--map` row keeps every key the page read, so a case's `objectContaining` can name one this schema does not.
+const mapEntrySchema = z.looseObject({ role: z.string(), name: z.string(), selector: z.string(), source: z.string(), actionability: z.string() });
+const mapManifestSchema = z.object({ captures: z.array(z.object({ mapResult: z.array(mapEntrySchema) })) });
+const deadCssManifestSchema = z.object({ captures: z.array(z.object({ deadCss: z.array(z.object({ token: z.string() })) })) });
+const consoleManifestSchema = z.object({ console: z.array(z.unknown()) });
+const checkpointManifestSchema = consoleManifestSchema.extend({ evidence: z.object({ console: z.array(z.unknown()) }) });
+const scenarioManifestSchema = z.object({
+  captures: z.array(z.unknown()),
+  scenario: z.object({ checkpoints: z.array(z.object({ name: z.string(), screenshot: z.string().nullable() })) }),
+});
+const watchManifestSchema = z.object({
+  watch: z.object({ totalMs: z.number(), intervalMs: z.number(), ticks: z.array(z.object({ shot: z.string().nullable(), evals: z.array(z.unknown()) })) }),
+});
 
 afterAll(() => {
   rmSync(TEMP, { recursive: true, force: true });
@@ -433,8 +449,8 @@ test("snap excludes React Activity-style hidden DOM unless the operator opts in"
 
   expect(active.status, active.stdout + active.stderr).toBe(0);
   expect(active.stdout).toContain("assertion-fails=0");
-  const activeCapture = (manifest(activeName)["captures"] as Record<string, unknown>[])[0];
-  expect(activeCapture?.["mapResult"]).toEqual([
+  const activeCapture = manifest(activeName, mapManifestSchema).captures[0];
+  expect(activeCapture?.mapResult).toEqual([
     expect.objectContaining({ role: "main", actionability: "locator-only" }),
     expect.objectContaining({ role: "button", name: "Active", actionability: "actionable" }),
   ]);
@@ -455,8 +471,8 @@ test("snap excludes React Activity-style hidden DOM unless the operator opts in"
   ]);
 
   expect(hidden.status, hidden.stdout + hidden.stderr).toBe(0);
-  const hiddenCapture = (manifest(hiddenName)["captures"] as Record<string, unknown>[])[0];
-  expect(hiddenCapture?.["mapResult"]).toEqual([
+  const hiddenCapture = manifest(hiddenName, mapManifestSchema).captures[0];
+  expect(hiddenCapture?.mapResult).toEqual([
     expect.objectContaining({ role: "main", actionability: "locator-only" }),
     expect.objectContaining({ role: "button", name: "Active", actionability: "actionable" }),
     expect.objectContaining({ role: "button", name: "Inactive", visibility: "hidden", actionability: "locator-only" }),
@@ -469,7 +485,7 @@ test("snap maps repeated accessible names to distinct executable selectors", () 
   const result = runSnap(["--file", page, "--no-shot", "--map", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ selector: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   expect(capture?.mapResult.map((entry) => entry.selector)).toEqual(['[aria-label="Save"]:visible >> nth=0', '[aria-label="Save"]:visible >> nth=1']);
 });
 
@@ -479,7 +495,7 @@ test("snap maps the browser-computed name, excluding aria-hidden avatar initials
   const result = runSnap(["--file", page, "--no-shot", "--map", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ name: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   expect(capture?.mapResult).toContainEqual(expect.objectContaining({ name: "Della" }));
 });
 
@@ -489,7 +505,7 @@ test("snap concatenates a multi-text-node accessible name with no separator, mat
   const result = runSnap(["--file", page, "--no-shot", "--map", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ name: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   expect(capture?.mapResult).toContainEqual(expect.objectContaining({ name: "Couldn't load corpus." }));
 });
 
@@ -499,7 +515,7 @@ test("--include-hidden computes a real name for a control nested inside an aria-
   const result = runSnap(["--file", page, "--no-shot", "--map", "--include-hidden", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ name: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   // Old code's unbounded `closest()` from the text node's parent found the div's aria-hidden ABOVE the
   // button and blanked its name to "" for every descendant, not just the div itself.
   expect(capture?.mapResult).toContainEqual(expect.objectContaining({ name: "Ghost" }));
@@ -632,7 +648,7 @@ test("snap omits semantic plumbing that is not an agent target", () => {
   const result = runSnap(["--file", page, "--no-shot", "--map", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ role: string; name: string; actionability: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   expect(capture?.mapResult).toEqual([
     expect.objectContaining({ role: "main", actionability: "locator-only" }),
     expect.objectContaining({ role: "region", name: "Workspace" }),
@@ -646,7 +662,7 @@ test("snap recognizes labeled SVGs as image targets instead of minting a roleles
   const result = runSnap(["--file", page, "--no-shot", "--map", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ role: string; name: string; source: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   expect(capture?.mapResult).toContainEqual(expect.objectContaining({ role: "img", name: "Game chat", source: "semantic" }));
   expect(result.stdout).toContain("map-dom-fallbacks=0");
 });
@@ -661,7 +677,7 @@ test("snap proves map selectors against the live accessible tree and falls back 
   const result = runSnap(["--file", page, "--no-shot", "--map", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ name: string; selector: string; source: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   const entries = capture?.mapResult ?? [];
   expect(entries.find((entry) => entry.name === longName)?.selector).toContain(longName);
   expect(entries.find((entry) => entry.name === longName)?.source).toBe("semantic");
@@ -683,7 +699,7 @@ test("snap map walks its candidates in order: a lying first selector gives way t
   const result = runSnap(["--file", page, "--no-shot", "--map", "--json", "--no-failure-evidence", "--out", name]);
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const capture = (manifest(name)["captures"] as Array<{ mapResult: Array<{ name: string; selector: string; source: string }> }>)[0];
+  const capture = manifest(name, mapManifestSchema).captures[0];
   const entries = capture?.mapResult ?? [];
   expect(entries.find((entry) => entry.name === "Plain")).toMatchObject({ selector: '[aria-label="Plain"]:visible', source: "semantic" });
   expect(entries.find((entry) => entry.name === "Rename")).toMatchObject({ selector: 'role=button[name="Rename"]', source: "semantic" });
@@ -764,7 +780,7 @@ test("snap dead-CSS scan ignores third-party marker classes without hiding real 
   // A real dead token is now a contractual nonzero verdict; the manifest remains the proof that the
   // third-party marker itself was excluded rather than hidden by a broad clean expectation.
   expect(result.status, result.stdout + result.stderr).toBe(1);
-  const capture = (manifest(name)["captures"] as Array<{ deadCss: Array<{ token: string }> }>)[0];
+  const capture = manifest(name, deadCssManifestSchema).captures[0];
   expect(capture?.deadCss.map((entry) => entry.token)).toEqual(["definitely-dead"]);
 });
 
@@ -785,7 +801,7 @@ test("snap records warnings, fails strict warnings, and always fails console err
 
   expect(advisory.status, advisory.stdout + advisory.stderr).toBe(0);
   expect(advisory.stdout).toContain("console-warnings=1");
-  expect((manifest(warningName)["console"] as unknown[]).length).toBe(1);
+  expect(manifest(warningName, consoleManifestSchema).console).toHaveLength(1);
 
   const strict = runSnap(["--file", warningPage, "--no-shot", "--eval", 'console.warn("slow render")', "--strict-console", "--out", warningName]);
   expect(strict.status, strict.stdout + strict.stderr).toBe(1);
@@ -812,9 +828,9 @@ test("checkpoint mode retains boot diagnostics but judges only the interaction w
   expect(bootOnly.status, bootOnly.stdout + bootOnly.stderr).toBe(0);
   expect(bootOnly.stdout).toContain("console-warnings=0");
   expect(bootOnly.stdout).toContain("boot-console-warnings=1");
-  const bootReport = manifest(name);
-  expect((bootReport["console"] as unknown[]).length).toBe(1);
-  expect((bootReport["evidence"] as { console: unknown[] }).console.length).toBe(0);
+  const bootReport = manifest(name, checkpointManifestSchema);
+  expect(bootReport.console).toHaveLength(1);
+  expect(bootReport.evidence.console).toHaveLength(0);
 
   const interaction = runSnap([
     "--file",
@@ -833,9 +849,9 @@ test("checkpoint mode retains boot diagnostics but judges only the interaction w
   expect(interaction.status, interaction.stdout + interaction.stderr).toBe(1);
   expect(interaction.stdout).toContain("console-warnings=1");
   expect(interaction.stdout).toContain("boot-console-warnings=1");
-  const interactionReport = manifest(name);
-  expect((interactionReport["console"] as unknown[]).length).toBe(2);
-  expect((interactionReport["evidence"] as { console: unknown[] }).console.length).toBe(1);
+  const interactionReport = manifest(name, checkpointManifestSchema);
+  expect(interactionReport.console).toHaveLength(2);
+  expect(interactionReport.evidence.console).toHaveLength(1);
 });
 
 test("snap reports the WCAG exemption for an inactive control instead of failing its deliberate dimming", () => {
@@ -869,9 +885,9 @@ test("scenario checkpoints share one browser context and emit one aggregate mani
 
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(result.stdout).toContain("checkpoints=2");
-  const report = manifest(name);
-  expect((report["captures"] as unknown[]).length).toBe(2);
-  const checkpoints = (report["scenario"] as { checkpoints: Array<{ name: string; screenshot: string | null }> }).checkpoints;
+  const report = manifest(name, scenarioManifestSchema);
+  expect(report.captures).toHaveLength(2);
+  const checkpoints = report.scenario.checkpoints;
   expect(checkpoints.map((checkpoint) => checkpoint.name)).toEqual(["first", "second"]);
   expect(nonEmpty(checkpoints).every((checkpoint) => checkpoint.screenshot === null)).toBe(true);
 });
@@ -918,8 +934,7 @@ test("watch durably records every poll, dedupes unchanged terminal noise, and mi
   expect(result.status, result.stdout + result.stderr).toBe(0);
   expect(result.stdout).toContain("(no shot — --no-shot)");
   expect(result.stdout).toContain("unchanged tick(s) omitted");
-  const report = manifest(name);
-  const watch = report["watch"] as { totalMs: number; intervalMs: number; ticks: Array<{ shot: string | null; evals: unknown[] }> };
+  const { watch } = manifest(name, watchManifestSchema);
   expect(watch.totalMs).toBe(180);
   expect(watch.intervalMs).toBe(30);
   expect(watch.ticks.length).toBeGreaterThanOrEqual(3);

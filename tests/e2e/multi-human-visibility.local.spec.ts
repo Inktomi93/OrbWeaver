@@ -13,9 +13,10 @@
 // clamp arm cannot be a false positive from an empty room or a broken read.
 //
 
+import { characterHandleSchema } from "@orb/contracts/character";
+import { handleSchema } from "@orb/contracts/identity";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import type { CharacterHandle, CharacterId, ChatId, Handle, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { CharacterHandle, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import type { ActorClient } from "./support/actors.ts";
@@ -99,12 +100,12 @@ test("D22: a MEMBER's card read is field-clamped at EVERY memberCardVisibility t
   test.setTimeout(CASE_LIVE_TURN_MS);
   const origin = baseURL ?? "";
   const host = ownerActor(origin);
-  const characterId = await freshCharacter(host, castId<CharacterHandle>("e2e-d22-card"), CARD_FIELDS);
+  const characterId = await freshCharacter(host, characterHandleSchema.parse("e2e-d22-card"), CARD_FIELDS);
 
   try {
     const started = await host.trpc.chat.startChat.mutate({ characterIds: [characterId] });
     const chatId = started.chat.id;
-    const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
     await addMemberToChat(host, member, chatId, LOCAL_MEMBER.handle);
 
     // `name-avatar` — the always-present floor and NOTHING else. Every sheet+ and full-only field is null ON
@@ -172,7 +173,7 @@ test("D16 from-join: a member's list + durable replay carry NO row below their o
   test.setTimeout(CASE_LIVE_TURN_MS);
   const origin = baseURL ?? "";
   const host = ownerActor(origin);
-  const characterId = await freshCharacter(host, castId<CharacterHandle>("e2e-d16-floor"), {
+  const characterId = await freshCharacter(host, characterHandleSchema.parse("e2e-d16-floor"), {
     name: "Warden",
     description: "e2e history-floor probe",
     greetings: [{ text: GREETING }],
@@ -185,7 +186,7 @@ test("D16 from-join: a member's list + durable replay carry NO row below their o
     await host.trpc.chat.commitMessage.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: PRE_JOIN });
     await host.trpc.chat.commitMessage.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: AT_JOIN });
 
-    const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
     await addMemberToChat(host, member, chatId, LOCAL_MEMBER.handle);
     // `redeemInvite` stamps joinSeq = the canon head at redeem (seq 3 — the AT_JOIN row).
     await host.trpc.chat.commitMessage.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: POST_JOIN });
@@ -264,7 +265,7 @@ test("EXPORT: the chat transcript download 404s for a seated MEMBER and 200s for
   test.setTimeout(CASE_LIVE_TURN_MS);
   const origin = baseURL ?? "";
   const host = ownerActor(origin);
-  const characterId = await freshCharacter(host, castId<CharacterHandle>("e2e-export-gate"), {
+  const characterId = await freshCharacter(host, characterHandleSchema.parse("e2e-export-gate"), {
     name: "Ledger",
     description: "e2e export-gate probe",
     greetings: [{ text: GREETING }],
@@ -275,7 +276,7 @@ test("EXPORT: the chat transcript download 404s for a seated MEMBER and 200s for
     const chatId = started.chat.id;
     await host.trpc.chat.commitMessage.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: PRE_JOIN });
 
-    const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
     await addMemberToChat(host, member, chatId, LOCAL_MEMBER.handle);
     // Seated AND reading the room — so the 404 below is the EXPORT gate biting, not a membership failure.
     expect(JSON.stringify(await member.trpc.chat.listMessages.query({ chatId }))).toContain(PRE_JOIN);
@@ -328,12 +329,12 @@ test("D122 ANCHOR: a HOST-pinned MEMBER-OWNED persona resolves in the room plane
   const origin = baseURL ?? "";
   const host = ownerActor(origin);
   // The card's own description probes CARD-context `{{user}}` — it renders against the room ANCHOR.
-  const characterId = await freshCharacter(host, castId<CharacterHandle>("e2e-d122-persona"), {
+  const characterId = await freshCharacter(host, characterHandleSchema.parse("e2e-d122-persona"), {
     name: "Marrow",
     description: CARD_USER_PROBE,
     greetings: [{ text: GREETING }],
   });
-  const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
   // The persona is the MEMBER's OWN library entity (owner-sacred — minted under their principal, never the
   // host's). Idempotent across crashed runs.
   const persona = await createProbePersona(member, MEMBER_PERSONA_NAME, MEMBER_PERSONA_DESCRIPTION);
@@ -444,12 +445,12 @@ test("D122 TRIGGER: a MEMBER-triggered turn ships THEIR persona in the assembled
   const host = ownerActor(origin);
   await using fixture = await startFixtureProvider(E2E_RUN_PORTS.fixtureProvider, undefined, "What happened to the well?");
   let restoreProvider: (() => Promise<void>) | undefined;
-  const characterId = await freshCharacter(host, castId<CharacterHandle>("e2e-d122-trigger"), {
+  const characterId = await freshCharacter(host, characterHandleSchema.parse("e2e-d122-trigger"), {
     name: "Marrow",
     description: "e2e member-triggered persona probe",
     greetings: [{ text: GREETING }],
   });
-  const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
   const owned = await member.trpc.persona.list.query();
   for (const stale of owned.filter((p) => p.name === MEMBER_PERSONA_NAME)) {
     await member.trpc.persona.remove.mutate({ personaId: stale.id });

@@ -10,14 +10,16 @@
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { ChatId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { afterEach, describe } from "vitest";
 import type { StreamValue } from "./sse.ts";
 import { collectChatRoomFrames, deliveredText, readStreamEvent, requireSatisfied } from "./sse.ts";
 
-const CHAT = castId<ChatId>("chat-under-test");
-const OTHER_CHAT = castId<ChatId>("a-different-chat");
+const IDS = createSeededIds();
+const CHAT = IDS.typeId(ID_PREFIX.chat);
+const OTHER_CHAT = IDS.typeId(ID_PREFIX.chat);
 /** Long enough that the satisfied arm never races it, short enough that the timed-out arm stays cheap. */
 const SHORT_TIMEOUT_MS = 300;
 const SATISFIED_TIMEOUT_MS = 10_000;

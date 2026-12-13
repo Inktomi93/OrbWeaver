@@ -1,6 +1,7 @@
 import { isPrimitive } from "@orb/kit/guards";
 import { createTimeLib } from "@orb/kit/time";
 import type { ConsoleMessage } from "@playwright/test";
+import { z } from "zod";
 import { exactScope } from "../artifacts/artifact-scope.ts";
 import { readMember } from "../instrument/member.ts";
 import type { BrowserDiagnostic, BrowserDiagnosticDetails, DiagnosticLevel, DiagnosticWindow } from "./browser-contract.ts";
@@ -24,15 +25,16 @@ function levelOf(type: string): DiagnosticLevel {
   return "info";
 }
 
-function nestedValue<T>(value: unknown, keys: ReadonlySet<string>, predicate: (child: unknown) => child is T): T | null {
+function nestedValue<T>(value: unknown, keys: ReadonlySet<string>, schema: z.ZodType<T>): T | null {
   if (typeof value !== "object" || value === null) {
     return null;
   }
   for (const [key, child] of Object.entries(value)) {
-    if (keys.has(key) && predicate(child)) {
-      return child;
+    const parsed = keys.has(key) ? schema.safeParse(child) : null;
+    if (parsed?.success === true) {
+      return parsed.data;
     }
-    const nested = nestedValue(child, keys, predicate);
+    const nested = nestedValue(child, keys, schema);
     if (nested !== null) {
       return nested;
     }
@@ -71,10 +73,10 @@ export function recordAuditIssue(
       timestamp: CLOCK.now(),
       location: null,
       stack: null,
-      requestId: nestedValue(issue.details, new Set(["requestId"]), (child): child is string => typeof child === "string"),
+      requestId: nestedValue(issue.details, new Set(["requestId"]), z.string()),
       issueCode: issue.code,
       details: diagnosticDetails(issue.details),
-      backendNodeId: nestedValue(issue.details, new Set(["violatingNodeId", "nodeId", "backendNodeId"]), (child): child is number => typeof child === "number"),
+      backendNodeId: nestedValue(issue.details, new Set(["violatingNodeId", "nodeId", "backendNodeId"]), z.number()),
       contextIndex: identity.contextIndex,
       pageIndex: identity.pageIndex,
       evidenceWindow: identity.window.value,

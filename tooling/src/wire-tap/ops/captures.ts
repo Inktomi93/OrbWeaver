@@ -19,11 +19,11 @@
 // single-user dev needs neither). Hits the server DIRECTLY on PORT (default 8788), not the vite proxy.
 
 import process from "node:process";
-import type { WireCapture } from "@orb/contracts/debug";
+import type { WireCapture, WireOutcomeRow } from "@orb/contracts/debug";
+import { wireCapturesResponseSchema, wireOutcomesResponseSchema } from "@orb/contracts/debug";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
-import type { WireOutcome } from "@orb/server/foundation/observability";
 import { print } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
@@ -98,7 +98,7 @@ function printCapture(row: WireCapture): void {
   print(`${at}  ${row.providerId}/${row.api}  model=${row.model}  chat=${row.chatId ?? "-"}  body{${shown}${more}}`);
 }
 
-function printOutcome(row: WireOutcome): void {
+function printOutcome(row: WireOutcomeRow): void {
   const at = new Date(row.at).toISOString();
   print(`${at}  chat=${row.chatId}  ${row.disposition}  finish=${row.finishReason ?? "-"}  stop=${row.stopReason ?? "-"}  model=${row.model ?? "-"}`);
 }
@@ -123,16 +123,24 @@ export async function capturesOp(argv: readonly string[]): Promise<number> {
     );
     return EXIT.toolError;
   }
-  const payload = (await res.json()) as { enabled?: boolean; count: number; captures?: WireCapture[]; outcomes?: WireOutcome[] };
+  const body: unknown = await res.json();
+  // A server older than the recorder-state probe (#412) publishes no `enabled`; recorderExit names that read.
+  const payload = args.outcomes
+    ? wireOutcomesResponseSchema.partial({ enabled: true }).parse(body)
+    : wireCapturesResponseSchema.partial({ enabled: true }).parse(body);
   // The recorder-state key (#412) is read BEFORE the --json short-circuit so a machine-readable run carries
   // the same verdict a human one does — the payload still prints in full, the exit is what differs.
   const recorder = payload.enabled;
-  const rows = args.outcomes ? (payload.outcomes ?? []) : (payload.captures ?? []);
+  const rows = "outcomes" in payload ? payload.outcomes : payload.captures;
   if (args.json) {
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
     return recorderExit(recorder, kind, url);
   }
-  printRows(args.outcomes, kind, rows);
+  if ("outcomes" in payload) {
+    printRows(kind, payload.outcomes, printOutcome);
+  } else {
+    printRows(kind, payload.captures, printCapture);
+  }
   const verdict = recorderExit(recorder, kind, url);
   return printVerdict("wire-tap", {
     verdict,
@@ -175,16 +183,12 @@ function recorderExit(recorder: boolean | undefined, kind: string, url: string):
   return EXIT.toolError;
 }
 
-function printRows(outcomes: boolean, kind: string, rows: readonly (WireCapture | WireOutcome)[]): void {
+function printRows<Row>(kind: string, rows: readonly Row[], printRow: (row: Row) => void): void {
   if (rows.length === 0) {
     print(`no ${kind} — the ring is EMPTY (see the recorder state on the result line below).`);
     return;
   }
   for (const row of rows) {
-    if (outcomes) {
-      printOutcome(row as WireOutcome);
-    } else {
-      printCapture(row as WireCapture);
-    }
+    printRow(row);
   }
 }

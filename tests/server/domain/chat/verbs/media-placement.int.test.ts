@@ -11,10 +11,11 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { TURN_HOST_UNAVAILABLE_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
+import { handleSchema } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { assetIdsInContent, contentSpanRaw } from "@orb/kit/content";
-import type { AssetId, ChatId, Handle, MessageId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { AssetId, ChatId, MessageId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -191,7 +192,7 @@ async function memberHostedRoom(box: Box): Promise<{ readonly host: Principal; r
   const host = box.member;
   const created = await box.root.services.admin.createUser({
     principal: box.host,
-    handle: castId<Handle>("placement-player"),
+    handle: handleSchema.parse("placement-player"),
     password: "placement-player-pw",
   });
   const player = await box.root.principalFor(created.id);

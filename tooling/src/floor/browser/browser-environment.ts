@@ -3,9 +3,10 @@
 // name echoed from argv is not proof that touch/pointer/mobile emulation reached the page.
 
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 import type { Viewport } from "../instrument/argv.ts";
 import type { PreferredColorScheme } from "./browser-media.ts";
-import { pageBooleanFields, pageNumberFields, pageObject, pageString } from "./page-validate.ts";
+import { pageParse } from "./page-validate.ts";
 
 export const DEFAULT_VIEWPORT: Viewport = { width: 1280, height: 800 };
 export const WIDE_VIEWPORT: Viewport = { width: 1920, height: 1080 };
@@ -45,9 +46,9 @@ export interface BrowserEnvironmentContract {
   readonly applied: BrowserEnvironmentApplied;
 }
 
-const POINTER_CAPABILITIES = ["coarse", "fine", "mixed", "none"] as const;
+export const POINTER_CAPABILITIES = ["coarse", "fine", "mixed", "none"] as const;
 export type PointerCapability = (typeof POINTER_CAPABILITIES)[number];
-const HOVER_CAPABILITIES = ["hover", "none", "mixed", "unknown"] as const;
+export const HOVER_CAPABILITIES = ["hover", "none", "mixed", "unknown"] as const;
 export type HoverCapability = (typeof HOVER_CAPABILITIES)[number];
 
 export type BrowserEnvironmentActualDevice = { readonly kind: "named"; readonly name: string } | { readonly kind: "desktop" } | { readonly kind: "unmatched" };
@@ -90,23 +91,29 @@ export interface BrowserEnvironmentEvidence {
   readonly mismatches: readonly string[];
 }
 
-interface RuntimeObservation {
-  readonly innerViewport: Viewport;
-  readonly screen: Viewport;
-  readonly userAgent: string;
-  readonly deviceScaleFactor: number;
-  readonly maxTouchPoints: number;
-  readonly pointerCoarse: boolean;
-  readonly pointerFine: boolean;
-  readonly hoverHover: boolean;
-  readonly hoverNone: boolean;
-  readonly colorSchemeLight: boolean;
-  readonly colorSchemeDark: boolean;
-  readonly reducedMotion: boolean;
-  readonly contrastMore: boolean;
-  readonly contrastLess: boolean;
-  readonly reducedTransparency: boolean;
-}
+const pageViewportSchema = z.strictObject({ width: z.number(), height: z.number() }).readonly();
+
+// The object READ_RUNTIME_ENVIRONMENT below returns, key for key.
+const runtimeObservationSchema = z
+  .strictObject({
+    innerViewport: pageViewportSchema,
+    screen: pageViewportSchema,
+    userAgent: z.string(),
+    deviceScaleFactor: z.number(),
+    maxTouchPoints: z.number(),
+    pointerCoarse: z.boolean(),
+    pointerFine: z.boolean(),
+    hoverHover: z.boolean(),
+    hoverNone: z.boolean(),
+    colorSchemeLight: z.boolean(),
+    colorSchemeDark: z.boolean(),
+    reducedMotion: z.boolean(),
+    contrastMore: z.boolean(),
+    contrastLess: z.boolean(),
+    reducedTransparency: z.boolean(),
+  })
+  .readonly();
+type RuntimeObservation = z.infer<typeof runtimeObservationSchema>;
 
 const READ_RUNTIME_ENVIRONMENT = `(() => ({
   innerViewport: { width: window.innerWidth, height: window.innerHeight },
@@ -337,32 +344,10 @@ function mediaMismatches(applied: BrowserEnvironmentApplied, runtime: RuntimeObs
  *  answer is the worst possible silent failure here: `mediaMismatches` compares `=== true`, so an absent
  *  boolean reads as "the page says no" and either invents a mismatch or — for the arms whose contract
  *  side is also false — agrees with the contract for the wrong reason and certifies an environment
- *  nobody verified. The viewport pair is checked as an object because `innerViewport`/`screen` are
+ *  nobody verified. The viewport pair is checked down to its numbers because `innerViewport`/`screen` are
  *  copied straight into the evidence record every consumer prints. */
 function runtimeObservation(value: unknown): RuntimeObservation {
-  const label = "the runtime environment read";
-  const record = pageObject(value, label);
-  pageObject(record["innerViewport"], `${label} field "innerViewport"`);
-  pageObject(record["screen"], `${label} field "screen"`);
-  pageString(record["userAgent"], `${label} field "userAgent"`);
-  pageNumberFields(record, ["deviceScaleFactor", "maxTouchPoints"], label);
-  pageBooleanFields(
-    record,
-    [
-      "pointerCoarse",
-      "pointerFine",
-      "hoverHover",
-      "hoverNone",
-      "colorSchemeLight",
-      "colorSchemeDark",
-      "reducedMotion",
-      "contrastMore",
-      "contrastLess",
-      "reducedTransparency",
-    ],
-    label,
-  );
-  return record as unknown as RuntimeObservation;
+  return pageParse(runtimeObservationSchema, value, "the runtime environment read");
 }
 
 function environmentMismatches(contract: BrowserEnvironmentContract, viewport: Viewport | null, runtime: RuntimeObservation): string[] {

@@ -7,6 +7,7 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { z } from "zod";
 import { pidAlive } from "../artifacts/run-retention.ts";
 import { processStartTicks } from "../host/platform.ts";
 import { exportProcessEnv, processEnvValue } from "./process-env.ts";
@@ -21,10 +22,9 @@ const OWNER_FILE = ".owner";
 const REMOVE_RETRIES = 3;
 const REMOVE_RETRY_MS = 50;
 
-interface OwnerRecord {
-  readonly pid: number;
-  readonly startTicks: string | null;
-}
+// The owner file, written and read only by this module.
+const ownerRecordSchema = z.strictObject({ pid: z.number(), startTicks: z.string().nullable() }).readonly();
+type OwnerRecord = z.infer<typeof ownerRecordSchema>;
 
 export interface RunTempRoot {
   readonly path: string;
@@ -48,7 +48,7 @@ function removeTree(path: string): void {
 function readOwner(directory: string): OwnerRecord | null {
   // A folder with no readable owner file is mid-creation or foreign; the pid in its name alone decides.
   try {
-    return JSON.parse(readFileSync(join(directory, OWNER_FILE), "utf8")) as OwnerRecord;
+    return ownerRecordSchema.parse(JSON.parse(readFileSync(join(directory, OWNER_FILE), "utf8")));
   } catch {
     return null;
   }

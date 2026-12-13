@@ -13,9 +13,11 @@ import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { spawnNicedChild } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { vi } from "vitest";
+import { z } from "zod";
 import type { SnapArmFact } from "../../../../tooling/src/snap/contract/run-facts.ts";
 import type { SnapRunIndex } from "../../../../tooling/src/snap/contract/run-index.ts";
 import { parseSnapArgs, SNAP_HELP, snapFlagDescriptors } from "../../../../tooling/src/snap/index.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -33,9 +35,12 @@ interface CoreRunData {
   readonly captures: number;
 }
 
-interface CaptureManifest {
-  readonly captures: readonly { readonly pageIndex: number; readonly evalResults: readonly { readonly text: string; readonly failed: boolean }[] }[];
-}
+// The capture manifest and the fixture's ready file are not owned by a production schema, so the test declares the members it reads.
+const captureManifestSchema = z.looseObject({
+  captures: z.array(z.looseObject({ pageIndex: z.number(), evalResults: z.array(z.looseObject({ text: z.string(), failed: z.boolean() })) })),
+});
+type CaptureManifest = z.infer<typeof captureManifestSchema>;
+const readyFileSchema = z.looseObject({ port: z.number() });
 
 function resultValue(stdout: string, key: string): string {
   const prefix = `${key}=`;
@@ -48,8 +53,8 @@ function resultValue(stdout: string, key: string): string {
 }
 
 async function readRun(result: CliResult): Promise<{ readonly index: SnapRunIndex; readonly manifest: CaptureManifest }> {
-  const index = JSON.parse(await readFile(resultValue(result.stdout, "index"), "utf8")) as SnapRunIndex;
-  const manifest = JSON.parse(await readFile(resultValue(result.stdout, "json"), "utf8")) as CaptureManifest;
+  const index = await readSnapRunIndex(resultValue(result.stdout, "index"));
+  const manifest = captureManifestSchema.parse(JSON.parse(await readFile(resultValue(result.stdout, "json"), "utf8")));
   return { index, manifest };
 }
 
@@ -134,7 +139,7 @@ async function startAuthFixture(scratch: string): Promise<{ readonly base: strin
     child.killGroup("SIGKILL");
     throw new Error(`auth fixture did not publish readiness: ${readFileSync(logPath, "utf8")}`);
   }
-  const port = (JSON.parse(await readFile(ready, "utf8")) as { readonly port: number }).port;
+  const { port } = readyFileSchema.parse(JSON.parse(await readFile(ready, "utf8")));
   return {
     base: `http://127.0.0.1:${String(port)}`,
     close: async (): Promise<void> => {

@@ -3,9 +3,8 @@
 // @subject packages/server/src/domain/admin/verbs/create-user.ts
 // @subject packages/server/src/transport/trpc/role-output.ts
 
+import { handleSchema } from "@orb/contracts/identity";
 import { auditLogs, users } from "@orb/db";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
@@ -42,7 +41,7 @@ test("the owner mints an admin through the audited owner-only elevation path", a
 test.for(["owner", "0wner"])("the owner seed key and its look-alikes are refused: %j", async (handle, { root }) => {
   const admin = await delegate(root);
   const before = await root.db.select().from(users);
-  await expect(root.services.admin.createUser({ principal: admin.principal, handle: castId<Handle>(handle), password: PASSWORD })).rejects.toMatchObject({
+  await expect(root.services.admin.createUser({ principal: admin.principal, handle: handleSchema.parse(handle), password: PASSWORD })).rejects.toMatchObject({
     code: ADMIN_OP_CODES.invalidHandle,
   });
   expect(await root.db.select().from(users)).toEqual(before);

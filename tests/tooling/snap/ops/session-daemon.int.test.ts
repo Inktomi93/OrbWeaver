@@ -23,7 +23,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { FROZEN_AT_MS } from "@orb/testkit/iso";
+import { FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import type { CliResult } from "@orb/testkit/tooling";
 import { expect, test } from "@orb/testkit/tooling";
 import { abandonedRuns } from "@orb/tooling/floor/artifacts/artifacts";
@@ -39,9 +39,11 @@ import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { markedPids, mintRunMarker, RUN_MARKER_ENV, runMarkerEnv } from "@orb/tooling/floor/process/run-marker";
 import { vi } from "vitest";
+import { z } from "zod";
 import type { SessionRow } from "../../../../tooling/src/snap/contract/session.ts";
 import { SESSION_INSTRUMENT } from "../../../../tooling/src/snap/lib/session-plan.ts";
 import { readSessionRow, resultPairsOf } from "../../../../tooling/src/snap/lib/session-wire.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 // Wall clock only — every arm asserts a STRUCTURAL fact (an eval value, an exit code, a file, a pid's
@@ -417,6 +419,9 @@ test("T5 ACTIVE — a call longer than the TTL keeps its daemon, rearms only aft
 
 // ── The host CT slot ─────────────────────────────────────────────────────────────────────────────────
 
+const slotRecordSchema = z.object({ pid: z.number() });
+const harSchema = z.object({ log: z.object({ entries: z.array(z.unknown()).optional() }).optional() });
+
 /** The pids that hold a slot file in the pool right now. */
 function slotHolders(pool: string): readonly number[] {
   if (!existsSync(pool)) {
@@ -424,7 +429,7 @@ function slotHolders(pool: string): readonly number[] {
   }
   return readdirSync(pool)
     .filter((file) => file.endsWith(".lock"))
-    .map((file) => (JSON.parse(readFileSync(join(pool, file), "utf8")) as { readonly pid: number }).pid);
+    .map((file) => slotRecordSchema.parse(JSON.parse(readFileSync(join(pool, file), "utf8"))).pid);
 }
 
 test("CT SLOT — a live session daemon holds one host CT slot for its lifetime and frees it at close; a one-shot takes none", async ({
@@ -670,10 +675,7 @@ test("F4 — a caller from ANOTHER checkout is refused naming the owner, pid and
     expect(existsSync(join(repoRoot, "reports", "sessions", exportBase, "session.har"))).toBe(true);
     expect(existsSync(join(repoRoot, "reports", "sessions", exportBase, "trace-000.zip"))).toBe(true);
     const exportIndexPath = /RESULT snap exit=\d+ index=(\S+)/u.exec(exported.stdout)?.[1];
-    expect(exportIndexPath).toBeDefined();
-    const exportIndex = JSON.parse(readFileSync(exportIndexPath as string, "utf8")) as {
-      readonly artifacts?: readonly { readonly channel: string; readonly relativePath: string }[];
-    };
+    const exportIndex = await readSnapRunIndex(present(exportIndexPath));
     expect(exportIndex.artifacts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ channel: "har", relativePath: `sessions/${exportBase}/session.har` }),
@@ -697,7 +699,7 @@ test("session evidence — enabled sessions retain and export a readable trace a
     const trace = join(repoRoot, "reports", "sessions", a, "trace-000.zip");
     const har = join(repoRoot, "reports", "sessions", a, "session.har");
     expect(readFileSync(trace).subarray(0, 2).toString("ascii")).toBe("PK");
-    const parsed = JSON.parse(readFileSync(har, "utf8")) as { readonly log?: { readonly entries?: readonly unknown[] } };
+    const parsed = harSchema.parse(JSON.parse(readFileSync(har, "utf8")));
     expect(parsed.log?.entries?.length).toBeGreaterThan(0);
     expect(existsSync(join(repoRoot, "reports", "sessions", a, "browser-retention.json"))).toBe(true);
     const row = rowOf(r.home, a);

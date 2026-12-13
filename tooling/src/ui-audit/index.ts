@@ -23,7 +23,7 @@ export type {
   RulePopulationAccounting,
   Severity,
 } from "./contract/findings.ts";
-export { PAGE_SUBJECT_SELECTOR, SEVERITIES, WITHHELD_REASONS } from "./contract/findings.ts";
+export { PAGE_SUBJECT_SELECTOR, RULE_ORIGINS, SEVERITIES, WITHHELD_REASONS } from "./contract/findings.ts";
 export type { DesignAuditRuleFamily, DesignAuditRuleId, DesignAuditSeverity } from "./contract/rules.ts";
 export { DESIGN_AUDIT_RULE_FAMILIES, DESIGN_AUDIT_RULE_IDS, DESIGN_AUDIT_RULES, DESIGN_AUDIT_SEVERITIES } from "./contract/rules.ts";
 export type {
@@ -40,6 +40,7 @@ export type {
   ClippedOverflowInput,
   ContrastInput,
   ControlAspectInput,
+  DocumentFrameInput,
   EdgeFlushInput,
   FontCensusInput,
   FontFaceInput,
@@ -65,9 +66,11 @@ export type {
   TruncatedTextInput,
   ZIndexInput,
 } from "./contract/samples.ts";
+export { OBSCURED_UNASKABLE_REASONS } from "./contract/samples-evidence.ts";
 export { BORDER_CONTRAST_SIDES } from "./contract/samples-interactive.ts";
 export type { BuriedRasterInput } from "./contract/samples-media.ts";
-export type { RelationalCensusAccountingInput } from "./contract/samples-populations.ts";
+export type { CensusCapAccountingInput, RelationalCensusAccountingInput } from "./contract/samples-populations.ts";
+export { CENSUS_CAP_FAMILIES } from "./contract/samples-populations.ts";
 export type { DriveStateCandidate, PanelModeCandidate, SurfaceStateAccounting } from "./contract/surface-state.ts";
 export { DRIVE_STATE_SPACE, PANEL_MODE_SPACE } from "./contract/surface-state.ts";
 export type { BackdropRefusal, DomPopulation, HoverPass, PixelPass, ShellStateSnapshot } from "./contract/types.ts";

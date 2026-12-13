@@ -60,8 +60,8 @@ test("a PLANTED slow child is a legible ORB-LOAD-KILL, not a generic failure (ex
   }
   // The classification fires: the error self-identifies as a load kill, distinct from any assertion red.
   expect(isLoadKill(thrown)).toBe(true);
-  expect((thrown as Error).message).toContain(LOAD_KILL_MARKER);
-  expect((thrown as Error).message).toContain("NOT a verdict");
+  expect(thrown).toMatchObject({ message: expect.stringContaining(LOAD_KILL_MARKER) });
+  expect(thrown).toMatchObject({ message: expect.stringContaining("NOT a verdict") });
 });
 
 test("a fast child returns its stdout untouched — the non-kill path is unchanged", ({ repoRoot }) => {

@@ -14,7 +14,9 @@
 // enable the localMultiUser AppSetting (D17 toggle) → create the member (idempotent) → ASSERT
 // /api/auth/config reports multiHumanCapable and that BOTH humans authenticate.
 import process from "node:process";
-import { CSRF_HEADER } from "@orb/contracts/identity";
+import { adminUserViewSchema, CSRF_HEADER } from "@orb/contracts/identity";
+import { isPlainObject } from "@orb/kit/guards";
+import { z } from "zod";
 import { print } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { ExitCode } from "../../floor/cli/exit-contract.ts";
@@ -25,10 +27,13 @@ import type { MultiUserConfig } from "../contract/types.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm seed:demo (node tooling/src/seed/cli.ts <demo|chat|multi-user>)");
 
-interface UserRow {
-  readonly id?: string;
-  readonly handle?: string;
-}
+// The two members of `/api/auth/config` the verdict reads. The contract's `authConfigSchema` ends in a transform, so no
+// subset can be picked from it, and the verdict only prints the mode.
+const authVerdictSchema = z.object({ multiHumanCapable: z.boolean(), mode: z.string() }).strip();
+
+// The two members of an `admin.listUsers` row this seeder reads.
+const userRowSchema = adminUserViewSchema.pick({ id: true, handle: true }).strip();
+type UserRow = z.infer<typeof userRowSchema>;
 
 /** The fixture contract arrives as env from the launcher (`pnpm fixture`, the stack tool's recipe) so the launcher and this tool
  *  share ONE source of truth. SEED_BASE_URL has NO default: an unset-env default of the operator's LIVE dev
@@ -66,8 +71,9 @@ async function trpc(baseUrl: string, proc: string, input?: unknown): Promise<unk
 }
 
 async function listUsers(baseUrl: string): Promise<readonly UserRow[]> {
-  const body = (await trpc(baseUrl, "admin.listUsers")) as { result?: { data?: readonly UserRow[] } };
-  return body.result?.data ?? [];
+  const body: unknown = await trpc(baseUrl, "admin.listUsers");
+  const result = isPlainObject(body) ? body["result"] : undefined;
+  return z.array(userRowSchema).parse(isPlainObject(result) ? (result["data"] ?? []) : []);
 }
 
 /** POST the local login form; true iff it minted a session cookie (proves the credential works). */
@@ -82,7 +88,7 @@ async function canLogin(baseUrl: string, handle: string, password: string): Prom
 }
 
 function ownerIdOrThrow(rows: readonly UserRow[], ownerHandle: string): string {
-  const owner = rows.find((u) => (u.handle ?? "").toLowerCase() === ownerHandle);
+  const owner = rows.find((u) => u.handle.toLowerCase() === ownerHandle);
   if (owner?.id !== undefined) {
     return owner.id;
   }
@@ -90,7 +96,7 @@ function ownerIdOrThrow(rows: readonly UserRow[], ownerHandle: string): string {
   // admin identity at all (wrong AUTH_MODE / non-local origin); a NON-empty list without our handle means the
   // box's owner is someone else — `OWNER_HANDLES` (or an ambient `.env` supplying it) disagrees with
   // FIXTURE_OWNER_HANDLE. Asserting the first cause for both once cost an investigation (2026-08-08).
-  const seen = rows.map((u) => u.handle ?? "?").join(", ");
+  const seen = rows.map((u) => u.handle).join(", ");
   throw new Error(
     rows.length === 0
       ? `owner "${ownerHandle}" not found — admin.listUsers returned NO users, so the fallback seam gave no admin identity: is AUTH_MODE=local + a local origin?`
@@ -109,7 +115,7 @@ export async function runMultiUserSeed(): Promise<ExitCode> {
   await trpc(config.baseUrl, "settings.updateAppSettings", { partial: { localMultiUser: true } });
   print("multi-user-seed: localMultiUser AppSetting = true");
 
-  const existing = (await listUsers(config.baseUrl)).find((u) => (u.handle ?? "").toLowerCase() === config.memberHandle.toLowerCase());
+  const existing = (await listUsers(config.baseUrl)).find((u) => u.handle.toLowerCase() === config.memberHandle.toLowerCase());
   if (existing?.id !== undefined) {
     // A cloned container db can already hold a user of this name; its password is whatever the box set, so the
     // fixture password is written over it or the member could never sign in.
@@ -120,8 +126,8 @@ export async function runMultiUserSeed(): Promise<ExitCode> {
     print(`multi-user-seed: member "${config.memberHandle}" created (role=user)`);
   }
 
-  const authConfig = (await (await fetch(`${config.baseUrl}/api/auth/config`)).json()) as { multiHumanCapable?: boolean; mode?: string };
-  if (authConfig.multiHumanCapable !== true) {
+  const authConfig = authVerdictSchema.parse(await (await fetch(`${config.baseUrl}/api/auth/config`)).json());
+  if (!authConfig.multiHumanCapable) {
     throw new Error(`/api/auth/config reports multiHumanCapable=${String(authConfig.multiHumanCapable)} (expected true)`);
   }
   if (!(await canLogin(config.baseUrl, config.ownerHandle, config.ownerPassword))) {
@@ -135,7 +141,7 @@ export async function runMultiUserSeed(): Promise<ExitCode> {
     [
       "",
       "multi-user-seed: VERIFIED — the fixture is live and multi-human capable.",
-      `  mode                : ${authConfig.mode ?? "?"}`,
+      `  mode                : ${authConfig.mode}`,
       "  multiHumanCapable   : true",
       `  owner  (role=owner) : ${config.ownerHandle} / ${config.ownerPassword}`,
       `  member (role=user)  : ${config.memberHandle} / ${config.memberPassword}`,

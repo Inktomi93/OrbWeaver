@@ -17,11 +17,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import process from "node:process";
-import { nonEmpty } from "@orb/testkit/iso";
+import { present as defined, nonEmpty } from "@orb/testkit/iso";
 import { auditReport, expectPopulation, readAuditReport } from "@orb/testkit/node";
 import { chromiumDescendantIdentities, identityKey, livingChromiumIdentities, watchChromiumDescendants } from "@orb/testkit/node/helpers";
 import { auditRuleTest, expect, test } from "@orb/testkit/tooling";
-import type { Finding } from "@orb/tooling/ui-audit";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 import { vi } from "vitest";
 import { scaledBudget } from "../_load-budget.ts";
 import { listeningAddress } from "../_server-address.ts";
@@ -149,59 +149,18 @@ function repeatedTapTargetsPage(homes: readonly { readonly slot: string; readonl
 <body style="margin:0;background:#000;color:#fff"><main>${groups}</main></body></html>`;
 }
 
-interface TapPopulationReport {
-  readonly findings: readonly {
-    readonly rule: string;
-    readonly selector: string;
-    readonly representatives?: readonly string[];
-    readonly population?: { readonly affected: number; readonly judged: number; readonly capped: number };
-  }[];
-  readonly populationAccounting?: {
-    readonly "tap-target"?: {
-      readonly candidates: number;
-      readonly judged: number;
-      readonly affected: number;
-      readonly populations: number;
-      readonly emitted: number;
-      readonly withheld: { readonly extentTruncated: number; readonly cap: number };
-      readonly collapsed: { readonly sameOwner: number };
-    };
-  };
-}
-
-interface TypographyPopulationReport {
-  readonly findings: readonly {
-    readonly rule: string;
-    readonly representatives?: readonly string[];
-    readonly population?: { readonly affected: number; readonly judged: number; readonly capped: number };
-  }[];
-  readonly populationAccounting?: Readonly<
-    Record<
-      string,
-      {
-        readonly candidates: number;
-        readonly judged: number;
-        readonly affected: number;
-        readonly populations: number;
-        readonly emitted: number;
-        readonly withheld: Readonly<Record<string, number>>;
-      }
-    >
-  >;
-}
-
 auditRuleTest(
   [{ rule: "tap-target", kind: "fires", reason: "eleven sibling instances share one authored target and structural-home decision" }],
   "repeated sibling target instances collapse into one population finding with an honest capped denominator",
   async ({ runSnap, scratch }) => {
     await writeFile(join(scratch, "tap-population.html"), repeatedTapTargetsPage([{ slot: "meter-row", count: 11 }]));
     const res = await runSnap(["--file", join(scratch, "tap-population.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as TapPopulationReport;
+    const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
     const findings = report.findings.filter((finding) => finding.rule === "tap-target");
     expect(findings, "one authored target-size decision must not print once per rendered instance").toHaveLength(1);
     expect(findings[0]?.population).toEqual({ affected: 11, judged: 11, capped: 6 });
     expect(findings[0]?.representatives).toHaveLength(5);
-    expect(report.populationAccounting?.["tap-target"]).toMatchObject({
+    expect(report.populationAccounting["tap-target"]).toMatchObject({
       candidates: 11,
       judged: 11,
       affected: 11,
@@ -235,13 +194,13 @@ auditRuleTest(
 <body style="margin:0;background:#000;color:#fff;font-family:system-ui"><main>${repeated}${distinct}</main></body></html>`,
     );
     const result = await runSnap(["--file", join(scratch, "type-floor-populations.html"), "--fail-on", "P2", ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(result.stdout), "utf8")) as TypographyPopulationReport;
+    const report = parseDesignAuditReport(await readFile(auditReport(result.stdout), "utf8"));
     const findings = report.findings.filter(({ rule }) => rule === "undersized-ui-text");
 
     expect(findings).toHaveLength(2);
     expect(findings.map(({ population }) => population?.affected).sort((left = 0, right = 0) => left - right)).toEqual([1, 8]);
     expect(findings.map(({ representatives }) => representatives?.length).sort((left = 0, right = 0) => left - right)).toEqual([1, 5]);
-    expect(report.populationAccounting?.["undersized-ui-text"]).toMatchObject({
+    expect(report.populationAccounting["undersized-ui-text"]).toMatchObject({
       candidates: 9,
       judged: 9,
       affected: 9,
@@ -265,7 +224,7 @@ auditRuleTest(
       ]),
     );
     const res = await runSnap(["--file", join(scratch, "tap-homes.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as TapPopulationReport;
+    const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
     const findings = report.findings.filter((finding) => finding.rule === "tap-target");
     expect(findings, "grouping on data-slot=button alone would incorrectly merge these homes").toHaveLength(2);
     expect(findings.map((finding) => finding.population?.affected).sort((left = 0, right = 0) => left - right)).toEqual([3, 3]);
@@ -298,7 +257,7 @@ auditRuleTest(
 </main></body></html>`,
     );
     const res = await runSnap(["--file", join(scratch, "rpg-target-homes.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as TapPopulationReport;
+    const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
     const findings = report.findings.filter((finding) => finding.rule === "tap-target");
     expect(findings, "four authored decisions must remain distinguishable after instance collapse").toHaveLength(4);
     expect(findings.map((finding) => finding.population?.affected)).toEqual([2, 2, 2, 2]);
@@ -322,10 +281,10 @@ auditRuleTest(
 </main></body></html>`,
     );
     const res = await runSnap(["--file", join(scratch, "nested-target.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as TapPopulationReport;
+    const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
     const findings = report.findings.filter((finding) => finding.rule === "tap-target");
     expect(findings, "DOM nesting alone cannot erase a separately-authored inner action").toHaveLength(2);
-    expect(report.populationAccounting?.["tap-target"]?.collapsed.sameOwner).toBe(0);
+    expect(report.populationAccounting["tap-target"]?.collapsed["sameOwner"]).toBe(0);
     await expect(res).toExitWith(1);
   },
 );
@@ -705,7 +664,7 @@ test("a relational-only fixture is judged, never refused as an empty census", as
   const res = await runSnap(["--file", join(scratch, "relational-only.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
   expect(res.stdout, "the census families are not the judged families — a relational sample IS a census").not.toContain("censused 0 nodes");
   expect(Number(CENSUS_RE.exec(res.stdout)?.[1])).toBeGreaterThan(0);
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as { readonly findings: readonly Finding[] };
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
   const tierDrifts = report.findings.filter(({ rule }) => rule === "tier-drift");
   const expectedTierDrifts = [
     'padding-block-end painted "20px" vs expected --orb-tier-island-pad="8px" for tier "instrument" on [data-slot=card-root]',
@@ -1085,13 +1044,8 @@ test("custom light and dark requests prove catalog source, inline carrier, and e
       expect(res.stdout).toContain("theme-source=custom");
       expect(res.stdout).toContain("theme-root=default");
       expect(res.stdout).toMatch(new RegExp(`theme-${polarity}=[1-9]`, "u"));
-      const artifact = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as {
-        findings: Array<{ rule: string; selector: string; value: string }>;
-        themeEvidence: {
-          resolution: { source: string; name: string };
-          rendered: { shellScope: { inlineBackground: string | null }; subjectPolarities: Record<string, number> };
-        };
-      };
+      const artifact = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+      const rendered = defined(artifact.themeEvidence.rendered);
       // The carrier's own claim, scoped past ONE finding that belongs to the fixture rather than to the
       // theme: this page declares the app's real `Geist, sans-serif` stack over `file://` with no CSS
       // bundle, so the token face measurably cannot paint and #23's font census says so — correctly, and
@@ -1105,8 +1059,8 @@ test("custom light and dark requests prove catalog source, inline carrier, and e
       ).toEqual([]);
       await expect(res).toExitWith(0);
       expect(artifact.themeEvidence.resolution).toMatchObject({ source: "custom", name });
-      expect(artifact.themeEvidence.rendered.shellScope.inlineBackground).not.toBeNull();
-      expect(artifact.themeEvidence.rendered.subjectPolarities[polarity]).toBeGreaterThan(0);
+      expect(rendered.shellScope.inlineBackground).not.toBeNull();
+      expect(rendered.subjectPolarities[polarity]).toBeGreaterThan(0);
     }
     expect(server.mutations(), "the proof shim must remain read-only").toBe(0);
   } finally {
@@ -1136,10 +1090,8 @@ test("a custom palette on a display:contents shell scope is the carrier, never a
       expect(res.stdout).not.toContain("INSTRUMENT ERROR");
       expect(res.stdout, `${name}: a custom theme on the shell's contents scope must run, not refuse`).not.toContain("rendered provenance");
       expect(res.stdout).toContain("theme-source=custom");
-      const artifact = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as {
-        themeEvidence: { rendered: { shellScope: { present: boolean; inlineBackground: string | null; colorScheme: string | null } } };
-      };
-      expect(artifact.themeEvidence.rendered.shellScope, `${name}: the shell scope's palette, decoy tile=${String(withDecoyTile)}`).toEqual({
+      const artifact = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+      expect(defined(artifact.themeEvidence.rendered).shellScope, `${name}: the shell scope's palette, decoy tile=${String(withDecoyTile)}`).toEqual({
         present: true,
         inlineBackground: background,
         colorScheme: withDecoyTile ? "light" : "dark",
@@ -2027,20 +1979,6 @@ function hoverRow(stdout: string, key: string): string {
   return token === undefined ? "ABSENT" : token.slice(prefix.length);
 }
 
-interface HoverPopulationReport {
-  readonly findings: readonly { readonly rule: string; readonly selector: string; readonly value: string }[];
-  readonly populationAccounting?: {
-    readonly "hover-contrast"?: {
-      readonly candidates: number;
-      readonly judged: number;
-      readonly affected: number;
-      readonly withheld: Readonly<Record<string, number>>;
-      readonly excluded: Readonly<Record<string, number>>;
-    };
-  };
-  readonly hoverPass: { readonly outcome: { readonly kind: string }; readonly subjectsForced: number; readonly forceFailures: readonly string[] } | null;
-}
-
 /** The dev nav bridge a driven run needs: `--open-chat` lands as a no-op, so the queue holds a navigation. */
 const NAV_BRIDGE_STUB =
   "<script>globalThis.__orb={ready:true,nav:{openChat:async()=>({ok:true})},consoleErrors:()=>({records:[],dropped:0,cap:128}),resetEvidence:()=>{},shell:()=>null}</script>";
@@ -2068,7 +2006,7 @@ test.for([
   const host = await serveOnce(hoverPage(".nav-links a:hover { color: #d2d2d2; background: #ffffff }", NAV_BRIDGE_STUB));
   try {
     const res = await runSnap(["/", "--base", host.base, ...argv, ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
+    const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 
     expect(res.stdout).not.toContain("INSTRUMENT ERROR");
     expect(findingRows(res.stdout, "contrast")).toEqual([]);
@@ -2087,7 +2025,7 @@ auditRuleTest(
     // becomes #d2d2d2 on white — 1.5:1, and invisible to every rest-state rule in this instrument.
     await writeFile(join(scratch, "hover-fires.html"), hoverPage(".nav-links a:hover { color: #d2d2d2; background: #ffffff }"));
     const res = await runSnap(["--file", join(scratch, "hover-fires.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
+    const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 
     const hover = report.findings.filter(({ rule }) => rule === "hover-contrast");
     expect(hover).toHaveLength(1);
@@ -2121,8 +2059,8 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     await writeFile(join(scratch, "hover-passes.html"), hoverPage(".nav-links a:hover { color: #101010; background: #ffffff }"));
     const res = await runSnap(["--file", join(scratch, "hover-passes.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-    const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
-    const row = report.populationAccounting?.["hover-contrast"];
+    const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+    const row = report.populationAccounting["hover-contrast"];
 
     expect(nonEmpty(report.findings).filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
     // JUDGED, not skipped: the CTA's hover pair really was forced and measured. A silent rule whose
@@ -2155,7 +2093,7 @@ test("every forced :hover is RELEASED — the rest verdict is identical with the
 <p class="dim">this line is unreadable at rest and stays that way</p></main></body></html>`,
   );
   const res = await runSnap(["--file", join(scratch, "hover-release.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 
   // The rest-state defect is reported ONCE, by `contrast`, exactly as it was before this rule existed.
   expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(1);
@@ -2174,10 +2112,10 @@ test("a coarse-pointer run REFUSES the hover question instead of reporting a cle
   // here would read as "117 controls checked, all fine" on a device that cannot hover.
   await writeFile(join(scratch, "hover-coarse.html"), hoverPage(".nav-links a:hover { color: #d2d2d2; background: #ffffff }"));
   const res = await runSnap(["--file", join(scratch, "hover-coarse.html"), "--mobile", ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 
   expect(hoverRow(res.stdout, "pass")).toBe("no-hover-media");
-  expect(report.populationAccounting?.["hover-contrast"]).toBeUndefined();
+  expect(report.populationAccounting["hover-contrast"]).toBeUndefined();
   expect(nonEmpty(report.findings).filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
 });
 
@@ -2201,8 +2139,8 @@ test("a control whose color transition covers the forced read is a NAMED exclusi
 <body><main><nav class="nav-links"><a class="cta" href="#">Continue the story</a></nav></main></body></html>`,
   );
   const res = await runSnap(["--file", join(scratch, "hover-transitioned.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
-  const row = report.populationAccounting?.["hover-contrast"];
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  const row = report.populationAccounting["hover-contrast"];
 
   // Not published as judged (the forced read cannot tell "no paint" from "paint not visible yet"), and NOT
   // merged into the plain "genuinely no hover paint" bucket either — its own named reason.
@@ -2239,8 +2177,8 @@ test("a candidate whose rest state does NOT read back is WITHHELD, never publish
 <body><main><nav class="nav-links"><a class="cta" href="#">Continue the story</a></nav></main></body></html>`,
   );
   const res = await runSnap(["--file", join(scratch, "hover-stuck.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
-  const row = report.populationAccounting?.["hover-contrast"];
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  const row = report.populationAccounting["hover-contrast"];
 
   expect(Number(hoverRow(res.stdout, "not-restored"))).toBeGreaterThan(0);
   // The number the RESULT line prints and the number the DENOMINATOR withholds are the same number.
@@ -2329,7 +2267,7 @@ test("a forced-state pass that BREAKS is a NO VERDICT run, not a green one with 
 <body><main><nav class="nav-links"><a class="cta" href="#">Continue the story</a></nav></main></body></html>`,
   );
   const res = await runSnap(["--file", join(scratch, "hover-broke.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 
   expect(hoverRow(res.stdout, "pass")).toBe("BROKE");
   expect(res.stdout).toContain("HOVER REFUSED");
@@ -2338,7 +2276,7 @@ test("a forced-state pass that BREAKS is a NO VERDICT run, not a green one with 
   expect(res.stdout).toContain("forced-state pass");
   expect(report.hoverPass?.outcome.kind).toBe("broke");
   // No fabricated row either — the denominator is absent because nothing was measured.
-  expect(report.populationAccounting?.["hover-contrast"]).toBeUndefined();
+  expect(report.populationAccounting["hover-contrast"]).toBeUndefined();
   await expect(res).toExitWith(2);
 });
 

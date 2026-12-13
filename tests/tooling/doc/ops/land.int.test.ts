@@ -7,6 +7,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
+import { z } from "zod";
 import { landItems, newAdr, newItems, nextAdrId } from "../../../../tooling/src/doc/index.ts";
 import { commitPaths } from "../../../../tooling/src/doc/ops/tree.ts";
 import { REPO_ROOT } from "../../../../tooling/src/floor/artifacts/artifacts.ts";
@@ -17,6 +18,8 @@ import { plantConcurrentCommit } from "../_concurrent-commit.ts";
 import { written } from "../_written-item.ts";
 
 const TODAY = "2026-09-23";
+/** What the planted hook writes: `landMerged`'s outcome, of which this case reads the refusals. */
+const landingOutcomeSchema = z.object({ refusals: z.array(z.string()) });
 /** Every case spawns a dozen git children; under a merge train that is seconds, not the runner default. */
 const GIT_ARM_TIMEOUT_MS = scaledBudget(60_000);
 
@@ -73,7 +76,7 @@ test("land --merged commits from INSIDE a real post-merge hook, while git's MERG
   // The fixture door disables hooks; a later `-c` outranks it, so THIS merge runs the planted hook.
   const merged = runFixtureGit(root, ["-c", `core.hooksPath=${hooksDir}`, "merge", "-q", "--no-ff", "-m", "Merge lane", "lane"]);
   expect(merged.status, merged.stderr).toBe(0);
-  const outcome = JSON.parse(readFileSync(outcomePath, "utf8")) as { readonly refusals: readonly string[] };
+  const outcome = landingOutcomeSchema.parse(JSON.parse(readFileSync(outcomePath, "utf8")));
   expect(outcome.refusals).toEqual([]);
   expect(git(root, "log", "-1", "--format=%s")).toBe("chore(work): land 1");
   expect(git(root, "log", "-1", "--format=%s", "HEAD^")).toBe("Merge lane");

@@ -1,6 +1,7 @@
 // Snap's policy projection over the shared representative-matrix planner. The carrier rows arrive from
 // the live browser bridge; this file deliberately owns no Appearance-key roster and imports no client code.
 
+import { z } from "zod";
 import type { BackgroundCapability } from "../../floor/appearance/appearance-matrix.ts";
 import {
   APP_REDUCED_MOTION_SYSTEM,
@@ -10,12 +11,11 @@ import {
   representativeMatrixThemes,
 } from "../../floor/appearance/appearance-matrix.ts";
 import type { ThemeEntry } from "../../floor/appearance/theme.ts";
+import { themeEntrySchema } from "../../floor/appearance/theme.ts";
 import { MOBILE_DEVICE } from "../../floor/browser/browser-environment.ts";
-import type { PreferredColorScheme } from "../../floor/browser/browser-media.ts";
 import { PREFERRED_COLOR_SCHEMES } from "../../floor/browser/browser-media.ts";
 import { instrumentRefusal } from "../../floor/browser/page-validate.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
-import { readMember } from "../../floor/instrument/member.ts";
 import type { VariantAssignment, VariantAxis, VariantMatrixPlan, VariantRequiredRow, VariantRequiredTwin } from "../../floor/variant-matrix/variant-matrix.ts";
 import { planVariantMatrix, variantArtifactId } from "../../floor/variant-matrix/variant-matrix.ts";
 import type { SnapAppearanceContract, SnapAppearanceMatrix, SnapMatrixVariant } from "../contract/matrix.ts";
@@ -216,65 +216,29 @@ export function historicalRowsForCell(matrix: SnapAppearanceMatrix, cellId: stri
   return rows;
 }
 
-function payloadForCell<T>(axes: readonly VariantAxis[], assignment: VariantAssignment, axisId: string, accepts: (value: unknown) => value is T): T {
+function payloadForCell<T>(axes: readonly VariantAxis[], assignment: VariantAssignment, axisId: string, schema: z.ZodType<T>): T {
   const axis = axes.find((candidate) => candidate.id === axisId);
   const valueIdForCell = assignment[axisId];
-  const value = axis?.values.find((candidate) => candidate.id === valueIdForCell);
-  if (value === undefined || !accepts(value.payload)) {
+  const payload = schema.safeParse(axis?.values.find((candidate) => candidate.id === valueIdForCell)?.payload);
+  if (!payload.success) {
     return instrumentRefusal(`cell is missing or has malformed ${axisId}`);
   }
-  return value.payload;
-}
-
-function isThemeEntry(value: unknown): value is ThemeEntry {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const id = readMember(value, "id");
-  const name = readMember(value, "name");
-  const isSeed = readMember(value, "isSeed");
-  const background = readMember(value, "background");
-  const polarity = readMember(value, "polarity");
-  const hasCustomCss = readMember(value, "hasCustomCss");
-  return (
-    typeof id === "string" &&
-    typeof name === "string" &&
-    (isSeed === null || typeof isSeed === "boolean") &&
-    (background === null || typeof background === "string") &&
-    (polarity === "light" || polarity === "dark" || polarity === "unknown") &&
-    (hasCustomCss === null || typeof hasCustomCss === "boolean")
-  );
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isColorScheme(value: unknown): value is PreferredColorScheme {
-  return PREFERRED_COLOR_SCHEMES.some((scheme) => scheme === value);
-}
-
-function isBrowserContrast(value: unknown): value is "more" | "no-preference" {
-  return value === "more" || value === "no-preference";
-}
-
-function isBoolean(value: unknown): value is boolean {
-  return typeof value === "boolean";
+  return payload.data;
 }
 
 /** Project one shared-planner assignment onto Snap's existing launch/settings inputs. The runtime loop
  *  consumes only this typed policy result; it owns no second axis roster or value spelling. */
 export function snapMatrixVariant(matrix: SnapAppearanceMatrix, cell: VariantMatrixPlan["cells"][number], index = 0): SnapMatrixVariant {
   const allAxes = [...matrix.appearanceAxes, ...environmentAxes(matrix.themes)];
-  const theme = payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.theme, isThemeEntry);
+  const theme = payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.theme, themeEntrySchema);
   return {
     id: variantArtifactId(cell.id, index),
     appearance: appearancePatchForCell(matrix, cell.assignment),
     theme: theme.id,
-    device: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.device, isNullableString),
-    colorScheme: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.colorScheme, isColorScheme),
-    reducedMotion: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.motion, isBoolean),
-    browserContrast: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.contrast, isBrowserContrast),
-    reducedTransparency: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.transparency, isBoolean),
+    device: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.device, z.string().nullable()),
+    colorScheme: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.colorScheme, z.enum(PREFERRED_COLOR_SCHEMES)),
+    reducedMotion: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.motion, z.boolean()),
+    browserContrast: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.contrast, z.enum(["more", "no-preference"])),
+    reducedTransparency: payloadForCell(allAxes, cell.assignment, ENVIRONMENT_AXIS.transparency, z.boolean()),
   };
 }

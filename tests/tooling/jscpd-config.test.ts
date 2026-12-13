@@ -6,22 +6,20 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { readConcurrencyProfile } from "@orb/tooling/floor/host/concurrency-profile";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
+import { z } from "zod";
 import { scaledBudget } from "./_load-budget.ts";
 
 const RUN_BUDGET_MS = scaledBudget(30_000);
 const CONFIG = join(process.cwd(), "jscpd.json");
 
-interface JscpdReport {
-  readonly duplicates: readonly {
-    readonly firstFile: { readonly name: string };
-    readonly secondFile: { readonly name: string };
-  }[];
-  readonly statistics: { readonly total: { readonly sources: number } };
-}
+const jscpdReportSchema = z.looseObject({
+  duplicates: z.array(z.looseObject({ firstFile: z.looseObject({ name: z.string() }), secondFile: z.looseObject({ name: z.string() }) })),
+  statistics: z.looseObject({ total: z.looseObject({ sources: z.number() }) }),
+});
+type JscpdReport = z.infer<typeof jscpdReportSchema>;
 
-interface JscpdConfig {
-  readonly ignore: readonly string[];
-}
+// The test plants this file back with one pattern dropped, so every key it carries stays.
+const jscpdConfigSchema = z.looseObject({ ignore: z.array(z.string()) });
 
 function plant(root: string, relativePath: string, content: string): void {
   const path = join(root, relativePath);
@@ -78,7 +76,7 @@ function runCpd(root: string, config: string, output: string): ReturnType<typeof
 }
 
 function readReport(output: string): JscpdReport {
-  return JSON.parse(readFileSync(join(output, "jscpd-report.json"), "utf8")) as JscpdReport;
+  return jscpdReportSchema.parse(JSON.parse(readFileSync(join(output, "jscpd-report.json"), "utf8")));
 }
 
 function duplicatePairs(report: JscpdReport): readonly string[] {
@@ -114,7 +112,7 @@ test("native CPD covers package and tooling implementation while excluding non-i
     expect(pairs).toContain("tooling-a.ts ↔ tooling-b.ts");
     expect(nonEmpty(pairs).some((pair) => /excluded|generated|vendor/u.test(pair))).toBe(false);
 
-    const config = JSON.parse(readFileSync(fixtureConfig, "utf8")) as JscpdConfig;
+    const config = jscpdConfigSchema.parse(JSON.parse(readFileSync(fixtureConfig, "utf8")));
     const exposedConfig = join(root, "jscpd-vendor-exposed.json");
     writeFileSync(
       exposedConfig,

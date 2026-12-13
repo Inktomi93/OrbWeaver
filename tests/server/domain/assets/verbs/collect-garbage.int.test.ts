@@ -5,12 +5,11 @@
 
 import type { AssetListItem } from "@orb/contracts/assets";
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_UI_ASSETS_DIR, pluginManifestSchema } from "@orb/contracts/plugin";
 import { themeBackgroundSchema } from "@orb/contracts/theme";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -91,7 +90,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
   refs["gallery_items.asset_id"] = await store(box, "gallery");
   await root.services.assets.addToGallery({ principal, assetId: refs["gallery_items.asset_id"].assetId });
 
-  const room = await openRoom(box, castId<CharacterHandle>("gc-room"));
+  const room = await openRoom(box, characterHandleSchema.parse("gc-room"));
   refs["message_assets.asset_id"] = await store(box, "attachment");
   await attach(box, room, refs["message_assets.asset_id"]);
 
@@ -230,7 +229,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
 
   // A fork copies the canon body; deleting the source leaves the fork's body as the image's only reference.
   refs["message body (fork of a deleted chat)"] = await store(box, "attachment");
-  const forkSource = await openRoom(box, castId<CharacterHandle>("gc-fork-source"));
+  const forkSource = await openRoom(box, characterHandleSchema.parse("gc-fork-source"));
   await attach(box, forkSource, refs["message body (fork of a deleted chat)"]);
   await root.services.chat.forkChat({ principal, chatId: forkSource });
   await root.services.chat.delete({ principal, chatId: forkSource });
@@ -291,11 +290,11 @@ test("a body quoting another owner's asset retains nothing, while the owner's ow
   await seedCorpusConnections(box.root, foreign);
   const quotedByStranger = await store(box, "attachment");
   const quotedByOwner = await store(box, "attachment");
-  await say(box, await openRoom(box, castId<CharacterHandle>("gc-stranger-room"), foreign), {
+  await say(box, await openRoom(box, characterHandleSchema.parse("gc-stranger-room"), foreign), {
     content: `Borrowed. ${inlineImage(quotedByStranger)}`,
     as: foreign,
   });
-  await say(box, await openRoom(box, castId<CharacterHandle>("gc-owner-room")), { content: `Mine. ${inlineImage(quotedByOwner)}` });
+  await say(box, await openRoom(box, characterHandleSchema.parse("gc-owner-room")), { content: `Mine. ${inlineImage(quotedByOwner)}` });
   await ageOnly(box, quotedByStranger, quotedByOwner);
 
   const run = await runScheduledGc(box);
@@ -307,7 +306,7 @@ test("a body quoting another owner's asset retains nothing, while the owner's ow
 
 test("a reference written after the sweep's snapshot still wins the destructive edge, for each body and JSON source", async () => {
   const box = await openBox();
-  const room = await openRoom(box, castId<CharacterHandle>("gc-race-room"));
+  const room = await openRoom(box, characterHandleSchema.parse("gc-race-room"));
   const plain = await say(box, room, { content: "The ledger, before the picture." });
   const late = {
     "message body": {
@@ -364,7 +363,7 @@ test("a co-member's quote keeps nothing once the owner's own attachment message 
   const box = await openBox();
   const member = await box.root.principalFor((await box.root.actor()).id);
   await seedCorpusConnections(box.root, member);
-  const room = await openRoom(box, castId<CharacterHandle>("gc-shared-room"));
+  const room = await openRoom(box, characterHandleSchema.parse("gc-shared-room"));
   const invite = await seedChatInvite(box.root, {
     principal: box.principal,
     chatId: room,

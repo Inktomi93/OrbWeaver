@@ -8,6 +8,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { isPlainObject } from "@orb/kit/guards";
+import { forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import {
   appearanceBootHintPatch,
@@ -24,6 +26,7 @@ import {
   FULL_MOTION_PATCH,
   loadAppearancePreset,
   parseAppearancePatch,
+  presetFileSchema,
   validateAppearancePatch,
 } from "@orb/tooling/floor/appearance/appearance-flags";
 import type { BrowserContext, Route } from "@playwright/test";
@@ -39,9 +42,22 @@ function envelope(appearance: Record<string, unknown>): unknown {
   return { result: { data: { userId: "u1", config: { schemaVersion: 8, appearance } } } };
 }
 
+/** The settings config of a response body or one element of a batched one, by reference: a case asserts the shim kept the response's own objects. */
+function configOf(body: unknown, index = 0): Record<string, unknown> {
+  const member = (value: unknown, key: string): unknown => (isPlainObject(value) ? value[key] : undefined);
+  const config = member(member(member(Array.isArray(body) ? body[index] : body, "result"), "data"), "config");
+  if (!isPlainObject(config)) {
+    throw new Error("the response carries no settings config");
+  }
+  return config;
+}
+
 function appearanceOf(body: unknown, index = 0): Record<string, unknown> {
-  const entry = (Array.isArray(body) ? body[index] : body) as { result: { data: { config: { appearance: Record<string, unknown> } } } };
-  return entry.result.data.config.appearance;
+  const appearance = configOf(body, index)["appearance"];
+  if (!isPlainObject(appearance)) {
+    throw new Error("the response config carries no appearance");
+  }
+  return appearance;
 }
 
 test("the patch is a DEEP merge: named keys win, unnamed keys keep the account's real value", () => {
@@ -98,7 +114,7 @@ test("only the settings element of a batch is rewritten; its siblings are byte-i
 
   expect(patched.applied).toBe(true);
   expect(appearanceOf(patched.body, 1)).toEqual({ reducedMotion: false, density: "comfortable" });
-  expect((patched.body as unknown[])[0]).toBe(others);
+  expect(Array.isArray(patched.body) ? patched.body[0] : undefined).toBe(others);
 });
 
 test("the merge lands at CONFIG level without disturbing the config's other axes", () => {
@@ -109,8 +125,7 @@ test("the merge lands at CONFIG level without disturbing the config's other axes
 
   const patched = applySettingsToBody(body, 0, { appearance: { density: "compact" } });
 
-  const config = (patched.body as [{ result: { data: { config: Record<string, unknown> } } }])[0].result.data.config;
-  expect(config).toEqual({ appearance: { density: "compact" }, theme: { selectedThemeId: "theme_abc" } });
+  expect(configOf(patched.body)).toEqual({ appearance: { density: "compact" }, theme: { selectedThemeId: "theme_abc" } });
 });
 
 test("a response that is not the settings envelope is passed through, reported as NOT applied", () => {
@@ -150,11 +165,11 @@ test("unknown keys and schema-healed values refuse instead of pretending the req
 // shape a CLI turns into an ARG ERROR, so the throwing `.parse` was one un-guarded caller away from
 // putting a raw ZodError out of a probe's mouth. `safeParse` makes that structurally impossible.
 test("the exported validator RETURNS its refusal for a non-object, rather than throwing a ZodError", () => {
-  // eslint-disable-next-line orb/no-test-fabrication -- A scalar must reach the exported appearance validator and return its refusal without throwing. Ends when that runtime validation is removed.
-  const notAnObject = 7 as unknown as Parameters<typeof validateAppearancePatch>[0];
+  // `Reflect.apply` takes the arguments untyped, so a scalar reaches the exported door the way a careless JS caller's would.
+  const validateNotAnObject = (): unknown => Reflect.apply(validateAppearancePatch, undefined, [7, "--appearance"]);
 
-  expect(() => validateAppearancePatch(notAnObject, "--appearance")).not.toThrow();
-  expect(validateAppearancePatch(notAnObject, "--appearance")).toMatchObject({
+  expect(validateNotAnObject).not.toThrow();
+  expect(validateNotAnObject()).toMatchObject({
     error: expect.stringContaining("--appearance is not a readable appearance object"),
   });
   // The guarded callers keep their own, more specific refusals — this door did not take their job.
@@ -172,12 +187,12 @@ test("an unknown preset name is refused with the valid list, not treated as an e
 });
 
 test("every committed profile states a why and resolves a valid non-empty patch", () => {
-  const file = JSON.parse(readFileSync(PRESETS_PATH, "utf8")) as { presets: Record<string, { why?: string; appearance?: Record<string, unknown> }> };
+  const file = presetFileSchema.parse(JSON.parse(readFileSync(PRESETS_PATH, "utf8")));
   const names = appearancePresetNames();
 
   expect(names.length).toBeGreaterThanOrEqual(4);
   for (const name of names) {
-    const entry = file.presets[name];
+    const entry = file.presets?.[name];
     expect((entry?.why?.length ?? 0) > 0, `${name} owes a why`).toBe(true);
     const outcome = loadAppearancePreset(name);
     expect(outcome).toHaveProperty("patch");
@@ -284,23 +299,21 @@ test("defaults composes with explicit patches in argv order and help distinguish
 
 test("a failed real-response fallback rejects the appearance shim instead of reporting a usable route", async () => {
   let handler: ((route: Route) => Promise<void>) | undefined;
-  // eslint-disable-next-line orb/no-test-fabrication -- Controlled Playwright routing exposes the real registered handler to distinguish primary and fallback failures. Ends when native routing fault injection supplies this pair.
-  const context = {
+  const context = forged<BrowserContext>({
     addInitScript: () => Promise.resolve(),
     route: (_glob: string, registered: (route: Route) => Promise<void>) => {
       handler = registered;
       return Promise.resolve();
     },
-  } as unknown as BrowserContext;
+  });
   await installSettingsShim(context, { appearance: { reducedMotion: false }, theme: null });
 
   const fallbackFailure = new Error("planted fallback failure");
-  // eslint-disable-next-line orb/no-test-fabrication -- Primary fetch fails and final fallback rejects with its original error; no usable response may be reported. Ends when native routing fault injection supplies this pair.
-  const route = {
+  const route = forged<Route>({
     request: () => ({ url: () => "http://localhost/api/trpc/settings.getUserSettings?batch=1" }),
     fetch: async () => Promise.reject(new Error("planted primary failure")),
     fallback: async () => Promise.reject(fallbackFailure),
-  } as unknown as Route;
+  });
 
   expect(handler).toBeDefined();
   await expect(handler?.(route) ?? Promise.resolve()).rejects.toBe(fallbackFailure);

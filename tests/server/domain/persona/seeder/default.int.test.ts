@@ -2,9 +2,8 @@
 // @subject packages/server/src/domain/persona/verbs/find-seeded-default.ts
 // @subject packages/server/src/domain/settings/verbs/seed-policy.ts
 
+import { handleSchema } from "@orb/contracts/identity";
 import { userSettings } from "@orb/db";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { createFindSeededDefault } from "@orb/server/domain/persona";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -38,7 +37,7 @@ test("a real-stack seed performs no persona or latch write; automation creates t
 });
 
 test("an automation stack leaves the first-run ask intact for exactly the accounts the policy declines", async () => {
-  const askerHandle = castId<Handle>("first-run-asker");
+  const askerHandle = handleSchema.parse("first-run-asker");
   await using root = await createServerHarness({ env: { ...AUTOMATION_STACK, ["E2E_FIRST_RUN_ASK_HANDLES"]: askerHandle } });
   const asker = await principal(root, (await root.actor({ handle: askerHandle })).id);
   const other = await principal(root, (await root.actor()).id);

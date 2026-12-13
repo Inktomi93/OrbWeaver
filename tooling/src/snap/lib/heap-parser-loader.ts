@@ -2,6 +2,7 @@
 // owns data normalization; this file owns package provenance and the worker problem-report sink only.
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import { readMember } from "../../floor/instrument/member.ts";
 import { withProcessEnv } from "../../floor/process/process-env.ts";
 import { HEAP_PARSER_PACKAGE, HEAP_PARSER_VERSION } from "../contract/heap.ts";
@@ -24,10 +25,10 @@ const PROBLEM_PATH_ENV = "ORB_HEAP_PARSER_PROBLEM_PATH";
 const HEAP_PARSER_MODULE = "chrome-devtools-mcp/build/src/processors/HeapSnapshotManager.js";
 
 function record(value: unknown, label: string): Readonly<Record<string, unknown>> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     throw new Error(`HEAP PARSER COMPATIBILITY ERROR: ${label} is not an object`);
   }
-  return value as Readonly<Record<string, unknown>>;
+  return value;
 }
 
 function text(value: unknown, label: string): string {

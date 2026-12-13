@@ -17,8 +17,7 @@
 // row SKIPS with an explicit message ("the int test is the authoritative harness") — never a false pass. Self-seeds its character and chat (shared-DB
 // isolation: never listChats()[0]) and restores the active preset + the prior chat Model role in a finally.
 
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { nonEmpty } from "@orb/testkit/iso";
 import { pageArray, pageObject, pageString } from "@orb/tooling/floor/browser/page-validate";
@@ -45,7 +44,7 @@ import {
 } from "./support/trpc.ts";
 
 const CHARACTER_NAME = "Fidelity Probe";
-const HANDLE = castId<CharacterHandle>("e2e-live-fidelity");
+const HANDLE = characterHandleSchema.parse("e2e-live-fidelity");
 const PROBE = "Reply with exactly: fidelity-probe-ok";
 
 /** The wire `messages[]` array (openai-compat), typed to the fields the harness reads. */

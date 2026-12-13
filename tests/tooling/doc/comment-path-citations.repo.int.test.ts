@@ -17,6 +17,7 @@ import type { Rule } from "stylelint";
 import stylelint from "stylelint";
 import ts from "typescript";
 import { describe } from "vitest";
+import { z } from "zod";
 import eslintConfig from "../../../eslint.config.ts";
 import stylelintConfig from "../../../stylelint.config.ts";
 import type { Cite, SymbolCite } from "../../../tooling/src/eslint/cites.ts";
@@ -44,6 +45,8 @@ import { codeBlockLines, markdownSections } from "../../../tooling/src/floor/pro
 import { exportedNames, spelledMembers, starExportSpecifiers, topLevelDeclarations } from "../../../tooling/src/unwired/declared-names.ts";
 import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import type { BiomeConfig } from "../_biome-config.ts";
+import { parseBiomeConfig } from "../_biome-config.ts";
 import type { Source, Span, Tracked } from "./_sources.ts";
 import { LAW_DOC, MARKDOWN, REPO_ROOT, ROOT_CONFIG, readFromRepo, SCRIPT_KINDS, scriptComments, trackedFiles, VENDORED } from "./_sources.ts";
 
@@ -329,11 +332,6 @@ function resolvesSection(token: string, citer: string, universe: Universe): bool
 interface EslintBlock {
   readonly plugins?: Readonly<Record<string, unknown>>;
   readonly rules?: Readonly<Record<string, unknown>>;
-}
-
-/** The part of `biome.json` that turns rules on for some files only. */
-interface BiomeConfig {
-  readonly overrides?: readonly { readonly linter?: { readonly rules?: Readonly<Record<string, unknown>> } }[];
 }
 
 /** A citing file and the comment spans, or for a law document the whole text, it cites from. */
@@ -738,8 +736,9 @@ function codeLineCites(files: readonly CitingFile[]): string[] {
   );
 }
 
-const scriptsOf = (manifest: string): string[] =>
-  Object.keys((JSON.parse(readFromRepo(manifest)) as { readonly scripts?: Readonly<Record<string, string>> }).scripts ?? {});
+const manifestScriptsSchema = z.looseObject({ scripts: z.record(z.string(), z.string()).optional() });
+
+const scriptsOf = (manifest: string): string[] => Object.keys(manifestScriptsSchema.parse(JSON.parse(readFromRepo(manifest))).scripts ?? {});
 
 async function universeOf(tracked: Tracked, scripts: readonly Source[]): Promise<Universe> {
   const eslint = eslintRuleIds(eslintConfig);
@@ -763,7 +762,7 @@ async function universeOf(tracked: Tracked, scripts: readonly Source[]): Promise
     workspaceScripts: new Set([...tracked.paths].filter((path) => path === ROOT_MANIFEST || WORKSPACE_MANIFEST.test(path)).flatMap(scriptsOf)),
     lintNamespaces: namespaces,
     lintRules: rules,
-    biome: biomeEnabled(readBiomeRage(), JSON.parse(readFromRepo(BIOME_CONFIG)) as BiomeConfig),
+    biome: biomeEnabled(readBiomeRage(), parseBiomeConfig(readFromRepo(BIOME_CONFIG))),
     checkerNames: new Set([...cruiser, ...stems, ...[...rules].map((rule) => rule.slice(rule.lastIndexOf("/") + 1))]),
     symbols: new Set([...declaredNames(scripts), ...libGlobals()]),
   };

@@ -9,14 +9,13 @@
 // any other handle → role=user. It used to be left unset and rely on `[DEFAULT_USER_HANDLE]` — which an
 // operator's `.env` silently overrode, making this file's owner case a latent red on their box.
 
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { handleSchema } from "@orb/contracts/identity";
 import { actorViaHeader } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { E2E_SSO_GROUPS } from "./support/modes.ts";
 
 test("a signed-JWT identity with a non-owner handle resolves as role=user", async ({ baseURL }) => {
-  const alice = await actorViaHeader(baseURL ?? "", { handle: castId<Handle>("alice"), sub: "sub-alice", groups: [E2E_SSO_GROUPS.member] });
+  const alice = await actorViaHeader(baseURL ?? "", { handle: handleSchema.parse("alice"), sub: "sub-alice", groups: [E2E_SSO_GROUPS.member] });
   const who = await alice.whoami();
   expect(who.authenticated).toBe(true);
   expect(who.handle).toBe("alice");
@@ -24,14 +23,14 @@ test("a signed-JWT identity with a non-owner handle resolves as role=user", asyn
 });
 
 test("the OWNER handle (the project's pinned OWNER_HANDLES) resolves as role=owner via a signed JWT", async ({ baseURL }) => {
-  const owner = await actorViaHeader(baseURL ?? "", { handle: castId<Handle>("owner"), sub: "sub-owner" });
+  const owner = await actorViaHeader(baseURL ?? "", { handle: handleSchema.parse("owner"), sub: "sub-owner" });
   const who = await owner.whoami();
   expect(who.authenticated).toBe(true);
   expect(who.role).toBe("owner");
 });
 
 test("a non-owner JWT identity is REFUSED an owner-only proc (admin.listUsers → 403)", async ({ baseURL }) => {
-  const alice = await actorViaHeader(baseURL ?? "", { handle: castId<Handle>("alice"), sub: "sub-alice", groups: [E2E_SSO_GROUPS.member] });
+  const alice = await actorViaHeader(baseURL ?? "", { handle: handleSchema.parse("alice"), sub: "sub-alice", groups: [E2E_SSO_GROUPS.member] });
   const refused = await alice.expectError("admin.listUsers", {}, "query");
   expect(refused.status).toBe(403);
 });
@@ -41,7 +40,7 @@ test("the signed JWT is AUTHORITATIVE over the ambient local-origin owner fallba
   // affordance). A request carrying a valid signed JWT for `alice` must resolve as ALICE — the seam prefers
   // the verified identity, so the forwarded principal wins over the fallback owner. This is the proof the
   // signed path is the resolver, not merely ignored under the fallback.
-  const alice = await actorViaHeader(baseURL ?? "", { handle: castId<Handle>("alice"), sub: "sub-alice", groups: [E2E_SSO_GROUPS.member] });
+  const alice = await actorViaHeader(baseURL ?? "", { handle: handleSchema.parse("alice"), sub: "sub-alice", groups: [E2E_SSO_GROUPS.member] });
   const who = await alice.whoami();
   expect(who.handle).toBe("alice");
   expect(who.role).not.toBe("owner");

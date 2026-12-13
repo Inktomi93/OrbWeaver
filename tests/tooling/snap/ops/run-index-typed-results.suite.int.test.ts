@@ -7,7 +7,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { ZodError } from "zod";
+import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
+import { ZodError, z } from "zod";
 import {
   aggregateDimension,
   aggregateScope,
@@ -187,6 +188,12 @@ function artifact(scope: SnapRunArtifact["scope"]): SnapRunArtifact {
   };
 }
 
+// The test rewrites the index the writer filed, so it declares only the members it strips or replaces.
+const writtenIndexSchema = z.looseObject({
+  artifacts: z.array(z.looseObject({ scope: z.unknown() })),
+  results: z.unknown(),
+});
+
 function indexPath(stdout: string): string {
   const path = /\bindex=(\/\S+\/run\.json)\b/u.exec(stdout)?.[1];
   if (path === undefined) {
@@ -211,27 +218,14 @@ test("typed facts preserve strong rate/core/request/motion/perf/heap data withou
 
 test("unknown schema, malformed scope, duplicate fact identity, and wrong-arm data refuse", () => {
   const batch = representativeBatch();
-  const base = JSON.parse(JSON.stringify({ v: 1, batches: [batch] })) as { batches: { arms: Record<string, unknown>[] }[] };
-  base.batches[0]?.arms.splice(1);
+  const [requests] = batch.arms;
+  // Each plant is the wire form of the valid batch with its one request fact corrupted, which the reader takes as `unknown`.
+  const resultsWith = (arms: readonly unknown[]): unknown => ({ v: SNAP_RUN_RESULTS_VERSION, batches: [{ ...batch, arms }] });
 
-  expect(() =>
-    parseSnapRunResults({ ...base, batches: [{ ...base.batches[0], arms: [{ ...base.batches[0]?.arms[0], schema: "snap-arm-requests-v999" }] }] }),
-  ).toThrow("snap-arm-requests-v1");
-  expect(() =>
-    parseSnapRunResults({
-      ...base,
-      batches: [{ ...base.batches[0], arms: [{ ...base.batches[0]?.arms[0], scope: { kind: "scope-v1", context: null, page: null, window: null } }] }],
-    }),
-  ).toThrow(ZodError);
-  expect(() => parseSnapRunResults({ ...base, batches: [{ ...base.batches[0], arms: [base.batches[0]?.arms[0], base.batches[0]?.arms[0]] }] })).toThrow(
-    "duplicate requests fact scope",
-  );
-  expect(() =>
-    parseSnapRunResults({
-      ...base,
-      batches: [{ ...base.batches[0], arms: [{ ...base.batches[0]?.arms[0], data: { state: "passed", detail: null, snapshots: 1 } }] }],
-    }),
-  ).toThrow("recorded");
+  expect(() => parseSnapRunResults(resultsWith([{ ...requests, schema: "snap-arm-requests-v999" }]))).toThrow("snap-arm-requests-v1");
+  expect(() => parseSnapRunResults(resultsWith([{ ...requests, scope: { kind: "scope-v1", context: null, page: null, window: null } }]))).toThrow(ZodError);
+  expect(() => parseSnapRunResults(resultsWith([requests, requests]))).toThrow("duplicate requests fact scope");
+  expect(() => parseSnapRunResults(resultsWith([{ ...requests, data: { state: "passed", detail: null, snapshots: 1 } }]))).toThrow("recorded");
 });
 
 test("scope filters distinguish exact, aggregate, N/A, and reader-only legacy null", () => {
@@ -325,11 +319,16 @@ test("diagnostic ring eviction makes the run-index state incomplete even when re
     totals: { reads: 1, records: 0, dropped: 0, complete: true },
   });
   const path = await completeSnapRun(
-    { slot: { instrument: "snap", runId, dir, relDir: join("reports", "runs", "snap", runId), racing: [] }, root, exit: 0, error: null },
+    {
+      slot: { instrument: "snap", runId: runIdSchema.parse(runId), dir, relDir: join("reports", "runs", "snap", runId), racing: [] },
+      root,
+      exit: 0,
+      error: null,
+    },
     parseSnapArgs([]),
     diskSafeArgv(["snap"]),
   );
-  const index = JSON.parse(await readFile(path, "utf8")) as { readonly diagnostics: { readonly state: string } };
+  const index = await readSnapRunIndex(path);
   expect(index.diagnostics.state).toBe("incomplete");
 });
 
@@ -341,7 +340,7 @@ test("current writer is cold-agent-readable, preserves pair bytes, and never emi
   await writeFile(file, '<!doctype html><html><body><button id="ok">okay</button></body></html>');
   const run = await runCli("snap", ["--file", file, "--no-deadcss", "--no-failure-evidence"], { timeoutMs: CLI_TIMEOUT_MS });
   const path = indexPath(run.stdout);
-  const raw = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+  const raw: unknown = JSON.parse(await readFile(path, "utf8"));
   const index = await readSnapRunIndex(path);
 
   expect(index.results?.batches).toHaveLength(1);
@@ -370,8 +369,8 @@ test("legacy v1 null triples normalize only in the reader and malformed current 
   const run = await runCli("snap", ["--file", file, "--no-shot", "--no-deadcss", "--no-failure-evidence"], { timeoutMs: CLI_TIMEOUT_MS });
   const path = indexPath(run.stdout);
   const original = await readFile(path, "utf8");
-  const current = JSON.parse(original) as Record<string, unknown>;
-  const artifacts = (current["artifacts"] as Record<string, unknown>[]).map(({ scope: _scope, ...row }) => ({
+  const current = writtenIndexSchema.parse(JSON.parse(original));
+  const artifacts = current.artifacts.map(({ scope: _scope, ...row }) => ({
     ...row,
     page: null,
     context: null,
