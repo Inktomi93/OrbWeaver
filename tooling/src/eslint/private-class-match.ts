@@ -1,7 +1,9 @@
-// A structural matcher (`toEqual`, `toStrictEqual`, `toMatchObject`) walks the received value's members to build its diff.
-// On an instance of a class that keeps its state in `#private` fields behind getters, a failing match reads a getter on a
-// copy and throws `Cannot read private member`, so the test reports a crash instead of the mismatch it exists to show.
-// The received value is judged by the checker's type: the class itself, a subclass, a union arm or an array element.
+// A structural matcher (`toEqual`, `toStrictEqual`, `toMatchObject`) on an instance of a class that keeps state in
+// `#private` fields goes wrong in two ways. When the expected value names a key the class serves from a getter, a failing
+// match reads that getter on a copy and throws `Cannot read private member`, so the test reports a crash instead of the
+// mismatch. When the expected value is itself such an instance, the matcher compares own fields only and passes while
+// the private state differs. A matcher on the class's own public fields shows its mismatch and stays legal. Received and
+// expected values are judged by the checker's type: the class, a subclass, a union arm or an array element.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -11,8 +13,10 @@ import { requireTypeServices } from "./checker.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { staticName, unwrapped } from "./test-derivation.ts";
 
-const MESSAGE =
-  "A structural matcher on an instance of a class with `#private` fields throws on the private member when it fails, so the mismatch never shows: assert the class's public reads instead.";
+const GETTER_MESSAGE =
+  "A structural matcher that names a getter of a class with `#private` fields throws on the private member when it fails, so the mismatch never shows: assert the getter's value directly.";
+const INSTANCE_MESSAGE =
+  "A structural matcher between instances of a class with `#private` fields compares own fields only and passes while the private state differs: compare by identity or assert the class's public reads.";
 const STRUCTURAL_MATCHERS = new Set(["toEqual", "toStrictEqual", "toMatchObject"]);
 // Chain links between `expect(x)` and the matcher that change nothing about what is compared.
 const NEGATION = "not";
@@ -42,21 +46,30 @@ function declaresPrivateState(checker: ts.TypeChecker, type: ts.Type, seen: Set<
   return own || bases.some((base) => declaresPrivateState(checker, base, seen));
 }
 
-// The instance types a received value holds: itself, each arm of a union, each element of an array or tuple. A
-// recursive alias (`type Json = string | readonly Json[]`) reaches its own type again, so each type is walked once.
-function holdsPrivateState(checker: ts.TypeChecker, type: ts.Type, walked = new Set<ts.Type>(), classes = new Set<ts.Type>()): boolean {
+// The shapes a value holds: itself, each arm of a union, each element of an array or tuple. A recursive alias
+// (`type Json = string | readonly Json[]`) reaches its own type again, so each type is walked once.
+function shapesOf(checker: ts.TypeChecker, type: ts.Type, walked = new Set<ts.Type>()): readonly ts.Type[] {
   if (walked.has(type)) {
-    return false;
+    return [];
   }
   walked.add(type);
   if (type.isUnion()) {
-    return type.types.some((arm) => holdsPrivateState(checker, arm, walked, classes));
+    return type.types.flatMap((arm) => shapesOf(checker, arm, walked));
   }
   if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    return checker.getTypeArguments(type as ts.TypeReference).some((element) => holdsPrivateState(checker, element, walked, classes));
+    return checker.getTypeArguments(type as ts.TypeReference).flatMap((element) => shapesOf(checker, element, walked));
   }
-  return declaresPrivateState(checker, type, classes);
+  return [type];
 }
+
+const holdsPrivateState = (checker: ts.TypeChecker, type: ts.Type): boolean => declaresPrivateState(checker, type, new Set());
+
+// The names an instance serves from a getter, its base classes' included.
+const getterNames = (checker: ts.TypeChecker, instance: ts.Type): readonly string[] =>
+  checker
+    .getPropertiesOfType(instance)
+    .filter((property) => (property.declarations ?? []).some(ts.isGetAccessorDeclaration))
+    .map((property) => property.getName());
 
 // The value `expect(...)` received for this matcher, and whether `.resolves` sits between them; undefined when the
 // chain is not rooted at `expect` or `expect.soft`.
@@ -85,8 +98,22 @@ function receivedOf(matcher: TSESTree.MemberExpression): { readonly value: TSEST
   return rooted && value !== undefined && value.type !== AST_NODE_TYPES.SpreadElement ? { value, resolves } : undefined;
 }
 
-/** Refuses `toEqual`, `toStrictEqual` and `toMatchObject` on a received value the checker types as an instance of a
- *  class that declares `#private` members, directly, through a base class, a union arm or an array element. */
+// What a matcher of `expected` against a received value goes wrong on, or null when it shows its mismatch.
+function matchVerdict(checker: ts.TypeChecker, received: ts.Type, expected: ts.Type): string | null {
+  const instances = shapesOf(checker, received).filter((shape) => holdsPrivateState(checker, shape));
+  if (instances.length === 0) {
+    return null;
+  }
+  const named = shapesOf(checker, expected);
+  if (named.some((shape) => holdsPrivateState(checker, shape))) {
+    return INSTANCE_MESSAGE;
+  }
+  const getters = new Set(instances.flatMap((instance) => getterNames(checker, instance)));
+  return named.some((shape) => checker.getPropertiesOfType(shape).some((property) => getters.has(property.getName()))) ? GETTER_MESSAGE : null;
+}
+
+/** Refuses `toEqual`, `toStrictEqual` and `toMatchObject` on an instance of a class that declares `#private` members when
+ *  the expected value names one of its getters or is itself such an instance. */
 export const privateClassMatchRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
@@ -101,9 +128,14 @@ export const privateClassMatchRule: OrbRule = {
         if (received === undefined) {
           return;
         }
+        const [expected] = call.arguments;
+        if (expected === undefined || expected.type === AST_NODE_TYPES.SpreadElement) {
+          return;
+        }
         const type = checker.getTypeAtLocation(toTs.get(received.value));
-        if (holdsPrivateState(checker, received.resolves ? (checker.getAwaitedType(type) ?? type) : type)) {
-          context.report({ node: call, message: MESSAGE });
+        const message = matchVerdict(checker, received.resolves ? (checker.getAwaitedType(type) ?? type) : type, checker.getTypeAtLocation(toTs.get(expected)));
+        if (message !== null) {
+          context.report({ node: call, message });
         }
       },
     };

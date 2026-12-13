@@ -1,8 +1,30 @@
 diff --git a/dist/rules/no-unsafe-class-instance-assignment.js b/dist/rules/no-unsafe-class-instance-assignment.js
-index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..c01daed70385ea67be3a85181015d826bd66f487 100644
+index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..110439c7a97f7a5a3fb38b5621acf0b5db8552a1 100644
 --- a/dist/rules/no-unsafe-class-instance-assignment.js
 +++ b/dist/rules/no-unsafe-class-instance-assignment.js
-@@ -172,7 +172,17 @@ exports.default = (0, util_1.createRule)({
+@@ -102,11 +102,20 @@ exports.default = (0, util_1.createRule)({
+                     .getIndexInfosOfType(resolved)
+                     .some(indexInfo => containsClass(indexInfo.type, seen)));
+         }
++        // A type every declaration of which sits in a declaration file: a library or platform type, not one this tree spells.
++        function declaredOnlyInLibraries(type) {
++            const declarations = type.getSymbol()?.getDeclarations() ?? [];
++            return declarations.length > 0 && declarations.every(declaration => declaration.getSourceFile().isDeclarationFile);
++        }
+         function isInstanceOf(source, classType) {
+             const classTarget = getClassTarget(classType);
++            // A library value handed to a library class is the runtime's own instance: a library types a value it builds
++            // (`process` for `events.once`) through an interface its class implements, so no declaration can show it.
++            const libraryClass = declaredOnlyInLibraries(classType);
+             return tsutils
+                 .intersectionConstituents(source)
+-                .some(part => (tsutils.isObjectType(part) &&
++                .some(part => (libraryClass && declaredOnlyInLibraries(part)) ||
++                (tsutils.isObjectType(part) &&
+                 tsutils.isObjectFlagSet(part, ts.ObjectFlags.Mapped)) ||
+                 (0, util_1.matchesTypeOrBaseType)(services, type => getClassTarget(type) === classTarget, part));
+         }
+@@ -172,7 +181,17 @@ exports.default = (0, util_1.createRule)({
                      findViolation(sourceIndexType, targetIndexType, false));
              });
          }
@@ -21,7 +43,7 @@ index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..c01daed70385ea67be3a85181015d826
              switch (node.type) {
                  case utils_1.AST_NODE_TYPES.ArrowFunctionExpression:
                  case utils_1.AST_NODE_TYPES.ConditionalExpression:
-@@ -181,7 +191,7 @@ exports.default = (0, util_1.createRule)({
+@@ -181,7 +200,7 @@ exports.default = (0, util_1.createRule)({
                  case utils_1.AST_NODE_TYPES.SequenceExpression:
                      return;
              }
@@ -30,7 +52,7 @@ index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..c01daed70385ea67be3a85181015d826
              if (!contextualType) {
                  return;
              }
-@@ -228,8 +238,9 @@ exports.default = (0, util_1.createRule)({
+@@ -228,8 +247,9 @@ exports.default = (0, util_1.createRule)({
              },
              CallExpression: checkArguments,
              ConditionalExpression(node) {
@@ -42,7 +64,7 @@ index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..c01daed70385ea67be3a85181015d826
              },
              JSXExpressionContainer(node) {
                  if (node.expression.type !== utils_1.AST_NODE_TYPES.JSXEmptyExpression) {
-@@ -237,8 +248,9 @@ exports.default = (0, util_1.createRule)({
+@@ -237,8 +257,9 @@ exports.default = (0, util_1.createRule)({
                  }
              },
              LogicalExpression(node) {

@@ -48,7 +48,19 @@ const PRELUDE = [
   "    return this.api;",
   "  }",
   "}",
+  "class Failure {",
+  "  readonly kind: string;",
+  "  readonly #items: readonly string[];",
+  "  constructor(kind: string, items: readonly string[]) {",
+  "    this.kind = kind;",
+  "    this.#items = items;",
+  "  }",
+  "  get items(): readonly string[] {",
+  "    return this.#items;",
+  "  }",
+  "}",
   "declare const route: Route;",
+  "declare const failure: Failure;",
 ].join("\n");
 
 function lint(root: string, source: string): readonly string[] {
@@ -73,15 +85,19 @@ function lint(root: string, source: string): readonly string[] {
 
 test.for([
   { name: "toEqual on an instance", source: "expect(route).toEqual({ api: 'a' });", refused: true },
-  { name: "toStrictEqual on an instance", source: "expect(route).toStrictEqual(route);", refused: true },
+  { name: "toStrictEqual between instances", source: "expect(route).toStrictEqual(new Route('b'));", refused: true },
+  { name: "toEqual between instances whose private state differs", source: "expect(failure).toEqual(new Failure('x', ['a']));", refused: true },
   { name: "toMatchObject on a new instance", source: "expect(new Route('a')).toMatchObject({ api: 'a' });", refused: true },
   { name: "a negated matcher", source: "expect(route).not.toEqual({ api: 'b' });", refused: true },
   { name: "a soft expectation", source: "expect.soft(route).toEqual({ api: 'a' });", refused: true },
   { name: "a resolved promise of an instance", source: "declare const later: Promise<Route>;\nexpect(later).resolves.toEqual({ api: 'a' });", refused: true },
   { name: "a subclass instance", source: "declare const pinned: PinnedRoute;\nexpect(pinned).toMatchObject({ api: 'a' });", refused: true },
   { name: "a generic class instance", source: "declare const box: Box<number>;\nexpect(box).toEqual({ held: 1 });", refused: true },
-  { name: "a nullable instance", source: "declare const maybe: Route | null;\nexpect(maybe).toEqual(null);", refused: true },
-  { name: "a list of instances", source: "declare const routes: readonly Route[];\nexpect(routes).toEqual([]);", refused: true },
+  { name: "a nullable instance", source: "declare const maybe: Route | null;\nexpect(maybe).toEqual({ api: 'a' });", refused: true },
+  { name: "a list of instances", source: "declare const routes: readonly Route[];\nexpect(routes).toEqual([{ api: 'a' }]);", refused: true },
+  { name: "a getter beside an own field", source: "expect(failure).toMatchObject({ kind: 'x', items: [] });", refused: true },
+  { name: "an own public field of the instance", source: "expect(failure).toMatchObject({ kind: 'x' });", refused: false },
+  { name: "an empty list of instances", source: "declare const routes: readonly Route[];\nexpect(routes).toEqual([]);", refused: false },
   { name: "a public read of the instance", source: "expect(route.api).toEqual('a');", refused: false },
   { name: "an identity matcher on the instance", source: "expect(route).toBe(route);", refused: false },
   { name: "a class with only TypeScript private members", source: "expect(new Plain()).toEqual(new Plain());", refused: false },
@@ -94,7 +110,7 @@ test.for([
   },
   {
     name: "a self-referencing type that holds an instance",
-    source: "type Nest = Route | readonly Nest[];\ndeclare const nest: Nest;\nexpect(nest).toEqual([]);",
+    source: "type Nest = Route | readonly Nest[];\ndeclare const nest: Nest;\nexpect(nest).toEqual([{ api: 'a' }]);",
     refused: true,
   },
 ])("the rule judges $name", ({ source, refused }, { scratch }) => {

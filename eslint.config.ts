@@ -1194,6 +1194,9 @@ const NATIVE_CONFIG: FlatConfig.Config[] = [
       "@typescript-eslint/no-unnecessary-type-parameters": "off",
       // A negative assertion calls a member the type removed; the unresolved call is the subject.
       "@typescript-eslint/no-unsafe-call": "off",
+      // A type test plants a literal or a bare value where a nominal class is asked for under `@ts-expect-error`; the
+      // compiler's refusal of that plant is the subject, and no value in a type test runs.
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
       "@typescript-eslint/no-unsafe-return": "off",
     },
   },

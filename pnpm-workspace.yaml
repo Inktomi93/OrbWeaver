@@ -550,7 +550,8 @@ patchedDependencies:
   codemod@2.2.1: patches/codemod@2.2.1.patch
   # no-unsafe-class-instance-assignment judged an operand of `??`, `||`, `&&` or `?:` against its own contextual type, which
   # TypeScript sets to the left operand's type for the right of `??`, so a thrown fallback read as stored in the class. The
-  # patch judges each operand against the whole expression's context. A bump must port it;
+  # patch judges each operand against the whole expression's context. It also accepts a library value handed to a library
+  # class (`process` to `events.once`), which a library types through an interface its class implements. A bump must port it;
   # tests/tooling/eslint-class-instance-patch.test.ts holds both directions.
   "@typescript-eslint/eslint-plugin@8.75.0": patches/@typescript-eslint__eslint-plugin@8.75.0.patch
 
