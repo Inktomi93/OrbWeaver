@@ -20,6 +20,12 @@
 // or one the kernel hands in. Refused there: a value typed by role words (a literal, a role-typed or narrowed scalar),
 // an array literal with any element of its own, and a `const` binding whose initializer is either, followed through the
 // binding rather than judged by its name. A spread, a conditional and a wrapper are judged by what they hold.
+//
+// A raw drizzle `sql` template (the tag by declaration, through any import alias) that interpolates a role column beside
+// `=`, `<>`, `!=` or `[NOT] IN` is refused when the other side is a quoted role word in the template text, or an
+// interpolation fixed to one role (a literal, a `const` bound to one) or an array literal that spells roles. A role a
+// loader read (a two-member role union) is a value, not a spelling, so a fence that compares against it passes. Embed
+// `inArray(column, HOST_ROLES)` in the template instead.
 
 import type { RuleVisitor } from "@eslint/core";
 import { roleGrantAction, USER_ROLES, userRoleChanged } from "@orb/contracts/identity";
@@ -44,6 +50,15 @@ const ROLE_COLUMN_MESSAGE =
   "A SQL predicate on a role column takes its roles from a list @orb/contracts/identity derives (HOST_ROLES, OWNER_ROLES) or the kernel hands in; a role spelled or held here restates what the role means (Spine-Identity-and-Auth.md invariant 6).";
 /** The file, inside drizzle's package, that declares its comparison operators. */
 const DRIZZLE_CONDITIONS = "sql/expressions/conditions.";
+/** The file, inside drizzle's package, that declares the `sql` template tag. */
+const DRIZZLE_SQL_TAG = { path: "sql/sql.", name: "sql" } as const;
+// A SQL comparison operator right after a column, up to where its other side starts.
+const SQL_OPERATOR_AFTER = /^\s*(?:==?|<>|!=|(?:not\s+)?in\b)\s*\(?\s*/iu;
+// A SQL comparison operator right before a column, and what precedes it.
+const SQL_OPERATOR_BEFORE = /(?:==?|<>|!=)\s*$/u;
+// A single-quoted SQL string at the start or the end of a run of template text.
+const QUOTED_AT_START = /^'([^']*)'/u;
+const QUOTED_AT_END = /'([^']*)'\s*$/u;
 /** The literal set of each role type, read from the tuple its home exports. */
 const ROLE_SETS: readonly ReadonlySet<string>[] = [new Set(USER_ROLES), new Set(PARTICIPANT_ROLES)];
 /** The file that declares the identity helpers this rule recognises. */
@@ -222,6 +237,43 @@ function spellsRoles(checker: ts.TypeChecker, node: ts.Node, depth = 0): boolean
   );
 }
 
+const isRoleWord = (word: string): boolean => ROLE_SETS.some((role) => role.has(word));
+
+// Whether a `sql` interpolation fixes a role at the site: an array literal that spells roles, or a value the checker
+// types as exactly one role word (a literal, a `const` bound to one). A role union a loader read is a value.
+function fixesRole(checker: ts.TypeChecker, node: ts.Node): boolean {
+  const value = skipWrappers(node);
+  if (ts.isArrayLiteralExpression(value)) {
+    return spellsRoles(checker, value);
+  }
+  const literals = stringLiterals(checker.getTypeAtLocation(value));
+  return literals?.size === 1 && [...literals].every(isRoleWord);
+}
+
+// Whether the template compares the role column at `index` against a fixed role: the operator after the column, then
+// a quoted role word or a fixing interpolation; or a quoted role word or fixing interpolation, then the operator.
+function templateFixesRole(checker: ts.TypeChecker, texts: readonly string[], values: readonly ts.Expression[], index: number): boolean {
+  const after = texts[index + 1] ?? "";
+  const operatorAfter = SQL_OPERATOR_AFTER.exec(after);
+  if (operatorAfter !== null) {
+    const rest = after.slice(operatorAfter[0].length);
+    const quoted = QUOTED_AT_START.exec(rest);
+    const next = values[index + 1];
+    if ((quoted !== null && isRoleWord(quoted[1] ?? "")) || (rest === "" && next !== undefined && fixesRole(checker, next))) {
+      return true;
+    }
+  }
+  const before = texts[index] ?? "";
+  const operatorBefore = SQL_OPERATOR_BEFORE.exec(before);
+  if (operatorBefore === null) {
+    return false;
+  }
+  const lead = before.slice(0, operatorBefore.index);
+  const quoted = QUOTED_AT_END.exec(lead);
+  const previous = values[index - 1];
+  return (quoted !== null && isRoleWord(quoted[1] ?? "")) || (lead.trim() === "" && previous !== undefined && fixesRole(checker, previous));
+}
+
 /** Refuses a comparison, switch, membership test or keyed lookup on a role-typed operand outside the identity contracts,
  *  a fixed role handed to `userRoleChanged`, a comparison on what `roleGrantAction` answers, and a drizzle comparison on
  *  a role column handed a role it spells or holds instead of a derived list. */
@@ -238,6 +290,32 @@ export const roleComparisonRule: OrbRule = {
       return declarations.some((declaration) => {
         const home = sources.packageOf(declaration.getSourceFile());
         return home?.name === DRIZZLE_PACKAGE && home.path.startsWith(DRIZZLE_CONDITIONS);
+      });
+    };
+    // A tagged template whose tag is drizzle's `sql`, by declaration.
+    const drizzleSqlTag = (tag: ts.Expression): boolean => {
+      const symbol = checker.getSymbolAtLocation(tag);
+      const target = symbol === undefined ? undefined : targetOf(checker, symbol);
+      return (
+        target?.getName() === DRIZZLE_SQL_TAG.name &&
+        (target.declarations ?? []).some((declaration) => {
+          const home = sources.packageOf(declaration.getSourceFile());
+          return home?.name === DRIZZLE_PACKAGE && home.path.startsWith(DRIZZLE_SQL_TAG.path);
+        })
+      );
+    };
+    // Each role column a raw `sql` template compares against a fixed role.
+    const reportRoleColumnTemplate = (tagged: ts.TaggedTemplateExpression): void => {
+      const { template } = tagged;
+      if (!(ts.isTemplateExpression(template) && drizzleSqlTag(tagged.tag))) {
+        return;
+      }
+      const texts = [template.head.text, ...template.templateSpans.map((span) => span.literal.text)];
+      const values = template.templateSpans.map((span) => span.expression);
+      values.forEach((value, index) => {
+        if (isRoleColumn(checker, checker.getTypeAtLocation(value)) && templateFixesRole(checker, texts, values, index)) {
+          context.report({ node: toEs.get(value), message: ROLE_COLUMN_MESSAGE });
+        }
       });
     };
     // Each value a comparison hands beside a role column that spells or holds its roles.
@@ -338,6 +416,7 @@ export const roleComparisonRule: OrbRule = {
           report(node);
         }
       },
+      TaggedTemplateExpression: (node: TSESTree.TaggedTemplateExpression): void => reportRoleColumnTemplate(toTs.get(node)),
       MemberExpression: (node: TSESTree.MemberExpression): void => {
         if (node.computed && isRole(node.property)) {
           report(node);
