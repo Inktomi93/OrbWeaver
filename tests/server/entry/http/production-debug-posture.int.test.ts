@@ -17,7 +17,8 @@ import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {authMeSchema} from "@orb/contracts/identity";
-import {env,ownerFallbackCredentialInput} from "@orb/server/foundation/env";
+import {env} from "@orb/server/foundation/env";
+import {ownerFallbackCredentialInput} from "@orb/server/foundation/env/record";
 import {createServerHarness} from "@orb/testkit/node/composed";
 const clientDistDir=await mkdtemp(join(tmpdir(),"orb-production-debug-"));
 try{

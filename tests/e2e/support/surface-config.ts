@@ -320,7 +320,7 @@ async function remainingDisclosures(flow: SurfaceWalk, name: string, scope: Loca
 
 async function disclosures(flow: SurfaceWalk, name: string, scope: Locator): Promise<void> {
   const seen = new Set<string>();
-  for (;;) {
+  while (true) {
     let next: Locator | undefined;
     for (const button of await scope.locator(`${CONFIG_DISCLOSURE}:not(${PERSONA_ROW_BODY})`).all()) {
       const key = await controlIdentity(button);

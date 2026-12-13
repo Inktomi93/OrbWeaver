@@ -75,7 +75,7 @@ function rewrite(message) {
 let buffer = Buffer.alloc(0);
 process.stdin.on("data", (chunk) => {
   buffer = Buffer.concat([buffer, chunk]);
-  for (;;) {
+  while (true) {
     const headerEnd = buffer.indexOf(HEADER_END);
     if (headerEnd === -1) {
       return;

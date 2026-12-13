@@ -282,9 +282,8 @@ export const DEV_TARGET_ALLOWED = devTargetAllowed(process.env);
 export const DEV_CLIENT_ENV = "E2E_DEV_CLIENT";
 const DEV_CLIENT = devClientEnabled(process.env);
 
-/** The one rule for the `E2E_DEV_CLIENT` switch: only the literal `"1"` opts in. Pure over a raw env bag so a
- *  probe test can judge it without importing this module's boot state. */
-export function devClientEnabled(rawEnv: Readonly<Record<string, string | undefined>>): boolean {
+// The one rule for the `E2E_DEV_CLIENT` switch: only the literal `"1"` opts in.
+function devClientEnabled(rawEnv: Readonly<Record<string, string | undefined>>): boolean {
   return rawEnv[DEV_CLIENT_ENV] === "1";
 }
 

@@ -153,7 +153,7 @@ export function observeRuntimeTimers(options: { readonly unref?: boolean } = {})
   return {
     timers: runtimeTimers(schedule, options.unref === true),
     next: async (select, signal): Promise<RequestedWindow> => {
-      for (;;) {
+      while (true) {
         signal.throwIfAborted();
         const index = pending.findIndex((window) => window.live() && select(window));
         if (index !== -1) {

@@ -167,7 +167,7 @@ export async function settleCorpusWorkloads(
       return jobs;
     }
     phase = WORKLOAD_SETTLEMENT_PHASES[2];
-    for (;;) {
+    while (true) {
       deadline.throwIfAborted();
       await assertOneActiveLane(root);
       root.timers.advance(RECALL_WORKER_ADVANCE_MS);

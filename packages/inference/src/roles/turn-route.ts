@@ -180,7 +180,7 @@ function routeAmong(connection: Resolved<ChatTurnTask>, needs: TurnNeeds, reache
   let asked: Asked = { tools: needs.tools, terminal: needs.terminal, continues: needs.continues };
   // The drop a continuation's stand-down reports, from the probe that stood it down.
   let stoodDown: ResolvedWarning | undefined;
-  for (;;) {
+  while (true) {
     const step = probeStep(connection, needs, asked, reaches);
     if (asked.continues && !step.left.continues) {
       stoodDown = step.fit.warning;

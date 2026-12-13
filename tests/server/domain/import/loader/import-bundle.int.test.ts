@@ -380,7 +380,7 @@ async function ownedAssetHashes(root: ServerTestHarness): Promise<Set<string>> {
   const caller = await root.internalCallerFor(root.ownerId);
   const hashes = new Set<string>();
   let cursor: OwnedAssetCursor | undefined;
-  for (;;) {
+  while (true) {
     const page = await caller.assets.listOwned({ limit: ASSET_LIST_LIMIT_MAX, ...(cursor === undefined ? {} : { cursor }) });
     for (const item of page) {
       hashes.add(item.hash);

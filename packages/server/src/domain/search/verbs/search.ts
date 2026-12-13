@@ -235,7 +235,6 @@ export function createSearch(ctx: SearchContext, verbs: DelegateVerbs, coverage:
         throw error;
       }
       if (!keywordServed(params.over)) {
-        // biome-ignore lint/style/useErrorCause: the cause is passed as the third argument; the rule only reads the second.
         throw new SearchError(SEARCH_FALLBACK_REASONS[cause], `semantic search cannot serve the ${params.over} target and it has no keyword index`, {
           cause: error,
         });

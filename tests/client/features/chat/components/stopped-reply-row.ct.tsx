@@ -270,7 +270,7 @@ test("across a Stop, the streamed text stays painted once and the transcript nev
       const keptRow = (): boolean => [...document.querySelectorAll('[data-slot="message-row"]')].some((row) => row.textContent.includes(text));
       const deadline = performance.now() + 10_000;
       let remaining: number | null = null;
-      for (;;) {
+      while (true) {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         const kept = keptRow();
         frames.push({

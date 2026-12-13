@@ -1,0 +1,120 @@
+diff --git a/core/lib/i18n/i18n.d.ts b/core/lib/i18n/i18n.d.ts
+--- a/core/lib/i18n/i18n.d.ts
++++ b/core/lib/i18n/i18n.d.ts
+@@ -1,3 +1,5 @@
++import type {Locale} from "../../../types/lhr/settings.js";
++import type {IcuMessage} from "../../../types/lhr/i18n.js";
+ export namespace UIStrings {
+     let ms: string;
+     let seconds: string;
+@@ -64,20 +66,20 @@ export namespace UIStrings {
+  * @param {Array<string>=} possibleLocales
+  * @return {LH.Locale}
+  */
+-export function lookupLocale(locales?: (string | string[]) | undefined, possibleLocales?: Array<string> | undefined): LH.Locale;
++export function lookupLocale(locales?: (string | string[]) | undefined, possibleLocales?: Array<string> | undefined): Locale;
+ /**
+  * Returns a function that generates `LH.IcuMessage` objects to localize the
+  * messages in `fileStrings` and the shared `i18n.UIStrings`.
+  * @param {string} filename
+  * @param {Record<string, string>=} fileStrings
+  */
+-export function createIcuMessageFn(filename: string, fileStrings?: Record<string, string> | undefined): (message: string, values?: Record<string, string | number>) => LH.IcuMessage;
++export function createIcuMessageFn(filename: string, fileStrings?: Record<string, string> | undefined): (message: string, values?: Record<string, string | number>) => IcuMessage;
+ /**
+  * Returns true if the given value is a string or an LH.IcuMessage.
+  * @param {unknown} value
+  * @return {value is string|LH.IcuMessage}
+  */
+-export function isStringOrIcuMessage(value: unknown): value is string | LH.IcuMessage;
++export function isStringOrIcuMessage(value: unknown): value is string | IcuMessage;
+ import { registerLocaleData } from '../../../shared/localization/format.js';
+ export { registerLocaleData };
+ //# sourceMappingURL=i18n.d.ts.map
+\ No newline at end of file
+diff --git a/shared/localization/format.d.ts b/shared/localization/format.d.ts
+--- a/shared/localization/format.d.ts
++++ b/shared/localization/format.d.ts
+@@ -1,3 +1,6 @@
++import type {Locale} from "../../types/lhr/settings.js";
++import type {IcuMessage} from "../../types/lhr/i18n.js";
++import type Result from "../../types/lhr/lhr.js";
+ export type MessageFormatElement = import("@formatjs/icu-messageformat-parser").MessageFormatElement;
+ export const DEFAULT_LOCALE: "en-US";
+ /** @param {string[]} pathInLHR */
+@@ -25,7 +28,7 @@ export function collectAllCustomElementsFromICU(icuElements: Array<MessageFormat
+  * @param {unknown} icuMessageOrNot
+  * @return {icuMessageOrNot is LH.IcuMessage}
+  */
+-export function isIcuMessage(icuMessageOrNot: unknown): icuMessageOrNot is LH.IcuMessage;
++export function isIcuMessage(icuMessageOrNot: unknown): icuMessageOrNot is IcuMessage;
+ /**
+  * Get the localized and formatted form of `icuMessageOrRawString` if it's an
+  * LH.IcuMessage, or get it back directly if it's already a string.
+@@ -36,12 +39,12 @@ export function isIcuMessage(icuMessageOrNot: unknown): icuMessageOrNot is LH.Ic
+  * @param {LH.Locale} locale
+  * @return {string}
+  */
+-export function getFormatted(icuMessageOrRawString: LH.IcuMessage | string, locale: LH.Locale): string;
++export function getFormatted(icuMessageOrRawString: IcuMessage | string, locale: Locale): string;
+ /**
+  * @param {LH.Locale} locale
+  * @return {Record<string, string>}
+  */
+-export function getRendererFormattedStrings(locale: LH.Locale): Record<string, string>;
++export function getRendererFormattedStrings(locale: Locale): Record<string, string>;
+ /**
+  * Recursively walk the input object, looking for property values that are
+  * `LH.IcuMessage`s and replace them with their localized values. Primarily
+@@ -52,13 +55,13 @@ export function getRendererFormattedStrings(locale: LH.Locale): Record<string, s
+  * @param {LH.Locale} locale
+  * @return {LH.Result.IcuMessagePaths}
+  */
+-export function replaceIcuMessages(inputObject: unknown, locale: LH.Locale): LH.Result.IcuMessagePaths;
++export function replaceIcuMessages(inputObject: unknown, locale: Locale): Result.IcuMessagePaths;
+ /**
+  * Returns whether the `requestedLocale` is registered and available for use
+  * @param {LH.Locale} requestedLocale
+  * @return {boolean}
+  */
+-export function hasLocale(requestedLocale: LH.Locale): boolean;
++export function hasLocale(requestedLocale: Locale): boolean;
+ /**
+  * Populate the i18n string lookup dict with locale data
+  * Used when the host environment selects the locale and serves lighthouse the intended locale file
+@@ -66,7 +69,7 @@ export function hasLocale(requestedLocale: LH.Locale): boolean;
+  * @param {LH.Locale} locale
+  * @param {import('./locales').LhlMessages} lhlMessages
+  */
+-export function registerLocaleData(locale: LH.Locale, lhlMessages: import("./locales").LhlMessages): void;
++export function registerLocaleData(locale: Locale, lhlMessages: import("./locales.js").LhlMessages): void;
+ /**
+  * Format string `message` by localizing `values` and inserting them. `message`
+  * is assumed to already be in the given locale.
+@@ -76,7 +79,7 @@ export function registerLocaleData(locale: LH.Locale, lhlMessages: import("./loc
+  * @param {LH.Locale} locale
+  * @return {string}
+  */
+-export function formatMessage(message: string, values: Record<string, string | number> | undefined, locale: LH.Locale): string;
++export function formatMessage(message: string, values: Record<string, string | number> | undefined, locale: Locale): string;
+ /**
+  * @param {string} i18nMessageId
+  */
+@@ -92,7 +95,7 @@ export function getIcuMessageIdParts(i18nMessageId: string): {
+  *      only DEFAULT_LOCALE and any locales from `registerLocaleData`.
+  * @return {Array<LH.Locale>}
+  */
+-export function getAvailableLocales(): Array<LH.Locale>;
++export function getAvailableLocales(): Array<Locale>;
+ /**
+  * Returns a list of canonical locales, as defined by the existent message files.
+  * In practice, each of these may have aliases in the full list returned by
+diff --git a/shared/localization/locales.d.ts b/shared/localization/locales.d.ts
+--- a/shared/localization/locales.d.ts
++++ b/shared/localization/locales.d.ts
+@@ -1,4 +1,4 @@
+-export type Locale = import("../../types/lhr/settings").Locale;
++export type Locale = import("../../types/lhr/settings.js").Locale;
+ export type LhlMessages = Record<string, {
+     message: string;
+ }>;

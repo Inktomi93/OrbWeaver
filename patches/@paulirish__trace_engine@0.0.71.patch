@@ -1,0 +1,12 @@
+diff --git a/models/trace/types/TraceEvents.d.ts b/models/trace/types/TraceEvents.d.ts
+--- a/models/trace/types/TraceEvents.d.ts
++++ b/models/trace/types/TraceEvents.d.ts
+@@ -2469,7 +2469,7 @@ export interface LegacyTimelineFrame extends Event {
+     isPartial: boolean;
+     layerTree: LegacyFrameLayerTreeData | null;
+     paints: LegacyLayerPaintEvent[];
+-    mainFrameId?: number;
++    mainFrameId?: number | undefined;
+     readonly seqId: number;
+     index: number;
+ }

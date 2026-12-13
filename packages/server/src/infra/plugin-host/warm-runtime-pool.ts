@@ -263,7 +263,7 @@ export class WarmRuntimePool<T extends object, O> implements AsyncDisposable {
   }
 
   private async drain(): Promise<void> {
-    for (;;) {
+    while (true) {
       const step = this.drainStep();
       if (step === undefined) {
         return;

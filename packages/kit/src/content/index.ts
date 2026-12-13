@@ -180,7 +180,7 @@ function* imageMatches(text: string): Generator<ImageMatch> {
   let search = 0;
   // Reused while a later target starts before it, so overlapping `](` runs walk each character once.
   let stop = -1;
-  for (;;) {
+  while (true) {
     const open = text.indexOf(IMAGE_OPEN, search);
     const close = open === -1 ? -1 : text.indexOf("]", open + IMAGE_OPEN.length);
     if (close === -1) {
@@ -355,7 +355,7 @@ function walkSelfClosingTag(content: string, start: number, limit: number): TagS
   let i = start + 1 + tag.length;
   const attrs: Record<string, string> = {};
   let attrCount = 0;
-  for (;;) {
+  while (true) {
     i = skipSpaces(content, i, limit);
     // The whole close must lie inside the bound: a close read past it makes a tag the stream has already concealed.
     if (i + 1 < limit && content[i] === "/" && content[i + 1] === ">") {
@@ -478,7 +478,7 @@ const FENCE_OPEN_TAG_CLOSE_RE = /^>[ \t]*$/;
 function parseFenceAttrs(rest: string, lenient: boolean): Record<string, string> | null {
   const attrs: Record<string, string> = {};
   let i = 0;
-  for (;;) {
+  while (true) {
     i = skipSpaces(rest, i, rest.length);
     if (i >= rest.length) {
       return attrs;
@@ -523,7 +523,7 @@ interface Line {
 function splitLines(content: string): Line[] {
   const lines: Line[] = [];
   let start = 0;
-  for (;;) {
+  while (true) {
     const nl = content.indexOf("\n", start);
     if (nl === -1) {
       lines.push({ start, end: content.length, text: content.slice(start) });
@@ -1036,7 +1036,7 @@ function* stampMatches(text: string): Generator<StampMatch> {
   let pos = 0;
   let dice: RegExpExecArray | null | undefined;
   const nextTick = nextTickCursor(text);
-  for (;;) {
+  while (true) {
     const tick = nextTick(pos);
     if (dice === undefined || (dice !== null && dice.index < pos)) {
       dice = execDice(text, pos);
@@ -2843,7 +2843,7 @@ function openContainers(open: BlockContainer[], text: string, afterParagraph: bo
   let item = false;
   // The renderer holds an item to the interrupting rule through the quotes the same line opens before it.
   let interrupting = afterParagraph;
-  for (;;) {
+  while (true) {
     if (open.length >= CONTAINER_DEPTH_MAX) {
       return { emptyItem: false, rest };
     }
@@ -3957,7 +3957,7 @@ function collapseMarkdownLinks(text: string): string {
   let out = "";
   let copied = 0;
   let search = 0;
-  for (;;) {
+  while (true) {
     const open = text.indexOf("[", search);
     const close = open === -1 ? -1 : text.indexOf("]", open + 1);
     if (close === -1) {

@@ -1082,7 +1082,6 @@ async function openSafeFetchFor(context: EgressContext, url: string | URL, optio
     context.pending.delete(completion.promise);
     completion.resolve();
     if (deadlineHit()) {
-      // biome-ignore lint/style/useErrorCause: the cause IS forwarded — EgressBlockedError passes options to super(); biome can't see through the custom class.
       throw new EgressBlockedError("deadline", `egress deadline of ${deadlineMs}ms exceeded`, {
         cause: err,
         record: { log: context.log, fields: { reason: "deadline", hostname: start.hostname }, message: "security: safeFetch egress blocked (deadline)" },

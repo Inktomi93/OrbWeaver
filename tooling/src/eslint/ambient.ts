@@ -40,7 +40,7 @@ const SOLE_ENV_MESSAGE =
 
 function valueCarrier(node: ChildNode): ChildNode {
   let carrier = node;
-  for (;;) {
+  while (true) {
     const { parent } = carrier;
     const wraps =
       (isValueWrapper(parent) && parent.expression === carrier) ||

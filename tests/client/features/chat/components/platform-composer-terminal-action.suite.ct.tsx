@@ -85,7 +85,7 @@ async function revealByTouch(page: Page, popup: Locator, item: Locator): Promise
   const scroller = await popup.elementHandle();
   const action = await item.elementHandle();
   let panLoss: number | undefined;
-  for (;;) {
+  while (true) {
     const target = await action.evaluate((node) => {
       const port = node.closest('[role="menu"]');
       if (port === null) {

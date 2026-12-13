@@ -376,7 +376,7 @@ test("a guest's quick replies stop at the count and length caps a rule's chips h
     const stream = h.root.app.liveBuses.automation.subscribeAutomation(h.chatId, cancellation.signal)[Symbol.asyncIterator]();
     try {
       const surfaced = (async (): Promise<readonly { label: string; sendText: string }[]> => {
-        for (;;) {
+        while (true) {
           const next = await stream.next();
           if (next.done === true) {
             throw new Error("the automation stream ended before any chips");

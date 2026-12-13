@@ -1,0 +1,60 @@
+diff --git a/dist/bin/chunks/chunk-AEXATE2A.js b/dist/bin/chunks/chunk-AEXATE2A.js
+--- a/dist/bin/chunks/chunk-AEXATE2A.js
++++ b/dist/bin/chunks/chunk-AEXATE2A.js
+@@ -29,7 +29,7 @@ ${h}`,e.lineNumber=t.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):r+="\\"):o===`
+ `?(r+=`
+ `,this.advance()):r+=`\\${this.advance()}`}else r+="\\";else{if(this.peek()===`
+-`)break;r+=this.advance()}this.peek()===n&&this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
++`)break;r+=this.advance()}if(this.peek()!==n)return{type:c.ERROR,value:"unterminated `s' command",line:e,column:t};this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
+ `)return{type:c.ERROR,value:"y",line:e,column:t};let s=this.readEscapedString(n);if(s===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration source",line:e,column:t};this.advance();let a=this.readEscapedString(n);if(a===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration dest",line:e,column:t};this.advance();let r=this.peek();for(;r===" "||r==="	";)this.advance(),r=this.peek();return r!==""&&r!==";"&&r!==`
+ `&&r!=="}"?{type:c.ERROR,value:"extra text at the end of a transform command",line:e,column:t}:{type:c.TRANSLITERATE,value:`y${n}${s}${n}${a}${n}`,source:s,dest:a,line:e,column:t}}readTextCommand(e,t,n){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bin/shell/chunks/chunk-AEXATE2A.js b/dist/bin/shell/chunks/chunk-AEXATE2A.js
+--- a/dist/bin/shell/chunks/chunk-AEXATE2A.js
++++ b/dist/bin/shell/chunks/chunk-AEXATE2A.js
+@@ -29,7 +29,7 @@ ${h}`,e.lineNumber=t.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):r+="\\"):o===`
+ `?(r+=`
+ `,this.advance()):r+=`\\${this.advance()}`}else r+="\\";else{if(this.peek()===`
+-`)break;r+=this.advance()}this.peek()===n&&this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
++`)break;r+=this.advance()}if(this.peek()!==n)return{type:c.ERROR,value:"unterminated `s' command",line:e,column:t};this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
+ `)return{type:c.ERROR,value:"y",line:e,column:t};let s=this.readEscapedString(n);if(s===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration source",line:e,column:t};this.advance();let a=this.readEscapedString(n);if(a===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration dest",line:e,column:t};this.advance();let r=this.peek();for(;r===" "||r==="	";)this.advance(),r=this.peek();return r!==""&&r!==";"&&r!==`
+ `&&r!=="}"?{type:c.ERROR,value:"extra text at the end of a transform command",line:e,column:t}:{type:c.TRANSLITERATE,value:`y${n}${s}${n}${a}${n}`,source:s,dest:a,line:e,column:t}}readTextCommand(e,t,n){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bundle/browser.js b/dist/bundle/browser.js
+--- a/dist/bundle/browser.js
++++ b/dist/bundle/browser.js
+@@ -280,7 +280,7 @@ ${c}`,e.lineNumber=n.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):o+="\\"):l===`
+ `?(o+=`
+ `,this.advance()):o+=`\\${this.advance()}`}else o+="\\";else{if(this.peek()===`
+-`)break;o+=this.advance()}this.peek()===r&&this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:he.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:e,column:n}}readTransliterate(e,n){let r=this.advance();if(!r||r===`
++`)break;o+=this.advance()}if(this.peek()!==r)return{type:he.ERROR,value:"unterminated `s' command",line:e,column:n};this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:he.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:e,column:n}}readTransliterate(e,n){let r=this.advance();if(!r||r===`
+ `)return{type:he.ERROR,value:"y",line:e,column:n};let s=this.readEscapedString(r);if(s===null||this.peek()!==r)return{type:he.ERROR,value:"unterminated transliteration source",line:e,column:n};this.advance();let i=this.readEscapedString(r);if(i===null||this.peek()!==r)return{type:he.ERROR,value:"unterminated transliteration dest",line:e,column:n};this.advance();let o=this.peek();for(;o===" "||o==="	";)this.advance(),o=this.peek();return o!==""&&o!==";"&&o!==`
+ `&&o!=="}"?{type:he.ERROR,value:"extra text at the end of a transform command",line:e,column:n}:{type:he.TRANSLITERATE,value:`y${r}${s}${r}${i}${r}`,source:s,dest:i,line:e,column:n}}readTextCommand(e,n,r){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bundle/chunks/chunk-YEJCXETV.js b/dist/bundle/chunks/chunk-YEJCXETV.js
+--- a/dist/bundle/chunks/chunk-YEJCXETV.js
++++ b/dist/bundle/chunks/chunk-YEJCXETV.js
+@@ -28,7 +28,7 @@ ${h}`,e.lineNumber=t.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):r+="\\"):o===`
+ `?(r+=`
+ `,this.advance()):r+=`\\${this.advance()}`}else r+="\\";else{if(this.peek()===`
+-`)break;r+=this.advance()}this.peek()===n&&this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
++`)break;r+=this.advance()}if(this.peek()!==n)return{type:c.ERROR,value:"unterminated `s' command",line:e,column:t};this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
+ `)return{type:c.ERROR,value:"y",line:e,column:t};let s=this.readEscapedString(n);if(s===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration source",line:e,column:t};this.advance();let a=this.readEscapedString(n);if(a===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration dest",line:e,column:t};this.advance();let r=this.peek();for(;r===" "||r==="	";)this.advance(),r=this.peek();return r!==""&&r!==";"&&r!==`
+ `&&r!=="}"?{type:c.ERROR,value:"extra text at the end of a transform command",line:e,column:t}:{type:c.TRANSLITERATE,value:`y${n}${s}${n}${a}${n}`,source:s,dest:a,line:e,column:t}}readTextCommand(e,t,n){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bundle/index.cjs b/dist/bundle/index.cjs
+--- a/dist/bundle/index.cjs
++++ b/dist/bundle/index.cjs
+@@ -280,7 +280,7 @@ ${c}`,e.lineNumber=n.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):o+="\\"):l===`
+ `?(o+=`
+ `,this.advance()):o+=`\\${this.advance()}`}else o+="\\";else{if(this.peek()===`
+-`)break;o+=this.advance()}this.peek()===r&&this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:De.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:e,column:n}}readTransliterate(e,n){let r=this.advance();if(!r||r===`
++`)break;o+=this.advance()}if(this.peek()!==r)return{type:De.ERROR,value:"unterminated `s' command",line:e,column:n};this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:De.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:e,column:n}}readTransliterate(e,n){let r=this.advance();if(!r||r===`
+ `)return{type:De.ERROR,value:"y",line:e,column:n};let s=this.readEscapedString(r);if(s===null||this.peek()!==r)return{type:De.ERROR,value:"unterminated transliteration source",line:e,column:n};this.advance();let i=this.readEscapedString(r);if(i===null||this.peek()!==r)return{type:De.ERROR,value:"unterminated transliteration dest",line:e,column:n};this.advance();let o=this.peek();for(;o===" "||o==="	";)this.advance(),o=this.peek();return o!==""&&o!==";"&&o!==`
+ `&&o!=="}"?{type:De.ERROR,value:"extra text at the end of a transform command",line:e,column:n}:{type:De.TRANSLITERATE,value:`y${r}${s}${r}${i}${r}`,source:s,dest:i,line:e,column:n}}readTextCommand(e,n,r){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`

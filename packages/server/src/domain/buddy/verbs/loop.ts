@@ -1253,7 +1253,7 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
   };
   // Everything a step's tools share across the build; each step adds its own ref, which is the only part that changes.
   const tools: Omit<StepTools, "step"> = { offer, gate: roundGateOf(ctx, loop, record), report };
-  for (;;) {
+  while (true) {
     await requireCallerAgent(ctx, live.principal.userId);
     const before = await record();
     const stop = stopBefore(before);

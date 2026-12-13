@@ -42,6 +42,8 @@ export const test = base.extend(BROWSER_COVERAGE_FIXTURES).extend<CorpusFixtures
         throw new Error("Corpus media requires the configured gallery origin");
       }
       const origin = new URL(baseURL).origin;
+      // The ownership stack below closes the client's lifetime; the route handler only reads the client.
+      let lifetime: AsyncDisposableStack | undefined;
       const initialize = async () => {
         const { createCorpusHarness } = await import("./corpus.ts");
         const { captureCookieAuth } = await import("./corpus-auth.ts");
@@ -53,8 +55,8 @@ export const test = base.extend(BROWSER_COVERAGE_FIXTURES).extend<CorpusFixtures
         if (actual.userId !== corpusViewer.userId || actual.handle !== corpusViewer.handle || actual.globalRole !== corpusViewer.globalRole) {
           throw new Error("Corpus media native identity does not match its selected viewer");
         }
-        const lifetime = construction.move();
-        return { root, cookie: auth.cookie, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
+        lifetime = construction.move();
+        return { root, cookie: auth.cookie };
       };
       let started: ReturnType<typeof initialize> | undefined;
       let accepting = true;
@@ -86,7 +88,8 @@ export const test = base.extend(BROWSER_COVERAGE_FIXTURES).extend<CorpusFixtures
       await using ownership = new AsyncDisposableStack();
       ownership.defer(async () => {
         if (started !== undefined) {
-          await using _client = await started;
+          await started;
+          await lifetime?.disposeAsync();
         }
       });
       await page.route(pattern, handler);

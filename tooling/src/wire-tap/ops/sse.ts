@@ -22,7 +22,8 @@ import { isSubscriptionErrorFrame } from "@orb/contracts/rpc";
 import type { ChatId, SocketId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import type { AppRouter } from "@orb/server/transport/trpc";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import type { TRPCClient } from "@trpc/client";
+import { createTRPCClient, httpBatchLink, routerType } from "@trpc/client";
 import { z } from "zod";
 import { print } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -74,8 +75,8 @@ function requestHeaders(env: SseEnv): Record<string, string> {
   return { [CSRF_HEADER]: "1", ...(env.cookie === "" ? {} : { Cookie: env.cookie }) };
 }
 
-function buildClient(env: SseEnv): ReturnType<typeof createTRPCClient<AppRouter>> {
-  return createTRPCClient<AppRouter>({ links: [httpBatchLink({ url: env.trpcUrl, headers: () => requestHeaders(env) })] });
+function buildClient(env: SseEnv): TRPCClient<AppRouter> {
+  return createTRPCClient({ router: routerType<AppRouter>(), links: [httpBatchLink({ url: env.trpcUrl, headers: () => requestHeaders(env) })] });
 }
 
 function parseEvent(block: string): SseEvent {

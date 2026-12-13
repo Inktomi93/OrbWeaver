@@ -34,7 +34,7 @@ function isTransparentAround(parent: TSESTree.Node, node: TSESTree.Node): boolea
  *  a write to `state`. */
 function chainHead(identifier: TSESTree.Identifier): TSESTree.Node {
   let node: TSESTree.Node = identifier;
-  for (;;) {
+  while (true) {
     const parent: TSESTree.Node | undefined = node.parent;
     if (parent === undefined) {
       return node;

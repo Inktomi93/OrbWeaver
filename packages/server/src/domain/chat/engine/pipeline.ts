@@ -1447,7 +1447,7 @@ async function runRecurseLoop(input: {
     events: [...events],
     reasoningMs,
   });
-  for (;;) {
+  while (true) {
     // Sequential by design: each recursion depends on the previous depth's executed results.
     const contentStart = content.length;
     const streamed: StreamedDepth = { text: "", reasoning: "", reasoningMs: null, sentOn: null };

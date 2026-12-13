@@ -300,7 +300,7 @@ function stopBroker(): void {
 // The app stops this watchdog by closing the channel (process-runtime.ts `stopWatchdog`); a dead app closes it too.
 process.on("disconnect", stopBroker);
 
-for (;;) {
+while (true) {
   const brokerLifetime = superviseOneBroker();
   const outcome = await Promise.race([
     brokerLifetime.then((failure) => ({ kind: "failure", failure }) as const),

@@ -257,7 +257,7 @@ export function createPhraseBan<E extends PhraseBanEntry>(entries: readonly E[],
 
   // The first match from folded offset `from` to cut now, each match before it that is kept pushed onto `kept`.
   const nextCut = ({ text, folded, from, done, released }: Scan, kept: Kept<E>[]): PhraseCut<E> | null => {
-    for (;;) {
+    while (true) {
       const match = firstMatch(folded, from, done);
       if (match === null) {
         return null;

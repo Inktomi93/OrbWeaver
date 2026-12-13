@@ -10,7 +10,7 @@ import type { ServerProducerRoot } from "../server.ts";
 export async function readRoomCanon(root: ServerProducerRoot, principal: Principal, chatId: ChatId): Promise<MessageView[]> {
   const pages: (readonly MessageView[])[] = [];
   let beforeSeq: number | undefined;
-  for (;;) {
+  while (true) {
     const { messages } = await root.services.chat.listMessages({ principal, chatId, limit: CHAT_MESSAGE_LIST_MAX_LIMIT, beforeSeq });
     pages.unshift(messages);
     const oldest = messages[0];

@@ -1,0 +1,197 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+deleted file mode 100644
+index 076d677e7ba2e5dedfe935750da27d86dea8034d..0000000000000000000000000000000000000000
+diff --git a/dist/index.cjs b/dist/index.cjs
+index be1dbbab3564e89d4ed27f207dc692e06f4d227c..e8c086b44ac6ce081c80ab5eafa84558c1bf354a 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -254,6 +254,43 @@ const isCallResult = (ref) => {
+ * Includes called references and stable `const` aliases. Returns an empty array
+ * when `ref` is never called or the chain is asynchronous.
+ */
++/**
++* Global schedulers that run a callback argument after the current task, never while the caller runs.
++*/
++const DEFERRED_SCHEDULERS = /* @__PURE__ */ new Set([
++	"setTimeout",
++	"setInterval",
++	"queueMicrotask",
++	"requestAnimationFrame",
++	"requestIdleCallback"
++]);
++/** Promise methods that run a callback argument once the promise settles, never while the caller runs. */
++const PROMISE_CALLBACK_METHODS = /* @__PURE__ */ new Set([
++	"then",
++	"catch",
++	"finally"
++]);
++/**
++* True when `fn` is a function expression passed straight to a global scheduler (`setTimeout(() => ...)`) or to a
++* promise callback method (`p.then(() => ...)`). Its body runs after the call that received it has returned.
++*/
++const isDeferredCallback = (context, fn) => {
++	if (!isFunctionExpression(fn)) return false;
++	const outer = getOutermostWrapper(fn);
++	const call = outer.parent;
++	if (call.type !== "CallExpression" || !call.arguments.includes(outer)) return false;
++	const callee = unwrapExpression(call.callee);
++	if (callee.type === "Identifier") {
++		const calleeRef = getRef(context, callee);
++		return DEFERRED_SCHEDULERS.has(callee.name) && calleeRef !== void 0 && isGlobalRef(calleeRef);
++	}
++	return callee.type === "MemberExpression" && !callee.computed && callee.property.type === "Identifier" && PROMISE_CALLBACK_METHODS.has(callee.property.name);
++};
++/** True when some function enclosing `node` is a deferred callback, so `node` runs after every caller above it. */
++const isInsideDeferredCallback = (context, node) => {
++	for (let current = node.parent; current; current = current.parent) if (isFunction(current) && isDeferredCallback(context, current)) return true;
++	return false;
++};
+ const getSynchronousCallChain = (context, ref) => {
+ 	if (!getCallExpr(ref)) return [];
+ 	const findEnclosingFunction = (node) => {
+@@ -299,7 +336,7 @@ const getSynchronousCallChain = (context, ref) => {
+ 	ascend(context, ref, (upRef) => {
+ 		const callExpr = getCallExpr(upRef);
+ 		const enclosingFn = findEnclosingFunction(callExpr);
+-		if (callExpr && enclosingFn && isSynchronous(callExpr, enclosingFn)) callExprRefs.push(upRef);
++		if (callExpr && enclosingFn && isSynchronous(callExpr, enclosingFn) && !isInsideDeferredCallback(context, callExpr)) callExprRefs.push(upRef);
+ 		else if (isAliasRef(upRef) && isSynchronousAlias(upRef)) callExprRefs.push(upRef);
+ 		else return false;
+ 		return isCallResult(upRef) ? false : void 0;
+@@ -773,6 +810,30 @@ const getSubscribedStateSetters = (context, effect) => {
+ 	for (const ref of cleanupRefs) for (const upRef of getUpstreamRefs(context, ref)) if (upRef.resolved && upRef.resolved.defs.length > 0) cleanupVars.add(upRef.resolved);
+ 	return bodySetters.filter((ref) => getUpstreamRefs(context, ref).some((upRef) => upRef.resolved && cleanupVars.has(upRef.resolved)));
+ };
++/**
++* True when `ref` calls a method on a context value (`scope.report(...)`) and the effect's cleanup calls the same method
++* on the same value: the effect registers with an ancestor for the component's lifetime and the cleanup withdraws it.
++*/
++const isContextRegistration = (context, effect, ref) => {
++	if (!effect.cleanup) return false;
++	const callExpr = getCallExpr(ref);
++	if (!callExpr) return false;
++	const callee = unwrapExpression(callExpr.callee);
++	if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier") return false;
++	const owner = unwrapExpression(callee.object);
++	if (owner.type !== "Identifier" || owner !== ref.identifier) return false;
++	const isContextValue = someVariableInit(ref, (init) => init.type === "CallExpression" && isUseContext(context, init));
++	if (!isContextValue) return false;
++	const method = callee.property.name;
++	return getDownstreamNodes(context, effect.cleanup.argument, "CallExpression").some((cleanupCall) => {
++		const cleanupCallee = unwrapExpression(cleanupCall.callee);
++		if (cleanupCallee.type !== "MemberExpression" || cleanupCallee.computed || cleanupCallee.property.type !== "Identifier") return false;
++		const cleanupOwner = unwrapExpression(cleanupCallee.object);
++		if (cleanupCallee.property.name !== method || cleanupOwner.type !== "Identifier") return false;
++		const cleanupRef = getRef(context, cleanupOwner);
++		return cleanupRef !== void 0 && cleanupRef.resolved !== null && cleanupRef.resolved === ref.resolved;
++	});
++};
+ // src/util/messages.ts
+ /**
+ * Joins names for a message as backtick code spans, with an Oxford comma for
+@@ -1102,7 +1163,7 @@ const plugin = {
+ 			create: (context) => ({ CallExpression: (node) => {
+ 				const effect = getEffect(context, node);
+ 				if (!effect) return;
+-				effect.fnRefs.filter((ref) => isSynchronous(ref.identifier, effect.fn)).filter((ref) => isPropCall(context, ref)).forEach((ref) => {
++				effect.fnRefs.filter((ref) => isSynchronous(ref.identifier, effect.fn)).filter((ref) => isPropCall(context, ref)).filter((ref) => !isRefCall(context, ref)).filter((ref) => !isContextRegistration(context, effect, ref)).forEach((ref) => {
+ 					const callExpr = getCallExpr(ref);
+ 					if (!callExpr) return;
+ 					const stateRefs = getArgsUpstreamRefs(context, ref, isProp).filter((r) => isState(context, r));
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 8c30368f721b858755531a32d2633b0aee4e1f39..16162fa9b7c5e7549d3e980a3db0c645562f6805 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -254,6 +254,43 @@ const isCallResult = (ref) => {
+ * Includes called references and stable `const` aliases. Returns an empty array
+ * when `ref` is never called or the chain is asynchronous.
+ */
++/**
++* Global schedulers that run a callback argument after the current task, never while the caller runs.
++*/
++const DEFERRED_SCHEDULERS = /* @__PURE__ */ new Set([
++	"setTimeout",
++	"setInterval",
++	"queueMicrotask",
++	"requestAnimationFrame",
++	"requestIdleCallback"
++]);
++/** Promise methods that run a callback argument once the promise settles, never while the caller runs. */
++const PROMISE_CALLBACK_METHODS = /* @__PURE__ */ new Set([
++	"then",
++	"catch",
++	"finally"
++]);
++/**
++* True when `fn` is a function expression passed straight to a global scheduler (`setTimeout(() => ...)`) or to a
++* promise callback method (`p.then(() => ...)`). Its body runs after the call that received it has returned.
++*/
++const isDeferredCallback = (context, fn) => {
++	if (!isFunctionExpression(fn)) return false;
++	const outer = getOutermostWrapper(fn);
++	const call = outer.parent;
++	if (call.type !== "CallExpression" || !call.arguments.includes(outer)) return false;
++	const callee = unwrapExpression(call.callee);
++	if (callee.type === "Identifier") {
++		const calleeRef = getRef(context, callee);
++		return DEFERRED_SCHEDULERS.has(callee.name) && calleeRef !== void 0 && isGlobalRef(calleeRef);
++	}
++	return callee.type === "MemberExpression" && !callee.computed && callee.property.type === "Identifier" && PROMISE_CALLBACK_METHODS.has(callee.property.name);
++};
++/** True when some function enclosing `node` is a deferred callback, so `node` runs after every caller above it. */
++const isInsideDeferredCallback = (context, node) => {
++	for (let current = node.parent; current; current = current.parent) if (isFunction(current) && isDeferredCallback(context, current)) return true;
++	return false;
++};
+ const getSynchronousCallChain = (context, ref) => {
+ 	if (!getCallExpr(ref)) return [];
+ 	const findEnclosingFunction = (node) => {
+@@ -299,7 +336,7 @@ const getSynchronousCallChain = (context, ref) => {
+ 	ascend(context, ref, (upRef) => {
+ 		const callExpr = getCallExpr(upRef);
+ 		const enclosingFn = findEnclosingFunction(callExpr);
+-		if (callExpr && enclosingFn && isSynchronous(callExpr, enclosingFn)) callExprRefs.push(upRef);
++		if (callExpr && enclosingFn && isSynchronous(callExpr, enclosingFn) && !isInsideDeferredCallback(context, callExpr)) callExprRefs.push(upRef);
+ 		else if (isAliasRef(upRef) && isSynchronousAlias(upRef)) callExprRefs.push(upRef);
+ 		else return false;
+ 		return isCallResult(upRef) ? false : void 0;
+@@ -773,6 +810,30 @@ const getSubscribedStateSetters = (context, effect) => {
+ 	for (const ref of cleanupRefs) for (const upRef of getUpstreamRefs(context, ref)) if (upRef.resolved && upRef.resolved.defs.length > 0) cleanupVars.add(upRef.resolved);
+ 	return bodySetters.filter((ref) => getUpstreamRefs(context, ref).some((upRef) => upRef.resolved && cleanupVars.has(upRef.resolved)));
+ };
++/**
++* True when `ref` calls a method on a context value (`scope.report(...)`) and the effect's cleanup calls the same method
++* on the same value: the effect registers with an ancestor for the component's lifetime and the cleanup withdraws it.
++*/
++const isContextRegistration = (context, effect, ref) => {
++	if (!effect.cleanup) return false;
++	const callExpr = getCallExpr(ref);
++	if (!callExpr) return false;
++	const callee = unwrapExpression(callExpr.callee);
++	if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier") return false;
++	const owner = unwrapExpression(callee.object);
++	if (owner.type !== "Identifier" || owner !== ref.identifier) return false;
++	const isContextValue = someVariableInit(ref, (init) => init.type === "CallExpression" && isUseContext(context, init));
++	if (!isContextValue) return false;
++	const method = callee.property.name;
++	return getDownstreamNodes(context, effect.cleanup.argument, "CallExpression").some((cleanupCall) => {
++		const cleanupCallee = unwrapExpression(cleanupCall.callee);
++		if (cleanupCallee.type !== "MemberExpression" || cleanupCallee.computed || cleanupCallee.property.type !== "Identifier") return false;
++		const cleanupOwner = unwrapExpression(cleanupCallee.object);
++		if (cleanupCallee.property.name !== method || cleanupOwner.type !== "Identifier") return false;
++		const cleanupRef = getRef(context, cleanupOwner);
++		return cleanupRef !== void 0 && cleanupRef.resolved !== null && cleanupRef.resolved === ref.resolved;
++	});
++};
+ // src/util/messages.ts
+ /**
+ * Joins names for a message as backtick code spans, with an Oxford comma for
+@@ -1102,7 +1163,7 @@ const plugin = {
+ 			create: (context) => ({ CallExpression: (node) => {
+ 				const effect = getEffect(context, node);
+ 				if (!effect) return;
+-				effect.fnRefs.filter((ref) => isSynchronous(ref.identifier, effect.fn)).filter((ref) => isPropCall(context, ref)).forEach((ref) => {
++				effect.fnRefs.filter((ref) => isSynchronous(ref.identifier, effect.fn)).filter((ref) => isPropCall(context, ref)).filter((ref) => !isRefCall(context, ref)).filter((ref) => !isContextRegistration(context, effect, ref)).forEach((ref) => {
+ 					const callExpr = getCallExpr(ref);
+ 					if (!callExpr) return;
+ 					const stateRefs = getArgsUpstreamRefs(context, ref, isProp).filter((r) => isState(context, r));

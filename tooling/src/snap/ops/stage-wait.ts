@@ -236,7 +236,7 @@ export function stageWaiterTurn(home: string, id: string, deps: StageWaitDeps): 
 
 /** `snap --stage-waiter <ticket>` — the waiter process itself. */
 export async function runStageWaiter(id: string, deps: StageWaitDeps = PROD_STAGE_WAIT_DEPS, home: string = markerRoot(repoRoot())): Promise<number> {
-  for (;;) {
+  while (true) {
     const turn = stageWaiterTurn(home, id, deps);
     if (turn.kind === "exit") {
       return turn.code;
@@ -248,7 +248,7 @@ export async function runStageWaiter(id: string, deps: StageWaitDeps = PROD_STAG
 /** The caller's side: read the ticket until it settles. Collecting a settled ticket removes it. */
 export async function awaitStageWait(home: string, id: string, deps: StageWaitDeps): Promise<StageWaitOutcome> {
   let announced = 0;
-  for (;;) {
+  while (true) {
     const { mine, position } = inQueue(home, deps, (tickets) => ({
       tickets,
       value: { mine: tickets.find((ticket) => ticket.id === id) ?? null, position: stageWaitPosition(tickets, id) },

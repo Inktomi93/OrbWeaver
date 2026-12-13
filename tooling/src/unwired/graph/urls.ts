@@ -643,7 +643,7 @@ const COMPOSING: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.PlusToken, Syntax
 // The expression a value is part of: a template it is a span of, a concatenation, a fallback or a branch.
 function composed(value: Node): Node {
   let at = outermost(value);
-  for (;;) {
+  while (true) {
     const { parent } = at;
     if (isTemplateSpan(parent) && sameNode(parent.expression, at)) {
       at = outermost(parent.parent);
@@ -838,7 +838,7 @@ function* callsReach(flow: Flow, name: Identifier): APIRequestGenerator<boolean>
 // the call that sends the object.
 function holder(value: Node): Node {
   let at = outermost(value);
-  for (;;) {
+  while (true) {
     const { parent } = at;
     if (isPropertyAssignment(parent) && sameNode(parent.initializer, at) && isObjectLiteralExpression(parent.parent)) {
       at = outermost(parent.parent);

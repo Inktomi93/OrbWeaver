@@ -88,7 +88,7 @@ for (const attributed of [false, true]) {
     expect(fixture.requests[0]?.closed).toBe(false);
     fixture.release(0);
     let tail = "";
-    for (;;) {
+    while (true) {
       const part = await reader.read();
       if (part.done) {
         break;

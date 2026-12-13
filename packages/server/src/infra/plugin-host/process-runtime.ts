@@ -585,7 +585,7 @@ class BrokerClient {
   }
 
   async settleBindings(owned: ReadonlySet<Binding>): Promise<void> {
-    for (;;) {
+    while (true) {
       const calls = [...this.bridgeCalls.values()].filter((call) => owned.has(call.binding));
       if (calls.length === 0) {
         return;

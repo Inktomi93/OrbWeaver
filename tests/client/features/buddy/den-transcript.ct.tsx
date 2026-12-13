@@ -158,7 +158,7 @@ test("a step's reasoning and reply print while its model call is still open, the
     wakeSupplier?.();
   };
   const frames = async (signal: AbortSignal): Promise<readonly StreamFrame[]> => {
-    for (;;) {
+    while (true) {
       if (signal.aborted) {
         return [];
       }

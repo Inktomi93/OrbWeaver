@@ -39,7 +39,7 @@ type Field = { readonly field: number; readonly value: number } | { readonly fie
 function varint(bytes: Uint8Array, at: { offset: number }): number {
   let value = 0;
   let scale = 1;
-  for (;;) {
+  while (true) {
     const byte = bytes[at.offset] ?? 0;
     at.offset += 1;
     value += (byte % VARINT_BASE) * scale;

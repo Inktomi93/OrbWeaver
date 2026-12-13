@@ -1805,7 +1805,7 @@ function slotOf(key: Node): Slot {
   const path: Segment[] = [];
   let property: Slot["property"] = null;
   let at = key;
-  for (;;) {
+  while (true) {
     const { parent } = at;
     if (isArrayLiteralExpression(parent)) {
       path.unshift({ kind: "element" });

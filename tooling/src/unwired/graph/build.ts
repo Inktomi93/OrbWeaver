@@ -127,7 +127,7 @@ function throughDoor(node: Node, doors: ReadonlySet<number>): boolean {
     return false;
   }
   let receiver: Node = parent.expression;
-  for (;;) {
+  while (true) {
     if (isCallExpression(receiver) || isNonNullExpression(receiver) || isParenthesizedExpression(receiver)) {
       receiver = receiver.expression;
     } else if (isPropertyAccessExpression(receiver)) {
@@ -1615,7 +1615,7 @@ function constBindingOf(value: Node): VariableDeclaration | undefined {
 function readChain(start: Node): readonly { readonly names: readonly string[]; readonly at: number }[] {
   const names: string[] = [];
   let at = start;
-  for (;;) {
+  while (true) {
     const { parent } = at;
     if (isPropertyAccessExpression(parent) && sameNode(parent.expression, at)) {
       names.push(parent.name.text);

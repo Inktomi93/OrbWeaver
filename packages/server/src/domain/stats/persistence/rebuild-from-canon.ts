@@ -173,7 +173,7 @@ export function canonUnchangedStatement(db: Db, ownerId: UserId, before: CanonSn
  *  owner's whole chat set; a retirement scans only the rooms leaving it, through the same projection. */
 export async function scanMessages(db: Db, rooms: SQL, visit: (row: CanonMessage) => void): Promise<void> {
   let lastId = "";
-  for (;;) {
+  while (true) {
     // keyset PAGINATION over the owner's whole message corpus — the loop exists to bound memory, and one round trip per page is what streaming means. Ends if the rebuild folds server-side.
     const rows = await db.all<CanonMessage>(sql`
       SELECT m.id AS mid, m.character_id AS cid, m.role AS role, m.created_at AS createdAt,
@@ -212,7 +212,7 @@ export async function scanMessages(db: Db, rooms: SQL, visit: (row: CanonMessage
 /** Stream the swipe variants (the NON-selected variants) of `rooms`, keyset-paged on mv.id. */
 export async function scanSwipes(db: Db, rooms: SQL, visit: (row: SwipeRow) => void): Promise<void> {
   let lastId = "";
-  for (;;) {
+  while (true) {
     // keyset PAGINATION over the owner's swipe variants, the sibling of the message scan above. Ends if the rebuild folds server-side.
     const rows = await db.all<SwipeRow>(sql`
       SELECT mv.id AS svid, m.character_id AS cid, m.created_at AS msgCreatedAt, mv.content AS content,
@@ -311,7 +311,7 @@ async function scanLedgerSpend(db: Db, ownerId: UserId, a: Accums): Promise<void
 
 async function scanEmbeddingSpend(db: Db, ownerId: UserId, a: Accums): Promise<void> {
   let lastId = "";
-  for (;;) {
+  while (true) {
     // keyset pagination bounds the retained embedding-call corpus per page, matching the message/swipe scans. Ends if rebuild folds server-side.
     // owner-scoped inside the raw `sql` template (`embedding_calls.owner_id = ownerId`); the `id >` term is the keyset cursor, not a selection by a caller's id. Ends if the template loses its owner term.
     const calls = await db

@@ -108,7 +108,7 @@ COPY --chown=node:node zshrc /home/node/.zshrc
 # it first. Pin to the project's Playwright (pnpm-workspace.yaml catalog `@playwright/test`) so
 # the baked browser revision matches what node_modules resolves at runtime. The browser installs
 # as `node` into ~/.cache/ms-playwright (image layer, not a volume — survives container restarts).
-ARG PLAYWRIGHT_VERSION=1.64.1
+ARG PLAYWRIGHT_VERSION=1.66.0
 USER root
 RUN npx --yes playwright-core@${PLAYWRIGHT_VERSION} install-deps chromium
 USER node

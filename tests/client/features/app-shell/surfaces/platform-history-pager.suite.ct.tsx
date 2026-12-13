@@ -745,7 +745,7 @@ for (const cell of [
       await list.evaluate((node) => {
         node.scrollTop = 0;
       });
-      for (;;) {
+      while (true) {
         const rows = await loadedRows(list);
         await earlier.dispatchEvent("click");
         await expect.poll(() => loadedRows(list)).not.toBe(rows);
@@ -788,7 +788,7 @@ for (const cell of [
       await expect(statement).toHaveRole("status");
       await expect(earlier).toHaveAccessibleDescription(CHAT_HISTORY_PAGER_HINT);
       let loaded = await loadedRows(list);
-      for (;;) {
+      while (true) {
         const rows = loaded;
         await earlier.dispatchEvent("click");
         await expect.poll(() => loadedRows(list)).not.toBe(rows);

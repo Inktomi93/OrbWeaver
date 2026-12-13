@@ -80,7 +80,7 @@ function lowestMatchingIndex(from: string): SQL {
 async function applyOneRename(db: Db, from: string, to: string): Promise<number> {
   const path = sql`('$[' || ${lowestMatchingIndex(from)} || '].name')`;
   let applied = 0;
-  for (;;) {
+  while (true) {
     // the same converge-to-fixpoint migration as the automation half: one pass per matching arm, repeating until zero rows. Ends when json_set can rewrite every matching arm in one statement.
     const rows = await db
       .update(messageVariants)

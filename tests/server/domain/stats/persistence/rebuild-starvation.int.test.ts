@@ -30,7 +30,7 @@ async function outrun(held: Pick<HeldDb, "hold">, h: ChatRoot, act: () => Promis
   );
   let raced = 0;
   try {
-    for (;;) {
+    while (true) {
       const step = await Promise.race([gate.reached.then(() => "held" as const), outcome.then(() => "settled" as const)]);
       if (step === "settled") {
         return { raced, error: await outcome };

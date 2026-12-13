@@ -68,7 +68,7 @@ export const notificationsRoomSource: RoomSourceDef<"notifications"> = {
     // "LIVE-ONLY IN CONTENT, DURABLE IN RECOVERY" and `frame-queue.ts`). A second bound here would be a
     // second answer to a question that already has one.
     if (cursor !== null) {
-      for (;;) {
+      while (true) {
         const page = await service.replaySince({ principal, afterSeq: maxSeq, limit: REPLAY_PAGE });
         for (const view of page) {
           // A replayed row is never a toast: it arrived while the reader was away.

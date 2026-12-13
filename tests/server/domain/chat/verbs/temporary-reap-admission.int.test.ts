@@ -136,7 +136,7 @@ test("a sweep whose delete of one room a live write outruns on every attempt ski
   );
   let hits = 0;
   try {
-    for (;;) {
+    while (true) {
       const step = await Promise.race([gate.reached.then(() => "held" as const), sweeping.then(() => "settled" as const)]);
       if (step === "settled") {
         break;

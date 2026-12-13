@@ -168,7 +168,7 @@ function foundedHistory(
 
 function hasGitWorktreeIdentity(root: string): boolean {
   let ancestor = resolve(root);
-  for (;;) {
+  while (true) {
     // Git also discovers parent worktrees; a worktree .git file is identity, not an absent directory.
     if (lstatSync(join(ancestor, ".git"), { throwIfNoEntry: false }) !== undefined) {
       return true;

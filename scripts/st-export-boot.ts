@@ -103,7 +103,7 @@ try {
   server.stderr?.on("data", (chunk: Buffer) => log.push(chunk.toString()));
   const base = `http://127.0.0.1:${String(port)}`;
   const deadline = Date.now() + READY_TIMEOUT_MS;
-  for (;;) {
+  while (true) {
     const up = await fetch(`${base}/`).then(
       (response) => response.ok,
       () => false,

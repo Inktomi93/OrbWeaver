@@ -5,7 +5,7 @@ import { ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process
 import { closeSync, openSync } from "node:fs";
 import process from "node:process";
 import { toError } from "@orb/kit/error-message";
-import crossSpawn from "cross-spawn";
+import { spawn as crossSpawn, spawnSync as crossSpawnSync } from "cross-spawn";
 import { budget } from "../host/load-budget.ts";
 import { processGroup } from "../host/process-tree.ts";
 import type {
@@ -67,7 +67,7 @@ const DETACHED_GROUP_LEADER = process.platform !== "win32";
  *  cross-spawn adds and quotes correctly — POSIX never touches cross-spawn, since node's own `spawn` is
  *  already correct there. One seam for every door, so a test proves the choice per platform. */
 export function platformSpawn(platform: NodeJS.Platform): { readonly spawn: typeof spawn; readonly spawnSync: typeof spawnSync } {
-  return platform === "win32" ? { spawn: crossSpawn.spawn, spawnSync: crossSpawn.sync } : { spawn, spawnSync };
+  return platform === "win32" ? { spawn: crossSpawn, spawnSync: crossSpawnSync } : { spawn, spawnSync };
 }
 
 const DOORS = platformSpawn(process.platform);

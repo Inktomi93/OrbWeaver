@@ -45,7 +45,7 @@ export async function superviseStart(deps: StartSupervisorDeps): Promise<number>
     deps.register,
     deps.platform,
   );
-  for (;;) {
+  while (true) {
     const spawn = deps.launch();
     if (spawn.kind === "refused") {
       deps.notice(spawn.reason);

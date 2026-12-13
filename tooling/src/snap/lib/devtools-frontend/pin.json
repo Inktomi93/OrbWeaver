@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "playwrightVersion": "1.64.1",
-  "browserVersion": "156.0.8078.4",
-  "chromiumRevision": "f842f52ef39fd97b449eb27cff414bf05a98ddce",
-  "devtoolsFrontendRevision": "2d671c506c4e5f8958b027e26047deb0acfbd7f9",
+  "playwrightVersion": "1.66.0",
+  "browserVersion": "160.0.8195.19",
+  "chromiumRevision": "5a8465c2f0d8a642643ed08b19b7070c354b5cad",
+  "devtoolsFrontendRevision": "270fa6a37f4ee99aa88c18b72065a7fae50073d0",
   "protocolVersion": "1.3",
-  "resourceCount": 499,
-  "decodedBytes": 10537464,
-  "manifestSha256": "95b701c8b6cebf54996419cbabb1dcbb48696a0810709d15a28560eef2ac0f6c"
+  "resourceCount": 502,
+  "decodedBytes": 10600613,
+  "manifestSha256": "6c93fee7b8ccb686538643a531fbe86c0d3518982e2666d12bef2063327e856c"
 }

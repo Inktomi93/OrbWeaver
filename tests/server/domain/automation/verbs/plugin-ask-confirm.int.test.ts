@@ -80,7 +80,7 @@ async function askRoom(): Promise<AskRoom> {
     .subscribeAutomation(h.chatId, AbortSignal.any([cancellation.signal, AbortSignal.timeout(ASK_WAIT_MS)]))
     [Symbol.asyncIterator]();
   const nextRaised = async (): Promise<RaisedAsk> => {
-    for (;;) {
+    while (true) {
       const next = await stream.next();
       if (next.done === true) {
         throw new Error("the automation stream ended before an ask");

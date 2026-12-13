@@ -668,7 +668,8 @@ const ASYNC_SAFETY_RULES: Linter.RulesRecord = {
   "@typescript-eslint/no-floating-promises": ["error", { ignoreVoid: false }],
   "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
   "@typescript-eslint/await-thenable": "error",
-  "@typescript-eslint/no-unnecessary-condition": "error",
+  // Biome's useWhile spells an endless loop `while (true)`; a condition constant only by its type still reports.
+  "@typescript-eslint/no-unnecessary-condition": ["error", { allowConstantLoopConditions: "only-allowed-literals" }],
   "@typescript-eslint/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
   "@typescript-eslint/no-base-to-string": "error",
   "@typescript-eslint/no-unnecessary-type-conversion": "error",
@@ -1109,7 +1110,8 @@ const NATIVE_CONFIG: FlatConfig.Config[] = [
       "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
       "@typescript-eslint/await-thenable": "error",
       "@typescript-eslint/require-await": "error",
-      "@typescript-eslint/no-unnecessary-condition": "error",
+      // Biome's useWhile spells an endless loop `while (true)`; a condition constant only by its type still reports.
+      "@typescript-eslint/no-unnecessary-condition": ["error", { allowConstantLoopConditions: "only-allowed-literals" }],
       "@typescript-eslint/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
       "@typescript-eslint/no-base-to-string": "error",
       "@typescript-eslint/no-unnecessary-type-conversion": "error",

@@ -15,7 +15,7 @@ export const artifactRefSchema = z
   .string()
   .min(1)
   .refine((value) => !(value.startsWith("/") || value.startsWith("../") || value.includes("/../") || value.startsWith("./")), {
-    message: "artifact ref must be a run-relative path without dot traversal",
+    error: "artifact ref must be a run-relative path without dot traversal",
   })
   .brand<"ArtifactRef">();
 export type ArtifactRef = z.infer<typeof artifactRefSchema>;

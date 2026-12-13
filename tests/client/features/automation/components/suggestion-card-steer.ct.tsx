@@ -43,7 +43,7 @@ test("a plugin turn card names its installer apart from its title and opens to t
   const cancellation = new AbortController();
   const events = h.root.app.liveBuses.automation.subscribeAutomation(h.chatId, cancellation.signal)[Symbol.asyncIterator]();
   const raised = (async (): Promise<RaisedAsk> => {
-    for (;;) {
+    while (true) {
       const next = await events.next();
       if (next.done === true) {
         throw new Error("the automation stream ended before an ask");

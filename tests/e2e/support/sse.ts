@@ -168,7 +168,7 @@ async function pumpStream(
 ): Promise<ChatRoomCollectionOutcome> {
   const decoder = new TextDecoder();
   let buffer = "";
-  for (;;) {
+  while (true) {
     const { done, value } = await reader.read();
     if (done) {
       return "stream-ended";

@@ -8,7 +8,8 @@ import { expect } from "@orb/testkit/node";
 import { cookieHeader, createAuthModeRoot, forwardHeaders, signInWithPassword } from "@orb/testkit/node/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createTestEnv } from "@orb/testkit/node/composed";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import type { TRPCClient } from "@trpc/client";
+import { createTRPCClient, httpBatchLink, routerType } from "@trpc/client";
 
 // The link hands its fetch a URL string; a URL or a Request still names its address explicitly.
 function requestAddress(input: Parameters<typeof fetch>[0]): string {
@@ -30,8 +31,9 @@ export function policy(overrides: Partial<SessionsRolePolicyConfig>): SessionsRo
 }
 
 /** The native tRPC client over the mounted wire, sending `headers` with every request. */
-export function wireClient(root: Root, headers: Record<string, string> = {}): ReturnType<typeof createTRPCClient<AppRouter>> {
-  return createTRPCClient<AppRouter>({
+export function wireClient(root: Root, headers: Record<string, string> = {}): TRPCClient<AppRouter> {
+  return createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [
       httpBatchLink({
         url: "http://localhost/api/trpc",

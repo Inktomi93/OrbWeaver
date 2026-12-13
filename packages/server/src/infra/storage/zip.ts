@@ -374,12 +374,10 @@ function inflateWithCap(compressed: Uint8Array, rec: CentralRecord): Uint8Array 
   } catch (err) {
     const code = errnoCode(err);
     if (code === "ERR_BUFFER_TOO_LARGE") {
-      // biome-ignore lint/style/useErrorCause: cause IS forwarded — ZipRejectedError passes its 3rd-arg ErrorOptions to super(); biome only inspects the 2nd constructor arg.
       throw new ZipRejectedError("bomb", `entry ${rec.name} inflates beyond its declared size`, {
         cause: err,
       });
     }
-    // biome-ignore lint/style/useErrorCause: cause IS forwarded — ZipRejectedError passes its 3rd-arg ErrorOptions to super(); biome only inspects the 2nd constructor arg.
     throw new ZipRejectedError("malformed", `entry ${rec.name} is not valid deflate data`, {
       cause: err,
     });

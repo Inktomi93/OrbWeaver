@@ -222,7 +222,7 @@ async function firstSearches(input: {
   const { built, signal, ownerId, at } = input;
   const searches: { readonly atMs: number; readonly ms: number; readonly outcome: string }[] = [];
   const spaces: { readonly atMs: number; readonly status: string }[] = [];
-  for (;;) {
+  while (true) {
     const startedAt = at();
     const attempt = await timed(() =>
       built.services.search.search({ signal, ownerId, query: QUERY, topN: 5, over: "characters", scope: { kind: "owner" }, rerank: false }).then(

@@ -77,7 +77,7 @@ async function loreRoom(): Promise<LoreRoom> {
     await stream.return?.();
   });
   const nextRaised = async (): Promise<RaisedCard> => {
-    for (;;) {
+    while (true) {
       const next = await stream.next();
       if (next.done === true) {
         throw new Error("the automation stream ended before a card");

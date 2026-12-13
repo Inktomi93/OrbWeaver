@@ -45,12 +45,14 @@ function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | typeof TIM
   return Promise.race([promise, new Promise<typeof TIMEOUT_TOKEN>((resolve) => setTimeout(() => resolve(TIMEOUT_TOKEN), ms))]);
 }
 
-// The scope's stack closes the handle the helper opened, so no case leaves a database client behind.
-async function countedDb(resources: AsyncDisposableStack): Promise<Awaited<ReturnType<typeof freshCountedDb>>> {
+// The scope's stack owns and closes the handle the helper opened, so the case gets it without its dispose method.
+type StackOwned<T> = Omit<T, typeof Symbol.dispose | typeof Symbol.asyncDispose>;
+
+async function countedDb(resources: AsyncDisposableStack): Promise<StackOwned<Awaited<ReturnType<typeof freshCountedDb>>>> {
   return resources.use(await freshCountedDb());
 }
 
-async function heldDb(resources: AsyncDisposableStack): Promise<Awaited<ReturnType<typeof freshHeldDb>>> {
+async function heldDb(resources: AsyncDisposableStack): Promise<StackOwned<Awaited<ReturnType<typeof freshHeldDb>>>> {
   return resources.use(await freshHeldDb());
 }
 

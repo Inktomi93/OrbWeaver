@@ -300,7 +300,6 @@ async function openDirectory(zipPath: string): Promise<{ readonly directory: Zip
       reason = sniffNonZip(head.subarray(0, bytesRead));
     }
     await handle.close();
-    // biome-ignore lint/style/useErrorCause: cause IS forwarded — ProfileZipRefused passes its 3rd-arg options to super(); biome only inspects the 2nd constructor arg (same exemption ZipRejectedError carries).
     throw new ProfileZipRefused(reason, err.message, { cause: err, ...(reason === "too-large" ? { status: HTTP_STATUS.contentTooLarge } : {}) });
   }
 }

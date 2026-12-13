@@ -215,7 +215,7 @@ async function idleFailure<T>(
   let awaitingBody = true;
   let firedIdle = false;
   try {
-    for (;;) {
+    while (true) {
       const bodyPhase = awaitingBody;
       const window = await Promise.race([outcome.then(() => undefined), timer.next((requested) => requested.ms === 50 || !bodyPhase, cleanup.signal)]);
       if (window === undefined) {

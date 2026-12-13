@@ -62,7 +62,7 @@ async function sha256OfFile(path: string): Promise<string> {
     const hash = createHash("sha256");
     const buffer = Buffer.allocUnsafe(READ_CHUNK_BYTES);
     let position = 0;
-    for (;;) {
+    while (true) {
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
       if (bytesRead === 0) {
         return hash.digest("hex");

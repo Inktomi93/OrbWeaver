@@ -51,7 +51,7 @@ function readerItems<T>(reader: ItemReader<T>): { readonly items: AsyncGenerator
     throw error;
   };
   async function* items(): AsyncGenerator<T> {
-    for (;;) {
+    while (true) {
       const next = await reader.read().catch(sourceFailure);
       if (next.done) {
         return;

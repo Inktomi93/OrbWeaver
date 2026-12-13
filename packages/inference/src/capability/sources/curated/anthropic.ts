@@ -366,7 +366,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "@ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-5 entry: supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
+      cite: "@ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12), the claude-opus-5 entry: supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
     },
   },
   {
@@ -425,7 +425,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
+      cite: "sampling {} = @ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
     },
   },
   {
@@ -457,7 +457,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
+      cite: "sampling {} = @ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
     },
   },
   {
@@ -551,7 +551,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "@ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06): rejectsSamplingParameters true for claude-sonnet-5, false for claude-sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+      cite: "@ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12): rejectsSamplingParameters true for claude-sonnet-5, false for claude-sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
   {
@@ -735,7 +735,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 probe anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic@4.0.115 getModelCapabilities (re-read 2026-12-06), the claude-fable-5 and claude-fable-5-1 entries: rejectsSamplingParameters: true",
+      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 probe anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12), the claude-fable-5 and claude-fable-5-1 entries: rejectsSamplingParameters: true",
     },
   },
   {
@@ -937,7 +937,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-27",
-      cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic@4.0.115 (re-read 2026-12-06): the provider options' adaptive thinking arm admits blockBinding, the request builder maps it to block_binding and adds the thinking-binding-controls-2026-08-01 beta, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there; a fourth arm with no thinking type carries blockBinding alone. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (the OpenRouter probe sweep): each prefix_binding_mismatch drop returned 200",
+      cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic@4.0.119 (re-read 2026-12-12): the provider options' adaptive thinking arm admits blockBinding, the request builder maps it to block_binding and adds the thinking-binding-controls-2026-08-01 beta, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there; a fourth arm with no thinking type carries blockBinding alone. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (the OpenRouter probe sweep): each prefix_binding_mismatch drop returned 200",
     },
   },
   {

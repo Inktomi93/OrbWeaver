@@ -173,7 +173,7 @@ export async function openVerifiedArchive(path: string, sha256: string): Promise
     const hash = createHash("sha256");
     const chunk = new Uint8Array(ARCHIVE_READ_CHUNK_BYTES);
     let position = 0;
-    for (;;) {
+    while (true) {
       const { bytesRead } = await handle.read(chunk, 0, chunk.length, position);
       if (bytesRead === 0) {
         break;

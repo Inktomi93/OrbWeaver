@@ -15,6 +15,9 @@ import { sameModel } from "#identity";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const count = z.int().nonnegative();
+// `cacheCreation` splits a row's cache writes by retention. A turn marks every write with the one retention in
+// `IterationsSent.cacheWriteTtl`, so the split restates `cacheCreationInputTokens` and the fold prices it from there.
+type ReadIterationKey = Exclude<keyof AnthropicUsageIteration, "cacheCreation">;
 const iterationSchema = z
   .object({
     type: z.string(),
@@ -23,7 +26,7 @@ const iterationSchema = z
     outputTokens: count,
     cacheCreationInputTokens: count.optional(),
     cacheReadInputTokens: count.optional(),
-  } satisfies Record<keyof AnthropicUsageIteration, z.ZodType>)
+  } satisfies Record<ReadIterationKey, z.ZodType>)
   .strip();
 type Iteration = z.infer<typeof iterationSchema>;
 const iterationsMetadataSchema = z.object({ iterations: z.array(iterationSchema).nullish() }).strip();

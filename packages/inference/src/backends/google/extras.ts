@@ -59,7 +59,9 @@ const ASPECT_RATIOS = everyMember<NonNullable<ImageConfig["aspectRatio"]>>()([
   "1:4",
   "4:1",
 ]);
-const IMAGE_SIZES = everyMember<NonNullable<ImageConfig["imageSize"]>>()(["1K", "2K", "4K", "512"]);
+const IMAGE_SIZES = everyMember<NonNullable<ImageConfig["imageSize"]>>()(["1K", "2K", "4K", "8K", "512"]);
+const IMAGE_BACKGROUNDS = everyMember<NonNullable<ImageConfig["background"]>>()(["AUTO", "TRANSPARENT", "OPAQUE"]);
+const IMAGE_TASKS = everyMember<NonNullable<ImageConfig["task"]>>()(["UPSCALE", "SVG_LAYERING"]);
 const PERSON_GENERATION = everyMember<NonNullable<ImageConfig["personGeneration"]>>()([
   "PERSON_GENERATION_UNSPECIFIED",
   "ALLOW_ALL",
@@ -89,6 +91,8 @@ const GOOGLE_EXTRAS_SCHEMAS = {
     .object({
       aspectRatio: z.enum(ASPECT_RATIOS).optional(),
       imageSize: z.enum(IMAGE_SIZES).optional(),
+      background: z.enum(IMAGE_BACKGROUNDS).optional(),
+      task: z.enum(IMAGE_TASKS).optional(),
       personGeneration: z.enum(PERSON_GENERATION).optional(),
       prominentPeople: z.enum(PROMINENT_PEOPLE).optional(),
       imageOutputOptions: z

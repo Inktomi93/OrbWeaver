@@ -154,7 +154,6 @@
     "@orb/db": "workspace:*",
     "@orb/ui": "workspace:*",
     "@trpc/client": "catalog:",
-    "@types/cross-spawn": "catalog:",
     "drizzle-orm": "catalog:",
     "lighthouse": "catalog:",
     "puppeteer-core": "catalog:",

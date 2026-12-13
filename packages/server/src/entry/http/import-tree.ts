@@ -210,7 +210,6 @@ export async function stagePart(stagedRoot: string, relTarget: string, bytes: Ui
     // own names are at fault, so the refusal is typed, never a server failure.
     const code = errnoCode(err);
     if (code === "EEXIST" || code === "ENOTDIR" || code === "EISDIR" || code === "ENAMETOOLONG") {
-      // biome-ignore lint/style/useErrorCause: cause IS forwarded — TreeRejected passes its 3rd-arg ErrorOptions to super(); biome only inspects the 2nd constructor arg (same exemption ZipRejectedError carries).
       throw new TreeRejected(HTTP_STATUS.badRequest, `conflicting paths in the upload near: ${relTarget}`, {
         cause: err,
       });

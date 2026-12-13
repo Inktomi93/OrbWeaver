@@ -40,7 +40,7 @@ export function createControlledTimers(clock: Clock): ControlledTimers {
     armed: () => [...pending.values()].map((timer) => timer.ms),
     advance: (ms): void => {
       const until = clock.now() + ms;
-      for (;;) {
+      while (true) {
         const next = [...pending.entries()].filter(([, candidate]) => candidate.dueAt <= until).toSorted((a, b) => a[1].dueAt - b[1].dueAt)[0];
         if (next === undefined) {
           break;

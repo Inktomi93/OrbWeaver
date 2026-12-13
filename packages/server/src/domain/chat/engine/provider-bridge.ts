@@ -257,7 +257,7 @@ function createChunkPump<T>(): {
     wake();
   };
   async function* drain(): AsyncGenerator<T> {
-    for (;;) {
+    while (true) {
       if (queue.length > 0) {
         yield queue.shift() as T;
         continue;
