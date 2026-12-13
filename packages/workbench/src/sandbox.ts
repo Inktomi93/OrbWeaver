@@ -25,15 +25,13 @@ const launches = new Map<SandboxKind, SandboxLaunch | SandboxGrantError>();
  * @throws {@link SandboxGrantError} when the read grants cannot be built or miss the entry
  */
 function sandboxLaunch(kind: SandboxKind): SandboxLaunch {
-  let launch = launches.get(kind);
-  if (launch === undefined) {
+  const launch = launches.getOrInsertComputed(kind, () => {
     try {
-      launch = buildLaunch(kind, SOURCE_DIRECTORY, HOST_LAYOUT);
+      return buildLaunch(kind, SOURCE_DIRECTORY, HOST_LAYOUT);
     } catch (error) {
-      launch = error instanceof SandboxGrantError ? error : new SandboxGrantError(`the ${kind} child's read grants failed: ${String(error)}`);
+      return error instanceof SandboxGrantError ? error : new SandboxGrantError(`the ${kind} child's read grants failed: ${String(error)}`);
     }
-    launches.set(kind, launch);
-  }
+  });
   if (launch instanceof SandboxGrantError) {
     throw launch;
   }

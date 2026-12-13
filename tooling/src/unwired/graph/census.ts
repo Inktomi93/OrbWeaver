@@ -482,9 +482,7 @@ class Census {
     if (product && expected.some((role) => READS.has(role))) {
       tally.unreadProductReads += 1;
       const member = `${bucket} ${label}`;
-      if (!tally.unreadMembers.has(member)) {
-        tally.unreadMembers.set(member, line);
-      }
+      tally.unreadMembers.getOrInsert(member, line);
     }
   }
 

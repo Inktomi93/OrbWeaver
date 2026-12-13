@@ -209,9 +209,7 @@ function docTokens(root: string): DocTokens {
   const first = new Map<string, string>();
   const lines = new Map<string, DocLine[]>();
   const note = (name: string, at: string): void => {
-    if (!first.has(name)) {
-      first.set(name, at);
-    }
+    first.getOrInsert(name, at);
   };
   for (const file of globSync([...PROMISE_DOCS], { cwd: root, exclude: (path) => path.includes("node_modules") }).sort()) {
     for (const [index, text] of readFileSync(join(root, file), "utf8").split("\n").entries()) {

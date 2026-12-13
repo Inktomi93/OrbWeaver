@@ -337,11 +337,8 @@ function editorLine(
   site: { readonly file: string; readonly pos: number; readonly startLine: number },
   texts: Map<string, { readonly text: string } | null>,
 ): number {
-  if (!texts.has(site.file)) {
-    texts.set(site.file, readEditorText(join(root, site.file)));
-  }
-  const held = texts.get(site.file);
-  return held === null || held === undefined ? site.startLine + 1 : editorLineOf(held, site.pos);
+  const held = texts.getOrInsertComputed(site.file, () => readEditorText(join(root, site.file)));
+  return held === null ? site.startLine + 1 : editorLineOf(held, site.pos);
 }
 
 function errorsOf(root: string, program: Program, files?: readonly string[]): readonly ErrorFact[] {

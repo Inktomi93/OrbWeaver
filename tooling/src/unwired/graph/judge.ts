@@ -191,10 +191,7 @@ class Sources implements Disposable {
   }
 
   #source(file: string): SourceFile | undefined {
-    if (!this.#files.has(file)) {
-      this.#files.set(file, this.#holder(file)?.source(file));
-    }
-    return this.#files.get(file);
+    return this.#files.getOrInsertComputed(file, () => this.#holder(file)?.source(file));
   }
 
   // A site the build recorded in a file a program holds, keyed as the search keys a hit on the name starting there.

@@ -593,9 +593,7 @@ function shadowedBySpread(node: Node | undefined): ReadonlySet<string> {
 function siteNodesOf(sites: FileSites): ReadonlyMap<number, Node> {
   const out = new Map<number, Node>();
   const add = (at: number, node: Node): void => {
-    if (!out.has(at)) {
-      out.set(at, node);
-    }
+    out.getOrInsert(at, node);
   };
   for (const { node } of sites.handedWhole) {
     const value = isSpreadElement(node) ? node.expression : node;

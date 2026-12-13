@@ -694,9 +694,7 @@ export function homeFiles(configs: readonly string[], lists: ReadonlyMap<string,
   for (const pick of [(files: WorldFiles): ReadonlySet<string> => files.roots, (files: WorldFiles): ReadonlySet<string> => files.held]) {
     for (const config of configs) {
       for (const file of pick(lists.get(config) as WorldFiles)) {
-        if (!home.has(file)) {
-          home.set(file, config);
-        }
+        home.getOrInsert(file, config);
       }
     }
   }

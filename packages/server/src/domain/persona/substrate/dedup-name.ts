@@ -12,10 +12,7 @@ import { foldPersonaName } from "#primitives/serde/persona";
 export function indexByDedupName(rows: readonly { readonly id: PersonaId; readonly name: string }[]): Map<string, PersonaId> {
   const byName = new Map<string, PersonaId>();
   for (const row of rows) {
-    const key = foldPersonaName(row.name);
-    if (!byName.has(key)) {
-      byName.set(key, row.id);
-    }
+    byName.getOrInsert(foldPersonaName(row.name), row.id);
   }
   return byName;
 }
