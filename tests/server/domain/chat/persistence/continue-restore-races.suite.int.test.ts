@@ -4,11 +4,31 @@ import { chatEvents, messageVariants, statsCanonVersions } from "@orb/db";
 import { ChatOperationError } from "@orb/server/domain/chat";
 import { expect, test } from "@orb/testkit/node";
 import { eq } from "drizzle-orm";
+import { beforeAll } from "vitest";
 import { TOOL_SIGNATURE } from "../engine/inline-image-physical.ts";
-import { SIGNED_NEXT_SCRIPT, signedContinuation } from "./continue-physical.ts";
+import type { SignedContinuation, SignedRoom } from "./continue-physical.ts";
+import { SIGNED_NEXT_SCRIPT, signedRoom } from "./continue-physical.ts";
+
+// The guest host's boot dominates a case, so both cases share one room and each continues a chat of its own.
+const shared = Promise.withResolvers<SignedRoom>();
+beforeAll(async (): Promise<() => Promise<void>> => {
+  const room = await signedRoom().catch((error: unknown) => {
+    shared.reject(error);
+    throw error;
+  });
+  shared.resolve(room);
+  return async (): Promise<void> => {
+    await room[Symbol.asyncDispose]();
+  };
+});
+
+async function signedContinuation(): Promise<SignedRoom & SignedContinuation> {
+  const room = await shared.promise;
+  return { ...room, ...(await room.continuation()) };
+}
 
 test("a newer signed tool continuation fences a stale undo without changing its private snapshot, versions or events", async () => {
-  await using f = await signedContinuation();
+  const f = await signedContinuation();
   const { h } = f.image;
   expect(f.before.content).toBe("Base.A.");
   expect(f.before.metadata?.continuationTools?.before).toHaveLength(1);
@@ -44,7 +64,7 @@ test("a newer signed tool continuation fences a stale undo without changing its 
 });
 
 test("native undo and revert retain exact signed parts and tool phases while public views withhold signatures", async () => {
-  await using f = await signedContinuation();
+  const f = await signedContinuation();
   const { h } = f.image;
   const args = { principal: h.owner, chatId: f.chatId, messageId: f.slot.id };
   const undone = await h.root.services.chat.undoContinue(args);

@@ -17,7 +17,7 @@ import {
   plantLegacyZeroCanon,
 } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
-import { wireOf } from "../../chat/scenario-physical.ts";
+import { importTranscript, wireOf } from "../../chat/scenario-physical.ts";
 
 const OPENING = "The opening oath is sworn at the old gate.";
 // Well past the fresh window plus the protect tail, so only the settled window can carry the opening row.
@@ -35,15 +35,17 @@ test("a cold lore pass over a room numbered from seq 0 summarizes that opening r
     images: [],
   });
   await using h = await createChatRoot({ providerFetch: physical.execute, memoryEnabled: false });
-  for (let index = 0; index < ROWS; index += 1) {
-    await h.caller.chat.commitMessage({ chatId: h.chatId, timeZone: UTC_TIME_ZONE, content: index === 0 ? OPENING : `Beat ${index} at the gate.` });
-  }
-  await plantLegacyZeroCanon(h.root, h.chatId);
+  // One production import writes the whole history; a hundred committed messages cost seconds the case does not need.
+  const chatId = await importTranscript(
+    h,
+    Array.from({ length: ROWS }, (_, index) => ({ user: true, text: index === 0 ? OPENING : `Beat ${index} at the gate.` })),
+  );
+  await plantLegacyZeroCanon(h.root, chatId);
   const book = await h.root.services.worldInfo.createBook({ principal: h.owner, input: createBookSchema.parse({ name: "Gate lore" }) });
-  await h.root.services.worldInfo.attachToChat({ principal: h.owner, chatId: h.chatId, bookId: book.id });
+  await h.root.services.worldInfo.attachToChat({ principal: h.owner, chatId, bookId: book.id });
   const rule = await h.root.services.automation.createRule({
     principal: h.owner,
-    chatId: h.chatId,
+    chatId,
     name: "Gate lore",
     trigger: { bus: "chat", type: "messageCommitted" },
     predicateCel: "false",
