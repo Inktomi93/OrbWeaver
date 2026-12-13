@@ -12,3 +12,5 @@ export type Pass = (typeof PASSES)[number];
 /** The data key a survey reports its rows under, and the one a scan reports its module statements under. */
 export const SURVEY_KEY = "survey";
 export const SCAN_KEY = "scan";
+/** The travelling suites' moves, old test path to mirror path, in the plan shape `move-module-files` reads. */
+export const SUITE_MOVES_FILE = "codemod-module-moves.json";

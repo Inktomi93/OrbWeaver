@@ -14,7 +14,8 @@ import { domainFolderOf, domainRankOf, ranksBelow } from "../../../floor/shared-
 import type { PlanReader } from "../../lib/plan.ts";
 import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { splitRowKey } from "../../lib/site-key.ts";
-import { resolveModule, spellFor } from "./modules.ts";
+import type { DoorExport } from "./modules.ts";
+import { resolveModule, spellFor, spellForTest, spellThroughDoor } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
 
 /** One planned move. */
@@ -103,6 +104,8 @@ export interface FileOrders {
   readonly arrives: { readonly text: string; readonly imports: readonly ImportLine[] } | null;
   /** Re-export or import specifiers of a moved name to drop: the name, and the files their specifier may name. */
   readonly drops: readonly { readonly name: string; readonly sources: readonly string[] }[];
+  /** Re-exports this door barrel gains, so moved code in another package can import a name through it. */
+  readonly reexports: readonly { readonly name: string; readonly from: string; readonly typeOnly: boolean }[];
 }
 
 /** One import the destination needs, spelled for it. */
@@ -135,6 +138,8 @@ export interface Joined {
   readonly creates: Readonly<Record<string, string>>;
   readonly importMoves: readonly ImportMove[];
   readonly keys: Readonly<Record<string, readonly KeyOrder[]>>;
+  /** Suites that travel with the code they test, old path to mirror path: the plan `move-module-files` reads. */
+  readonly suites: Readonly<Record<string, string>>;
 }
 
 const PORTS = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)\.ts$/u;
@@ -169,6 +174,8 @@ interface GroupPlan {
   readonly drops: readonly { readonly file: string; readonly name: string; readonly sources: readonly string[] }[];
   readonly importers: readonly { readonly file: string; readonly specifier: string; readonly name: string; readonly to: string }[];
   readonly keyed: readonly { readonly file: string; readonly order: KeyOrder }[];
+  readonly doorExports: readonly (DoorExport & { readonly typeOnly: boolean })[];
+  readonly suites: readonly { readonly file: string; readonly to: string }[];
 }
 
 const domainOf = (path: string): string | null => domainFolderOf(path);
@@ -193,13 +200,17 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
     : null;
 }
 
-function neededLines(group: SurveyedGroup, refusals: MutablePlan["refusals"]): readonly ImportLine[] {
+function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports">): readonly ImportLine[] {
   const lines: ImportLine[] = [];
-  const spell = (target: string, name: string): string | null => {
+  const spell = (target: string, name: string, typeOnly: boolean): string | null => {
     try {
-      return spellFor(group.to, target, name);
+      const { specifier, reexport } = spellThroughDoor(group.to, target, name);
+      if (reexport !== null) {
+        plan.doorExports.push({ ...reexport, typeOnly });
+      }
+      return specifier;
     } catch (error) {
-      refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
+      plan.refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
       return null;
     }
   };
@@ -210,15 +221,15 @@ function neededLines(group: SurveyedGroup, refusals: MutablePlan["refusals"]): r
     }
     const edge = target === null ? null : edgeRefusal(group.to, target);
     if (edge !== null) {
-      refusals.push(edge);
+      plan.refusals.push(edge);
     }
-    const specifier = target === null ? needed.specifier : spell(target, needed.imported);
+    const specifier = target === null ? needed.specifier : spell(target, needed.imported, needed.typeOnly);
     if (specifier !== null) {
       lines.push({ ...needed, specifier });
     }
   }
   for (const name of group.departure.kept) {
-    const specifier = spell(group.file, name);
+    const specifier = spell(group.file, name, false);
     if (specifier !== null) {
       lines.push({ specifier, imported: name, local: name, typeOnly: false });
     }
@@ -246,7 +257,7 @@ function statementPlan(
   } else if (statement.kind === "export" || statement.file === group.to) {
     plan.drops.push({ file: statement.file, name: exposed.as, sources: exposed.sources });
   } else {
-    plan.importers.push(...importerPlan(group, statement, exposed.as, plan.refusals));
+    plan.importers.push(...importerPlan(group, statement, exposed.as, plan));
   }
 }
 
@@ -254,10 +265,13 @@ type MutablePlan = { -readonly [K in keyof GroupPlan]: GroupPlan[K] extends read
 
 function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[]): GroupPlan {
   const refusals: MutablePlan["refusals"] = [];
-  const importLines = [...neededLines(group, refusals)];
+  const doorExports: MutablePlan["doorExports"] = [];
+  const importLines = [...neededLines(group, { refusals, doorExports })];
   const plan: MutablePlan = {
     refusals,
     importLines,
+    doorExports,
+    suites: [],
     drops: [],
     importers: [],
     keyed: group.departure.exported.map((name) => ({
@@ -277,7 +291,35 @@ function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[]): 
   return plan;
 }
 
-function importerPlan(group: SurveyedGroup, statement: ScannedStatement, name: string, refusals: MutablePlan["refusals"]): GroupPlan["importers"] {
+const TESTS = "tests/";
+const PACKAGE_SOURCE = /^packages\/(?<pkg>[^/]+)\/src\/(?<rest>.+)$/u;
+
+// The mirror of a production path in the test tree: `packages/<pkg>/src/<dir>/` is tested under `tests/<pkg>/<dir>/`.
+const mirrorDir = (path: string): string | null => {
+  const found = PACKAGE_SOURCE.exec(path)?.groups;
+  return found?.["pkg"] === undefined || found["rest"] === undefined
+    ? null
+    : `${TESTS}${found["pkg"]}/${found["rest"].slice(0, found["rest"].lastIndexOf("/") + 1)}`;
+};
+
+// A suite under the source package's mirror travels with the code it tests, to the destination's mirror directory. A
+// suite elsewhere tests something else that reads the moved code, and stays.
+function suiteFor(group: SurveyedGroup, test: string, suites: MutablePlan["suites"]): void {
+  const sourceMirror = mirrorDir(group.file);
+  const destinationMirror = mirrorDir(group.to);
+  const pkg = PACKAGE_SOURCE.exec(group.file)?.groups?.["pkg"];
+  if (sourceMirror === null || destinationMirror === null || pkg === undefined || !test.startsWith(`${TESTS}${pkg}/`)) {
+    return;
+  }
+  suites.push({ file: test, to: `${destinationMirror}${test.slice(test.lastIndexOf("/") + 1)}` });
+}
+
+function importerPlan(
+  group: SurveyedGroup,
+  statement: ScannedStatement,
+  name: string,
+  { refusals, suites }: Pick<MutablePlan, "refusals" | "suites">,
+): GroupPlan["importers"] {
   const from = domainOf(statement.file);
   const into = domainOf(group.to);
   if (from !== null && into !== null && from !== into) {
@@ -285,6 +327,10 @@ function importerPlan(group: SurveyedGroup, statement: ScannedStatement, name: s
     return [];
   }
   try {
+    if (statement.file.startsWith(TESTS)) {
+      suiteFor(group, statement.file, suites);
+      return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];
+    }
     return [{ file: statement.file, specifier: statement.specifier, name, to: spellFor(statement.file, group.to, name) }];
   } catch (error) {
     refusals.push({ outcome: "importer-needs-door", detail: `${statement.file}: ${error instanceof Error ? error.message : String(error)}` });
@@ -315,15 +361,24 @@ function groupRefusals(group: SurveyedGroup, plan: GroupPlan, declaredAt: Declar
 }
 
 interface Building {
-  readonly orders: Record<string, { departs: string[]; arrives: { text: string; imports: ImportLine[] } | null; drops: FileOrders["drops"][number][] }>;
+  readonly orders: Record<
+    string,
+    {
+      departs: string[];
+      arrives: { text: string; imports: ImportLine[] } | null;
+      drops: FileOrders["drops"][number][];
+      reexports: FileOrders["reexports"][number][];
+    }
+  >;
   readonly moves: Map<string, { from: string; to: string; names: Record<string, string>; files: string[] }>;
   readonly keys: Record<string, KeyOrder[]>;
+  readonly suites: Record<string, string>;
 }
 
 // A group that passed every check, written into the orders, the importer moves and the keys.
 function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): void {
   const orderOf = (file: string): Building["orders"][string] => {
-    building.orders[file] ??= { departs: [], arrives: null, drops: [] };
+    building.orders[file] ??= { departs: [], arrives: null, drops: [], reexports: [] };
     return building.orders[file];
   };
   orderOf(group.file).departs.push(group.to);
@@ -345,12 +400,21 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
   for (const { file, order } of plan.keyed) {
     building.keys[file] = [...(building.keys[file] ?? []), order];
   }
+  for (const { door, name, from, typeOnly } of plan.doorExports) {
+    const reexports = orderOf(door).reexports;
+    if (!reexports.some((each) => each.name === name)) {
+      reexports.push({ name, from, typeOnly });
+    }
+  }
+  for (const { file, to } of plan.suites) {
+    building.suites[file] = to;
+  }
 }
 
 /** The groups joined with the scan: every row's outcome, and every file's orders for the groups no check refused. */
 export function joinGroups(groups: readonly SurveyedGroup[], scanned: readonly ScannedStatement[], declaredAt: DeclaredAt): Joined {
   const outcomes: RowOutcome[] = [];
-  const building: Building = { orders: {}, moves: new Map(), keys: {} };
+  const building: Building = { orders: {}, moves: new Map(), keys: {}, suites: {} };
   for (const group of groups) {
     if (group.departure.rows.some(({ refusal }) => refusal !== null)) {
       outcomes.push(...group.departure.rows.map(({ row, refusal, detail }) => ({ row, outcome: refusal ?? "split-helper", detail })));
@@ -383,6 +447,7 @@ export function joinGroups(groups: readonly SurveyedGroup[], scanned: readonly S
     creates,
     importMoves: [...building.moves.values()].map((move) => ({ ...move, files: [...new Set(move.files)] })),
     keys: building.keys,
+    suites: building.suites,
   };
 }
 

@@ -215,7 +215,29 @@ function edit(top: Node, file: string, plan: string, orders: FileOrders): readon
   for (const _ of drops) {
     count("dropped", file);
   }
+  if (orders.reexports.length > 0) {
+    const end = top.range().end.index;
+    edits.push({ startPos: end, endPos: end, insertedText: `${top.text().endsWith("\n") ? "" : "\n"}${reexportLines(orders.reexports)}\n` });
+    for (const _ of orders.reexports) {
+      count("re-exported", file);
+    }
+  }
   return edits;
+}
+
+// A door barrel's new re-export statements, one per module and kind, names sorted.
+function reexportLines(reexports: FileOrders["reexports"]): string {
+  const byModule = Map.groupBy(reexports, ({ from, typeOnly }) => `${typeOnly ? "type " : ""}${from}`);
+  return [...byModule]
+    .map(([key, names]) => {
+      const typeOnly = key.startsWith("type ");
+      const from = typeOnly ? key.slice("type ".length) : key;
+      return `export ${typeOnly ? "type " : ""}{ ${names
+        .map(({ name }) => name)
+        .toSorted()
+        .join(", ")} } from "${from}";`;
+    })
+    .join("\n");
 }
 
 // --- params ---------------------------------------------------------------------------------------------------------
@@ -226,7 +248,8 @@ const readKeyOrders: PlanReader<ReadonlyMap<string, readonly unknown[]>> = planE
 const isKeyOrder = (value: unknown): value is KeyOrder =>
   isRecord(value) && typeof value["row"] === "string" && typeof value["local"] === "string" && typeof value["declares"] === "boolean";
 
-const isFileOrders = (value: unknown): value is FileOrders => isRecord(value) && Array.isArray(value["departs"]) && Array.isArray(value["drops"]);
+const isFileOrders = (value: unknown): value is FileOrders =>
+  isRecord(value) && Array.isArray(value["departs"]) && Array.isArray(value["drops"]) && Array.isArray(value["reexports"]);
 
 const codemod: Codemod<TSX> = withCounts((root, options) => {
   const file = root.relativeFilename();

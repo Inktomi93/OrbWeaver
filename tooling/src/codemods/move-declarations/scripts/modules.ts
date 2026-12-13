@@ -143,19 +143,35 @@ export function exportsName(door: string, name: string, target: string): boolean
   });
 }
 
+/** A re-export a door barrel must gain so a moved declaration's import can name it there. */
+export interface DoorExport {
+  /** The door barrel. */
+  readonly door: string;
+  readonly name: string;
+  /** The specifier the barrel re-exports it from. */
+  readonly from: string;
+}
+
+/** How `importer` spells an import of `name` from `target`, and the re-export its door must gain first, if any. */
+export interface DoorSpelling {
+  readonly specifier: string;
+  readonly reexport: DoorExport | null;
+}
+
 /**
  * The specifier `importer` writes to import `name` from the file `target`: the import policy's form inside one package,
- * else the door of `target`'s package that opens on it or on the nearest index above it.
+ * else the door of `target`'s package that opens on it or on the nearest index above it. A door that does not export
+ * `name` yet is named with the re-export it must gain.
  *
- * @throws Error naming the reason when no door opens on `target`, or the door does not export `name`.
+ * @throws Error naming the reason when no door opens on `target`.
  */
-export function spellFor(importer: string, target: string, name: string): string {
+export function spellThroughDoor(importer: string, target: string, name: string): DoorSpelling {
   const pkg = packageOf(target);
   if (pkg === undefined) {
     throw new Error(`${target} sits outside every package's src`);
   }
   if (packageOf(importer) === pkg) {
-    return planSpecifier(importer, target, packageManifest);
+    return { specifier: planSpecifier(importer, target, packageManifest), reexport: null };
   }
   const doors = [...doorsOf(pkg)].filter(([, opens]) => opens === target || (opens.endsWith("/index.ts") && target.startsWith(`${dirOf(opens)}/`)));
   const [door] = doors.toSorted(([, a], [, b]) => b.length - a.length);
@@ -163,8 +179,37 @@ export function spellFor(importer: string, target: string, name: string): string
     throw new Error(`no door of packages/${pkg} opens on ${target}`);
   }
   const [key, file] = door;
-  if (!exportsName(file, name, target)) {
-    throw new Error(`the door ${file} does not export ${name}`);
+  const specifier = key === "." ? `${WORKSPACE_SCOPE}${pkg}` : `${WORKSPACE_SCOPE}${pkg}/${key.slice(2)}`;
+  return { specifier, reexport: exportsName(file, name, target) ? null : { door: file, name, from: planSpecifier(file, target, packageManifest) } };
+}
+
+/**
+ * The specifier an importer outside every package, a test, writes for `target`: the root manifest's alias. A test
+ * never gains a door export; its reach is the dependency policy's to grant.
+ *
+ * @throws Error when no root alias covers `target`.
+ */
+export function spellForTest(target: string): string {
+  const aliases = parsePlan(JSON.stringify(manifest(ROOT_MANIFEST) ?? {}), planImports);
+  for (const [key, value] of aliases) {
+    const [head = key, tail = ""] = key.split("*");
+    const [valueHead = "", valueTail = ""] = typeof value === "string" ? value.replace(/^\.\//u, "").split("*") : [];
+    if (typeof value === "string" && valueHead !== "" && target.startsWith(valueHead) && target.endsWith(valueTail)) {
+      return `${head}${target.slice(valueHead.length, target.length - valueTail.length)}${tail}`;
+    }
   }
-  return key === "." ? `${WORKSPACE_SCOPE}${pkg}` : `${WORKSPACE_SCOPE}${pkg}/${key.slice(2)}`;
+  throw new Error(`no root alias covers ${target}`);
+}
+
+/**
+ * The specifier `importer` writes to import `name` from the file `target`, through a door that already exports it.
+ *
+ * @throws Error naming the reason when no door opens on `target`, or the door does not export `name`.
+ */
+export function spellFor(importer: string, target: string, name: string): string {
+  const { specifier, reexport } = spellThroughDoor(importer, target, name);
+  if (reexport !== null) {
+    throw new Error(`the door ${reexport.door} does not export ${name}`);
+  }
+  return specifier;
 }

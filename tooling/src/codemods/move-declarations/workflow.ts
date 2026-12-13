@@ -13,7 +13,7 @@
 import type { TransformData } from "codemod/ast-grep";
 import { parse } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
-import { createFile, files } from "codemod/files";
+import { createFile, deleteFile, files } from "codemod/files";
 import type { WorkflowContext } from "codemod/workflow";
 import { commitChanges, fail, forEachFile, step } from "codemod/workflow";
 import { clearedFiles } from "../keyed-plan.ts";
@@ -22,7 +22,7 @@ import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 import type { Joined, RowOutcome, ScannedStatement, SurveyedGroup } from "./scripts/moves.ts";
 import { joinGroups, readMovesFile } from "./scripts/moves.ts";
-import { DEFAULT_OUTCOMES_FILE, DEFAULT_PLAN_FILE, SCAN_KEY, SURVEY_KEY } from "./scripts/plan-file.ts";
+import { DEFAULT_OUTCOMES_FILE, DEFAULT_PLAN_FILE, SCAN_KEY, SUITE_MOVES_FILE, SURVEY_KEY } from "./scripts/plan-file.ts";
 import { readSource } from "./scripts/source.ts";
 
 interface Params {
@@ -109,6 +109,14 @@ export default async function main({ params, target, dryRun }: WorkflowContext<P
       commitChanges([createFile(outcomes, `${JSON.stringify(joined.outcomes, null, 2)}\n`)]);
       return null;
     });
+    if (Object.keys(joined.suites).length > 0) {
+      // The suites travel by `move-module-files` and a `git mv`, after this run repointed what they import.
+      await step("Write the travelling suites' module moves", () => {
+        commitChanges(clearedFiles([SUITE_MOVES_FILE]));
+        commitChanges([createFile(SUITE_MOVES_FILE, `${JSON.stringify({ moves: joined.suites }, null, 2)}\n`)]);
+        return null;
+      });
+    }
   }
   return joined.outcomes;
 }
@@ -140,6 +148,14 @@ async function applyMoves(joined: Joined, { plan, target }: { readonly plan: str
       );
     }
   }
+  const sources = Object.entries(joined.orders).flatMap(([file, { departs }]) => (departs.length > 0 ? [file] : []));
+  await step("Delete the sources a move left empty", () => {
+    const emptied = sources.filter((file) => files.read(file).trim() === "");
+    if (emptied.length > 0) {
+      commitChanges(emptied.map((file) => deleteFile(file)));
+    }
+    return null;
+  });
   const creates = Object.entries(joined.creates);
   if (creates.length > 0) {
     await step("Create the new destinations", () => {
