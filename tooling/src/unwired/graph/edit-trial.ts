@@ -258,9 +258,7 @@ function owners(trial: EditTrial, pack: readonly Loaded[], outcome: Outcome): Re
     }
   }
   for (const error of outcome.added) {
-    if (!owned.has(keyOf(error))) {
-      owned.set(keyOf(error), COMBINED);
-    }
+    owned.getOrInsert(keyOf(error), COMBINED);
   }
   return owned;
 }
