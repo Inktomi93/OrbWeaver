@@ -395,7 +395,7 @@ function stoppedResult(
     finishReason: null,
     stopReason: null,
     terminalReason: reason,
-    toolCalls: undefined,
+    toolCalls: null,
   };
   const { estimate } = cut;
   if (estimate === null) {

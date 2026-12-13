@@ -314,6 +314,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
     wire: connection.wire,
     route: connection.route,
     connectionId: connection.connectionId,
+    toolsRode: structured.tools !== undefined,
     providerMetadataKey,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,

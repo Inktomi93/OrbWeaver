@@ -56,18 +56,31 @@ export async function listBindingsForActor(db: Db, actor: BindingActorKey): Prom
   return rows.map(toBinding);
 }
 
-/** Put one actor's binding back to `to`, only while it still points at `from`: undoing a write never overwrites a
- *  newer write that landed after it. One conditional UPDATE, so the check and the write cannot interleave. A `to` row
- *  removed meanwhile restores as null, which is what the binding's foreign key would have left. */
+/** Put one actor's binding back to the row `to` held, only while it still points at `from`: undoing a write never
+ *  overwrites a newer write that landed after it. One conditional statement, so the check and the write cannot
+ *  interleave. A `to` connection removed meanwhile restores as null, which is what the binding's foreign key would
+ *  have left. A `to` of `null` means the write created the row, so the undo deletes it: an explicit none would read as
+ *  the user's choice, which the local-light seed never overwrites. */
 export async function restoreBindingIf(
   db: Db,
-  args: { readonly actor: BindingActorKey; readonly task: RoutableTask; readonly from: UserConnectionId | null; readonly to: UserConnectionId | null },
+  args: {
+    readonly actor: BindingActorKey;
+    readonly task: RoutableTask;
+    readonly from: UserConnectionId | null;
+    readonly to: Pick<ConnectionBinding, "connectionId"> | null;
+  },
 ): Promise<void> {
   const holdsFrom = args.from === null ? isNull(connectionBindings.connectionId) : eq(connectionBindings.connectionId, args.from);
+  const where = and(actorWhere(args.actor), eq(connectionBindings.task, args.task), holdsFrom);
+  if (args.to === null) {
+    await db.delete(connectionBindings).where(where);
+    return;
+  }
+  const prior = args.to.connectionId;
   await db
     .update(connectionBindings)
-    .set({ connectionId: args.to === null ? null : sql`(select ${userConnections.id} from ${userConnections} where ${userConnections.id} = ${args.to})` })
-    .where(and(actorWhere(args.actor), eq(connectionBindings.task, args.task), holdsFrom));
+    .set({ connectionId: prior === null ? null : sql`(select ${userConnections.id} from ${userConnections} where ${userConnections.id} = ${prior})` })
+    .where(where);
 }
 
 /** Delete one actor's binding row for a task; absent is a no-op. */

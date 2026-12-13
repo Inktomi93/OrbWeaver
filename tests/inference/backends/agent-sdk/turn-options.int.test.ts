@@ -229,6 +229,15 @@ test("a terminal surface with a tool the lifter cannot shape is not mounted at a
   expect(run.turn.reply).toBe(REPLY);
   // The declared names stay on the capture, the mount does not: a half-mounted surface would lose a plane without a word.
   expect(run.capture).toMatchObject({ terminalTools: ["record_scene", "record_either"], terminalToolsMounted: false });
+  // No channel, never "called none": the consumer runs its fallback instead of reading a quiet beat.
+  expect(run.turn.toolCalls).toBeNull();
+});
+
+test("a mounted terminal surface the model answers in prose states an empty tool channel", { tags: "slow" }, async () => {
+  const run = await runTurn({ request: { tools: { terminal: [RECORD_SCENE] } } });
+  expect(run.capture).toMatchObject({ terminalToolsMounted: true });
+  expect(run.turn.reply).toBe(REPLY);
+  expect(run.turn.toolCalls).toEqual([]);
 });
 
 // Only the lifter's own refusal names an unmountable tool. A schema whose read faults is a defect the turn fails on, not

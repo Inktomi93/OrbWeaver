@@ -1338,7 +1338,8 @@ function attachTerminalTools(
  *      consumer must run its own fallback.
  *    • `[]`   — the wire DID deliver a completion and it carried zero tool calls: a genuine quiet beat.
  *  Collapsing the first case into `[]` is the dangerous read: it would report "the model chose to record
- *  nothing", suppress the fallback, and drop the turn's state with a cheerful log. So a null economics is
+ *  nothing", suppress the fallback, and drop the turn's state with a cheerful log. So a null economics, or a
+ *  completion whose own tool channel is `null` (the backend put no tools on the wire, or could not mount them), is
  *  reported as a missing channel, never as a quiet one. Extracted so the pipeline body stays under the
  *  cognitive-complexity cap.
  *
@@ -1347,7 +1348,7 @@ function attachTerminalTools(
  *  in a mixed turn, and `aggregateEconomics` keeps only the LAST depth's `toolCalls`, so a terminal call
  *  co-emitted with a registry call at depth 0 was silently dropped by the recursion it triggered. */
 function terminalCallsOf(attached: boolean, economics: TurnEconomics | null, calls: readonly ToolCallInput[]): readonly ToolCallInput[] | null {
-  if (!attached || economics === null) {
+  if (!attached || economics === null || economics.toolCalls === null) {
     return null;
   }
   return calls;

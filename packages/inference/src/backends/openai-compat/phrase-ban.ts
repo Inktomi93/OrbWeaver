@@ -244,6 +244,9 @@ function joinedResult(turn: BannedTurn, reply: string, end: { readonly at: numbe
     reply,
     ...firstAttemptPart(turn.firstAnswer, turn.firstShown),
     ...(end.stopped ? { finishReason: "stop" as const, stopReason: null } : {}),
+    // A continuation may go without the turn's tools (`attemptRequest`), so its own `null` channel does not speak for
+    // a turn whose earlier attempt carried them: that turn's tools rode, and a call would have ended it there.
+    toolCalls: last.toolCalls ?? (results.some((result) => result.toolCalls !== null) ? [] : null),
     numTurns: results.reduce((sum, result) => sum + result.numTurns, 0),
     usage: {
       ...last.usage,
@@ -514,7 +517,7 @@ function verdictOf(turn: BannedTurn, end: AttemptEnd, stepping: boolean): Attemp
   if (end.cut === null && !end.stopped && stepping && end.result?.finishReason === "length") {
     return { kind: "stepped" };
   }
-  if (end.cut === null && (end.result?.toolCalls?.length ?? 0) > 0) {
+  if (end.cut === null && (end.result?.toolCalls ?? []).length > 0) {
     return { kind: "ends", stopped: false };
   }
   // A stop already settled the text.

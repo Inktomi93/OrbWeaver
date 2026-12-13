@@ -8,8 +8,8 @@ import type { TurnEconomics } from "#server/domain/chat/contract/results.ts";
 import { aggregateEconomics } from "#server/domain/chat/engine/pipeline.ts";
 
 test("an earlier leg's cited spans shift by the prose the next leg appended in front of them", () => {
-  const first: TurnEconomics = { content: "Alpha ", sources: [{ url: "https://example.test/a", atChars: 0, endChars: 5 }] };
-  const second: TurnEconomics = { content: "beta.", sources: [{ url: "https://example.test/b", atChars: 0 }] };
+  const first: TurnEconomics = { content: "Alpha ", toolCalls: null, sources: [{ url: "https://example.test/a", atChars: 0, endChars: 5 }] };
+  const second: TurnEconomics = { content: "beta.", toolCalls: null, sources: [{ url: "https://example.test/b", atChars: 0 }] };
   expect(aggregateEconomics(first, second)?.sources).toEqual([
     { url: "https://example.test/a", atChars: 6, endChars: 11 },
     { url: "https://example.test/b", atChars: 0 },
@@ -18,7 +18,7 @@ test("an earlier leg's cited spans shift by the prose the next leg appended in f
 
 // The spread-if-present discipline survives aggregation: two legs that cited nothing write no key at all.
 test("legs that cited nothing leave the aggregate without a sources key", () => {
-  const aggregated = aggregateEconomics({ content: "Alpha " }, { content: "beta." });
+  const aggregated = aggregateEconomics({ content: "Alpha ", toolCalls: null }, { content: "beta.", toolCalls: null });
   expect(aggregated).not.toBeNull();
   expect(Object.hasOwn(aggregated ?? {}, "sources")).toBe(false);
 });

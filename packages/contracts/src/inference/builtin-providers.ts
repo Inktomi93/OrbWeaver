@@ -168,8 +168,11 @@ export const BUILTIN_PROVIDER_ROWS = [
         path: "/api",
         serves: TEXT_TASKS,
         // Every OpenRouter inference route takes `plugins` (docs/law/openrouter-api-surface.md), the `middle-out`
-        // transform among them.
-        features: { upstreamRouting: "openrouter-provider", contextCompression: true },
+        // transform among them. The route serves every text model, not Claude alone, and takes `temperature` beside
+        // `top_p` for each, a Claude id that refuses the pair included: the router drops `top_p` upstream itself, as the
+        // chat-completions echo shows (docs/law/openrouter-api-surface.md, Messages route). So it carries the protocol's
+        // samplers without the Messages API's own one-or-the-other rule.
+        features: { upstreamRouting: "openrouter-provider", contextCompression: true, samplerCarriage: "options-with-top-k-without-penalties" },
       },
     ],
     catalog: "url",

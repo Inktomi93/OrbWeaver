@@ -225,7 +225,8 @@ async function writeVectorBinding(
   row: UserConnection | null,
 ): Promise<ConnectionBinding> {
   const before = await vectorSpacesOf(ctx, params.principal);
-  const prior = (await lookupBinding(ctx.db, actor, params.task))?.connectionId ?? null;
+  // The row as it stood, or null when this write creates it: an undo then removes the row, never leaves a chosen none.
+  const prior = await lookupBinding(ctx.db, actor, params.task);
   return await writeBinding(ctx, params, actor, async () => {
     try {
       await settleEmbedSpace(ctx, {
@@ -289,9 +290,9 @@ async function bindEverywhere(ctx: ConnectionContext, principal: Principal, row:
   const tasks = await tasksShownTo(ctx, userId, await everywhereTasks(ctx, row, { reach: "full" }));
   const actor: BindingActorKey = { actorKind: "user", actorId: userId };
   const before = tasks.some((task) => VECTOR_TASKS.includes(task)) ? await vectorSpacesOf(ctx, principal) : null;
-  const priors = new Map<RoutableTask, ConnectionBinding["connectionId"]>();
+  const priors = new Map<RoutableTask, ConnectionBinding | null>();
   for (const task of tasks) {
-    priors.set(task, (await lookupBinding(ctx.db, actor, task))?.connectionId ?? null);
+    priors.set(task, await lookupBinding(ctx.db, actor, task));
   }
   const written: ConnectionBinding[] = [];
   for (const task of tasks) {
@@ -303,8 +304,8 @@ async function bindEverywhere(ctx: ConnectionContext, principal: Principal, row:
       before,
       after: await vectorSpacesOf(ctx, principal),
       undo: async () => {
-        for (const [task, connectionId] of priors) {
-          await restoreBindingIf(ctx.db, { actor, task, from: row.id, to: connectionId });
+        for (const [task, prior] of priors) {
+          await restoreBindingIf(ctx.db, { actor, task, from: row.id, to: prior });
         }
       },
     });

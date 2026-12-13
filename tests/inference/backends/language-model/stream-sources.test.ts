@@ -48,6 +48,7 @@ function resultContext(): ResultContext {
   return {
     model: testModelId("openrouter/test-model"),
     providerMetadataKey: "openrouter",
+    toolsRode: false,
     wire: WIRE.openaiCompat,
     route: {
       provider: testProviderId(OPENROUTER_PROVIDER_ID),

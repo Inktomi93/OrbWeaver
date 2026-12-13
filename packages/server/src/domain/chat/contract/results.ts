@@ -358,8 +358,9 @@ export interface TurnEconomics {
    *  STATS-PLANE provenance and is deliberately NOT projected onto `MessageView` — a history read must not
    *  ship it to every client; a reader that wants it takes its own query. */
   readonly providerMetadata?: VariantProviderMetadata | null;
-  /** The reducer-assembled model-emitted calls; the loop pivots on finishReason === "tool" and reads these. */
-  readonly toolCalls?: readonly ToolCallInput[] | undefined;
+  /** The reducer-assembled model-emitted calls (`ChatResult.toolCalls`); the loop pivots on finishReason === "tool" and
+   *  reads these. `null` when no tools rode this depth, so the terminal channel reads as missing, never as empty. */
+  readonly toolCalls: readonly ToolCallInput[] | null;
   /** §6.7 INLINE REPLY PICTURES — what a chat model whose `output.modalities ∋ image` emitted BESIDE its
    *  prose this depth, in arrival order, each carrying the reply-text offset it arrived at. Still the raw
    *  provider payload (a data-URI/base64 blob or a provider URL): the bytes are not ours until the engine

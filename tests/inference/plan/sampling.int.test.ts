@@ -126,6 +126,13 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     }
     expect(spelled.body).toStrictEqual({});
     expect(dropped(spelled.warnings)).toEqual(["minP", "frequencyPenalty", "seed"]);
+    // OpenRouter's Messages route serves every text model and takes the pair for each, so a non-Claude id there sends
+    // `topP` beside `temperature` (docs/law/openrouter-api-surface.md, Messages route).
+    const routed = await planRoute(root, { providerId: OPENROUTER_PROVIDER_ID, model: "vendor/plan-model", api: "anthropic-messages", capability: {} });
+    expect(routed.connection.features.samplerCarriage).toBe("options-with-top-k-without-penalties");
+    const both = spell(routed, { sampling: { temperature: 0.7, topP: 0.9 } });
+    expect(both.options).toMatchObject({ temperature: 0.7, topP: 0.9 });
+    expect(dropped(both.warnings)).toEqual([]);
   },
   "options-with-top-k-without-penalties-exclusive-top-p": async (root) => {
     // The Messages api's default: the vendor takes `temperature` or `top_p`, and the SDK ignores `topP` beside `temperature`,

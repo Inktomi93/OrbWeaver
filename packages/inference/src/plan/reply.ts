@@ -221,7 +221,7 @@ function droppedNulls(args: string, reshapedPaths: readonly string[]): string {
 
 function withToolNullsDropped<R extends ChatResult>(result: R, tools: readonly PlannedTool[]): R {
   const reshaped = new Map(tools.filter((tool) => tool.reshapedPaths.length > 0).map((tool) => [tool.name, tool.reshapedPaths]));
-  if (result.toolCalls === undefined || reshaped.size === 0) {
+  if (result.toolCalls === null || reshaped.size === 0) {
     return result;
   }
   return {
@@ -252,6 +252,6 @@ export function structuredChatResult<R extends ChatResult>(planned: R, plan: Str
   return {
     ...result,
     reply: call === undefined ? "" : normalizeStructuredText(call.arguments, format),
-    toolCalls: others.length > 0 ? others : undefined,
+    toolCalls: result.toolCalls === null ? null : others,
   };
 }

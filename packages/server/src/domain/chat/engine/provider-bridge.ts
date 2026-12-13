@@ -201,7 +201,7 @@ function finalTurnChunk(req: TurnRequest, result: ChatResult): TurnStreamChunk {
       // per-vendor spelling is backend knowledge, and re-deriving it here would put provider shape above the
       // package boundary. Absent when the wire reported nothing.
       ...(providerMetadata !== undefined ? { providerMetadata } : {}),
-      ...(toolCalls !== undefined ? { toolCalls } : {}),
+      toolCalls,
       // §6.7: the pictures a modalities-capable chat model emitted inside this completion, forwarded RAW.
       // The engine owns materialize + CAS store (the bytes must land under the room HOST, which this seam
       // does not know) and the span emission; carrying them is all this bridge may honestly do.
