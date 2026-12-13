@@ -5,22 +5,22 @@
     "after": "import { DialogBody } from \"@orb/ui/layout\";"
   },
   {
-    "site": "a.tsx#module#value#1",
+    "site": "a.tsx#module#jsx#0",
     "before": "<Stack className={DIALOG_SCROLL_CLASS}>",
     "after": "<DialogBody>"
   },
   {
-    "site": "a.tsx#module#value#2",
+    "site": "a.tsx#module#jsx#1",
     "before": "</Stack>",
     "after": "</DialogBody>"
   },
   {
-    "site": "a.tsx#module#value#4",
+    "site": "a.tsx#module#jsx#3",
     "before": "<Stack>",
     "after": "<DialogBody>"
   },
   {
-    "site": "a.tsx#module#value#5",
+    "site": "a.tsx#module#jsx#4",
     "before": "</Stack>",
     "after": "</DialogBody>"
   }

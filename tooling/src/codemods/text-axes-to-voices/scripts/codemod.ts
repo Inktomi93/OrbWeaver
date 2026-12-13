@@ -1,7 +1,7 @@
 // Applies adjudicated JSX prop and anatomy changes, which need semantic review: each planned opening, closing or import
 // is replaced only while its text is still exactly the text the review saw.
 //
-// Plan, `codemod-voice-map.json`: `[{ "site": "<path>#<enclosing names>#value#<ordinal>", "before": "...", "after": "..." }]`,
+// Plan, `codemod-voice-map.json`: `[{ "site": "<path>#<enclosing names>#<kind>#<ordinal>", "before": "...", "after": "..." }]`,
 // the ordinal counting the file's openings, closings and imports in the scope. The `positions` param keys the review's
 // rows, `[{ "file", "line", "column"?, "before", "after" }]`, into that plan in a run that rewrites nothing.
 import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";

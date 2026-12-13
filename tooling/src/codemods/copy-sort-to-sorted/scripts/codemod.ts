@@ -2,7 +2,7 @@
 // `x.toSorted(f)` at the sites `orb/prefer-to-sorted` listed. This transform has no type information and a Set or an
 // iterator has no `toSorted`, so the plan is the proof: it rewrites only the planned calls.
 //
-// Plan, `codemod-to-sorted-sites.json`: `[{ "site": "<path>#<enclosing names>#value#<ordinal>" }]`, the ordinal counting the
+// Plan, `codemod-to-sorted-sites.json`: `[{ "site": "<path>#<enclosing names>#<kind>#<ordinal>" }]`, the ordinal counting the
 // file's `.sort(...)` calls in that scope. Write it with the `positions` param: the rule's `path:line:column` findings,
 // as a JSON array, keyed in a run that rewrites nothing.
 

@@ -1,26 +1,26 @@
 [
   {
-    "site": "a.ts#module#value#0"
+    "site": "a.ts#module#call#0"
   },
   {
-    "site": "a.ts#module#value#1"
+    "site": "a.ts#module#call#1"
   },
   {
-    "site": "a.ts#module#value#2"
+    "site": "a.ts#module#call#2"
   },
   {
-    "site": "a.ts#d#value#0"
+    "site": "a.ts#d#call#0"
   },
   {
-    "site": "a.ts#module#value#3"
+    "site": "a.ts#module#call#3"
   },
   {
-    "site": "a.ts#module#value#5"
+    "site": "a.ts#module#call#5"
   },
   {
-    "site": "a.ts#module#value#6"
+    "site": "a.ts#module#call#6"
   },
   {
-    "site": "b.ts#module#value#0"
+    "site": "b.ts#module#call#0"
   }
 ]

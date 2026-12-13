@@ -2,20 +2,17 @@
 // by line, and a line moves when anything above it changes, so a plan never stores one: a codemod's keying mode reads
 // the producer's fresh positions, keys the matches at them, and writes the plan the rewrite reads.
 //
-// - A codemod keys its own shape's matches: `<path>#<enclosing names>#value#<ordinal>`, the ordinal counting that shape's
-//   matches in the scope, in source order. Keying and rewriting run the same selector, so both count the same matches.
+// - A codemod keys its own shape's matches: `<path>#<enclosing names>#<kind>#<ordinal>`, the kind the checker gives the
+//   match's name (`matchKind` in ./site-key.ts) and the ordinal counting the shape's matches of that kind in the scope,
+//   in source order. Keying and rewriting run the same selector, so both count the same matches, and a key meets the
+//   `pnpm unwired graph-sites` key of the same site.
 // - A position names the match that starts on its line; a column picks among several, and so does an ordinal, which
 //   counts the line's matches from 0.
 
 import type { TransformData } from "codemod/ast-grep";
 import { PlanError, planList, planString, readPlan } from "./plan.ts";
-import type { ReferenceKind } from "./site-key.ts";
-import { SiteKeys } from "./site-key.ts";
+import { matchKind, SiteKeys } from "./site-key.ts";
 import type { Syntax } from "./syntax.ts";
-
-// Every match of one shape counts in one ordinal sequence per scope, whatever reference it is, and its keys carry this
-// kind: `<path>#<enclosing names>#value#<ordinal>`.
-const SHAPE_KIND: ReferenceKind = "value";
 
 /** A site as a producer names it: the path relative to the target, a 1-based line, and optionally a 1-based column or a 0-based ordinal among the line's matches. */
 export interface Position {
@@ -62,7 +59,7 @@ export class ShapeKeys {
   }
 
   keyOf<N extends Syntax<N>>(match: N): string {
-    return this.#keys.keyOf(match, SHAPE_KIND);
+    return this.#keys.keyOf(match, matchKind(match));
   }
 }
 

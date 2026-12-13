@@ -1,20 +1,20 @@
 [
   {
-    "site": "a.ts#module#value#0"
+    "site": "a.ts#module#call#0"
   },
   {
-    "site": "b.ts#module#value#0"
+    "site": "b.ts#module#call#0"
   },
   {
-    "site": "b.ts#module#value#1"
+    "site": "b.ts#module#call#1"
   },
   {
-    "site": "b.ts#module#value#2"
+    "site": "b.ts#module#call#2"
   },
   {
-    "site": "c.tsx#module#value#0"
+    "site": "c.tsx#module#call#0"
   },
   {
-    "site": "d.ts#module#value#0"
+    "site": "d.ts#module#call#0"
   }
 ]

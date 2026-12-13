@@ -2,7 +2,7 @@
 // the files a plan lists, importing the binding once. A literal rewrite may name the positions it changes, so a plan
 // built from a typed lint's findings rewrites those sites and leaves the same text in a slot of another concept.
 //
-// A literal rewrite's `sites` are site keys, `<path>#<enclosing names>#value#<ordinal>`, the ordinal counting the strings of
+// A literal rewrite's `sites` are site keys, `<path>#<enclosing names>#<kind>#<ordinal>`, the ordinal counting the strings of
 // that exact text in the scope. The `positions` param names a plan whose rewrites carry ESLint's `at` positions
 // (`line:column`, 1-based) instead; a run with it rewrites nothing and writes the plan back with `sites` in place of `at`.
 

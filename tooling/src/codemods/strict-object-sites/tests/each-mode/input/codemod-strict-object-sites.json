@@ -1,30 +1,30 @@
 [
   {
-    "site": "schemas.ts#module#value#0",
+    "site": "schemas.ts#module#call#0",
     "mode": "strict"
   },
   {
-    "site": "schemas.ts#module#value#1",
+    "site": "schemas.ts#module#call#1",
     "mode": "strip"
   },
   {
-    "site": "schemas.ts#module#value#2",
+    "site": "schemas.ts#module#call#2",
     "mode": "strict"
   },
   {
-    "site": "schemas.ts#module#value#4",
+    "site": "schemas.ts#module#call#4",
     "mode": "strip"
   },
   {
-    "site": "schemas.ts#module#value#5",
+    "site": "schemas.ts#module#call#5",
     "mode": "strict"
   },
   {
-    "site": "schemas.ts#module#value#6",
+    "site": "schemas.ts#module#call#6",
     "mode": "strip"
   },
   {
-    "site": "schemas.ts#module#value#7",
+    "site": "schemas.ts#module#call#7",
     "mode": "strict"
   }
 ]

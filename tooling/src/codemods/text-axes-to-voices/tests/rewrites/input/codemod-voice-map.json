@@ -1,6 +1,6 @@
 [
   {
-    "site": "a.tsx#module#value#0",
+    "site": "a.tsx#module#jsx#0",
     "before": "<Text size=\"micro\" tone=\"warning\">",
     "after": "<Text voice=\"gloss\" tone=\"warning\">"
   }

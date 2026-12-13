@@ -1,14 +1,14 @@
 [
   {
-    "site": "theme.ts#module#value#0",
+    "site": "theme.ts#module#call#0",
     "mode": "strip"
   },
   {
-    "site": "theme.ts#module#value#1",
+    "site": "theme.ts#module#call#1",
     "mode": "strip"
   },
   {
-    "site": "theme.ts#module#value#2",
+    "site": "theme.ts#module#call#2",
     "mode": "strict"
   }
 ]

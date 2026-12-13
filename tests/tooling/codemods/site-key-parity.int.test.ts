@@ -1,11 +1,13 @@
 // The site key has two builders: `pnpm unwired graph-sites` from the checker (`keySites` in
 // tooling/src/unwired/graph/site-plan.ts) and a codemod from syntax (`SiteKeys` in tooling/src/codemods/lib/site-key.ts).
 // A plan the census writes is only applied as planned when both key every call of one tree alike, so this runs both over
-// the same planted tree and compares the call keys whole.
+// the same planted tree and compares the call keys whole. A shape codemod's keying run must meet the checker's keys
+// too, or `graph-sites --reconcile` finds every key one-sided.
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import { readCodemodKeys } from "../../../tooling/src/unwired/graph/reconcile.ts";
 import { sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
 import type { SitesAsk } from "../../../tooling/src/unwired/graph/site-plan.ts";
 import { GRAPH_SOURCE, graphTree } from "../unwired/_planted.ts";
@@ -117,4 +119,38 @@ test("two reference kinds at one name in one scope get distinct keys", { timeout
     `call ${use}#module#call#1`,
   ]);
   expect(new Set(sites.map(({ key }) => key)).size).toBe(sites.length);
+});
+
+const DROP_PROVEN_CAST_ID = join(ROOT, "tooling/src/codemods/drop-proven-cast-id");
+const IDS = `${GRAPH_SOURCE}/ids.ts`;
+const CAST_USE = `${GRAPH_SOURCE}/cast-use.ts`;
+const CAST_TREE = {
+  [IDS]: "export function castId<T>(value: string): T {\n  return value as T;\n}\n",
+  [CAST_USE]: [
+    'import { castId } from "./ids.ts";',
+    'type Id = string & { readonly brand: "id" };',
+    'const row = "x";',
+    "export const first = castId<Id>(row);",
+    "export function load(raw: string): Id {",
+    "  return castId<Id>(raw);",
+    "}",
+  ].join("\n"),
+};
+
+// drop-proven-cast-id's keying run over the lint's two findings, as the `--format jsonl` stream a reconcile reads.
+function castIdKeyingRun(root: string): string {
+  writeFileSync(join(root, "positions.json"), JSON.stringify([`${CAST_USE}:4`, `${CAST_USE}:6`]));
+  const args = ["--disable-analytics", "workflow", "run", "-w", DROP_PROVEN_CAST_ID, "-t", root, "--param", "positions=positions.json"];
+  const run = spawnSync(CODEMOD_BIN, [...args, "--dry-run", "--no-interactive", "--allow-dirty", "--format", "jsonl"], { cwd: ROOT, encoding: "utf8" });
+  expect(run.status, run.stderr).toBe(0);
+  return run.stdout;
+}
+
+test("a shape codemod's keyed calls land on the checker's side of a reconcile", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(graphTree(CAST_TREE));
+  const keys = readCodemodKeys(castIdKeyingRun(root));
+  expect(keys).toEqual([`${CAST_USE}#module#call#0`, `${CAST_USE}#load#call#0`]);
+  const report = await sitesGraph(root, { ...NO_ASK, root, symbols: [`${IDS}#castId`], reconcile: { keys, explained: new Map() } }, () => undefined);
+  expect(report.reconcile?.both).toEqual(expect.arrayContaining([...keys]));
+  expect(report.reconcile?.codemodOnly).toEqual([]);
 });

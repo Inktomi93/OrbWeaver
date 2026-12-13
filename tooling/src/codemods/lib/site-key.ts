@@ -202,6 +202,26 @@ export function referenceKind<N extends Syntax<N>>(node: N): ReferenceKind {
   return inType(node) ? "type" : invocationKind(node, parent);
 }
 
+const CALLEE_FIELDS: ReadonlyMap<string, string> = new Map([
+  ["call_expression", "function"],
+  ["new_expression", "constructor"],
+]);
+
+// The name a checker keys a matched node by: a call's or `new`'s callee, through one property access, and an element's
+// tag name. Any other node is its own name.
+function siteNameOf<N extends Syntax<N>>(node: N): N {
+  const field = CALLEE_FIELDS.get(node.kind()) ?? (JSX_TAGS.has(node.kind()) ? "name" : undefined);
+  const named = (field === undefined ? null : node.field(field)) ?? node;
+  return named.kind() === "member_expression" ? (named.field("property") ?? named) : named;
+}
+
+/**
+ * The reference kind of a node a codemod matched whole, as site-plan.ts `referenceKind` reads the name the checker keys
+ * for it: `castId(x)` is a call, `<Row>` a jsx site, `"text"` a literal. A codemod's key then meets the checker's key
+ * for the same site.
+ */
+export const matchKind = <N extends Syntax<N>>(match: N): ReferenceKind => referenceKind(siteNameOf(match));
+
 /**
  * The use-site keys of one target in one file. Hand it the target's sites in source order: each key's ordinal counts the
  * sites keyed before it in the same scope and of the same kind.

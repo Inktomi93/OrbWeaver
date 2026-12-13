@@ -1,7 +1,7 @@
 // Drops `castId<T>(x)` to `x` at the sites `orb/no-unsafe-cast` proved redundant: the argument already carries the brand.
 // The plan is the proof: this transform has no type information, so it rewrites only the planned calls.
 //
-// Plan, `codemod-cast-id-sites.json`: `[{ "site": "<path>#<enclosing names>#value#<ordinal>" }]`, the ordinal counting the
+// Plan, `codemod-cast-id-sites.json`: `[{ "site": "<path>#<enclosing names>#<kind>#<ordinal>" }]`, the ordinal counting the
 // file's `castId` calls in that scope. Write it with the `positions` param: the rule's `path:line:column` findings, as
 // a JSON array, keyed in a run that rewrites nothing.
 
