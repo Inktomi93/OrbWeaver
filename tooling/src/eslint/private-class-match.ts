@@ -2,8 +2,8 @@
 // `#private` fields goes wrong in two ways. When the expected value names a key the class serves from a getter, a failing
 // match reads that getter on a copy and throws `Cannot read private member`, so the test reports a crash instead of the
 // mismatch. When the expected value is itself such an instance, the matcher compares own fields only and passes while
-// the private state differs. A matcher on the class's own public fields shows its mismatch and stays legal. Received and
-// expected values are judged by the checker's type: the class, a subclass, a union arm or an array element, and the
+// the private state differs, unless the class's own public fields mirror every private field member for member. A
+// matcher on the class's own public fields shows its mismatch and stays legal. Received and expected values are judged by the checker's type: the class, a subclass, a union arm or an array element, and the
 // same again wherever the received value holds one, in an object field or a generic's type argument (a `Map` value)
 // that the expected value names too. `expect.objectContaining` and `expect.arrayContaining` are typed `any`, so the
 // expected value they wrap is read from their argument.
@@ -67,6 +67,32 @@ function shapesOf(checker: ts.TypeChecker, type: ts.Type, walked = new Set<ts.Ty
 }
 
 const holdsPrivateState = (checker: ts.TypeChecker, type: ts.Type): boolean => declaresPrivateState(checker, type, new Set());
+
+// The class keeps state its own public fields do not show: a `#private` field whose type is not an object every member
+// of which an own public field of the same name and type holds. A mirrored class compares completely through its fields.
+// Both sides are read from the class declaration, so a generic class compares its declared types.
+function hidesState(checker: ts.TypeChecker, instance: ts.Type): boolean {
+  const classes = (instance.getSymbol()?.declarations ?? []).filter(ts.isClassLike);
+  const members = classes.flatMap((declaration) => [...declaration.members]);
+  const privateFields = members.filter((member) => member.name !== undefined && ts.isPrivateIdentifier(member.name));
+  const fields = new Map(
+    members
+      .filter((member): member is ts.PropertyDeclaration => ts.isPropertyDeclaration(member) && ts.isIdentifier(member.name))
+      .map((member) => [member.name.getText(), checker.getTypeAtLocation(member)] as const),
+  );
+  const sameType = (left: ts.Type, right: ts.Type): boolean => checker.isTypeAssignableTo(left, right) && checker.isTypeAssignableTo(right, left);
+  const mirrored = (privateType: ts.Type): boolean => {
+    const held = privateType.isUnionOrIntersection() || checker.isArrayLikeType(privateType) ? [] : checker.getPropertiesOfType(privateType);
+    return (
+      held.length > 0 &&
+      held.every((member) => {
+        const field = fields.get(member.getName());
+        return field !== undefined && sameType(field, checker.getTypeOfSymbol(member));
+      })
+    );
+  };
+  return privateFields.length === 0 || privateFields.some((member) => !(ts.isPropertyDeclaration(member) && mirrored(checker.getTypeAtLocation(member))));
+}
 
 // The names an instance serves from a getter, its base classes' included.
 const getterNames = (checker: ts.TypeChecker, instance: ts.Type): readonly string[] =>
@@ -150,7 +176,7 @@ function shapeVerdict(checker: ts.TypeChecker, instances: readonly ts.Type[], na
   if (instances.length === 0) {
     return null;
   }
-  if (named.some((shape) => holdsPrivateState(checker, shape))) {
+  if (named.some((shape) => holdsPrivateState(checker, shape) && hidesState(checker, shape))) {
     return INSTANCE_MESSAGE;
   }
   const getters = new Set(instances.flatMap((instance) => getterNames(checker, instance)));
