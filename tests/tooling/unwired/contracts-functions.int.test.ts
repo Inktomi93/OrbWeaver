@@ -202,6 +202,11 @@ const TREE = {
   "packages/client/src/features/rpg/lib/meter.ts": [reads(FROM_DOMAIN, { "text/trim.ts": ["featureOnly"] }), "export const meter = featureOnly('m');"].join(
     "\n",
   ),
+  // a value only the rpg schema file reads: it lands in that file, never in a new schema file
+  "packages/contracts/src/rpg/kinds.ts": 'export const CHECKPOINT_KINDS = ["bookmark"] as const;',
+  "packages/db/src/schema/rpg.ts": [reads(FROM_AREA, { "rpg/kinds.ts": ["CHECKPOINT_KINDS"] }), "export const rpgTable = { kinds: CHECKPOINT_KINDS };"].join(
+    "\n",
+  ),
   "packages/db/src/query/list.ts": [reads(FROM_AREA, { "text/trim.ts": ["dbOnly"] }), "export const listed = dbOnly('d');"].join("\n"),
   "packages/inference/src/plan/axis.ts": [reads(FROM_AREA, { "inference/reads.ts": ["capOf", "sharedCap"] }), "export const axis = capOf(sharedCap(1));"].join(
     "\n",
@@ -268,6 +273,7 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function typedHp server|rpg||engine.ts:TypedHp|rpg contracts:",
     "function unreadHelper ||||rpg unread:",
     "function viewSheet client,server|rpg|||rpg contracts:",
+    "value CHECKPOINT_KINDS db||||rpg package:db",
     "value HP_LIMIT server|rpg|||rpg package:rpg",
     "value LABEL_HEADER client,server||entry||chat contracts:",
     "value LABEL_MARK |||label.ts:markLabel|chat contracts:",
@@ -318,6 +324,8 @@ test("each contracts function gets its home from its whole-program consumers, an
     "packages/contracts/src/rpg/engine.ts:sheetKey -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:sheetRoute -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:truncHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    // the schema file that reads it, named for its producer domain
+    "packages/contracts/src/rpg/kinds.ts:CHECKPOINT_KINDS -> packages/db/src/schema/rpg.ts",
     "packages/contracts/src/session/view.ts:sessionView -> packages/server/src/domain/sessions/substrate/view.ts",
     "packages/contracts/src/text/trim.ts:clientOnly -> packages/client/src/lib/trim.ts",
     "packages/contracts/src/text/trim.ts:dbOnly -> packages/db/src/query/trim.ts",

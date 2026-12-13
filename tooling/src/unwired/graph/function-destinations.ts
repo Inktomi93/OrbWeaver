@@ -7,7 +7,9 @@
 // - A client row goes to the one feature's `lib/` that reads it, else to the client `lib/` floor every tier may import
 //   (`docs/law/client-architecture-lockdown.md` §3).
 // - An inference row goes to the lowest area in `INFERENCE_TIERS` that reads it, which every higher reader may import.
-// - A db row goes to the one module its readers sit in. A server primitives row goes to the one primitives module its
+// - A db row goes to the one module its readers sit in. In `schema/` it goes into the one schema file that reads it:
+//   Tier-1-DB names each schema file for the domain that produces its rows, and the barrel lists each, so a move never
+//   founds one. A server primitives row goes to the one primitives module its
 //   readers share, or to a new primitives module named after its contracts area, whose door file it becomes. Readers in
 //   several modules need a ruling between them.
 // - A kit row goes through a kit module's door file, since every reader enters kit from another package: the one kit
@@ -50,6 +52,7 @@ const CLIENT_FEATURE = /^packages\/client\/src\/features\/([^/]+)\//u;
 const CLIENT_LIB = "lib";
 const INFERENCE_ROOT = "packages/inference/src/";
 const DB_ROOT = "packages/db/src/";
+const SCHEMA_ROOT = `${DB_ROOT}schema/`;
 const KIT_ROOT = "packages/kit/src/";
 const DOOR_FILE = "index.ts";
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
@@ -224,10 +227,20 @@ function packageDestination(file: string, { target, files }: Placed, consumers: 
     case "inference":
       return inferenceDestination(file, files);
     case "db":
-      return oneModule(DB_ROOT, file, { files, held: facts.productionFiles, vocabulary: facts.vocabulary });
+      return dbDestination(file, files, facts);
     default:
       return UNPLANNED;
   }
+}
+
+// The schema file a row its readers in `schema/` take: the one that reads it, else a ruling between them.
+function dbDestination(file: string, files: readonly string[], facts: DestinationFacts): Destination {
+  const schemaFiles = [...new Set(files.filter((each) => each.startsWith(SCHEMA_ROOT)))].toSorted();
+  const [only] = schemaFiles;
+  if (schemaFiles.length === 0) {
+    return oneModule(DB_ROOT, file, { files, held: facts.productionFiles, vocabulary: facts.vocabulary });
+  }
+  return schemaFiles.length === 1 && only !== undefined && modulesUnder(DB_ROOT, files).length === 1 ? planned(only) : ruling(schemaFiles);
 }
 
 /** The destination of a leaving declaration under its settled home. */

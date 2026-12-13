@@ -1,4 +1,5 @@
 // Moves named imports from one module to another in the listed files, renaming each moved binding and its references.
+// A named re-export from the module, `export { a } from`, moves the same way and keeps the name it exports.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
@@ -18,10 +19,19 @@ interface ImportMove {
   readonly files: readonly string[];
 }
 
-const IMPORT_STATEMENT: RuleConfig<TS> = { rule: { kind: "import_statement" } };
+const MODULE_STATEMENT: RuleConfig<TS> = {
+  rule: {
+    any: [{ kind: "import_statement" }, { kind: "export_statement", all: [{ has: { field: "source", kind: "string" } }, { has: { kind: "export_clause" } }] }],
+  },
+};
 
-/** Every import statement; the plan decides which files and modules change. */
-export const getSelector: GetSelector<TS> = () => IMPORT_STATEMENT;
+/** Every import statement and named re-export; the plan decides which files and modules change. */
+export const getSelector: GetSelector<TS> = () => MODULE_STATEMENT;
+
+/** The two statements that name a module's exports: an import binds them, a re-export passes them on. */
+type StatementKind = "import" | "export";
+const STATEMENT_KINDS: readonly StatementKind[] = ["import", "export"];
+const kindOf = (statement: SgNode<TS>): StatementKind => (statement.kind() === "import_statement" ? "import" : "export");
 
 const readMove: PlanReader<ImportMove> = (value, at) => {
   const move = planObject(value, at);
@@ -52,17 +62,20 @@ function sourceOf(statement: SgNode<TS>): string | undefined {
 const isTypeOnly = (statement: SgNode<TS>): boolean => statement.children().some((child) => child.kind() === "type");
 
 function specifiersOf(statement: SgNode<TS>): readonly SgNode<TS>[] {
-  return statement.find({ rule: { kind: "named_imports" } })?.findAll({ rule: { kind: "import_specifier" } }) ?? [];
+  return kindOf(statement) === "import"
+    ? (statement.find({ rule: { kind: "named_imports" } })?.findAll({ rule: { kind: "import_specifier" } }) ?? [])
+    : (statement.find({ rule: { kind: "export_clause" } })?.findAll({ rule: { kind: "export_specifier" } }) ?? []);
 }
 
-// `name` or `name as alias`, with the imported name swapped.
-function respell(specifier: SgNode<TS>, renamed: string): string {
-  const alias = specifier.field("alias");
-  return alias === null ? renamed : `${renamed} as ${alias.text()}`;
+// `name` or `name as alias`, with the imported name swapped. A re-export with no alias keeps the name it exported.
+function respell(specifier: SgNode<TS>, renamed: string, kind: StatementKind): string {
+  const imported = specifier.field("name")?.text() ?? "";
+  const alias = specifier.field("alias")?.text() ?? (kind === "export" && renamed !== imported ? imported : null);
+  return alias === null ? renamed : `${renamed} as ${alias}`;
 }
 
-function statementText(typeOnly: boolean, specifiers: readonly string[], module: string): string {
-  return `import ${typeOnly ? "type " : ""}{ ${specifiers.join(", ")} } from "${module}";`;
+function statementText(kind: StatementKind, typeOnly: boolean, specifiers: readonly string[], module: string): string {
+  return `${kind} ${typeOnly ? "type " : ""}{ ${specifiers.join(", ")} } from "${module}";`;
 }
 
 const NEWLINE = 0x0a;
@@ -80,7 +93,7 @@ interface MoveContext {
   readonly renames: Map<string, string>;
 }
 
-// Where one import kind's moved names go, by destination module: each destination's names, and the last door statement
+// Where one statement shape's moved names go, by destination module: each destination's names, and the last door statement
 // that gave one up, after which a new import of it is inserted.
 interface Arrivals {
   readonly names: string[];
@@ -99,10 +112,11 @@ function leaveDoor(door: SgNode<TS>, from: readonly ImportMove[], arrivals: Map<
       continue;
     }
     const arrival = arrivals.get(move.to) ?? { names: [], last: door };
-    arrival.names.push(respell(specifier, renamed));
+    arrival.names.push(respell(specifier, renamed, kindOf(door)));
     arrival.last = door;
     arrivals.set(move.to, arrival);
-    if (specifier.field("alias") === null && renamed !== imported) {
+    // a re-export binds no local name, so no reference renames
+    if (kindOf(door) === "import" && specifier.field("alias") === null && renamed !== imported) {
       context.renames.set(imported, renamed);
     }
   }
@@ -112,37 +126,46 @@ function leaveDoor(door: SgNode<TS>, from: readonly ImportMove[], arrivals: Map<
 // Each destination's import: merged into the file's own import of it, or new lines after the last door that fed it.
 function arrivalEdits(
   arrivals: ReadonlyMap<string, Arrivals>,
-  typeOnly: boolean,
+  { kind, typeOnly }: Shape,
   context: MoveContext,
 ): { readonly edits: Edit[]; readonly inserted: ReadonlyMap<SgNode<TS>, readonly string[]> } {
   const edits: Edit[] = [];
   const inserted = new Map<SgNode<TS>, string[]>();
   for (const [to, { names, last }] of arrivals) {
-    const existing = context.statements.find((statement) => sourceOf(statement) === to && isTypeOnly(statement) === typeOnly);
+    const existing = context.statements.find((statement) => sourceOf(statement) === to && hasShape(statement, { kind, typeOnly }));
     if (existing === undefined) {
-      inserted.set(last, [...(inserted.get(last) ?? []), statementText(typeOnly, names, to)]);
+      inserted.set(last, [...(inserted.get(last) ?? []), statementText(kind, typeOnly, names, to)]);
     } else {
-      edits.push(existing.replace(statementText(typeOnly, [...new Set([...specifiersOf(existing).map((specifier) => specifier.text()), ...names])], to)));
+      edits.push(existing.replace(statementText(kind, typeOnly, [...new Set([...specifiersOf(existing).map((specifier) => specifier.text()), ...names])], to)));
     }
   }
   return { edits, inserted };
 }
 
-// Every move of one import kind at once. A door statement whose names go to several destinations takes one edit, and a
-// destination fed by several doors gains one import, so no two edits touch one statement.
-function moveKind(moves: readonly ImportMove[], typeOnly: boolean, context: MoveContext): readonly Edit[] {
+// A statement's shape: an import or a re-export, of values or of types only. Names move only between statements of one
+// shape.
+interface Shape {
+  readonly kind: StatementKind;
+  readonly typeOnly: boolean;
+}
+const hasShape = (statement: SgNode<TS>, { kind, typeOnly }: Shape): boolean => kindOf(statement) === kind && isTypeOnly(statement) === typeOnly;
+const SHAPES: readonly Shape[] = STATEMENT_KINDS.flatMap((kind) => [true, false].map((typeOnly) => ({ kind, typeOnly })));
+
+// Every move of one statement shape at once. A door statement whose names go to several destinations takes one edit,
+// and a destination fed by several doors gains one statement, so no two edits touch one statement.
+function moveShape(moves: readonly ImportMove[], shape: Shape, context: MoveContext): readonly Edit[] {
   const arrivals = new Map<string, Arrivals>();
   const doors: { readonly door: SgNode<TS>; readonly kept: readonly string[] }[] = [];
-  for (const door of context.statements.filter((statement) => isTypeOnly(statement) === typeOnly)) {
+  for (const door of context.statements.filter((statement) => hasShape(statement, shape))) {
     const from = moves.filter((move) => move.from === sourceOf(door));
     const kept = from.length === 0 ? [] : leaveDoor(door, from, arrivals, context);
     if (from.length > 0 && kept.length < specifiersOf(door).length) {
       doors.push({ door, kept });
     }
   }
-  const { edits, inserted } = arrivalEdits(arrivals, typeOnly, context);
+  const { edits, inserted } = arrivalEdits(arrivals, shape, context);
   for (const { door, kept } of doors) {
-    const lines = [...(kept.length === 0 ? [] : [statementText(typeOnly, kept, sourceOf(door) ?? "")]), ...(inserted.get(door) ?? [])];
+    const lines = [...(kept.length === 0 ? [] : [statementText(shape.kind, shape.typeOnly, kept, sourceOf(door) ?? "")]), ...(inserted.get(door) ?? [])];
     edits.push(lines.length === 0 ? deleteStatement(door, context.bytes) : door.replace(lines.join("\n")));
   }
   return edits;
@@ -161,10 +184,11 @@ function renameSpecifier(specifier: SgNode<TS>, move: ImportMove, context: MoveC
   if (renamed === undefined || renamed === imported) {
     return [];
   }
-  if (specifier.field("alias") === null) {
+  const kind = specifier.kind() === "import_specifier" ? "import" : "export";
+  if (kind === "import" && specifier.field("alias") === null) {
     context.renames.set(imported, renamed);
   }
-  return [specifier.replace(respell(specifier, renamed))];
+  return [specifier.replace(respell(specifier, renamed, kind))];
 }
 
 function renameDynamicKeys(move: ImportMove, rootNode: SgNode<TS>, context: MoveContext): readonly Edit[] {
@@ -208,11 +232,11 @@ const codemod: Codemod<TS> = (root, options) => {
     return Promise.resolve(null);
   }
   const rootNode = root.root();
-  const context: MoveContext = { statements: rootNode.findAll(IMPORT_STATEMENT), bytes: new TextEncoder().encode(rootNode.text()), renames: new Map() };
+  const context: MoveContext = { statements: rootNode.findAll(MODULE_STATEMENT), bytes: new TextEncoder().encode(rootNode.text()), renames: new Map() };
   const across = moves.filter((move) => move.from !== move.to);
   const edits = [
     ...moves.filter((move) => move.from === move.to).flatMap((move) => renameInPlace(move, rootNode, context)),
-    ...[true, false].flatMap((typeOnly) => moveKind(across, typeOnly, context)),
+    ...SHAPES.flatMap((shape) => moveShape(across, shape, context)),
   ];
   for (const [name, renamed] of context.renames) {
     // Value bindings are `identifier`s and type bindings `type_identifier`s; keys, members and strings are other kinds.

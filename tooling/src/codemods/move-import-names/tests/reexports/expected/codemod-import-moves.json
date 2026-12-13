@@ -1,0 +1,5 @@
+{
+  "moves": [
+    { "from": "@orb/old", "to": "@orb/new", "names": { "signIn": "signIn", "Session": "Session", "renamed": "fresh" }, "files": ["door.ts"] }
+  ]
+}
