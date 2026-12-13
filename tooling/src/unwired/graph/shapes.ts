@@ -38,6 +38,8 @@ import { composeEdgesPass } from "./compose-edges.ts";
 import type { FunctionsCensus } from "./functions.ts";
 import { functionsPass } from "./functions.ts";
 import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
+import type { PortsCensus } from "./ports.ts";
+import { portsPass } from "./ports.ts";
 
 const SHAPE_KINDS = ["restated", "synonym", "reexport-chain", "renamed-reexport"] as const;
 /** `restated`: two named object types in different files with the same members, each assignable to the other.
@@ -85,6 +87,12 @@ export interface ShapesReport {
   readonly composeScope: ComposeEdges["scope"];
   /** Every op compose hands between two server domains, with its tier pair and verdict (./compose-edges.ts). */
   readonly composeEdges: ComposeEdges["edges"];
+  /** Every server-to-server type in contracts and its ports-tier file (./ports.ts). */
+  readonly ports: PortsCensus["rows"];
+  /** The keyed plan of the port types the census places in a file, for `move-declarations`. */
+  readonly portPlan: PortsCensus["plan"];
+  /** The contracts types D367 credits as an injected op's one params home, which the ports tier retires (5183). */
+  readonly opParamsCredits: number;
   readonly limits: readonly string[];
 }
 
@@ -594,6 +602,7 @@ export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesRe
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
   const census = functionsPass(world);
   const edges = composeEdgesPass(world);
+  const ports = portsPass(census.types, edges.edges);
   return {
     scanned: types.length,
     ...bucket(findings, options, sides),
@@ -602,6 +611,9 @@ export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesRe
     functionPlan: census.plan,
     composeScope: edges.scope,
     composeEdges: edges.edges,
+    ports: ports.rows,
+    portPlan: ports.plan,
+    opParamsCredits: credited.size,
     limits: SHAPE_LIMITS,
   };
 }

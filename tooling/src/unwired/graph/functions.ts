@@ -103,10 +103,28 @@ export const blockerOf = (blocked: BlockedBy): (typeof BLOCKERS)[number] => {
 };
 
 /** The census and the keyed plan `move-declarations` reads. */
+/** One exported contracts type and who reads it, which the ports census places (./ports.ts). */
+export interface ContractsType {
+  /** The mover's row key, `<file>:<name>`. */
+  readonly row: string;
+  readonly file: string;
+  readonly line: number;
+  readonly name: string;
+  /** Every package outside contracts with a production reader. */
+  readonly packages: readonly string[];
+  readonly domains: readonly string[];
+  readonly areas: readonly string[];
+  /** The contracts declarations that read it, by row. */
+  readonly readers: readonly string[];
+  /** The contracts statements no row declares that read it, by `<file>:<line>`. */
+  readonly fixed: readonly string[];
+}
+
 export interface FunctionsCensus {
   /** The walk the usage came from. */
   readonly scope: string;
   readonly functions: readonly FunctionRow[];
+  readonly types: readonly ContractsType[];
   readonly plan: { readonly moves: readonly { readonly row: string; readonly to: string }[] };
 }
 
@@ -591,9 +609,29 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
       },
     ];
   });
+  const sorted = (values: ReadonlySet<string> | undefined): readonly string[] => [...(values ?? [])].toSorted();
+  const types = declared.flatMap(({ row, file, name, kind, exported }): ContractsType[] => {
+    const readers = census.readers.get(row);
+    return kind === "type" && exported
+      ? [
+          {
+            row,
+            file,
+            line: lineOf(name),
+            name: name.text,
+            packages: sorted(readers?.outside),
+            domains: sorted(readers?.domains),
+            areas: sorted(readers?.areas),
+            readers: sorted(readers?.callers),
+            fixed: sorted(readers?.fixed),
+          },
+        ]
+      : [];
+  });
   return {
     scope: `whole merged program: ${String(production.length)} production files of ${String(world.files.length)}`,
     functions,
+    types,
     plan: { moves: functions.flatMap(({ row, to }) => (to === null ? [] : [{ row, to }])) },
   };
 }

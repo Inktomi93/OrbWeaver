@@ -12,6 +12,7 @@ import {
   isCallExpression,
   isFunctionExpression,
   isIdentifier,
+  isInterfaceDeclaration,
   isObjectLiteralExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
@@ -46,6 +47,8 @@ export interface ComposeEdge {
   readonly consumer: string;
   /** The domain that declares the op's type, or null for a type no domain declares. */
   readonly typeDomain: string | null;
+  /** The op's named type as a mover row, `<file>:<name>`: an alias or an interface; null for an anonymous type. */
+  readonly typeRow: string | null;
   /** `<provider tier>/<band> -> <consumer tier>/<band>`, or the unplaced side's folder. */
   readonly tiers: string;
   readonly verdict: EdgeVerdict;
@@ -153,11 +156,13 @@ function providerFiles(world: NativeWorld, candidates: readonly Candidate[]): re
   });
 }
 
-// Each value's slot type: the file declaring its symbol, an alias's or a type literal's; the alias's name; and whether a
-// value of it can be called, which makes it an op rather than data handed through.
+// Each value's slot type: the file declaring its symbol, an alias's or a type literal's; the alias's name; the name of
+// the alias or interface that declares it; and whether a value of it can be called, which makes it an op rather than
+// data handed through.
 interface SlotType {
   readonly file: string | null;
   readonly alias: string | null;
+  readonly named: string | null;
   readonly callable: boolean;
 }
 
@@ -169,10 +174,13 @@ function slotTypes(world: NativeWorld, candidates: readonly Candidate[]): readon
   );
   const declarations = world.batch(symbols.map((symbol) => symbol?.declarations[0]?.resolve.gen() ?? answer<Node | undefined>(undefined)));
   return symbols.map((symbol, index) => {
-    const parent = declarations[index]?.parent;
+    const declaration = declarations[index];
+    const parent = declaration?.parent;
+    const alias = parent !== undefined && isTypeAliasDeclaration(parent) ? parent.name.text : null;
     return {
       file: filesOf(world, symbol)[0] ?? null,
-      alias: parent !== undefined && isTypeAliasDeclaration(parent) ? parent.name.text : null,
+      alias,
+      named: alias ?? (declaration !== undefined && isInterfaceDeclaration(declaration) ? declaration.name.text : null),
       callable: (calls[index]?.length ?? 0) > 0,
     };
   });
@@ -264,6 +272,7 @@ function edgesOf(
       provider,
       consumer,
       typeDomain,
+      typeRow: type.file === null || type.named === null ? null : `${type.file}:${type.named}`,
       tiers: `${rankLabel(from, provider)} -> ${rankLabel(to, consumer)}`,
       verdict: awaits.length > 0 ? "refused-until-split" : verdict,
       awaits,

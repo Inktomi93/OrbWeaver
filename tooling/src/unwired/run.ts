@@ -47,6 +47,8 @@ import { BLOCKERS, blockerOf } from "./graph/functions.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
+import type { PortBlocker } from "./graph/ports.ts";
+import { PORT_BLOCKERS } from "./graph/ports.ts";
 import { outsideTable } from "./graph/procedures.ts";
 import { compilerProfileLines, profileLines } from "./graph/profile.ts";
 import type { Origin } from "./graph/provenance.ts";
@@ -269,8 +271,17 @@ const blockerCounts = (functions: readonly { readonly blockedBy: BlockedBy | nul
 const composeVerdicts = (edges: readonly { readonly verdict: EdgeVerdict }[]): string =>
   EDGE_VERDICTS.map((verdict) => `${verdict}=${String(edges.filter((edge) => edge.verdict === verdict).length)}`).join(" ");
 
-// The keyed plan the function census writes beside the shapes report, which `move-declarations` reads as its `plan`.
+// The ports census's rows: the planned count, then each blocker, every kind named so a zero shows.
+const portCounts = (ports: readonly { readonly blockedBy: PortBlocker | null }[]): string =>
+  [
+    `planned=${String(ports.filter(({ blockedBy }) => blockedBy === null).length)}`,
+    ...PORT_BLOCKERS.map((kind) => `${kind}=${String(ports.filter(({ blockedBy }) => blockedBy === kind).length)}`),
+  ].join(" ");
+
+// The keyed plans the function and ports censuses write beside the shapes report, which `move-declarations` reads as
+// its `plan`.
 const FUNCTION_PLAN_OUT = "reports/unwired/contracts-function-moves.json";
+const PORT_PLAN_OUT = "reports/unwired/contracts-port-moves.json";
 
 // The kind an outside-caller row is recorded under: its deliberate entry holds it whatever the tree calls.
 const OUTSIDE_KIND = "outside-caller";
@@ -290,8 +301,8 @@ const SCANS: Readonly<Record<ScanVerb, Scan>> = {
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ root, ledger, log: report }) => unionsGraph(root, { ledger }, report)),
   shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report), {
     counts: (report) =>
-      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}`,
-    sidecars: (report) => ({ [FUNCTION_PLAN_OUT]: report.functionPlan }),
+      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}, D367 op-params credits ${String(report.opParamsCredits)}`,
+    sidecars: (report) => ({ [FUNCTION_PLAN_OUT]: report.functionPlan, [PORT_PLAN_OUT]: report.portPlan }),
   }),
   procedures: scan({ out: "reports/unwired/procedures.json", family: "procedures" }, (options) => proceduresGraph(options, options.log), {
     counts: outsideTable,
