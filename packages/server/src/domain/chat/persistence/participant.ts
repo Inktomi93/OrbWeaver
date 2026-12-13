@@ -211,20 +211,36 @@ export function repointCharacterSeatStatement(db: Db, participantId: ChatPartici
     .where(and(eq(chatParticipants.id, participantId), isNull(chatParticipants.leftSeq)));
 }
 
-/** The atomic host-handoff accept statements, unexecuted: demotes the present host → `member`, promotes
+/** The chat-row predicate a handoff swap batch fences on: the nomination still names the nominee, the outgoing host
+ *  still holds a present host seat, and the nominee is still seated. The accept gate proves these before it mints the
+ *  copies; a leave or a re-nomination can land before the swap commits, so the swap re-proves them in its own batch. */
+export function handoffSwapPredicate(params: { readonly chatId: ChatId; readonly nomineeUserId: UserId; readonly oldHostUserId: UserId }): SQL {
+  const presentSeat = (userId: UserId, ...role: SQL[]): SQL =>
+    sql`exists (select 1 from ${chatParticipants} where ${and(eq(chatParticipants.chatId, params.chatId), eq(chatParticipants.userId, userId), isNull(chatParticipants.leftSeq), ...role)})`;
+  return sql`(${chats.pendingHostUserId} = ${params.nomineeUserId} and ${presentSeat(params.oldHostUserId, eq(chatParticipants.role, "host"))} and ${presentSeat(params.nomineeUserId)})`;
+}
+
+/** The atomic host-handoff accept statements, unexecuted: demotes the outgoing host → `member`, promotes
  *  the nominee → `host`, and clears the chat's pending nomination (nominee AND offer together — an executed
  *  offer must never be re-executable, and a cleared nominee with a live offer would be a consent with nobody
- *  attached to it). Order is load-bearing: demote → promote → clear. The caller must verify the caller IS
- *  the pending nominee before calling. The anchor persona is untouched: a pin holds through a handoff. */
+ *  attached to it). Order is load-bearing: demote → promote → clear. The batch must open with a fence on
+ *  {@link handoffSwapPredicate}. The anchor persona is untouched: a pin holds through a handoff. */
 export function acceptHostHandoffSwapStatements(
   db: Db,
-  params: { readonly chatId: ChatId; readonly nomineeUserId: UserId; readonly now: number },
+  params: { readonly chatId: ChatId; readonly nomineeUserId: UserId; readonly oldHostUserId: UserId; readonly now: number },
 ): BatchStmt[] {
   return [
     db
       .update(chatParticipants)
       .set({ role: "member" })
-      .where(and(eq(chatParticipants.chatId, params.chatId), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq))),
+      .where(
+        and(
+          eq(chatParticipants.chatId, params.chatId),
+          eq(chatParticipants.userId, params.oldHostUserId),
+          eq(chatParticipants.role, "host"),
+          isNull(chatParticipants.leftSeq),
+        ),
+      ),
     db
       .update(chatParticipants)
       .set({ role: "host" })

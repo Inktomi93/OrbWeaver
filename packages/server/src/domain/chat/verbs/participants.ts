@@ -93,6 +93,7 @@ import { clearHandoffResumptionStatement, insertHandoffResumptionStatement } fro
 import {
   acceptHostHandoffSwapStatements,
   clearPendingHostStatement,
+  handoffSwapPredicate,
   insertParticipants,
   markParticipantLeftStatement,
   markUserLeft,
@@ -1182,11 +1183,14 @@ async function completeHandoffResumption(ctx: ChatContext, emit: EmitChatEvent, 
   }
 }
 
+/** Commit the swap batch, whose first statement fences on `predicate`. A fence that declines means the room moved
+ *  after the accept gate: the gate runs again so the nominee gets its refusal, and a gate that still passes means
+ *  only the copy snapshot moved, so the accept is retried. */
 async function commitHandoffSwap(
   ctx: ChatContext,
   statements: BatchStmt[],
   args: { readonly chatId: ChatId; readonly oldHostUserId: ConsentingHostId; readonly newHost: Principal },
-  predicate?: SQL,
+  predicate: SQL,
 ): Promise<void> {
   ctx.bumpStatsCanonVersion(statements, ctx.db, args.oldHostUserId);
   ctx.bumpStatsCanonVersion(statements, ctx.db, args.newHost.userId);
@@ -1202,20 +1206,20 @@ async function commitHandoffSwap(
     );
   } catch (error) {
     if (
-      predicate !== undefined &&
-      isRetainedParentFenceViolation(error) &&
+      !isRetainedParentFenceViolation(error) ||
       (
         await ctx.db
           .select({ one: sql`1` })
           .from(chats)
           .where(and(eq(chats.id, args.chatId), predicate))
-      ).length === 0
+      ).length > 0
     ) {
-      const refusal = new ChatOperationError(CHAT_OP_CODES.aborted, "the room changed while the handoff was prepared; accept it again");
-      refusal.cause = error;
-      throw refusal;
+      throw error;
     }
-    throw error;
+    await requireHandoffAcceptance(ctx, args.newHost, args.chatId);
+    const refusal = new ChatOperationError(CHAT_OP_CODES.aborted, "the room changed while the handoff was prepared; accept it again");
+    refusal.cause = error;
+    throw refusal;
   }
 }
 
@@ -1240,9 +1244,7 @@ async function prepareHandoffRebase(
   if (snapshot === null) {
     return null;
   }
-  const statements = [
-    retainedChatFenceStatement(ctx.db, sql`select ${chats.id} from ${chats} where ${and(eq(chats.id, chatId), snapshot.predicate)}`, ctx.now()),
-  ];
+  const statements: BatchStmt[] = [];
   appendRetainedChatRebaseDeltas(ctx, statements, snapshot, rekeys);
   return {
     statements,
@@ -1309,11 +1311,17 @@ function createAcceptHostHandoff(ctx: ChatContext, emit: EmitChatEvent): ChatSer
     ).map(statementForOwner);
     const digestRestamp = plan.cardCopies.length === 0 ? [] : (await ctx.restampHandoffDigests({ chatId, pairs: plan.cardCopies })).map(statementForOwner);
     const rebase = await prepareHandoffRebase(ctx, chatId, plan);
+    // The gate read the nomination and the host's seat before the copies minted. The fence re-proves both in the swap's
+    // own batch, so a leave or a re-nomination in between refuses the swap instead of promoting into a lapsed offer.
+    const handoffPredicate = handoffSwapPredicate({ chatId, nomineeUserId: principal.userId, oldHostUserId });
+    const predicate = rebase === null ? handoffPredicate : sql`(${handoffPredicate} and ${rebase.predicate})`;
     const swap = [
+      retainedChatFenceStatement(ctx.db, sql`select ${chats.id} from ${chats} where ${chats.id} = ${chatId} and ${predicate}`, acceptedAt),
       ...(rebase?.statements ?? []),
       ...acceptHostHandoffSwapStatements(ctx.db, {
         chatId,
         nomineeUserId: principal.userId,
+        oldHostUserId,
         now: acceptedAt,
       }),
       ...plan.seats.map(({ participantId, copy }) => repointCharacterSeatStatement(ctx.db, participantId, copy.characterId)),
@@ -1356,7 +1364,7 @@ function createAcceptHostHandoff(ctx: ChatContext, emit: EmitChatEvent): ChatSer
       ),
     ];
     rebase?.settle(swap);
-    await commitHandoffSwap(ctx, swap, { chatId, oldHostUserId, newHost: principal }, rebase?.predicate);
+    await commitHandoffSwap(ctx, swap, { chatId, oldHostUserId, newHost: principal }, predicate);
     await completeHandoffResumption(
       ctx,
       emit,
