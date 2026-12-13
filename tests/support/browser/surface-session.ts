@@ -101,6 +101,7 @@ export async function observeSurfaceSession(
   const consoleMessages: { readonly type: string; readonly text: string; readonly location: ReturnType<ConsoleMessage["location"]> }[] = [];
   const failedRequests: { readonly method: string; readonly address: string; readonly failure: string | undefined }[] = [];
   const httpFailures: HttpFailure[] = [];
+  let responses = 0;
   const pages = new Set<Page>();
   const pageError = (error: Error): void => {
     pageErrors.push({ name: error.name, message: error.message, stack: error.stack });
@@ -112,6 +113,7 @@ export async function observeSurfaceSession(
     failedRequests.push({ method: request.method(), address: requestAddress(request.url()), failure: request.failure()?.errorText });
   };
   const response = (answer: Response): void => {
+    responses += 1;
     if (answer.status() >= HTTP_STATUS_CLASS.clientError) {
       const failure: HttpFailure = { status: answer.status(), method: answer.request().method(), address: requestAddress(answer.url()), expected: false };
       httpFailures.push(failure);
@@ -194,12 +196,15 @@ export async function observeSurfaceSession(
         ),
         contentType: "application/json",
       });
-      const unexpected = httpFailures.filter((failure) => !failure.expected);
       info.annotations.push({
         type: SURFACE_HTTP_ANNOTATION,
         description: httpSummary(name, httpFailures, failedRequests.length),
       });
-      expect.soft(unexpected, `${SURFACE_HTTP_ANNOTATION}: unexpected HTTP responses; inspect ${name}-console-network`).toEqual([]);
+      // The control: the listener heard the surface's own responses, so a clean failure list is a judged one.
+      expect.soft(responses, `${SURFACE_HTTP_ANNOTATION}: the response listener heard nothing`).toBeGreaterThan(0);
+      expect
+        .soft(httpFailures, `${SURFACE_HTTP_ANNOTATION}: unexpected HTTP responses; inspect ${name}-console-network`)
+        .not.toContainEqual(expect.objectContaining({ expected: false }));
       expect.soft(pageErrors.length, "Uncaught page errors; inspect the private console-network attachment").toBe(0);
       expect.soft(drainFailures.length, "Metric binding delivery was incomplete; inspect the private lifecycle attachment").toBe(0);
     },

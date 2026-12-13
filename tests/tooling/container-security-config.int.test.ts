@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { CLOUDFLARED_PIN } from "@orb/server/infra/relay";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -66,7 +67,7 @@ test("the root engines floor is the pinned runtime Node and no workspace manifes
   const patterns = z.object({ packages: z.array(z.string()) }).parse(parse(read(repoRoot, "pnpm-workspace.yaml"))).packages;
   const manifests = patterns.flatMap((pattern) => globSync(`${pattern}/package.json`, { cwd: repoRoot }));
   expect(manifests.length, "the workspace globs reach manifests").toBeGreaterThan(1);
-  const declaring = manifests.filter(
+  const declaring = nonEmpty(manifests).filter(
     (rel) =>
       !WORKSPACE_ENGINES_EXCEPTIONS.includes(rel) &&
       z

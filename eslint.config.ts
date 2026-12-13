@@ -2955,6 +2955,7 @@ export default [
       "orb/ct-negative-only-case": ["error", { absence: false, literal: true }],
       "orb/no-bare-throw-assertion": "error",
       "orb/no-filtered-case-table": "error",
+      "orb/no-unproven-filter-binding": "error",
       "orb/no-subject-derived-expected": "error",
       "orb/no-tail-recorder-read": "error",
       "orb/owned-root-alias": "error",

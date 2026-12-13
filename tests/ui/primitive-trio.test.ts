@@ -33,9 +33,7 @@ forEachNonEmpty(NAMES, "primitive directories", (name) => {
   });
 
   test(`${name} has no default export`, () => {
-    const defaults = files(name)
-      .filter((file) => /\.tsx?$/u.test(file))
-      .filter((file) => DEFAULT_EXPORT.test(read(name, file)));
+    const defaults = nonEmpty(files(name).filter((file) => /\.tsx?$/u.test(file))).filter((file) => DEFAULT_EXPORT.test(read(name, file)));
     expect(defaults).toEqual([]);
   });
 });

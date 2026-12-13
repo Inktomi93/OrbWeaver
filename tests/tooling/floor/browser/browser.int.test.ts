@@ -354,7 +354,7 @@ setTimeout(() => process.exit(0), 500);`;
     captured = witness.stop();
     const living = livingChromiumIdentities(captured);
     const descendantKeys = new Set(chromiumDescendantIdentities(process.pid).map(identityKey));
-    const stillDescendants = living.filter((identity) => descendantKeys.has(identityKey(identity)));
+    const stillDescendants = nonEmpty(living).filter((identity) => descendantKeys.has(identityKey(identity)));
 
     expect(captured.length).toBeGreaterThan(0);
     expect(living.length).toBeGreaterThan(0);

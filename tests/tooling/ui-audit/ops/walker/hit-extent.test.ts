@@ -78,7 +78,7 @@ describe("the hit-extent ladder and the tap-target floors", () => {
     const ladder = ladderOf(WALKER_HIT_EXTENT);
     expect(ladder.length, "the ladder parse found no radii — the derivation is blind, not the walker clean").toBeGreaterThan(0);
 
-    const unexpressible = floors.filter((floor) => !ladder.includes(floor / 2));
+    const unexpressible = nonEmpty(floors).filter((floor) => !ladder.includes(floor / 2));
     expect(
       unexpressible,
       `a floor with no rung can never be CLEARED: a control that owns exactly that many pixels is published as the rung below it. ladder=${JSON.stringify(ladder)} floors=${JSON.stringify(floors)}`,
