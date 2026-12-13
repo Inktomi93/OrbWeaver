@@ -7,12 +7,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
+import type { DesignAuditReport } from "@orb/tooling/snap";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 
 configureRelationalCliBudget();
-
-interface HoverDimReport {
-  readonly populationAccounting?: Readonly<Record<string, { readonly judged: number; readonly withheld: Readonly<Record<string, number>> }>>;
-}
 
 /** A translucent scroll-shadow gradient over a ground sends the label's backdrop to the pixel pass. */
 const ART_POPUP =
@@ -28,12 +26,12 @@ async function hoverContrastRow(
   runSnap: (args: readonly string[], opts: { readonly timeoutMs: number }) => Promise<{ readonly stdout: string }>,
   name: string,
   body: string,
-): Promise<NonNullable<HoverDimReport["populationAccounting"]>[string]> {
+): Promise<NonNullable<DesignAuditReport["populationAccounting"]["hover-contrast"]>> {
   await writeFile(join(scratch, `${name}.html`), relationalDocument(body));
   const res = await runSnap(["--file", join(scratch, `${name}.html`), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   expect(res.stdout).not.toContain("INSTRUMENT ERROR: the hover");
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverDimReport;
-  const row = report.populationAccounting?.["hover-contrast"];
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  const row = report.populationAccounting["hover-contrast"];
   if (row === undefined) {
     throw new Error(`the hover-contrast population is missing from ${name}`);
   }

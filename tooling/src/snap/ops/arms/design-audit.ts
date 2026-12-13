@@ -36,6 +36,7 @@ import { isAtOrAboveSeverity, isValidSeverity, populationRuleVerdicts } from "..
 import type { ArmArgs, ArmDef, ArmFactEmission, ArmFailureCounts, ArmNeeds, ArmRunInstance, ArmSharedContext } from "../../contract/arms.ts";
 import type { Args } from "../../contract/types.ts";
 import { DESIGN_AUDIT_SESSION_CALL_BASE_MS } from "../../lib/budgets.ts";
+import { DESIGN_AUDIT_REPORT_CONTRACT, designAuditReportSchema } from "../../lib/design-audit-artifact.ts";
 import { designAuditProblems } from "../../lib/design-audit-problems.ts";
 import { designAuditDenominators, designAuditPairs, printDesignAudit } from "../../lib/design-audit-report.ts";
 import { diskSafeUrl } from "../../lib/disk-safe-argv.ts";
@@ -90,7 +91,7 @@ async function writeAuditArtifact(name: string, opts: Args, measurement: DesignA
     producerArm: "design-audit",
     channel: "design-audit-report",
     mediaType: "application/json",
-    schema: "snap-design-audit-v1",
+    schema: DESIGN_AUDIT_REPORT_CONTRACT,
     role: "primary",
     completeness: truncated ? "bounded" : "complete",
     completenessDetail: truncated
@@ -100,69 +101,65 @@ async function writeAuditArtifact(name: string, opts: Args, measurement: DesignA
     records: measurement.findings.length,
     limits: [],
   });
-  await writeFile(
-    path,
-    `${JSON.stringify(
-      {
-        contract: "snap-design-audit-v1",
-        route: diskSafeUrl(opts.route),
-        url: measurement.url,
-        viewport: opts.viewport,
-        device: opts.device,
-        browserEnvironment: measurement.environment,
-        actions: opts.actions,
-        actionsFailed: measurement.actionsFailed,
-        navError: measurement.navError,
-        failOn: opts.failOn,
-        findings: measurement.findings,
-        counts: measurement.counts,
-        pixelSampledBackdrops: measurement.pixelSampled,
-        backdropRefusals: measurement.backdropRefusals,
-        censusReach: measurement.reach ?? null,
-        obscuredRecentred: measurement.samples?.obscuredScan?.recentred ?? 0,
-        obscuredUnaskable: measurement.samples?.obscuredScan?.subjects ?? [],
-        hoverPass: measurement.hover,
-        populationAccounting: measurement.populationAccounting,
-        populationRuleVerdicts: populationRuleVerdicts(measurement.populationAccounting),
-        censusCaps: caps,
-        // The page's own frame against the viewport it was judged at — carried whether or not it
-        // refused, because a JSON consumer reading a CLEAN geometry verdict is entitled to the numbers
-        // that made it clean (ui-audit/contract/samples-evidence.ts `DocumentFrameInput`).
-        documentFrame: measurement.samples === null ? null : measurement.samples.documentFrame,
-        // THE SIX NAMED CHANNELS (F1; the sixth by lane cb-audit-viewport). One field per channel,
-        // because "NO VERDICT" without WHICH-half is not actionable: a truncated census is repaired by
-        // raising a bound, a broken forced-state pass by fixing the harness, a crushed frame by auditing
-        // at a wider viewport. `complete` is only ever written over a channel the walk actually reached —
-        // a terminal run stamps its own gap into all six.
-        viewportFrameVerdict: verdictField(measurement.verdicts.viewportFrame),
-        censusCapVerdict: verdictField(measurement.verdicts.censusCap),
-        populationVerdict: verdictField(measurement.verdicts.population),
-        hoverVerdict: verdictField(measurement.verdicts.hover),
-        forceVerdict: verdictField(measurement.verdicts.force),
-        instrumentPageErrorVerdict: verdictField(measurement.verdicts.instrumentPageError),
-        evidenceGaps: measurement.gaps,
-        terminalGap: measurement.terminalGap,
-        themeEvidence: measurement.themeEvidence,
-        domPopulation: measurement.population,
-        shellState: measurement.shellState,
-        surfaceStateAccounting: measurement.surfaceState,
-        drive: measurement.drive,
-        // every emitted selector, and how many elements it actually resolves to — plus the
-        // remainder the proof cap never asked about, so a truncated list cannot read as a complete one.
-        selectorProof: measurement.selectorProof,
-        selectorsUnproven: measurement.selectorsUnproven,
-        problems: designAuditProblems({
-          findings: measurement.findings,
-          gaps: measurement.terminalGap === null ? measurement.gaps : [measurement.terminalGap],
-          failOn: opts.failOn,
-          selectorProof: measurement.selectorProof,
-          selectorsUnproven: measurement.selectorsUnproven,
-        }),
-      },
-      null,
-      2,
-    )}\n`,
-  );
+  // Parsed before it is written: a field the schema does not name, or one with the wrong shape, stops the
+  // run here instead of filing an artifact no reader can parse.
+  const report = designAuditReportSchema.parse({
+    contract: DESIGN_AUDIT_REPORT_CONTRACT,
+    route: diskSafeUrl(opts.route),
+    url: measurement.url,
+    viewport: opts.viewport,
+    device: opts.device,
+    browserEnvironment: measurement.environment,
+    actions: opts.actions,
+    actionsFailed: measurement.actionsFailed,
+    navError: measurement.navError,
+    failOn: opts.failOn,
+    findings: measurement.findings,
+    counts: measurement.counts,
+    pixelSampledBackdrops: measurement.pixelSampled,
+    backdropRefusals: measurement.backdropRefusals,
+    censusReach: measurement.reach ?? null,
+    obscuredRecentred: measurement.samples?.obscuredScan?.recentred ?? 0,
+    obscuredUnaskable: measurement.samples?.obscuredScan?.subjects ?? [],
+    hoverPass: measurement.hover,
+    populationAccounting: measurement.populationAccounting,
+    populationRuleVerdicts: populationRuleVerdicts(measurement.populationAccounting),
+    censusCaps: caps,
+    // The page's own frame against the viewport it was judged at — carried whether or not it
+    // refused, because a JSON consumer reading a CLEAN geometry verdict is entitled to the numbers
+    // that made it clean (ui-audit/contract/samples-evidence.ts `DocumentFrameInput`).
+    documentFrame: measurement.samples === null ? null : measurement.samples.documentFrame,
+    // THE SIX NAMED CHANNELS (F1; the sixth by lane cb-audit-viewport). One field per channel,
+    // because "NO VERDICT" without WHICH-half is not actionable: a truncated census is repaired by
+    // raising a bound, a broken forced-state pass by fixing the harness, a crushed frame by auditing
+    // at a wider viewport. `complete` is only ever written over a channel the walk actually reached —
+    // a terminal run stamps its own gap into all six.
+    viewportFrameVerdict: verdictField(measurement.verdicts.viewportFrame),
+    censusCapVerdict: verdictField(measurement.verdicts.censusCap),
+    populationVerdict: verdictField(measurement.verdicts.population),
+    hoverVerdict: verdictField(measurement.verdicts.hover),
+    forceVerdict: verdictField(measurement.verdicts.force),
+    instrumentPageErrorVerdict: verdictField(measurement.verdicts.instrumentPageError),
+    evidenceGaps: measurement.gaps,
+    terminalGap: measurement.terminalGap,
+    themeEvidence: measurement.themeEvidence,
+    domPopulation: measurement.population,
+    shellState: measurement.shellState,
+    surfaceStateAccounting: measurement.surfaceState,
+    drive: measurement.drive,
+    // every emitted selector, and how many elements it actually resolves to — plus the
+    // remainder the proof cap never asked about, so a truncated list cannot read as a complete one.
+    selectorProof: measurement.selectorProof,
+    selectorsUnproven: measurement.selectorsUnproven,
+    problems: designAuditProblems({
+      findings: measurement.findings,
+      gaps: measurement.terminalGap === null ? measurement.gaps : [measurement.terminalGap],
+      failOn: opts.failOn,
+      selectorProof: measurement.selectorProof,
+      selectorsUnproven: measurement.selectorsUnproven,
+    }),
+  });
+  await writeFile(path, `${JSON.stringify(report, null, 2)}\n`);
   return path;
 }
 

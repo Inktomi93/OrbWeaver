@@ -258,7 +258,7 @@ function themeListUrl(requestUrl: string): string | null {
  *  authenticated), then reuse the answer for every later request. Every failure arm — no origin, a non-200,
  *  an unparseable body, a name that is not in the library — returns null AFTER printing the loud warning,
  *  so a run can never quietly review the account's own theme under another theme's name. */
-const THEME_RESOLUTION_SOURCES = ["default", "seed", "custom", "unknown"] as const;
+export const THEME_RESOLUTION_SOURCES = ["default", "seed", "custom", "unknown"] as const;
 export type ThemeResolutionSource = (typeof THEME_RESOLUTION_SOURCES)[number];
 
 export interface ThemeResolutionEvidence {

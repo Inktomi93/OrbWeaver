@@ -27,6 +27,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 
 configureRelationalCliBudget();
 
@@ -83,16 +84,11 @@ test("a truncated rung-1 census reaches the JSON artifact, which has no populati
   await writeFile(join(scratch, "overflow-cap.html"), relationalDocument(spillCarriers(over)));
   const res = await runSnap(["--file", join(scratch, "overflow-cap.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
 
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as {
-    readonly censusCaps: Readonly<Record<string, { readonly cap: number; readonly dropped: number }>> | null;
-    readonly censusCapVerdict: unknown;
-    readonly populationVerdict: unknown;
-    readonly findings: readonly { readonly rule: string }[];
-  };
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 
   // THE EXACT SHAPE THAT USED TO READ CLEAN: no `censusCaps` key at all, and `populationVerdict:"complete"`
   // because `text-overflow` is rung 1 and publishes no population row for a cap to appear in.
-  expect(report.censusCaps?.["overflows"], "the artifact must carry the family, its bound, and the exact drop").toEqual({
+  expect(report.censusCaps?.overflows, "the artifact must carry the family, its bound, and the exact drop").toEqual({
     cap: OVERFLOW_CAP,
     dropped: 1,
   });
@@ -119,16 +115,11 @@ test("the artifact carries the cap ledger and a complete verdict when nothing tr
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
 
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as {
-    readonly censusCaps: Readonly<Record<string, { readonly cap: number; readonly dropped: number }>> | null;
-    readonly censusCapVerdict: unknown;
-    readonly hoverPass: { readonly forceFailedGroups: number } | null;
-    readonly forceVerdict: unknown;
-  };
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 
   // The ledger is PRESENT with dropped 0, never absent: "absent" and "nothing dropped" have to be two
   // different readings, or the field's disappearance is invisible — the same silence the ledger ended.
-  expect(report.censusCaps?.["shadowGlows"]).toEqual({ cap: SHADOW_GLOW_CAP, dropped: 0 });
+  expect(report.censusCaps?.shadowGlows).toEqual({ cap: SHADOW_GLOW_CAP, dropped: 0 });
   expect(report.censusCapVerdict).toBe("complete");
   // F2: the COMPLETE group-failure count is serialized, not just the ≤3 quoted reasons.
   expect(report.hoverPass?.forceFailedGroups).toBe(0);

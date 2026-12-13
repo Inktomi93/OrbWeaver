@@ -15,7 +15,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
+import { parseDesignAuditReport, readSnapRunIndex } from "@orb/tooling/snap";
 import { vi } from "vitest";
+import type { ArmFactDataByArm } from "../../../../../tooling/src/snap/contract/run-facts.ts";
 import { scaledBudget } from "../../../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(120_000);
@@ -176,11 +178,7 @@ test("#1326 — every emitted finding selector resolves to exactly one element, 
   // The SECOND one lives in `representatives` (both instances share one authored target-size decision, so
   // the rung-4 strategy collapses them into one row), and that is exactly why the proof above covers the
   // representative list too — reading only the printed row would have proved the easy half.
-  const report = JSON.parse(await readFile(reportPath(audited.stdout), "utf8")) as {
-    readonly findings: readonly { readonly rule: string; readonly selector: string; readonly representatives?: readonly string[] }[];
-    readonly selectorProof: readonly { readonly selector: string; readonly matches: number }[];
-    readonly selectorsUnproven: number;
-  };
+  const report = parseDesignAuditReport(await readFile(reportPath(audited.stdout), "utf8"));
   expect(report.selectorsUnproven).toBe(0);
   const tap = report.findings.find((finding) => finding.rule === "tap-target");
   expect(tap?.representatives).toEqual(['[aria-label="First tiny"]', '[aria-label="Second tiny"]']);
@@ -253,17 +251,18 @@ test("a page the app declares a FAILURE SURFACE is refused on sight, tables and 
 // ── the typed FACT names WHICH verdict channel, and the help text stops overclaiming ──────────
 
 /** The design-audit arm's typed run fact, read out of the immutable index the run just wrote. */
-async function auditFact(stdout: string): Promise<Record<string, unknown>> {
+async function auditFact(stdout: string): Promise<ArmFactDataByArm["design-audit"]> {
   const indexPath = /\bindex=(\/\S+\/run\.json)\b/u.exec(stdout)?.[1];
   expect(indexPath, `no run index in:\n${stdout}`).toBeTypeOf("string");
-  const index = JSON.parse(await readFile(String(indexPath), "utf8")) as {
-    readonly results?: { readonly batches: readonly { readonly arms: readonly { readonly arm: string; readonly data: Record<string, unknown> }[] }[] };
-  };
-  const fact = index.results?.batches.flatMap((batch) => batch.arms).find((arm) => arm.arm === "design-audit");
-  if (fact === undefined) {
-    throw new Error(`the run index carries no design-audit arm fact:\n${stdout}`);
+  const index = await readSnapRunIndex(String(indexPath));
+  for (const batch of index.results?.batches ?? []) {
+    for (const fact of batch.arms) {
+      if (fact.arm === "design-audit") {
+        return fact.data;
+      }
+    }
   }
-  return fact.data;
+  throw new Error(`the run index carries no design-audit arm fact:\n${stdout}`);
 }
 
 test("#1538 — the five verdict channels are INDEPENDENT: one withheld channel does not move the other four", async ({ runSnap, scratch }) => {
@@ -303,7 +302,7 @@ test("#1538 — the five verdict channels are INDEPENDENT: one withheld channel 
   // THE INDEPENDENCE CLAIM, both halves: ONE channel says no-verdict and the OTHER FOUR still say
   // complete. A shape assertion over the `complete|no-verdict` union cannot tell this fact from the
   // baseline above; these two lines can.
-  expect(withheld["populationVerdict"]).toBe("no-verdict");
+  expect(withheld.populationVerdict).toBe("no-verdict");
   expect(withheld).toMatchObject({
     censusCapVerdict: "complete",
     hoverVerdict: "complete",
@@ -334,10 +333,7 @@ test("#1538 — a TRUNCATED selector proof publishes its remainder end-to-end, a
   expect(capped.stdout).toContain("selectors-proven=1");
   expect(capped.stdout).toContain("selectors-unproven=1");
   expect(capped.stdout).toContain("proof cap truncated the list");
-  const report = JSON.parse(await readFile(reportPath(capped.stdout), "utf8")) as {
-    readonly selectorsUnproven: number;
-    readonly problems: readonly { readonly metric: string; readonly subject: string; readonly observed: string }[];
-  };
+  const report = parseDesignAuditReport(await readFile(reportPath(capped.stdout), "utf8"));
   expect(report.selectorsUnproven).toBe(1);
   expect(report.problems).toContainEqual(
     expect.objectContaining({ metric: "finding-selector-uniqueness", subject: "selector-proof-cap", observed: "1 unproven" }),

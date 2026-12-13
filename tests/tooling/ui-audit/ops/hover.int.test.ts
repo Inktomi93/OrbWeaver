@@ -20,18 +20,14 @@ import { join } from "node:path";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import type { CliResult, RunCliOpts } from "@orb/testkit/tooling";
 import { expect, test } from "@orb/testkit/tooling";
+import type { DesignAuditReport } from "@orb/tooling/snap";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 
 configureRelationalCliBudget();
 
 /** The env key `floor/browser/browser.ts` reads. Spelled here rather than imported so this pin exercises the
  *  PROTOCOL the injector publishes to a spawned process, exactly as an operator would. */
 const CDP_FAULT_ENV = "ORB_PROBE_TEST_CDP_FAULT";
-
-interface HoverFailureReport {
-  readonly populationAccounting?: Readonly<Record<string, { readonly judged: number; readonly withheld: Readonly<Record<string, number>> }>>;
-  readonly hoverPass: { readonly forceFailedGroups: number; readonly forceFailures: readonly string[] } | null;
-  readonly forceVerdict: unknown;
-}
 
 /** One subject, one painted element: exactly one hover group, so a fault on every `forcePseudoState`
  *  fails the whole (single) group. */
@@ -62,14 +58,14 @@ interface AuditRun {
   readonly fault: string | null;
 }
 
-async function auditFixture({ scratch, runCli, name, body, fault }: AuditRun): Promise<{ readonly res: CliResult; readonly report: HoverFailureReport }> {
+async function auditFixture({ scratch, runCli, name, body, fault }: AuditRun): Promise<{ readonly res: CliResult; readonly report: DesignAuditReport }> {
   const file = join(scratch, `${name}.html`);
   await writeFile(file, relationalDocument(body));
   const res = await runCli("snap", ["--file", file, ...AUDIT_ARGV], {
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
     ...(fault === null ? {} : { env: { [CDP_FAULT_ENV]: fault } }),
   });
-  return { res, report: JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverFailureReport };
+  return { res, report: parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8")) };
 }
 
 test("the NEGATIVE control: the same page with no injected fault forces cleanly and publishes a complete force verdict", async ({ runCli, scratch }) => {
@@ -79,7 +75,7 @@ test("the NEGATIVE control: the same page with no injected fault forces cleanly 
   // would satisfy every assertion in the next test.
   expect(report.hoverPass?.forceFailedGroups).toBe(0);
   expect(report.forceVerdict).toBe("complete");
-  expect(report.populationAccounting?.["hover-contrast"]?.judged).toBe(1);
+  expect(report.populationAccounting["hover-contrast"]?.judged).toBe(1);
   expect(res.stderr).not.toContain("CDP FAULT INJECTION ACTIVE");
   await expect(res).toExitWith(0);
 });
@@ -90,8 +86,8 @@ test("a refused CSS.forcePseudoState withholds the group instead of publishing a
   expect(report.hoverPass?.forceFailedGroups).toBe(1);
   expect(report.hoverPass?.forceFailures.join(" ")).toContain("CSS.forcePseudoState");
   // The candidate is WITHHELD by name, never judged from an unforced read, and the run is NO VERDICT.
-  expect(report.populationAccounting?.["hover-contrast"]?.withheld["forceFailed"]).toBe(1);
-  expect(report.populationAccounting?.["hover-contrast"]?.judged).toBe(0);
+  expect(report.populationAccounting["hover-contrast"]?.withheld["forceFailed"]).toBe(1);
+  expect(report.populationAccounting["hover-contrast"]?.judged).toBe(0);
   expect(report.forceVerdict).not.toBe("complete");
   // The injector ANNOUNCES itself: a run taken under planted faults must never read as a measurement.
   expect(res.stderr).toContain("CDP FAULT INJECTION ACTIVE");
@@ -107,8 +103,8 @@ test("an OCCURRENCE-scoped fault fails one group and leaves the other measured â
   // The ruling made visible: one bad node is a bad node, not a broken instrument â€” the surviving
   // group keeps its measurement while the failed one is withheld.
   expect(report.hoverPass?.forceFailedGroups).toBe(1);
-  expect(report.populationAccounting?.["hover-contrast"]?.withheld["forceFailed"]).toBe(1);
-  expect(report.populationAccounting?.["hover-contrast"]?.judged).toBe(1);
+  expect(report.populationAccounting["hover-contrast"]?.withheld["forceFailed"]).toBe(1);
+  expect(report.populationAccounting["hover-contrast"]?.judged).toBe(1);
   expect(report.forceVerdict).not.toBe("complete");
   await expect(res).toExitWith(2);
 });
