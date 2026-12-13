@@ -1,0 +1,9 @@
+{
+  "owner": "fixture",
+  "sites": [
+    { "path": "a.tsx", "line": 2, "column": 29, "source": "./ui/layout", "name": "Row", "attribute": "className", "token": "justify-end", "prop": "justify", "value": "end" },
+    { "path": "a.tsx", "line": 3, "column": 32, "source": "./ui/layout", "name": "Row", "attribute": "className", "token": "justify-end", "prop": "justify", "value": "end" },
+    { "path": "a.tsx", "line": 4, "column": 34, "source": "./ui/layout", "name": "default", "attribute": "className", "token": "justify-end", "prop": "justify", "value": "end" },
+    { "path": "a.tsx", "line": 7, "column": 24, "source": "./ui/layout", "name": "Row", "attribute": "className", "token": "justify-end", "prop": "justify", "value": "end" }
+  ]
+}

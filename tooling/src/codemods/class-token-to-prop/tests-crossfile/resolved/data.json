@@ -1,0 +1,17 @@
+[
+  {
+    "data": {
+      "moved": {
+        "justify": 3
+      },
+      "skipped": {
+        "unproven": 1
+      }
+    },
+    "file": "a.tsx"
+  },
+  {
+    "data": {},
+    "file": "ui/layout.tsx"
+  }
+]

@@ -269,9 +269,11 @@ function bindingInFile(root: SgNode<TSX>, localName: string): ImportBinding | nu
  */
 function importBindingOf(tag: SgNode<TSX>): ImportBinding | null {
   const [definition] = symbols("tsx").definition.get(tag.key()) ?? [];
-  // Decide by where the declaration sits, not by `definition.kind`: codemod 2.2.1 reports an unaliased named or
-  // default import as `local`, and only an aliased one as `import`.
-  if (definition === undefined || !definition.node.ancestors().some((ancestor) => ancestor.kind() === "import_statement")) {
+  // `external` is an import whose module resolves: the node is the declaration in that module. For a module that does
+  // not resolve, codemod 2.2.1 reports an unaliased named or default import as `local`, so the node's place decides.
+  const imported =
+    definition !== undefined && (definition.kind === "external" || definition.node.ancestors().some((ancestor) => ancestor.kind() === "import_statement"));
+  if (!imported) {
     return null;
   }
   return bindingInFile(tag.getRoot().root(), tag.text());
