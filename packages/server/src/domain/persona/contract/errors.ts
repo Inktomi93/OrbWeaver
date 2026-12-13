@@ -3,6 +3,7 @@
 // Named distinctly from domain/character's own CharacterNotFoundError — two domains can't share an error
 // class, and a same-named class in each would let an instanceof check silently match the wrong domain.
 
+import { LAST_PERSONA_OP_CODE } from "@orb/contracts/persona";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import type { AssetId, CharacterId, PersonaId } from "@orb/kit/ids";
 
@@ -32,7 +33,7 @@ export class AssetNotFoundError extends DomainNotFoundError {
  *  personaId: null. */
 export class LastPersonaError extends DomainOperationError {
   constructor(personaId: PersonaId) {
-    super("last_persona", `persona ${personaId}: cannot delete the last persona`);
+    super(LAST_PERSONA_OP_CODE, `persona ${personaId}: cannot delete the last persona`);
     this.name = this.constructor.name;
   }
 }

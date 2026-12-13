@@ -9,6 +9,7 @@ import { ENCODER_IDENTITY_NO_API } from "@orb/contracts/inference";
 import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, SoleImageTextInput } from "@orb/contracts/role-clients";
 import type { Resolved } from "@orb/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import type { NonBlankText } from "@orb/kit/strings";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
@@ -34,7 +35,7 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
     opts: Parameters<EmbeddingConnectionSnapshot["embed"]>[1],
   ): Pick<Parameters<typeof runtime.executor.embed>[0], "dimensions" | "inputType" | "instruction"> => {
     if (encoderConnection.capability.kind !== "embedding") {
-      throw new Error("text embed connection has a non-embedding capability");
+      throw new DomainInternalFaultError("text embed connection has a non-embedding capability");
     }
     const knobs = runtime.funnel.embed(opts, encoderConnection.capability.embedding);
     return {
@@ -74,19 +75,19 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
     execution: runtime.embeddingExecution(generationConnection),
     embed: (input, opts): ReturnType<EmbeddingConnectionSnapshot["embed"]> => {
       if (!isResolvedTask(generationConnection, "embed") || generationConnection.capability.kind !== "embedding") {
-        throw new Error("generation is not a text embed connection");
+        throw new DomainInternalFaultError("generation is not a text embed connection");
       }
       return executeEmbed(generationConnection, input, opts);
     },
     embedSole: (input, opts): ReturnType<EmbeddingConnectionSnapshot["embedSole"]> => {
       if (!isResolvedTask(generationConnection, "embed") || generationConnection.capability.kind !== "embedding") {
-        throw new Error("generation is not a text embed connection");
+        throw new DomainInternalFaultError("generation is not a text embed connection");
       }
       return executeEmbedSole(generationConnection, input, opts);
     },
     imageEmbedSole: (input, opts): ReturnType<EmbeddingConnectionSnapshot["imageEmbedSole"]> => {
       if (!isResolvedTask(generationConnection, "imageEmbed")) {
-        throw new Error("generation is not an image embed connection");
+        throw new DomainInternalFaultError("generation is not an image embed connection");
       }
       return runtime.executor.imageEmbedSole({
         connection: generationConnection,
@@ -96,7 +97,7 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
     },
     imageEmbed: (input, opts): ReturnType<EmbeddingConnectionSnapshot["imageEmbed"]> => {
       if (!isResolvedTask(generationConnection, "imageEmbed")) {
-        throw new Error("generation is not an image embed connection");
+        throw new DomainInternalFaultError("generation is not an image embed connection");
       }
       return runtime.executor.imageEmbed({
         connection: generationConnection,

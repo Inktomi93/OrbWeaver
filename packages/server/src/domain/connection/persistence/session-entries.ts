@@ -29,6 +29,7 @@ import type { BatchStmt } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AgentSdkSessionId, SessionEntryWriter } from "@orb/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ChatId, SessionEntryId, UserConnectionId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, desc, eq, exists, lt, ne, notExists, or, sql } from "drizzle-orm";
@@ -129,7 +130,7 @@ export function createSessionEntryWriter(handle: DatabaseHandle, newSessionEntry
           .returning({ sdkSessionId: sessionEntries.sdkSessionId }),
       ]);
       if (promoted.length !== 1) {
-        throw new Error(FOREIGN_SESSION_REFUSAL);
+        throw new DomainInternalFaultError(FOREIGN_SESSION_REFUSAL);
       }
       return reaped.map((row) => row.sdkSessionId);
     },
@@ -143,7 +144,7 @@ export function createSessionEntryWriter(handle: DatabaseHandle, newSessionEntry
           .returning({ id: sessionEntries.id }),
       ]);
       if (promoted.length !== 1) {
-        throw new Error(FOREIGN_SESSION_REFUSAL);
+        throw new DomainInternalFaultError(FOREIGN_SESSION_REFUSAL);
       }
     },
   };

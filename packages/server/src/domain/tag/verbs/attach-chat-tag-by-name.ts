@@ -12,6 +12,7 @@
 // Not principal-gated — `ownerId` is the caller-resolved owner and the caller has already resolved authority
 // on the chat (the bundle import minted it). A blank name is a no-op.
 
+import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { DomainOperationError } from "@orb/kit/errors";
 import { normalizeTagName } from "@orb/kit/tag";
 import type { AttachChatTagByNameParams } from "../contract/params.ts";
@@ -31,7 +32,7 @@ export function createAttachChatTagByName(ctx: TagContext): TagService["attachCh
     if (tagId === undefined) {
       // Unreachable: the INSERT conflicted, so an owned row folding to this name exists and the lookup
       // re-reads it. (Verbatim the card sibling's argument — one failure mode, one sentence.)
-      throw new DomainOperationError("tag_resolve_failed", `resolve-or-create tag "${name}" found no row after a unique conflict`);
+      throw new DomainOperationError(TAG_REFUSAL_CODE.resolveFailed, `resolve-or-create tag "${name}" found no row after a unique conflict`);
     }
     // The shared insertion payload carries status; the chat junction has no status column.
     await insertJunctionRow({ db: ctx.db, targetType: "chat", targetId: chatId, tagId, taggerId: ownerId, status: "accepted" });

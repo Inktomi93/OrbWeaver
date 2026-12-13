@@ -14,12 +14,13 @@
 // economy is untouched — an ordinary pass deletes nothing and re-embeds nothing.
 
 import type { PruneMemoryBlocksParams } from "@orb/contracts/embeddings";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { dropChatDigestKeys, pruneChatDigests, pruneChatSegments } from "../persistence/clear.ts";
 import { resolveTargetGeneration } from "../persistence/generation.ts";
 
 function assertNever(value: never): never {
-  throw new Error(`pruneMemoryBlocks: unhandled lens ${String(value)}`);
+  throw new DomainInternalFaultError(`pruneMemoryBlocks: unhandled lens ${String(value)}`);
 }
 
 export function createPruneMemoryBlocks(ctx: EmbeddingsContext): EmbeddingsService["pruneMemoryBlocks"] {

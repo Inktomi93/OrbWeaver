@@ -2902,6 +2902,14 @@ export default [
     plugins: { orb: localPlugin },
     rules: { "orb/required-signal": "error" },
   },
+  // A refusal leaves a domain as a coded domain error whose code is imported from its one home
+  // (tooling/src/eslint/refusal-code.ts).
+  { files: ["packages/server/src/domain/**/*.{ts,tsx}"], plugins: { orb: localPlugin }, rules: { "orb/refusal-code-literal": "error" } },
+  {
+    files: ["packages/server/src/domain/**/verbs/**/*.{ts,tsx}", "packages/server/src/domain/**/persistence/**/*.{ts,tsx}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-platform-throw": "error" },
+  },
   { files: PACKAGE_SOURCES, ignores: [...MODULE_DOORS, ...PACKAGE_ROOT_DOORS], plugins: { orb: localPlugin }, rules: { "orb/no-type-forward": "error" } },
   { files: FOUNDATION_ENV_POLICY_MODULES, rules: { "orb/no-type-forward": ["error", { contractHome: FOUNDATION_ENV_CONTRACT }] } },
   {

@@ -24,7 +24,7 @@ import type {
   CollectedWorld,
   CollectResult,
 } from "../contract/collection.ts";
-import { importFailureReason, ProfileImportLimitError } from "../contract/errors.ts";
+import { importFailureReason, PROFILE_IMPORT_LIMIT_ERROR_CODE, ProfileImportLimitError } from "../contract/errors.ts";
 import type { ImportPersonaInput } from "../contract/params.ts";
 import type { CollectedProfile, ProfileCollected, ProfileCollectRecords, ProfileDirImportDeps, ProfileWaveOutcomes } from "../contract/profile-directory.ts";
 import type {
@@ -63,26 +63,32 @@ function withProfileReadLimits(fs: ImportFsPort): ImportFsPort {
         const declaredBytes = (await dir.stat(name)).size;
         if (declaredBytes > IMPORT_TREE_MAX_FILE_BYTES) {
           throw new ProfileImportLimitError(
-            "profile_file_too_large",
+            PROFILE_IMPORT_LIMIT_ERROR_CODE.profileFileTooLarge,
             `profile file ${path} declares ${declaredBytes} bytes, over the ${IMPORT_TREE_MAX_FILE_BYTES} byte cap`,
           );
         }
         const declaredIncrease = Math.max(0, declaredBytes - previousBytes);
         if (totalBytes + declaredIncrease > IMPORT_TREE_MAX_TOTAL_BYTES) {
-          throw new ProfileImportLimitError("profile_total_too_large", `profile files exceed the ${IMPORT_TREE_MAX_TOTAL_BYTES} byte aggregate cap`);
+          throw new ProfileImportLimitError(
+            PROFILE_IMPORT_LIMIT_ERROR_CODE.profileTotalTooLarge,
+            `profile files exceed the ${IMPORT_TREE_MAX_TOTAL_BYTES} byte aggregate cap`,
+          );
         }
 
         const bytes = await dir.readFile(name);
         if (bytes.length > IMPORT_TREE_MAX_FILE_BYTES) {
           throw new ProfileImportLimitError(
-            "profile_file_too_large",
+            PROFILE_IMPORT_LIMIT_ERROR_CODE.profileFileTooLarge,
             `profile file ${path} produced ${bytes.length} bytes, over the ${IMPORT_TREE_MAX_FILE_BYTES} byte cap`,
           );
         }
         const observedBytes = Math.max(declaredBytes, bytes.length);
         const observedIncrease = Math.max(0, observedBytes - previousBytes);
         if (totalBytes + observedIncrease > IMPORT_TREE_MAX_TOTAL_BYTES) {
-          throw new ProfileImportLimitError("profile_total_too_large", `profile files exceed the ${IMPORT_TREE_MAX_TOTAL_BYTES} byte aggregate cap`);
+          throw new ProfileImportLimitError(
+            PROFILE_IMPORT_LIMIT_ERROR_CODE.profileTotalTooLarge,
+            `profile files exceed the ${IMPORT_TREE_MAX_TOTAL_BYTES} byte aggregate cap`,
+          );
         }
         accountedByPath.set(path, observedBytes);
         totalBytes += observedIncrease;

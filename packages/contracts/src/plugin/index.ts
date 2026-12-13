@@ -128,6 +128,7 @@ export type {
   ReadPublishedPluginBundle,
   ResolvePluginChatAuthority,
 } from "./owner-reads.ts";
+export { PLUGIN_REFUSAL_CODE } from "./refusal-codes.ts";
 export type {
   PluginBudgetUse,
   PluginCommandRegistration,

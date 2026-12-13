@@ -4,6 +4,7 @@
 import { handleSchema } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { Handle, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { SeedOwnerContext, SeedOwnerParams } from "../contract/boot.ts";
@@ -44,7 +45,7 @@ async function adoptMovedSeedKey(deps: SeedOwnerContext, seedKey: Handle): Promi
   // very row, and reporting that as a stolen handle would fail a healthy boot on a lie.
   const taken = await selectBootstrapHandleConflict(db, seedKey, owner.id);
   if (taken !== undefined) {
-    throw new Error(
+    throw new DomainInternalFaultError(
       `seedOwner: OWNER_HANDLES moved to "${seedKey}", but that handle or a look-alike of it (one handle key, D257) is already held by another user (id=${taken}) — refusing to rename the owner row (id=${owner.id}, handle="${owner.handle}") onto it, which would take a member's handle. Point OWNER_HANDLES at an unused handle, or rename/remove that user first.`,
     );
   }
@@ -60,7 +61,7 @@ async function adoptMovedSeedKey(deps: SeedOwnerContext, seedKey: Handle): Promi
 async function seedOwner(deps: SeedOwnerContext): Promise<readonly UserId[]> {
   // D17: exactly one owner. env already boot-rejects a multi-handle OWNER_HANDLES; this is the belt.
   if (deps.ownerHandles.length > 1) {
-    throw new Error(
+    throw new DomainInternalFaultError(
       `seedOwner: refusing to seed ${deps.ownerHandles.length} owners (D17: the box has EXACTLY ONE owner) — OWNER_HANDLES must name one handle: ${deps.ownerHandles.join(", ")}`,
     );
   }

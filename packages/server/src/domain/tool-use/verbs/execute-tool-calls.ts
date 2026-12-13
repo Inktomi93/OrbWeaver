@@ -4,6 +4,7 @@
 // outcome is a ToolCallRecord the model reads and self-corrects on; result is always a JSON document.
 
 import type { ToolCallInput } from "@orb/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ToolCallBatch, ToolExecutionContext } from "../contract/params.ts";
 import type { ExecutedToolCall, RegisteredTool, ResolvedToolSet, RunOutcome } from "../contract/results.ts";
 import type { ToolUseContext, ToolUseService } from "../contract/service.ts";
@@ -30,7 +31,7 @@ function serializeOutcome(name: string, outcome: RunOutcome): CallOutcome {
       return outcome.ok ? { result: outcome.value, isError: false } : errorOutcome(outcome.value);
     default: {
       const exhausted: never = outcome;
-      throw new Error(`unhandled RunOutcome ${JSON.stringify(exhausted)}`);
+      throw new DomainInternalFaultError(`unhandled RunOutcome ${JSON.stringify(exhausted)}`);
     }
   }
 }

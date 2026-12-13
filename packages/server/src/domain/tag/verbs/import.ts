@@ -6,6 +6,7 @@
 
 import { TAG_LIBRARY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { TagLibraryImportResult } from "@orb/contracts/tag";
+import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -22,7 +23,7 @@ export function createTagLibraryImport(input: DbAssemblyInput<TagContext>): (own
   return async (ownerId: UserId, bytes: Uint8Array): Promise<TagLibraryImportResult> => {
     const parsed = parseTagLibrary(bytes);
     if (!parsed.ok) {
-      throw new DomainOperationError("tag_library_unparseable", portableParseError(TAG_LIBRARY_SCHEMA_KIND, parsed.reason));
+      throw new DomainOperationError(TAG_REFUSAL_CODE.libraryUnparseable, portableParseError(TAG_LIBRARY_SCHEMA_KIND, parsed.reason));
     }
     const library = parsed.value;
 

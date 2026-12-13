@@ -38,6 +38,7 @@ import { ownedTableRule } from "./owned-table.ts";
 import { PRINCIPAL_RULES } from "./principal.ts";
 import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
+import { noPlatformThrowRule, refusalCodeLiteralRule } from "./refusal-code.ts";
 import { requiredSignalRule } from "./required-signal.ts";
 import { roleComparisonRule } from "./role-comparison.ts";
 import { noResolutionCastRule, soleItemReadRule } from "./role-reads.ts";
@@ -396,6 +397,8 @@ export function createOrbPlugin(options: {
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
       "required-signal": requiredSignalRule,
+      "refusal-code-literal": refusalCodeLiteralRule,
+      "no-platform-throw": noPlatformThrowRule,
       "wire-json-parsed-at-consumer": wireJsonRule,
       "no-off-token-inline-style": offTokenInlineStyleRule,
       "theme-override-only-via-scope": themeOverrideRule,

@@ -3,6 +3,7 @@
 import { generateImageActionArgsSchema } from "@orb/contracts/imagery";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PluginCardDataUnwritableError, PluginNotFoundError } from "../contract/errors.ts";
@@ -51,7 +52,7 @@ export function createPluginRuntimeOps(input: DbAssemblyInput<PluginRuntimeDeps>
       });
       const first = picture.images[0];
       if (first === undefined) {
-        throw new Error("plugin imagery: generation produced no image");
+        throw new DomainInternalFaultError("plugin imagery: generation produced no image");
       }
       return { assetId: first.assetId };
     },
@@ -99,7 +100,7 @@ export function createPluginSuggestionExecutor(): PluginSuggestionExecutor {
         // Unreachable after boot and a THROW rather than a silent no-op: a confirm can only arrive over the
         // transport, which is served long after this file finishes. A silent no-op here would tell a host
         // their answer was taken while nothing happened.
-        throw new Error("compose: the plugin confirmed-act runner is not wired yet");
+        throw new DomainInternalFaultError("compose: the plugin confirmed-act runner is not wired yet");
       }
       return run(req);
     },

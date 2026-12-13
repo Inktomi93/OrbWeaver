@@ -1,4 +1,5 @@
 import { handleSchema } from "@orb/contracts/identity";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { SessionsContext, SessionsService } from "../contract/service.ts";
@@ -40,7 +41,7 @@ export function createEnsureUser(ctx: SessionsContext): Pick<SessionsService, "e
     });
     const settled = await selectIdByHandle(ctx.db, handle);
     if (settled === undefined) {
-      throw new Error(
+      throw new DomainInternalFaultError(
         `ensureUser: no users row for handle "${handle}" after insert — the insert was rejected by a UNIQUE constraint other than the handle (a row already holds role='owner' under a different handle, another row holds this handle's key as a case variant or look-alike (users_handle_key_unique, D257), or its external_id is taken). Refusing to return an id that points at no row.`,
       );
     }

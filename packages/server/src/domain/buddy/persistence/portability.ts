@@ -21,6 +21,7 @@ import {
   buddySnapshots,
 } from "@orb/db/buddy-schema";
 import { batchMany, chunkBoundValues, chunkInsertRows } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { UnreadableJsonText } from "@orb/kit/json";
@@ -214,7 +215,7 @@ export async function selectSessionRecord(
 // A row this build cannot read is a defect in the writer, never data to guess at (`selectLoopEntries` fails the same way).
 function readable(value: JsonValue | UnreadableJsonText, what: string): JsonValue {
   if (value instanceof UnreadableJsonText) {
-    throw new TypeError(`${what} holds text that is not JSON`);
+    throw new DomainInternalFaultError(`${what} holds text that is not JSON`);
   }
   return value;
 }

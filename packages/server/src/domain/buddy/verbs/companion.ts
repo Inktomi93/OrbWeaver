@@ -7,6 +7,7 @@
 
 import type { BuddyCompanionView, BuddyGreeting, BuddyLimitStop } from "@orb/contracts/buddy";
 import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
@@ -41,7 +42,7 @@ async function requireCompanion(ctx: BuddyContext, ownerUserId: UserId): Promise
   const row = await selectCompanion(ctx.db, agentUserId);
   if (row === undefined) {
     // Every hatch writes the row before it answers, so a hatched buddy without one is a broken store.
-    throw new Error("the buddy has no companion row");
+    throw new DomainInternalFaultError("the buddy has no companion row");
   }
   return { agentUserId, row };
 }

@@ -9,13 +9,12 @@
 // library of hundreds. `sort` was already a server keyset; the filters now compose with it.
 
 import type { CharacterListCursor, CharacterListSort, ListCharactersResult } from "@orb/contracts/character";
-import { CHARACTER_LIST_DEFAULT_LIMIT } from "@orb/contracts/character";
+import { CHARACTER_LIST_DEFAULT_LIMIT, CURSOR_SORT_MISMATCH_OP_CODE } from "@orb/contracts/character";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import { CharacterOperationError } from "../contract/errors.ts";
 import type { ListCharactersParams } from "../contract/params.ts";
-
 import type { CharacterContext, CharacterService } from "../contract/service.ts";
 import { ambiguousNamesFor, canonicalTagsFor, countOwnedCharacters, listOwnedCharactersWithAvatar, summaryOf } from "../persistence/queries.ts";
-
 import { characterListLens } from "../substrate/list-lens.ts";
 
 const DEFAULT_SORT: CharacterListSort = "recent";
@@ -23,7 +22,7 @@ const DEFAULT_SORT: CharacterListSort = "recent";
 type CharacterListRow = Awaited<ReturnType<typeof listOwnedCharactersWithAvatar>>[number];
 
 const assertNever = (value: never): never => {
-  throw new Error(`unhandled character list sort: ${String(value)}`);
+  throw new DomainInternalFaultError(`unhandled character list sort: ${String(value)}`);
 };
 
 function nextCursorFor(sort: CharacterListSort, last: CharacterListRow): CharacterListCursor {
@@ -61,7 +60,7 @@ export function createList(ctx: CharacterContext): CharacterService["list"] {
     const { principal, cursor, limit, sort } = params;
     const effectiveSort = sort ?? DEFAULT_SORT;
     if (cursor !== undefined && cursor.sort !== effectiveSort) {
-      throw new CharacterOperationError("cursor_sort_mismatch", `list cursor sort '${cursor.sort}' does not match the requested sort '${effectiveSort}'`);
+      throw new CharacterOperationError(CURSOR_SORT_MISMATCH_OP_CODE, `list cursor sort '${cursor.sort}' does not match the requested sort '${effectiveSort}'`);
     }
     const filter = characterListLens(params);
     // No clamp here: the CEILING is a transport refusal now (`CHARACTER_LIST_MAX_LIMIT`), so an over-bound

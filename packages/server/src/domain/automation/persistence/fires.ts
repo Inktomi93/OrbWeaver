@@ -9,6 +9,7 @@ import { AUTOMATION_CHAT_MAX_FIRES_PER_HOUR, AUTOMATION_OWNER_BUDGET_DEFAULTS, a
 import type { Db } from "@orb/db";
 import { automationFires, automationRules } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { AutomationFireId, AutomationRuleId, ChatId, UserId } from "@orb/kit/ids";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -46,7 +47,7 @@ const HOUR_MS = 3_600_000;
 
 function toFireView(row: FireRow): FireView {
   if (row.outcome === "reserved") {
-    throw new Error("automation: internal fire reservation reached the public terminal projection");
+    throw new DomainInternalFaultError("automation: internal fire reservation reached the public terminal projection");
   }
   return {
     id: row.id,
@@ -175,7 +176,7 @@ export async function finalizeReservedFire(
 ): Promise<void> {
   const rows = await finalizeReservedFireStatement(db, fireId, outcome, detail);
   if (rows.length !== 1) {
-    throw new Error(`automation: fire reservation ${fireId} was not held during ${outcome} finalization`);
+    throw new DomainInternalFaultError(`automation: fire reservation ${fireId} was not held during ${outcome} finalization`);
   }
 }
 
@@ -183,7 +184,7 @@ export async function finalizeReservedFire(
 export async function commitReservedFire(db: Db, fireId: AutomationFireId, ruleId: AutomationRuleId, now: number): Promise<void> {
   const [finalized] = await db.batch([finalizeReservedFireStatement(db, fireId, "fired", null), stampRuleFiredAfterReservationStatement(db, ruleId, now)]);
   if (finalized.length !== 1) {
-    throw new Error(`automation: fire reservation ${fireId} was not held during success finalization`);
+    throw new DomainInternalFaultError(`automation: fire reservation ${fireId} was not held during success finalization`);
   }
 }
 

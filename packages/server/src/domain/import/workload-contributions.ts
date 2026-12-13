@@ -3,7 +3,7 @@
 // A database failure ends an import run stored as its code, which the client words; the driver's text goes to the log only.
 
 import type { ImportFsPort, ImportPreview } from "@orb/contracts/import";
-import { IMPORT_STORAGE_FAILED, STAGED_UPLOAD_OUTDATED } from "@orb/contracts/import";
+import { IMPORT_REFUSAL_CODE, IMPORT_STORAGE_FAILED, STAGED_UPLOAD_OUTDATED } from "@orb/contracts/import";
 import type {
   ActiveWorkloadRow,
   BundleImportWorkloadResult,
@@ -194,7 +194,7 @@ async function importStagedZip(
 /** The digest a staged run needs. A row queued before digests existed has none, and only a new upload can supply one. */
 function requireStagedDigest(digest: string | undefined): string {
   if (digest === undefined) {
-    throw new DomainOperationError("staged_upload_outdated", STAGED_UPLOAD_OUTDATED);
+    throw new DomainOperationError(IMPORT_REFUSAL_CODE.stagedUploadOutdated, STAGED_UPLOAD_OUTDATED);
   }
   return digest;
 }
@@ -313,7 +313,7 @@ export function createImportWorkloadContributions(deps: ImportWorkloadDeps): Imp
         const targetOwnerId = ctx.ownerId;
         if (targetOwnerId === null) {
           // `start` guarantees a target for this create-kind; the guard makes "can't mint ownerless rows" explicit.
-          throw new DomainOperationError("import_target_required", "import-st: no target owner (a bulk import must designate a targetOwnerId)");
+          throw new DomainOperationError(IMPORT_REFUSAL_CODE.targetRequired, "import-st: no target owner (a bulk import must designate a targetOwnerId)");
         }
         return await storingImportFailure(deps.logger, targetOwnerId, () => runStImport(deps, { ownerId: targetOwnerId, params, report, signal }));
       },
@@ -342,7 +342,7 @@ export function createImportWorkloadContributions(deps: ImportWorkloadDeps): Imp
       run: async (ctx, params, report, signal): Promise<BundleImportWorkloadResult> => {
         const targetOwnerId = ctx.ownerId;
         if (targetOwnerId === null) {
-          throw new DomainOperationError("import_target_required", "import-bundle: no target owner (a bundle must be scoped to the uploader)");
+          throw new DomainOperationError(IMPORT_REFUSAL_CODE.targetRequired, "import-bundle: no target owner (a bundle must be scoped to the uploader)");
         }
         return await storingImportFailure(deps.logger, targetOwnerId, () => runStagedBundleImport(deps, { ownerId: targetOwnerId, params, report, signal }));
       },

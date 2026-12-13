@@ -534,3 +534,6 @@ export type ImportAttachedDocument<Signal> = (args: {
 /** Which of these import hashes the owner's databank already holds: the key {@link ImportAttachedDocument} dedups by. A
  *  read: it writes nothing. */
 export type HeldDocumentHashes = (args: { readonly ownerId: UserId; readonly hashes: readonly string[] }) => Promise<ReadonlySet<string>>;
+
+/** A web page the scraper could not read into a document. */
+export const SCRAPE_FAILED_OP_CODE = "scrape_failed" as const;

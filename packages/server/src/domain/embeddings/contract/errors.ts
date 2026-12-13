@@ -1,3 +1,4 @@
+import { ASSET_FILE_CORRUPT_OP_CODE } from "@orb/contracts/embeddings";
 import { DomainInternalFaultError, DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
 import type { AssetId } from "@orb/kit/ids";
 
@@ -17,7 +18,7 @@ export class AssetFileMissingError extends DomainUnavailableError {
  *  {@link AssetFileMissingError}. */
 export class AssetFileCorruptError extends DomainOperationError {
   constructor(assetId: AssetId) {
-    super("asset_file_corrupt", `embeddings: the stored file of asset ${assetId} is not a readable image`);
+    super(ASSET_FILE_CORRUPT_OP_CODE, `embeddings: the stored file of asset ${assetId} is not a readable image`);
   }
 }
 

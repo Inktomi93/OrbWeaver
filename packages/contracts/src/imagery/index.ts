@@ -534,3 +534,10 @@ export interface GeneratePicture<Signal> {
   (params: RoomPictureParams & { readonly signal: Signal }): Promise<RoomPicture>;
   (params: GeneratePictureParams & { readonly signal: Signal }): Promise<GeneratedPicture>;
 }
+
+/** Why an imagery call was refused before it ran: no connection is set, or the model cannot edit or cannot draw at the size. */
+export const IMAGERY_REFUSAL_CODE = {
+  editUnsupported: "imagery_edit_unsupported",
+  notConfigured: "imagery_not_configured",
+  sizeUnsupported: "imagery_size_unsupported",
+} as const;

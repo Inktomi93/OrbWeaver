@@ -21,6 +21,7 @@
 // user id deciding which directory the import writes to.
 
 import { join, resolve } from "node:path";
+import { IMPORT_REFUSAL_CODE } from "@orb/contracts/import";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { resolveDataLayout } from "#foundation/data-layout";
@@ -47,7 +48,7 @@ const OWNER_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
  */
 export function stagedOwnerRoot(stagingRoot: string, ownerId: UserId): string {
   if (!OWNER_SEGMENT.test(ownerId) || ownerId.includes("..")) {
-    throw new DomainOperationError("staging_owner_unsafe", "staging owner id is not a safe path segment");
+    throw new DomainOperationError(IMPORT_REFUSAL_CODE.stagingOwnerUnsafe, "staging owner id is not a safe path segment");
   }
   return join(resolve(stagingRoot), ownerId);
 }

@@ -251,3 +251,10 @@ export const wordStatusResultSchema = z.strictObject({
   entries: z.array(wordStatusSchema),
 });
 export type WordStatusResult = z.infer<typeof wordStatusResultSchema>;
+
+/** Why a word-list write was refused: the list would pass its cap, phrases moved to their own list, or an unreadable file. */
+export const WORD_LIST_REFUSAL_CODE = {
+  importUnreadable: "word_import_unreadable",
+  moveToSelf: "word_list_move_to_self",
+  tooLarge: "word_list_too_large",
+} as const;

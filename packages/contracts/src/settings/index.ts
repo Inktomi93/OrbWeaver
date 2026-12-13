@@ -1322,3 +1322,6 @@ export interface ImportThemes {
 
 /** The content hashes of the owner's background library, which a stored background image joins by its own hash. */
 export type OwnedBackgroundHashes = (ownerId: UserId) => Promise<ReadonlySet<string>>;
+
+/** An external background added with no URL. */
+export const BACKGROUND_URL_EMPTY_OP_CODE = "background_url_empty" as const;

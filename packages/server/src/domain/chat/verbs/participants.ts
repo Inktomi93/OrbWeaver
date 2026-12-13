@@ -53,7 +53,7 @@ import type { BatchStmt } from "@orb/db/query";
 import { batchLed, batchMany } from "@orb/db/query";
 import type { DatabaseHandle, StatementToken } from "@orb/db/wiring";
 import { databaseForOwner, statementForOwner, statementToken } from "@orb/db/wiring-owner";
-import { DomainNotFoundError } from "@orb/kit/errors";
+import { DomainInternalFaultError, DomainNotFoundError } from "@orb/kit/errors";
 import type { CharacterId, ChatId, ChatParticipantId, PersonaId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -1163,7 +1163,7 @@ async function completeHandoffResumption(ctx: ChatContext, emit: EmitChatEvent, 
       statementToken(clearHandoffResumptionStatement(ctx.db, resume.chatId, resume.acceptedByUserId)),
     )) === false
   ) {
-    throw new Error(`chat ${resume.chatId}: host handoff completion event was not durably appended`);
+    throw new DomainInternalFaultError(`chat ${resume.chatId}: host handoff completion event was not durably appended`);
   }
 }
 

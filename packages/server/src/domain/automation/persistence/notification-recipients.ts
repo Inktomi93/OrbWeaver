@@ -14,6 +14,7 @@
 // human roster, so no path here can address a non-member.
 
 import type { Db } from "@orb/db";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { NotificationRecipientQuery } from "../contract/ops.ts";
 import { loadPresentHumanMemberIds } from "./canon-reads.ts";
@@ -32,7 +33,7 @@ export async function resolveNotificationRecipients(db: Db, query: NotificationR
     }
     default: {
       const exhaustive: never = query.recipient;
-      throw new Error(`unhandled notification recipient: ${JSON.stringify(exhaustive)}`);
+      throw new DomainInternalFaultError(`unhandled notification recipient: ${JSON.stringify(exhaustive)}`);
     }
   }
 }

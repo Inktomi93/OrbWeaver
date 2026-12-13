@@ -246,3 +246,6 @@ export interface IncomingPersona {
   readonly metadata: PersonaMetadata | null;
   readonly artHash: string | null;
 }
+
+/** The one persona an account holds cannot be deleted. */
+export const LAST_PERSONA_OP_CODE = "last_persona" as const;

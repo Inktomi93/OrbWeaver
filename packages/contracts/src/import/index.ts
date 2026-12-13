@@ -7,7 +7,7 @@ import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES, PORTABLE_EXPORT_REPO
 import { encodePersonaCollisionChoices, PERSONA_COLLISION_CHOICES, PERSONA_COLLISION_FIELD } from "./persona-collision.ts";
 
 export type { CardImportResult, FailedCard, FailedCardReason, ImportedCard } from "./card-result.ts";
-export { CARD_REFUSAL_CODES, cardImportResultSchema, FAILED_CARD_REASONS } from "./card-result.ts";
+export { CARD_REFUSAL_CODE, CARD_REFUSAL_CODES, cardImportResultSchema, FAILED_CARD_REASONS, IMPORT_REFUSAL_CODE } from "./card-result.ts";
 export type { ChatImportResult } from "./chat-result.ts";
 export { chatImportResultSchema } from "./chat-result.ts";
 export type { ImportFieldNote } from "./field-note.ts";

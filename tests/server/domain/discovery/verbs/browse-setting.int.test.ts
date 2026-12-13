@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/discovery/verbs/browse.ts
-import { createCharacterSchema } from "@orb/contracts/character";
+import { CURSOR_SORT_MISMATCH_OP_CODE, createCharacterSchema } from "@orb/contracts/character";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -90,4 +90,20 @@ test("a distilled setting reaches the browse rows, the facet and the filter, for
   const stranger = await root.actor();
   expect((await discovery.browseCharacters(stranger.id, { setting: CASTLE_SETTING })).items).toEqual([]);
   expect((await discovery.characterFacets(stranger.id)).settings).toEqual([]);
+});
+
+test("a cursor minted under one sort is refused with its code under the other sort", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  for (const handle of ["first-keeper", "second-keeper"]) {
+    await root.services.character.create({ principal, input: createCharacterSchema.parse({ handle, name: handle, description: "A keeper keeps watch." }) });
+  }
+  const { discovery } = root.services;
+  const first = await discovery.browseCharacters(root.ownerId, { sort: "name", limit: 1 });
+  expect(first.nextCursor).not.toBeNull();
+  const cursor = first.nextCursor ?? undefined;
+  // The same cursor under its own sort reads the next page, so the refusal below is the sort and nothing else.
+  expect((await discovery.browseCharacters(root.ownerId, { sort: "name", limit: 1, cursor })).items.map(({ name }) => name)).toEqual(["second-keeper"]);
+  const refused = discovery.browseCharacters(root.ownerId, { sort: "recent", limit: 1, cursor });
+  await expect(refused).rejects.toMatchObject({ code: CURSOR_SORT_MISMATCH_OP_CODE });
 });
