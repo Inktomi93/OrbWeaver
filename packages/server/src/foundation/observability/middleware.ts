@@ -56,10 +56,12 @@ function stampRequestId(c: { readonly res: Response }, requestId: string): void 
 }
 
 /** THE request-id rule, in one home: if a trusted upstream already minted a correlation id, propagate it;
- *  else a fresh UUID. The charset guard prevents log-injection from a client setting their own header. */
+ *  else a fresh UUID. The charset guard prevents log-injection from a client setting their own header. An id the
+ *  scrubber would change is refused too: the trace ring keys on the scrubbed id, so two such ids would share one key
+ *  and one request's trace would be lost. */
 function resolveRequestId(c: Context): string {
   const incoming = c.req.header("x-request-id");
-  return incoming !== undefined && SAFE_REQUEST_ID.test(incoming) ? incoming : randomUUID();
+  return incoming !== undefined && SAFE_REQUEST_ID.test(incoming) && spanText(incoming) === incoming ? incoming : randomUUID();
 }
 
 /**

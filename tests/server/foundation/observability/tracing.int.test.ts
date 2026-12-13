@@ -174,3 +174,25 @@ test("a credential in a span name, an event name or the request id reaches no tr
   // The debug route looks a trace up by the id the response stamped, which is the raw one.
   expect(own.traces.get(requestId)).toBe(recorded);
 });
+
+test("two client request ids that scrub to one key keep two traces under fresh server ids", async ({ ids, clock }) => {
+  const own = createObservabilityRings();
+  const { observability, observabilityErrorHandler } = createRequestObservability(createLogger(createTestEnv().LOG_LEVEL, own.logs), own, clock.now);
+  const app = new Hono();
+  app.use("*", observability);
+  app.onError(observabilityErrorHandler);
+  app.get("/probe", (c) => c.text("ok"));
+  // Each id passes the request-id syntax and is one long mixed run of letters and digits, a credential's shape.
+  const sent = [ids.uuid(), ids.uuid()].map((uuid) => `${uuid.replaceAll("-", "")}x`);
+  const stamped: string[] = [];
+  for (const requestId of sent) {
+    const response = await app.request("/probe", { headers: { "X-Request-Id": requestId } });
+    stamped.push(present(response.headers.get("X-Request-Id")));
+  }
+  expect(own.traces.recent(sent.length)).toHaveLength(2);
+  expect(stamped.filter((requestId) => sent.includes(requestId))).toEqual([]);
+  expect(new Set(stamped).size).toBe(2);
+  for (const requestId of stamped) {
+    expect(own.traces.get(requestId)).toMatchObject({ requestId, rootName: "http GET /probe" });
+  }
+});
