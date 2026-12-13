@@ -17,7 +17,7 @@ import { z } from "zod";
 const PROXY_REL = ".claude/marketplace/plugins/ts7-lsp/proxy.mjs";
 const HEADER_END = "\r\n\r\n";
 const HEADER_END_BYTES = 4;
-// `answer` in `import { answer } from "./a.ts";`, the first line of b.ts.
+// The `answer` binding on the first line of b.ts, which imports it from a.ts.
 const ANSWER_POSITION = { line: 0, character: 9 };
 const STOP_WAIT = { timeout: 15_000, interval: 100 };
 // LSP error codes the proxy answers with: a retryable stop, and a checkout whose server cannot start.
@@ -58,7 +58,7 @@ function plantSources(dir: string): void {
   writeFileSync(join(dir, "b.ts"), 'import { answer } from "./a.ts";\nexport const doubled = answer * 2;\n');
 }
 
-// A one-world checkout: b.ts imports `answer` from a.ts. Lanes are worktrees nested under `.claude/worktrees/`.
+// A one-world checkout: b.ts imports `answer` from a.ts. Lanes are worktrees nested in the checkout's own worktrees directory.
 function plantRepo(scratch: string, lanes: readonly string[]): { main: string; lanes: string[] } {
   const main = join(scratch, "main");
   mkdirSync(main);
