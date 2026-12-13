@@ -86,6 +86,17 @@ test.for([
   { name: "an identity matcher on the instance", source: "expect(route).toBe(route);", refused: false },
   { name: "a class with only TypeScript private members", source: "expect(new Plain()).toEqual(new Plain());", refused: false },
   { name: "a plain object", source: "expect({ api: 'a' }).toEqual({ api: 'a' });", refused: false },
+  // A recursive alias reaches itself through its arms and elements; the walk must end.
+  {
+    name: "a self-referencing value type",
+    source: "type Json = string | number | null | readonly Json[];\ndeclare const json: Json;\nexpect(json).toEqual([]);",
+    refused: false,
+  },
+  {
+    name: "a self-referencing type that holds an instance",
+    source: "type Nest = Route | readonly Nest[];\ndeclare const nest: Nest;\nexpect(nest).toEqual([]);",
+    refused: true,
+  },
 ])("the rule judges $name", ({ source, refused }, { scratch }) => {
   expect(lint(scratch, source).map((message) => message.includes("`#private` fields"))).toEqual(refused ? [true] : []);
 });

@@ -42,15 +42,20 @@ function declaresPrivateState(checker: ts.TypeChecker, type: ts.Type, seen: Set<
   return own || bases.some((base) => declaresPrivateState(checker, base, seen));
 }
 
-// The instance types a received value holds: itself, each arm of a union, each element of an array or tuple.
-function holdsPrivateState(checker: ts.TypeChecker, type: ts.Type, seen = new Set<ts.Type>()): boolean {
+// The instance types a received value holds: itself, each arm of a union, each element of an array or tuple. A
+// recursive alias (`type Json = string | readonly Json[]`) reaches its own type again, so each type is walked once.
+function holdsPrivateState(checker: ts.TypeChecker, type: ts.Type, walked = new Set<ts.Type>(), classes = new Set<ts.Type>()): boolean {
+  if (walked.has(type)) {
+    return false;
+  }
+  walked.add(type);
   if (type.isUnion()) {
-    return type.types.some((arm) => holdsPrivateState(checker, arm, seen));
+    return type.types.some((arm) => holdsPrivateState(checker, arm, walked, classes));
   }
   if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    return checker.getTypeArguments(type as ts.TypeReference).some((element) => holdsPrivateState(checker, element, seen));
+    return checker.getTypeArguments(type as ts.TypeReference).some((element) => holdsPrivateState(checker, element, walked, classes));
   }
-  return declaresPrivateState(checker, type, seen);
+  return declaresPrivateState(checker, type, classes);
 }
 
 // The value `expect(...)` received for this matcher, and whether `.resolves` sits between them; undefined when the
