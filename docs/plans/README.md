@@ -22,7 +22,6 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 9 | [Cross-surface visual consistency](cross-surface-consistency/design.md) | active |
 | 10 | [Automated product surface review](surface-walk/design.md) | active |
 | 11 | [Find and judge every unwired and dead piece of code](unwired-code/design.md) | active |
-| 12 | [Snap never writes a secret to disk, argv or a trace](snap-secret-hygiene/design.md) | active |
 | 15 | [Stats and spend stay true after a delete, a regenerate, an import and a rebuild](stats-and-spend/design.md) | active |
 | 17 | [Imported presets and HTML in chat draw as their authors meant, safely](chat-html-and-presets/design.md) | active |
 | 18 | [A reply that cited the web keeps its citations](source-parts-storage/design.md) | active |
