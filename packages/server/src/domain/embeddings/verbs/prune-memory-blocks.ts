@@ -14,7 +14,6 @@
 // economy is untouched — an ordinary pass deletes nothing and re-embeds nothing.
 
 import type { PruneMemoryBlocksParams } from "@orb/contracts/embeddings";
-import { admitFunder } from "@orb/contracts/identity";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { dropChatDigestKeys, pruneChatDigests, pruneChatSegments } from "../persistence/clear.ts";
@@ -25,13 +24,12 @@ function assertNever(value: never): never {
 
 export function createPruneMemoryBlocks(ctx: EmbeddingsContext): EmbeddingsService["pruneMemoryBlocks"] {
   return async (params: PruneMemoryBlocksParams): Promise<void> => {
-    const hostUserId = await ctx.loadChatHostUserId(params.chatId);
-    // A disabled host's space is not resolved: the resolve can probe their encoder.
-    const ownerId = hostUserId === null ? null : await admitFunder(ctx.isAccountEnabled, hostUserId);
-    if (ownerId === null) {
+    // A hostless room, or a host outside the consent set, has no space resolved: the resolve can probe the encoder.
+    const hostUserId = await ctx.resolveConsentingHostUserId(params.chatId);
+    if (hostUserId === null) {
       return;
     }
-    const generation = await ctx.generations.resolveTarget(ownerId, "embed");
+    const generation = await ctx.generations.resolveTarget(hostUserId, "embed");
     switch (params.lens) {
       case "digest": {
         await pruneChatDigests(ctx.db, params.chatId, params.scopedCharacterId, {

@@ -1878,6 +1878,7 @@ async function resolveSpeakerMemory(deps: EngineDeps, prep: TurnPrep): Promise<A
   const witnessing = await deps.loadWitnessHorizons(prep.claim.chatId, speakerCharId);
   const recalled = await deps.recallMemory({
     scope: { chatId: prep.claim.chatId, scopedCharacterId: speakerCharId, isGroup: true },
+    hostUserId: recall.hostUserId,
     groupCharacterId: recall.groupCharacterId,
     signal: prep.signal,
     witnessing,

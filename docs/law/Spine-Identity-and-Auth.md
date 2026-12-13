@@ -62,7 +62,7 @@ Code comments cite the numbered invariants below as "invariant N":
    judged as its list is. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
    against a quoted role word or an interpolation the checker types by role words, a role a loader read included;
    embed the `inArray` predicate over a list the identity contracts derive instead, such as `sameStandingRoles` for a
-   fence that holds a seat to the standing it was admitted with. A partial index takes its roles the same way, as an
+   guard that holds a seat to the standing it was admitted with. A partial index takes its roles the same way, as an
    `or` of equalities: SQLite uses a partial index for a `role = 'host'` read only when its WHERE spells an equality, never an `in` list. A table
    CHECK written with `sql.raw` sits outside the rule, because no checker reads raw DDL text. `packages/db/src/schema/users.ts` spells `role = 'user'` in the
    `users_agent_shape` CHECK, and a change to that CHECK is reviewed against `userRoleSatisfies`. A role widened to
@@ -265,7 +265,7 @@ A connection resolve on a funder's account takes the brand too: `resolveGenerate
 The brand has three mints:
 
 - `ownFunderOf` in `packages/contracts/src/identity/index.ts` mints it from a `RequestPrincipal`, the Principal of a caller who spends their own account. Only the request seam's paths mint a `RequestPrincipal`, through `mintRequestPrincipal` in `packages/server/src/entry/auth/request-principal-mint.ts`, and each refuses a disabled account first. A Principal the row resolver or the host floor builds is a plain `Principal`, so `ownFunderOf` refuses it. A lane that spends a stored id's account takes an explicit `funder: AdmittedFunder` instead.
-- `admitFunder` in the same file mints it from a fresh enabled read. A stored id becomes a funder only through it: a workload's stored funder at claim (`admitRunFunder`), an automation author or room host whose standing `packages/server/src/domain/automation/persistence/authority.ts` reads, a plugin installer per spending call, and an owner a sweep or index pass enumerates. A disabled account stands as a departed one.
+- `admitFunder` in the same file mints it from a fresh enabled read. A stored id becomes a funder only through it: a workload's stored funder at claim (`admitRunFunder`), an automation author or room host whose standing `packages/server/src/domain/automation/guard.ts` reads, a plugin installer per spending call, and an owner a sweep or index pass enumerates. A disabled account stands as a departed one.
 - `hostConsentOf` in `packages/server/src/domain/chat/substrate/participants-humans.ts` mints the subtype `ConsentingHostId` for work on a room host's account: the host must be seated, present and enabled. An op that spends a room host's account takes `ConsentingHostId`.
 
 A stored row keeps a plain `UserId`; only one of those reads brands it. `UNSAFE_CAST_HOMES` in `tooling/src/eslint/unsafe-cast.ts` lists each mint expression with its reason.

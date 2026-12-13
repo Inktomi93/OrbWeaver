@@ -40,7 +40,7 @@ export function createChatRoomInputs(deps: ChatRoomInputDeps): ChatRoomInputs {
   // The chat's active preset's ChoiceBlock variables, resolved under the chat's host. Hostless/stale room
   // ⇒ no declared variables.
   const resolvePromptVariables = async (chatId: ChatId): Promise<readonly ChoiceBlockSpec[]> => {
-    const hostUserId = await deps.resolveHostUserId(chatId);
+    const hostUserId = await deps.readPresentHostUserId(chatId);
     if (hostUserId === null) {
       return [];
     }
@@ -54,7 +54,7 @@ export function createChatRoomInputs(deps: ChatRoomInputDeps): ChatRoomInputs {
   // OVERRIDE is deliberately not applied: it is a per-turn redirect (the rpg GM voice) no pane read can
   // anticipate. Hostless/stale room ⇒ no declared macros.
   const resolvePromptUserMacros = async (chatId: ChatId): Promise<readonly UserMacroSpec[]> => {
-    const hostUserId = await deps.resolveHostUserId(chatId);
+    const hostUserId = await deps.readPresentHostUserId(chatId);
     if (hostUserId === null) {
       return [];
     }
@@ -66,7 +66,7 @@ export function createChatRoomInputs(deps: ChatRoomInputDeps): ChatRoomInputs {
   // The id of the preset `resolvePromptUserMacros` read: null for the built-in default, and for a stale or
   // unowned default, which resolves to the built-in config.
   const resolvePromptPresetId = async (chatId: ChatId): Promise<PresetId | null> => {
-    const hostUserId = await deps.resolveHostUserId(chatId);
+    const hostUserId = await deps.readPresentHostUserId(chatId);
     if (hostUserId === null) {
       return null;
     }
@@ -79,7 +79,7 @@ export function createChatRoomInputs(deps: ChatRoomInputDeps): ChatRoomInputs {
   // `resolvePromptVariables`: same host resolution, same hostless degrade — an
   // empty record, which resolves every slot to its shipped default (byte-identical to pre-PROSE-1).
   const resolveChatProse = async (chatId: ChatId): Promise<ProseOverrides> => {
-    const hostUserId = await deps.resolveHostUserId(chatId);
+    const hostUserId = await deps.readPresentHostUserId(chatId);
     if (hostUserId === null) {
       return {};
     }
@@ -96,7 +96,7 @@ export function createChatRoomInputs(deps: ChatRoomInputDeps): ChatRoomInputs {
   // was landed to fix, in a different jacket.
   // The room's preset as a TURN resolves it: the GM-voice redirect first, then the host's default.
   const resolveChatTurnPresetConfig = async (chatId: ChatId): Promise<PromptConfig | null> => {
-    const hostUserId = await deps.resolveHostUserId(chatId);
+    const hostUserId = await deps.readPresentHostUserId(chatId);
     if (hostUserId === null) {
       return null;
     }

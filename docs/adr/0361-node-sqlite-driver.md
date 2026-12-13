@@ -14,7 +14,7 @@ updated: 2026-11-28
 
 - `@orb/db` opens every database through `node:sqlite`'s `DatabaseSync`, one connection per `createDb`. Use the SQLite version Node reports.
 - The driver is ours, on Drizzle 0.45's public `sqlite-core` extension points: `packages/db/src/client/driver/`.
-  - `client.ts` is the `DbClient` contract: `execute`, `batch`, `migrate`, `close`. A `DbClientWrap` decorates it before Drizzle binds it; `wrapDbClient` in `packages/server/src/foundation/observability/tracing.ts` is the production wrap.
+  - `client.ts` is the `DbClient` contract: `execute`, `batch`, `migrate`, `close`. A `DbClientWrap` decorates it before Drizzle binds it; `wrapDbClient` in `packages/server/src/foundation/observability/span-text.ts` is the production wrap.
   - `batch` runs every statement in one `BEGIN IMMEDIATE` transaction inside one synchronous call. A failure rolls it back and names its `statementIndex`.
   - `migrate` turns foreign keys off on the connection, runs the statements in one transaction, and turns them back on. It refuses a statement that returns rows.
   - The value contract matches the libSQL client's: a non-finite number throws, a boolean binds as 0 or 1, a `Date` as epoch ms. An integer past the safe range throws on read.

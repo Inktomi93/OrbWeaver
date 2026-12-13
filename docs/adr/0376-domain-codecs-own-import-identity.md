@@ -1,0 +1,40 @@
+---
+kind: adr
+status: active
+updated: 2026-12-13
+supersedes: docs/adr/0290-import-identity-keeps-its-keys-across-doors-and-uploads.md
+---
+
+# Each domain owns its codec; import and export aggregate
+
+## Context
+
+D290 put one parser per entity in a serde spine under `packages/server/src/primitives/serde/`. Its rule, one parser per entity that every door calls, holds: two parsers for one format drift, and an export stops re-importing as what it came from. The home does not hold. `primitives/` is ruled server-only, pure and domain-free (Core-0 §3), yet the spine holds every entity's vocabulary, so the floor tier carries domain words and hides edges between entities: chat reaches databank for SillyTavern attachments, world-info reaches card for the lore entry mapper, card and preset reach regex.
+
+## Decision
+
+- One codec per entity: parse, serialize and content identity. It lives in the owning domain at `packages/server/src/domain/<domain>/codec/`.
+- `packages/server/src/primitives/serde/lib` keeps only the domain-free spine: the native envelope, format detection and shared grammar helpers that name no entity.
+- Import and export are aggregators. They call each domain's codec through that domain's door and own no entity format.
+- A codec that embeds another entity uses that entity's codec, by a use edge the tier table allows: character's codec uses world-info's for the embedded book; character's and preset's codecs use regex's for the embedded scripts; databank's codec uses chat's for SillyTavern attachments.
+- The lore entry mapper belongs to world-info. The SillyTavern attachment grammar belongs to chat.
+
+Not yet built: the codecs still live in the serde spine under `packages/server/src/primitives/serde/`; `docs/work/5414-each-domain-owns-its-codec-and-import-and.md` moves them.
+
+One parser per entity is its codec in the owning domain, beside the native envelope in `packages/server/src/primitives/serde/lib`: the world-info, regex and theme codecs detect the raw SillyTavern grammar and map it to the canonical shape, and the whole-profile collector and the single-file doors call the same function. Each entity has one content identity, homed beside its codec. A character is `cardImportHash` over the normalized parsed card, its embedded book and its art (the PNG minus its card chunks); a script's `id`, the wire `spec`, the star (`extensions.fav`) and the tag set are not identity, and the export writes the embedded book's name and description so an exported card re-imports under the identity it was stored with. The one exception is a JSON card followed by its PNG with equal text: the art-less row takes the art through `attachImportedArt` and keeps the JSON's identity as a second key in `characters.import_text_hash` (the column in `packages/db/src/schema/character.ts`), which `findByImportHash` matches beside `import_hash`, so the JSON still finds the row; a row that already has art makes the PNG a separate character. A world book is its entry set under `loreEntryIdentity` (the typed columns, the engine's metadata keys and the inert SillyTavern activation fields, normalized so a missing field equals its default), whatever its name. A theme is its clamped override and css, a preset its config, a persona its folded name with its free-name count stripped plus description, title, placement and avatar hash. A chat is `chatContentHash` over its parsed header names, create date and ordered messages, with the whole-file hash kept as a second lookup for rows imported before. A zone-less SillyTavern date is read as UTC (`ST_WALL_CLOCK_ZONE`), never in the host's zone. A regex script is its name plus behavior. Every lookup for a character goes through `findImportedCharacter`.
+
+A card or room the app wrote carries no stored key, so the lookup has one more step, tried only when the stored keys miss. A card compares with the current identity of the owned character its carried handle names: the production exporter writes that row's card, and the same parser and hashes read it (`ExportCurrentCard` in `packages/server/src/domain/import/contract/identity.ts`, wired at `packages/server/src/entry/compose/current-export.ts`). A chat bundle whose own key is not held under its primary compares with the current export of each room the owner hosts that seats that primary and was created at the bundle's create time (`ExportCurrentChats`). The compare writes nothing and adds no column. The handle is file text: it resolves only among the importing owner's rows, the exporter re-proves ownership on the id, and a handle that names nothing falls through to a fresh import. A row whose stored key matches never reaches the exporter; rooms export one at a time, stopping at the first match.
+
+No import updates or deletes an owned row, except that the JSON-then-PNG attach above writes the art and the second key once. Equal content reuses the row and runs its planes again idempotently; different content under a taken name lands beside it under the next free name, ` 2` from `nextFreeName` for themes, presets and personas and ` (2)` from `nextFreeLabel` for world books, on the standalone door and the embedded-book door (`createBulkImportLorebook`) alike; a character keeps its name and only its handle takes a suffix. Entry titles are optional and not unique; entries are keyed by id.
+
+A card's world name-link (`extensions.world`, and the profile's `charLore` extra books) binds the row its own import's worlds wave landed or reused for that name, whatever name the row carries: `importCollectedWorlds` returns the landed map and `AttachOwnedBooksByName` takes it as `landed`, re-proving each id owned. A name the import did not carry binds the newest owned book of exactly that name. A split folder upload sends `settings.json`, the persona avatars (`User Avatars/`) and the world books (`worlds/`) in every upload (`planTreeImport`), so each upload resolves personas and name-links as the whole folder would.
+
+## Consequences
+
+The floor tier holds no domain vocabulary. Each entity's format changes in one place, beside its schema. The tier rules (plan package-and-domain-layering) judge codec edges like any other use edge, so the entities tier states an order inside itself: regex and world-info below character and preset. An export re-imports as the character, book, theme, preset or persona it came from, and a re-saved transcript is one chat. The import-identity suite, a [restoration register](../plans/restoration-register/design.md) entry, holds the four cross-door cases.
+
+## Alternatives rejected
+
+Keep the spine in `primitives/` and exempt it: the floor would hold domain vocabulary, and the tier rules could not see the edges between entities. A codec module per entity in a separate serde package: a second home for each shape, apart from the schema it encodes. Parsers per door: two parsers for one format, the drift this ruling exists to stop.
+
+A parallel SillyTavern parser layer beside the serde spine: a second home for each shape. Keep the merge-in-place for backups and go additive only for profile imports: the preflight promise covers both doors, and two rules under one button are a lie. Dedup by file bytes: a re-saved file imports twice and an export never matches its import. Dedup by name: two different things merge. Disambiguate repeated entry titles at import: titles are SillyTavern's optional comment and the engine keys entries by id, so the uniqueness check protected nothing a user could see. Match an art-less persona against owned rows by everything but art: two personas that differ only in art both match, and transcripts attribute to whichever wins. Leave `import_hash` on the JSON identity after the art attach: the PNG would then miss its own row and mint an alt-art duplicate. Stamp a key on a character when it is written: the identity covers its book, scripts and art, which other domains edit, so the key goes stale and a backup taken after such an edit misses its row. Stamp the key at export: export becomes a writer, and `import_hash` then means two things.

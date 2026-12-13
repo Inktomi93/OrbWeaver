@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-09
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,1,1,1,1
@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Build rules from `DOMAIN_TIERS`: a domain imports another domain's file in the server ports tier only when it sits above that domain (use) or implements a port that file declares; nothing else in another domain is reachable. Add a census over `packages/server/src/entry/compose` that lists every op passed between domains with its tier pair.
+Build rules from `DOMAIN_TIERS`: a domain imports another domain's file in the server ports tier only when it sits above that domain (use) or implements a port that file declares; nothing else in another domain is reachable. Add a census over `packages/server/src/entry/compose` that lists every op passed between domains with its tier pair. The tier table orders the entities tier internally, with regex and world-info below character and preset, so codec edges inside that tier can be judged.
 
 ## Why
 

@@ -41,7 +41,7 @@ const TASK_FILE = /\/tmp\/claude-\d+\/\S*\/tasks\//
 // program. `review` and `diff` read the ledger and stored runs; `judge` writes verdicts into the ledger.
 const UNWIRED_LIGHT_VERBS = new Set(['hits', 'removed-keys', 'deliberate-stale', 'review', 'judge', 'diff'])
 // Graph verbs a lane may run once `--files=<prefix>` scopes the walk to what it touched.
-const UNWIRED_FILE_SCOPED_VERBS = new Set(['graph', 'graph-css', 'graph-dom', 'codes', 'graph-census', 'graph-verify', 'graph-why', 'graph-users', 'graph-impact', 'graph-reach'])
+const UNWIRED_FILE_SCOPED_VERBS = new Set(['graph', 'graph-css', 'graph-dom', 'codes', 'graph-census', 'graph-verify', 'graph-why', 'graph-users', 'graph-impact', 'graph-reach', 'graph-sites'])
 
 const deny = (rule: string, reason: string): Verdict => ({ kind: 'deny', rule, reason, notes: [] })
 const ask = (rule: string, reason: string): Verdict => ({ kind: 'ask', rule, reason, notes: [] })

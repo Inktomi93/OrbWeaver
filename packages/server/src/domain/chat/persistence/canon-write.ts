@@ -15,6 +15,7 @@ import type {
   AssembledPrompt,
   ChatReasoningPart,
   MacroFreezeRecord,
+  MESSAGE_TEXT_CAPPED_COLUMNS,
   MessageAssetOrigin,
   MessageView,
   ProviderExecutedItem,
@@ -290,11 +291,10 @@ type CanonBodyColumns = Pick<typeof messageVariants.$inferSelect, "content" | "r
 // continue, an edit, a freeze, a narrator or image post, a greeting seed) meets one cap on the final stored bytes,
 // after every macro and regex pass. A refusal throws while the statements are built, so the batch never runs and
 // nothing is stored. The two writers outside this file: `import-write.ts` checks each imported row itself, and
-// `verbs/fork.ts` copies rows that already passed (its member strips only remove spans).
-type CappedTextColumn = keyof Pick<
-  typeof messageVariants.$inferSelect,
-  "content" | "rawContent" | "reasoning" | "preContinueContent" | "preContinueReasoning" | "lastContinuationContent" | "lastContinuationReasoning"
->;
+// `verbs/fork.ts` copies rows that already passed (its member strips only remove spans). `orb/canon-text-write`
+// refuses an insert or a text-column update of the table in any other server file.
+// `Pick` refuses a listed name that is not a column, so the shared list cannot name a column the table lacks.
+type CappedTextColumn = keyof Pick<typeof messageVariants.$inferSelect, (typeof MESSAGE_TEXT_CAPPED_COLUMNS)[number]>;
 
 /** The one refusal for a text over `MESSAGE_TEXT_MAX_CHARS`, shared by the builders here and the turn engine's
  *  stream stop, so a caller meets the same code and detail whichever one fired. */

@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,2,1,1,2
@@ -21,7 +21,7 @@ The package grew one-side logic because nothing decided where a function goes; t
 
 ## Done when
 
-The census reports every contracts function with one consumer package and refuses a planted one, and every reported function has moved (5177, 5178) or carries a recorded keep reason.
+The census reports every contracts function with one consumer package and refuses a planted one, and every reported function has moved (5177, 5178) or has moved to its home under the 5179 ruling.
 
 ## Evidence
 

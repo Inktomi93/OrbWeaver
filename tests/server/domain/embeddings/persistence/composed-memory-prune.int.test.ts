@@ -1,4 +1,4 @@
-// Shrink resolves the present host and its persisted generation before deleting only the requested bucket's
+// Shrink resolves the consenting host and its persisted generation before deleting only the requested bucket's
 // chat_digests rows and their embed generation targets.
 // @subject packages/server/src/domain/embeddings/verbs/prune-memory-blocks.ts
 
@@ -14,7 +14,7 @@ import { and, eq } from "drizzle-orm";
 
 const ENDPOINT = "https://inference.test/v1";
 
-test("the composed pruner resolves the present host's persisted generation and deletes only the shrinking bucket", async () => {
+test("the composed pruner resolves the consenting host's persisted generation and deletes only the shrinking bucket", async () => {
   const physical = createCorpusProviderExecution({
     baseUrl: ENDPOINT,
     modelIds: [CORPUS_EMBED_MODEL],

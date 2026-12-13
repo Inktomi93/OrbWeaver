@@ -26,7 +26,7 @@ import type { UserIntent } from "@orb/contracts/preset";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { ProviderExecutor, Resolved, TurnAsk, WordedIntentOp } from "@orb/inference";
-import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
+import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
@@ -365,12 +365,12 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     speakerRerankerDownloading: input.speakerRerankerDownloading,
   });
   const personaOwned = createPersonaOwned(db);
-  const resolveChatHostUserId = (chatId: ChatId): Promise<UserId | null> => loadPresentHostUserId(db, chatId);
+  const loadConsentingHostUserId = createLoadConsentingHostUserId({ db, resolveUserEnabled: input.resolveUserEnabled });
   const roomInputs = createChatRoomInputs({
     loadUserSettings: input.settings.loadUserSettings,
     getEffectiveConfig: input.settings.getEffectiveConfig,
     loadOptionalPreset: createLoadOptionalPreset(input.preset.get),
-    resolveHostUserId: resolveChatHostUserId,
+    readPresentHostUserId: (chatId) => loadPresentHostUserId(db, chatId),
     resolveTurnPersonas: createTurnPersonaResolver(input.resolvePersonasForParticipants),
     rpg: input.rpg ?? null,
   });
@@ -400,7 +400,6 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     principalForUser: hostPrincipal,
   });
   const memorySearch = createChatMemorySearchOps({
-    resolveHostUserId: createLoadConsentingHostUserId({ db, resolveUserEnabled: input.resolveUserEnabled }),
     digests: input.search.digests,
     withRetrievalDegrade,
   });
@@ -555,8 +554,8 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     // Maps imagery's GeneratedPicture → chat's chat-local structural result (chat can't import
     // domain/imagery's types).
     generatePicture: createGeneratePictureOp(input.generatePicture),
-    // A chat's digest/segment SPACE is its HOST's; the stores refuse a write whose owner is no longer the host.
-    ...createMemoryEmbeddingOps({ embeddings: input.embeddings, resolveChatHostUserId }),
+    // A chat's digest/segment SPACE is its HOST's; the stores refuse a write whose owner is no longer the consenting host.
+    ...createMemoryEmbeddingOps({ embeddings: input.embeddings, resolveConsentingHostUserId: loadConsentingHostUserId }),
     // DB6: absent ⇒ the field stays unset ⇒ GATHER skips the databank branch (byte-identical no-op).
     ...(input.gatherDatabank !== undefined ? { gatherDatabank: input.gatherDatabank } : {}),
     ...memorySearch,
@@ -636,7 +635,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
       claimChat,
       resolveRpgParticipants: createResolveRpgParticipants(chatCtx),
       resolveNextTurnAsk: chatBundle.resolveNextTurnAsk,
-      resolveConsentingHostUserId: createLoadConsentingHostUserId({ db, resolveUserEnabled: input.resolveUserEnabled }),
+      resolveConsentingHostUserId: loadConsentingHostUserId,
       resolveCanonWindow: createResolveCanonWindow(chatCtx),
       resolveCardCorpus: createResolveRpgCardCorpus(chatCtx),
       resolvePromptUserMacros,

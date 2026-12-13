@@ -10,8 +10,8 @@ import type { CountDocumentChunksParams, OwnerChunkCountsParams, PruneDocumentCh
 /** The owner and concrete vector-space receipt shared by chat memory and embedding reindex.
  *  Both consume this immutable identity; neither imports the other domain's context. */
 
-export interface MemoryEmbedSpace {
-  readonly ownerId: AdmittedFunder;
+export interface MemoryEmbedSpace<Owner extends AdmittedFunder = AdmittedFunder> {
+  readonly ownerId: Owner;
   readonly model: string;
   readonly generationId: EmbedGenerationId;
   readonly generationEpoch: number;
@@ -87,7 +87,7 @@ export type PruneMemoryBlocksParams = PruneDigestBlocksParams | PruneSegmentBloc
 
 /** Resolve the host's current concrete embed space for memory planning.
  *  @remarks The resolve can width-probe the host's encoder and move its target, so it takes the consent proof. */
-export type ResolveMemoryEmbedSpaceOp = (hostUserId: ConsentingHostId) => Promise<MemoryEmbedSpace>;
+export type ResolveMemoryEmbedSpaceOp = (hostUserId: ConsentingHostId) => Promise<MemoryEmbedSpace<ConsentingHostId>>;
 
 /** Reclaim the memory vector rows whose blocks stopped existing or were proven stale. */
 export type EmbeddingsPruneBlocksOp = (params: PruneMemoryBlocksParams) => Promise<void>;

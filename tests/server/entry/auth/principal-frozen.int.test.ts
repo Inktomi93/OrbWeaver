@@ -9,8 +9,8 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 test("a write through a mutable alias of a request or row-resolved Principal throws and leaves the account as minted", async () => {
   await using root = await createServerHarness({ startJobs: false });
   const victim = (await root.actor()).id;
-  const minted = [await root.requestPrincipalFor(root.ownerId), await root.principalFor(root.ownerId)];
-  for (const principal of minted) {
+  const admitted = await root.requestPrincipalFor(root.ownerId);
+  for (const principal of [admitted, await root.principalFor(root.ownerId)]) {
     const alias: { userId: UserId } = principal;
     expect(() => {
       alias.userId = victim;
@@ -18,7 +18,7 @@ test("a write through a mutable alias of a request or row-resolved Principal thr
     expect(principal.userId).toBe(root.ownerId);
   }
   // A copy is a separate object the caller owns, so building one from a Principal stays possible.
-  const copy: { userId: UserId } = { ...minted[0] };
+  const copy: { userId: UserId } = { ...admitted };
   copy.userId = victim;
   expect(copy.userId).toBe(victim);
 });
