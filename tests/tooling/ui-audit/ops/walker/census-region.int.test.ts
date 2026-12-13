@@ -410,19 +410,19 @@ test("pane-ink counts an inline SVG illustration as designed occupancy", async (
     report.findings.map((finding) => finding.rule),
     "an illustration occupies the lower pane even though it is no text leaf",
   ).not.toContain("pane-ink");
-  expect(report.populationAccounting?.["pane-ink"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
+  expect(report.populationAccounting["pane-ink"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
 });
 
 test("pane-ink counts a composed control as designed occupancy", async ({ runSnap, scratch }) => {
   const report = await runLowerInkFixture("designed-control-ink", '<button aria-label="Compose" style="width:48px;height:48px"></button>', runSnap, scratch);
   expect(report.findings.map((finding) => finding.rule)).not.toContain("pane-ink");
-  expect(report.populationAccounting?.["pane-ink"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
+  expect(report.populationAccounting["pane-ink"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
 });
 
 test("pane-ink still reports the same pane when nothing painted reaches the lower half", async ({ runSnap, scratch }) => {
   const report = await runLowerInkFixture("undesigned-lower-pane", "<span></span>", runSnap, scratch);
   expect(report.findings.map((finding) => finding.rule)).toContain("pane-ink");
-  expect(report.populationAccounting?.["pane-ink"]).toMatchObject({ candidates: 1, judged: 1, affected: 1 });
+  expect(report.populationAccounting["pane-ink"]).toMatchObject({ candidates: 1, judged: 1, affected: 1 });
 });
 
 async function runPaneExclusionFixture(
@@ -446,7 +446,7 @@ test("pane-ink records the closed scrolling applicability carve without poisonin
     runSnap,
     scratch,
   );
-  expect(result.report.populationAccounting?.["pane-ink"]).toMatchObject({ candidates: 1, judged: 0, withheld: {}, excluded: { scrolling: 1 } });
+  expect(result.report.populationAccounting["pane-ink"]).toMatchObject({ candidates: 1, judged: 0, withheld: {}, excluded: { scrolling: 1 } });
   expect(result.stdout).not.toContain("INSTRUMENT ERROR");
   expect(result.code).toBe(0);
 });
@@ -458,7 +458,7 @@ test("pane-ink records the closed insufficient-text applicability carve without 
     runSnap,
     scratch,
   );
-  expect(result.report.populationAccounting?.["pane-ink"]).toMatchObject({
+  expect(result.report.populationAccounting["pane-ink"]).toMatchObject({
     candidates: 1,
     judged: 0,
     withheld: {},
