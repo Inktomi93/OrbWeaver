@@ -6,7 +6,8 @@
 // context binds the turn gather in `assembly/` with its `memory/` reads, the `memory/backfill/` sweeps, and the
 // memory view and strikes. Core-0 §4 has verbs receive subsystems from the composition root.
 
-import type { CanonAdmission, CanonRetirement } from "@orb/contracts/stats";
+import type { CanonRetirement } from "@orb/contracts/character";
+import type { CanonAdmission } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";

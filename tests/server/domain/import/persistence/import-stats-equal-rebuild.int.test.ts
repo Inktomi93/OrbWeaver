@@ -1,7 +1,7 @@
 // A folder import whose chats land in stages leaves the owner's stats equal to a rebuild over what landed.
 // @subject packages/server/src/domain/import/workload-contributions.ts
 // @subject packages/server/src/domain/chat/persistence/import-write.ts
-// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
 import { ST_SETTINGS_FILE } from "@orb/contracts/import";
 import { expect, test } from "@orb/testkit/node";
 import { LANDING_STAGE_ROWS } from "#server/domain/chat/persistence/import-landing.ts";

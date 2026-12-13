@@ -23,7 +23,7 @@ of truth), and **building it never blocks a reply** (post-commit fire-and-forget
 | top-k retrieval (cosine scan × scope × rerank; owner-scope DERIVED, D20) | `search` (read-only) | `domain/search` |
 | digest/segment GENERATION + the `{{memory}}` recall policy (chat-scoped) | `chat/memory` (a `chat/` subsystem, sealed behind `chat`) | `domain/chat/memory` |
 | library semantics: themes/hubness/duplicates; COMPUTES `hub_score` | `discovery` | `domain/discovery` · `packages/db/src/schema/discovery.ts` |
-| turn economics (zero vector tables) | `stats` | `domain/stats` · `packages/db/src/schema/stats.ts` |
+| turn economics (zero vector tables) | `spend` (the rollups and the ledger), `stats` (the reads and the rebuild) | `domain/spend` · `domain/stats` · `packages/db/src/schema/spend.ts` |
 
 ## Invariants (cross-domain — gate-protected)
 
@@ -58,8 +58,8 @@ of truth), and **building it never blocks a reply** (post-commit fire-and-forget
    nullable, never defaulted, advisory-stale by design.
 4. **Schema is named for its producer.** Vector tables live in `packages/db/src/schema/embeddings.ts`; discovery's rollups in `packages/db/src/schema/discovery.ts`. The consumer never
    names the file.
-5. **`discovery` (semantics) and `stats` (economics) share no tables.** Stats has zero vector columns
-   (the `stats-no-vector-tables` dep-cruiser rule); discovery computes no usage rollup.
+5. **`discovery` (semantics) and the economics domains, `spend` and `stats`, share no tables.** The economics schema has
+   zero vector columns (the `stats-no-vector-tables` dep-cruiser rule); discovery computes no usage rollup.
 6. **Compare only compatible encoder generations and widths.** Store-time `SpaceMismatchError` and
    compare-time dimension checks reject incompatible vectors. Model names alone do not establish compatibility;
    the connection fingerprint and effective width rules live in `Tier-3b-Providers.md` §9.

@@ -8,12 +8,16 @@
 // The plan is read before the delete's batch; the batch opens with a guard that rolls everything back when a live write
 // moved an affected owner's canon in between, and the caller prepares again.
 
-import type { CanonAdmission, CanonRetirement, CanonRetirementScope, PrepareCanonAdmission, PrepareCanonRetirement, RetiredSpend } from "@orb/contracts/stats";
+import type { CanonRetirement, CharacterCanonRetirementScope } from "@orb/contracts/character";
+import type { CanonAdmission, PrepareCanonAdmission, RoomCanonRetirementScope } from "@orb/contracts/chat";
+import type { BumpStatsCanonVersion, RetiredSpend } from "@orb/contracts/stats";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { characterStats, dailyStats, modelStats, ownerStats, spendLedger } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { chunkBoundValues, isConstraintViolation, retainedCharacterSeatPredicate, retainedChatOwners } from "@orb/db/query";
+import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
+import { batchForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, ChatId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
@@ -24,7 +28,6 @@ import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { Accums } from "../contract/rebuild-from-canon.ts";
 import { RETAINED_CHAT_OWNERS_ALIAS } from "../contract/retained-chat-accounting.ts";
 import { createOwnerAccums, foldCanonMessage, foldCanonSwipe, retiredSpendOf } from "../substrate/rebuild-rollups.ts";
-import { bumpStatsCanonVersion } from "./apply-delta.ts";
 import { retireCharacterCensus, shiftCharacterCensus } from "./character-census.ts";
 import type { CanonSnapshot } from "./rebuild-from-canon.ts";
 import { canonUnchangedStatement, ownerCanonSnapshot, scanMessages, scanSwipes } from "./rebuild-from-canon.ts";
@@ -33,6 +36,25 @@ import type { Disposition } from "./rollup-grains.ts";
 import { BUCKET_GRAIN, CHARACTER_GRAIN, MODEL_GRAIN, OWNER_GRAIN } from "./rollup-grains.ts";
 
 const CHARACTER_ID = typeIdSchema(ID_PREFIX.character);
+
+/** What a delete takes out of owners' stats scope: a room, from every owner it counts for, or a character, with every
+ *  started room it was its owner's last seat in. */
+export type CanonRetirementScope = RoomCanonRetirementScope | CharacterCanonRetirementScope;
+
+/** What a retirement or admission writes with: the id source its rows are minted from, and the spend ledger's
+ *  canon-version bump, which every batch that moves canon in or out of scope ends with. */
+export interface StatsWriteMint {
+  readonly idSource: IdSource;
+  readonly bumpStatsCanonVersion: BumpStatsCanonVersion<BatchHandle, DatabaseHandle>;
+}
+
+// The canon-version bump bound to the batch being built.
+type Fence = (ownerId: UserId) => void;
+
+interface RetirementMint {
+  readonly idSource: IdSource;
+  readonly fence: Fence;
+}
 
 /** `column = column - value` for every retired column of one grain. */
 function retiredSet<K extends string>(
@@ -127,7 +149,7 @@ async function foldOwnerRetirement(db: Db, ownerId: UserId, rooms: readonly Chat
   };
 }
 
-function appendRetirement(batch: BatchStmt[], db: Db, plan: OwnerRetirement, idSource: IdSource): void {
+function appendRetirement(batch: BatchStmt[], db: Db, plan: OwnerRetirement, { idSource, fence }: RetirementMint): void {
   const { ownerId, accums } = plan;
   const forks = plan.rooms.filter((room) => room.forked).length;
   batch.push(
@@ -193,7 +215,7 @@ function appendRetirement(batch: BatchStmt[], db: Db, plan: OwnerRetirement, idS
       }),
     );
   }
-  bumpStatsCanonVersion(batch, db, ownerId);
+  fence(ownerId);
 }
 
 // Before the delete: the census guards read the seats the delete's cascade removes.
@@ -201,10 +223,10 @@ function appendCensus(
   batch: BatchStmt[],
   db: Db,
   scope: CanonRetirementScope,
-  { ownerId, plan }: { readonly ownerId: UserId; readonly plan: OwnerRetirement | undefined },
+  { ownerId, plan, fence }: { readonly ownerId: UserId; readonly plan: OwnerRetirement | undefined; readonly fence: Fence },
 ): void {
   if (scope.kind === "character") {
-    retireCharacterCensus(batch, db, { ownerId, characterId: scope.characterId });
+    retireCharacterCensus(batch, db, { ownerId, characterId: scope.characterId }, fence);
     return;
   }
   for (const characterId of plan?.seats.keys() ?? []) {
@@ -239,8 +261,11 @@ async function leavingShares(db: Db, scope: CanonRetirementScope): Promise<{ own
 }
 
 /** Stats-built: the caller has already authorized the delete this plan surrounds. */
-export function createPrepareCanonRetirement(idSource: IdSource): PrepareCanonRetirement<BatchStmt[], Db> {
-  return async (db: Db, scope: CanonRetirementScope): Promise<CanonRetirement<BatchStmt[], Db>> => {
+export function createPrepareCanonRetirement(
+  mint: StatsWriteMint,
+): (handle: DatabaseHandle, scope: CanonRetirementScope) => Promise<CanonRetirement<BatchHandle, DatabaseHandle>> {
+  return async (handle, scope) => {
+    const db = databaseForOwner(handle);
     const shares = await leavingShares(db, scope);
     // A share with no leaving room moves only the census, which decides inside its own statement, so it reads no
     // canon and pays no guard: a bulk delete of unseated cards never contends with itself.
@@ -250,22 +275,28 @@ export function createPrepareCanonRetirement(idSource: IdSource): PrepareCanonRe
     }
     const planOf = new Map(plans.map((plan) => [plan.ownerId, plan]));
     return {
-      beforeDelete: (batch, batchDb): void => {
+      beforeDelete: (batchHandle, batchDbHandle): void => {
+        const batch = batchForOwner(batchHandle);
+        const batchDb = databaseForOwner(batchDbHandle);
+        const fence: Fence = (ownerId) => mint.bumpStatsCanonVersion(batchHandle, batchDbHandle, ownerId);
         batch.push(...plans.map((plan) => canonUnchangedStatement(batchDb, plan.ownerId, plan.snapshot)));
         for (const plan of plans) {
-          appendRetirement(batch, batchDb, plan, idSource);
+          appendRetirement(batch, batchDb, plan, { idSource: mint.idSource, fence });
         }
         for (const { ownerId } of shares) {
-          appendCensus(batch, batchDb, scope, { ownerId, plan: planOf.get(ownerId) });
+          appendCensus(batch, batchDb, scope, { ownerId, plan: planOf.get(ownerId), fence });
         }
       },
-      afterDelete: (batch, batchDb): void => {
+      afterDelete: (batchHandle, batchDbHandle): void => {
         if (plans.length === 0) {
           return;
         }
         const deleted = scope.kind === "character" ? scope.characterId : null;
         const characterIds = plans.flatMap((plan) => plan.characters.filter((id) => id !== deleted));
-        settleRetainedChatRebase(batch, batchDb, { ownerIds: plans.map((plan) => plan.ownerId), characterIds });
+        settleRetainedChatRebase(batchForOwner(batchHandle), databaseForOwner(batchDbHandle), {
+          ownerIds: plans.map((plan) => plan.ownerId),
+          characterIds,
+        });
       },
       refused: (error): Promise<boolean> => anyMoved(db, plans, error),
     };
@@ -299,8 +330,7 @@ function admittedValues<K extends string>(acc: { readonly [P in K]: number }, gr
 }
 
 /** The ids and the clock reading the rows an admission recreates are minted from. */
-interface AdmissionMint {
-  readonly idSource: IdSource;
+interface AdmissionMint extends RetirementMint {
   readonly at: number;
 }
 
@@ -310,7 +340,7 @@ interface AdmissionMint {
 // untouched; the new seat's own delta counts its character. The timeline and model rows a retirement emptied were
 // deleted, so they are upserted here.
 function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint: AdmissionMint): void {
-  const { idSource, at } = mint;
+  const { idSource, at, fence } = mint;
   const { ownerId, accums } = plan;
   const forks = plan.rooms.filter((room) => room.forked).length;
   batch.push(
@@ -393,18 +423,19 @@ function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint
         ),
     );
   }
-  bumpStatsCanonVersion(batch, db, ownerId);
+  fence(ownerId);
 }
 
-const NO_ADMISSION: CanonAdmission<BatchStmt[], Db> = {
+const NO_ADMISSION: CanonAdmission<BatchHandle, DatabaseHandle> = {
   beforeSeat: () => undefined,
   afterSeat: () => undefined,
   refused: () => Promise.resolve(false),
 };
 
 /** Stats-built: the caller has already authorized the seat this plan surrounds. */
-export function createPrepareCanonAdmission(idSource: IdSource, now: Clock): PrepareCanonAdmission<BatchStmt[], Db> {
-  return async (db: Db, { ownerId, chatId }): Promise<CanonAdmission<BatchStmt[], Db>> => {
+export function createPrepareCanonAdmission(mint: StatsWriteMint, now: Clock): PrepareCanonAdmission<BatchHandle, DatabaseHandle> {
+  return async (handle, { ownerId, chatId }) => {
+    const db = databaseForOwner(handle);
     const [outOfScope] = await db.all<{ id: ChatId }>(sql`
       SELECT ch.id AS id FROM chats ch WHERE ch.id = ${chatId} AND ch.started_at IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM chat_participants cp JOIN characters c ON c.id = cp.character_id
@@ -414,11 +445,15 @@ export function createPrepareCanonAdmission(idSource: IdSource, now: Clock): Pre
     }
     const plan = await foldOwnerRetirement(db, ownerId, [chatId]);
     return {
-      beforeSeat: (batch, batchDb): void => {
+      beforeSeat: (batchHandle, batchDbHandle): void => {
+        const batch = batchForOwner(batchHandle);
+        const batchDb = databaseForOwner(batchDbHandle);
         batch.push(canonUnchangedStatement(batchDb, ownerId, plan.snapshot));
-        appendAdmission(batch, batchDb, plan, { idSource, at: now() });
+        const fence: Fence = (id) => mint.bumpStatsCanonVersion(batchHandle, batchDbHandle, id);
+        appendAdmission(batch, batchDb, plan, { idSource: mint.idSource, at: now(), fence });
       },
-      afterSeat: (batch, batchDb): void => settleRetainedChatRebase(batch, batchDb, { ownerIds: [ownerId], characterIds: [] }),
+      afterSeat: (batchHandle, batchDbHandle): void =>
+        settleRetainedChatRebase(batchForOwner(batchHandle), databaseForOwner(batchDbHandle), { ownerIds: [ownerId], characterIds: [] }),
       refused: (error): Promise<boolean> => anyMoved(db, [plan], error),
     };
   };

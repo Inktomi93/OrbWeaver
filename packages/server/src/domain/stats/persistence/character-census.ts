@@ -3,23 +3,23 @@
 // the rebuild counts (`characterHoldsRetainedSeat`). A delta's `newCharacter` is unconditional and only adds.
 // Both ops assume the owner's `owner_stats` row exists: a counted character was seated by a write that created it.
 
-import type { ShiftCharacterCensus } from "@orb/contracts/stats";
+import type { ShiftCharacterCensus } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { ownerStats } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchStmt, characterHoldsRetainedSeat } from "@orb/db/query";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { and, eq, not, sql } from "drizzle-orm";
-import { bumpStatsCanonVersion } from "./apply-delta.ts";
 
 /** Lower the count when the character about to be deleted holds a seat. Must precede the delete: the cascade removes
- *  the seats the guard reads. */
+ *  the seats the guard reads. `fence` is the spend ledger's canon-version bump, bound to `batch`. */
 export function retireCharacterCensus(
   batch: BatchStmt[],
   db: Db,
   { ownerId, characterId }: { readonly ownerId: UserId; readonly characterId: CharacterId },
+  fence: (ownerId: UserId) => void,
 ): void {
-  bumpStatsCanonVersion(batch, db, ownerId);
+  fence(ownerId);
   batch.push(
     batchStmt(
       db

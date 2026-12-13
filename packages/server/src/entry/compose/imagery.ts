@@ -18,7 +18,7 @@ import type { GalleryService } from "#domain/gallery";
 import { createImageryGalleryAdd } from "#domain/gallery";
 import type { CaptionImageDeps, ImageryInstructionDeps, ImageryService } from "#domain/imagery";
 import { createCaptionImage, createImageProviderOps, createImageryInstructions, createImageryService, imageryToolDefinitions } from "#domain/imagery";
-import { createStatsBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring } from "#domain/spend";
 import type { ToolUseService } from "#domain/tool-use";
 import type { ScopedEgress } from "#infra/network";
 import { minter } from "./minter.ts";
@@ -60,7 +60,7 @@ export interface ImageryComposeDeps
 export function buildImagery(deps: ImageryComposeDeps): ImageryService {
   const { db, now, connection, executor, assets, character, roleClientsFor } = deps;
   const fetchImage = deps.fetchImageBytes;
-  const stats = createStatsBatchWiring(deps.idSource, deps.now);
+  const stats = createSpendBatchWiring(deps.idSource);
   const imagery = createImageryService({
     db,
     now,

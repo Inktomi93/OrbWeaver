@@ -25,7 +25,7 @@ import { can } from "#domain/guards";
 import { createBulkImportPersonas } from "#domain/persona";
 import type { SessionsService } from "#domain/sessions";
 import { createResolveUserEnabled } from "#domain/sessions";
-import { createStatsBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring } from "#domain/spend";
 import type { WorldInfoService } from "#domain/world-info";
 import { createBulkImportLorebook, createHasPrimaryBook, createLinkCarriedBooks, createWorldInfoService } from "#domain/world-info";
 import type { AuditWiring, Logger } from "#foundation/observability";
@@ -122,7 +122,7 @@ export function buildWorldInfo(deps: WorldInfoComposeDeps): WorldInfoComposeResu
   const bulkImportChats = createBulkImportChats({
     db,
     ownerReads: createChatOwnerReads(db),
-    bumpStatsCanonVersion: createStatsBatchWiring(deps.idSource, deps.now).bumpStatsCanonVersion,
+    bumpStatsCanonVersion: createSpendBatchWiring(deps.idSource).bumpStatsCanonVersion,
     now,
     newChatId: minter(ID_PREFIX.chat, deps.idSource),
     newChatTurnId: minter(ID_PREFIX.chatTurn, deps.idSource),

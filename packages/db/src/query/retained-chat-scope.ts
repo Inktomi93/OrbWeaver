@@ -3,10 +3,9 @@
 // room (a husk) contributes nothing, matching the live claim and the rebuild contract. Native cohort reads and
 // inverse SQL projections share one session-free distinct owner/room relation.
 //
-// WHY IT IS NOT INSIDE A DOMAIN. The spend ledger (`domain/spend`) folds, retires and rebuilds by this scope, and the
-// stats reads (`domain/stats`) answer by it; neither may import the other, and a re-spelled copy would let a rebuilt
-// rollup and a live read disagree about which rooms count. db/query is the shared home, as `chat-visibility.ts` is
-// for the member-visible chat scope.
+// WHY IT IS IN db/query. The stats aggregator (`domain/stats`) folds, retires, rebuilds and answers its reads by this
+// scope, and its SQL is a shared relation over chat's and character's tables, as `chat-visibility.ts` is for the
+// member-visible chat scope. One spelling keeps a rebuilt rollup and a live read agreeing about which rooms count.
 
 import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";

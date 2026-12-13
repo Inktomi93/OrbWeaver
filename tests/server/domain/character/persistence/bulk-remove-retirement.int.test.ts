@@ -3,7 +3,7 @@
 // avatar reaped, one change event for the call, and its id in the result. A card whose delete is refused stays, is
 // named in the result's `failed`, and is neither audited nor reaped, while its siblings are deleted all the same.
 // @subject packages/server/src/domain/character/verbs/bulk-remove.ts
-// @subject packages/server/src/domain/spend/persistence/retire-canon.ts
+// @subject packages/server/src/domain/stats/persistence/retire-canon.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";

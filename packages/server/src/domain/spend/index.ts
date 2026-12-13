@@ -1,9 +1,7 @@
-// FRONT DOOR: the spend ledger, the base-tier domain every producing domain writes through (the batched delta and
-// spend writes), and the rollups' fold, canon retirement and rebuild from canon, which share one fold.
+// FRONT DOOR: the spend ledger, the base-tier domain every producing domain writes through: the batched delta, canon
+// version and spend writes, and the ledger's backup halves. It reads no other domain's table.
 
 export type { SpendLedgerPortabilityService } from "./contract/portability.ts";
-export { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase } from "./persistence/retained-chat-accounting.ts";
-export { createRebuildStatsFromCanon, createSpendLedgerBackup } from "./service.ts";
-
-// `reconcileOwnersMissingTimeline` rebuilds every owner's timeline, so it takes `BootDatabaseHandle`, which only boot mints (D335).
-export { createStatsBatchWiring, reconcileOwnersMissingTimeline, reconcileStats } from "./write/wiring.ts";
+export type { SpendBatchWiring } from "./contract/wiring.ts";
+export { createSpendLedgerBackup } from "./service.ts";
+export { createSpendBatchWiring } from "./write/wiring.ts";

@@ -3,12 +3,12 @@
 // curation row, idempotent by `(asset, character)` (`importGalleryItem`). No row is written without a character: the
 // gallery shows only character-scoped rows. `heldGalleryHashes` is the same key, read for the dry run.
 
-import type { HeldGalleryHashes, ImportGalleryImage, StoreAsset } from "@orb/contracts/assets";
+import type { GalleryHeldAssetIds, HeldGalleryHashes, ImportGalleryImage, StoreAsset } from "@orb/contracts/assets";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { GalleryContext } from "../contract/service.ts";
-import { heldGalleryHashes, importGalleryItem } from "../persistence/queries.ts";
+import { galleryHeldAssetIds, heldGalleryHashes, importGalleryItem } from "../persistence/queries.ts";
 
 /** `store` is the assets service's own store op, injected so the magic check and the cap are the store's. */
 export function createImportGalleryImage(
@@ -29,4 +29,10 @@ export function createImportGalleryImage(
 export function createHeldGalleryHashes(input: DbAssemblyInput<Pick<GalleryContext, "db">>): HeldGalleryHashes {
   const db = databaseForOwner(input.db);
   return (args) => heldGalleryHashes(db, args);
+}
+
+/** The assets store's gallery-candidate filter: the store reads no gallery table. */
+export function createGalleryHeldAssetIds(input: DbAssemblyInput<Pick<GalleryContext, "db">>): GalleryHeldAssetIds {
+  const db = databaseForOwner(input.db);
+  return (args) => galleryHeldAssetIds(db, args);
 }

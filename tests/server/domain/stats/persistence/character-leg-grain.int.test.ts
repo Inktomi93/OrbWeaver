@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/spend/substrate/rebuild-rollups.ts
+// @subject packages/server/src/domain/stats/substrate/rebuild-rollups.ts
 // The character grain counts a reply's retained usage legs the way the live path does. A rebuild from canon folds each
 // leg's token samples and subscription share onto the character, so Recompute keeps a character's token provenance
 // and its cost readout.

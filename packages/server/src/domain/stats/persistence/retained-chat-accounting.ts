@@ -1,5 +1,5 @@
 // A scope snapshot travels with its exact-set SQL fence, so authority changes cannot redirect retained economics.
-import type { ResolveRetainedChatAccountingScope, ResolveRetainedChatRebase, SettleRetainedChatRebase } from "@orb/contracts/stats";
+import type { ResolveRetainedChatAccountingScope, ResolveRetainedChatRebase, SettleRetainedChatRebase } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import {
   characterStats,

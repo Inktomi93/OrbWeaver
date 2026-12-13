@@ -502,6 +502,10 @@ export type ImportGalleryImage = (args: {
   readonly characterIds: readonly CharacterId[];
 }) => Promise<{ readonly created: number }>;
 
+/** The owner's assets one character's gallery already holds: the gallery-candidate filter of `listOwned` leaves them
+ *  out. A read: it writes nothing. A character that is not the owner's holds none. */
+export type GalleryHeldAssetIds = (args: { readonly ownerId: UserId; readonly characterId: CharacterId }) => Promise<readonly AssetId[]>;
+
 /** Which of these content hashes one character's gallery already holds: the key {@link ImportGalleryImage} dedups by.
  *  A read: it writes nothing. A character that is not the owner's holds none. */
 export type HeldGalleryHashes = (args: {

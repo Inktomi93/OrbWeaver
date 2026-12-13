@@ -1,7 +1,7 @@
 // A stats rebuild over a library of several pages hands the event loop back between pages and never holds it near half
 // a second on a heavy library, and a canon write that lands between two pages is reflected: the rebuild folds the owner
 // again when the canon version moved under it.
-// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
 // @subject packages/server/src/domain/stats/verbs/reconcile.ts
 import { performance } from "node:perf_hooks";
 import { createCharacterSchema } from "@orb/contracts/character";
@@ -11,7 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { asc } from "drizzle-orm";
-import { CHUNK } from "#server/domain/spend/persistence/rebuild-from-canon.ts";
+import { CHUNK } from "#server/domain/stats/persistence/rebuild-from-canon.ts";
 
 const SENT = "2025-07-19@12h00m01s";
 // More than two streaming pages of messages, so a pass spans several turns of the loop.

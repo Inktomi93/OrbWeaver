@@ -2,7 +2,7 @@
 // write moves it when that set changes, and a rebuild from canon counts the same set, so a character that sits in
 // the library and was never seated counts in neither. The set changes when a room starts, when a character is
 // deleted, and when a host handoff re-points a room onto the new host's copies.
-// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
 // @subject packages/server/src/domain/chat/verbs/claim-chat.ts
 // @subject packages/server/src/domain/character/verbs/remove.ts
 // @subject packages/server/src/domain/character/verbs/bulk-remove.ts

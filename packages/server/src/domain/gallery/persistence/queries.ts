@@ -236,6 +236,16 @@ export async function heldGalleryHashes(
   return held;
 }
 
+/** The owner's assets one character's gallery holds. */
+export async function galleryHeldAssetIds(db: Db, input: { readonly ownerId: UserId; readonly characterId: CharacterId }): Promise<AssetId[]> {
+  const rows = await db
+    .selectDistinct({ assetId: galleryItems.assetId })
+    .from(galleryItems)
+    .innerJoin(assets, eq(assets.id, galleryItems.assetId))
+    .where(and(eq(assets.ownerId, input.ownerId), eq(galleryItems.subjectCharacterId, input.characterId)));
+  return rows.map((row) => row.assetId);
+}
+
 /** Gallery v2: the caller's gallery via the asset join, in `input.sort`'s date order, keyset-paged by
  *  `(createdAt, id)`. The room filter is an EXISTS over imagery provenance, never a join: one asset can carry
  *  several provenance rows for the same chat, and a join would list its gallery item once per row. */

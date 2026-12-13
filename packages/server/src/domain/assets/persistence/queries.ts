@@ -6,12 +6,12 @@
 import type { AssetBlobRef, AssetCasRef, AssetKind, AssetListItem, OwnedAssetCursor, StoredAsset } from "@orb/contracts/assets";
 import { EMBEDDABLE_ASSET_KINDS } from "@orb/contracts/assets";
 import type { Db } from "@orb/db";
-import { assetKinds, assets, galleryItems } from "@orb/db";
+import { assetKinds, assets } from "@orb/db";
 import { assetUsedAs, chunkBoundValues, loadAssetKinds } from "@orb/db/query";
 import { DomainInternalFaultError } from "@orb/kit/errors";
-import type { AssetId, CharacterId, UserId } from "@orb/kit/ids";
+import type { AssetId, UserId } from "@orb/kit/ids";
 import { sniffImageBytes } from "@orb/kit/image-sniff";
-import { and, desc, eq, inArray, like, lt, notExists, or } from "drizzle-orm";
+import { and, desc, eq, inArray, like, lt, notInArray, or } from "drizzle-orm";
 import type { Cas } from "#infra/storage";
 import { assertKindAdmits, assertMagicMatches } from "../substrate/mime.ts";
 
@@ -201,30 +201,23 @@ interface ListOwnedInput {
   readonly ownerId: UserId;
   readonly kinds: readonly AssetKind[] | undefined;
   readonly limit: number;
-  readonly galleryCandidatesFor: CharacterId | undefined;
+  /** Set for the gallery-candidate filter: the image assets left once the character's gallery holds these. */
+  readonly galleryHeld: readonly AssetId[] | undefined;
   readonly cursor: OwnedAssetCursor | undefined;
 }
 
 /** Gallery v1: the caller's own assets, newest-first, keyset-paged (no offset, avoids skips/dupes). The
  *  gallery-candidate filter runs in the WHERE, before the limit, so a page is never short for a filtered row. */
 export async function listOwnedAssetRows(db: Db, input: ListOwnedInput): Promise<AssetListItem[]> {
-  const { cursor, galleryCandidatesFor } = input;
+  const { cursor, galleryHeld } = input;
   const keyset =
     cursor === undefined
       ? undefined
       : or(lt(assets.uploadedAt, cursor.uploadedAt), and(eq(assets.uploadedAt, cursor.uploadedAt), lt(assets.id, cursor.assetId)));
   const galleryCandidate =
-    galleryCandidatesFor === undefined
+    galleryHeld === undefined
       ? undefined
-      : and(
-          like(assets.mime, IMAGE_MIME_PATTERN),
-          notExists(
-            db
-              .select({ id: galleryItems.id })
-              .from(galleryItems)
-              .where(and(eq(galleryItems.assetId, assets.id), eq(galleryItems.subjectCharacterId, galleryCandidatesFor))),
-          ),
-        );
+      : and(like(assets.mime, IMAGE_MIME_PATTERN), galleryHeld.length === 0 ? undefined : notInArray(assets.id, [...galleryHeld]));
   const rows = await db
     .select({
       assetId: assets.id,

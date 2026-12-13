@@ -3,8 +3,8 @@
 // the ALL-OWNERS bulk sweep (single-active lock + run history), while a user asking "recompute my stats"
 // gets an answer in the same request instead of a queued row to babysit.
 //
-// The op has ONE home either way — the spend ledger's rebuild from canon, injected as `ctx.rebuildFromCanon` — and
-// the import post-settle runs the very same rebuild awaited.
+// The op has ONE home either way — the rebuild from canon in `../persistence/rebuild-from-canon.ts`, bound as
+// `ctx.rebuildFromCanon` — and the import post-settle runs the very same rebuild awaited.
 //
 // SCOPE: `ownerId` is the resolved `Principal.userId` at the router (never client input), so a caller can
 // only ever rebuild its own rollups; owner enumeration inside the rebuild is membership-derived from the

@@ -6,6 +6,7 @@ import type {
   AssetBlobRef,
   AssetCasRefByIdOp,
   AssetListItem,
+  GalleryHeldAssetIds,
   LoadAssetBytesOp,
   LoadChatAssetRefsOp,
   LoadCoParticipantOwnerOp,
@@ -44,6 +45,8 @@ export interface AssetsContext {
   /** Chat-scoped render resolver: `(assetId, hash)` pairs among `assetIds` the caller may render in `chatId`
    *  (structural `message_assets` reference + owner present and enabled + caller present). Optional. */
   readonly loadChatAssetRefs?: LoadChatAssetRefsOp;
+  /** The gallery's held assets for one character, which `listOwned`'s gallery-candidate filter leaves out. */
+  readonly galleryHeldAssetIds: GalleryHeldAssetIds;
 }
 
 export interface AssetsService {

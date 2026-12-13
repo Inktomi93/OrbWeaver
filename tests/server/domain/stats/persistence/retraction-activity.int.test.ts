@@ -2,7 +2,7 @@
 // and a re-voice each leave live last activity where a rebuild from canon puts it, for the owner and for each voice.
 // @subject packages/server/src/domain/chat/substrate/stats-delta.ts
 // @subject packages/server/src/domain/chat/verbs/edit.ts
-// @subject packages/server/src/domain/spend/persistence/retained-chat-accounting.ts
+// @subject packages/server/src/domain/stats/persistence/retained-chat-accounting.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { MessageView } from "@orb/contracts/chat";
 import type { CharacterId } from "@orb/kit/ids";

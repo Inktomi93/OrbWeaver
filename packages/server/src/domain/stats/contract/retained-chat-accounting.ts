@@ -1,4 +1,4 @@
-import type { RetainedChatRebaseSnapshot, RetainedChatRekeys } from "@orb/contracts/stats";
+import type { RetainedChatRebaseSnapshot, RetainedChatRekeys } from "@orb/contracts/chat";
 import type { characters, chatParticipants, chats, Db, messages, messageVariants } from "@orb/db";
 import type { RetainedChatOwnersQuery } from "@orb/db/query";
 import type { UserId } from "@orb/kit/ids";

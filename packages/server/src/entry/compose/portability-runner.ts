@@ -60,7 +60,8 @@ import { createImportPresets } from "#domain/preset";
 import type { SettingsAssemblyContext } from "#domain/settings";
 import { createAdoptImportedDefaultPersona, createApplyImportedAppearance, createImportTheme, createOwnedBackgroundHashes } from "#domain/settings";
 import type { SpendLedgerPortabilityService } from "#domain/spend";
-import { createStatsBatchWiring, reconcileStats } from "#domain/spend";
+import { createSpendBatchWiring } from "#domain/spend";
+import { reconcileStats } from "#domain/stats";
 import type { TagAssemblyContext, TagService } from "#domain/tag";
 import type { WorkloadService } from "#domain/workloads";
 import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
@@ -220,7 +221,7 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     operatorImportPort: createOperatorImportPort(deps.stProfileDir ?? DEFAULT_ST_PROFILE_DIR),
     stagedImportPort: async (root, digest) => createStagedImportPort(root, await readStagedManifest(root, digest)),
     listTokenUsageCandidates: createListImportedTokenUsageCandidates(db),
-    compareAndSetTokenUsage: createCompareAndSetImportedTokenUsage(db, createStatsBatchWiring(deps.idSource, deps.now).bumpStatsCanonVersion),
+    compareAndSetTokenUsage: createCompareAndSetImportedTokenUsage(db, createSpendBatchWiring(deps.idSource).bumpStatsCanonVersion),
     ...createImportWorkloadDrivers({
       now,
       quiet: deps.quiet,

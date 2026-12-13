@@ -41,7 +41,8 @@ test("the D337 group equals D337's table with its owners, and the D259 group is 
 
 test("a ruling needs the op's owner among the crossed domains, by any name of the op", () => {
   expect(jointBatchRulingOf(["SessionsService.revokeAllForUserStatement"], ["sessions", "admin"])).toMatch(/^D337 /u);
-  expect(jointBatchRulingOf(["chatStats", "StatsBatchWiring"], ["chat", "spend"])).toMatch(/^D337 /u);
+  expect(jointBatchRulingOf(["chatStats", "SpendBatchWiring"], ["chat", "spend"])).toMatch(/^D337 /u);
+  expect(jointBatchRulingOf(["chatStats", "StatsCanonWiring"], ["chat", "stats"])).toMatch(/^D337 /u);
   expect(jointBatchRulingOf(["PendingSignupPlan.statements", "PendingSignupStatements"], ["chat", "sessions"])).toMatch(/^D259 /u);
   // The same op name between two domains that do not build it is no ruled batch.
   expect(jointBatchRulingOf(["AlphaOps.claimStatement"], ["alpha", "beta"])).toBeNull();

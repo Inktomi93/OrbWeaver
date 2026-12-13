@@ -19,6 +19,7 @@ import type {
   ListCharacterTagGroupsResult,
   LoadCharacterCardTextOp,
   MintSyntheticGroupCharacterOp,
+  PrepareCharacterCanonRetirement,
   SnapshotCharacterOp,
   SnapshotSummary,
   SnapshotView,
@@ -28,7 +29,7 @@ import type { ListCharacterIds } from "@orb/contracts/embeddings";
 import type { EmitDomainEvent } from "@orb/contracts/events";
 import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { ProseOverrides } from "@orb/contracts/prose";
-import type { BumpStatsCanonVersion, PrepareCanonRetirement } from "@orb/contracts/stats";
+import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import type { AttachCardTagByNameOp, DetachCardTagOp } from "@orb/contracts/tag";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
@@ -90,7 +91,7 @@ export interface CharacterContext {
   readonly logger: Logger;
   readonly db: Db;
   readonly bumpStatsCanonVersion: BumpStatsCanonVersion<BatchStmt[], Db>;
-  readonly prepareCanonRetirement: PrepareCanonRetirement<BatchStmt[], Db>;
+  readonly prepareCanonRetirement: PrepareCharacterCanonRetirement<BatchStmt[], Db>;
   readonly now: Clock;
   readonly newCharacterId: () => CharacterId;
   readonly newSnapshotId: () => CharacterSnapshotId;
@@ -117,7 +118,7 @@ export interface CharacterContext {
 
 export type CharacterAssemblyInput = Omit<DbAssemblyInput<CharacterContext>, "bumpStatsCanonVersion" | "prepareCanonRetirement"> & {
   readonly bumpStatsCanonVersion: BumpStatsCanonVersion<BatchHandle, DatabaseHandle>;
-  readonly prepareCanonRetirement: PrepareCanonRetirement<BatchHandle, DatabaseHandle>;
+  readonly prepareCanonRetirement: PrepareCharacterCanonRetirement<BatchHandle, DatabaseHandle>;
 };
 
 export interface CharacterService {

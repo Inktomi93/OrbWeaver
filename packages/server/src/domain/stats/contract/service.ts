@@ -19,7 +19,6 @@ import type {
   MomentumBucket,
   OwnerStatsView,
   PersonaUsageRow,
-  RebuildStatsFromCanon,
   ReconcileStatsResult,
   StatsFreshness,
   WrappedSummary,
@@ -28,14 +27,17 @@ import type { Db } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import type { ByModelOpts, EmbeddingCallsOpts, LeaderboardOpts, PersonaUsageOpts, TimeseriesOpts } from "./params.ts";
 
+/** Rebuild the rollups from canon: one owner's when `ownerId` is given, else every owner's. */
+export type RebuildStatsFromCanon = (args: { readonly ownerId?: UserId; readonly signal: AbortSignal }) => Promise<ReconcileStatsResult>;
+
 /** Which of `names` another of the owner's characters also carries, lowercased: the character domain's one verdict. */
 export type ReadAmbiguousCharacterNames = (ownerId: UserId, names: readonly string[]) => Promise<readonly string[]>;
 
-/** The DI bundle every verb closes over: the db handle the reads run on and the spend ledger's rebuild. */
+/** The DI bundle every verb closes over: the db handle the reads run on and the rebuild from canon. */
 export interface StatsContext {
   db: Db;
-  /** The spend ledger's rebuild from canon, which the `reconcile` verb runs caller-scoped. */
-  readonly rebuildFromCanon: RebuildStatsFromCanon<AbortSignal>;
+  /** The rebuild from canon, which the `reconcile` verb runs caller-scoped. */
+  readonly rebuildFromCanon: RebuildStatsFromCanon;
   /** Injected so a character row here is labelled by the verdict `character.list` gives, never a second count. */
   readonly readAmbiguousCharacterNames: ReadAmbiguousCharacterNames;
 }
@@ -90,6 +92,6 @@ export interface StatsService {
 
 /** What the domain's `WorkloadContribution` factory needs from the composition root (`reconcile-stats`). */
 export interface StatsWorkloadDeps {
-  /** The spend ledger's rebuild from canon, which the workload runs for one owner or every owner. */
-  readonly rebuildFromCanon: RebuildStatsFromCanon<AbortSignal>;
+  /** The rebuild from canon, which the workload runs for one owner or every owner. */
+  readonly rebuildFromCanon: RebuildStatsFromCanon;
 }

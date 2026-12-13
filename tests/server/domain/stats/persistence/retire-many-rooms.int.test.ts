@@ -1,7 +1,7 @@
 // A character seated in more rooms than one statement can bind deletes, and every one of those rooms leaves its owner's
 // stats. The rooms are rows the product would take hours to start through its doors, so they are written here as
 // copies of one room the product started.
-// @subject packages/server/src/domain/spend/persistence/retire-canon.ts
+// @subject packages/server/src/domain/stats/persistence/retire-canon.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { chatParticipants, chats } from "@orb/db";

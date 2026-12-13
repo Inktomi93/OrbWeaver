@@ -1,7 +1,7 @@
 // A restore into a library whose history spans more activity buckets than one SQLite statement can bind settles
 // its stats: the post-import rebuild writes every bucket of the owner's timeline, and the restore succeeds.
 // @subject packages/server/src/domain/import/loader/workload-drivers.ts
-// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
 
 import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { CALENDAR_BUCKET_MS } from "@orb/kit/time";

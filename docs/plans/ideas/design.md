@@ -377,7 +377,7 @@ The preview shows a character count for each history row. The server already pri
 
 - **Concept**: A variant stores its cost. Helper calls the reply caused are recorded for the owner with no link to the turn.
 - **Mechanism**: Stamp the turn id on each helper spend row, then sum the variant's cost and its helpers' into one figure on the reply. Show measured and estimated cost apart, as `cost_provenance` already distinguishes them.
-- **Lands**: the `spend_ledger` table of `packages/db/src/schema/stats.ts` has no turn key, and `chat_generation_observations` has one. `packages/server/src/domain/spend/write/ledger-spend.ts` writes the helper rows. A schema change follows `.claude/rules/db.md`.
+- **Lands**: the `spend_ledger` table of `packages/db/src/schema/spend.ts` has no turn key, and `chat_generation_observations` has one. `packages/server/src/domain/spend/write/ledger-spend.ts` writes the helper rows. A schema change follows `.claude/rules/db.md`.
 
 #### A rule shows its likely cost before it is switched on
 

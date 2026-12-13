@@ -12,6 +12,7 @@ import type { AssetsAssemblyContext, AssetsService, BackgroundStoreDeps, Materia
 import { createAssetsService, createBackgroundStore, createLoadAssetRefHolders, createLoadHashHolders, createMaterializeBackground } from "#domain/assets";
 import { createLoadCharacterAvatars } from "#domain/character";
 import { createLoadChatAssetRefs, createLoadCoParticipantOwner } from "#domain/chat";
+import { createGalleryHeldAssetIds } from "#domain/gallery";
 import { createLoadPersonaAvatars } from "#domain/persona";
 import type { ImageAdapter } from "#infra/image";
 import type { Cas, VariantCache } from "#infra/storage";
@@ -52,6 +53,7 @@ export function buildAssets(deps: AssetsComposeDeps): AssetsComposeResult {
     emit: deps.emit,
     now: deps.now,
     newAssetId: minter(ID_PREFIX.asset, deps.idSource),
+    galleryHeldAssetIds: createGalleryHeldAssetIds({ db }),
     // Chat's co-participant art gate reads only chat tables; each owner domain supplies its rows through its own op.
     loadCoParticipantOwner: createLoadCoParticipantOwner({
       db,

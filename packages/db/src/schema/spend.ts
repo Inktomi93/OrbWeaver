@@ -1,6 +1,6 @@
-// schema/stats — the four per-owner usage-economics rollups, the canon-version fence that keeps a
+// schema/spend — the four per-owner usage-economics rollups, the canon-version fence that keeps a
 // concurrent rebuild from replacing a newer live delta, and the spend ledger for priced calls with no canon row
-// of their own (producer: domain/stats). ECONOMICS ONLY
+// of their own (producer: domain/spend). ECONOMICS ONLY
 // (turn counts · words · tokens · cost · cache · timing) — ZERO vector columns (the
 // `stats-no-vector-tables` dep-cruiser rule; the type-enforced economics↔semantics line,
 // docs/law/Knowledge-Cluster.md invariant 5: discovery is semantics, stats is economics, they share no tables).
@@ -98,7 +98,7 @@ export const ownerStats = sqliteTable("owner_stats", {
     .primaryKey()
     .references(() => users.id, { onDelete: "restrict" }),
   // Owner-grain counts. `characters` is the owner's characters holding a seat in a started room; a first seat, a delete and
-  // a handoff re-point move it live (packages/server/src/domain/spend/persistence/character-census.ts), and a rebuild counts the same set.
+  // a handoff re-point move it live (packages/server/src/domain/stats/persistence/character-census.ts), and a rebuild counts the same set.
   characters: integer("characters").notNull().default(0),
   chats: integer("chats").notNull().default(0),
   userTurns: integer("user_turns").notNull().default(0),
@@ -285,7 +285,7 @@ export const modelStats = sqliteTable(
 // sample of canon that left the owner's stats scope (a deleted room, or a room whose last seat of the owner's went with
 // a deleted character). It is the only canon the stats rebuild can re-derive that spend from (`rebuild-from-canon.ts`).
 // The spend ledger's own write ops land each row in the same batch as its live delta (`domain/spend/write/ledger-spend.ts`) or as
-// the delete that retires its canon (`domain/spend/persistence/retire-canon.ts`).
+// the delete that retires its canon (`domain/stats/persistence/retire-canon.ts`).
 // OWNER-STAMPED (D23): the funding principal is the owner, and no FK reaches it — the spend is that principal's money,
 // not a room's, so the row carries no `chat_id` and outlives the chat the way the live rollup does.
 // Money already paid stays paid, so no verb deletes a row to lower spend. The one delete is a seat that brings a

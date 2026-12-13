@@ -154,7 +154,8 @@ import {
 } from "#domain/settings";
 import type { CertificateController, RelayController, ShareFacts, ShareGraphOptions } from "#domain/share";
 import { createEnableShareSeating, createShareService } from "#domain/share";
-import { createRebuildStatsFromCanon, createSpendLedgerBackup, createStatsBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring, createSpendLedgerBackup } from "#domain/spend";
+import { createRebuildStatsFromCanon } from "#domain/stats";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createReadAttachedEntity, createTagService } from "#domain/tag";
 import { createToolUseService, createToolUseTeachingContributions } from "#domain/tool-use";
@@ -599,7 +600,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   const audit = deps.audit.log;
   const newUserId = (): UserId => idSource.userId();
-  const { applyStatsDelta, bumpStatsCanonVersion, recordLedgerSpend } = createStatsBatchWiring(idSource, now);
+  const { applyStatsDelta, bumpStatsCanonVersion, recordLedgerSpend } = createSpendBatchWiring(idSource);
   // biome-ignore lint/nursery/useDisposables: resources adopts this owner through the moved graph stack; local using would close it before the graph starts.
   const eventBus = resources.use(createDomainEventBus(background.supervise, newOpaqueId));
 
@@ -1671,7 +1672,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       workloadEvents.emitWorkloadEvent({ type: "stream", workloadId, at: now(), delta });
     },
     resolvePrincipal: resolveHostPrincipal,
-    recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
+    recordLedgerSpend: createSpendBatchWiring(idSource).recordLedgerSpend,
     // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so
     // no buddy path tests a connection or lists a server's models (docs/plans/buddy/design.md, The Orbweaver expert).
     checkConnectionDraft: (principal, draft) => connection.checkDraft({ principal, draft }),

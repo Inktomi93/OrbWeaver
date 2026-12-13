@@ -105,7 +105,8 @@ import { withRetrievalDegrade } from "#domain/search";
 import type { SessionsService } from "#domain/sessions";
 import { createTokenHasher, selectHandleById, selectHandlesByIds } from "#domain/sessions";
 import type { SettingsService } from "#domain/settings";
-import { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase, createStatsBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring } from "#domain/spend";
+import { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase, createStatsCanonWiring } from "#domain/stats";
 import type { ResolvedToolSet, ToolUseService } from "#domain/tool-use";
 import { createCopyHandoffBooks, createCountHandoffBooks, createDetachHandoffBooks } from "#domain/world-info";
 import type { AuditWiring, Logger, TraceRing } from "#foundation/observability";
@@ -328,7 +329,8 @@ export interface ChatComposeResult extends AsyncDisposable {
  */
 export function buildChatService(input: ChatComposeInput): ChatComposeResult {
   const { db, now, emitChatEvent, timers } = input;
-  const stats = createStatsBatchWiring(input.idSource, input.now);
+  const spend = createSpendBatchWiring(input.idSource);
+  const stats = createStatsCanonWiring({ idSource: input.idSource, now: input.now, bumpStatsCanonVersion: spend.bumpStatsCanonVersion });
   const auditStatements = input.auditStatements;
 
   const lifetime = new AsyncDisposableStack();
@@ -354,7 +356,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     roleClientsFor: input.roleClientsFor,
     resolveHostPrincipal: realHostPrincipal,
     wordedIntent: input.wordedIntent,
-    beginObservation: (parent) => createGenerationObservationSink({ db, now, applyStatsDelta: stats.applyStatsDelta }, parent, chatCtx),
+    beginObservation: (parent) => createGenerationObservationSink({ db, now, applyStatsDelta: spend.applyStatsDelta }, parent, chatCtx),
     newChatTurnId,
     speakerRerankerDownloading: input.speakerRerankerDownloading,
   });
@@ -464,7 +466,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     // never calls any of them.
     copyHandoffCards: createCopyHandoffCards({
       db: input.db,
-      bumpStatsCanonVersion: stats.bumpStatsCanonVersion,
+      bumpStatsCanonVersion: spend.bumpStatsCanonVersion,
       now: input.now,
       newCharacterId: minter(ID_PREFIX.character, input.idSource),
       // The picture RE-OWN, avatar AND carried background: `assets` is per-owner with an
@@ -513,14 +515,14 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     filterOwnedAssetIds: assetOps.filterOwnedAssetIds,
     materializeBackground: input.materializeBackground,
     storeInlineReplyImage: input.storeInlineReplyImage,
-    applyStatsDelta: stats.applyStatsDelta,
+    applyStatsDelta: spend.applyStatsDelta,
     resolveRetainedChatAccountingScope: createResolveRetainedChatAccountingScope(db),
-    applyCharacterStatsDelta: stats.applyCharacterStatsDelta,
+    applyCharacterStatsDelta: spend.applyCharacterStatsDelta,
     resolveRetainedChatRebase: createResolveRetainedChatRebase(db),
     settleRetainedChatRebase: stats.settleRetainedChatRebase,
-    bumpStatsCanonVersion: stats.bumpStatsCanonVersion,
+    bumpStatsCanonVersion: spend.bumpStatsCanonVersion,
     shiftCharacterCensus: stats.shiftCharacterCensus,
-    recordLedgerSpend: stats.recordLedgerSpend,
+    recordLedgerSpend: spend.recordLedgerSpend,
     prepareCanonRetirement: stats.prepareCanonRetirement,
     prepareCanonAdmission: stats.prepareCanonAdmission,
     summarize: inferenceOps.summarize,

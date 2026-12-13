@@ -48,7 +48,8 @@ import {
   createReadDefaultPresetId,
   createSeedBackgroundRewriter,
 } from "#domain/settings";
-import { createStatsBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring } from "#domain/spend";
+import { createStatsCanonWiring } from "#domain/stats";
 import type { TagService } from "#domain/tag";
 import { createSeedCardTag } from "#domain/tag";
 import { createCopyCharacterBooks } from "#domain/world-info";
@@ -132,12 +133,13 @@ export function buildAssetsCharacter(deps: AssetsCharacterComposeDeps): AssetsCh
   // The gallery add verb's subject gate and imagery's auto-add gate both close over this one read.
   const characterOwned = createCharacterOwned(db);
 
-  const statsWiring = createStatsBatchWiring(deps.idSource, deps.now);
+  const spend = createSpendBatchWiring(deps.idSource);
+  const stats = createStatsCanonWiring({ idSource: deps.idSource, now: deps.now, bumpStatsCanonVersion: spend.bumpStatsCanonVersion });
   const character = createCharacterService({
     logger: deps.logger,
     db,
-    bumpStatsCanonVersion: statsWiring.bumpStatsCanonVersion,
-    prepareCanonRetirement: statsWiring.prepareCanonRetirement,
+    bumpStatsCanonVersion: spend.bumpStatsCanonVersion,
+    prepareCanonRetirement: stats.prepareCharacterCanonRetirement,
     now,
     newCharacterId: minter(ID_PREFIX.character, deps.idSource),
     newSnapshotId: minter(ID_PREFIX.characterSnapshot, deps.idSource),

@@ -1,8 +1,8 @@
 // A rebuild replaces an owner's rollups, and a delete retires canon from them, only while the canon it read is still the
 // canon: a live write that lands between the read and the batch rolls the batch back and the read runs again, and a
 // writer that outpaces every attempt gets a retry-later refusal with the live totals left as the live writes made them.
-// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
-// @subject packages/server/src/domain/spend/persistence/retire-canon.ts
+// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/stats/persistence/retire-canon.ts
 // @subject packages/server/src/domain/chat/verbs/chat-lifecycle.ts
 import { TURN_ABORTED_OP_CODE } from "@orb/contracts/chat";
 import type { OwnerStatsView } from "@orb/contracts/stats";

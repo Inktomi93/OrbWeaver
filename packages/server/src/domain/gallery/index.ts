@@ -7,5 +7,5 @@ export { createGalleryService } from "./service.ts";
 export { createExportGallery } from "./verbs/export-gallery.ts";
 export { createImageryGalleryAdd } from "./verbs/imagery-gallery-add.ts";
 export { createImportGallery } from "./verbs/import-gallery.ts";
-export { createHeldGalleryHashes, createImportGalleryImage } from "./verbs/import-gallery-image.ts";
+export { createGalleryHeldAssetIds, createHeldGalleryHashes, createImportGalleryImage } from "./verbs/import-gallery-image.ts";
 export { createGalleryWorkloadContributions } from "./workload-contributions.ts";

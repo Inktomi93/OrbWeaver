@@ -103,12 +103,12 @@ export { buildChatToolOps } from "./verbs/create-tool-ops.ts";
 // root; each is principal-free (rpg gates game authority) and teaches chat nothing rpg-shaped.
 // The `chatsChanged` member fan wired onto `ChatContext.emitChatChanged`; compose injects the user bus.
 export { createEmitChatChanged } from "./verbs/emit-chat-changed.ts";
-// The two co-participant asset reference checks assets consumes (`AssetsContext`): room membership is chat's data.
 export { createEmptyMemoryScope } from "./verbs/empty-memory-scope.ts";
 export { emitPictureWarnings } from "./verbs/generate-image.ts";
 export { createGenerationObservationSink } from "./verbs/generation-observation-sink.ts";
 export { createGetMembership } from "./verbs/get-membership.ts";
 export { createGetPendingUserText } from "./verbs/get-pending-user-text.ts";
+// The two co-participant asset reference checks assets consumes (`AssetsContext`): room membership is chat's data.
 export { createLoadChatAssetRefs } from "./verbs/load-chat-asset-refs.ts";
 export { createLoadCoParticipantOwner } from "./verbs/load-co-participant-owner.ts";
 export { createLoadConsentingHostUserId } from "./verbs/load-consenting-host.ts";

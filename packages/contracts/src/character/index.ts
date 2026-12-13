@@ -1280,3 +1280,25 @@ export type LinkCharacterAvatars = (args: { readonly ownerId: UserId; readonly l
 
 /** Finds a bundled seed character by handle for a principal, or `null` when none is seeded under it. */
 export type FindSeedCharacter = (principal: Principal, handle: CharacterHandle) => Promise<CharacterId | null>;
+
+/** The statements a delete places around itself so the live rollups equal a rebuild over the canon it leaves. Counts
+ *  and activity leave with the canon; paid spend stays and moves into the owner-stamped ledger. `beforeDelete` goes
+ *  ahead of the delete, because its census reads the seats the cascade removes, and opens with a guard that rolls
+ *  the batch back when a live write moved the canon it read; `afterDelete` re-derives the extrema from what is left.
+ *  `refused` tells that guard's rollback apart from any other failure of the batch. */
+export interface CanonRetirement<Batch, Db> {
+  readonly beforeDelete: (batch: Batch, db: Db) => void;
+  readonly afterDelete: (batch: Batch, db: Db) => void;
+  readonly refused: (error: unknown) => Promise<boolean>;
+}
+
+/** A character delete's scope: the character, with every started room it was its owner's last seat in. */
+export interface CharacterCanonRetirementScope {
+  readonly kind: "character";
+  readonly ownerId: UserId;
+  readonly characterId: CharacterId;
+}
+
+/** Read the canon a character delete takes out of its owner's stats scope and plan its retirement. The caller has
+ *  already authorized the delete; a refused plan is prepared again against the canon that moved. */
+export type PrepareCharacterCanonRetirement<Batch, Db> = (db: Db, scope: CharacterCanonRetirementScope) => Promise<CanonRetirement<Batch, Db>>;

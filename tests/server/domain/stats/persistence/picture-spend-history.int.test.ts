@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
 // @subject packages/server/src/domain/spend/persistence/spend-ledger-portability.ts
 // @subject packages/server/src/domain/imagery/persistence/prompt-spend.ts
 // Picture spend is history: its prompt calls, its generation and its wall time read the same on the live rollups and on
@@ -12,7 +12,7 @@ import type { ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { characters, chats, dailyStats, spendLedger } from "@orb/db";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { reconcileOwnersMissingTimeline } from "@orb/server/domain/spend";
+import { reconcileOwnersMissingTimeline } from "@orb/server/domain/stats";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";

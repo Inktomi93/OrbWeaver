@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/spend/substrate/rebuild-rollups.ts
+// @subject packages/server/src/domain/stats/substrate/rebuild-rollups.ts
 // A reply's usage legs stored before an unpriced call carried its reason rebuild to the stats the live path keeps: the
 // old shape reads as `unstated`, so a priced leg beside it keeps its spend through Recompute, and the spend a deleted
 // room retires stays the same whether the live path or a rebuild counts it.

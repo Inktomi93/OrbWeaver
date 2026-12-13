@@ -62,9 +62,8 @@ import type { FieldIndexCache, SearchModelReadiness, SearchService } from "#doma
 import { createDigestSources, createSearchService } from "#domain/search";
 import type { SettingsService } from "#domain/settings";
 import { createResolveUserProse } from "#domain/settings";
-import { createRebuildStatsFromCanon } from "#domain/spend";
 import type { StatsService } from "#domain/stats";
-import { createStatsService } from "#domain/stats";
+import { createRebuildStatsFromCanon, createStatsService } from "#domain/stats";
 import type { TagService } from "#domain/tag";
 import type { WorkloadProgressBus, WorkloadService, WorkloadServiceContext } from "#domain/workloads";
 import { createWorkloadService } from "#domain/workloads";
