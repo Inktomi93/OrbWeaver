@@ -2,9 +2,9 @@
 // preview as a dry run, and an apply restores every planned file when a step fails, which this workflow cannot do.
 
 import type { WorkflowContext } from "codemod/workflow";
-import { forEachFile, shell, step } from "codemod/workflow";
+import { commitChanges, forEachFile, shell, step } from "codemod/workflow";
 import { runTransform } from "../run-transform.ts";
-import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
+import codemod, { getSelector as codemodSelector, skipSidecars } from "./scripts/codemod.ts";
 
 interface Params {
   /** The `component.axis` owner of the hand-rolling census to migrate, such as row.justify */
@@ -32,8 +32,8 @@ export default async function main({ params, target, dryRun }: WorkflowContext<P
   }
   // A dry run skips shell steps, so `pnpm migrate-owner` writes the plan itself before the preview.
   await step("Plan the owner's sites", shell`pnpm ui-facts --only=hand-rolling --out=${CENSUS_DIR} --plan=${owner} --map=${map}`);
-  const transformParams = { owner, map, apply: params.apply ?? "no", transaction: params.transaction ?? "" };
-  await step(
+  const transformParams = { map };
+  const rewritten = await step(
     apply ? "Rewrite TSX files" : "Preview the rewrite",
     forEachFile({ include: ["**/*.tsx"], exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"], language: "tsx" }, (file) =>
       runTransform(file, codemod, codemodSelector, { params: transformParams, language: "tsx", targetDir: target }),
@@ -42,6 +42,11 @@ export default async function main({ params, target, dryRun }: WorkflowContext<P
   if (!apply) {
     return;
   }
+  // `pnpm ui-facts --plan` cleared the skip folder, so each sidecar is new.
+  await step("Record the skipped sites", () => {
+    commitChanges([...skipSidecars(map, rewritten.outputs)]);
+    return null;
+  });
   const planned = map.replace(/\.json$/u, "");
   await step("Format the planned files", shell`xargs -r -a ${`${planned}.files`} pnpm exec biome check --write --diagnostic-level=error`);
   await step("Prove the owner with a census rerun", shell`pnpm ui-facts --only=hand-rolling --out=${CENSUS_DIR} --prove=${owner} --map=${map}`);

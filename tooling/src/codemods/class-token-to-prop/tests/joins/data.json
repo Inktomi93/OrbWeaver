@@ -27,7 +27,15 @@
     "data": {
       "skipped": {
         "join": 1
-      }
+      },
+      "skips": [
+        {
+          "line": 3,
+          "path": "d.tsx",
+          "reason": "join: the join would be left holding object, which the rewrite does not unwrap",
+          "token": "justify-end"
+        }
+      ]
     },
     "file": "d.tsx"
   }

@@ -7,8 +7,7 @@ author: "Orbweaver"
 license: "MIT"
 targets:
   languages: ["tsx"]
-# fs: the transform writes the skip sidecar the census proof reads.
-capabilities: ["fs"]
+capabilities: []
 workflows:
   - name: main
     default: true

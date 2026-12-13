@@ -1,16 +1,16 @@
 // Moves a class token off a JSX attribute's string literal and onto a named prop, at the exact sites a plan lists:
 // `<Row className="justify-end x">` → `<Row className="x" justify="end">`. A site moves only when the element's own import
 // proves it is the planned component, so an aliased import moves and a local or unimported name of the same text stays.
-// Every site ends moved or skipped with a reason; skips go to `codemod/runtime` warnings, the transform's data and a
-// sidecar the census proof reads.
+// Every site ends moved or skipped with a reason; skips go to `codemod/runtime` warnings and the transform's data, from
+// which the workflow writes the sidecar the census proof reads (a workflow callback cannot write files itself).
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
+import type { FileChange } from "codemod/files";
+import { createFile, files } from "codemod/files";
 import { failStep, warn } from "codemod/runtime";
 import { symbols } from "codemod/semantic";
-import { mkdirSync, readFileSync, writeFileSync } from "fs";
-import { join } from "path";
-import { count, withCounts } from "../../tally.ts";
+import { attach, count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-class-prop-map.json";
 
@@ -53,8 +53,8 @@ const CONDITIONAL_REFUSAL: Refusal = { code: "conditional", detail: "the class s
 
 export const getSelector: GetSelector<TSX> = () => JSX_ATTRIBUTE;
 
-function readSites(targetDir: string, mapFile: string): readonly Site[] {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+function readSites(mapFile: string): readonly Site[] {
+  const parsed: unknown = JSON.parse(files.read(mapFile));
   if (parsed === null || typeof parsed !== "object" || !Array.isArray((parsed as { sites?: unknown }).sites)) {
     throw new Error(`${mapFile}: expected { sites: [...] }`);
   }
@@ -375,16 +375,36 @@ function refuse({ attribute, literals, rewrites, proven }: AttributeRewrite, hit
   return present === undefined ? null : { code: "prop-present", detail: `the element already carries ${present}` };
 }
 
-function recordSkips(targetDir: string, mapFile: string, file: string, skips: readonly Skip[]): void {
+const SKIPS_KEY = "skips";
+
+function recordSkips(skips: readonly Skip[]): void {
   for (const each of skips) {
     count("skipped", each.reason.split(CODE_SEPARATOR)[0] ?? each.reason);
     warn(`skipped ${each.path}:${each.line} ${each.token}: ${each.reason}`, { path: each.path, line: each.line, token: each.token, reason: each.reason });
   }
   if (skips.length > 0) {
-    const folder = join(targetDir, skipFolder(mapFile));
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, `${file.replaceAll("/", "__")}.json`), `${JSON.stringify(skips, null, 2)}\n`);
+    attach(
+      SKIPS_KEY,
+      skips.map(({ path, line, token, reason }) => ({ path, line, token, reason })),
+    );
   }
+}
+
+const isSkip = (value: unknown): value is Skip =>
+  typeof value === "object" &&
+  value !== null &&
+  ["path", "token", "reason"].every((key) => typeof (value as Record<string, unknown>)[key] === "string") &&
+  typeof (value as Record<string, unknown>)["line"] === "number";
+
+/** The skip sidecars of one run, one per source file it skipped a site in, from the data the transform reported per file. */
+export function skipSidecars(mapFile: string, outputs: readonly (TransformData | undefined)[]): readonly FileChange[] {
+  return outputs.flatMap((data) => {
+    const skips = data !== null && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>)[SKIPS_KEY] : undefined;
+    if (!(Array.isArray(skips) && skips.every(isSkip)) || skips[0] === undefined) {
+      return [];
+    }
+    return [createFile(`${skipFolder(mapFile)}/${skips[0].path.replaceAll("/", "__")}.json`, `${JSON.stringify(skips, null, 2)}\n`)];
+  });
 }
 
 const IMPORT_SPECIFIER: RuleConfig<TSX> = { rule: { kind: "import_specifier" } };
@@ -424,7 +444,7 @@ function deadJoinerImports(rootNode: SgNode<TSX>, edits: readonly Edit[]): reado
 const codemod: Codemod<TSX> = withCounts((root, options) => {
   const mapFile = options.params["map"] ?? DEFAULT_MAP_FILE;
   const file = root.relativeFilename();
-  const sites = readSites(options.targetDir, mapFile).filter((site) => site.path === file);
+  const sites = readSites(mapFile).filter((site) => site.path === file);
   if (sites.length === 0) {
     return Promise.resolve(null);
   }
@@ -452,12 +472,7 @@ const codemod: Codemod<TSX> = withCounts((root, options) => {
   for (const site of outcomes.flatMap((outcome) => outcome.moved)) {
     count("moved", site.prop);
   }
-  recordSkips(
-    options.targetDir,
-    mapFile,
-    file,
-    outcomes.flatMap((outcome) => outcome.skips),
-  );
+  recordSkips(outcomes.flatMap((outcome) => outcome.skips));
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits([...edits]));
 });
 

@@ -11,7 +11,9 @@ interface Params {
 }
 
 export default async function main({ params, target }: WorkflowContext<Params>): Promise<void> {
-  const transformParams = { from: params["from"] ?? "", to: params["to"] ?? "" };
+  // Only the params the run was given: the transform takes a given param over its config file, so an empty default would
+  // override the file.
+  const transformParams = Object.fromEntries(Object.entries(params).flatMap(([key, value]) => (typeof value === "string" ? [[key, value]] : [])));
   await step(
     "Rename one name wherever code spells it: TypeScript files",
     forEachFile({ include: ["**/*.ts"], exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"], language: "typescript" }, (file) =>
