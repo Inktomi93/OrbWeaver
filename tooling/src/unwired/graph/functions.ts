@@ -270,7 +270,7 @@ function readersOf(world: NativeWorld, declared: readonly Declared[]): ReadonlyM
 }
 
 /** The contracts areas named apart from the server domain that owns their vocabulary. */
-const AREA_DOMAINS: Readonly<Record<string, string>> = { session: "sessions", theme: "settings" };
+export const AREA_DOMAINS: Readonly<Record<string, string>> = { session: "sessions", theme: "settings" };
 
 // The domain a file speaks for: a server domain's own file, or a contracts area named after a domain folder.
 function domainOfFile(file: string, domainNames: ReadonlySet<string>): string | null {
@@ -588,7 +588,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
     const consumers = consumersOf(census.readers.get(row) ?? emptyReaders(), homes, domainNames);
     const form = census.forms.get(row) ?? NO_FORM;
     const vocabulary = census.vocabulary.get(row) ?? [];
-    return { row, home, consumers, form, destination: destinationOf(file, home, consumers, { domainNames, productionFiles, form, vocabulary }) };
+    return { row, home, consumers, form, destination: destinationOf(file, home, consumers, { row, domainNames, productionFiles, form, vocabulary }) };
   });
   const planned = new Map(placedRows.flatMap(({ row, destination: { to } }) => (to === null ? [] : [[row, to] as const])));
   const held = movingThisRound(declared, census.readers, planned);

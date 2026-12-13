@@ -111,6 +111,8 @@ const TREE = {
   ].join("\n"),
   // the same shape the chat domain never reads, only the server entry: an engine, kit's
   "packages/contracts/src/chat/stamp.ts": "export const stampOf = (id: string): string => id;",
+  // an engine no kit module reads, whose kit module a ruling named
+  "packages/contracts/src/import/index.ts": "export const commonWrapper = (paths: readonly string[]): string => paths.join();",
   // read by two serde modules: no domain names its area, so the shared serde lib holds it (D376)
   "packages/contracts/src/versioned/index.ts": "export const liftForward = (version: number): number => version + 1;",
   // read by two serde modules in rpg's vocabulary: rpg's codec, which 5414 founds
@@ -183,8 +185,8 @@ const TREE = {
     "export const cardSerde = [liftForward(2), rpgFields(2)];",
   ].join("\n"),
   "packages/server/src/entry/boot/stamp.ts": [
-    reads(FROM_MODULE, { "chat/stamp.ts": ["stampOf"], "chat/label.ts": ["LABEL_HEADER"] }),
-    "export const stamped = [stampOf('s'), LABEL_HEADER];",
+    reads(FROM_MODULE, { "chat/stamp.ts": ["stampOf"], "chat/label.ts": ["LABEL_HEADER"], "import/index.ts": ["commonWrapper"] }),
+    "export const stamped = [stampOf('s'), LABEL_HEADER, commonWrapper(['a'])];",
   ].join("\n"),
   "packages/client/src/view.ts": [
     reads(FROM_CLIENT, {
@@ -193,8 +195,9 @@ const TREE = {
       "identity/handle.ts": ["handleOf"],
       "chat/label.ts": ["roomLabel", "markLabel", "LABEL_HEADER", "chatBadge"],
       "chat/stamp.ts": ["stampOf"],
+      "import/index.ts": ["commonWrapper"],
     }),
-    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP, handleOf('H'), roomLabel({ name: 'r' }), markLabel('m'), LABEL_HEADER, chatBadge(1), stampOf('t')];",
+    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP, handleOf('H'), roomLabel({ name: 'r' }), markLabel('m'), LABEL_HEADER, chatBadge(1), stampOf('t'), commonWrapper(['b'])];",
   ].join("\n"),
   "packages/client/src/features/rpg/lib/meter.ts": [reads(FROM_DOMAIN, { "text/trim.ts": ["featureOnly"] }), "export const meter = featureOnly('m');"].join(
     "\n",
@@ -234,6 +237,7 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function chatBadge client,server|chat|||chat contracts:",
     "function clampHp server|rpg||engine.ts:floorHp|rpg contracts:",
     "function clientOnly client|||| package:client",
+    "function commonWrapper client,server||entry|| kit:",
     "function contractCap inference|||| package:inference",
     "function dbOnly db|||| package:db",
     "function featureOnly client|||| package:client",
@@ -295,6 +299,8 @@ test("each contracts function gets its home from its whole-program consumers, an
   ).toEqual(["handleOf types= values= kit=slug", "markLabel types= values=LABEL_MARK kit=", "roomLabel types=ChatRoom values= kit="]);
   expect(report.functionPlan.moves.map(({ row, to }) => `${row} -> ${to}`).toSorted()).toEqual([
     "packages/contracts/src/identity/handle.ts:handleOf -> packages/kit/src/slug/index.ts",
+    // the kit module a ruling named, founded by the move
+    "packages/contracts/src/import/index.ts:commonWrapper -> packages/kit/src/archive-paths/index.ts",
     "packages/contracts/src/inference/reads.ts:capOf -> packages/inference/src/plan/reads.ts",
     "packages/contracts/src/inference/reads.ts:contractCap -> packages/inference/src/contract/reads.ts",
     "packages/contracts/src/rpg/engine.ts:HP_LIMIT -> packages/server/src/domain/rpg/substrate/engine.ts",

@@ -4,14 +4,17 @@
 //   function that leaves contracts, or by another candidate. A type another package reads is wire, and stays; one only
 //   staying contracts declarations read is contracts' own. Every candidate yields exactly one row.
 // - The compose edge decides the file. A use edge's type is the provider's own op, `ports/<provider>.ts`; an implement
-//   or event edge's type is a port its consumer needs, `ports/<consumer>.needs.ts`.
+//   or event edge's type is a port its consumer needs, `ports/<consumer>.needs.ts`. An edge the tier table refuses as
+//   upward or same-rank is inverted the same way: the consumer's need, which its provider implements at any rank.
 // - A type no edge carries travels with the contracts types that read it when they all go to one file: an op's params
 //   and result go with the op.
-// - Edges that offer one op from two providers put it with the lower-ranked provider, so both reach it downward.
+// - Edges that offer one op from two providers put it with the lower-ranked provider, and a need of two consumers goes
+//   to the lower-ranked consumer, so every side reaches it downward.
 // - A type two domains read with no edge belongs to the domain its contracts area is named for (5179). Readers all
 //   above that owner use it, `ports/<owner>.ts`; a reader below it can only implement it, so it is the owner's need,
-//   `ports/<owner>.needs.ts`, which a higher reader also imports downward. A type no reader owns goes to its lowest
-//   reader's `ports/<reader>.ts`, the one file every reader imports downward.
+//   `ports/<owner>.needs.ts`, which a higher reader also imports downward. An owner that does not read it but ranks
+//   below every reader still owns it, `ports/<owner>.ts`. A type no reader owns goes to its lowest reader's
+//   `ports/<reader>.ts`, the one file every reader imports downward. A tie the rules cannot break is {@link PORT_RULINGS}'.
 // - Edges that mix a use and a need, two readers tied at the lowest rank, or an unplaced domain need a ruling. A type
 //   carried by an edge the tier table refuses waits on that edge. A type a staying contracts declaration reads stays
 //   with it; one a leaving contracts function reads waits for that function to move. A type no two domains share is
@@ -27,6 +30,22 @@ const SERVER_PACKAGE = "server";
 const USE_SUFFIX = ".ts";
 const NEEDS_SUFFIX = ".needs.ts";
 const MIN_DOMAINS = 2;
+
+/**
+ * The ports files owner rulings gave rows the rules leave tied, each with its reason (coordinator rulings, 5183).
+ * A row here that the census no longer finds tied is dropped from the table.
+ */
+export const PORT_RULINGS: ReadonlyMap<string, string> = new Map([
+  // connection and embeddings tie at entities/1; a target move is an embeddings concept
+  ["packages/contracts/src/inference/embed-space-facts.ts:SpaceMove", "packages/server/src/ports/embeddings.ts"],
+  // the aggregators need every entity domain to fill portable records: import's need, which export reads at its rank
+  ["packages/contracts/src/portability/index.ts:PortableFile", "packages/server/src/ports/import.needs.ts"],
+  ["packages/contracts/src/portability/index.ts:PortableImportOutcome", "packages/server/src/ports/import.needs.ts"],
+  // discovery and refinery tie at features/0; structured output options are refinery's
+  ["packages/contracts/src/role-clients/index.ts:StructuredOptions", "packages/server/src/ports/refinery.ts"],
+  // embeddings and search tie at entities/1 below its feature readers; role clients are built for embeddings first
+  ["packages/contracts/src/role-clients/index.ts:RoleClientsFor", "packages/server/src/ports/embeddings.ts"],
+]);
 const CONTRACT_FOLDER = "contract";
 const DOOR_FILE = "index.ts";
 const CONTRACTS_ROOT = "packages/contracts/src/";
@@ -77,17 +96,17 @@ interface Placement {
 
 const portFile = (domain: string, suffix: string): string => `${PORTS_ROOT}${domain}${suffix}`;
 
-// The file an edge puts its op's type in, or null for an edge the tier table refuses or cannot place.
+// The file an edge puts its op's type in, or null for an edge that waits on a split or an unplaced domain. A refused use
+// inverts into the consumer's need.
 function edgeFile({ verdict, provider, consumer }: ComposeEdge): string | null {
   switch (verdict) {
     case "use":
       return portFile(provider, USE_SUFFIX);
     case "implement":
     case "event":
-      return portFile(consumer, NEEDS_SUFFIX);
-    case "refused-event":
     case "refused-upward":
     case "refused-same-rank":
+      return portFile(consumer, NEEDS_SUFFIX);
     case "refused-until-split":
     case "unplaced":
       return null;
@@ -125,16 +144,33 @@ function carriedPlacement(carried: readonly ComposeEdge[]): Placement {
   if (distinct.length === 1 && one !== undefined) {
     return planned(one);
   }
-  const lowest = carried.every(({ verdict }) => verdict === "use") ? lowestOf([...new Set(carried.map(({ provider }) => provider))]) : null;
-  return lowest === null ? blocked("needs-ruling", distinct) : planned(portFile(lowest, USE_SUFFIX));
+  const needs = distinct.every((file) => file.endsWith(NEEDS_SUFFIX));
+  const uses = distinct.every((file) => !file.endsWith(NEEDS_SUFFIX));
+  const sides = needs ? carried.map(({ consumer }) => consumer) : carried.map(({ provider }) => provider);
+  const lowest = needs || uses ? lowestOf([...new Set(sides)]) : null;
+  return lowest === null ? blocked("needs-ruling", distinct) : planned(portFile(lowest, needs ? NEEDS_SUFFIX : USE_SUFFIX));
 }
 
 // A type two domains read with no edge: its owner's use or needs file, or its lowest reader's.
-function readPlacement({ owner, domains }: ContractsType): Placement {
+function readPlacement({ row, owner, domains }: ContractsType): Placement {
   const ownerRank = owner === null ? null : domainRank(owner);
+  const readerRanks = domains.flatMap((domain) => domainRank(domain) ?? []);
+  if (
+    owner !== null &&
+    ownerRank !== null &&
+    !domains.includes(owner) &&
+    readerRanks.length === domains.length &&
+    readerRanks.every((rank) => ranksBelow(ownerRank, rank))
+  ) {
+    return planned(portFile(owner, USE_SUFFIX));
+  }
   if (owner === null || ownerRank === null || !domains.includes(owner)) {
     const lowest = lowestOf(domains);
-    return lowest === null ? blocked("needs-ruling", domains) : planned(portFile(lowest, USE_SUFFIX));
+    const ruled = PORT_RULINGS.get(row);
+    if (lowest === null) {
+      return ruled === undefined ? blocked("needs-ruling", domains) : planned(ruled);
+    }
+    return planned(portFile(lowest, USE_SUFFIX));
   }
   const others = domains.filter((domain) => domain !== owner).flatMap((domain) => domainRank(domain) ?? []);
   if (others.length < domains.length - 1) {

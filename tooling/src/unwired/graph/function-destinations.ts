@@ -12,7 +12,7 @@
 //   several modules need a ruling between them.
 // - A kit row goes through a kit module's door file, since every reader enters kit from another package: the one kit
 //   module its text reads. With none or several, and for logic that reads contracts values but no contracts type, a
-//   ruling picks.
+//   ruling picks, and {@link KIT_RULINGS} holds the module each ruling gave.
 import { INFERENCE_TIERS } from "../../floor/shared-facts/inference-tiers.ts";
 import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 
@@ -63,6 +63,18 @@ export const STAY_IN_CONTRACTS = "stay in contracts";
 /** The option that founds a kit module for an engine, its name the engine's job. */
 export const NEW_KIT_MODULE = "a new kit module named for its job";
 
+/**
+ * The kit module owner rulings gave kit engines whose text reads no one kit module (coordinator rulings, 5176). A new
+ * module needs its `packages/kit` exports entry before the mover can spell an importer through it.
+ */
+export const KIT_RULINGS: ReadonlyMap<string, string> = new Map([
+  // a speaker's display label is the speaker-label module's job
+  ["packages/contracts/src/inference/capability/reads.ts:inlineSpeaker", "speaker-label"],
+  ["packages/contracts/src/settings/appearance.ts:mintBackgroundEntryId", "ids"],
+  // the folder every path of an archive shares: no kit module reads archive paths yet
+  ["packages/contracts/src/import/index.ts:commonWrapper", "archive-paths"],
+]);
+
 /** Where a leaving declaration goes: one file, or the options a ruling picks from, or neither when it is not planned. */
 export interface Destination {
   readonly to: string | null;
@@ -74,6 +86,7 @@ export interface Destination {
 /** What the rules read beyond the row: the server domains, the production files of the program, the row's form and the
  *  domains its vocabulary names. */
 export interface DestinationFacts {
+  readonly row: string;
   readonly domainNames: ReadonlySet<string>;
   readonly productionFiles: ReadonlySet<string>;
   readonly form: { readonly kit: readonly string[] };
@@ -178,7 +191,11 @@ function inferenceDestination(file: string, files: readonly string[]): Destinati
   return lowest === undefined ? ruling([STAY_IN_CONTRACTS]) : planned(`${INFERENCE_ROOT}${lowest}/${fileBase(file)}`);
 }
 
-function kitDestination({ productionFiles, form }: DestinationFacts): Destination {
+function kitDestination({ row, productionFiles, form }: DestinationFacts): Destination {
+  const ruled = KIT_RULINGS.get(row);
+  if (ruled !== undefined) {
+    return planned(`${KIT_ROOT}${ruled}/${DOOR_FILE}`);
+  }
   const doors = form.kit.map((module) => `${KIT_ROOT}${module}/${DOOR_FILE}`).filter((door) => productionFiles.has(door));
   const [only] = doors;
   return doors.length === 1 && only !== undefined ? planned(only) : ruling([...doors, NEW_KIT_MODULE]);

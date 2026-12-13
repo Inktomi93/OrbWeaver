@@ -75,7 +75,7 @@ const TREE = {
     "  setPointer: rpgService.setPointer,",
     "  readWords: glossaryService.readWords,",
     "  recordSpend: statsService.recordSpend,",
-    // a lower domain's bus answering a higher emitter is no event a higher domain listens to
+    // a lower domain's own emit op, which the higher emitter uses
     "  emitUserEvent: regexService.runRegex,",
     // a plain id from another domain's service is data handed through, no edge
     "  roomId: rpgService.setPointer('room'),",
@@ -99,7 +99,7 @@ test("each cross-domain op compose hands over is judged against the tier table a
     // a lower band of the entities tier into a higher one, and back
     "character:readPreset <- preset entities/1 -> entities/1 refused-same-rank",
     "character:runRegex <- regex entities/0 -> entities/1 use",
-    "chat:emitUserEvent <- regex entities/0 -> rooms/0 refused-event",
+    "chat:emitUserEvent <- regex entities/0 -> rooms/0 use",
     "chat:readWords <- glossary glossary (unplaced) -> rooms/0 unplaced",
     // the ledger op would pass from the base row the table splits stats into
     "chat:recordSpend <- stats aggregators/0 -> rooms/0 refused-until-split stats/write/",

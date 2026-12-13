@@ -34,7 +34,7 @@ const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const CALL_LABEL = "call";
 
 /** An edge's verdict against DOMAIN_TIERS. */
-export const EDGE_VERDICTS = ["use", "implement", "event", "refused-event", "refused-upward", "refused-same-rank", "refused-until-split", "unplaced"] as const;
+export const EDGE_VERDICTS = ["use", "implement", "event", "refused-upward", "refused-same-rank", "refused-until-split", "unplaced"] as const;
 export type EdgeVerdict = (typeof EDGE_VERDICTS)[number];
 
 /** One op a compose file hands from one domain to another. */
@@ -191,7 +191,9 @@ const rankLabel = (rank: DomainRank | null, domain: string): string => (rank ===
 // An event emitter's type is an `Emit…` alias: the house names every bus's emit op so, in contracts and in domain contracts.
 const EVENT_EMITTER = /^Emit[A-Z]/u;
 
-// The consumer of an emitter is the domain that emits; the provider listens, or carries the bus that does.
+// The consumer of an emitter is the domain that emits; the provider listens, or carries the bus that does. A provider
+// below the emitter offers its own emit op, which the emitter uses; one at or above it listens through the emitter's
+// need, which it implements at any rank.
 function verdictOf(
   provider: DomainRank | null,
   consumer: DomainRank | null,
@@ -201,7 +203,7 @@ function verdictOf(
     return "unplaced";
   }
   if (event) {
-    return ranksBelow(provider, consumer) ? "refused-event" : "event";
+    return ranksBelow(provider, consumer) ? "use" : "event";
   }
   if (implement) {
     return "implement";
