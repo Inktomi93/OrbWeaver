@@ -5,7 +5,7 @@
 // | mixC (+rerank) | tiered (consolidation bridge). `contracts/settings`'s memory defaults enum derives
 // from this tuple.
 
-import type { AssetId, CharacterId, ChatId, DocumentChunkId, DocumentId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, DocumentChunkId, DocumentId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
 import { z } from "zod";
@@ -48,7 +48,7 @@ export interface MemoryQueryOptions {
   scope: { chat: ChatId };
   /** The chat HOST — the owner of the digest space this scan reads (vector tasks are owner-scoped: the
    *  entity owner's `embed`/`rerank` bindings define the space and fund the query). */
-  ownerId: UserId;
+  ownerId: AdmittedFunder;
   /** The recent-window retrieval query text: `memory` assembles the egocentric (name-prefixed) query
    *  pre-call; `search` embeds + scans it (mixB/mixC). Absent for the non-embedding modes. */
   queryText?: string | undefined;
@@ -464,7 +464,7 @@ export const SEARCH_FALLBACK_REASONS = {
 export type SearchSpaceStatus = z.infer<typeof searchSpaceStatusSchema>;
 
 export interface CorpusParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly queryText: string;
   readonly mode: MemoryQueryOptions["mode"];
   readonly minScore: number;
@@ -540,7 +540,7 @@ export interface DocumentSearchParams {
   readonly scope: DocumentSearchScope;
   /** The OWNER of the document space (the chat host on a chat scope, the caller on a personal one) — their
    *  `embed`/`rerank` bindings define the space and fund the query. */
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly queryText: string;
   readonly k?: number | undefined;
   readonly minScore?: number | undefined;
@@ -549,7 +549,7 @@ export interface DocumentSearchParams {
 
 /** Seed-vector top-k over the card space, seeded from the stored embedding (not a re-embed). */
 export interface SimilarCharactersParams {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly characterId: CharacterId;
   readonly topN: number;
 }

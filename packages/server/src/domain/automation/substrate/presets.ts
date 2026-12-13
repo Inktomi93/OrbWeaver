@@ -22,14 +22,14 @@ import type {
   RulePresetKnobView,
   RulePresetView,
 } from "@orb/contracts/automation";
-import { RULE_PRESET_ENTITY_NOUNS, RULE_PRESET_ENTITY_REF_SCHEMAS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
+import { AUTOMATION_RULE_REFUSAL_CODE, RULE_PRESET_ENTITY_NOUNS, RULE_PRESET_ENTITY_REF_SCHEMAS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { ChatId } from "@orb/kit/ids";
 import { RuleValidationError } from "../contract/errors.ts";
 import type { ErasedRulePresetDef, RulePresetKnobSchema } from "../contract/presets.ts";
 import { RULE_PRESETS } from "../contract/presets.ts";
 
 function refuse(key: string, reason: string): never {
-  throw new RuleValidationError("preset_knob", `knob '${key}': ${reason}`);
+  throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.presetKnob, `knob '${key}': ${reason}`);
 }
 
 function resolveNumber(key: string, descriptor: Extract<RulePresetKnobDescriptor, { kind: "number" }>, raw: RulePresetKnobValue | undefined): number {
@@ -148,7 +148,7 @@ function resolveKnob(key: string, descriptor: RulePresetKnobDescriptor, raw: Rul
 function resolveRulePresetKnobs(knobs: RulePresetKnobSchema, overrides: RulePresetKnobValues): Readonly<Record<string, RulePresetKnobValue>> {
   const unknownKey = Object.keys(overrides).find((key) => !Object.hasOwn(knobs, key));
   if (unknownKey !== undefined) {
-    throw new RuleValidationError("preset_knob", `knob '${unknownKey}' is not a knob of this rule preset`);
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.presetKnob, `knob '${unknownKey}' is not a knob of this rule preset`);
   }
   const resolved: Record<string, RulePresetKnobValue> = {};
   for (const [key, descriptor] of Object.entries(knobs)) {
@@ -163,10 +163,16 @@ function resolveRulePresetKnobs(knobs: RulePresetKnobSchema, overrides: RulePres
  *  either would be a surprise about scope, which is the one thing a rule must never be. */
 export function assertRulePresetScope(preset: ErasedRulePresetDef, chatId: ChatId | null): void {
   if (preset.scope === "global" && chatId !== null) {
-    throw new RuleValidationError("preset_scope", `"${preset.title}" is a library-wide rule — it is added from Settings → Automation, not to one chat`);
+    throw new RuleValidationError(
+      AUTOMATION_RULE_REFUSAL_CODE.presetScope,
+      `"${preset.title}" is a library-wide rule — it is added from Settings → Automation, not to one chat`,
+    );
   }
   if (preset.scope === "chat" && chatId === null) {
-    throw new RuleValidationError("preset_scope", `"${preset.title}" watches one chat — open the chat you want it in and add it there`);
+    throw new RuleValidationError(
+      AUTOMATION_RULE_REFUSAL_CODE.presetScope,
+      `"${preset.title}" watches one chat — open the chat you want it in and add it there`,
+    );
   }
 }
 
@@ -223,7 +229,7 @@ export function planRulePresetRules(preset: ErasedRulePresetDef, overrides: Rule
 export function resolveChatRulePresetKnobs(presetId: RulePresetId, overrides: RulePresetKnobValues): RulePresetKnobValues {
   const preset = RULE_PRESETS[presetId];
   if (preset.scope !== "chat") {
-    throw new RuleValidationError("preset_scope", `"${preset.title}" is a library-wide rule preset — it cannot ride a saved cast`);
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.presetScope, `"${preset.title}" is a library-wide rule preset — it cannot ride a saved cast`);
   }
   return resolveRulePresetKnobs(preset.knobs, overrides);
 }

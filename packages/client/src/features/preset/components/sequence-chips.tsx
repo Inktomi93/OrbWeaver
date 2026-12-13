@@ -14,9 +14,9 @@ import { removeActionName } from "@orb/ui/lib";
 import type { KeyboardEvent, ReactElement } from "react";
 import { useRef } from "react";
 import type { AppFormInstance } from "#forms/editor";
+import { knobLabel } from "../lib/preset-control-copy.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { PRESET_DRY_BREAKER_NOUN, PRESET_STOP_SEQUENCE_NOUN, sequenceAddName, sequenceChipSubject } from "../lib/preset-names.ts";
-import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { decodeSequence, encodeSequence } from "../lib/sequence-escapes.ts";
 
 type AppForm = AppFormInstance<PresetEditorValues>;
@@ -43,7 +43,7 @@ export function StopSequences({ form }: { readonly form: AppForm }): ReactElemen
     <SequenceChips
       form={form}
       hint={STOP_SEQUENCE_HINT}
-      legend={SAMPLING_FLAG_LABELS.stop}
+      legend={knobLabel("stop")}
       name="params.stop"
       noun={PRESET_STOP_SEQUENCE_NOUN}
       unsetWhenEmpty={false}
@@ -57,7 +57,7 @@ export function DrySequenceBreakers({ form }: { readonly form: AppForm }): React
     <SequenceChips
       form={form}
       hint={DRY_BREAKER_HINT}
-      legend={SAMPLING_FLAG_LABELS.drySequenceBreakers}
+      legend={knobLabel("drySequenceBreakers")}
       name="params.drySequenceBreakers"
       noun={PRESET_DRY_BREAKER_NOUN}
       unsetWhenEmpty={true}

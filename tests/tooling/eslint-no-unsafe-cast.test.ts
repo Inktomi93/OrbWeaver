@@ -92,9 +92,11 @@ const WITNESS_SOURCE = [
 ].join("\n");
 
 const PREDICATE_HOME_FILE = "packages/contracts/src/probe-name.ts";
+const SUB_BRAND_HOME_FILE = "packages/contracts/src/probe-admission.ts";
 const homes = {
   [HOME_FILE]: { boundary: "the probe host reads guest JSON that arrives untyped by construction" },
   [PREDICATE_HOME_FILE]: { "value is ProbeId": "the predicate is the probe id's whole validation" },
+  [SUB_BRAND_HOME_FILE]: { id: "the admission read proved the probe id before this cast" },
 };
 const mintHomes = { [MINT_FILE]: "the probe id module owns the probe id's validation" };
 
@@ -617,6 +619,122 @@ test.for([
     found: "names a type parameter",
   },
   {
+    name: "a cast of an untyped value to a type parameter",
+    source: "export function a<T>(value: unknown): T {\n  return value as T;\n}",
+    found: "cast of an untyped value to a type parameter",
+  },
+  {
+    name: "a cast of an untyped value beside a typed fallback to a type parameter",
+    source: "export function a<T>(value: unknown, fallback: T): T {\n  return (value ?? fallback) as T;\n}",
+    found: "cast of an untyped value to a type parameter",
+  },
+  {
+    name: "an angle-bracket cast of an untyped value to a type parameter",
+    source: "export function a<T>(value: unknown): T {\n  return <T>value;\n}",
+    found: "cast of an untyped value to a type parameter",
+  },
+  // A typed value cast to a type parameter becomes whatever the caller instantiates, a brand included, unless the
+  // parameter's constraint excludes the value's type.
+  {
+    name: "a cast of a plain string to an unconstrained type parameter",
+    source: "export function a<T>(value: string): T {\n  return value as T;\n}",
+    found: "typed value to a type parameter",
+  },
+  {
+    name: "a cast of a plain string to a type parameter constrained to string",
+    source: "export function a<T extends string>(value: string): T {\n  return value as T;\n}",
+    found: "typed value to a type parameter",
+  },
+  {
+    name: "an angle-bracket cast of a plain string to a type parameter",
+    source: "export function a<T>(value: string): T {\n  return <T>value;\n}",
+    found: "typed value to a type parameter",
+  },
+  // A target whose value is a type parameter mints as a bare one does: an intersection holding one, or an indexed access.
+  {
+    name: "a cast of a plain string to a type parameter intersected with string",
+    source: "export function a<T>(value: string): T & string {\n  return value as T & string;\n}",
+    found: "typed value to a type parameter",
+  },
+  {
+    name: "a cast of a plain string to an indexed access on a type parameter",
+    source: "export function a<T, K extends keyof T>(value: string): T[K] {\n  return value as T[K];\n}",
+    found: "typed value to a type parameter",
+  },
+  {
+    name: "a record's value narrowed to the entry a type parameter selects",
+    source: [
+      "type Frames = { readonly a: 'x' | 'y'; readonly b: 'y' };",
+      "export function a<K extends keyof Frames>(frame: 'x' | 'y'): Frames[K] {",
+      "  return frame as Frames[K];",
+      "}",
+    ].join("\n"),
+    found: null,
+  },
+  // `never` names no type, so a cast to it is judged by where the value goes: an empty target hands the value to any type.
+  {
+    name: "a plain string cast to never where a type parameter is wanted",
+    source: "export function a<T>(value: string): T {\n  return value as never;\n}",
+    found: "typed value to a type parameter",
+  },
+  {
+    name: "a plain string cast to an empty intersection where a brand is wanted",
+    source: "export const a: ProbeId = raw as ProbeId & number;",
+    found: "plain string named as a brand",
+  },
+  {
+    name: "a plain string cast to never where a plain string is wanted",
+    source: "export const a: string = raw as never;",
+    found: null,
+  },
+  {
+    name: "a cast of a typed value to its own type parameter",
+    source: "export function a<T extends string>(value: T | number): T {\n  return value as T;\n}",
+    found: null,
+  },
+  // A union names each of its arms: the brand arm is minted as the brand alone would be.
+  {
+    name: "an untyped value cast to a union holding a brand",
+    source: "export const a = loose as ProbeId | number;",
+    found: "an untyped value named as a contract, row or branded type",
+  },
+  { name: "a plain string cast to a union holding a brand", source: "export const a = raw as ProbeId | number;", found: "plain string named as a brand" },
+  {
+    name: "a predicate that makes a plain string a union holding a brand",
+    source: "export const a = (value: string | number): value is ProbeId | number => value !== '';",
+    found: "type predicate that adds a brand",
+  },
+  {
+    name: "a literal without the mark cast to a union holding a witness",
+    source: "export const a = { bare: 1 } as Painted | number;",
+    found: "plain value named as a brand",
+  },
+  {
+    name: "a predicate that narrows a field of rows that already carry their witness marks",
+    source:
+      "type Rows = (Painted & { readonly id: string | null }) | (Seen & { readonly id: string | null });\nexport const a = (row: Rows): row is Rows & { readonly id: string } => row.id !== null;",
+    found: null,
+  },
+  {
+    name: "a predicate that narrows a union of rows to the arms of one kind",
+    source:
+      "type Rows = { readonly kind: 'a'; readonly n: number } | { readonly kind: 'b'; readonly s: string };\nexport const a = (row: Rows): row is Rows & { readonly kind: 'a' } => row.kind === 'a';",
+    found: null,
+  },
+  {
+    name: "a predicate that makes a plain shape a union of witnesses",
+    source:
+      "export const a = (row: { readonly bare: number; readonly id: string | null }): row is (Painted & { readonly id: string }) | (Seen & { readonly id: string }) => row.id !== null;",
+    found: "type predicate that adds a brand",
+  },
+  { name: "a number cast to a union holding a brand and number", source: "declare const n: number;\nexport const a = n as ProbeId | number;", found: null },
+  { name: "a plain string cast to a union holding a brand and string", source: "export const a = raw as ProbeId | string;", found: null },
+  // An angle-bracket cast asserts what `as` asserts.
+  { name: "an angle-bracket cast of a plain string to a brand", source: "export const a = <ProbeId>raw;", found: "plain string named as a brand" },
+  { name: "an angle-bracket double cast through unknown", source: "export const a = <ProbeView>(<unknown>raw);", found: "double cast" },
+  { name: "an angle-bracket cast of an unknown value to a contract", source: "export const a = <ProbeView>loose;", found: "contract, row or branded" },
+  { name: "an angle-bracket cast of a brand to its own brand", source: "export const a = <ProbeId>id;", found: null },
+  {
     name: "a typed value narrowed to its own type parameter",
     source: "export const a = <T extends string>(value: T | number): value is T => typeof value === 'string';",
     found: null,
@@ -626,6 +744,12 @@ test.for([
   const messages = lint(scratch, FILE, source);
   expect(messages).toHaveLength(found === null ? 0 : 1);
   expect(messages).not.toContainEqual(expect.not.stringContaining(found ?? ""));
+});
+
+test("a mint home casts a plain string to its type parameter, as castId does; the same line elsewhere is refused", ({ scratch }) => {
+  const source = "export function a<T>(value: string): T {\n  return value as T;\n}";
+  expect(lint(scratch, MINT_FILE, source)).toEqual([]);
+  expect(lint(scratch, FILE, source)).toEqual([expect.stringContaining("typed value to a type parameter")]);
 });
 
 test("a mint home makes a number brand from a plain number; the same line elsewhere is refused", ({ scratch }) => {
@@ -666,6 +790,18 @@ test("a home keeps its one boundary cast and no other in that file", ({ scratch 
     expect.stringContaining("contract, row or branded"),
   ]);
   expect(lint(scratch, HOME_FILE, "export const a = boundary as ProbeView;\nexport const b = loose as ProbeView;")).toHaveLength(1);
+});
+
+// A sub-brand on a branded id, as `AdmittedFunder` sits on `UserId`: only the expression its home names may mint it.
+const SUB_BRAND = "declare const admitted: unique symbol;\ntype AdmittedProbeId = ProbeId & { readonly [admitted]: true };";
+
+test("an expression home mints a sub-brand from its parent brand; the same cast elsewhere or on another value is refused", ({ scratch }) => {
+  const homed = `${SUB_BRAND}\nexport const a = castId<AdmittedProbeId>(id);`;
+  expect(lint(scratch, SUB_BRAND_HOME_FILE, homed)).toEqual([]);
+  expect(lint(scratch, FILE, homed)).toEqual([expect.stringContaining("brand")]);
+  expect(lint(scratch, FILE, `${SUB_BRAND}\nexport const a = id as AdmittedProbeId;`)).toEqual([expect.stringContaining("brand")]);
+  const other = `${homed}\ndeclare const stored: ProbeId;\nexport const b = castId<AdmittedProbeId>(stored);`;
+  expect(lint(scratch, SUB_BRAND_HOME_FILE, other)).toEqual([expect.stringContaining("brand")]);
 });
 
 test("a nested copy of a trusted path cannot cast or mint", ({ scratch }) => {
@@ -711,14 +847,15 @@ const ZOD_LIBRARY = {
 };
 
 // zod's `custom` is judged by its declaration in the zod package, however it is reached.
-test("a zod custom schema named by a brand is refused, through z, a named import or a rename", ({ scratch }) => {
+test("a zod custom schema named by a brand or a union holding one is refused, through z, a named import or a rename", ({ scratch }) => {
   const source = [
     'import { custom, custom as vouched, z } from "zod";',
     "export const a = z.custom<ProbeId>();",
     "export const b = custom<ProbeId>((value) => typeof value === 'string');",
     "export const c = vouched<ProbeId>();",
+    "export const d = z.custom<ProbeId | number>();",
   ].join("\n");
-  expect(lint(scratch, FILE, source, ZOD_LIBRARY)).toEqual(Array.from({ length: 3 }, () => expect.stringContaining("zod `custom` schema named by a brand")));
+  expect(lint(scratch, FILE, source, ZOD_LIBRARY)).toEqual(Array.from({ length: 4 }, () => expect.stringContaining("zod `custom` schema named by a brand")));
 });
 
 test("a zod custom schema of a plain type and a custom of our own pass", ({ scratch }) => {

@@ -37,7 +37,7 @@ import type { AutomationAction, AutomationCelEnv, AutomationCelPlanes, Automatio
 import { AUTOMATION_CONSECUTIVE_ERROR_CEILING, automationActionsSchema } from "@orb/contracts/automation";
 import { AUTOMATION_DEPTH_HARD_CAP } from "@orb/contracts/chat";
 import { AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
-import type { AutomationFireId, ChatId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AutomationFireId, ChatId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { ArmOutcome, ArmsResult, DispatchFrame, DispatchOptions, DispatchSummary, ResolvedTrigger, RuleRow } from "../contract/ops.ts";
@@ -232,7 +232,7 @@ async function onRuleError(
  *  stops firing); a global rule has no room, no roster and nothing for `can()` to decide over, so it asks the
  *  only standing fact that remains — is the author still a live, ENABLED account. The chat question asks it too,
  *  so disabling a user stops their chat and global rules alike, as a handoff stops their chat rules. */
-function holdsAuthority(rc: RuleCtx): Promise<boolean> {
+function holdsAuthority(rc: RuleCtx): Promise<AdmittedFunder | null> {
   const chatId = rc.chatId;
   return chatId === null ? holdsOwnerAuthority(rc.ctx, rc.rule.ownerId) : holdsChatHostAuthority(rc.ctx, chatId, rc.rule.ownerId);
 }
@@ -412,14 +412,17 @@ function pausingToolName(rc: RuleCtx, actions: readonly AutomationAction[]): str
   return named.find((name) => !rc.ctx.ops.tools.isToolDrivableBy(name, rc.rule.ownerId)) ?? null;
 }
 
-async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Promise<RuleResult | null> {
+/** A gate's answer: the rule ends with a result, or it may act and its author is the funder the authority read proved. */
+type GateAnswer = { readonly ended: RuleResult } | { readonly author: AdmittedFunder };
+
+async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Promise<GateAnswer> {
   // FIRST, ahead of every other gate including the depth cap: a paused rule is not asking to act, so there is
   // nothing for the other gates to refuse and nothing they could record without misattributing it. Recording a
   // `depth_refused` or an `authority_refused` for a rule whose plugin is simply switched off would put a
   // wrong answer in the one surface that exists to answer "why didn't my rule fire".
   const paused = pausingToolName(rc, actions);
   if (paused !== null) {
-    return PAUSED;
+    return { ended: PAUSED };
   }
   // THE DOMAIN-BUS SUBJECT GATE, keyed on the rule's BUS, never on its scope. The domain bus is a single global
   // firehose and `loadEnabledDomainRules` matches enabled domain rules across EVERY owner, so without this an
@@ -442,21 +445,22 @@ async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Prom
   // subject to own and no stranger's id for the arms or the predicate to read. What the arm then does with a
   // subject-less fact is the arm's own honest answer (an image arm with nothing to illustrate refuses typed).
   if (rc.rule.triggerBus === "domain" && rc.deps.manualBy === null && !(await ownsFactSubject(rc.ctx.db, rc.deps.resolved.fact, rc.rule.ownerId))) {
-    return SKIPPED;
+    return { ended: SKIPPED };
   }
   const eventDepth = rc.deps.resolved.automationDepth;
   if (eventDepth >= AUTOMATION_DEPTH_HARD_CAP) {
     await record(rc, "depth_refused", { eventDepth });
-    return ended("depth_refused");
+    return { ended: ended("depth_refused") };
   }
   if (eventDepth >= 1 && !rc.rule.matchAutomationEvents) {
-    return SKIPPED; // default-suppressed cascade event — record NOTHING (dispatch step 1).
+    return { ended: SKIPPED }; // default-suppressed cascade event — record NOTHING (dispatch step 1).
   }
-  if (!(await holdsAuthority(rc))) {
-    return onRuleError(rc, "authority_refused", { code: "author-lost-authority" });
+  const author = await holdsAuthority(rc);
+  if (author === null) {
+    return { ended: await onRuleError(rc, "authority_refused", { code: "author-lost-authority" }) };
   }
   if (rc.deps.manualBy !== null) {
-    return null;
+    return { author };
   }
   // The SECOND belt reads the rule's own scope: a chat rule counts against its room's hourly ceiling, an
   // owner-global rule against its AUTHOR's (`automation_owner_budgets`). Same gate, same refusal, different
@@ -465,16 +469,16 @@ async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Prom
   if (!budget.ok) {
     await record(rc, "budget_refused", { limit: budget.detail });
     inviteOnRefusal(rc, actions, budget.detail);
-    return ended("budget_refused");
+    return { ended: ended("budget_refused") };
   }
-  return null;
+  return { author };
 }
 
 /** Dispatch ONE rule through the full sequence. Any thrown error is caught by the caller (error isolation). */
 async function dispatchRule(rc: RuleCtx, actions: readonly AutomationAction[]): Promise<RuleResult> {
-  const gated = await runGates(rc, actions);
-  if (gated !== null) {
-    return gated;
+  const gate = await runGates(rc, actions);
+  if ("ended" in gate) {
+    return gate.ended;
   }
   const env = await envFor(rc);
   // The PREDICATE is the rule's whether-to-fire-by-itself condition, so a MANUAL run skips it (`runGates`
@@ -502,7 +506,7 @@ async function dispatchRule(rc: RuleCtx, actions: readonly AutomationAction[]): 
   const eventDepth = rc.deps.resolved.automationDepth;
   const frame: DispatchFrame = {
     chatId: rc.chatId,
-    authorUserId: rc.rule.ownerId,
+    authorUserId: gate.author,
     fact: rc.deps.resolved.fact,
     env,
     origin: { ruleId: rc.rule.id, automationDepth: eventDepth + 1 },

@@ -23,9 +23,9 @@
 //
 // A raw drizzle `sql` template (the tag by declaration, through any import alias) that interpolates a role column beside
 // `=`, `<>`, `!=` or `[NOT] IN` is refused when the other side is a quoted role word in the template text, or an
-// interpolation fixed to one role (a literal, a `const` bound to one) or an array literal that spells roles. A role a
-// loader read (a two-member role union) is a value, not a spelling, so a fence that compares against it passes. Embed
-// `inArray(column, HOST_ROLES)` in the template instead.
+// interpolation the checker types by role words (a literal, a `const` bound to one, a role a loader read) or an array
+// literal that spells roles, as the same value beside a drizzle comparison is. Embed `inArray(column, HOST_ROLES)` or a
+// list the identity contracts derive in the template instead.
 
 import type { RuleVisitor } from "@eslint/core";
 import { roleGrantAction, USER_ROLES, userRoleChanged } from "@orb/contracts/identity";
@@ -65,6 +65,8 @@ const ROLE_SETS: readonly ReadonlySet<string>[] = [new Set(USER_ROLES), new Set(
 const IDENTITY_HOME = "/packages/contracts/src/identity/index.ts";
 const EQUALITY = new Set(["===", "!==", "==", "!="]);
 // The collection reads whose argument is the probed value: an array or set membership, a position, a map key.
+// The array methods whose callback takes each element as its first parameter.
+const LIST_WALKS = new Set(["map", "flatMap", "filter", "some", "every", "forEach", "find"]);
 const MEMBERSHIP_READS = new Set(["includes", "indexOf", "lastIndexOf", "has", "get"]);
 // Past this many alias, constraint or `const` hops a walk stops: a narrowed role names its role within a hop or two.
 const DERIVATION_DEPTH_MAX = 4;
@@ -214,6 +216,10 @@ function spellsRoles(checker: ts.TypeChecker, node: ts.Node, depth = 0): boolean
   if (depth > DERIVATION_DEPTH_MAX) {
     return false;
   }
+  const list = walkedList(checker, value);
+  if (list !== undefined) {
+    return spellsRoles(checker, list, depth + 1);
+  }
   if (ts.isArrayLiteralExpression(value)) {
     return value.elements.some((element) => !ts.isSpreadElement(element) || spellsRoles(checker, element.expression, depth + 1));
   }
@@ -237,21 +243,31 @@ function spellsRoles(checker: ts.TypeChecker, node: ts.Node, depth = 0): boolean
   );
 }
 
-const isRoleWord = (word: string): boolean => ROLE_SETS.some((role) => role.has(word));
-
-// Whether a `sql` interpolation fixes a role at the site: an array literal that spells roles, or a value the checker
-// types as exactly one role word (a literal, a `const` bound to one). A role union a loader read is a value.
-function fixesRole(checker: ts.TypeChecker, node: ts.Node): boolean {
-  const value = skipWrappers(node);
-  if (ts.isArrayLiteralExpression(value)) {
-    return spellsRoles(checker, value);
+// The list a value is an element of: the receiver of the walk (`HOST_ROLES.map((role) => …)`) whose callback takes the
+// value as its first parameter. An element holds its roles exactly as its list does.
+function walkedList(checker: ts.TypeChecker, value: ts.Node): ts.Expression | undefined {
+  const declaration = ts.isIdentifier(value) ? checker.getSymbolAtLocation(value)?.valueDeclaration : undefined;
+  const callback = declaration !== undefined && ts.isParameter(declaration) ? declaration.parent : undefined;
+  const walk = callback === undefined ? undefined : callback.parent;
+  if (
+    callback === undefined ||
+    walk === undefined ||
+    !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) ||
+    callback.parameters[0] !== declaration ||
+    !ts.isCallExpression(walk) ||
+    walk.arguments[0] !== callback ||
+    !ts.isPropertyAccessExpression(walk.expression) ||
+    !LIST_WALKS.has(walk.expression.name.text)
+  ) {
+    return undefined;
   }
-  const literals = stringLiterals(checker.getTypeAtLocation(value));
-  return literals?.size === 1 && [...literals].every(isRoleWord);
+  return walk.expression.expression;
 }
 
+const isRoleWord = (word: string): boolean => ROLE_SETS.some((role) => role.has(word));
+
 // Whether the template compares the role column at `index` against a fixed role: the operator after the column, then
-// a quoted role word or a fixing interpolation; or a quoted role word or fixing interpolation, then the operator.
+// a quoted role word or an interpolation that holds roles; or either of those, then the operator.
 function templateFixesRole(checker: ts.TypeChecker, texts: readonly string[], values: readonly ts.Expression[], index: number): boolean {
   const after = texts[index + 1] ?? "";
   const operatorAfter = SQL_OPERATOR_AFTER.exec(after);
@@ -259,7 +275,7 @@ function templateFixesRole(checker: ts.TypeChecker, texts: readonly string[], va
     const rest = after.slice(operatorAfter[0].length);
     const quoted = QUOTED_AT_START.exec(rest);
     const next = values[index + 1];
-    if ((quoted !== null && isRoleWord(quoted[1] ?? "")) || (rest === "" && next !== undefined && fixesRole(checker, next))) {
+    if ((quoted !== null && isRoleWord(quoted[1] ?? "")) || (rest === "" && next !== undefined && spellsRoles(checker, next))) {
       return true;
     }
   }
@@ -271,7 +287,7 @@ function templateFixesRole(checker: ts.TypeChecker, texts: readonly string[], va
   const lead = before.slice(0, operatorBefore.index);
   const quoted = QUOTED_AT_END.exec(lead);
   const previous = values[index - 1];
-  return (quoted !== null && isRoleWord(quoted[1] ?? "")) || (lead.trim() === "" && previous !== undefined && fixesRole(checker, previous));
+  return (quoted !== null && isRoleWord(quoted[1] ?? "")) || (lead.trim() === "" && previous !== undefined && spellsRoles(checker, previous));
 }
 
 /** Refuses a comparison, switch, membership test or keyed lookup on a role-typed operand outside the identity contracts,

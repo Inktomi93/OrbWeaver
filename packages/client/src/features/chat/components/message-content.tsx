@@ -17,14 +17,16 @@ import { holdsExternalMedia, holdsScript } from "@orb/ui/sandbox-frame";
 import type { ThemeScopeTokens } from "@orb/ui/theme-scope";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import type { ReactElement, RefCallback } from "react";
+import { useEffect } from "react";
 import type { ReportedFrame } from "#components";
-import { CharacterTrustNotice, FormingChip, HeldCardsNotice, PlainReplyNotice, RowTrustScope, useRowFrames } from "#components";
+import { CharacterTrustNotice, FormingChip, FrameFaultNotice, HeldCardsNotice, RowTrustScope, useRowFrames } from "#components";
 import type { RowRenderPolicy } from "#lib";
+import { logFrameFault } from "#lib";
 import type { DrawnMessage, MessageDrawProps } from "../hooks/use-drawn-message.ts";
 import { drawnLayout, useDrawnMessage } from "../hooks/use-drawn-message.ts";
 import { holdsUnwrappedCard, toContentBlocks } from "../lib/content-blocks.ts";
 import { REPLY_PANEL_FORMING_TITLE } from "../lib/reply-frame-names.ts";
-import type { FrameReplySegment, ReplyLayout, ReplyPart } from "../lib/reply-parts.ts";
+import type { FrameReplySegment, PlainReplyFault, ReplyLayout, ReplyPart } from "../lib/reply-parts.ts";
 import { colorForCharacter } from "../lib/speaker-color.ts";
 import type { CardOrigin } from "./card-block.tsx";
 import { CardBlock } from "./card-block.tsx";
@@ -240,6 +242,14 @@ function rowHeldCardsNotice(texts: readonly string[], render: RowRenderPolicy, p
 // What a row says under its body about content it holds back: the trust notice, for a game room whose card wrap is off
 // the held-cards notice, and for a styled reply too heavy to frame, why it is plain whole. It also names the plugins that
 // changed the text it shows. Null when it says nothing.
+// A reply too heavy to frame is a frame fault decided at render, so it is logged once per row that shows it (D375).
+function CarryOverLimitNotice({ fault }: { readonly fault: PlainReplyFault }): ReactElement {
+  useEffect(() => {
+    logFrameFault("reply", fault);
+  }, [fault]);
+  return <FrameFaultNotice kind="reply" fault={fault} />;
+}
+
 function rowNotices(
   drawn: Omit<DrawnMessage, "observeBody">,
   layout: ReplyLayout | undefined,
@@ -249,7 +259,7 @@ function rowNotices(
   const texts = drawn.spans.map((span) => (drawn.styled ? stripStyleElements(span.text) : span.text));
   const trust = rowTrustNotice(texts, render, drawn, frames);
   const held = rowHeldCardsNotice(texts, render, drawn.pending);
-  const heavy = layout?.kind === "plain" ? <PlainReplyNotice key="plain-reply-notice" reason={layout.reason} /> : null;
+  const heavy = layout?.kind === "plain" ? <CarryOverLimitNotice key="frame-fault-notice" fault={layout.reason} /> : null;
   const rewrite = drawn.rewrittenBy.length === 0 ? null : <PluginRewriteNote key="plugin-rewrite-note" pluginNames={drawn.rewrittenBy} />;
   return trust === null && held === null && heavy === null && rewrite === null ? null : (
     <>

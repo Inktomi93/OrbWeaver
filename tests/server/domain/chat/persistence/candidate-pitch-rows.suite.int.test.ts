@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/chat/engine/rerank-pick.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { characterSummaries, characters } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { seedCharacterDistillationsRows } from "@orb/testkit/node/rows";
@@ -29,7 +30,7 @@ test("the real owned distillation writer supplies the native candidate pitch", a
   const distilled = await seedCharacterDistillationsRows(room.h.root, {
     signal: new AbortController().signal,
     ownerId: room.h.owner.userId,
-    funderUserId: room.h.owner.userId,
+    funderUserId: ownFunderOf(room.h.owner),
     characterId: bryn.id,
   });
   expect(distilled.result).toMatchObject({ distilled: 1 });

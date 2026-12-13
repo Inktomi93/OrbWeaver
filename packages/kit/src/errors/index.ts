@@ -18,8 +18,8 @@ function captureStack(target: Error, ctor: new (...args: never[]) => Error): voi
 }
 
 export class DomainError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = this.constructor.name;
     captureStack(this, this.constructor as new (...args: never[]) => Error);
   }
@@ -311,8 +311,8 @@ export class DomainUnavailableError extends DomainError {
  * the server) and logs this error at error level.
  */
 export class DomainInternalFaultError extends DomainError {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = this.constructor.name;
   }
 }

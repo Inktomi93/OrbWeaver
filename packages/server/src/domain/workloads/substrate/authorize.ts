@@ -15,7 +15,7 @@
 import type { IsAdmin, RequireOwner } from "@orb/contracts/admin";
 import type { Principal } from "@orb/contracts/identity";
 import type { StartWorkloadParams, WorkloadKind, WorkloadMode } from "@orb/contracts/workloads";
-import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS } from "@orb/contracts/workloads";
+import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS, WORKLOAD_REFUSAL_CODE } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { WorkloadContributions } from "../contract/contribution.ts";
@@ -30,7 +30,7 @@ import type { WorkloadReadAccess } from "../contract/workload-row.ts";
 export function assertKindSupportsMode(kind: WorkloadKind, mode: WorkloadMode): void {
   const policy = WORKLOAD_KIND_MODES[kind];
   if ((mode === "singular" && !policy.singular) || (mode === "bulk" && !policy.bulk)) {
-    throw new DomainOperationError("unsupported_mode", `"${kind}" does not support ${mode} mode`);
+    throw new DomainOperationError(WORKLOAD_REFUSAL_CODE.unsupportedMode, `"${kind}" does not support ${mode} mode`);
   }
 }
 
@@ -58,7 +58,7 @@ export function resolveRunOwner(
     return null;
   }
   if (params.targetOwnerId === undefined || params.targetOwnerId === null) {
-    throw new DomainOperationError("bulk_target_required", `a bulk "${kind}" run must designate a targetOwnerId (it mints owner-owned rows)`);
+    throw new DomainOperationError(WORKLOAD_REFUSAL_CODE.bulkTargetRequired, `a bulk "${kind}" run must designate a targetOwnerId (it mints owner-owned rows)`);
   }
   return params.targetOwnerId;
 }

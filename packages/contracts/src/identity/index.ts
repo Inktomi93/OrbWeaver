@@ -10,8 +10,8 @@
 // not a list, and `roster` reads as one. `roster` is RESERVED for the saved TEMPLATE concept
 // (`rosterPreset`, "Rosters") and never names this one.
 
-import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
-import { brandedId } from "@orb/kit/ids";
+import type { AdmittedFunder, ExternalId, Handle, UserId } from "@orb/kit/ids";
+import { brandedId, castId } from "@orb/kit/ids";
 import type { ParticipantRole } from "@orb/kit/message-author";
 import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
 import { z } from "zod";
@@ -459,6 +459,21 @@ export interface Principal extends PrincipalMint {
   readonly via: "cookie" | "header" | "fallback";
 }
 
+/** The caller's own account as the funder of work it asks for on itself.
+ *
+ *  @remarks Call it only on a request `Principal` at a transport-fed verb: every request path admits an enabled
+ *  account only (Spine-Identity-and-Auth §1.8). A Principal from the frozen-host bridge reads no `enabled`
+ *  gate, so calling this on one would admit a disabled account. */
+export function ownFunderOf(principal: Principal): AdmittedFunder {
+  return castId<AdmittedFunder>(principal.userId);
+}
+
+/** `userId` as a funder when a fresh read finds its account enabled, else `null`: the proof a stored or standing id
+ *  carries no request to give it. A disabled account stands as a departed one, so it funds nothing. */
+export async function admitFunder(isEnabled: ResolveUserEnabled, userId: UserId): Promise<AdmittedFunder | null> {
+  return (await isEnabled(userId)) ? castId<AdmittedFunder>(userId) : null;
+}
+
 /** The canonical viewer identity (`sessions.me`), projected from the request Principal at the transport seam.
  *  A stale client `globalRole` is a UI hint only; server authz always re-reads the live row. STRICT and
  *  installed as the procedure's output parser: a refactor that spreads the Principal would carry `role` and `via`,
@@ -524,6 +539,12 @@ export function userRoleSatisfies(role: UserRole, action: GlobalAction): boolean
 
 /** The participant roles that hold room authority, read from {@link isHostRole}: the list a SQL predicate on a role column takes. */
 export const HOST_ROLES: readonly ParticipantRole[] = PARTICIPANT_ROLES.filter(isHostRole);
+
+/** The participant roles that share `role`'s room authority, read from {@link isHostRole}: the list a fence takes to hold a
+ *  seat to the standing it was admitted with. */
+export function sameStandingRoles(role: ParticipantRole): readonly ParticipantRole[] {
+  return PARTICIPANT_ROLES.filter((other) => isHostRole(other) === isHostRole(role));
+}
 
 /** The user roles that satisfy the `owner` action, read from {@link userRoleSatisfies}: the list a SQL predicate on a role column takes. */
 export const OWNER_ROLES: readonly UserRole[] = USER_ROLES.filter((role) => userRoleSatisfies(role, "owner"));

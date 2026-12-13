@@ -70,8 +70,8 @@ export async function editAttachments(
   await h.root.services.regex.updateScript({ principal: owner, scriptId: attached.scriptId, input: { replaceString: text.replace } });
 }
 
-/** The room owner nominates `nominee`, with or without the copy offer. */
-export async function nominate(h: ChatRoot, nominee: Person, copyCharacters: boolean): Promise<void> {
+// The room owner nominates `nominee`, with or without the copy offer.
+async function nominate(h: ChatRoot, nominee: Person, copyCharacters: boolean): Promise<void> {
   await h.root.services.chat.nominateHostHandoff({
     principal: h.owner,
     chatId: h.chatId,
@@ -80,8 +80,8 @@ export async function nominate(h: ChatRoot, nominee: Person, copyCharacters: boo
   });
 }
 
-/** Give the nominee a funding connection and run the production accept. */
-export async function accept(h: ChatRoot, nominee: Person): Promise<void> {
+// Give the nominee a funding connection and run the production accept.
+async function accept(h: ChatRoot, nominee: Person): Promise<void> {
   await seedCorpusConnections(h.root, nominee);
   await h.root.services.chat.acceptHostHandoff({ principal: nominee, chatId: h.chatId });
 }

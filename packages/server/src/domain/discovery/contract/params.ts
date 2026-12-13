@@ -3,7 +3,7 @@
 import type { BrowseCursor, BrowseSort, DuplicateRelation } from "@orb/contracts/discovery";
 import type { ImageFacetMetaKey } from "@orb/contracts/embeddings";
 import type { WorkloadEstimateScope, WorkloadRunScope } from "@orb/contracts/workloads";
-import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, UserId } from "@orb/kit/ids";
 
 // ── compute-pass option bags (workload-driven; required authority, optional tunables) ────────────
 /** Options for the `computeDuplicatePairs` recompute. `threshold` is the raw-cosine floor a pair must clear. */
@@ -18,7 +18,7 @@ export type ComputeThemesOptions = WorkloadRunScope & {
   readonly k?: number;
   readonly seed?: number;
   /** WHO FUNDS the cluster naming — the workload's persisted admitted funder. */
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   readonly signal: AbortSignal;
 };
 
@@ -39,7 +39,7 @@ export type ComputeHubScoresOptions = WorkloadRunScope & {
 /** Options for the `distillCharacters` pass. `characterId` narrows to one card; absent = whole-library batch. */
 export type DistillCharactersOptions = DistillTargetNarrow & {
   /** WHO FUNDS the pass — the caller on the on-demand arm, the workload's admitted funder on the batch path. */
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   readonly signal: AbortSignal;
   /** Per-card position for the caller's progress surface (`done`, `total`). The PASS owns the denominator —
    *  the workload wrapper never reads the target list — so N-of-M can only originate here. */

@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/automation/engine/run-now.ts
 // @subject packages/server/src/domain/automation/service.ts
 import { setImmediate as physicalTurn } from "node:timers/promises";
-import { ruleRefusalReason } from "@orb/contracts/automation";
+import { AUTOMATION_RULE_REFUSAL_CODE, ruleRefusalReason } from "@orb/contracts/automation";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, freshHeldDb } from "@orb/testkit/node/composed";
 import { enabledRule } from "../runtime.fixtures.ts";
@@ -17,7 +17,7 @@ test("a transform-only rule produces no manual fire and reports the public trans
     actions: [{ type: "transform_draft", target: "user_input", template: "x" }],
   });
   await expect(root.services.automation.runRuleNow({ principal, ruleId: rule.id })).rejects.toMatchObject({
-    code: ruleRefusalReason("transform_not_runnable"),
+    code: ruleRefusalReason(AUTOMATION_RULE_REFUSAL_CODE.transformNotRunnable),
   });
   expect(await root.services.automation.listFires({ principal, ruleId: rule.id })).toEqual([]);
 });

@@ -10,7 +10,6 @@
 // decide at resolve, re-asserted here). Same space, same width as the text task (one unified multimodal space): the
 // connection's stated `dims`. The user's own body and the row's include/exclude pair ride every POST (D311).
 
-import type { EmbeddingBatchSlot } from "@orb/contracts/embeddings";
 import type { EmbeddingCapability, EmbeddingImageItem, ImageEmbedApi, Task } from "@orb/contracts/inference";
 import { canEmbedImages } from "@orb/contracts/inference";
 import type { ImageEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
@@ -28,6 +27,7 @@ import {
   requestDeadline,
   resolvedScrubSet,
   responseCacheOf,
+  scrubbedText,
   speaksResponseReplay,
 } from "#backends/http";
 import { replyPriceOf, reportedCostOf } from "#backends/language-model";
@@ -44,7 +44,7 @@ import {
   QUERY_INSTRUCTION,
   soleOf,
 } from "#backends/wire";
-import type { ImageEmbedRequest, ScrubbedText, SoleImageEmbedRequest } from "#contract";
+import type { BackendEmbeddingAccounting, ImageEmbedRequest, ScrubbedText, SoleImageEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { ChatContentPart } from "#src/contract/wire-vocabulary.ts";
@@ -172,8 +172,14 @@ async function embedOne(args: PostArgs): Promise<EmbeddedOne> {
   return await post(args.dimensions === undefined ? base : { ...base, dimensions: args.dimensions });
 }
 
-function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: EmbeddingBatchSlot | undefined, sent: EmbeddedOne, at: number): void {
+function observeImageBatch(
+  req: ImageEmbedRequest<"openai-compat">,
+  slot: ReturnType<BackendEmbeddingAccounting["reserveBatch"]> | undefined,
+  sent: EmbeddedOne,
+  at: number,
+): void {
   const { response } = sent;
+  const served = response.model ?? null;
   const textOnly = req.input.kind === "text";
   const responseCache = speaksResponseReplay(req.connection)
     ? responseCacheOf(Object.fromEntries(sent.headers ?? []), resolvedScrubSet(req.connection))
@@ -181,7 +187,7 @@ function observeImageBatch(req: ImageEmbedRequest<"openai-compat">, slot: Embedd
   slot?.record({
     inputCount: 1,
     inputModalities: textOnly ? ["text"] : ["image", "text"],
-    servedModel: response.model ?? null,
+    servedModel: served === null ? null : scrubbedText(served, resolvedScrubSet(req.connection)),
     usage: { promptTokens: response.usage?.prompt_tokens ?? null, totalTokens: response.usage?.total_tokens ?? null },
     tokenDetails: null,
     cost: embeddingCostOf({

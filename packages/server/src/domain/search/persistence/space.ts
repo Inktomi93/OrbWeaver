@@ -3,7 +3,7 @@
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { embedDtypeOf, embedSpaceOf, servesImageVectors } from "@orb/contracts/inference";
-import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserConnectionId } from "@orb/kit/ids";
 import { acceptedFingerprints, isUnresolvableBinding, storedGenerationServes } from "#primitives/embedding-generation";
 import { SEARCH_NO_SPACE, SEARCH_SPACE_INDEXING, SEARCH_SPACE_REINDEXING, SearchError } from "../contract/errors.ts";
 import type { ActiveQuerySpace, QueryEmbedConnection, SearchContext } from "../contract/service.ts";
@@ -13,7 +13,7 @@ type SpaceContext = Pick<SearchContext, "db" | "resolveEmbeddingConnection">;
 
 /** Whose space a query reads, and the caller's cancel: resolving the space's encoder can wake a sleeping model. */
 interface SpaceQuery {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly signal: AbortSignal;
 }
 

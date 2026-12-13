@@ -236,7 +236,11 @@ const originalCardSignalsParser = refinerySignalsSchema
   .nullable()
   .catch(() => healedOriginalCard("refinery"));
 
-function healedOriginalCard(arm: string): null {
+// The stored original-card fields a parse heals, as the heal event names them.
+const ORIGINAL_CARD_ARMS = ["depthPrompt", "source", "record", "refinery", "refinery.score", "refinery.analysis"] as const;
+type OriginalCardArm = (typeof ORIGINAL_CARD_ARMS)[number];
+
+function healedOriginalCard(arm: OriginalCardArm): null {
   addSpanEvent(HEAL_EVENT, { arm: `originalCard.${arm}` });
   return null;
 }

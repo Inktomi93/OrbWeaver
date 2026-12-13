@@ -3,6 +3,7 @@
 // an empty namespace + empty input is the sole no-op arm. An id outside that namespace collapses to the same
 // NOT_FOUND whether it belongs to another owner or does not exist; only all-owned permutation errors are 400s.
 
+import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { DomainOperationError } from "@orb/kit/errors";
 import { TagNotFoundError } from "../contract/errors.ts";
 import type { SetTagOrderParams } from "../contract/params.ts";
@@ -22,7 +23,7 @@ export function createSetOrder(ctx: TagContext): TagService["setTagOrder"] {
     }
     const submitted = new Set(params.orderedIds);
     if (submitted.size !== params.orderedIds.length || submitted.size !== ownedIds.length || ownedIds.some((id) => !submitted.has(id))) {
-      throw new DomainOperationError("tag_order_not_permutation", "tag order must contain every owned tag exactly once");
+      throw new DomainOperationError(TAG_REFUSAL_CODE.orderNotPermutation, "tag order must contain every owned tag exactly once");
     }
     await setTagOrderBatch(ctx.db, params.principal.userId, params.orderedIds);
     ctx.emitUserEvent(params.principal.userId, { type: "tagsChanged" });

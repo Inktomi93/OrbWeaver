@@ -136,6 +136,36 @@ test("a run queued for a member who is then disabled fails without a provider re
   expect(new Set(wire.funders.slice(fundersBefore))).toEqual(new Set([member.userId]));
 });
 
+// A singular run answers to its owner, so the claim's account check never reads a separately stored funder: only the
+// funder's own re-proof at claim stops a run that would spend on an account disabled after it was queued.
+test("a run whose stored funder is disabled after queueing is refused at claim without a provider request, and runs once they are re-enabled", async () => {
+  const wire = physicalWire();
+  await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
+  const owner = await root.principalFor(root.ownerId);
+  const funder = await root.principalFor((await root.actor()).id);
+  await fundedOwner(root, owner);
+  await fundedOwner(root, funder);
+  await card(root, owner);
+  await root.settleBackground();
+  const queue = (): ReturnType<typeof root.services.workloads.start> =>
+    root.services.workloads.start({ caller: null, funderUserId: funder.userId, ownerId: owner.userId, mode: "singular", input: DISTILL });
+  const queued = await queue();
+  await root.services.admin.setEnabled({ principal: owner, userId: funder.userId, enabled: false });
+  const fundersBefore = wire.funders.length;
+  await executeAdmitted(root, queued.id);
+  expect(await root.services.workloads.get({ caller: owner, id: queued.id })).toMatchObject({
+    status: "failed",
+    error: WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL,
+  });
+  expect(wire.funders).toHaveLength(fundersBefore);
+
+  await root.services.admin.setEnabled({ principal: owner, userId: funder.userId, enabled: true });
+  const resumed = await queue();
+  await executeAdmitted(root, resumed.id);
+  expect(await root.services.workloads.get({ caller: owner, id: resumed.id })).toMatchObject({ status: "succeeded" });
+  expect(new Set(wire.funders.slice(fundersBefore))).toEqual(new Set([funder.userId]));
+});
+
 test("a retry and its estimate for a disabled member's run are refused as a disabled account, and a retry after re-enable runs on their own connection", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });

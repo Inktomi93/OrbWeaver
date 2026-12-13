@@ -3,6 +3,7 @@
 // these exact ops instead of copies.
 
 import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { MemoryEmbeddingDeps, MemoryEmbeddingOps } from "../contract/memory-ops.ts";
 import type { EmbeddingsService } from "../contract/service.ts";
 
@@ -13,15 +14,15 @@ function memorySegmentReceipts(rows: readonly EmbeddingSegmentRow[], results: Aw
   for (const [index, result] of results.entries()) {
     const row = rows[index];
     if (row === undefined) {
-      throw new Error("embeddings.storeSegments returned more results than inputs");
+      throw new DomainInternalFaultError("embeddings.storeSegments returned more results than inputs");
     }
     if (result.generationId === undefined) {
-      throw new Error("embeddings store omitted its generation receipt");
+      throw new DomainInternalFaultError("embeddings store omitted its generation receipt");
     }
     receipts.push({ ownerId: row.ownerId, model: result.model, generationId: result.generationId, generationEpoch: result.generationEpoch });
   }
   if (receipts.length !== rows.length) {
-    throw new Error("embeddings.storeSegments returned fewer results than inputs");
+    throw new DomainInternalFaultError("embeddings.storeSegments returned fewer results than inputs");
   }
   return receipts;
 }
@@ -42,7 +43,7 @@ export function createMemoryEmbeddingOps(deps: MemoryEmbeddingDeps): MemoryEmbed
     embeddingsStore: async (params): Promise<MemoryEmbedSpace> => {
       const hostUserId = await resolveChatHostUserId(params.key.chatId);
       if (hostUserId !== params.ownerId) {
-        throw new Error(`memory digest owner changed during sweep for chat ${params.key.chatId}`);
+        throw new DomainInternalFaultError(`memory digest owner changed during sweep for chat ${params.key.chatId}`);
       }
       const result = await embeddings.store({
         lens: "digest",
@@ -61,7 +62,7 @@ export function createMemoryEmbeddingOps(deps: MemoryEmbeddingDeps): MemoryEmbed
         signal: params.signal,
       });
       if (result.generationId === undefined) {
-        throw new Error("embeddings store omitted its generation receipt");
+        throw new DomainInternalFaultError("embeddings store omitted its generation receipt");
       }
       return { ownerId: params.ownerId, model: result.model, generationId: result.generationId, generationEpoch: result.generationEpoch };
     },
@@ -72,7 +73,7 @@ export function createMemoryEmbeddingOps(deps: MemoryEmbeddingDeps): MemoryEmbed
       for (const p of params) {
         const hostUserId = await resolveChatHostUserId(p.chatId);
         if (hostUserId !== p.ownerId) {
-          throw new Error(`memory segment owner changed during sweep for chat ${p.chatId}`);
+          throw new DomainInternalFaultError(`memory segment owner changed during sweep for chat ${p.chatId}`);
         }
         rows.push({
           lens: "segment" as const,

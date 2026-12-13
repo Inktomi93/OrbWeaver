@@ -3,15 +3,15 @@
 // not-found (`DomainNotFoundError` → NOT_FOUND). The DB CHECK is the ultimate guard for stored shapes; the
 // pre-validation here gives a clean, typed refusal before the write. The rule-lifecycle errors are added below.
 
-import type { AutomationRuleRefusalCode } from "@orb/contracts/automation";
-import { ruleRefusalReason } from "@orb/contracts/automation";
+import type { AutomationReorderRefusalCode, AutomationRuleRefusalCode, AutomationSuggestionRefusalCode } from "@orb/contracts/automation";
+import { AUTOMATION_REFUSAL_CODE, ruleRefusalReason } from "@orb/contracts/automation";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import type { AutomationRuleId, AutomationSuggestionId, ChatId } from "@orb/kit/ids";
 
 /** A global-variable key/value violates its cap (key ≤ 128 chars, value ≤ 64 KiB, key non-empty). */
 export class GlobalVariableInvalidError extends DomainOperationError {
   constructor(reason: string) {
-    super("global_variable_invalid", reason);
+    super(AUTOMATION_REFUSAL_CODE.globalVariableInvalid, reason);
   }
 }
 
@@ -29,15 +29,15 @@ export class RuleValidationError extends DomainOperationError {
 /** A caller reused their own birth request in another immutable scope; reveals no foreign occupancy. */
 export class RuleCreationScopeConflictError extends DomainOperationError {
   constructor() {
-    super("automation_rule_creation_scope_conflict", "This creation request was already used for another scope.");
+    super(AUTOMATION_REFUSAL_CODE.ruleCreationScopeConflict, "This creation request was already used for another scope.");
     this.name = this.constructor.name;
   }
 }
 
 /** A non-total order or a scope set changed before the SQL write; foreign and nonexistent IDs have one refusal. */
 export class RuleReorderError extends DomainOperationError {
-  constructor(code: string, reason: string) {
-    super(`automation_reorder_${code}`, reason);
+  constructor(code: AutomationReorderRefusalCode, reason: string) {
+    super(code, reason);
     this.name = this.constructor.name;
   }
 }
@@ -48,7 +48,7 @@ export class RuleReorderError extends DomainOperationError {
  *  the transport must meet the same ceiling an owner does. */
 export class BudgetValidationError extends DomainOperationError {
   constructor(reason: string) {
-    super("automation_budget_invalid", reason);
+    super(AUTOMATION_REFUSAL_CODE.budgetInvalid, reason);
     this.name = this.constructor.name;
   }
 }
@@ -77,8 +77,8 @@ export class SuggestionNotFoundError extends DomainNotFoundError {
  *  or deleted since it was raised, or its AUTHOR no longer holds host. A typed, user-visible refusal — the
  *  host asked for something that can no longer legitimately happen, and they are told which. */
 export class SuggestionRefusedError extends DomainOperationError {
-  constructor(code: string, reason: string) {
-    super(`automation_suggestion_${code}`, reason);
+  constructor(code: AutomationSuggestionRefusalCode, reason: string) {
+    super(code, reason);
     this.name = this.constructor.name;
   }
 }

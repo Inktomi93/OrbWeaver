@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "dropped": {
+        "member": 1,
+        "subscript": 2
+      }
+    },
+    "file": "a.ts"
+  }
+]

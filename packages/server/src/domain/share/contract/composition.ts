@@ -22,7 +22,7 @@ export interface ShareGraphOptions {
   readonly networkExecution: Pick<ScopedEgressOptions, "fetch" | "resolver">;
   /** The root's env record, for the relay and certificate egress firewall. */
   readonly env: ScopedEgressOptions["env"];
-  /** The environment the relay's archive extractor and the certificate's order Workers start with. */
+  /** The environment the relay's archive extractor, its tunnel child and the certificate's order Workers start with. */
   readonly childEnv: InferenceDeps["env"]["childProcessEnv"];
   readonly relay?: { readonly pin?: CloudflaredPin; readonly target?: string } | null;
   readonly acme?: Pick<AcmeIssuerDeps, "directoryUrl" | "polling"> | null;

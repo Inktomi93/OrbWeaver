@@ -4,6 +4,7 @@
 // bytes, deletes none, and a settings row whose text is not JSON is left out of the export and named in its report
 // by the settings entity, so its pins have no row to restore into.
 
+import { ASSET_REFS_UNMEASURABLE_OP_CODE } from "@orb/contracts/assets";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import { BACKGROUND_IMAGE_KINDS } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
@@ -84,8 +85,6 @@ const ASSET_REFS: readonly AssetRef[] = [
   { table: pluginAssets, column: pluginAssets.assetId },
 ];
 
-const ASSET_REFS_UNMEASURABLE = "asset_refs_unmeasurable";
-
 // `json_type()` answers SQL NULL for an absent path; these are the stored JSON types a reference reader accepts.
 const JSON_NULL_TYPE = "null";
 const JSON_TEXT_TYPE = "text";
@@ -131,7 +130,7 @@ interface CarriedSourceRow {
 
 /** `row` is the source row's table and primary key, the owner's handle for repairing it; never a stored value. */
 function unmeasurable(row: string, path: string, shape: string): DomainOperationError {
-  return new DomainOperationError(ASSET_REFS_UNMEASURABLE, `${row} ${path} holds ${shape} — refusing to treat it as unreferenced`);
+  return new DomainOperationError(ASSET_REFS_UNMEASURABLE_OP_CODE, `${row} ${path} holds ${shape} — refusing to treat it as unreferenced`);
 }
 
 // The atomic delete reads paths raw: a malformed row raises inside the DELETE, so that purge fails closed.

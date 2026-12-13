@@ -2,6 +2,7 @@
 // queue (navs + steps + mid-chain evals — the interleave IS the contract, 2026-08-15/16), and the
 // trailing-eval split that keeps a trailing `--eval` a settled-surface observer.
 
+import { MS_PER_SECOND } from "@orb/kit/time";
 import type { Page } from "@playwright/test";
 import { awaitDevClientReady } from "#dev";
 import { settle } from "../../floor/browser/browser.ts";
@@ -14,7 +15,6 @@ import { playwrightErrorLine } from "../lib/private-values.ts";
 import { markStageSettled, markStageUnsettled } from "../lib/stage-run-binding.ts";
 import { driveBudgets } from "../lib/throttle.ts";
 import { waitDriveFailure } from "./drive-failure-naming.ts";
-import { MS_PER_SECOND } from "./flags-support.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 

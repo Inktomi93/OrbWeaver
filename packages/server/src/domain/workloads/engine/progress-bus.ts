@@ -3,6 +3,7 @@
 
 import { EventEmitter, on } from "node:events";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
+import { WORKLOAD_REFUSAL_CODE } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { WorkloadId } from "@orb/kit/ids";
 import { createReplayBuffer } from "@orb/kit/replay-buffer";
@@ -27,7 +28,7 @@ function createProgressBus(emitter: EventEmitter): WorkloadProgressBus {
       return;
     }
     if (event.workloadId === "") {
-      throw new DomainOperationError("workload_event_no_id", "a WorkloadEvent must carry a non-empty workloadId (the subscription filters on it)");
+      throw new DomainOperationError(WORKLOAD_REFUSAL_CODE.eventNoId, "a WorkloadEvent must carry a non-empty workloadId (the subscription filters on it)");
     }
     busClock = Math.max(busClock, event.at);
     // A `stream` frame is LIVE ONLY: it names one generation increment, and the ring would replay a whole step's

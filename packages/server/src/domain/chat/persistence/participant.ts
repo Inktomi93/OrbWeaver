@@ -217,6 +217,13 @@ export function setPendingHostStatement(
     .where(eq(chats.id, params.chatId));
 }
 
+/** Clear the pending host-handoff nominee and its offer together, unexecuted. The swap clears them when the nominee
+ *  accepts, and a host's self-leave clears them in the batch that stamps the leave: a nomination is the present host's
+ *  offer, so it never outlives that host. */
+export function clearPendingHostStatement(db: Db, params: { readonly chatId: ChatId; readonly now: number }): BatchStmt {
+  return db.update(chats).set({ pendingHostUserId: null, pendingHandoffOffer: null, updatedAt: params.now }).where(eq(chats.id, params.chatId));
+}
+
 /** Re-point ONE present character seat at a different card, unexecuted — the handoff COPY's replacement for
  *  the D64 drop. IN PLACE, deliberately: the seat row keeps its `joinSeq` era, its `talkativeness`/`disabled`
  *  knobs and its identity, so the copied seated character occupies exactly the history the original did. Present-only
@@ -228,32 +235,50 @@ export function repointCharacterSeatStatement(db: Db, participantId: ChatPartici
     .where(and(eq(chatParticipants.id, participantId), isNull(chatParticipants.leftSeq)));
 }
 
-/** The atomic host-handoff accept statements, unexecuted: demotes the present host → `member`, promotes
+function presentSeat(chatId: ChatId, userId: UserId, ...role: SQL[]): SQL {
+  return sql`exists (select 1 from ${chatParticipants} where ${and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.userId, userId), isNull(chatParticipants.leftSeq), ...role)})`;
+}
+
+/** The predicate that `userId` still holds the room's present host seat: a host-only batch fences on it, because a
+ *  handoff swap can demote the host between the gate that read the role and the batch. */
+export function presentHostSeatPredicate(params: { readonly chatId: ChatId; readonly userId: UserId }): SQL {
+  return presentSeat(params.chatId, params.userId, inArray(chatParticipants.role, HOST_ROLES));
+}
+
+/** The chat-row predicate a handoff swap batch fences on: the nomination still names the nominee, the outgoing host
+ *  still holds a present host seat, and the nominee is still seated. The accept gate proves these before it mints the
+ *  copies; a leave or a re-nomination can land before the swap commits, so the swap re-proves them in its own batch. */
+export function handoffSwapPredicate(params: { readonly chatId: ChatId; readonly nomineeUserId: UserId; readonly oldHostUserId: UserId }): SQL {
+  const outgoingHost = presentHostSeatPredicate({ chatId: params.chatId, userId: params.oldHostUserId });
+  return sql`(${chats.pendingHostUserId} = ${params.nomineeUserId} and ${outgoingHost} and ${presentSeat(params.chatId, params.nomineeUserId)})`;
+}
+
+/** The atomic host-handoff accept statements, unexecuted: demotes the outgoing host → `member`, promotes
  *  the nominee → `host`, and clears the chat's pending nomination (nominee AND offer together — an executed
  *  offer must never be re-executable, and a cleared nominee with a live offer would be a consent with nobody
- *  attached to it). Order is load-bearing: demote → promote → clear. The caller must verify the caller IS
- *  the pending nominee before calling. The anchor persona is untouched: a pin holds through a handoff. */
+ *  attached to it). Order is load-bearing: demote → promote → clear. The batch must open with a fence on
+ *  {@link handoffSwapPredicate}. The anchor persona is untouched: a pin holds through a handoff. */
 export function acceptHostHandoffSwapStatements(
   db: Db,
-  params: { readonly chatId: ChatId; readonly nomineeUserId: UserId; readonly now: number },
+  params: { readonly chatId: ChatId; readonly nomineeUserId: UserId; readonly oldHostUserId: UserId; readonly now: number },
 ): BatchStmt[] {
   return [
     db
       .update(chatParticipants)
       .set({ role: "member" })
-      .where(and(eq(chatParticipants.chatId, params.chatId), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq))),
+      .where(
+        and(
+          eq(chatParticipants.chatId, params.chatId),
+          eq(chatParticipants.userId, params.oldHostUserId),
+          inArray(chatParticipants.role, HOST_ROLES),
+          isNull(chatParticipants.leftSeq),
+        ),
+      ),
     db
       .update(chatParticipants)
       .set({ role: "host" })
       .where(and(eq(chatParticipants.chatId, params.chatId), eq(chatParticipants.userId, params.nomineeUserId), isNull(chatParticipants.leftSeq))),
-    db
-      .update(chats)
-      .set({
-        pendingHostUserId: null,
-        pendingHandoffOffer: null,
-        updatedAt: params.now,
-      })
-      .where(eq(chats.id, params.chatId)),
+    clearPendingHostStatement(db, params),
   ];
 }
 

@@ -68,7 +68,8 @@ type MailRecipients = Readonly<Record<MailField, readonly string[]>>;
 
 type LinkTarget = { readonly kind: "page"; readonly url: URL } | { readonly kind: "mail"; readonly url: URL; readonly recipients: MailRecipients };
 
-// Percent-decoding as a mail client reads RFC 6068: `+` stays a plus, and a malformed escape refuses the link.
+// Percent-decoding as a mail client reads RFC 6068: `+` stays a plus, and a malformed escape refuses the link. A
+// refused link is a degrade the frame survives, not a frame fault: it draws on and shows no error state (D375).
 function decoded(text: string): string | undefined {
   try {
     return decodeURIComponent(text);

@@ -5,6 +5,7 @@
 // @subject packages/server/src/domain/automation/engine/analysis-confirm.ts
 
 import type { AutomationBusEvent, RunRuleNowResult } from "@orb/contracts/automation";
+import { AUTOMATION_SUGGESTION_REFUSAL_CODE } from "@orb/contracts/automation";
 import { CHAT_MESSAGE_LIST_MAX_LIMIT } from "@orb/contracts/chat";
 import { createBookSchema } from "@orb/contracts/world-info";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -141,7 +142,7 @@ test("a book detached since the card was raised refuses the confirm, records it 
   await r.h.root.services.worldInfo.detachFromChat({ principal: r.h.owner, chatId: r.h.chatId, bookId: r.book.id });
 
   await expect(r.h.root.services.automation.confirmSuggestion({ principal: r.h.owner, suggestionId: card.suggestionId })).rejects.toMatchObject({
-    code: "automation_suggestion_act_failed",
+    code: AUTOMATION_SUGGESTION_REFUSAL_CODE.actFailed,
   });
 
   expect(await bookEntries(r)).toEqual([]);

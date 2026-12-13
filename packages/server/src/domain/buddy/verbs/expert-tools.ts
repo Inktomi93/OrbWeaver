@@ -60,6 +60,7 @@ import {
 } from "@orb/contracts/buddy";
 import { CONFIG_CATALOG, catalogKeyGaps, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import { z } from "zod";
 import { TOOL_RESULT_CHARS_MAX } from "../contract/loop.ts";
 import type { BuddyContext, BuddyHostedRule, BuddyService, RegisterAgentTool } from "../contract/service.ts";
@@ -419,7 +420,7 @@ export function requireSettingsPlaced(catalog: typeof CONFIG_CATALOG, reference:
     ...catalogKeyGaps(catalog, reference),
   ];
   if (gaps.length > 0) {
-    throw new Error(`the buddy's settings tools cannot place: ${gaps.join("; ")}`);
+    throw new DomainInternalFaultError(`the buddy's settings tools cannot place: ${gaps.join("; ")}`);
   }
 }
 

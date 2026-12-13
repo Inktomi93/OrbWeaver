@@ -2,7 +2,7 @@
 
 import type { CardTextStoreInput, DocumentChunkStoreInput, EmbeddingTask } from "@orb/contracts/embeddings";
 
-import type { AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 
 // Store params: a discriminated union on `lens`. `ownerId` is the entity OWNER — the FUNDER whose embed
 // connection produces the vector and whose binding defines the space (inference program §7.5-2, a vector task
@@ -22,7 +22,7 @@ export interface CardTextStoreParams extends CardTextStoreInput, EmbedAbortParam
 /** Embed an avatar image's pure visual signal (no caption influence). Unique key: `(assetId, model, lens)`. */
 export interface ImageRawStoreParams extends EmbedAbortParams {
   readonly lens: "image-raw";
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly assetId: AssetId;
   readonly content: Uint8Array;
   readonly model: string;
@@ -34,7 +34,7 @@ export interface ImageRawStoreParams extends EmbedAbortParams {
  *  accepted Utility revision pins its input. Unique key: `(assetId, model, lens)`. */
 export interface ImageCaptionedStoreParams extends EmbedAbortParams {
   readonly lens: "image-captioned";
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly assetId: AssetId;
   readonly content: Uint8Array;
   /** The caption from the pinned Utility annotation, used as encoder input. */
@@ -61,7 +61,7 @@ export interface ImageCaptionedStoreParams extends EmbedAbortParams {
  *  chunks as ONE embed flood (owner batching ruling: batch by phase, let vLLM's scheduler own concurrency). */
 export interface SegmentStoreParams {
   readonly lens: "segment";
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly chatId: ChatId;
   readonly blockIdx: number;
   /** Position within the block (0 when one chunk covers it whole — the overwhelming majority). */
@@ -81,7 +81,7 @@ export interface SegmentStoreParams {
  *  `CharacterId`, never a `''` sentinel. Unique key: `(chatId, scopedCharacterId, tier, blockIdx)`. */
 export interface DigestStoreParams extends EmbedAbortParams {
   readonly lens: "digest";
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly chatId: ChatId;
   readonly scopedCharacterId: CharacterId;
   /** True when the block is from a group room (drives the egocentric-vs-shared recall split). */

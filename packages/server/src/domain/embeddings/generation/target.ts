@@ -6,7 +6,8 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { INITIAL_TARGET_EPOCH } from "@orb/contracts/embeddings";
 import { embedDimsOf, embedDtypeOf, embedSpaceOf, spaceMoveOf } from "@orb/contracts/inference";
-import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
+import { DomainInternalFaultError } from "@orb/kit/errors";
+import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { nonBlankLiteral } from "@orb/kit/strings";
 import { connectionFingerprint, generationIdOf, spaceFactsRecordOf, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import { SpaceMismatchError } from "../contract/errors.ts";
@@ -100,7 +101,7 @@ interface Candidate {
 function candidateOf(ownerId: UserId, task: EmbeddingTask, via: EmbeddingTask, connection: EmbeddingConnectionSnapshot): Candidate {
   const dims = embedDimsOf(connection.capability);
   if (dims === undefined) {
-    throw new Error(`the ${via} connection for an embedding generation resolved to a ${connection.capability.kind} model`);
+    throw new DomainInternalFaultError(`the ${via} connection for an embedding generation resolved to a ${connection.capability.kind} model`);
   }
   const space = embedSpaceOf(connection.model, embedDtypeOf(connection.capability));
   return { id: generationIdOf({ ownerId, task, via, connection, space }), space, dims };
@@ -137,7 +138,7 @@ function movesTarget(prior: { readonly generationId: string } | undefined, id: E
 
 interface ResolveAttempt {
   readonly ctx: TargetResolveCtx;
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly task: EmbeddingTask;
   readonly via: EmbeddingTask;
   readonly proven: EmbedGenerationId | undefined;
@@ -146,7 +147,7 @@ interface ResolveAttempt {
 
 // What `via` resolves to now. Resolution can span provider/catalog work, so it is read twice and the later answer
 // wins: an older slow resolver cannot land after a newer binding and reset the target backwards.
-async function resolveCurrentConnection(ctx: TargetResolveCtx, ownerId: UserId, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot> {
+async function resolveCurrentConnection(ctx: TargetResolveCtx, ownerId: AdmittedFunder, via: EmbeddingTask): Promise<EmbeddingConnectionSnapshot> {
   // Runs inside the owner's binding queue, which pins the target every writer of the owner's space shares; no one
   // caller's cancel may leave it half-moved, and each resolve keeps its own deadline.
   const signal = new AbortController().signal;
@@ -195,7 +196,7 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
     if (attempt === 0) {
       return await resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven, attempt: 1 });
     }
-    throw new Error("embedding generation target kept changing while the sweep was starting");
+    throw new DomainInternalFaultError("embedding generation target kept changing while the sweep was starting");
   }
   return { id, task, via, epoch: row.epoch, space, connection, dims };
 }

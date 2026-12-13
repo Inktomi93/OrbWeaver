@@ -205,7 +205,6 @@ export const serializedSpanSchema = z.strictObject({
 export type SerializedSpan = z.infer<typeof serializedSpanSchema>;
 
 const requestTraceTotalsSchema = z.strictObject({ spanCount: z.int(), dbSpanCount: z.int(), dbDurationMs: z.number(), providerDurationMs: z.number() });
-export type RequestTraceTotals = z.infer<typeof requestTraceTotalsSchema>;
 
 /** One sealed request trace: the `GET /api/_debug/traces/:requestId` response. */
 export const requestTraceSchema = serializedSpanSchema

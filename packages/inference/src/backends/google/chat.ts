@@ -4,7 +4,7 @@
 
 import { WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { cachePolicyContextOf, providerLogger, resolvedScrubSet, typedTurnFailure } from "#backends/http";
+import { cachePolicyContextOf, providerLogger, resolvedScrubSet, scrubbedText, typedTurnFailure } from "#backends/http";
 import type { WirePlan } from "#backends/language-model";
 import {
   buildWirePlan,
@@ -26,7 +26,7 @@ import {
   servedTierWarnings,
   witnessBook,
 } from "#backends/wire";
-import type { ChatResult, GoogleChatRequest, ProviderError, ScrubbedWarning } from "#contract";
+import type { ChatResult, GoogleChatRequest, ProviderError, ScrubbedText, ScrubbedWarning } from "#contract";
 import { chatLabelOf, generationOf, generationReadOf } from "#contract";
 import type { ComposedTurn, ComposeRefusal } from "#src/contract/compose.ts";
 import { googleModelId } from "#src/contract/google-model.ts";
@@ -90,7 +90,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const classify = (err: unknown): ProviderError =>
     typedTurnFailure(err, { label, secrets, wire: connection.wire, now: deps.now, log, model: connection.model, mode: structured.mode });
   const turn = openHostedTurn({ req, deps, label, classify, cachePolicy: composed.cache, secrets });
-  const nativeIdentity: { servedModel: string | null } = { servedModel: null };
+  const nativeIdentity: { servedModel: ScrubbedText | null } = { servedModel: null };
   // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
   const attempt = { book: witnessBook(), logprobs: logprobTap(WIRE.googleGenerativeAi, knobs.logprobs) };
   const options = googleOptions(req, composed, generation, warnings);
@@ -116,7 +116,8 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         {
           onRaw: (raw) => {
             witnessUnmodelledGoogleParts(raw, book);
-            nativeIdentity.servedModel = googleServedModelOf(raw) ?? nativeIdentity.servedModel;
+            const served = googleServedModelOf(raw);
+            nativeIdentity.servedModel = served === null ? nativeIdentity.servedModel : scrubbedText(served, secrets);
             logprobs.onRaw(raw);
           },
         },
@@ -128,7 +129,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   // `serviceTier` is no placed option: it rides the user's own body, which this wire always merges.
   warnings.push(...servedTierWarnings(googleServedTierOf(drain.providerMetadata), connection.extras?.[GOOGLE_OPTION_KEY.serviceTier], connection, secrets));
   const finishedAt = deps.now();
-  const refusal = googleRefusalOf(drain, connection.model, finishedAt);
+  const refusal = googleRefusalOf(drain, connection.model, finishedAt, secrets);
   foldWitnesses({
     report: attempt.book.report(),
     answered: refusal !== null || hasOutcome(drain),

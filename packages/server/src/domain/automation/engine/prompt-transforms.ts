@@ -99,7 +99,7 @@ function buildRuleTransform(deps: PromptTransformIndexDeps, rule: RuleRow, spec:
       // Re-proving the author's host seat on every apply is what stops a former host rewriting the room's drafts,
       // steered by globals on their own account. It runs after the env reads, so only synchronous work separates the
       // verdict from the rewrite: an author disabled while those reads were in flight is still refused.
-      if (!(await holdsChatHostAuthority(deps, spec.chatId, rule.ownerId))) {
+      if ((await holdsChatHostAuthority(deps, spec.chatId, rule.ownerId)) === null) {
         return draft;
       }
       const verdict = evaluatePredicate(rule.predicateCel, celEnv, true);

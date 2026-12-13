@@ -9,8 +9,8 @@
 // server delivers, so the timed-out and ended verdicts cannot be a server that never worked.
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
-import type { ChatId } from "@orb/kit/ids";
-import { ID_PREFIX } from "@orb/kit/ids";
+import type { ChatId, SocketId } from "@orb/kit/ids";
+import { brandedId, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { afterEach, describe } from "vitest";
@@ -20,6 +20,7 @@ import { collectChatRoomFrames, deliveredText, readStreamEvent, requireSatisfied
 const IDS = createSeededIds();
 const CHAT = IDS.typeId(ID_PREFIX.chat);
 const OTHER_CHAT = IDS.typeId(ID_PREFIX.chat);
+const socket = (): SocketId => brandedId("SocketId").parse(IDS.uuid());
 /** Long enough that the satisfied arm never races it, short enough that the timed-out arm stays cheap. */
 const SHORT_TIMEOUT_MS = 300;
 const SATISFIED_TIMEOUT_MS = 10_000;
@@ -79,6 +80,7 @@ describe("collectChatRoomFrames verdict", () => {
       "hold",
     );
     const collection = await collectChatRoomFrames({
+      socketId: socket(),
       baseUrl,
       headers: {},
       chatId: CHAT,
@@ -93,7 +95,14 @@ describe("collectChatRoomFrames verdict", () => {
 
   test("TIMED OUT — a stream that never satisfies `until` is a timed-out verdict, never an empty success", async () => {
     const baseUrl = await scriptedRoom([roomFrame(1, "noise", OTHER_CHAT)], "hold");
-    const collection = await collectChatRoomFrames({ baseUrl, headers: {}, chatId: CHAT, until: (values) => values.length > 0, timeoutMs: SHORT_TIMEOUT_MS });
+    const collection = await collectChatRoomFrames({
+      socketId: socket(),
+      baseUrl,
+      headers: {},
+      chatId: CHAT,
+      until: (values) => values.length > 0,
+      timeoutMs: SHORT_TIMEOUT_MS,
+    });
     expect(collection.outcome).toBe("timed-out");
     expect(collection.values).toEqual([]);
     expect(() => requireSatisfied(collection, "member live")).toThrow(/member live.*timed-out/u);
@@ -102,6 +111,7 @@ describe("collectChatRoomFrames verdict", () => {
   test("STREAM ENDED — the server closing before `until` held is its own verdict, not satisfaction", async () => {
     const baseUrl = await scriptedRoom([roomFrame(1, "delta")], "end");
     const collection = await collectChatRoomFrames({
+      socketId: socket(),
       baseUrl,
       headers: {},
       chatId: CHAT,
@@ -124,6 +134,7 @@ describe("collectChatRoomFrames verdict", () => {
       "hold",
     );
     const collection = await collectChatRoomFrames({
+      socketId: socket(),
       baseUrl,
       headers: {},
       chatId: CHAT,
@@ -146,6 +157,7 @@ describe("collectChatRoomFrames verdict", () => {
     };
     const baseUrl = await scriptedRoom([JSON.stringify(observed)], "hold");
     const collection = await collectChatRoomFrames({
+      socketId: socket(),
       baseUrl,
       headers: {},
       chatId: CHAT,
@@ -170,6 +182,7 @@ describe("collectChatRoomFrames verdict", () => {
     );
     await expect(
       collectChatRoomFrames({
+        socketId: socket(),
         baseUrl,
         headers: {},
         chatId: CHAT,

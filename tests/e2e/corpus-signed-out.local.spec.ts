@@ -1,6 +1,5 @@
 // The router's auth guard on the local corpus: a signed-out alias or invite survives the redirect to sign-in, overlapping
 // navigations settle on the latest one, and a signed-in invite handoff scrubs only its own query fields.
-import { randomBytes } from "node:crypto";
 import { SIGNUP_MAX_TTL_MS } from "@orb/contracts/chat";
 import { handleSchema, viewerViewSchema } from "@orb/contracts/identity";
 import type { Handle } from "@orb/kit/ids";
@@ -17,7 +16,7 @@ import type { ActorClient } from "./support/actors.ts";
 import { loginLocal } from "./support/actors.ts";
 import { waitForAppReady } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
-import { BROWSER_PROJECTS, CORPUS_LOCAL_PASSWORDS, SELECTED_LOCAL_CORPUS_FIXTURE } from "./support/modes.ts";
+import { BROWSER_PROJECTS, CORPUS_LOCAL_PASSWORDS, runOnlyPassword, SELECTED_LOCAL_CORPUS_FIXTURE } from "./support/modes.ts";
 import { serverNow } from "./support/server-clock.ts";
 import { WAIT_SETTLE_MS } from "./support/timeouts.ts";
 
@@ -25,7 +24,6 @@ const AUTH_ME = "**/api/auth/me";
 // Long enough that a second guard read, if anything starts one, is still out when the first redirect lands.
 const GUARD_READ_BUDGET_MS = 1200;
 const APP_FAILURE = "[data-app-failure]";
-const PASSWORD_BYTES = 16;
 
 function capturedOwner(): { readonly handle: Handle; readonly password: string } {
   const owner = SELECTED_LOCAL_CORPUS_FIXTURE?.wire.reads["sessions.me"][0]?.output;
@@ -106,7 +104,7 @@ async function withMemberInvite(baseURL: string, info: TestInfo, run: (token: st
   // The local stack's database is shared by every cell of a run, so each project mints its own host.
   const account = {
     handle: handleSchema.parse(`rt3-host-${info.project.name.replace("corpus-local-", "")}`),
-    password: randomBytes(PASSWORD_BYTES).toString("hex"),
+    password: runOnlyPassword(),
   };
   await owner.trpc.admin.createUser.mutate(account);
   const host = await loginLocal(baseURL, account.handle, account.password);

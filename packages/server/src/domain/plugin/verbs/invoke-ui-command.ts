@@ -24,8 +24,8 @@
 // or persist the draft.
 
 import type { InvocationChat, PluginCommandArgSpec, PluginCommandArgValue, PluginCommandRegistration, PluginUiOutcome } from "@orb/contracts/plugin";
-import { pluginCommandArgsSchema, pluginComposerDraftSchema } from "@orb/contracts/plugin";
-import { DomainNotFoundError } from "@orb/kit/errors";
+import { PLUGIN_REFUSAL_CODE, pluginCommandArgsSchema, pluginComposerDraftSchema } from "@orb/contracts/plugin";
+import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import { z } from "zod";
 import { asPluginActionError, PluginNotFoundError } from "../contract/errors.ts";
 import type { InvokeUiCommandParams } from "../contract/params.ts";
@@ -45,7 +45,10 @@ function validateCommandValues(
 ): Record<string, PluginCommandArgValue> {
   const parsed = pluginCommandArgsSchema(specs).safeParse(values ?? {});
   if (!parsed.success) {
-    throw new Error(`plugin host: invalid arguments for command '${name}' — ${z.prettifyError(parsed.error)}`);
+    throw new DomainOperationError(
+      PLUGIN_REFUSAL_CODE.commandArgsInvalid,
+      `plugin host: invalid arguments for command '${name}' — ${z.prettifyError(parsed.error)}`,
+    );
   }
   return parsed.data;
 }
@@ -56,14 +59,14 @@ function validateComposerDraftMode(
   existing: NonNullable<Awaited<ReturnType<typeof getById>>>,
 ): void {
   if ((command.composerDraft === true) !== (params.composerDraft !== undefined)) {
-    throw new Error("plugin host: this command requires its declared invocation mode");
+    throw new DomainOperationError(PLUGIN_REFUSAL_CODE.commandModeMismatch, "plugin host: this command requires its declared invocation mode");
   }
   if (params.composerDraft === undefined) {
     return;
   }
   pluginComposerDraftSchema.parse(params.composerDraft);
   if (params.chatId === null || existing.status !== "enabled" || !existing.grantedCapabilities.includes("ui.surface")) {
-    throw new Error("plugin host: a composer draft requires an enabled, granted plugin in a current room");
+    throw new DomainOperationError(PLUGIN_REFUSAL_CODE.draftUnavailable, "plugin host: a composer draft requires an enabled, granted plugin in a current room");
   }
 }
 
@@ -91,7 +94,7 @@ async function revalidateDraftStanding(
   // The final standing decision must follow every awaited room check.
   const current = await getById(ctx.db, caller.userId, pluginId);
   if (current?.status !== "enabled" || !current.grantedCapabilities.includes("ui.surface") || registry.get(pluginId) !== resident) {
-    throw new Error("plugin host: this draft action is no longer available");
+    throw new DomainOperationError(PLUGIN_REFUSAL_CODE.draftUnavailable, "plugin host: this draft action is no longer available");
   }
 }
 
@@ -110,12 +113,12 @@ export function createInvokeUiCommand(ctx: PluginContext, registry: PluginRegist
     // (2) RESIDENCE — the caller's own plugin must be enabled to hold a live command handler.
     const resident = registry.get(pluginId);
     if (resident === undefined) {
-      throw new Error("plugin host: this plugin is not enabled — no command to run");
+      throw new DomainOperationError(PLUGIN_REFUSAL_CODE.notEnabled, "plugin host: this plugin is not enabled — no command to run");
     }
     // (3) COMMAND — a command this instance registered (own plugin ⇒ safe refusal, no foreign existence leaked).
     const command = resident.instance.commands.find((c) => c.name === name);
     if (command === undefined) {
-      throw new Error(`plugin host: no command '${name}' on this plugin`);
+      throw new DomainOperationError(PLUGIN_REFUSAL_CODE.commandMissing, `plugin host: no command '${name}' on this plugin`);
     }
     validateComposerDraftMode(params, command, existing);
     // (3a) TYPED ARGS — the membrane trust boundary, re-derived from the resident command's OWN specs.

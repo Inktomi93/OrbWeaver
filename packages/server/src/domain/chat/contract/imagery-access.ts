@@ -2,7 +2,7 @@ import type { GetCharacterCardOp } from "@orb/contracts/character";
 import type { CallerInChatOp, ResolveRoomRunAsOp, ResolveViewerVisibility } from "@orb/contracts/chat";
 import type { Principal, ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { RoleClientsWithSignal } from "@orb/inference";
-import type { CharacterId, ChatId, ConsentingHostId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, ConsentingHostId, UserId } from "@orb/kit/ids";
 import type { ExtractQuiet, ExtractQuietDeps, ExtractQuietParams } from "./context.ts";
 
 export interface ImageryRoomAccessDeps {
@@ -32,7 +32,7 @@ export interface VisibleExtractQuietParams
 export type VisibleExtractQuiet = (params: VisibleExtractQuietParams) => ReturnType<ExtractQuiet>;
 
 export interface VisibleExtractQuietDeps extends Pick<ExtractQuietDeps, "db" | "now" | "resolveUtilityPresetParams" | "resolveUserMacroDefs"> {
-  readonly roleClientsFor: (userId: UserId) => Promise<Pick<RoleClientsWithSignal, "summarize">>;
+  readonly roleClientsFor: (funder: AdmittedFunder) => Promise<Pick<RoleClientsWithSignal, "summarize">>;
   readonly getCard: GetCharacterCardOp;
   readonly resolveHostPrincipal: ResolveHostPrincipalOp;
   readonly resolveViewerVisibility: ResolveViewerVisibility;

@@ -1,0 +1,14 @@
+schema_version: "1.0"
+name: "drop-unnecessary-optional-chain"
+version: "0.1.0"
+description: "Drop an optional chain whose receiver cannot be nullish, at the sites @typescript-eslint/no-unnecessary-condition listed."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.ts
+engine: "2.2"

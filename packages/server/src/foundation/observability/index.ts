@@ -34,6 +34,7 @@ export {
 export { recordMemoryLog } from "./memory-log.ts";
 export { createRequestObservability } from "./middleware.ts";
 export { createObservabilityRings } from "./rings.ts";
+export { spanText, wrapDbClient } from "./span-text.ts";
 export type { StructuredLane } from "./structured-retry.ts";
 export { traceStructuredRetry } from "./structured-retry.ts";
 export {
@@ -43,5 +44,4 @@ export {
   setSpanAttrs,
   span,
   withRequestSpan,
-  wrapDbClient,
 } from "./tracing.ts";

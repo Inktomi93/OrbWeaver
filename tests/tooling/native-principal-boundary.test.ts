@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
+import { MINT_IMPORTERS } from "../../.dependency-cruiser.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
 import { cruiseRules, fires, unresolvable } from "./_native-cruise.ts";
 
@@ -13,7 +14,8 @@ const ordinary = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: 
 const SERVER = "packages/server/src";
 const VERB = `${SERVER}/domain/chat/verbs/principal-probe.ts`;
 const ENGINE = `${SERVER}/domain/chat/engine/principal-probe.ts`;
-const MINT = `${SERVER}/entry/auth/principal-mint.ts`;
+const MINT = MINT_IMPORTERS.principal.mint;
+const PRINCIPAL_MINT_RULE = "mint-importers-principal" satisfies `mint-importers-${keyof typeof MINT_IMPORTERS}`;
 const SEAM = `${SERVER}/entry/auth/seam.ts`;
 const BRIDGE = `${SERVER}/entry/compose/chat.ts`;
 const ASSERTION = "orb/principal-assertion";
@@ -802,7 +804,7 @@ test.for([
         ? `export const read=import(${source}).then(m=>m.mintPrincipal);`
         : `import { mintPrincipal } from ${source}; export const read=mintPrincipal;`,
   });
-  const violations = await cruiseRules(root, [row.from], ["principal-mint-owners"]);
+  const violations = await cruiseRules(root, [row.from], [PRINCIPAL_MINT_RULE]);
   expect(unresolvable(violations)).toEqual([]);
-  expect(fires(violations, "principal-mint-owners", [row.from])).toBe(row.blocked);
+  expect(fires(violations, PRINCIPAL_MINT_RULE, [row.from])).toBe(row.blocked);
 });

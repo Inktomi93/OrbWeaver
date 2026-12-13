@@ -2,6 +2,7 @@
 // asset rows stay byte-for-byte unchanged.
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-wiki.ts
 
+import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { assets, documents, workloads } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { ARTICLE, rootFor } from "../verbs/scrape/scrape-wiki.fixtures.ts";
@@ -18,7 +19,7 @@ test.each([
   const before = await root.db.select().from(workloads);
   const storedAssets = await root.db.select().from(assets);
   await expect(root.services.databank.scrapeWiki({ signal: new AbortController().signal, principal, url: ARTICLE })).rejects.toMatchObject({
-    code: "scrape_failed",
+    code: SCRAPE_FAILED_OP_CODE,
   });
   expect(requests).toHaveLength(1);
   expect(await root.db.select().from(documents)).toEqual([]);

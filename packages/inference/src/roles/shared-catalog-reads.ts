@@ -3,7 +3,7 @@
 // caller holds (`sharedCatalogDial`), and each waiter races its own abort against the shared answer. This module is the
 // only holder of that dial, and every verb below takes the read's arguments without a dial and hands none back, so a
 // warm's callback (`roles/catalog-warms.ts`), which must dial through the dial it is handed, has no way to reach it:
-// policy `catalog-dial-mint-importers` refuses `catalog-warms.ts` the mint, and `CatalogMirrors` states no shared dial.
+// policy `mint-importers-catalog-dial` refuses `catalog-warms.ts` the mint, and `CatalogMirrors` states no shared dial.
 
 import type { ModelCatalogEntry } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";

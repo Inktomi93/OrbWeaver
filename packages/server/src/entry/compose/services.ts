@@ -56,10 +56,10 @@ import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { readSeedWordList, SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, OwnSpanAttrs, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
 import { claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
-import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
@@ -166,7 +166,7 @@ import { createAttachOwnedBooksByName, createImportStandaloneLorebooks } from "#
 import { APP_NAME, APP_URL } from "#foundation/config";
 import type { Env } from "#foundation/env/record";
 import { allowedHostsInput, installKind, publicAddresses } from "#foundation/env/record";
-import type { AuditWiring, Logger, ObservabilityRings, WireCaptureSpill } from "#foundation/observability";
+import type { AuditWiring, Logger, ObservabilityRings, SpanAttrs, WireCaptureSpill } from "#foundation/observability";
 import {
   addSpanEvent,
   buddyTurnOutcome,
@@ -488,7 +488,8 @@ function turnOutcomeRecorderOf(
 function inferenceSpanOf(deps: ServicesDeps): InferenceDeps["span"] {
   return (
     deps.providerSeams?.span ??
-    (<T>(name: string, fn: () => Promise<T> | T, attrs?: Parameters<InferenceDeps["span"]>[2]): Promise<T> => span(name, () => fn(), attrs))
+    (<T, const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs> = Record<never, never>>(name: string, fn: () => Promise<T> | T, attrs?: Attrs): Promise<T> =>
+      span<T, Attrs>(name, () => fn(), attrs))
   );
 }
 
@@ -784,8 +785,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     scheduleTimeoutUnref: timers.timeoutUnref,
     log: deps.logger,
     span: inferenceSpanOf(deps),
-    superviseDetached: (name, attrs, operation) => background.supervise(`inference:${newOpaqueId()}`, name, attrs, operation),
-    addSpanEvent,
+    superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs, operation: () => unknown): void =>
+      background.supervise<Attrs>(`inference:${newOpaqueId()}`, name, attrs, operation),
+    addSpanEvent: <const Attrs extends Readonly<Record<string, string | number | boolean>> & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs): void =>
+      addSpanEvent<Attrs>(name, attrs),
     securityEvent: (kind, fields) => securityEvent(kind, { ...fields }, undefined, deps.logger),
     env: {
       // The runtime port reads an absent executable as `undefined`; the record states it as `null`.
@@ -847,11 +850,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   // The funder's REAL principal by userId (D135 clause G — READ off `users.role` through the one row→Principal
   // home, never stamped). The binder every seam receives: the runtime's per-funder fold over
-  // `connection_bindings` (§7.1) under that user's own Principal.
+  // `connection_bindings` (§7.1) under that user's own Principal. The resolver reads no `enabled` gate, so the spend
+  // binder takes only an `AdmittedFunder`: the read that minted it already proved the account enabled.
   const resolveFunderPrincipal = createHostPrincipalResolver(sessions);
   const isBoxOwner = createBoxOwnerRead(sessions);
-  const roleClientsFor = async (funderUserId: UserId, actor?: BindingActor): Promise<RoleClientsWithSignal> =>
-    runtime.roleClientsFor(await resolveFunderPrincipal(funderUserId), actor);
+  const roleClientsFor = async (funder: AdmittedFunder, actor?: BindingActor): Promise<RoleClientsWithSignal> =>
+    runtime.roleClientsFor(await resolveFunderPrincipal(funder), actor);
   const resolveEmbeddingConnection = createResolveEmbeddingConnection(runtime, resolveFunderPrincipal);
   const localModelReadiness = { logger: deps.logger, resolve: runtime.resolve, readiness: runtime.localLight.readiness, principalOf: resolveFunderPrincipal };
   const searchModelReadiness = createSearchModelReadiness(localModelReadiness);
@@ -1581,7 +1585,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
     setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
     scheduleTimeout: timers.timeout,
-    superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
+    superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs, operation: () => Promise<void>): void =>
+      background.supervise<Attrs>(`buddy:${newOpaqueId()}`, name, attrs, operation),
     generatePicture: imagery.generatePicture,
     editImage: (params) => imagery.editImage(params),
     readOwnedAssetBytes: (principal, assetId) => assets.readOwnedAssetBytes(principal, assetId),

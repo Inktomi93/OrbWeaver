@@ -25,11 +25,12 @@
 // Two facts, two drivers; deleting the poll would silently freeze the counts mid-run.
 
 import type { IngestRunResult, ReindexMode, ReindexScope } from "@orb/contracts/databank";
+import { admitFunder } from "@orb/contracts/identity";
 import { documents } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { chunkText } from "@orb/kit/chunk";
-import type { DocumentId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, DocumentId, UserId } from "@orb/kit/ids";
 import { eq } from "drizzle-orm";
 import { isAborted } from "#primitives/abort";
 import { DatabankNoEmbedSpaceError } from "../contract/errors.ts";
@@ -52,8 +53,8 @@ interface RunDocumentArgs {
   readonly signal: AbortSignal;
   readonly acc: IngestAccumulator;
   readonly touchedOwners: Set<UserId>;
-  /** The pass's enabled read, resolved once per owner. */
-  readonly ownerEnabled: (ownerId: UserId) => Promise<boolean>;
+  /** The pass's enabled read, resolved once per owner: the owner as a funder, or `null` when disabled. */
+  readonly admittedOwner: (ownerId: UserId) => Promise<AdmittedFunder | null>;
 }
 
 /** Accumulate per-document counts into the run-level result. */
@@ -98,9 +99,9 @@ class IngestAccumulator {
 
 /** Chunk + embed + prune ONE document's derived layer. Throws only on a genuinely failed embed (the caller
  *  records it as data); returns the per-document counts on success. */
-async function ingestOne(ctx: DatabankContext, doc: LoadedDocument, signal: AbortSignal): Promise<DocCounts> {
+async function ingestOne(ctx: DatabankContext, doc: LoadedDocument, funder: AdmittedFunder, signal: AbortSignal): Promise<DocCounts> {
   const settings = await ctx.getDatabankSettings(doc.ownerId);
-  const space = await ctx.getActiveEmbedSpace(doc.ownerId, signal);
+  const space = await ctx.getActiveEmbedSpace(funder, signal);
   if (space === null) {
     throw new DatabankNoEmbedSpaceError();
   }
@@ -113,7 +114,7 @@ async function ingestOne(ctx: DatabankContext, doc: LoadedDocument, signal: Abor
     }
     const stored = await ctx.embeddingsStore({
       lens: "chunk",
-      ownerId: doc.ownerId,
+      ownerId: funder,
       content: chunk.content,
       model: space.model,
       fkRefs: { documentId: doc.id, chunkIdx: chunk.idx, charStart: chunk.start, charEnd: chunk.end },
@@ -163,8 +164,8 @@ async function maybeReExtract(ctx: DatabankContext, doc: LoadedDocument, acc: In
  *  they were, so the first pass after a re-enable embeds what the document is missing. */
 async function admitDocument(
   ctx: DatabankContext,
-  { documentId, signal, acc, ownerEnabled }: Pick<RunDocumentArgs, "documentId" | "signal" | "acc" | "ownerEnabled">,
-): Promise<LoadedDocument | undefined> {
+  { documentId, signal, acc, admittedOwner }: Pick<RunDocumentArgs, "documentId" | "signal" | "acc" | "admittedOwner">,
+): Promise<{ readonly doc: LoadedDocument; readonly funder: AdmittedFunder } | undefined> {
   if (isAborted(signal)) {
     return undefined;
   }
@@ -173,11 +174,12 @@ async function admitDocument(
     // A document deleted between enqueue and dispatch — no work, no failure (its chunks CASCADEd away).
     return undefined;
   }
-  if (!(await ownerEnabled(doc.ownerId))) {
+  const funder = await admittedOwner(doc.ownerId);
+  if (funder === null) {
     acc.addSkipped();
     return undefined;
   }
-  return doc;
+  return { doc, funder };
 }
 
 /** Resolve the document id set a reindex covers. `document` scope → the one id (owner-checked when scoped);
@@ -209,23 +211,24 @@ function announceIngest(ctx: DatabankContext, touchedOwners: ReadonlySet<UserId>
 export function createDatabankIngest(input: DbAssemblyInput<DatabankContext>): DatabankIngest {
   const ctx: DatabankContext = { ...input, db: databaseForOwner(input.db) };
   // One enabled read per owner per pass, however many of their documents it covers.
-  const enabledReads = (): RunDocumentArgs["ownerEnabled"] => {
-    const owners = new Map<UserId, Promise<boolean>>();
-    return (ownerId) => owners.getOrInsertComputed(ownerId, () => ctx.resolveUserEnabled(ownerId));
+  const enabledReads = (): RunDocumentArgs["admittedOwner"] => {
+    const owners = new Map<UserId, Promise<AdmittedFunder | null>>();
+    return (ownerId) => owners.getOrInsertComputed(ownerId, () => admitFunder(ctx.resolveUserEnabled, ownerId));
   };
   const runDocument = async (args: RunDocumentArgs): Promise<void> => {
     const { documentId, mode, signal, acc, touchedOwners } = args;
-    const doc = await admitDocument(ctx, args);
-    if (doc === undefined) {
+    const admitted = await admitDocument(ctx, args);
+    if (admitted === undefined) {
       return;
     }
+    const { doc, funder } = admitted;
     acc.addDocument();
     touchedOwners.add(doc.ownerId);
     // the failure is stored by `acc.addFailure(documentId, error)` in the catch below, which pushes onto `failed[]`; `acc.result()` returns that list as `IngestRunResult.failed` to the ingest/reindex caller. A cancelled pass drops it on purpose (the rerun resumes the document). Ends if `result()` stops returning `failed`.
     try {
       const source = mode === "re-extract" ? await maybeReExtract(ctx, doc, acc, signal) : doc;
       if (!isAborted(signal)) {
-        acc.addCounts(await ingestOne(ctx, source, signal));
+        acc.addCounts(await ingestOne(ctx, source, funder, signal));
       }
     } catch (error) {
       // An abort that cut off the embed's wait on the model is the pass being cancelled, not this document
@@ -241,7 +244,7 @@ export function createDatabankIngest(input: DbAssemblyInput<DatabankContext>): D
       const acc = new IngestAccumulator();
       const touchedOwners = new Set<UserId>();
       try {
-        await runDocument({ documentId, mode: "chunk-embed", signal, acc, touchedOwners, ownerEnabled: enabledReads() });
+        await runDocument({ documentId, mode: "chunk-embed", signal, acc, touchedOwners, admittedOwner: enabledReads() });
         return acc.result();
       } finally {
         announceIngest(ctx, touchedOwners);
@@ -253,14 +256,14 @@ export function createDatabankIngest(input: DbAssemblyInput<DatabankContext>): D
       // the owners whose documents it already re-embedded (an abort mid-pass would otherwise leave half-new
       // chunk counts on every device until something unrelated moved).
       const touchedOwners = new Set<UserId>();
-      const ownerEnabled = enabledReads();
+      const admittedOwner = enabledReads();
       try {
         const ids = await resolveReindexIds(ctx, ownerId, scope);
         for (const [index, id] of ids.entries()) {
           if (isAborted(signal)) {
             break;
           }
-          await runDocument({ documentId: id, mode, signal, acc, touchedOwners, ownerEnabled });
+          await runDocument({ documentId: id, mode, signal, acc, touchedOwners, admittedOwner });
           onProgress?.(index + 1, ids.length);
         }
         return acc.result();

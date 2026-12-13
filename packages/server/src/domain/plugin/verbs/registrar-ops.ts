@@ -3,7 +3,7 @@
 import type { InvocationChat, PluginHandlerRef } from "@orb/contracts/plugin";
 import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_READ_CONTENT_MAX_CHARS, pluginToolWireName, pluginTransformId } from "@orb/contracts/plugin";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { createDetachedSupervision } from "#foundation/observability";
+import { createDetachedSupervision, spanText } from "#foundation/observability";
 import type { PluginRegistrarDeps, PluginRegistrarOps } from "../contract/registrar-ops.ts";
 import { buildPluginPromptTransform, capFactContent } from "../substrate/registrar.ts";
 
@@ -71,7 +71,7 @@ export function createPluginRegistrarOps(deps: PluginRegistrarDeps): PluginRegis
           }
           const argsJson = JSON.stringify(capFactContent(fact, PLUGIN_READ_CONTENT_MAX_CHARS));
           // Delivery rechecks the installer after fan-out admission; a departure or a disable while queued admits no guest.
-          superviseDetached(deps.newEventId(), "plugin.event.deliver", { eventType: fact.type, pluginSlug: scope.slug }, async () => {
+          superviseDetached(deps.newEventId(), "plugin.event.deliver", { eventType: fact.type, pluginSlug: spanText(scope.slug) }, async () => {
             let eventChat: InvocationChat | null = null;
             if (fact.chatId !== null) {
               // A malformed guest-wire chat id names no room the installer can read, so nothing is delivered.

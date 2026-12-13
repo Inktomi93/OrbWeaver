@@ -1,6 +1,7 @@
 // A mixed-owner batch consults the production present-host query for every row before admitting any vector write.
 
 import type { StoreSegmentParams } from "@orb/contracts/chat";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { createMemoryEmbeddingOps } from "@orb/server/domain/embeddings";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -33,11 +34,11 @@ test("an own segment stores; a later foreign row refuses the flood by name; a de
   const {
     view: { chat: neighbor },
   } = await seedChat(root, { principal: neighborHost, characterIds: [] });
-  const generation = await root.app.embeddings.resolveGeneration(ownHost.userId, "embed");
+  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(ownHost), "embed");
   const storeSegments = vi.fn(root.app.embeddings.storeSegments);
   const ops = createMemoryEmbeddingOps({ resolveChatHostUserId: presentHostOf(root), embeddings: { ...root.app.embeddings, storeSegments } });
   const base: StoreSegmentParams = {
-    ownerId: ownHost.userId,
+    ownerId: ownFunderOf(ownHost),
     model: generation.space,
     generationId: generation.id,
     generationEpoch: generation.epoch,

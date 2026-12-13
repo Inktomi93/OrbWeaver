@@ -416,8 +416,11 @@ export const createCharacterSchema = z
 export type CreateCharacterInput = z.infer<typeof createCharacterSchema>;
 
 /** Clamp a string to `max` (null/undefined pass through) — the string half of the import repair. */
-function clampStr<T extends string | null | undefined>(v: T, max: number): T {
-  return typeof v === "string" && v.length > max ? (v.slice(0, max) as T) : v;
+function clampStr(v: string, max: number): string;
+function clampStr(v: string | undefined, max: number): string | undefined;
+function clampStr(v: string | null | undefined, max: number): string | null | undefined;
+function clampStr(v: string | null | undefined, max: number): string | null | undefined {
+  return typeof v === "string" && v.length > max ? v.slice(0, max) : v;
 }
 
 /**
@@ -706,6 +709,8 @@ export type CharacterCardV3 = z.infer<typeof characterCardV3Schema>;
  *  refusal is TOTAL (no row was written / the other card is untouched) and the user can act on it: the
  *  handle is derived from the name, so a different name resolves it. */
 export const CHARACTER_HANDLE_CONFLICT_OP_CODE = "handle_conflict" as const;
+/** A list cursor minted under one sort, handed back with another. */
+export const CURSOR_SORT_MISMATCH_OP_CODE = "cursor_sort_mismatch" as const;
 
 /** A create/update tried to occupy the `__group__*` synthetic namespace, which the app mints for group
  *  rooms and no user-authored card may claim. */

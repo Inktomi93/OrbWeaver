@@ -5,7 +5,7 @@
 // @subject packages/client/src/features/app-shell/components/modal-host.tsx
 import { spawn } from "node:child_process";
 import { testId } from "@orb/client/lib";
-import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_REFUSAL_CODE, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { seedShellState, watchToastMounts } from "@orb/testkit/browser/spec";
@@ -223,7 +223,7 @@ test("a refused command run says the guest's reason in the open argument form an
   await openRoomWithRoutes(page, root, corpus, {
     show: (chatId) => mount<typeof PluginRoomShellStory>(STORY, { chatId }),
     overrides: serveCorpusProcedures(caller, ["plugin.invokeUiCommand"], () =>
-      trpcError({ code: "BAD_REQUEST", message: GUEST_REFUSAL, reason: "plugin_action_failed" }),
+      trpcError({ code: "BAD_REQUEST", message: GUEST_REFUSAL, reason: PLUGIN_REFUSAL_CODE.actionFailed }),
     ),
   });
   await pickFromPalette(page, command);

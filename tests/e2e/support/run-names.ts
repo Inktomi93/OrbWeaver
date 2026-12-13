@@ -2,6 +2,8 @@
 // name apart from every earlier run's rows, which a dev-target run's database still holds; the worker band keeps
 // it apart from every other name in this run.
 
+import type { SocketId } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
 import type { SeededIds } from "@orb/testkit/iso";
 import { test } from "@playwright/test";
 import { E2E_RUN_TOKEN } from "./modes.ts";
@@ -25,4 +27,19 @@ export function runIds(): SeededIds {
 /** `<prefix>-<run token>-<seeded uuid>`, drawn from the calling test's worker band; call it inside a test or hook. */
 export function runName(prefix: string): string {
   return `${prefix}-${E2E_RUN_TOKEN}-${runIds().uuid()}`;
+}
+
+// A handle admits `SIGNUP_HANDLE_MAX_CHARS`, which the full run name exceeds. Six hex digits of the token's UUID tail
+// keep the run apart; the seeded UUID's last eight hex digits are its counter, so they keep the draw apart.
+const RUN_TAIL_HEX = 6;
+const DRAW_COUNTER_HEX = 8;
+
+/** A stream socket id for one collection, drawn like {@link runName}: a worker started after a failure takes a new band. */
+export function runSocketId(): SocketId {
+  return brandedId("SocketId").parse(runName("sse-socket"));
+}
+
+/** `<prefix>-<run tail>-<draw counter>`: the short form of {@link runName} for a handle, a subject or a marker. */
+export function runMarker(prefix: string): string {
+  return `${prefix}-${E2E_RUN_TOKEN.slice(-RUN_TAIL_HEX)}-${runIds().uuid().slice(-DRAW_COUNTER_HEX)}`;
 }

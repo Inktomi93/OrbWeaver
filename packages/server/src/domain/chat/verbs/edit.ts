@@ -42,6 +42,7 @@ import type { StatsDelta } from "@orb/contracts/stats";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
 import { assetIdsInContent, stripHiddenSpans } from "@orb/kit/content";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { CharacterId, ChatId, MessageId, PersonaId, UserId } from "@orb/kit/ids";
 import type { MacroFreeze, RandomSource } from "@orb/kit/macro";
 import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
@@ -850,7 +851,7 @@ function editedToolCall(
       return { ...record, deleted: true };
     default: {
       const exhausted: never = action;
-      throw new Error(`unhandled tool edit ${JSON.stringify(exhausted)}`);
+      throw new DomainInternalFaultError(`unhandled tool edit ${JSON.stringify(exhausted)}`);
     }
   }
 }

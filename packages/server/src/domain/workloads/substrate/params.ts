@@ -4,6 +4,7 @@
 // so this file only routes a blob to the right contribution and translates a parse failure into a domain
 // error.
 
+import { admitFunder } from "@orb/contracts/identity";
 import type {
   ModelCallEstimate,
   PriorStageCount,
@@ -21,13 +22,14 @@ import {
   WORKLOAD_KINDS,
   WORKLOAD_NOT_ADMISSIBLE,
   WORKLOAD_OWNER_ONLY_REFUSAL,
+  WORKLOAD_REFUSAL_CODE,
   WORKLOAD_RUN_ACCOUNT_DISABLED,
   WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL,
   WORKLOAD_RUN_ACCOUNT_NOT_OWNER,
   WORKLOAD_RUN_ACCOUNT_REFUSAL,
 } from "@orb/contracts/workloads";
 import { DomainForbiddenError, DomainOperationError } from "@orb/kit/errors";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { WorkloadContributions } from "../contract/contribution.ts";
 import type { RunAsker, WorkloadRunnerDeps, WorkloadServiceContext } from "../contract/service.ts";
 import type { WorkloadReads } from "../contract/workload-row.ts";
@@ -45,7 +47,7 @@ function parseKindParams(contributions: WorkloadContributions, input: StartWorkl
     return { kind: envelope.kind, params } as StartWorkloadInput;
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    const invalid = new DomainOperationError("invalid_params", `"${envelope.kind}" params failed validation: ${detail}`);
+    const invalid = new DomainOperationError(WORKLOAD_REFUSAL_CODE.invalidParams, `"${envelope.kind}" params failed validation: ${detail}`);
     invalid.cause = err;
     throw invalid;
   }
@@ -86,6 +88,19 @@ export async function runAuthorityRefusal<K extends WorkloadKind>(
     return new DomainOperationError(WORKLOAD_RUN_ACCOUNT_NOT_OWNER, WORKLOAD_RUN_ACCOUNT_REFUSAL);
   }
   return null;
+}
+
+/** A claimed run's stored funder, re-proved enabled at claim. The row keeps a plain `UserId`, so only this read brands
+ *  it: a funder disabled after the row was stored stands as a departed one, and the run is refused before it spends. */
+export async function admitRunFunder(deps: Pick<WorkloadRunnerDeps, "isAccountEnabled">, funderUserId: UserId | null): Promise<AdmittedFunder | null> {
+  if (funderUserId === null) {
+    return null;
+  }
+  const funder = await admitFunder(deps.isAccountEnabled, funderUserId);
+  if (funder === null) {
+    throw new DomainOperationError(WORKLOAD_RUN_ACCOUNT_DISABLED, WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL);
+  }
+  return funder;
 }
 
 /** Throw {@link runAuthorityRefusal}'s answer when there is one. */
@@ -177,7 +192,7 @@ export async function countModelCalls<K extends WorkloadKind>(
   contributions: WorkloadContributions,
   kind: K,
   params: WorkloadParamsByKind[K],
-  scope: WorkloadEstimateScope & { readonly funderUserId: UserId | null; readonly before: readonly PriorStageCount[]; readonly signal: AbortSignal },
+  scope: WorkloadEstimateScope & { readonly funderUserId: AdmittedFunder | null; readonly before: readonly PriorStageCount[]; readonly signal: AbortSignal },
 ): Promise<ModelCallEstimate> {
   const estimate = contributions[kind].modelCalls;
   return estimate === undefined ? { calls: null, bound: "exact" } : await estimate({ ...scope, params });

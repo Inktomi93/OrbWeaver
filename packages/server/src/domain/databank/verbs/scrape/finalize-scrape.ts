@@ -7,10 +7,11 @@
 // collapse); this tail assumes the bytes are already in hand and never touches the fetch.
 
 import type { UploadResult } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
 import type { FinalizeScrape, ScrapeName, ScrapeWrite } from "#src/domain/databank/contract/params.ts";
-
 import type { DatabankContext } from "#src/domain/databank/contract/service.ts";
 import { findByImportHash, requireOwnedMeta, toDocumentView } from "#src/domain/databank/persistence/queries.ts";
 import { attachIngestDestination, insertIngestDocument, requireIngestDestination } from "#src/domain/databank/persistence/scope.ts";
@@ -48,7 +49,7 @@ async function finalizeScrape(ctx: DatabankContext, write: ScrapeWrite): Promise
   const existing = await findByImportHash(ctx.db, ownerId, importHash);
   if (existing !== undefined) {
     await attachIngestDestination(ctx, principal, destination, importHash);
-    const counts = await ctx.countChunks({ documentIds: [existing.id], model: await activeSpaceModel(ctx, ownerId, write.signal) });
+    const counts = await ctx.countChunks({ documentIds: [existing.id], model: await activeSpaceModel(ctx, ownFunderOf(principal), write.signal) });
     return { document: toDocumentView(existing, counts.get(existing.id) ?? 0), outcome: "duplicate", ingest: "skipped" };
   }
 
@@ -83,9 +84,9 @@ async function finalizeScrape(ctx: DatabankContext, write: ScrapeWrite): Promise
   if (!created) {
     const winner = await findByImportHash(ctx.db, ownerId, importHash);
     if (winner === undefined) {
-      throw new Error("Atomic ingestion did not produce a document.");
+      throw new DomainInternalFaultError("Atomic ingestion did not produce a document.");
     }
-    const counts = await ctx.countChunks({ documentIds: [winner.id], model: await activeSpaceModel(ctx, ownerId, write.signal) });
+    const counts = await ctx.countChunks({ documentIds: [winner.id], model: await activeSpaceModel(ctx, ownFunderOf(principal), write.signal) });
     return { document: toDocumentView(winner, counts.get(winner.id) ?? 0), outcome: "duplicate", ingest: "skipped" };
   }
 

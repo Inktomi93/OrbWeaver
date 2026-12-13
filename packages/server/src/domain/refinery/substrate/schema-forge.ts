@@ -17,7 +17,7 @@ import {
 } from "@orb/contracts/refinery";
 import type { RoleClients, StructuredOptions } from "@orb/contracts/role-clients";
 import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError, soleItemText } from "@orb/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { z } from "zod";
@@ -61,7 +61,7 @@ const RESPONSE_FORMATS = {
 
 export async function resolveForgeCall(
   ctx: RefineryContext,
-  ownerId: UserId,
+  ownerId: AdmittedFunder,
   signal: AbortSignal,
 ): Promise<{ overrides: ProseOverrides; sampleOpts: ForgeTurnArgs["sampleOpts"]; rc: RoleClients<AbortSignal> }> {
   const [overrides, presetParams, rc] = await Promise.all([

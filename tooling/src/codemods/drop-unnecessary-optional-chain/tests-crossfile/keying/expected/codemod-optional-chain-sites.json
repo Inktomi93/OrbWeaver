@@ -1,0 +1,11 @@
+[
+  {
+    "site": "a.ts#read#value#0"
+  },
+  {
+    "site": "a.ts#read#value#1"
+  },
+  {
+    "site": "a.ts#module#value#0"
+  }
+]

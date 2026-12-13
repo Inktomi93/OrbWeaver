@@ -1,7 +1,9 @@
 // The library reads that reach messages by character, not through a room's roster, leave out a room an import is still
 // landing: the forgotten-gems shelf and the scenes a card question is grounded in count the room once it has landed.
 // @subject packages/server/src/domain/discovery/persistence/message-reads.ts
+
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { CharacterId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness, TranscriptLine } from "@orb/testkit/node/composed";
@@ -89,7 +91,7 @@ test("a card question is grounded in no scene of a room still landing, and in it
     await root.services.discovery.distillCharacters({
       signal: new AbortController().signal,
       ownerId: root.ownerId,
-      funderUserId: root.ownerId,
+      funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
       characterId: card,
     }),
   ).toMatchObject({
@@ -98,7 +100,14 @@ test("a card question is grounded in no scene of a room still landing, and in it
   await seedTranscript(root, { ownerId: root.ownerId, characterHandles: [LANDING], lines: transcriptLines(2, "the landed keeper") });
   const asked = async (): Promise<string> => {
     askPrompts.length = 0;
-    expect(await root.services.discovery.askCard(root.ownerId, card, "Which lamps does the keeper count?", new AbortController().signal)).not.toBeNull();
+    expect(
+      await root.services.discovery.askCard(
+        ownFunderOf(await root.principalFor(root.ownerId)),
+        card,
+        "Which lamps does the keeper count?",
+        new AbortController().signal,
+      ),
+    ).not.toBeNull();
     return askPrompts.join("\n");
   };
 

@@ -16,6 +16,7 @@ import type { Clock } from "@orb/kit/time";
 import type { Context, ErrorHandler, MiddlewareHandler } from "hono";
 import type { Logger, ObservabilityRings } from "./contract/logging.ts";
 import { bindRequestUser, getLog, getRequestUserId, runInRequest } from "./logger.ts";
+import { spanText } from "./span-text.ts";
 import { recordThrownRequest, withRequestSpan } from "./tracing.ts";
 
 const DEBUG_PREFIX = "/api/_debug";
@@ -56,10 +57,12 @@ function stampRequestId(c: { readonly res: Response }, requestId: string): void 
 }
 
 /** THE request-id rule, in one home: if a trusted upstream already minted a correlation id, propagate it;
- *  else a fresh UUID. The charset guard prevents log-injection from a client setting their own header. */
+ *  else a fresh UUID. The charset guard prevents log-injection from a client setting their own header. An id the
+ *  scrubber would change is refused too: the trace ring keys on the scrubbed id, so two such ids would share one key
+ *  and one request's trace would be lost. */
 function resolveRequestId(c: Context): string {
   const incoming = c.req.header("x-request-id");
-  return incoming !== undefined && SAFE_REQUEST_ID.test(incoming) ? incoming : randomUUID();
+  return incoming !== undefined && SAFE_REQUEST_ID.test(incoming) && spanText(incoming) === incoming ? incoming : randomUUID();
 }
 
 /**
@@ -98,9 +101,14 @@ function observeRequest(log: Logger, rings: ObservabilityRings, now: Clock): Mid
         bindRequestUser(principal.userId, principal.handle);
       }
 
-      await withRequestSpan({ traces: rings.traces, requestId }, `http ${method} ${path}`, { "http.method": method, "http.path": path }, async () => {
-        await next();
-      });
+      await withRequestSpan(
+        { traces: rings.traces, requestId },
+        `http ${method} ${path}`,
+        { "http.method": spanText(method), "http.path": spanText(path) },
+        async () => {
+          await next();
+        },
+      );
       stampRequestId(c, requestId);
 
       const durationMs = Math.round(performance.now() - start);
@@ -151,9 +159,14 @@ function observeThrowAboveScope(
     // The root span exists only to carry the failure; `recordThrownRequest` marks the span ACTIVE INSIDE
     // this callback as error + adds the `exception` event, and `withRequestSpan`'s OK-set is guarded on
     // exactly that, so the sealed bucket reads status:"error" without this having to throw.
-    await withRequestSpan({ traces: rings.traces, requestId }, `http ${method} ${path}`, { "http.method": method, "http.path": path }, () => {
-      recordThrownRequest(err);
-    });
+    await withRequestSpan(
+      { traces: rings.traces, requestId },
+      `http ${method} ${path}`,
+      { "http.method": spanText(method), "http.path": spanText(path) },
+      () => {
+        recordThrownRequest(err);
+      },
+    );
     rings.requests.push({
       id: requestId,
       method,

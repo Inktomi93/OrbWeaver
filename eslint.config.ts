@@ -550,7 +550,29 @@ const CLOCK_SYNTAX = {
 // A test reads the same ambient clock the package selector names, and the ambient PRNG beside it (Spine-Testing §3).
 const mathAt = (path: string): string =>
   `:matches([${path}.type='Identifier'][${path}.name='Math'], [${path}.type='MemberExpression'][${path}.object.name='globalThis'][${path}.property.name='Math'])`;
+// A credential or a run's own identity must differ on every run, so its mint draws from `node:crypto`; every other
+// value a test names draws from a seeded or run-scoped source. `TEST_SECRET_HOMES` names the files that mint one.
+const CRYPTO_RANDOM_NAMES = "/^(randomUUID|randomBytes|randomInt|randomFill|randomFillSync|getRandomValues)$/";
+const TEST_CRYPTO_RANDOM_RESTRICTION = {
+  selector: `:matches(${[
+    String.raw`ImportDeclaration[source.value=/^(node:)?crypto$/] > ImportSpecifier[imported.name=${CRYPTO_RANDOM_NAMES}]`,
+    `MemberExpression[property.name=${CRYPTO_RANDOM_NAMES}]:matches([object.name=/^(crypto|webcrypto)$/], [object.property.name=/^(crypto|webcrypto)$/])`,
+  ].join(", ")})`,
+  message:
+    "A test draws ids and names from a seeded or run-scoped source (createSeededIds from @orb/testkit/iso, runName in tests/e2e/support/run-names.ts) (Spine-Testing §3); crypto randomness differs on every run. A credential mints in a TEST_SECRET_HOMES file.",
+};
+const TEST_SECRET_HOMES = {
+  "tests/e2e/support/modes.ts": "the run token that names this run's disposable state, and a run-only password for an account a spec mints",
+  "tests/e2e/support/oidc-issuer.ts": "the fake issuer's authorization codes and access tokens",
+} as const satisfies Readonly<Record<string, string>>;
+// A module object hides its members from the entry above, so the module is imported by name in every test file.
+const TEST_CRYPTO_BY_NAME_RESTRICTION = {
+  selector: String.raw`:matches(ImportDeclaration[source.value=/^(node:)?crypto$/] > :matches(ImportNamespaceSpecifier, ImportDefaultSpecifier), ImportExpression[source.value=/^(node:)?crypto$/])`,
+  message: "Import node:crypto members by name, so the randomness entry can see each one (Spine-Testing §3).",
+};
 const TEST_DETERMINISM_SYNTAX = [
+  TEST_CRYPTO_RANDOM_RESTRICTION,
+  TEST_CRYPTO_BY_NAME_RESTRICTION,
   {
     selector: CLOCK_SYNTAX.selector,
     message:
@@ -638,6 +660,7 @@ const TYPE_SAFETY_RULES: Linter.RulesRecord = {
   "@typescript-eslint/no-unsafe-return": "error",
   "@typescript-eslint/no-unsafe-argument": "error",
   "@typescript-eslint/no-unsafe-member-access": "error",
+  "@typescript-eslint/no-unsafe-class-instance-assignment": "error",
   "@typescript-eslint/no-explicit-any": "error",
   "@typescript-eslint/no-for-in-array": "error",
   "@typescript-eslint/no-array-delete": "error",
@@ -1025,7 +1048,10 @@ const AUTHORED_SRC = rootSources(
   "@scripts",
 );
 
-const PLUGIN_MEMBRANE = "packages/server/src/infra/plugin-host/membrane.ts";
+// The plugin host reads guest values in the membrane, the realm and the sandbox; only the marshal touches the binding's
+// value calls, so the dump and C-string guards cover every other host file.
+const PLUGIN_HOST = "packages/server/src/infra/plugin-host/**/*.ts";
+const PLUGIN_MARSHAL = homes("packages/server/src/infra/plugin-host/marshal.ts");
 
 const NATIVE_CONFIG: FlatConfig.Config[] = [
   {
@@ -1207,6 +1233,9 @@ const NATIVE_CONFIG: FlatConfig.Config[] = [
       "@typescript-eslint/no-unnecessary-type-parameters": "off",
       // A negative assertion calls a member the type removed; the unresolved call is the subject.
       "@typescript-eslint/no-unsafe-call": "off",
+      // A type test plants a literal or a bare value where a nominal class is asked for under `@ts-expect-error`; the
+      // compiler's refusal of that plant is the subject, and no value in a type test runs.
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
       "@typescript-eslint/no-unsafe-return": "off",
     },
   },
@@ -2900,6 +2929,14 @@ export default [
     plugins: { orb: localPlugin },
     rules: { "orb/required-signal": "error" },
   },
+  // A refusal leaves a domain as a coded domain error whose code is imported from its one home
+  // (tooling/src/eslint/refusal-code.ts).
+  { files: ["packages/server/src/domain/**/*.{ts,tsx}"], plugins: { orb: localPlugin }, rules: { "orb/refusal-code-literal": "error" } },
+  {
+    files: ["packages/server/src/domain/**/verbs/**/*.{ts,tsx}", "packages/server/src/domain/**/persistence/**/*.{ts,tsx}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-platform-throw": "error" },
+  },
   { files: PACKAGE_SOURCES, ignores: [...MODULE_DOORS, ...PACKAGE_ROOT_DOORS], plugins: { orb: localPlugin }, rules: { "orb/no-type-forward": "error" } },
   { files: FOUNDATION_ENV_POLICY_MODULES, rules: { "orb/no-type-forward": ["error", { contractHome: FOUNDATION_ENV_CONTRACT }] } },
   {
@@ -2991,6 +3028,13 @@ export default [
     },
   },
   {
+    // Typed: the received value is judged by the class its type names.
+    files: TEST_TYPED_SOURCE,
+    ignores: ["**/*.d.{ts,mts,cts}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-structural-match-on-private-class": "error" },
+  },
+  {
     files: ["tests/**/*.ct.tsx", "tests/e2e/**/*.spec.ts"],
     plugins: { orb: localPlugin },
     rules: { "orb/ct-negative-only-case": ["error", { absence: true, literal: true }] },
@@ -3042,7 +3086,13 @@ export default [
     rules: { "orb/no-hand-built-shell-dom": "error" },
   },
   { files: ["tests/ui/**/*.ct.tsx"], plugins: { orb: localPlugin }, rules: { "orb/ui-ct-no-color-literal": "error" } },
-  { files: [PLUGIN_MEMBRANE], plugins: { orb: localPlugin }, rules: { "orb/plugin-dump-guard": "error" } },
+  {
+    files: [PLUGIN_HOST],
+    ignores: PLUGIN_MARSHAL,
+    plugins: { orb: localPlugin },
+    rules: { "orb/plugin-dump-guard": "error", "orb/plugin-marshal-strings": "error" },
+  },
+  { files: [PLUGIN_HOST], plugins: { orb: localPlugin }, rules: { "orb/plugin-arg-coercion": "error" } },
   { files: ["packages/contracts/src/plugin/**/*.ts"], plugins: { orb: localPlugin }, rules: { "orb/sandbox-wire-id": "error" } },
   { files: ["packages/ui/src/**/*.{ts,tsx}"], plugins: { orb: localPlugin }, rules: { "orb/baseui-portal-container-seam": "error" } },
   {
@@ -3135,6 +3185,10 @@ export default [
   {
     files: ["tests/db/client/**/*.{ts,tsx}", "tests/support/node/db.ts", "tests/support/node/db-holder.ts"],
     rules: { "no-restricted-syntax": restrictedSyntax(...CLIENT_SUBJECT_TEST_SYNTAX) },
+  },
+  {
+    files: Object.keys(TEST_SECRET_HOMES),
+    rules: { "no-restricted-syntax": restrictedSyntax(...TEST_SYNTAX.filter((restriction) => restriction !== TEST_CRYPTO_RANDOM_RESTRICTION)) },
   },
   {
     files: ["tests/e2e/**/*.spec.ts"],

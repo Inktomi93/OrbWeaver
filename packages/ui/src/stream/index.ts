@@ -7,7 +7,6 @@
  */
 
 export { StreamShimmer } from "./shimmer.tsx";
-export {} from "./snap.ts";
 
 export { TypingDots } from "./typing-dots.tsx";
 

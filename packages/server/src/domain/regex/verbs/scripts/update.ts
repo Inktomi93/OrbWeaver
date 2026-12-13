@@ -5,7 +5,7 @@
 // every-author spelling is the absent field. The shared ephemeral-scope rule also drops both: a body whose passes
 // leave depth or authors nothing to apply to (`substrate/ephemeral-scope`).
 
-import { regexScriptBehaviorSchema, regexScriptBehaviorWriteSchema } from "@orb/contracts/regex";
+import { REGEX_SCRIPT_INCOHERENT_OP_CODE, regexScriptBehaviorSchema, regexScriptBehaviorWriteSchema } from "@orb/contracts/regex";
 import { regexScripts } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { and, eq } from "drizzle-orm";
@@ -15,10 +15,6 @@ import { requireOwnedScript } from "#src/domain/regex/persistence/ownership.ts";
 import { toRow } from "#src/domain/regex/persistence/queries.ts";
 import { settleEphemeralScope } from "#src/domain/regex/substrate/ephemeral-scope.ts";
 import { requireFindAdmitted } from "#src/domain/regex/substrate/find-door.ts";
-
-/** The code a patch carries when the merged script breaks a pairing rule (a save pass beside an ephemeral one, a
- *  ceiling shallower than its floor). */
-const REGEX_SCRIPT_INCOHERENT = "regex_script_incoherent";
 
 export function createUpdate(ctx: RegexContext): RegexService["updateScript"] {
   return async ({ principal, scriptId, input }: UpdateScriptParams) => {
@@ -40,7 +36,7 @@ export function createUpdate(ctx: RegexContext): RegexService["updateScript"] {
     // body must pass the pairing rules a create passes at the wire.
     const settled = regexScriptBehaviorWriteSchema.safeParse(settleEphemeralScope(regexScriptBehaviorSchema.parse(merged)).behavior);
     if (!settled.success) {
-      throw new DomainOperationError(REGEX_SCRIPT_INCOHERENT, settled.error.issues.map(({ message }) => message).join("; "));
+      throw new DomainOperationError(REGEX_SCRIPT_INCOHERENT_OP_CODE, settled.error.issues.map(({ message }) => message).join("; "));
     }
     const behavior = settled.data;
     const name = patchName ?? record.name;

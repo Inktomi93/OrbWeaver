@@ -1,5 +1,5 @@
 import type { HandoffOffer, RoomAdmission } from "@orb/contracts/chat";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
 import type { HandoffResumption } from "./context.ts";
 import type { ChatOperationError } from "./errors.ts";
 import type { ChatService } from "./service.ts";
@@ -21,10 +21,11 @@ export interface HandoffBarrier {
   readonly track: (chatId: ChatId, work: Promise<void>) => void;
 }
 
-/** The accept gate's verdict. `admission` is the nominee's membership proof, which the actor re-key's claim spends. */
+/** The accept gate's verdict. `admission` is the nominee's membership proof, which the actor re-key's claim spends. A
+ *  pending accept carries the outgoing host the consent read proved present and enabled: the nomination is their offer. */
 export type HandoffAcceptance =
   | { readonly kind: "resume"; readonly resumption: HandoffResumption; readonly admission: RoomAdmission }
-  | { readonly kind: "pending"; readonly offer: HandoffOffer; readonly admission: RoomAdmission };
+  | { readonly kind: "pending"; readonly offer: HandoffOffer; readonly admission: RoomAdmission; readonly outgoingHostUserId: ConsentingHostId };
 
 export type AdmittedChatOperations = Pick<
   ChatService,

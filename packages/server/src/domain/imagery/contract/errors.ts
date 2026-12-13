@@ -2,11 +2,12 @@
 // transport boundary maps them (ImageryNotConfiguredError / ImageEditUnsupportedError → BAD_REQUEST,
 // GenerationFailed / PromptExtractionFailed → SERVICE_UNAVAILABLE).
 
+import { IMAGERY_REFUSAL_CODE } from "@orb/contracts/imagery";
 import { DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
 
 export class ImageryNotConfiguredError extends DomainOperationError {
   constructor(message: string) {
-    super("imagery_not_configured", message);
+    super(IMAGERY_REFUSAL_CODE.notConfigured, message);
   }
 }
 
@@ -22,7 +23,7 @@ export class PromptExtractionFailedError extends DomainUnavailableError {}
  *  a model that cannot edit), not an outage. */
 export class ImageEditUnsupportedError extends DomainOperationError {
   constructor(message: string) {
-    super("imagery_edit_unsupported", message);
+    super(IMAGERY_REFUSAL_CODE.editUnsupported, message);
   }
 }
 
@@ -30,6 +31,6 @@ export class ImageEditUnsupportedError extends DomainOperationError {
  *  the bound model cannot make), refused before any provider call. */
 export class ImageSizeUnsupportedError extends DomainOperationError {
   constructor(message: string) {
-    super("imagery_size_unsupported", message);
+    super(IMAGERY_REFUSAL_CODE.sizeUnsupported, message);
   }
 }

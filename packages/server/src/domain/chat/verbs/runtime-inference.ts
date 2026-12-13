@@ -4,7 +4,7 @@ import type { BindingActor } from "@orb/contracts/inference";
 import { RERANK_FLOOR, windowForPreset } from "@orb/contracts/inference";
 import type { NoConnectionError, Resolved, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import { generationReadOf, sideGenAsk, turnRouteOf, unavailableRefusal } from "@orb/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { SpeakerArbiter } from "../contract/arbitration.ts";
 import type { ChatContext } from "../contract/context.ts";
 import type { ChatConnectionOps, ChatInferenceDeps, ChatInferenceOps } from "../contract/runtime-inference.ts";
@@ -26,7 +26,7 @@ function createTaskWindowReaders(deps: {
 }): { readonly summarize: ChatContext["summarizerRoute"]; readonly embed: ChatContext["embedContextTokens"] } {
   // `resolved()` reads null for every reason the task cannot run; the availability verdict names the first one,
   // so the funder is told what to fix instead of always "nothing is bound".
-  const refusalFor = async (funderUserId: UserId, task: "summarize" | "embed", signal: AbortSignal): Promise<NoConnectionError> => {
+  const refusalFor = async (funderUserId: AdmittedFunder, task: "summarize" | "embed", signal: AbortSignal): Promise<NoConnectionError> => {
     const verdict = await deps.availability({ task, principal: await deps.resolveHostPrincipal(funderUserId), signal, reach: "full" });
     return unavailableRefusal(task, verdict.available ? "no-connection" : verdict.cause);
   };

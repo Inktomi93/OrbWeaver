@@ -247,3 +247,6 @@ export type {
   WidthProbe,
 } from "./owner-ops.ts";
 export { INITIAL_TARGET_EPOCH } from "./owner-ops.ts";
+
+/** A stored image asset whose file is not a readable image. */
+export const ASSET_FILE_CORRUPT_OP_CODE = "asset_file_corrupt" as const;

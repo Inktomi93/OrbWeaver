@@ -8,8 +8,9 @@
 
 import type { AnthropicMessageMetadata, AnthropicUsageIteration } from "@ai-sdk/anthropic";
 import { z } from "zod";
+import { quotedText, scrubbedText } from "#backends/http";
 import type { StreamDrain } from "#backends/wire";
-import type { RefusalEvent } from "#contract";
+import type { ProviderScrubSet, RefusalEvent } from "#contract";
 import { CONTENT_FILTER_FINISH, PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 
 const FALLBACK_ITERATION = "fallback_message" satisfies AnthropicUsageIteration["type"];
@@ -40,7 +41,7 @@ const refusalMetadataSchema = z
   .strip();
 
 /** The refusal event for a drained turn, or `null` when the turn was not classifier-blocked. */
-export function refusalEventOf(drain: StreamDrain, model: string, at: number): RefusalEvent | null {
+export function refusalEventOf(drain: StreamDrain, model: string, at: number, secrets: ProviderScrubSet): RefusalEvent | null {
   if (drain.finish.unified !== CONTENT_FILTER_FINISH) {
     return null;
   }
@@ -50,10 +51,10 @@ export function refusalEventOf(drain: StreamDrain, model: string, at: number): R
   return {
     kind: "refusal",
     at,
-    model,
-    category: stopDetails?.category ?? null,
-    explanation: stopDetails?.explanation ?? null,
+    model: scrubbedText(model, secrets),
+    category: stopDetails?.category === undefined ? null : scrubbedText(stopDetails.category, secrets),
+    explanation: stopDetails?.explanation === undefined ? null : quotedText(stopDetails.explanation, secrets),
     retried: fallback !== undefined,
-    fallbackModel: fallback?.model ?? null,
+    fallbackModel: fallback?.model === undefined ? null : scrubbedText(fallback.model, secrets),
   };
 }

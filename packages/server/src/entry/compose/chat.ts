@@ -400,7 +400,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     principalForUser: hostPrincipal,
   });
   const memorySearch = createChatMemorySearchOps({
-    resolveHostUserId: resolveChatHostUserId,
+    resolveHostUserId: createLoadConsentingHostUserId({ db, resolveUserEnabled: input.resolveUserEnabled }),
     digests: input.search.digests,
     withRetrievalDegrade,
   });

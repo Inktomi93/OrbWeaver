@@ -3,6 +3,7 @@
 // (ownerId, name) unique violation, classified into a DomainConflictError.
 
 import type { UpdateTagInput } from "@orb/contracts/tag";
+import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { isConstraintViolation } from "@orb/db/query";
 import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
 import { normalizeTagName } from "@orb/kit/tag";
@@ -19,7 +20,7 @@ function buildPatch(input: UpdateTagInput): TagPatch {
     // A whitespace-only rename normalizes to "" (the wire min(1) passes it) — refuse, never an empty-name row.
     const name = normalizeTagName(input.name);
     if (name.length === 0) {
-      throw new DomainOperationError("tag_name_empty", "a tag name cannot be empty/whitespace-only");
+      throw new DomainOperationError(TAG_REFUSAL_CODE.nameEmpty, "a tag name cannot be empty/whitespace-only");
     }
     patch.name = name;
   }

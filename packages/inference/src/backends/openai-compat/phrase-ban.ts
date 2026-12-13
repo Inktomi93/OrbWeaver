@@ -245,7 +245,14 @@ function joinedResult(turn: BannedTurn, reply: string, end: { readonly at: numbe
     ...firstAttemptPart(turn.firstAnswer, turn.firstShown),
     ...(end.stopped ? { finishReason: "stop" as const, stopReason: null } : {}),
     numTurns: results.reduce((sum, result) => sum + result.numTurns, 0),
-    usage: { ...last.usage, ...usage, tokensOut: turn.cutTokensOut === 0 ? usage.tokensOut : (usage.tokensOut ?? 0) + turn.cutTokensOut },
+    usage: {
+      ...last.usage,
+      ...usage,
+      // The merge keeps a served model only when every attempt reported the same one, so the last attempt's scrubbed
+      // word is that model.
+      servedModel: usage.servedModel === null ? null : last.usage.servedModel,
+      tokensOut: turn.cutTokensOut === 0 ? usage.tokensOut : (usage.tokensOut ?? 0) + turn.cutTokensOut,
+    },
     logprobs: undefined,
     ...(turn.cuts.length > 0 ? { wordCuts: [...turn.cuts] } : {}),
     events,

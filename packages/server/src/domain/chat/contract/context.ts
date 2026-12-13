@@ -59,6 +59,7 @@ import type { BatchStmt } from "@orb/db/query";
 import type { StatementToken } from "@orb/db/wiring";
 import type { ChatTool, Resolved, RoleClientsWithSignal, SummarizeResult, WordedIntentOp } from "@orb/inference";
 import type {
+  AdmittedFunder,
   AssetId,
   CharacterId,
   ChatEventId,
@@ -151,7 +152,7 @@ type RestampHandoffDigestsOp = (args: { readonly chatId: ChatId; readonly pairs:
  *  `RoleClients["summarize"]` (`RoleClientsWithSignal`): chat is the one caller that already owns a
  *  cancellation — the turn's active-turn `AbortSignal` — and a side-LLM call that cannot be cancelled hangs
  *  the whole turn when the box accepts the socket and never answers. */
-export type SummarizeOp = (funderUserId: UserId, ...args: Parameters<RoleClientsWithSignal["summarize"]>) => Promise<SummarizeResult>;
+export type SummarizeOp = (funderUserId: AdmittedFunder, ...args: Parameters<RoleClientsWithSignal["summarize"]>) => Promise<SummarizeResult>;
 
 /** The room's preset generation params for a quiet generation, which runs on the CHAT connection and so on the
  *  preset the turn runs: the same ladder (a game's GM-voice preset, else the host's default). Resolved at the entry
@@ -174,7 +175,7 @@ type ReadReactionDefaultsOp = (userId: UserId) => Promise<Pick<ChatBehaviorInput
 export interface ExtractQuietParams {
   readonly chatId: ChatId;
   /** Whose summarize connection the extraction spends: the run-as principal, the room host in a room (D298). */
-  readonly funderUserId: UserId;
+  readonly funderUserId: AdmittedFunder;
   /** The mode template with its char/user macros unresolved — chat resolves them. */
   readonly instruction: string;
   /** Focuses the char macro on one character in a group chat; absent ⇒ the roster's primary character. */
@@ -750,13 +751,13 @@ export interface ChatContext extends EngineContext, ChatAccountingContext, ChatC
    *  each call to (inference program §7.5-1b), and the word expansion that call sends. Resolved PER CALL through
    *  `roleClientsFor(funder).resolved("summarize")`; a funder whose summarize task cannot run gets the named
    *  availability refusal thrown. */
-  readonly summarizerRoute: (funderUserId: UserId, send: SideGenSend, signal: AbortSignal) => Promise<SideGenRoute>;
+  readonly summarizerRoute: (funderUserId: AdmittedFunder, send: SideGenSend, signal: AbortSignal) => Promise<SideGenRoute>;
   /** Can the FUNDER's summarize task run, and if not, why. The memory backfill reads it once per sweep: with no
    *  summarize connection bound (`no-connection`) digests are not derivable, the same as Memory off. */
-  readonly summarizeAvailability: (funderUserId: UserId, signal: AbortSignal) => Promise<SendAvailability>;
+  readonly summarizeAvailability: (funderUserId: AdmittedFunder, signal: AbortSignal) => Promise<SendAvailability>;
   /** The FUNDER's EMBED model's window (tokens) — the segment build's window guard. A verbatim block that
    *  cannot fit is SKIPPED AND RECORDED, never truncated. Same per-call resolution as above. */
-  readonly embedContextTokens: (funderUserId: UserId, signal: AbortSignal) => Promise<number>;
+  readonly embedContextTokens: (funderUserId: AdmittedFunder, signal: AbortSignal) => Promise<number>;
   /** The FUNDER's Utility-role preset params (D304), `undefined` under task defaults. The arbiter and the memory
    *  build fold them over their task posture; read per call, so a changed choice reaches the next summarize. */
   readonly resolveUtilityPresetParams: ResolveUtilityPresetParams;

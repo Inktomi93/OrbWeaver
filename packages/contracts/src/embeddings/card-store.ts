@@ -1,11 +1,11 @@
 // Card write data crosses the admin→embeddings consumer boundary; cancellation stays in the server owner.
 
-import type { CharacterId, EmbedGenerationId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, EmbedGenerationId } from "@orb/kit/ids";
 
 /** Embed a character card's text. Unique key: `(characterId, model)`; `ownerId` funds its vector space. */
 export interface CardTextStoreInput {
   readonly lens: "card-text";
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly characterId: CharacterId;
   readonly content: string;
   readonly model: string;

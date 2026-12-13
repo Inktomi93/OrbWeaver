@@ -26,7 +26,7 @@ test("truncated text instances collapse by authored decision without erasing a l
   });
   const report = await readAuditReport(auditRun.stdout);
   expect(report.findings.filter(({ rule }) => rule === "truncated-to-nothing")).toHaveLength(2);
-  expect(report.populationAccounting?.["truncated-to-nothing"]).toMatchObject({
+  expect(report.populationAccounting["truncated-to-nothing"]).toMatchObject({
     candidates: 46,
     judged: 46,
     affected: 46,
@@ -59,7 +59,7 @@ auditRuleTest(
     await writeFile(join(scratch, "canvas-ink-fires.html"), relationalDocument(body));
     const res = await runSnap(["--file", join(scratch, "canvas-ink-fires.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
     const report = await readAuditReport(res.stdout);
-    expect(report.populationAccounting?.["canvas-ink"]).toMatchObject({ candidates: 1, judged: 0, excluded: { canvasPaint: 1 } });
+    expect(report.populationAccounting["canvas-ink"]).toMatchObject({ candidates: 1, judged: 0, excluded: { canvasPaint: 1 } });
   },
 );
 
@@ -78,7 +78,7 @@ auditRuleTest(
     await writeFile(join(scratch, "canvas-ink-silent.html"), relationalDocument(body));
     const res = await runSnap(["--file", join(scratch, "canvas-ink-silent.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
     const report = await readAuditReport(res.stdout);
-    expect(report.populationAccounting?.["canvas-ink"]).toMatchObject({ candidates: 0, excluded: {} });
+    expect(report.populationAccounting["canvas-ink"]).toMatchObject({ candidates: 0, excluded: {} });
     return report;
   },
 );
@@ -131,7 +131,7 @@ auditRuleTest(
       // A block label: an inline box reports no scroll width, so the census reads no natural extent from it.
       `<div style="height:3000px"></div><div style="width:300px;overflow:hidden"><div>3 members</div></div>`,
     );
-    expect(report.populationAccounting?.["truncated-to-nothing"]).toMatchObject({ judged: 0, excluded: { scrolledOutOfView: 1 } });
+    expect(report.populationAccounting["truncated-to-nothing"]).toMatchObject({ judged: 0, excluded: { scrolledOutOfView: 1 } });
     return report;
   },
 );
@@ -153,7 +153,7 @@ auditRuleTest(
       "scroller-reaches",
       `<div style="${PANE}"><div style="width:600px;overflow-x:auto">${OVERWIDE_ROW}</div></div>`,
     );
-    expect(report.populationAccounting?.["truncated-to-nothing"]).toMatchObject({ excluded: { scrolledOutOfView: 1 } });
+    expect(report.populationAccounting["truncated-to-nothing"]).toMatchObject({ excluded: { scrolledOutOfView: 1 } });
     return report;
   },
 );
@@ -175,7 +175,7 @@ auditRuleTest(
       "scroller-is-clip",
       `<div style="width:600px;overflow-x:auto;overflow-y:hidden">${OVERWIDE_ROW}</div>`,
     );
-    expect(report.populationAccounting?.["truncated-to-nothing"]).toMatchObject({ excluded: { scrolledOutOfView: 1 } });
+    expect(report.populationAccounting["truncated-to-nothing"]).toMatchObject({ excluded: { scrolledOutOfView: 1 } });
     return report;
   },
 );

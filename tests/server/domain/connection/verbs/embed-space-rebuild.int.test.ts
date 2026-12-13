@@ -5,6 +5,7 @@
 // @subject packages/server/src/domain/embeddings/verbs/embedding-reindex-triggers.ts
 
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { DbClient, DbStatement } from "@orb/db";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -90,7 +91,7 @@ async function twoEncoders(stack: AsyncDisposableStack): Promise<Box> {
   const seeded = await seedCorpusConnections(root, principal);
   const second = await seedEmbeddingConnection(root, principal, { model: CORPUS_ALTERNATE_EMBED_MODEL });
   // The stored target names the first encoder before the case begins, so a later bind is judged against it.
-  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
   await root.settleBackground();
   return {
     root,

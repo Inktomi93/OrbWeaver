@@ -15,7 +15,7 @@ import {
   createCharacterSchema,
   repairImportedCardInput,
 } from "@orb/contracts/character";
-import { importNoteLine } from "@orb/contracts/import";
+import { CARD_REFUSAL_CODE, importNoteLine } from "@orb/contracts/import";
 import { ATTACHED_REGEX_SCRIPTS_WIRE_KEY } from "@orb/contracts/regex";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import type { BulkImportLorebookInput, EntryMetadata } from "@orb/contracts/world-info";
@@ -65,7 +65,7 @@ const SEAT_CARD_FALLBACK_NAME = "Imported Character";
 function narrowedLoreMetadata(raw: Record<string, unknown>): EntryMetadata | null {
   const narrowed = narrowedEntryMetadataSchema.safeParse(raw);
   if (!narrowed.success) {
-    throw new ImportCardError("card_invalid", `the card's embedded world book failed validation:\n${z.prettifyError(narrowed.error)}`);
+    throw new ImportCardError(CARD_REFUSAL_CODE.cardInvalid, `the card's embedded world book failed validation:\n${z.prettifyError(narrowed.error)}`);
   }
   return narrowed.data;
 }
@@ -101,7 +101,7 @@ function fromText(text: string, fallbackName: string, artHash: string | null): P
   // Before any walk: the identity hash and the stored planes are walked recursively, so without this a deep card
   // imports or overflows the stack depending on the host.
   if (nestsPastJsonMaxDepth(parsed)) {
-    throw new ImportCardError("card_invalid", `the card nests deeper than ${String(JSON_MAX_DEPTH)} levels`);
+    throw new ImportCardError(CARD_REFUSAL_CODE.cardInvalid, `the card nests deeper than ${String(JSON_MAX_DEPTH)} levels`);
   }
   const read = readCardJson(parsed, fallbackName);
   return {
@@ -253,7 +253,7 @@ export function cardToCreateInput(parsed: Pick<ParsedCard, "card" | "handle">, a
     // `[{"expected":"string","code":"invalid_type","path":["name"],…}]` shown verbatim to whoever dragged the
     // card in. This refusal is USER-facing, so it gets the human layout (same shape as the plugin manifest
     // and the preset-file refusals).
-    throw new ImportCardError("card_invalid", `imported card failed validation:\n${z.prettifyError(result.error)}`);
+    throw new ImportCardError(CARD_REFUSAL_CODE.cardInvalid, `imported card failed validation:\n${z.prettifyError(result.error)}`);
   }
   return result.data;
 }

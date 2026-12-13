@@ -4,10 +4,13 @@
 // fails `tsc`. Each case refuses a plain string (or a raw thrown value) and admits the brand beside it, so a refusal
 // that held for another reason would show as the positive control failing.
 import type { WARNING_CODE } from "@orb/contracts/inference";
-import type { InferenceDeps, ProviderError } from "@orb/inference";
-import type { ModelId } from "@orb/kit/ids";
+import type { ChatEvent, InferenceDeps, ProviderError } from "@orb/inference";
+import type { ModelId, SessionToken } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 import type { providerLogger } from "#inference/backends/http/provider-log.ts";
+import type { ChatResult } from "#inference/contract/chat.ts";
+import type { BackendEmbeddingAccounting, ImageGenerateResult } from "#inference/contract/roles.ts";
+import type { AddSpanEvent } from "#inference/contract/runtime.ts";
 import type { QuotedFields } from "#inference/contract/sanitize.ts";
 import type {
   ScrubbedError,
@@ -211,4 +214,136 @@ test("an own sentence refuses an untyped part: an abort reason, a worker message
     // @ts-expect-error an `unknown` part may be anything a server said
     ownText`the body read ${parsed}`;
   expectTypeOf(parsedBody).returns.toEqualTypeOf<ScrubbedText>();
+});
+
+test("a value the scrubber built passes whole only with nothing added: an extra member beside the brand is walked and its raw string refused", () => {
+  interface Held {
+    readonly log: InferenceDeps["log"];
+    readonly widened: string;
+    readonly quoted: QuotedFields;
+    readonly rebuilt: ScrubbedError;
+    readonly warning: ScrubbedWarning;
+  }
+  const lines = ({ log, widened, quoted, rebuilt, warning }: Held): void => {
+    log.warn({ requested: quoted, err: rebuilt, warning }, "the built values as the scrubber made them");
+    log.warn(quoted, "a walked record as the whole fields value");
+    // @ts-expect-error a raw body kept beside the walked record
+    log.warn({ requested: Object.assign(quoted, { raw: widened }) }, "an augmented record");
+    // @ts-expect-error the whole fields value carries a raw body beside the brand
+    log.warn(Object.assign(quoted, { raw: widened }), "an augmented record");
+    // @ts-expect-error a raw body kept beside the rebuilt cause
+    log.warn({ err: Object.assign(rebuilt, { body: widened }) }, "an augmented error");
+    // @ts-expect-error a raw word spread onto a warning
+    log.warn({ warning: { ...warning, served: widened } }, "an augmented warning");
+  };
+  expectTypeOf(lines).returns.toEqualTypeOf<void>();
+});
+
+test("a log field refuses a value with no key a type can name, and a record keyed by runtime strings", () => {
+  interface Held {
+    readonly log: InferenceDeps["log"];
+    // A caught `unknown` narrowed by `!== null && !== undefined` is `{}`.
+    readonly opaque: NonNullable<unknown>;
+    readonly anyObject: object;
+    readonly counts: Readonly<Record<string, number>>;
+    readonly tokens: { readonly tokensIn: number };
+  }
+  const lines = ({ log, opaque, anyObject, counts, tokens }: Held): void => {
+    log.warn({ usage: tokens }, "a record whose keys the code names");
+    // @ts-expect-error `{}` holds anything at run time, a raw string included
+    log.warn({ thrown: opaque }, "a narrowed caught value");
+    // @ts-expect-error `object` names no key, so nothing in it is judged
+    log.warn({ thrown: anyObject }, "a caught object");
+    // @ts-expect-error each key is a runtime word, a server's model name for one
+    log.warn({ usage: counts }, "a usage record keyed by billed models");
+    // @ts-expect-error the whole fields value keyed by runtime strings
+    log.warn(counts, "a usage record keyed by billed models");
+  };
+  expectTypeOf(lines).returns.toEqualTypeOf<void>();
+});
+
+test("a session token is a credential, never an own part, in a sentence or a log field", () => {
+  interface Held {
+    readonly log: InferenceDeps["log"];
+    readonly token: SessionToken;
+    readonly model: ModelId;
+  }
+  const lines = ({ log, token, model }: Held): readonly ScrubbedText[] => {
+    log.info({ model }, "a parsed id");
+    // @ts-expect-error a session token in a log field
+    log.info({ session: token }, "a signed-in caller");
+    // @ts-expect-error a session token in an own sentence
+    return [ownText`cookie ${token}`, ownText`ran ${model}`];
+  };
+  expectTypeOf(lines).returns.toEqualTypeOf<readonly ScrubbedText[]>();
+});
+
+test("a span event's attributes take own values or scrubbed text, never a widened string or runtime keys", () => {
+  interface Held {
+    readonly addSpanEvent: AddSpanEvent;
+    readonly widened: string;
+    readonly minted: ScrubbedText;
+    readonly model: ModelId;
+    readonly counts: Readonly<Record<string, number>>;
+  }
+  const events = ({ addSpanEvent, widened, minted, model, counts }: Held): void => {
+    addSpanEvent("catalog.warm", { cache: minted, outcome: "fetch", model, tries: 3, warm: true });
+    // @ts-expect-error a cache key can carry an endpoint URL with a key in its path
+    addSpanEvent("catalog.warm", { cache: widened });
+    // @ts-expect-error a vendor's raw stop word
+    addSpanEvent("provider.finish", { finishReason: "stop", stopReason: widened });
+    // @ts-expect-error each key is a runtime word
+    addSpanEvent("provider.usage", counts);
+  };
+  expectTypeOf(events).returns.toEqualTypeOf<void>();
+});
+
+test("an inference span and its detached work take own values or scrubbed text, never a widened string", () => {
+  interface Held {
+    readonly deps: Pick<InferenceDeps, "span" | "superviseDetached">;
+    readonly widened: string;
+    readonly minted: ScrubbedText;
+    readonly model: ModelId;
+  }
+  const spans = async ({ deps, widened, minted, model }: Held): Promise<void> => {
+    await deps.span("provider.chat", () => undefined, { "provider.task": "chat", "provider.model": model, "provider.reason": minted });
+    await deps.span("provider.chat", () => undefined);
+    deps.superviseDetached("document.upload", {}, () => undefined);
+    // @ts-expect-error a served model's word as the server spelled it
+    await deps.span("provider.chat", () => undefined, { "provider.served": widened });
+    // @ts-expect-error a file name is the uploader's word
+    deps.superviseDetached("document.upload", { file: widened }, () => undefined);
+  };
+  expectTypeOf(spans).returns.toEqualTypeOf<Promise<void>>();
+});
+
+type BatchOf<Accounting extends BackendEmbeddingAccounting> = Parameters<Accounting["recordBatch"]>[0];
+
+type SlotBatchOf<Accounting extends BackendEmbeddingAccounting> = Parameters<ReturnType<Accounting["reserveBatch"]>["record"]>[0];
+
+test("every backend's served model reaches its chat usage, image usage and embedding ledger only as scrubbed text", () => {
+  expectTypeOf<string>().not.toExtend<NonNullable<ChatResult["usage"]["servedModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<ChatResult["usage"]["servedModel"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<ImageGenerateResult["usage"]["servedModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<ImageGenerateResult["usage"]["servedModel"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<BatchOf<BackendEmbeddingAccounting>["servedModel"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<SlotBatchOf<BackendEmbeddingAccounting>["servedModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<BatchOf<BackendEmbeddingAccounting>["servedModel"]>>();
+});
+
+type EventOf<K extends ChatEvent["kind"]> = Extract<ChatEvent, { readonly kind: K }>;
+
+test("a runner event's model, tool and refusal words take only scrubbed text", () => {
+  expectTypeOf<string>().not.toExtend<EventOf<"model_downgrade">["billed"][number]>();
+  expectTypeOf<ScrubbedText>().toExtend<EventOf<"model_downgrade">["billed"][number]>();
+  expectTypeOf<string>().not.toExtend<EventOf<"permission_leak">["toolNames"][number]>();
+  expectTypeOf<ScrubbedText>().toExtend<EventOf<"permission_leak">["toolNames"][number]>();
+  expectTypeOf<string>().not.toExtend<EventOf<"refusal">["model"]>();
+  expectTypeOf<ScrubbedText>().toExtend<EventOf<"refusal">["model"]>();
+  expectTypeOf<string>().not.toExtend<NonNullable<EventOf<"refusal">["category"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<EventOf<"refusal">["explanation"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<EventOf<"refusal">["fallbackModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<EventOf<"refusal">["explanation"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<EventOf<"auth_status">["error"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<EventOf<"auth_status">["error"]>>();
 });

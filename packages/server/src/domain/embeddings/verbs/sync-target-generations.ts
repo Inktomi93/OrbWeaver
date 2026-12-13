@@ -3,10 +3,11 @@
 // target already names moves nothing, and a move queues its rebuild through the resolver's own trigger.
 
 import type { EmbeddingTask, PreviewTargetMoveOp, UnmovedTargetKind, WidthProbe } from "@orb/contracts/embeddings";
+import { admitFunder } from "@orb/contracts/identity";
 import type { EmbedTargetRefusal, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { isGuessed, leafAt } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
-import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
@@ -32,7 +33,7 @@ type Proof =
  */
 async function prove(
   ctx: EmbeddingsContext,
-  ownerId: UserId,
+  ownerId: AdmittedFunder,
   target: SyncTarget,
   call: { readonly signal: AbortSignal; readonly previewConnection?: UserConnection; readonly widthProbe: WidthProbe },
 ): Promise<Proof> {
@@ -86,7 +87,12 @@ export function createPreviewTargetMove(ctx: EmbeddingsContext): PreviewTargetMo
 }
 
 export function createSyncTargetGenerations(ctx: EmbeddingsContext): EmbeddingsService["syncTargetGenerations"] {
-  return async (ownerId: UserId): Promise<EmbedTargetRefusal | null> => {
+  return async (storedOwnerId: UserId): Promise<EmbedTargetRefusal | null> => {
+    // A move probes the owner's encoder, so a disabled owner's targets stay where they are, as a departed owner's would.
+    const ownerId = await admitFunder(ctx.isAccountEnabled, storedOwnerId);
+    if (ownerId === null) {
+      return null;
+    }
     // Runs inside the owner's write queue, which must prove every target before it moves any; no request cancel may
     // stop it half-proved, and each resolve keeps its own deadline.
     const signal = new AbortController().signal;

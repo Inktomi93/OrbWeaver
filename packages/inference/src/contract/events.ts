@@ -66,32 +66,32 @@ export type ChatEvent =
       readonly kind: "auth_status";
       readonly at: number;
       readonly isAuthenticating: boolean;
-      readonly error: string | undefined;
+      readonly error: ScrubbedText | undefined;
     }
   | {
       // Silent-downgrade detection: the backend billed a different model than requested.
       readonly kind: "model_downgrade";
       readonly at: number;
       readonly requested: ModelId;
-      readonly billed: readonly string[];
+      readonly billed: readonly ScrubbedText[];
     }
   | ({ readonly kind: "warning"; readonly at: number } & ScrubbedWarning)
   | {
       // `category` is an open vocab; `explanation` is unstable human prose — display only, never parse.
       readonly kind: "refusal";
       readonly at: number;
-      readonly model: string;
-      readonly category: string | null;
-      readonly explanation: string | null;
+      readonly model: ScrubbedText;
+      readonly category: ScrubbedText | null;
+      readonly explanation: ScrubbedText | null;
       readonly retried: boolean;
-      readonly fallbackModel: string | null;
+      readonly fallbackModel: ScrubbedText | null;
     }
   | {
       // A tool-less chat turn must report none: a non-empty list means a tool leaked past the discipline. A security
       // signal, never silent.
       readonly kind: "permission_leak";
       readonly at: number;
-      readonly toolNames: readonly string[];
+      readonly toolNames: readonly ScrubbedText[];
     };
 
 /** Every {@link ChatEvent} besides `warning`: what a turn reports beyond its resolve and wire drops. */

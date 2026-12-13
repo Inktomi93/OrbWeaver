@@ -30,6 +30,7 @@ import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { EmbeddingExecution, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import type {
+  AdmittedFunder,
   AssetId,
   CharacterEmbeddingId,
   CharacterId,
@@ -108,13 +109,13 @@ export interface EmbeddingGenerationOps {
   }) => Promise<void>;
   /** The owner's target generation for `task`, moving the stored target first when the binding now resolves
    *  elsewhere. A move probes the new width before it purges anything. `via` defaults to `task`. */
-  readonly resolveTarget: (ownerId: UserId, task: EmbeddingTask, via?: EmbeddingTask) => Promise<PinnedGeneration>;
+  readonly resolveTarget: (ownerId: AdmittedFunder, task: EmbeddingTask, via?: EmbeddingTask) => Promise<PinnedGeneration>;
   /** The image route and its target, chosen and published inside one owner binding snapshot. */
-  readonly resolveImageTarget: (ownerId: UserId) => Promise<PinnedImageSpace | null>;
+  readonly resolveImageTarget: (ownerId: AdmittedFunder) => Promise<PinnedImageSpace | null>;
   /** {@link EmbeddingGenerationOps.resolveTarget} inside binding settlement's owner queue, with the generation a probe
    *  already proved. */
   readonly landProvenTarget: (
-    ownerId: UserId,
+    ownerId: AdmittedFunder,
     target: { readonly task: EmbeddingTask; readonly via: EmbeddingTask },
     proven: EmbedGenerationId,
   ) => Promise<PinnedGeneration>;
@@ -124,7 +125,7 @@ export interface EmbeddingGenerationOps {
   /** Would the owner's stored target move to what `via` resolves to now, or to `previewConnection` as if it were
    *  bound? Read-only; a binding that cannot resolve throws. */
   readonly pendingTargetMove: (args: {
-    readonly ownerId: UserId;
+    readonly ownerId: AdmittedFunder;
     readonly task: EmbeddingTask;
     readonly via: EmbeddingTask;
     readonly previewConnection?: UserConnection | undefined;
@@ -191,7 +192,7 @@ export interface EmbeddingsContext {
   readonly db: Db;
   /** The per-FUNDER role-client bundle (inference program §7.5-2): a vector task is `scope: "owner"`, so the
    *  entity's OWNER funds the embed and DEFINES the space (their `embed`/`imageEmbed` binding). */
-  readonly roleClientsFor: (ownerId: UserId) => Promise<RoleClientsWithSignal>;
+  readonly roleClientsFor: (funder: AdmittedFunder) => Promise<RoleClientsWithSignal>;
   /** The owner's Utility-role preset params (D304), `undefined` under task defaults — avatar analysis sampling. */
   readonly resolveUtilityPresetParams: ResolveUtilityPresetParams;
   /** An analysis item's word lists expanded once, for the route its image is read on. */
@@ -304,7 +305,7 @@ export interface EmbeddingsService {
 }
 
 /** The DI bundle the indexer handlers close over (assembled at `entry/`). */
-export interface EmbeddingsIndexerContext extends Pick<EmbeddingsContext, "roleClientsFor"> {
+export interface EmbeddingsIndexerContext extends Pick<EmbeddingsContext, "roleClientsFor" | "isAccountEnabled"> {
   readonly logger: Logger;
   readonly indexAsset: EmbeddingsService["indexAsset"];
   readonly store: EmbeddingsService["store"];

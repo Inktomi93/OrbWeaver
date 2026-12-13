@@ -6,13 +6,14 @@
 // estimate would be, and only its count travels on, so a stage that grows the next one's input can say so. Naming a
 // stage here starts, authorizes and stores nothing.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { EveryOwnerEstimate, ModelCallEstimate, PriorStageCount, StartWorkloadInput } from "@orb/contracts/workloads";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { EstimateModelCallsParams, EstimateRetryModelCallsParams } from "../contract/params.ts";
 import type { WorkloadService, WorkloadServiceContext } from "../contract/service.ts";
 import { loadWorkload } from "../persistence/queries.ts";
 import { canCloneRow, mayActOnRow, resolveRunOwner } from "../substrate/authorize.ts";
-import { admissionRefusal, assertRunAuthority, countModelCalls, parseWorkloadInput, runAccount } from "../substrate/params.ts";
+import { admissionRefusal, admitRunFunder, assertRunAuthority, countModelCalls, parseWorkloadInput, runAccount } from "../substrate/params.ts";
 
 const ENTITY = "workload";
 
@@ -30,8 +31,14 @@ export function createEstimateModelCalls(ctx: WorkloadServiceContext): Pick<Work
       input.kind,
       input.params,
       ownerId === null
-        ? { ownerId: null, everyOwnerEstimate: Object.freeze({}) as EveryOwnerEstimate, funderUserId: params.caller.userId, before, signal: params.signal }
-        : { ownerId, funderUserId: params.caller.userId, before, signal: params.signal },
+        ? {
+            ownerId: null,
+            everyOwnerEstimate: Object.freeze({}) as EveryOwnerEstimate,
+            funderUserId: ownFunderOf(params.caller),
+            before,
+            signal: params.signal,
+          }
+        : { ownerId, funderUserId: ownFunderOf(params.caller), before, signal: params.signal },
     );
   }
 
@@ -67,14 +74,16 @@ export function createEstimateModelCalls(ctx: WorkloadServiceContext): Pick<Work
     if ((await admissionRefusal(contributions, original.kind, original.params, original.ownerId)) !== null) {
       return { calls: 0, bound: "exact" };
     }
-    // A retry clones one row; the chain that once ran ahead of it has already run, so nothing precedes it now.
+    // A retry clones one row; the chain that once ran ahead of it has already run, so nothing precedes it now. Its
+    // stored funder is re-proved as a claim would, so a quote never counts calls a disabled funder's run cannot make.
+    const funderUserId = await admitRunFunder(ctx, original.funderUserId);
     return await countModelCalls(
       contributions,
       original.kind,
       original.params,
       original.ownerId === null
-        ? { ownerId: null, everyOwnerEstimate: Object.freeze({}) as EveryOwnerEstimate, funderUserId: original.funderUserId, before: [], signal: params.signal }
-        : { ownerId: original.ownerId, funderUserId: original.funderUserId, before: [], signal: params.signal },
+        ? { ownerId: null, everyOwnerEstimate: Object.freeze({}) as EveryOwnerEstimate, funderUserId, before: [], signal: params.signal }
+        : { ownerId: original.ownerId, funderUserId, before: [], signal: params.signal },
     );
   }
 

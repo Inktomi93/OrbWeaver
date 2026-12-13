@@ -3,6 +3,7 @@
 // write path (`store`). Each handler skips silently when the source is gone.
 
 import type { AssetCreatedEvent, CharacterUpdatedEvent } from "@orb/contracts/events";
+import { admitFunder } from "@orb/contracts/identity";
 import { getLog } from "#foundation/observability";
 import type { EmbeddingsIndexerContext } from "../contract/service.ts";
 import { requireTaskModel } from "../substrate/task-model.ts";
@@ -21,7 +22,9 @@ export async function onCharacterUpdated(ctx: EmbeddingsIndexerContext, event: C
   if (text === undefined) {
     return;
   }
-  const ownerId = await ctx.loadCharacterOwner(event.characterId);
+  const cardOwnerId = await ctx.loadCharacterOwner(event.characterId);
+  // The card embeds on its owner's encoder, so a disabled owner's card stays un-indexed, as a departed one's would.
+  const ownerId = cardOwnerId === null ? null : await admitFunder(ctx.isAccountEnabled, cardOwnerId);
   if (ownerId === null) {
     return;
   }

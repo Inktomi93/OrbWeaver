@@ -4,6 +4,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GenerationReceipt } from "@orb/contracts/embeddings";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { embedSpaceState } from "@orb/db";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -56,7 +57,7 @@ test("actual owned and bulk vector sweeps complete exactly their covered owners 
   const coveredOwners = [owner.userId, neighbor.userId].toSorted();
   const generations = new Map<UserId, GenerationReceipt>();
   for (const principal of [owner, neighbor]) {
-    const generation = await root.app.embeddings.resolveGeneration(principal.userId, "embed");
+    const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(principal), "embed");
     const { id, task, via, epoch, space } = generation;
     generations.set(principal.userId, { id, task, via, epoch, space });
   }

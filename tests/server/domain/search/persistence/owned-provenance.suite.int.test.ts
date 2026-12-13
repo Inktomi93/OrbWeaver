@@ -2,8 +2,11 @@
 // @subject packages/server/src/domain/search/persistence/cards.ts
 // @subject packages/server/src/domain/search/persistence/digest-rows.ts
 // @subject packages/server/src/domain/discovery/persistence/embed-store-reads.ts
+
 import { readFile } from "node:fs/promises";
+import { AUTOMATION_REORDER_REFUSAL_CODE } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { CorpusSource } from "@orb/contracts/search";
 import { automationRules, chatDigests, chatSegments, embedGenerations, embedGenerationTargets, embedSpaceState } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
@@ -60,14 +63,14 @@ test("real global reorders remain owner-local and a room host orders every autho
   const foreign = await automation.createRule({ ...body, principal: member, name: "First foreign rule" });
   await automation.createRule({ ...body, principal: member, name: "Second foreign rule" });
   const before = await harness.db.select().from(automationRules);
-  for (const [orderedIds, kind] of [
-    [[a.id, a.id], "duplicate"],
-    [[a.id], "incomplete"],
-    [[a.id, foreign.id], "foreign"],
+  for (const [orderedIds, code] of [
+    [[a.id, a.id], AUTOMATION_REORDER_REFUSAL_CODE.duplicate],
+    [[a.id], AUTOMATION_REORDER_REFUSAL_CODE.incomplete],
+    [[a.id, foreign.id], AUTOMATION_REORDER_REFUSAL_CODE.foreign],
   ] as const) {
     await expect(automation.reorderRules({ principal: owner, chatId: null, orderedIds: [...orderedIds] })).rejects.toMatchObject({
       name: "RuleReorderError",
-      code: `automation_reorder_${kind}`,
+      code,
     });
     expect(await harness.db.select().from(automationRules)).toEqual(before);
   }
@@ -174,8 +177,14 @@ test("real host handoff into an unrecorded space preserves authorized sources wi
   });
   const query = { queryText: "ledger", mode: "mixB", minScore: 0 } as const;
   const sources = async (ownerId: UserId): Promise<CorpusSource[]> => {
-    const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId, ...query });
-    const discovered = await root.services.search.discover({ signal: new AbortController().signal, ownerId, queryText: query.queryText, topN: 10 });
+    const funder = ownFunderOf(await root.principalFor(ownerId));
+    const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId: funder, ...query });
+    const discovered = await root.services.search.discover({
+      signal: new AbortController().signal,
+      ownerId: funder,
+      queryText: query.queryText,
+      topN: 10,
+    });
     return [
       ...corpusHits.map((hit) => hit.source),
       ...discovered.standaloneSegments.map((hit) => hit.source),
@@ -215,5 +224,5 @@ test("real host handoff into an unrecorded space preserves authorized sources wi
     [...new Set(before.map((source) => `${source.kind}:${source.rowId}`))].toSorted(),
   );
   expect(after.map((source) => source.fingerprint)).toEqual(after.map(() => null));
-  expect(await root.services.search.corpus({ signal: new AbortController().signal, ownerId: owner.userId, ...query })).toEqual([]);
+  expect(await root.services.search.corpus({ signal: new AbortController().signal, ownerId: ownFunderOf(owner), ...query })).toEqual([]);
 });

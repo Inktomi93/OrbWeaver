@@ -2,6 +2,7 @@
 // @subject packages/inference/src/roles/role-clients.ts
 // @subject packages/server/src/domain/embeddings/verbs/runtime-connection.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { expect } from "@orb/testkit/node";
 import { EMBEDDING_PATH, fundingConnection, INPUTS, pinGeneration, REPOINTED_MODEL, test } from "./runtime-funding.fixtures.ts";
 
@@ -36,7 +37,7 @@ test("a pinned encoder rechecks authority without changing its admitted model or
   await harness.settleBackground();
   const moveBodies = fundingProvider.requestBodies.slice(beforeMove);
   expect(moveBodies.map((body) => JSON.parse(body))).toMatchObject([{ model: REPOINTED_MODEL }]);
-  expect((await harness.app.embeddings.resolveGeneration(harness.ownerId, "embed")).dims).toBe(7);
+  expect((await harness.app.embeddings.resolveGeneration(ownFunderOf(await harness.principalFor(harness.ownerId)), "embed")).dims).toBe(7);
   expect((await snapshot.embed("after model change", { signal: new AbortController().signal })).vectors[0]).toEqual(new Float32Array([1, 0, 0]));
   expect(fundingProvider.calls).toEqual([...settledCalls, EMBEDDING_PATH, EMBEDDING_PATH, EMBEDDING_PATH]);
   expect(fundingProvider.requestBodies.slice(settledBodies).map((body) => JSON.parse(body))).toMatchObject([

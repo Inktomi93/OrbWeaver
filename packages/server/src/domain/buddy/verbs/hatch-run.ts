@@ -19,10 +19,11 @@ import type {
 } from "@orb/contracts/buddy";
 import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS, buddyHatchLockSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { resolveSideGenSampling, StructuredOutputError } from "@orb/inference";
-import { DomainOperationError } from "@orb/kit/errors";
+import { DomainInternalFaultError, DomainOperationError } from "@orb/kit/errors";
 import type { AssetId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
@@ -182,7 +183,7 @@ async function packRun(ctx: BuddyContext, principal: Principal): Promise<BuddyHa
 
 async function draftLock(ctx: BuddyContext, { principal, brief, signal }: DraftBuddyHatchLockParams): Promise<BuddyHatchLock> {
   requireEnabled(ctx);
-  const rc = await ctx.roleClientsFor(principal.userId);
+  const rc = await ctx.roleClientsFor(ownFunderOf(principal));
   const resolved = await rc.resolved("structured", signal);
   if (resolved === null) {
     throw new DomainOperationError(BUDDY_OP_CODES.hatchNoDraft, "no model is set to draft the lock");
@@ -221,7 +222,7 @@ async function drawCanonical(ctx: BuddyContext, { principal, signal }: DrawBuddy
   const image = picture.images[0];
   if (image === undefined) {
     // Imagery throws on a reply with no decodable image, so an empty answer is a broken generation tail.
-    throw new Error("imagery answered no picture");
+    throw new DomainInternalFaultError("imagery answered no picture");
   }
   await writeCanonical(ctx.db, principal.userId, image.assetId);
   return await viewAfter(ctx, principal);
@@ -240,7 +241,7 @@ async function drawRow(ctx: BuddyContext, { principal, row, signal }: DrawBuddyH
   });
   const image = picture.images[0];
   if (image === undefined) {
-    throw new Error("imagery answered no picture");
+    throw new DomainInternalFaultError("imagery answered no picture");
   }
   staleUnless(await writeHatchRow(ctx.db, principal.userId, { row, sheetAssetId: image.assetId, canonicalAssetId: run.canonicalAssetId, at: ctx.now() }));
   return { sheetAssetId: image.assetId, problems: rowProblems(row, await decodeAsset(ctx, principal, image.assetId), key) };

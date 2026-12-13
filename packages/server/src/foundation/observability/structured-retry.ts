@@ -16,6 +16,7 @@
 // quote the model's own output (RP content), which never reaches a span attribute.
 
 import type { StructuredRetrySummary } from "@orb/inference";
+import { spanText } from "./span-text.ts";
 import { addSpanEvent } from "./tracing.ts";
 
 const STRUCTURED_RETRY_EVENT = "provider.structured.retry";
@@ -43,6 +44,6 @@ export type StructuredLane = (typeof STRUCTURED_LANES)[number];
  *  outside any request/workload root) it is a silent no-op, exactly as every other `addSpanEvent` call is. */
 export function traceStructuredRetry(lane: StructuredLane): (summary: StructuredRetrySummary) => void {
   return (summary): void => {
-    addSpanEvent(STRUCTURED_RETRY_EVENT, { lane, issueCount: summary.issueCount, paths: summary.paths.join(",") });
+    addSpanEvent(STRUCTURED_RETRY_EVENT, { lane, issueCount: summary.issueCount, paths: spanText(summary.paths.join(",")) });
   };
 }

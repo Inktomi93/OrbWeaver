@@ -19,6 +19,7 @@
 // re-extract would rewrite, which the databank header turns into its re-extract banner. A read: no audit.
 
 import type { BankHealthView, IngestPhase } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { BankHealthParams } from "../contract/params.ts";
 import type { DatabankContext, DatabankService } from "../contract/service.ts";
 import { countOwnedDocuments, countStaleExtractionDocuments } from "../persistence/queries.ts";
@@ -26,7 +27,7 @@ import { activeSpaceModel } from "../substrate/active-space.ts";
 
 export function createBankHealth(ctx: DatabankContext): DatabankService["bankHealth"] {
   return async ({ principal, signal }: BankHealthParams): Promise<BankHealthView> => {
-    const chunkCounts = await ctx.chunkCountsByOwner({ ownerId: principal.userId, model: await activeSpaceModel(ctx, principal.userId, signal) });
+    const chunkCounts = await ctx.chunkCountsByOwner({ ownerId: principal.userId, model: await activeSpaceModel(ctx, ownFunderOf(principal), signal) });
     const chunkedIds = [...chunkCounts.keys()];
     const nowMs = ctx.now();
     // In this substrate a chunk row exists only after a successful embed, so the two sums are the same

@@ -6,6 +6,7 @@
 // the caller-resolved owner; the caller has already owner-verified the row. A blank name is a no-op.
 
 import type { AttachCardTagByNameParams } from "@orb/contracts/tag";
+import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { DomainOperationError } from "@orb/kit/errors";
 import { normalizeTagName } from "@orb/kit/tag";
 import type { TagContext, TagService } from "../contract/service.ts";
@@ -31,7 +32,7 @@ export function createAttachCardTagByName(ctx: TagContext): TagService["attachCa
     if (tagId === undefined) {
       // Unreachable: the INSERT conflicted, so an owned row that folds to this name exists and the
       // lookup re-reads it.
-      throw new DomainOperationError("tag_resolve_failed", `resolve-or-create tag "${name}" found no row after a unique conflict`);
+      throw new DomainOperationError(TAG_REFUSAL_CODE.resolveFailed, `resolve-or-create tag "${name}" found no row after a unique conflict`);
     }
     const newlyAttached = await attachCharacterTag({ db: ctx.db, characterId, tagId, status });
     // Best-effort audit only on a new attach — a re-import/re-add no-op writes no row, so a bulk re-import

@@ -16,7 +16,7 @@ import { ImmersiveCard, InertCard } from "@orb/ui/immersive-card";
 import { Markdown } from "@orb/ui/markdown";
 import { holdsExternalMedia, holdsScript, useSandboxTheme } from "@orb/ui/sandbox-frame";
 import type { ReactElement } from "react";
-import { FormingChip, useFramedLinkConfirm, useReportFrameTrust } from "#components";
+import { FormingChip, FrameFaultNotice, useFramedLinkConfirm, useReportFrameTrust } from "#components";
 import { useCardFrame } from "#data";
 import { FORMING_CARD_UNTITLED } from "../lib/reply-frame-names.ts";
 import { HoldsRowDraw } from "./row-handover.tsx";
@@ -38,8 +38,8 @@ export interface CardOrigin {
  *  the handle is gone and then gives up to the floor, the shared confirm is the only way a framed link opens, and while
  *  the mint answers and the routed document draws, a forming chip holds the card's body. Two differences are the
  *  card's own. Its floor is its srcdoc render (a card brings its own look and fits the floor, where a reply cannot), so
- *  a refused mint or a lost handle draws the card there instead of an inert copy; that floor runs no script, so its
- *  links do nothing. A frame that falls to its floor (its scripts stopped, or its document loaded and never reported)
+ *  a frame fault draws the card there instead of an inert copy, with the fault's error state under its header (D375); that
+ *  floor runs no script, so its links do nothing. A frame that falls to its floor (its scripts stopped, or its document loaded and never reported)
  *  gives the card up as a reply's does, so the fullscreen view draws that floor too instead of the address that failed. */
 function TierBCard({
   block,
@@ -51,7 +51,10 @@ function TierBCard({
   readonly cardOrigin: CardOrigin | undefined;
 }): ReactElement {
   const { themeTokens, cardStyleTokens: styleTokens, fontFamily } = useSandboxTheme();
-  const frame = useCardFrame(cardOrigin === undefined ? undefined : { ...cardOrigin, html: block.html, css: block.css, themeTokens, styleTokens, fontFamily });
+  const frame = useCardFrame(
+    cardOrigin === undefined ? undefined : { ...cardOrigin, html: block.html, css: block.css, themeTokens, styleTokens, fontFamily },
+    "card",
+  );
   const links = useFramedLinkConfirm();
   const { mint } = frame;
   // The routed document's own grant; the srcdoc floor runs no script and loads external media only as the row allows.
@@ -73,7 +76,7 @@ function TierBCard({
         },
   );
   const forming =
-    mint.state === "floor" ? undefined : (
+    mint.state === "floor" || mint.state === "faulted" ? undefined : (
       <HoldsRowDraw>
         <FormingChip title={block.title !== undefined && block.title !== "" ? block.title : FORMING_CARD_UNTITLED} />
       </HoldsRowDraw>
@@ -91,6 +94,7 @@ function TierBCard({
         {...(block.css === undefined ? {} : { css: block.css })}
         {...(block.title === undefined ? {} : { title: block.title })}
         {...(block.origin === undefined ? {} : { origin: block.origin })}
+        {...(mint.state === "faulted" ? { notice: <FrameFaultNotice kind="card" fault={mint.fault} onRetry={mint.retry} /> } : {})}
       />
       {links.confirm}
     </>

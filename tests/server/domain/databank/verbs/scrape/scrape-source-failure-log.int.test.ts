@@ -3,6 +3,7 @@
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-wiki.ts
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-youtube.ts
 
+import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -50,7 +51,7 @@ test("a wiki fetch that breaks off is a scrape failure and the log keeps the cau
   await root.services.databank.scrapeWiki({ signal: new AbortController().signal, principal, url: ARTICLE });
   expect(warnings(root, UPSTREAM_FAULT)).toBe(0);
   await expect(root.services.databank.scrapeWiki({ signal: new AbortController().signal, principal, url: `${ARTICLE}_again` })).rejects.toMatchObject({
-    code: "scrape_failed",
+    code: SCRAPE_FAILED_OP_CODE,
   });
   expect(warnings(root, UPSTREAM_FAULT)).toBe(1);
 });
@@ -61,7 +62,7 @@ test("a wiki reply that cannot be read is a scrape failure and the log keeps the
   await root.services.databank.scrapeWiki({ signal: new AbortController().signal, principal, url: ARTICLE });
   expect(warnings(root, "JSON")).toBe(0);
   await expect(root.services.databank.scrapeWiki({ signal: new AbortController().signal, principal, url: `${ARTICLE}_again` })).rejects.toMatchObject({
-    code: "scrape_failed",
+    code: SCRAPE_FAILED_OP_CODE,
   });
   expect(warnings(root, "JSON")).toBe(1);
 });
@@ -73,6 +74,6 @@ test("a caption fetch that breaks off is a scrape failure and the log keeps the 
   expect(warnings(root, UPSTREAM_FAULT)).toBe(0);
   await expect(
     root.services.databank.scrapeYoutube({ signal: new AbortController().signal, principal, url: `${VIDEO}&t=1`, lang: "en" }),
-  ).rejects.toMatchObject({ code: "scrape_failed" });
+  ).rejects.toMatchObject({ code: SCRAPE_FAILED_OP_CODE });
   expect(warnings(root, UPSTREAM_FAULT)).toBe(1);
 });

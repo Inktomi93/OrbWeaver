@@ -19,7 +19,7 @@ import { GenerationObservationPersistenceError, holdsSession, mediaPart, textPar
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
-import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
+import { statedSentOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-gen.ts";
 import type { SentIntent, WordedIntent } from "../contract/words.ts";
@@ -67,7 +67,7 @@ export function sideGenChatRequest(args: {
   const common = {
     onObservedResult: args.onObservedResult,
     // A value no offered route's model takes never reaches the turn (D68); the route it is sent on drops the rest with a warning.
-    params: statedOnConnection(args.params, connection),
+    params: statedSentOnConnection(args.params, connection),
     posture: SIDE_GEN_POSTURE,
     systemPrompt: { static: item.systemPrompt, dynamic: "" },
     ...(args.chatId !== undefined ? { chatId: args.chatId } : {}),

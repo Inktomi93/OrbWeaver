@@ -11,6 +11,7 @@ import type { ExtractorVersions } from "@orb/contracts/extraction";
 import { docFormatForMime } from "@orb/contracts/extraction";
 import type { Db } from "@orb/db";
 import { characterDocuments, characters, chatDocuments, documents, globalDocuments } from "@orb/db";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
@@ -179,7 +180,7 @@ function phasePredicate(scope: DocumentPhaseScope): SQL {
 }
 
 const assertNeverPhase = (value: never): never => {
-  throw new Error(`unhandled document ingest phase: ${String(value)}`);
+  throw new DomainInternalFaultError(`unhandled document ingest phase: ${String(value)}`);
 };
 
 /** The ONE place the list's owner scope + lens predicates are spelled, so a page and its census can never

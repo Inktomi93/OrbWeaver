@@ -1,6 +1,6 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 
-import type { AssetId, CharacterId, ChatId, ConsentingHostId, DocumentId, EmbedGenerationId, UserConnectionId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, ConsentingHostId, DocumentId, EmbedGenerationId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { EmbedTargetRefusal, UserConnection } from "../inference/connection.ts";
 import type { SpaceMove } from "../inference/embed-space-facts.ts";
 import type { WorkloadRunScope } from "../workloads/execution.ts";
@@ -11,7 +11,7 @@ import type { CountDocumentChunksParams, OwnerChunkCountsParams, PruneDocumentCh
  *  Both consume this immutable identity; neither imports the other domain's context. */
 
 export interface MemoryEmbedSpace {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly model: string;
   readonly generationId: EmbedGenerationId;
   readonly generationEpoch: number;
@@ -119,7 +119,7 @@ export type WidthProbe = (typeof WIDTH_PROBES)[number];
 
 /** The owned row that would serve this target, with any proposed edits validated before resolution. */
 interface PreviewTargetMoveArgs {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
   readonly task: EmbeddingTask;
   readonly via: EmbeddingTask;
   readonly connection: UserConnection;
@@ -171,6 +171,6 @@ type NeverNullCall = { readonly connectionId?: undefined } | { readonly connecti
  *
  *  `Signal` is a type parameter because this isomorphic package cannot name `AbortSignal`, and it has no default. */
 export interface ResolveEmbeddingConnectionOp<TConnection, Signal> {
-  (ownerId: UserId, task: EmbeddingTask, call: ResolveEmbeddingCall<Signal> & NeverNullCall): Promise<TConnection>;
-  (ownerId: UserId, task: EmbeddingTask, call: ResolveEmbeddingCall<Signal>): Promise<TConnection | null>;
+  (ownerId: AdmittedFunder, task: EmbeddingTask, call: ResolveEmbeddingCall<Signal> & NeverNullCall): Promise<TConnection>;
+  (ownerId: AdmittedFunder, task: EmbeddingTask, call: ResolveEmbeddingCall<Signal>): Promise<TConnection | null>;
 }

@@ -484,6 +484,13 @@
       "when": 1797137878517,
       "tag": "0068_users-single-owner-index",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1797168749181,
+      "tag": "0069_chat-host-index-from-host-roles",
+      "breakpoints": true
     }
   ]
 }

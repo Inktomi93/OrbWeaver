@@ -1,5 +1,6 @@
 import type { PresetDetail } from "@orb/contracts/preset";
 import { OWNED_PRESET_KIND, promptConfigConfig } from "@orb/contracts/preset";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import { nextFreeName } from "@orb/kit/strings";
 import { getLog } from "#foundation/observability";
 import { requireIntactStoredConfig, STORED_CONFIG_REFUSALS } from "#primitives/stored-config";
@@ -176,7 +177,7 @@ async function cowFork(ctx: PresetContext, params: UpdatePresetParams, now: numb
     }
     default: {
       const _exhaustive: never = intent;
-      throw new Error(`unhandled preset fork intent ${JSON.stringify(_exhaustive)}`);
+      throw new DomainInternalFaultError(`unhandled preset fork intent ${JSON.stringify(_exhaustive)}`);
     }
   }
 }

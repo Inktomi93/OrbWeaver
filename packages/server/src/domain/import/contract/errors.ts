@@ -6,7 +6,9 @@
 // wave — its `DomainNotFoundError` re-export lands with that verb, not in this card slice.
 
 import type { CARD_REFUSAL_CODES } from "@orb/contracts/import";
+import { IMPORT_REFUSAL_CODE } from "@orb/contracts/import";
 import { DomainOperationError } from "@orb/kit/errors";
+import type { MemberMap } from "@orb/kit/strings";
 import { z } from "zod";
 
 // The chats wave (`importChats` into a non-owned/missing character) throws the SHARED `DomainNotFoundError`
@@ -27,6 +29,11 @@ export class ImportCardError extends DomainOperationError {
 
 const PROFILE_IMPORT_LIMIT_ERROR_CODES = ["profile_file_too_large", "profile_total_too_large"] as const;
 export type ProfileImportLimitErrorCode = (typeof PROFILE_IMPORT_LIMIT_ERROR_CODES)[number];
+/** Each profile limit code by name. */
+export const PROFILE_IMPORT_LIMIT_ERROR_CODE = {
+  profileFileTooLarge: "profile_file_too_large",
+  profileTotalTooLarge: "profile_total_too_large",
+} as const satisfies MemberMap<ProfileImportLimitErrorCode>;
 
 /** A direct profile-directory input breached its per-file or run-wide byte budget. */
 export class ProfileImportLimitError extends DomainOperationError {
@@ -45,7 +52,7 @@ export class ProfileImportLimitError extends DomainOperationError {
  *  original fs error as `cause`. */
 export class ImportInfraFailureError extends DomainOperationError {
   constructor(operation: string, path: string, cause: unknown) {
-    super("import_infra_failure", `${operation} failed for ${path}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    super(IMPORT_REFUSAL_CODE.infraFailure, `${operation} failed for ${path}: ${cause instanceof Error ? cause.message : String(cause)}`);
     this.name = this.constructor.name;
     this.cause = cause;
   }

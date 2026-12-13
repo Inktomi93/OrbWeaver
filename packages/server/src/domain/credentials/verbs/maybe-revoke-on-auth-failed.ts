@@ -3,6 +3,7 @@
 
 import type { ProviderErrorKind } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import { redactKnownSecrets } from "@orb/kit/secret-redaction";
 import { getLog, securityEvent } from "#foundation/observability";
@@ -48,7 +49,7 @@ export function createMaybeRevokeOnAuthFailed(ctx: CredentialContext): Credentia
       const captured = capturedCredentialExecution(params.executionWitness);
       sealedLiterals = [captured.sealed.ciphertext, captured.sealed.iv, captured.sealed.tag];
       if (captured.credentialId !== credentialId) {
-        throw new Error("credential execution evidence does not authorize the named credential");
+        throw new DomainInternalFaultError("credential execution evidence does not authorize the named credential");
       }
       if (captured.ownerId !== ownerId) {
         await reportOwnerMismatch(ctx, { ownerId, credentialId, now });

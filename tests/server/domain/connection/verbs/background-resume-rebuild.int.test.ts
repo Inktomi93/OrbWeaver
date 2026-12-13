@@ -8,6 +8,7 @@
 // and undoes itself when the width is wrong.
 
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -46,7 +47,7 @@ async function boundEncoder(stack: AsyncDisposableStack): Promise<Box> {
   const root = stack.use(await createServerHarness({ providerFetch: physical.execute, startJobs: false, logLevel: "error" }));
   const principal = await root.principalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);
-  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
   await root.settleBackground();
   return { root, principal, encoder: seeded.embed.id };
 }

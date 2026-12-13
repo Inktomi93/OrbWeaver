@@ -22,8 +22,7 @@ import {
 } from "@orb/kit/content";
 import type { CharacterId } from "@orb/kit/ids";
 import type { ThemeScopeTokens } from "@orb/ui/theme-scope";
-import type { PlainReplyReason, RowRenderPolicy } from "#lib";
-import { PLAIN_REPLY_REASON } from "#lib";
+import type { RowRenderPolicy } from "#lib";
 import { toContentBlocks } from "./content-blocks.ts";
 import type { RoomSheet } from "./room-sheets.ts";
 
@@ -85,8 +84,12 @@ export function readPanels(
   return { opaque: sandboxed ? markupUnitRanges(text, panels) : NO_RANGES, modelPanel: panels.length > 0 };
 }
 
+/** The one frame fault a reply answers before it frames: its carried styling is past a frame limit (D375). A member of
+ *  `FrameFault`, which the notice that draws it takes as its prop. */
+export type PlainReplyFault = "carry-over-limit";
+
 /** What a styled reply renders: its frame runs and native blocks, or the plain path whole, with the reason. */
-export type ReplyLayout = { readonly kind: "framed"; readonly parts: readonly ReplyPart[] } | { readonly kind: "plain"; readonly reason: PlainReplyReason };
+export type ReplyLayout = { readonly kind: "framed"; readonly parts: readonly ReplyPart[] } | { readonly kind: "plain"; readonly reason: PlainReplyFault };
 
 interface NativePart {
   readonly kind: "native";
@@ -256,7 +259,7 @@ export function replyLayout(
     others * replyChars + runs * roomChars > REPLY_CARRY_BUDGET_CHARS ||
     others * reply.length + runs * room.length > REPLY_CARRY_BUDGET_SHEETS
   ) {
-    return { kind: "plain", reason: PLAIN_REPLY_REASON.carriedStylesOverBudget };
+    return { kind: "plain", reason: "carry-over-limit" };
   }
   const sheets = [...room, ...reply];
   let start = room.length;

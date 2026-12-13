@@ -9,6 +9,7 @@
 
 import type { LatencyScope, LatencyStats } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
 import { percentiles } from "../substrate/percentiles.ts";
@@ -25,7 +26,7 @@ const UNKNOWN_PROVIDER = "(unknown)";
 const LATENCY_SAMPLE_LIMIT = 100;
 
 function assertNever(value: never): never {
-  throw new Error(`readLatency: unhandled latency scope ${String(value)}`);
+  throw new DomainInternalFaultError(`readLatency: unhandled latency scope ${String(value)}`);
 }
 
 /** Build a `LatencyStats` from a ttft list + a gen-duration list (the on-read percentile spread). */

@@ -16,7 +16,7 @@ import { ownText } from "#contract";
 import type { Backend, BackendFn, BackendRegistry, MethodOfEvery, MethodRequest, MethodResult, WireMethods } from "../contract/backend.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import type { SpanAttrs, SpanFn } from "../contract/runtime.ts";
+import type { SpanFn } from "../contract/runtime.ts";
 import { unwiredWireMessage } from "./dispatch-copy.ts";
 
 /** Look up a wired backend, or fail closed: a task resolving to an unwired wire is an operator error (a missing
@@ -36,7 +36,15 @@ export function backendMethod<W extends Wire, M extends WireMethods[W]>(registry
   return requireBackend(registry, wire, key)[key];
 }
 
-function connectionAttrs(connection: Resolved): SpanAttrs {
+// The connection's own values, so the span names no server word.
+interface ConnectionSpanAttrs {
+  readonly "provider.wire": Resolved["wire"];
+  readonly "provider.id": Resolved["providerId"];
+  readonly "provider.model": Resolved["model"];
+  readonly "provider.api"?: NonNullable<Resolved["api"]>;
+}
+
+function connectionAttrs(connection: Resolved): ConnectionSpanAttrs {
   return {
     "provider.wire": connection.wire,
     "provider.id": connection.providerId,
@@ -60,7 +68,7 @@ export function runTask<W extends Wire, M extends WireMethods[W]>(args: {
   const method: M = args.method;
   // The refusal names the task the caller asked for, not the backend method that serves it.
   const run: BackendFn<W, M> = requireBackend(args.registry, connection.wire, args.task)[method];
-  const attrs: SpanAttrs = { "provider.task": args.task, ...connectionAttrs(connection) };
+  const attrs = { "provider.task": args.task, ...connectionAttrs(connection) };
   const flat = flattenAbortSignal(args.signal);
   const req = { ...args.req, signal: flat.signal };
   const leaving = (err: unknown): never => {

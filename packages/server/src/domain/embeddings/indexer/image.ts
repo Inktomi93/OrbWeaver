@@ -1,8 +1,9 @@
 // Avatar preparation is shared by event delivery and sweeps, before any caption or vector inference.
 import { EMBEDDABLE_ASSET_KINDS } from "@orb/contracts/assets";
 import type { StoreResult } from "@orb/contracts/embeddings";
+import { admitFunder } from "@orb/contracts/identity";
 import { isMissingFile } from "@orb/kit/guards";
-import type { AssetId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, UserId } from "@orb/kit/ids";
 import { AssetFileCorruptError, AssetFileMissingError } from "../contract/errors.ts";
 import type { AvatarAnalysis } from "../contract/results.ts";
 import type { EmbeddingsContext, EmbeddingsService, PinnedGeneration, PinnedImageSpace } from "../contract/service.ts";
@@ -13,20 +14,22 @@ import { imageBelowFloor } from "../substrate/image-admission.ts";
 
 interface ImageIndexerDeps {
   readonly store: EmbeddingsService["store"];
-  readonly analyze: (ownerId: UserId, bytes: Uint8Array, signal: AbortSignal) => Promise<AvatarAnalysis>;
+  readonly analyze: (ownerId: AdmittedFunder, bytes: Uint8Array, signal: AbortSignal) => Promise<AvatarAnalysis>;
 }
 
 interface ImageAnalysisCounterDeps {
   /** Whether this owner's analysis would reach a model at all; the analysis skips without a call when it would not. */
-  readonly analysisCallsModel: (ownerId: UserId, signal: AbortSignal) => Promise<boolean>;
+  readonly analysisCallsModel: (ownerId: AdmittedFunder, signal: AbortSignal) => Promise<boolean>;
 }
 
 interface ImageSweepSpace extends PinnedImageSpace {
-  readonly ownerId: UserId;
+  readonly ownerId: AdmittedFunder;
 }
 
 async function resolveImageSweepSpace(ctx: EmbeddingsContext, assetId: AssetId): Promise<ImageSweepSpace | null> {
-  const ownerId = await ctx.loadAssetOwner(assetId);
+  const assetOwnerId = await ctx.loadAssetOwner(assetId);
+  // The picture embeds and is analyzed on its owner's account, so a disabled owner's picture stays un-indexed.
+  const ownerId = assetOwnerId === null ? null : await admitFunder(ctx.isAccountEnabled, assetOwnerId);
   if (ownerId === null) {
     return null;
   }
@@ -183,7 +186,7 @@ export function createImageIndexer(ctx: EmbeddingsContext, deps: ImageIndexerDep
 export function createImageAnalysisCounter(ctx: EmbeddingsContext, deps: ImageAnalysisCounterDeps): EmbeddingsService["countAssetAnalysisCalls"] {
   return async ({ ownerId, force, embedderChanged, signal }) => {
     const callsModel = new Map<UserId, boolean>();
-    const ownerCallsModel = async (owner: UserId): Promise<boolean> => {
+    const ownerCallsModel = async (owner: AdmittedFunder): Promise<boolean> => {
       const reaches = callsModel.get(owner) ?? (await deps.analysisCallsModel(owner, signal));
       callsModel.set(owner, reaches);
       return reaches;

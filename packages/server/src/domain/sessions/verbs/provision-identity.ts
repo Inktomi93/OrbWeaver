@@ -1,5 +1,6 @@
 import type { ResolvedIdentity, UserRole } from "@orb/contracts/identity";
 import { userRoleChanged } from "@orb/contracts/identity";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import { admitsHandle } from "@orb/kit/handle-key";
 import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
@@ -494,7 +495,7 @@ function refuse(identity: ResolvedIdentity, cause: ProvisionDenyCause, logger: L
       return { outcome: "denied" };
     default: {
       const exhaustive: never = cause;
-      throw new Error(`provisionIdentity: unknown deny cause ${String(exhaustive)}`);
+      throw new DomainInternalFaultError(`provisionIdentity: unknown deny cause ${String(exhaustive)}`);
     }
   }
 }
@@ -534,7 +535,7 @@ async function apply(ctx: SessionsContext, identity: ResolvedIdentity, ownerId: 
       return await apply(ctx, identity, ownerId, decision.otherwise);
     default: {
       const exhaustive: never = decision;
-      throw new Error(`provisionIdentity: unknown decision ${JSON.stringify(exhaustive)}`);
+      throw new DomainInternalFaultError(`provisionIdentity: unknown decision ${JSON.stringify(exhaustive)}`);
     }
   }
 }

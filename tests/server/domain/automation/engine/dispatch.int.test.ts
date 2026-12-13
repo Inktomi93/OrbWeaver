@@ -2,6 +2,7 @@
 // @subject packages/server/src/domain/automation/service.ts
 
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
+import { AUTOMATION_SUGGESTION_REFUSAL_CODE } from "@orb/contracts/automation";
 import { createBookSchema } from "@orb/contracts/world-info";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -242,7 +243,7 @@ test("a confirmed arm that errors refuses the confirm, keeps its action_error fi
     const params = { principal, suggestionId: event.value.suggestionId };
     // The room's consent is withdrawn after the question: the lore write the host is about to confirm now fails.
     await root.services.worldInfo.detachFromChat({ principal, chatId, bookId: book.id });
-    await expect(root.services.automation.confirmSuggestion(params)).rejects.toMatchObject({ code: "automation_suggestion_act_failed" });
+    await expect(root.services.automation.confirmSuggestion(params)).rejects.toMatchObject({ code: AUTOMATION_SUGGESTION_REFUSAL_CODE.actFailed });
     expect(await root.services.worldInfo.listEntries({ principal, bookId: book.id })).toEqual([]);
     expect((await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome)).toEqual(["action_error"]);
     // A retry finds nothing: the ask was spent when the host confirmed.
@@ -278,7 +279,7 @@ portraitTest("a confirmed fresh run whose arm errors refuses the confirm instead
     expect(event.value.kind).toBe("invitation");
     await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: null });
     await expect(root.services.automation.confirmSuggestion({ principal, suggestionId: event.value.suggestionId })).rejects.toMatchObject({
-      code: "automation_suggestion_act_failed",
+      code: AUTOMATION_SUGGESTION_REFUSAL_CODE.actFailed,
     });
     expect((await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome)).toContain("action_error");
   } finally {

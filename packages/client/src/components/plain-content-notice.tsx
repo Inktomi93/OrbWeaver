@@ -14,20 +14,21 @@ import {
   MESSAGE_HANDLING_CONFIG_SUB,
   RUN_CARD_SCRIPTS_CONFIG_SETTING,
 } from "@orb/contracts/settings-catalog";
+import type { FrameFaultsBySurface, FrameKind } from "@orb/ui/frame-fault";
 import type { PlainNoticeAction } from "@orb/ui/immersive-card";
 import { PlainNotice } from "@orb/ui/immersive-card";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { roomRosterOptions, useAuthConfig, useGatedQuery, useTRPC, useViewerIsAdmin } from "#data";
-import type { HeldKind, PlainContentNeeds, PlainRemedy, PlainReplyReason, PlainSubject, TrustCause, TrustHold } from "#lib";
+import type { HeldKind, PlainContentNeeds, PlainRemedy, PlainSubject, TrustCause, TrustHold } from "#lib";
 import {
   actionHold,
   buildParticipantsById,
   DEFAULT_HTML_STEP_SETTING_LABEL,
   HELD_CARDS_REASON,
   mergeTrustHolds,
-  PLAIN_REPLY_REASON,
+  RETRY_NAME,
   resolveFramedHolds,
   resolvePlainHolds,
 } from "#lib";
@@ -36,10 +37,35 @@ import type { ReportedFrame, RowTrust } from "./row-trust.ts";
 import { RowTrustFrames, RowTrustReport, sameFrame } from "./row-trust.ts";
 
 const UNNAMED_CHARACTER = "this character";
-const PLAIN_REPLY_CAUSE: Record<PlainReplyReason, string> = {
-  [PLAIN_REPLY_REASON.carriedStylesOverBudget]: "This reply carries more styling than its frame may hold, so it shows as plain.",
-  [PLAIN_REPLY_REASON.frameUnavailable]: "This reply's frame could not be drawn, so it shows as plain.",
+// The frame error state's copy, one line per fault and surface it can reach (D375): what the reader sees, what is
+// missing, and why, in the reader's words. A member added to `FRAME_FAULTS` lands on the reply and fails tsc here until
+// it has its line; a class a surface cannot reach has no cell there.
+type FrameFaultCopy = { readonly [Kind in FrameKind]: Readonly<Record<FrameFaultsBySurface[Kind], string>> };
+const REPLY_FRAME_LOST = "This reply's frame could not be drawn, so it shows as plain.";
+const FRAME_FAULT_COPY: FrameFaultCopy = {
+  card: {
+    "mint-refused": "This card is shown without its scripts: the server would not prepare it.",
+    "mint-unreachable": "This card is shown without its scripts: the connection dropped while it loaded.",
+    "handle-lost": "This card is shown without its scripts: it expired before it could load.",
+    "scripts-stopped": "This card's scripts were stopped because they kept taking keyboard focus.",
+    "no-height": "This card is shown without its scripts: it never finished loading.",
+  },
+  reply: {
+    "mint-refused": `${REPLY_FRAME_LOST} The server would not prepare its styling.`,
+    "mint-unreachable": `${REPLY_FRAME_LOST} The connection dropped while it loaded.`,
+    "renderer-unavailable": `${REPLY_FRAME_LOST} Part of the app failed to load; reload the page to try again.`,
+    "handle-lost": `${REPLY_FRAME_LOST} It expired before it could load.`,
+    "scripts-stopped": "This reply shows as plain because its scripts kept taking keyboard focus.",
+    "no-height": `${REPLY_FRAME_LOST} It never finished loading.`,
+    "carry-over-limit": "This reply carries more styling than its frame may hold, so it shows as plain.",
+  },
+  plugin: {
+    "mint-refused": "This panel could not load: the server would not prepare it.",
+    "mint-unreachable": "This panel could not load: the connection dropped.",
+  },
 };
+// A frame fault the network or an expired handle caused may clear when asked again (D375); no setting is involved.
+const TRY_AGAIN = "try-again";
 const NO_REMEDY: PlainRemedy = "none";
 const OWN_SCRIPTS_ACTION_LABEL = "Open your card script setting";
 const SYSTEM_TRUST_ACTION_LABEL = "Open the server's Character trust settings";
@@ -243,9 +269,31 @@ export function CharacterTrustNotice({ plain, frames }: CharacterTrustNoticeProp
   );
 }
 
-/** Why a styled reply its row's tier would frame shows plain whole. No setting changes it, so it has no control. */
-export function PlainReplyNotice({ reason }: { readonly reason: PlainReplyReason }): ReactElement {
-  return <PlainNotice reason={reason} remedy={NO_REMEDY} message={PLAIN_REPLY_CAUSE[reason]} />;
+/** A frame's own error state: the fault that stopped its document on this surface (D375). A status, so a fault after
+ *  the frame drew is announced; `id` lets the frame name it as its description. No setting changes a fault; a fault the
+ *  reader can clear offers `onRetry`. */
+export function FrameFaultNotice<Kind extends FrameKind>({
+  kind,
+  fault,
+  onRetry,
+  id,
+}: {
+  readonly kind: Kind;
+  readonly fault: FrameFaultsBySurface[Kind];
+  readonly onRetry?: (() => void) | undefined;
+  readonly id?: string | undefined;
+}): ReactElement {
+  const copy: FrameFaultCopy[Kind] = FRAME_FAULT_COPY[kind];
+  return (
+    <div role="status" id={id}>
+      <PlainNotice
+        reason={fault}
+        remedy={onRetry === undefined ? NO_REMEDY : TRY_AGAIN}
+        message={copy[fault]}
+        actions={onRetry === undefined ? [] : [{ key: TRY_AGAIN, label: RETRY_NAME, onAction: onRetry }]}
+      />
+    </div>
+  );
 }
 
 /** Why a game room's reply shows card markup that the game's card wrap would draw: its immersive HTML switch is off.

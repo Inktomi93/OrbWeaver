@@ -5,8 +5,8 @@ import { boxOf, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { knobLabel } from "#client/features/preset/lib/preset-control-copy.ts";
 import { PRESET_EDITOR_VIEW_LABELS } from "#client/features/preset/lib/preset-names.ts";
-import { SAMPLING_FLAG_LABELS } from "#client/features/preset/lib/sampling-knob-catalog.ts";
 import type { PresetListLifetimeStory } from "./_list-lifetime-stories.tsx";
 
 const STORY = "tests/client/features/preset/components/_list-lifetime-stories/PresetListLifetimeStory";
@@ -47,7 +47,7 @@ test("at 200% text on a phone each sampler-order grip is nearer its own row than
   await mount<typeof PresetListLifetimeStory>(STORY, { presetId: preset.id });
   await page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true }).click();
   await setRootFontScale(page, channelName("fontScale"), TEXT_SCALE);
-  const list = page.getByRole("list", { name: SAMPLING_FLAG_LABELS.samplerOrder, exact: true });
+  const list = page.getByRole("list", { name: knobLabel("samplerOrder"), exact: true });
   const items = list.locator('[data-slot="sortable-item"]');
   await expect(items.nth(PAIRS_CHECKED)).toBeVisible();
   for (let at = 1; at <= PAIRS_CHECKED; at += 1) {

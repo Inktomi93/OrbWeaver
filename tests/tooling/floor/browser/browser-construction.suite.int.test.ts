@@ -193,7 +193,8 @@ test("launch, buildProbeContext, and probeSessionForContext preserve selection a
 
     const focused = probeSessionForContext(owner, built);
     expectSessionProjection(focused, owner.browser, built, focused.contexts);
-    expect(focused.contexts).toEqual([built]);
+    expect(focused.contexts).toHaveLength(1);
+    expect(focused.contexts[0]).toBe(built);
     expect(focused.cleanup).toBeUndefined();
     plantConsole(built, focused, "focused-live-getter");
   } finally {

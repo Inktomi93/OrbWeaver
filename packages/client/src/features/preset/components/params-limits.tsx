@@ -71,6 +71,7 @@ import { useKnobLanding } from "../hooks/use-knob-landing.ts";
 import { carries, logprobDepthFor, pageStep, verbosityLevelsFor } from "../lib/capability-panel-model.ts";
 import type { EffectiveKnobRow, EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { FULL_WINDOW_PROVENANCE, SENT_WINDOW_PROVENANCE } from "../lib/effective-knobs.ts";
+import { knobLabel } from "../lib/preset-control-copy.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import {
   MODEL_DEFAULT_LABEL,
@@ -95,7 +96,6 @@ import {
   presetWindowFloorNote,
 } from "../lib/preset-names.ts";
 import { COMPACTION_MODE_ITEMS, compactionModeLabel } from "../lib/preset-nav.ts";
-import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { KnobGrid, KnobRow } from "./knob-row.tsx";
 import { ResponseReplayCluster } from "./response-replay-controls.tsx";
 import { StopSequences } from "./sequence-chips.tsx";
@@ -312,7 +312,7 @@ function WordsCluster({ form, controls }: { readonly form: AppForm; readonly con
                 {(field): ReactElement => (
                   <field.NumberField
                     hint={SLOP_STRENGTH_HINT}
-                    label={SAMPLING_FLAG_LABELS.slopStrength}
+                    label={knobLabel("slopStrength")}
                     min={SLOP_STRENGTH_STEP}
                     placeholder="proxy default"
                     step={SLOP_STRENGTH_STEP}
@@ -553,7 +553,7 @@ function BanEosRow({ form }: { readonly form: AppForm }): ReactElement {
     <SettingTrackRow>
       <form.Subscribe selector={(state): boolean => state.values.params.banEos === true}>
         {(on): ReactElement => (
-          <Field hint="Stops the model from ending its reply early; it writes until the output cap or a stop sequence." label={SAMPLING_FLAG_LABELS.banEos}>
+          <Field hint="Stops the model from ending its reply early; it writes until the output cap or a stop sequence." label={knobLabel("banEos")}>
             <Switch checked={on} onCheckedChange={(next): void => form.setFieldValue("params.banEos", next ? true : undefined)} />
           </Field>
         )}

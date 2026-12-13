@@ -12,6 +12,7 @@
 // a back door around that, it is a request to run a rule that is already live.
 
 import type { RunRuleNowResult } from "@orb/contracts/automation";
+import { AUTOMATION_RULE_REFUSAL_CODE } from "@orb/contracts/automation";
 import { RuleValidationError } from "../contract/errors.ts";
 import type { RunRuleNowParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
@@ -21,7 +22,7 @@ export function createRunRuleNow(ctx: AutomationContext): AutomationService["run
   return async ({ principal, ruleId }: RunRuleNowParams): Promise<RunRuleNowResult> => {
     const rule = await requireRuleAuthority(ctx, principal, ruleId);
     if (!rule.enabled) {
-      throw new RuleValidationError("rule_disabled", "this rule is disabled — enable it before running it");
+      throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.ruleDisabled, "this rule is disabled — enable it before running it");
     }
     const outcome = await ctx.dispatchRuleNow(rule, rule.chatId, principal.userId);
     if (outcome === null) {
@@ -29,7 +30,7 @@ export function createRunRuleNow(ctx: AutomationContext): AutomationService["run
       // draft INSIDE the turn pipeline and has no out-of-turn meaning at all. (An owner-global rule cannot
       // carry that arm — `AUTOMATION_ARM_SCOPE` marks it chat-required — so this branch is a chat rule's.)
       throw new RuleValidationError(
-        "transform_not_runnable",
+        AUTOMATION_RULE_REFUSAL_CODE.transformNotRunnable,
         "a transform_draft rule runs inside the turn pipeline — there is no draft to rewrite out of turn",
       );
     }

@@ -44,11 +44,11 @@
 // `wallet` / `conditions` / `inventory`) register by the same segment vocabulary, so the grammar recurses.
 // The bare `<field>` prefix lock still all-or-nothing pins the whole array.
 
-import type { RpgFieldLocks } from "@orb/contracts/rpg";
-import { actorRefKey, rpgActorRefSchema } from "@orb/contracts/rpg";
+import type { RpgFieldLocks, RpgSnapshotState } from "@orb/contracts/rpg";
+import { actorRefKey, rpgActorRefSchema, rpgSnapshotStateSchema } from "@orb/contracts/rpg";
 import { isPlainObject } from "@orb/kit/guards";
 import { readOwnKey } from "@orb/kit/objects";
-import type { LockedPatchOutcome } from "../contract/results.ts";
+import type { LockedPatchOutcome, LockedPatchResult } from "../contract/results.ts";
 
 /** Resolve a keyed element's stable lock-segment key, or `undefined` when it has none (unaddressable). */
 type ElementKeyResolver = (element: unknown) => string | undefined;
@@ -306,20 +306,28 @@ function mergeAt(base: Record<string, unknown>, patch: Record<string, unknown>, 
   return merged;
 }
 
+// The merge walks plain JSON, so its output is a state only once the state's own schema says so. A `null` cleared onto
+// a non-nullable leaf (`location`, an array, a record) is a legal merge and an illegal state.
+function parsedState(merged: Record<string, unknown>): LockedPatchResult {
+  const parsed = rpgSnapshotStateSchema.safeParse(merged);
+  return parsed.success ? { ok: true, state: parsed.data } : { ok: false, reason: parsed.error.message };
+}
+
 /** Apply a tool-authored patch over the current snapshot state, honoring locks and the [merge-clear]
- *  contract. `base`/`patch` are the composed snapshot state as plain JSON (the accumulator's overlay unit);
- *  `fieldLocks` rides on the state. Returns a NEW object (base untouched). */
-export function applyLockedPatch<T extends object>(base: T, patch: Record<string, unknown>, fieldLocks: RpgFieldLocks | null): T {
-  return mergeAt(base as Record<string, unknown>, patch, { locks: fieldLocks, sink: null }, "") as T;
+ *  contract. `fieldLocks` rides on the state. Answers a NEW parsed state (base untouched), or the refusal of a
+ *  patch whose merge breaks the state's shape. */
+export function applyLockedPatch(base: RpgSnapshotState, patch: Record<string, unknown>, fieldLocks: RpgFieldLocks | null): LockedPatchResult {
+  return parsedState(mergeAt(base, patch, { locks: fieldLocks, sink: null }, ""));
 }
 
 /** {@link applyLockedPatch} with the suppression report. The two writers that must answer "what did this
  *  turn lose to a hand edit" — the staging accumulator and the flush's fold — call THIS one, so the answer is
  *  observed where the drop happens instead of re-derived from a state diff that cannot tell a lock from a
  *  model that never wrote. */
-export function applyLockedPatchTracked<T extends object>(base: T, patch: Record<string, unknown>, fieldLocks: RpgFieldLocks | null): LockedPatchOutcome<T> {
+export function applyLockedPatchTracked(base: RpgSnapshotState, patch: Record<string, unknown>, fieldLocks: RpgFieldLocks | null): LockedPatchOutcome {
   const suppressed: string[] = [];
-  return { state: mergeAt(base as Record<string, unknown>, patch, { locks: fieldLocks, sink: suppressed }, "") as T, suppressed };
+  const parsed = parsedState(mergeAt(base, patch, { locks: fieldLocks, sink: suppressed }, ""));
+  return parsed.ok ? { ...parsed, suppressed } : parsed;
 }
 
 // ── REBASING A PATCH ONTO A DIFFERENT HEAD (HAND-EDIT-VS-FLUSH) ───────────────────────────────────

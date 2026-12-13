@@ -19,6 +19,7 @@
 
 import { chats } from "@orb/db";
 import { statementForOwner } from "@orb/db/wiring-owner";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import { sql } from "drizzle-orm";
 import { createChatContext } from "../context.ts";
 import type { PostNarratorMessage, PostNarratorMessageDeps } from "../contract/context.ts";
@@ -57,7 +58,7 @@ export function createPostNarratorMessage(input: ChatAssemblyContext, deps: Post
     const participants = await loadParticipants(ctx.db, chatId);
     const hostUserId = hostUserIdOf(participants);
     if (hostUserId === null) {
-      throw new Error(`postNarratorMessage: chat ${chatId} has no host to author the narrator identity under`);
+      throw new DomainInternalFaultError(`postNarratorMessage: chat ${chatId} has no host to author the narrator identity under`);
     }
 
     // ONE body STRING: the narrator text + one markdown image ref per media asset (D51 — never stored blocks).
@@ -68,7 +69,7 @@ export function createPostNarratorMessage(input: ChatAssemblyContext, deps: Post
     // post is refused. A caller reaching here with nothing to say is a BUG in that caller, not user input —
     // so it throws rather than returning a soft result nobody would read.
     if (body.trim() === "") {
-      throw new Error(`postNarratorMessage: refused a blank post to chat ${chatId} — a content-less canon row is not a message (D124)`);
+      throw new DomainInternalFaultError(`postNarratorMessage: refused a blank post to chat ${chatId} — a content-less canon row is not a message (D124)`);
     }
 
     // A narrator post is a committed canon row, so it CLAIMS (D166) -- before the write, per the

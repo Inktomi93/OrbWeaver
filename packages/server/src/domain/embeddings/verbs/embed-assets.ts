@@ -1,6 +1,7 @@
 // The catch-up sweep shares avatar preparation with event delivery and records completed generations.
 
 import type { EmbedPassResult, StoreResult } from "@orb/contracts/embeddings";
+import { admitFunder } from "@orb/contracts/identity";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
 import { AssetFileCorruptError, AssetFileMissingError } from "../contract/errors.ts";
@@ -86,18 +87,21 @@ function recordReceipt(ownerId: UserId | null, result: StoreResult | null, recei
   receipts.set(ownerId, result);
 }
 
+// The image target resolve can probe the owner's encoder, so each owner is re-proved enabled before it.
 async function completeImageSweep(ctx: EmbeddingsContext, ownerId: UserId | null, receipts: ReadonlyMap<UserId, StoreResult>): Promise<void> {
-  for (const [spaceOwnerId, receipt] of receipts) {
-    const resolved = await ctx.generations.resolveImageTarget(spaceOwnerId);
+  for (const [storedOwnerId, receipt] of receipts) {
+    const spaceOwnerId = await admitFunder(ctx.isAccountEnabled, storedOwnerId);
+    const resolved = spaceOwnerId === null ? null : await ctx.generations.resolveImageTarget(spaceOwnerId);
     const generation = resolved?.generation;
     if (generation !== undefined && generation.id === receipt.generationId && generation.epoch === receipt.generationEpoch) {
-      await ctx.generations.completeScope({ ownerId: spaceOwnerId, scope: "images", generation });
+      await ctx.generations.completeScope({ ownerId: storedOwnerId, scope: "images", generation });
     }
   }
-  if (ownerId !== null && !receipts.has(ownerId)) {
-    const resolved = await ctx.generations.resolveImageTarget(ownerId);
+  const scopeOwner = ownerId === null || receipts.has(ownerId) ? null : await admitFunder(ctx.isAccountEnabled, ownerId);
+  if (scopeOwner !== null) {
+    const resolved = await ctx.generations.resolveImageTarget(scopeOwner);
     if (resolved !== null) {
-      await ctx.generations.completeScope({ ownerId, scope: "images", generation: resolved.generation });
+      await ctx.generations.completeScope({ ownerId: scopeOwner, scope: "images", generation: resolved.generation });
     }
   }
 }

@@ -1,4 +1,4 @@
-// The boot-capability door: the `query-wiring-boot-admission` dependency rule confines its importers.
+// The boot-capability door: policy `mint-importers-boot-grant` confines its importers.
 import type { BootDatabaseHandle, DatabaseHandle } from "./wiring-capabilities.ts";
 import { bootDatabaseHandle as grantBoot } from "./wiring-capabilities.ts";
 

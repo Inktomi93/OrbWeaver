@@ -4,6 +4,7 @@
 // (patch-sheet/edit-snapshot/patch-actor/dismiss-actor/promote-actor/roll-dice); each `create<Verb>` factory
 // closes over the ctx and returns its slice.
 
+import { buildTrackerView } from "./chat-ops/tracker-view.ts";
 import { createRpgContext } from "./context.ts";
 import type { RpgAssemblyContext, RpgService } from "./contract/service.ts";
 import { createCreateCheckpoint, createListCheckpoints, createRestoreCheckpoint } from "./verbs/checkpoint/index.ts";
@@ -50,7 +51,7 @@ export function createRpgService(deps: RpgAssemblyContext): RpgService {
     ...createListCheckpoints(ctx),
     ...createRollDice(ctx),
     ...createGetGame(ctx),
-    ...createGetTrackerView(ctx),
+    ...createGetTrackerView(ctx, { buildTrackerView }),
     ...createListJournal(ctx),
     ...createCountJournal(ctx),
     ...createListTurnToolCalls(ctx),

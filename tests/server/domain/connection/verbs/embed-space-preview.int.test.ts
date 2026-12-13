@@ -6,6 +6,7 @@
 // catalogue read moves no generation.
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_ALTERNATE_EMBED_MODEL,
@@ -37,7 +38,7 @@ test("a real embedder model change still asks before rebuilding an index that ho
   });
   const seeded = await seedCorpusConnections(root, principal);
   // The stored target names the bound encoder before the preview judges a move against it.
-  await root.app.embeddings.resolveGeneration(root.ownerId, "embed");
+  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
   await root.settleBackground();
   const caller = await root.internalCallerFor(root.ownerId);
   const admitted = await caller.workloads.start({ input: { kind: "index", params: { source: "text", force: true } }, mode: "singular" });

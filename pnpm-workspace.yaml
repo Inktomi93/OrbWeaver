@@ -28,9 +28,6 @@ allowBuilds:
   # protobufjs: transitive via onnxruntime-web; its postinstall is non-critical but approved to silence
   # the ignored-build gate (no half-installed state).
   protobufjs: true
-  # cloudflared (infra/relay): DENIED. Its postinstall downloads the unpinned latest cloudflared with no checksum;
-  # the relay controller downloads the pinned version and verifies it (`infra/relay/pin.ts`).
-  cloudflared: false
 
 # The one home for dependency versions: every package.json names "catalog:" (or "workspace:*"), never a
 # version. The toolchain pins pnpm reads only from the root package.json: `packageManager`.
@@ -158,9 +155,6 @@ catalog:
   "@hono/node-server": ^2.1.11
   openid-client: ^6.9.1
   isomorphic-git: 1.44.3
-  # cloudflared: the quick-tunnel process wrapper only (`Tunnel.quick`, `use`, its output and exit events). Exact pin:
-  # the wrapper spawns and signals the binary. Never its installer; allowBuilds above denies its postinstall.
-  cloudflared: 0.7.3
   # acme-client (infra/acme): the ACME protocol client for the IP certificate (leg C, D275). Used through its low-level
   # API only: its auto() helper types every identifier as dns. Exact pin: the adapter passes a profile field through
   # createOrder and relies on the forge backend's iPAddress SAN, neither of which upstream documents.
@@ -548,5 +542,11 @@ patchedDependencies:
   # selector-no-unmatchable admits :only-child on ::view-transition-old/new, children of their image pair (css-view-transitions-1).
   stylelint@18.2.0: patches/stylelint@18.2.0.patch
   codemod@2.2.1: patches/codemod@2.2.1.patch
+  # no-unsafe-class-instance-assignment judged an operand of `??`, `||`, `&&` or `?:` against its own contextual type, which
+  # TypeScript sets to the left operand's type for the right of `??`, so a thrown fallback read as stored in the class. The
+  # patch judges each operand against the whole expression's context. It also accepts a library value handed to a library
+  # class (`process` to `events.once`), which a library types through an interface its class implements. A bump must port it;
+  # tests/tooling/eslint-class-instance-patch.test.ts holds both directions.
+  "@typescript-eslint/eslint-plugin@8.75.0": patches/@typescript-eslint__eslint-plugin@8.75.0.patch
 
 nodeOptions: "--max-old-space-size=16384"

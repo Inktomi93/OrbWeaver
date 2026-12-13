@@ -58,8 +58,14 @@ Code comments cite the numbered invariants below as "invariant N":
    inferred from the role schema; `tests/tooling/eslint-role-comparison.test.ts` plants each shape. A drizzle
    comparison on a role column takes its roles from `HOST_ROLES`, `OWNER_ROLES` or a list the kernel hands in, and
    `orb/no-role-comparison` refuses a role literal, a role-typed value, an inline array of roles or a `const` bound to
-   one passed beside that column. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
-   against a quoted role word or an interpolation fixed to one role; embed the `inArray` predicate instead. A role widened to
+   one passed beside that column. An element of a walk over a list (`HOST_ROLES.map((role) => eq(column, role))`) is
+   judged as its list is. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
+   against a quoted role word or an interpolation the checker types by role words, a role a loader read included;
+   embed the `inArray` predicate over a list the identity contracts derive instead, such as `sameStandingRoles` for a
+   fence that holds a seat to the standing it was admitted with. A partial index takes its roles the same way, as an
+   `or` of equalities: SQLite uses a partial index for a `role = 'host'` read only when its WHERE spells an equality, never an `in` list. A table
+   CHECK written with `sql.raw` sits outside the rule, because no checker reads raw DDL text. `packages/db/src/schema/users.ts` spells `role = 'user'` in the
+   `users_agent_shape` CHECK, and a change to that CHECK is reviewed against `userRoleSatisfies`. A role widened to
    `string` is no longer a role to the checker; keep role values typed. `roster` in this doc names the code-level
    `chat_participants` membership (`packages/server/src/domain/chat/verbs/participants.ts`, `packages/server/src/domain/chat/substrate/participants-host.ts`,
    `participants-humans.ts`). It is not the user-facing Roster, which names the saved
@@ -252,22 +258,27 @@ A role read answers exactly one of three questions, and each has one home:
 Ask which question a site answers before "fixing" its spelling. The three homes cross-cite each other;
 collapsing any two of them is a defect, not a cleanup.
 
-Work on a room host's account needs the host's consent, not only the host lookup. `hostConsentOf` in
-`packages/server/src/domain/chat/substrate/participants-humans.ts` answers it: the host must be seated, present
-and enabled, so a disabled host stands as a departed one. Its `consents` variant is the one mint of
-`ConsentingHostId` (`packages/kit/src/ids/index.ts`).
+Model work spends an account only through an `AdmittedFunder` (`packages/kit/src/ids/index.ts`): a `UserId` that a read proved enabled at the time of the spend. These doors take the brand and never a plain `UserId`: the spend wrapper `roleClientsFor` in `packages/server/src/entry/compose/services.ts`, the encoder resolve and the embeddings owner ops, the summary and quiet extract ops, the workload funder, a room run's funder, and the plugin document and search doors. The un-gated principal resolver stays for reads only.
 
-- An op that resolves a connection or runs model work on a room host's account takes `ConsentingHostId`,
-  never a plain `UserId`.
-- A user who funds their own work is not host consent and keeps a plain `UserId`. Examples are a workload
-  funder, an automation rule author and a plugin installer.
-- A request principal that acts on its own account proves itself through its `Principal`, not through this brand.
+These spend paths take a `Principal`, which the resolver can build from a stored id: `resolveGenerateImage` in `packages/server/src/domain/imagery/contract/service.ts`, `resolveBuddyConnection` in `packages/server/src/domain/buddy/contract/service.ts`, and the `principalOf` seams that `packages/server/src/entry/compose/services.ts` builds from the resolver. A caller of one of them proves the account enabled before the call.
 
-`tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
-shows, and `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
+The brand has three mints:
+
+- `ownFunderOf` in `packages/contracts/src/identity/index.ts` mints it from the request `Principal` of a caller who spends their own account. Call it only on the request Principal a transport door hands in, never on a Principal a resolver built from a stored id.
+- `admitFunder` in the same file mints it from a fresh enabled read. A stored id becomes a funder only through it: a workload's stored funder at claim (`admitRunFunder`), an automation author or room host whose standing `packages/server/src/domain/automation/persistence/authority.ts` reads, a plugin installer per spending call, and an owner a sweep or index pass enumerates. A disabled account stands as a departed one.
+- `hostConsentOf` in `packages/server/src/domain/chat/substrate/participants-humans.ts` mints the subtype `ConsentingHostId` for work on a room host's account: the host must be seated, present and enabled. An op that spends a room host's account takes `ConsentingHostId`.
+
+A stored row keeps a plain `UserId`; only one of those reads brands it. `UNSAFE_CAST_HOMES` in `tooling/src/eslint/unsafe-cast.ts` lists each mint expression with its reason.
+
+`tsc` refuses a raw `UserId` at the branded doors, as `tests/server/entry/compose/spend-funder.test-d.ts` and `tests/server/domain/chat/substrate/participants-humans.test-d.ts` show. `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
 overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a
-predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside
-the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
+predicate or cast that names a type parameter over an untyped value, through `as` or an angle-bracket cast. It also
+refuses a cast of a typed value to a type parameter whose constraint admits the value's type, such as `raw as T` with
+`raw: string`, because the caller can instantiate the parameter as a brand; `castId` in `packages/kit/src/ids/index.ts`
+has that shape and mints there. An intersection holding a parameter (`T & string`) and an indexed access over one
+(`T[K]`) are judged the same way, and a cast to `never`, spelled or reached by an empty intersection, is judged as a
+cast to the type the value goes to. A parameter inside a container (`readonly T[]`, `Promise<T>`), a key set (`keyof T`)
+or a conditional type stays outside the checker.
 
 ## 2d. Who owns what — the map is derived, not written here
 
@@ -314,7 +325,7 @@ The sanctioned `Principal`/credential construction and cookie sites; everything 
   what reaches every owner- and admin-gated tRPC surface (admin-gated meaning owner ∪ admin,
   `ROLES_FOR_GLOBAL_ACTION.admin`). `ownerFallbackAllowed` is what defends that boundary.
 - `packages/server/src/entry/auth/principal-mint.ts` — `mintPrincipal`, the one constructor of the branded `Principal`. A
-  literal, a spread or a `satisfies` check fails `tsc`. dependency-cruiser `principal-mint-owners` limits its
+  literal, a spread or a `satisfies` check fails `tsc`. policy `mint-importers-principal` limits its
   importers to `seam.ts` and `packages/server/src/entry/compose/chat.ts`. The HARD `orb/principal-*` rules in `eslint.config.ts` name the
   functions that may call it or return a bare `Principal`, and refuse the assertion and literal spellings `tsc`
   accepts. Those rules key on the name `Principal`, so `orb/principal-alias` refuses every rename of it:

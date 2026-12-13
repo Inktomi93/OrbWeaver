@@ -7,6 +7,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { embedSpaceState } from "@orb/db";
@@ -137,7 +138,7 @@ test("a bulk memory sweep sends nothing to a disabled owner's encoder and record
   expect(spentSince()).not.toContain(CORPUS_ALTERNATE_EMBED_MODEL);
   expect(await memoryScope(gone.userId)).toEqual(goneBefore);
   // The positive control: the same pass records the enabled owner's memory against their target, which it had not been.
-  const keptTarget = await root.app.embeddings.resolveGeneration(kept.userId, "embed");
+  const keptTarget = await root.app.embeddings.resolveGeneration(ownFunderOf(kept), "embed");
   const recordsKept = (rows: Awaited<ReturnType<typeof memoryScope>>): boolean =>
     rows.some(({ active, candidate }) => active === keptTarget.id || candidate === keptTarget.id);
   expect(recordsKept(keptBefore)).toBe(false);

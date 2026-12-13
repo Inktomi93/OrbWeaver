@@ -56,18 +56,6 @@ const ENTRY_DRIVERS = {
 const ENTRY_DRIVER_PATTERN = `${ENTRY_SOURCE}(?:${Object.keys(ENTRY_DRIVERS)
   .map((path) => RegExp.escape(path))
   .join("|")})$`;
-// The only importers of the boot grant door, each with the reason it may mint cross-owner authority (D335).
-const BOOT_GRANT_IMPORTERS = {
-  "^packages/server/src/entry/lifecycle\\.ts$": "mints the grant once and hands it to the cross-owner boot steps",
-  "^tooling/src/seed/": "seed tools run the same boot steps against the database they build",
-  "^tests/support/": "the testkit boots whole servers through the boot steps and hands suites the grant through `bootGrantFor`",
-} as const satisfies Readonly<Record<string, string>>;
-// The only importers of chat's viewer visibility registry, each with the reason. The registry holds the mint and the
-// check over one identity set, so its importers are named by module; the ESLint import restriction names the mint.
-const VISIBILITY_REGISTRY_IMPORTERS = {
-  "^packages/server/src/domain/chat/verbs/resolve-viewer-visibility\\.ts$": "the one resolver mints every answer",
-  "^packages/server/src/domain/chat/persistence/plugin-reads\\.ts$": "the plugin canon read takes an answer from its caller and checks it",
-} as const satisfies Readonly<Record<string, string>>;
 // The only server, db, inference and workbench importers of `node:module`, each with the reason; both call `.resolve` only.
 const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/entry/boot/migrate\\.ts$":
@@ -674,7 +662,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/infra/plugin-host/warm-runtime-pool.ts": "WarmRuntimePool: the runtime pool its unit suite constructs with a failing retirement",
   "packages/server/src/infra/plugin-host/watchdog-policy.ts":
     "brokerWatchdogFailure: the watchdog's judgement its unit suite drives with an injected clock, which no door reaches inside the watchdog process",
-  "packages/server/src/infra/relay/quick-tunnel.ts": "RELAY_STOP_GRACE_MS: the relay's stop grace",
+  "packages/server/src/infra/relay/quick-tunnel.ts":
+    "RELAY_STOP_GRACE_MS and spawnQuickTunnel: the relay's stop grace, and the tunnel launch its own suite drives with an injected spawn to read the child's environment",
   "packages/server/src/infra/upstream-update/adapter.ts": "parseLatestRelease and parseMainHead: the pure release and head parsers",
   "packages/server/src/entry/compose/portability.ts":
     "LIFECYCLE_DOORS, NON_PORTABLE_CANON and PORTABLE_CANON_TABLES: the D329 portability registries their suites check",
@@ -1859,7 +1848,7 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/preset/lib/template-rows.ts": "TEMPLATE_KIND_LABEL: the display word a template's kind chip and its list kicker print",
   },
   "tests/client/features/preset/components/sampler-order-grip-pairing.ct.tsx": {
-    "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the sampler order list's accessible name",
+    "packages/client/src/features/preset/lib/preset-control-copy.ts": "knobLabel: the sampler order list's accessible name",
   },
   "tests/client/features/config/lib/theme-css-warnings.test.ts": {
     "packages/client/src/features/config/lib/theme-css-warnings.ts":
@@ -2050,15 +2039,6 @@ function packageTestMirrorRules([pkg, packageCake]: readonly [string, string]): 
 }
 
 const TEST_WORLDS = [
-  {
-    name: "testkit-corpus-playback-mint",
-    comment: "Only admission, root capture and private playback lookup may execute the nominal playback authority.",
-    severity: "error",
-    from: {
-      pathNot: ["^tests/support/iso/corpus-admission\\.ts$", "^tests/support/node/corpus-capture\\.ts$", "^tests/support/iso/corpus-read-responder\\.ts$"],
-    },
-    to: { path: "^tests/support/iso/corpus-playback\\.ts$", dependencyTypesNot: ["type-only", "type-import"] },
-  },
   {
     name: "testkit-corpus-admission-owner",
     comment: "Raw corpus hydration is private to the ISO parser and Node fixture owner, not a suite-facing trust factory.",
@@ -2547,13 +2527,6 @@ const SERVER_AUTHORITY = [
     to: { path: `${DB}client/wiring-driver\\.ts$` },
   },
   {
-    name: "query-wiring-boot-admission",
-    comment: "A request path holds only the plain handle; the cross-owner boot grant reaches the boot steps through these importers alone (D335).",
-    severity: "error",
-    from: { pathNot: Object.keys(BOOT_GRANT_IMPORTERS) },
-    to: { path: `${DB}client/wiring-boot\\.ts$` },
-  },
-  {
     name: "query-wiring-capabilities-inside-db",
     comment:
       "The capability module also exports the boot mint, so code outside packages/db enters it only through the db doors, by any specifier or import() (D335).",
@@ -2680,10 +2653,10 @@ const DOMAIN_AUTHORITY = [
   },
   {
     name: "domain-substrate-mediates-subsystems",
-    comment: "Root composition surfaces may assemble subsystems; verbs receive them from the composition root.",
+    comment: "Root composition surfaces may assemble subsystems; a verb at any depth under verbs/ receives them injected from the composition root.",
     severity: "error",
     from: {
-      path: `${SRV}domain/([^/]+)/(verbs/)?[^/]+\\.ts$`,
+      path: `${SRV}domain/([^/]+)/(verbs/.+|[^/]+)\\.ts$`,
       pathNot: `${SRV}domain/[^/]+/(service|index|context|workload-contributions)\\.ts$`,
     },
     to: {
@@ -2755,20 +2728,6 @@ const DOMAIN_AUTHORITY = [
     to: { path: `${SRV}domain/(settings/persistence/system-themes|preset/persistence/system-default)\\.ts$`, dependencyTypes: ["export"] },
   },
   {
-    name: "principal-mint-owners",
-    comment: "Only the request seam and frozen-host bridge mint Principal; barrels and re-exports cannot widen admission (D1/D40).",
-    severity: "error",
-    from: { pathNot: "^packages/server/src/entry/(auth/seam|compose/chat)\\.ts$" },
-    to: { path: "^packages/server/src/entry/auth/principal-mint\\.ts$" },
-  },
-  {
-    name: "viewer-visibility-registry-importers",
-    comment: "Only the resolver mints a viewer visibility answer and only a read that takes one checks it, by any specifier or barrel.",
-    severity: "error",
-    from: { pathNot: Object.keys(VISIBILITY_REGISTRY_IMPORTERS) },
-    to: { path: `${SRV}domain/chat/substrate/viewer-visibility-registry\\.ts$` },
-  },
-  {
     name: "chat-engine-authority-context",
     comment: "The turn engine receives frozen facts and bound ports, never request authority, even through type edges or barrels (D19).",
     severity: "error",
@@ -2799,6 +2758,139 @@ const SCRIPT_INFERENCE_REACHES = {
       "LOADED_MARKER_PREFIX: the harness links a model cache without the loaded markers, so a cold scenario starts cold, and reads the prefix the backend writes them under",
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+// A mint module and the only modules that may import it, each with the reason. An importer key is a file, or a
+// directory with its trailing slash that admits every module under it. One policy (`mintImporterRules`) turns each row
+// into its rule, `mint-importers-<row>`. A row names a module, never a symbol: a module that holds two mints admits the
+// importers of both. A barrel or re-export of the mint is an import like any other, so it cannot widen the list.
+interface MintRow {
+  readonly mint: string;
+  readonly importers: Readonly<Record<string, string>>;
+  // The test trees mint their own fixtures through it.
+  readonly tests: boolean;
+  // `free`: a type-only import names the minted type and builds nothing. `refused`: the module's types are themselves
+  // the authority, so only the listed importers may name them.
+  readonly typeImports: "free" | "refused";
+}
+
+export const MINT_IMPORTERS = {
+  "turn-route": {
+    mint: "packages/inference/src/contract/turn-route.ts",
+    importers: {
+      "packages/inference/src/roles/turn-ask.ts":
+        "mintTurnAsk: each send family's builder folds its raw ingredients and mints the one ask the send and every preview read",
+      "packages/inference/src/roles/turn-route.ts": "mintTurnRoute: the turn-route door is the one place a route is chosen for an ask",
+    },
+    tests: false,
+    typeImports: "free",
+  },
+  words: {
+    mint: "packages/inference/src/contract/words.ts",
+    importers: {
+      "packages/inference/src/roles/words.ts": "WORD_EXPANSION: the word-list expansion mints every WordedIntent a chat turn sends",
+      "packages/inference/src/roles/side-gen.ts": "WORD_EXPANSION: a side generation states no word list, so it mints its intent with no drops",
+      "packages/inference/src/backends/openai-compat/phrase-ban.ts":
+        "reshapedIntent: a phrase-ban reshaping carries the expansion the turn already minted, never a new one",
+      "packages/inference/src/contract/resolved.ts":
+        "isWorded and reshapedIntent: stating an intent on a connection carries the expansion the turn already minted, never a new one",
+    },
+    tests: false,
+    typeImports: "free",
+  },
+  "catalog-dial": {
+    mint: "packages/inference/src/contract/catalog-dial.ts",
+    importers: {
+      "packages/inference/src/catalog/mirror.ts": "mintCatalogDial: the mirror dials on its warm's own signal",
+      "packages/inference/src/catalog/listing.ts": "mintCatalogDial: a draft listing dials on the request's signal",
+      "packages/inference/src/backends/anthropic-messages/index.ts": "mintCatalogDial: the backend's list door dials on the request's signal",
+      "packages/inference/src/backends/google/index.ts": "mintCatalogDial: the backend's list door dials on the request's signal",
+      "packages/inference/src/roles/shared-catalog-reads.ts": "sharedCatalogDial: the shared reads dial on a cancel no caller holds and hand out no dial",
+      "packages/inference/src/roles/runtime-reads.ts": "sharedCatalogDial: the runtime's shared reads dial as the shared catalog reads do",
+    },
+    tests: true,
+    typeImports: "free",
+  },
+  "model-table-ids": {
+    mint: "packages/inference/src/capability/sources/models/ids.ts",
+    importers: {
+      "packages/inference/src/capability/sources/models/":
+        "idsWhere and idsOfKeys: each vendor table mints the ids of the models it keys; a curated or measured row file that imported the mint could brand an id list it wrote itself",
+    },
+    tests: false,
+    typeImports: "free",
+  },
+  principal: {
+    mint: "packages/server/src/entry/auth/principal-mint.ts",
+    importers: {
+      "packages/server/src/entry/auth/seam.ts": "the request seam mints the Principal of an authenticated request (D1)",
+      "packages/server/src/entry/compose/chat.ts": "the frozen-host bridge mints the Principal a frozen turn runs as (D40)",
+    },
+    tests: false,
+    typeImports: "refused",
+  },
+  "viewer-visibility": {
+    mint: "packages/server/src/domain/chat/substrate/viewer-visibility-registry.ts",
+    importers: {
+      "packages/server/src/domain/chat/verbs/resolve-viewer-visibility.ts": "the one resolver mints every viewer visibility answer",
+      "packages/server/src/domain/chat/persistence/plugin-reads.ts": "the plugin canon read takes an answer from its caller and checks it",
+    },
+    tests: false,
+    typeImports: "refused",
+  },
+  "boot-grant": {
+    mint: "packages/db/src/client/wiring-boot.ts",
+    importers: {
+      "packages/server/src/entry/lifecycle.ts": "mints the cross-owner boot grant once and hands it to the boot steps (D335)",
+      "tooling/src/seed/": "seed tools run the same boot steps against the database they build",
+      "tests/support/": "the testkit boots whole servers through the boot steps and hands suites the grant through `bootGrantFor`",
+    },
+    tests: false,
+    typeImports: "refused",
+  },
+  "owned-character": {
+    mint: "packages/server/src/domain/import/substrate/owned-character.ts",
+    importers: {
+      "packages/server/src/domain/import/loader/profile-ownership.ts":
+        "resolveOwnedCharacter: the dry run's card, current-card and orphan lookups each pair their answer with the owner they were scoped by",
+      "packages/server/src/domain/import/verbs/import-chat-bundle.ts":
+        "resolveOwnedCharacter: each restored seat pairs the owner-scoped lookup's answer with that owner, and the primary is the dedup's witness",
+    },
+    tests: false,
+    typeImports: "free",
+  },
+  "owned-asset": {
+    mint: "packages/server/src/domain/chat/substrate/owned-asset.ts",
+    importers: {
+      "packages/server/src/domain/chat/verbs/participants.ts":
+        "resolveOwnedAsset: setChatBackground mints the witness at its own-asset read, and the owned background guard takes only that",
+    },
+    tests: false,
+    typeImports: "free",
+  },
+  "corpus-playback": {
+    mint: "tests/support/iso/corpus-playback.ts",
+    importers: {
+      "tests/support/iso/corpus-admission.ts": "admitCorpusCapture: validated hydration admits each capture it parsed",
+      "tests/support/node/corpus-capture.ts": "admitCorpusCapture: the real root producer admits the capture it just recorded",
+      "tests/support/iso/corpus-read-responder.ts": "readCorpusCapture: playback reads an admitted capture back by its identity",
+    },
+    tests: false,
+    typeImports: "free",
+  },
+} as const satisfies Readonly<Record<string, MintRow>>;
+
+const exactPath = (path: string): string => `^${RegExp.escape(path)}$`;
+const importerPath = (path: string): string => (path.endsWith("/") ? `^${RegExp.escape(path)}` : exactPath(path));
+
+function mintImporterRules(rows: Readonly<Record<string, MintRow>>): IForbiddenRuleType[] {
+  return Object.entries(rows).map(([name, { mint, importers, tests, typeImports }]) => ({
+    name: `mint-importers-${name}`,
+    comment: `${mint} is a mint: only the modules MINT_IMPORTERS lists for it import it, so no other module builds what it mints.`,
+    severity: "error",
+    from: { pathNot: [exactPath(mint), ...Object.keys(importers).map(importerPath), ...(tests ? [TEST_TREES] : [])] },
+    to: typeImports === "free" ? { path: exactPath(mint), dependencyTypesNot: ["type-only", "type-import"] } : { path: exactPath(mint) },
+  }));
+}
 
 const PROVIDERS_PUBLIC_SURFACE_COMMENT = "Deep imports bypass the public inference surface and can expose credential-bearing backend internals.";
 
@@ -2836,14 +2928,7 @@ const EXECUTOR_BOUNDARIES = [
       pathNot: [`${INFERENCE}(${INFERENCE_TIERS.map(({ area }) => area).join("|")})/`, `${INFERENCE}index\\.ts$`],
     },
   },
-  {
-    name: "model-table-ids-minted-in-tables",
-    comment:
-      "A shipped row's `ids` takes only a ModelTableId, minted in capability/sources/models/ids.ts; a curated or measured row file that imported the mint could brand an id list it wrote itself.",
-    severity: "error",
-    from: { path: `${INFERENCE}capability/sources/(curated|measured)/` },
-    to: { path: `${INFERENCE}capability/sources/models/ids\\.ts$` },
-  },
+  ...mintImporterRules(MINT_IMPORTERS),
   {
     name: "inference-no-own-door",
     comment: "The package door re-exports every tier, so an inference module that imports it reaches the shell from any tier.",
@@ -2889,22 +2974,6 @@ const EXECUTOR_BOUNDARIES = [
       path: INFERENCE,
       pathNot: [`${INFERENCE}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
     },
-  },
-  {
-    name: "catalog-dial-mint-importers",
-    comment:
-      "A catalog dial is minted only where its cancel is the read's own: the mirror on a warm's signal, a draft listing and a backend's list door on the request's, and the shared reads' source. A warm's read dials through the dial it is handed, so roles/catalog-warms.ts and every reader import the type alone.",
-    severity: "error",
-    from: {
-      pathNot: [
-        `${INFERENCE}catalog/(mirror|listing)\\.ts$`,
-        `${INFERENCE}backends/(anthropic-messages|google)/index\\.ts$`,
-        `${INFERENCE}roles/(shared-catalog-reads|runtime-reads)\\.ts$`,
-        `${INFERENCE}contract/catalog-dial\\.ts$`,
-        TEST_TREES,
-      ],
-    },
-    to: { path: `${INFERENCE}contract/catalog-dial\\.ts$`, dependencyTypesNot: ["type-only", "type-import"] },
   },
   {
     name: "workbench-public-surface-only",
@@ -3124,8 +3193,10 @@ export const ADMISSIONS = {
   TEST_CONSTANT_HOMES,
   paths: {
     ENTRY_DRIVERS: Object.keys(ENTRY_DRIVERS).map((name) => `packages/server/src/entry/${name}`),
-    BOOT_GRANT_IMPORTERS: Object.keys(BOOT_GRANT_IMPORTERS),
-    VISIBILITY_REGISTRY_IMPORTERS: Object.keys(VISIBILITY_REGISTRY_IMPORTERS),
+    MINT_IMPORTERS: Object.values(MINT_IMPORTERS).flatMap(({ mint, importers }) => [
+      mint,
+      ...Object.keys(importers).map((importer) => importer.replace(/\/$/u, "")),
+    ]),
     MODULE_LOADER_RESOLVERS: Object.keys(MODULE_LOADER_RESOLVERS),
     NODE_TEST_SIDE_FILES: Object.keys(NODE_TEST_SIDE_FILES),
     ROOT_FILES_TESTS_LOAD: Object.keys(ROOT_FILES_TESTS_LOAD),

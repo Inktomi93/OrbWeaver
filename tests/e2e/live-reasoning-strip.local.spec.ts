@@ -33,6 +33,7 @@ import { addMemberToChat, configureCustomProvider, loginLocal, ownerActor } from
 import { expect, test } from "./support/corpus-test.ts";
 import { FIXTURE_COVER_MARKER, FIXTURE_LIE_TRUTH, startFixtureProvider } from "./support/fixture-provider.ts";
 import { E2E_RUN_PORTS, LOCAL_MEMBER } from "./support/modes.ts";
+import { runSocketId } from "./support/run-names.ts";
 import type { StreamValue } from "./support/sse.ts";
 import { collectChatRoomFrames, openChatRoomCollection, readStreamEvent, requireSatisfied } from "./support/sse.ts";
 import { CASE_LIVE_FOLLOW_UP_MS } from "./support/timeouts.ts";
@@ -131,8 +132,8 @@ test("P3 reasoning host-only: a deception turn's reasoning channel is withheld f
     // ── LIVE: both viewers subscribe their OWN stream, THEN the host fires a real turn (the fixture streams a
     // reasoning channel + a <lie>). Collect each stream until the assistant reply commits. ──
     const [memberLive, hostLive] = await Promise.all([
-      openChatRoomCollection({ baseUrl: origin, headers: member.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS }),
-      openChatRoomCollection({ baseUrl: origin, headers: host.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS }),
+      openChatRoomCollection({ socketId: runSocketId(), baseUrl: origin, headers: member.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS }),
+      openChatRoomCollection({ socketId: runSocketId(), baseUrl: origin, headers: host.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS }),
     ]);
     const turnPreset = await host.trpc.preset.create.mutate({
       name: "e2e turn params",
@@ -161,6 +162,7 @@ test("P3 reasoning host-only: a deception turn's reasoning channel is withheld f
     // verdict on the replay half. The turn has committed, so a fresh connect replays it. ──
     const memberReplay = requireSatisfied(
       await collectChatRoomFrames({
+        socketId: runSocketId(),
         baseUrl: origin,
         headers: member.headers,
         chatId,
@@ -172,6 +174,7 @@ test("P3 reasoning host-only: a deception turn's reasoning channel is withheld f
     );
     const hostReplay = requireSatisfied(
       await collectChatRoomFrames({
+        socketId: runSocketId(),
         baseUrl: origin,
         headers: host.headers,
         chatId,

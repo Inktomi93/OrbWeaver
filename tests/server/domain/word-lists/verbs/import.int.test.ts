@@ -4,7 +4,7 @@
 // merge keeps what the list held and replace does not, and every row a phrase list cannot hold is counted by why. Text
 // that is not the format it names is refused, and the list it named is unchanged.
 import type { WordImportFormat, WordImportSkip } from "@orb/contracts/word-lists";
-import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_IMPORT_FORMATS, WORD_PHRASE_MAX } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_IMPORT_FORMATS, WORD_LIST_REFUSAL_CODE, WORD_PHRASE_MAX } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
 import { principal } from "@orb/testkit/node/helpers";
 
@@ -80,10 +80,10 @@ test("text that is not the format it names is refused, and neither a new nor the
 
   for (const into of [{ kind: "new", name: "Never", effect: WORD_EFFECT_DEFAULT } as const, { kind: "existing", id: list.id, mode: "replace" } as const]) {
     await expect(services.wordLists.importWords({ principal: owner, input: { format: "json", text: "not json", into } })).rejects.toMatchObject({
-      code: "word_import_unreadable",
+      code: WORD_LIST_REFUSAL_CODE.importUnreadable,
     });
     await expect(services.wordLists.importWords({ principal: owner, input: { format: "antislop", text: '{"a":1}', into } })).rejects.toMatchObject({
-      code: "word_import_unreadable",
+      code: WORD_LIST_REFUSAL_CODE.importUnreadable,
     });
   }
   expect(await services.wordLists.list({ principal: owner })).toMatchObject([{ name: "Kept", entryCount: 1 }]);

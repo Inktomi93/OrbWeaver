@@ -1,7 +1,6 @@
 // E2E (LOCAL mode): the CSRF gates over a real password-login cookie and the box owner's loopback session. Only the
 // proxy-asserted header credential is exempt; the cookie and the loopback fallback are ambient, so a cross-site
 // page could drive either. Every refusal is paired with the same call carrying the header, so a refusal is the gate.
-import { randomBytes } from "node:crypto";
 import { createTrpcClient as createProductionClient } from "@orb/client/data";
 import { CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
@@ -12,6 +11,7 @@ import type { ActorClient } from "./support/actors.ts";
 import { ambientHeaders, importsIdle, loginLocal, ownerActor, rawTrpcCall } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { LOCAL_MEMBER } from "./support/modes.ts";
+import { runMarker } from "./support/run-names.ts";
 
 const CSRF = { [CSRF_HEADER]: "1" };
 /** Every CORS-simple byte ingest the guard fronts. */
@@ -26,14 +26,9 @@ const INGEST_ROUTES = [
 ] as const;
 const BUNDLE_ROUTE = PORTABILITY_ROUTES.importBundle;
 const PRUNE_URL = "/api/trpc/tag.pruneUnusedTags";
-const MARKER_BYTES = 4;
 const FRESH_PASSWORD = "csrf-gates-fresh-password";
 /** Enough of a three-byte character that the query cannot fit the URL ceiling, under the card name cap. */
 const LONG_TAIL = "界".repeat(Math.ceil(TRPC_BATCH_MAX_URL_LENGTH / encodeURIComponent("界").length) + 1);
-
-function marker(label: string): string {
-  return `${label}-${randomBytes(MARKER_BYTES).toString("hex")}`;
-}
 
 async function member(origin: string): Promise<ActorClient> {
   return await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
@@ -53,7 +48,7 @@ async function ingestStatus(origin: string, path: string, headers: Readonly<Reco
 test.describe("CSRF gate (cookie-authed mutations, and every request outside POST)", () => {
   test("a cookie mutation WITHOUT the custom header → FORBIDDEN", async ({ baseURL }) => {
     const alice = await member(baseURL ?? "");
-    const name = marker("csrf-refused");
+    const name = runMarker("csrf-refused");
     const refused = await rawTrpcCall(baseURL ?? "", { procedure: "tag.createTag", input: { input: { name } }, kind: "mutation" }, ambientHeaders(alice));
     expect(refused.status).toBe(403);
     expect(await tagNames(alice)).not.toContain(name);
@@ -61,7 +56,7 @@ test.describe("CSRF gate (cookie-authed mutations, and every request outside POS
 
   test("a cookie mutation WITH the custom header passes", async ({ baseURL }) => {
     const alice = await member(baseURL ?? "");
-    const name = marker("csrf-admitted");
+    const name = runMarker("csrf-admitted");
     const admitted = await rawTrpcCall(baseURL ?? "", { procedure: "tag.createTag", input: { input: { name } }, kind: "mutation" }, alice.headers);
     expect(admitted.status).toBe(200);
     expect(await tagNames(alice)).toContain(name);
@@ -80,7 +75,7 @@ test.describe("the tRPC mount over a cookie principal", () => {
   test("CONTROL: the cookie-arm CSRF gate still fires (JSON mutation, no x-orb-csrf → 403)", async ({ baseURL }) => {
     const origin = baseURL ?? "";
     const alice = await member(origin);
-    const unused = marker("prune-survivor");
+    const unused = runMarker("prune-survivor");
     await alice.trpc.tag.createTag.mutate({ input: { name: unused } });
     const response = await fetch(`${origin}${PRUNE_URL}`, {
       method: "POST",
@@ -94,7 +89,7 @@ test.describe("the tRPC mount over a cookie principal", () => {
   test("CONTROL: the cookie arm WITH x-orb-csrf still runs (the real client's batched write path)", async ({ baseURL }) => {
     const origin = baseURL ?? "";
     const alice = await member(origin);
-    const unused = marker("prune-victim");
+    const unused = runMarker("prune-victim");
     await alice.trpc.tag.createTag.mutate({ input: { name: unused } });
     const response = await fetch(`${origin}${PRUNE_URL}?batch=1`, {
       method: "POST",
@@ -108,7 +103,7 @@ test.describe("the tRPC mount over a cookie principal", () => {
   test("POST stream.connect with the input in a JSON body runs the subscription resolver", async ({ baseURL }) => {
     const origin = baseURL ?? "";
     // A fresh account, so no earlier socket of this run holds its presence.
-    const handle = handleSchema.parse(marker("socket-owner"));
+    const handle = handleSchema.parse(runMarker("socket-owner"));
     await ownerActor(origin).trpc.admin.createUser.mutate({ handle, password: FRESH_PASSWORD });
     const fresh = await loginLocal(origin, handle, FRESH_PASSWORD);
     const { userId } = await fresh.trpc.sessions.me.query();
@@ -121,7 +116,7 @@ test.describe("the tRPC mount over a cookie principal", () => {
       const stream = await fetch(`${origin}/api/trpc/stream.connect`, {
         method: "POST",
         headers: { ...fresh.headers, "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify({ socketId: brandedId("SocketId").parse(marker("socket-leg-t-post")) }),
+        body: JSON.stringify({ socketId: brandedId("SocketId").parse(runMarker("socket-leg-t-post")) }),
         signal: connection.signal,
       });
       expect(stream.status).toBe(200);
@@ -153,7 +148,7 @@ test.describe("batches over a cookie principal", () => {
     test(`${method} batches admit exactly the limit and reject overflow before procedure work`, async ({ baseURL }) => {
       const origin = baseURL ?? "";
       const alice = await member(origin);
-      const unused = marker("batch-survivor");
+      const unused = runMarker("batch-survivor");
       await alice.trpc.tag.createTag.mutate({ input: { name: unused } });
       const path = method === "GET" ? "tag.listTagsWithUsage" : "tag.pruneUnusedTags";
       const batch = (count: number): Promise<Response> =>
@@ -182,14 +177,14 @@ test.describe("batches over a cookie principal", () => {
     const origin = baseURL ?? "";
     const alice = await member(origin);
     const owner = ownerActor(origin);
-    const longName = `${marker("long-query")} ${LONG_TAIL}`;
-    const names = [longName, ...Array.from({ length: TRPC_BATCH_MAX_ITEMS }, (_, index) => marker(`batch-query-${String(index)}`))];
+    const longName = `${runMarker("long-query")} ${LONG_TAIL}`;
+    const names = [longName, ...Array.from({ length: TRPC_BATCH_MAX_ITEMS }, (_, index) => runMarker(`batch-query-${String(index)}`))];
     const owned = [names[0], names[1], names.at(-1)].filter((name): name is string => name !== undefined);
     for (const name of owned) {
-      await alice.trpc.character.create.mutate({ input: { handle: marker("batch-character"), name, description: "batch split witness" } });
+      await alice.trpc.character.create.mutate({ input: { handle: runMarker("batch-character"), name, description: "batch split witness" } });
     }
     // Another account's identically named card must never surface for the member.
-    await owner.trpc.character.create.mutate({ input: { handle: marker("foreign-character"), name: names[2] ?? "", description: "foreign witness" } });
+    await owner.trpc.character.create.mutate({ input: { handle: runMarker("foreign-character"), name: names[2] ?? "", description: "foreign witness" } });
     const batchSizes: number[] = [];
     const nativeFetch = globalThis.fetch;
     globalThis.fetch = (input, init): Promise<Response> => {
@@ -212,8 +207,8 @@ test.describe("batches over a cookie principal", () => {
   test("a valid long query is admitted over JSON POST without losing its input or principal", async ({ baseURL }) => {
     const origin = baseURL ?? "";
     const alice = await member(origin);
-    const name = `${marker("long-post")} ${LONG_TAIL}`;
-    await alice.trpc.character.create.mutate({ input: { handle: marker("long-post-character"), name, description: "long query witness" } });
+    const name = `${runMarker("long-post")} ${LONG_TAIL}`;
+    await alice.trpc.character.create.mutate({ input: { handle: runMarker("long-post-character"), name, description: "long query witness" } });
     const response = await fetch(`${origin}/api/trpc/character.list?batch=1`, {
       method: "POST",
       headers: { ...alice.headers, "content-type": "application/json" },

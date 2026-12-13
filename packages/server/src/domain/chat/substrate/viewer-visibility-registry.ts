@@ -10,7 +10,7 @@ const resolved = new WeakSet<object>();
 
 /** Mint the answer for a viewer whose present participant row in `answer.chatId` was just loaded. Only
  *  `resolveViewerVisibility` calls this: `no-restricted-imports` refuses the import elsewhere through the
- *  `SERVER_IMPORT_HOMES` table in `tooling/src/eslint/security-policy.ts`, and policy `viewer-visibility-registry-importers`
+ *  `SERVER_IMPORT_HOMES` table in `tooling/src/eslint/security-policy.ts`, and policy `mint-importers-viewer-visibility`
  *  names every importer of this module. */
 export function mintViewerVisibility(answer: Pick<ViewerVisibility, "chatId" | "historyFloorSeq" | "readsHidden">): ViewerVisibility {
   const minted = Object.freeze({ ...answer }) as ViewerVisibility;

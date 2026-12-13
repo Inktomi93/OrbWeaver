@@ -15,7 +15,6 @@ export { MeterRow } from "./meter-row.tsx";
 // the arrangement of those slots, and they have no other consumer.
 
 export { NpcCard } from "./npc-card-slots.tsx";
-export {} from "./relationship-badge.tsx";
 
 export { BeatLine, GoalLine, StatCell } from "./tracker-blocks.tsx";
 

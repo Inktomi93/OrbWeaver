@@ -3,6 +3,7 @@
 // lower(name)) functional unique index surfaces a race as a constraint violation, classified into a
 // DomainConflictError.
 
+import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { tags } from "@orb/db";
 import { isConstraintViolation } from "@orb/db/query";
 import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
@@ -17,7 +18,7 @@ export function createCreate(ctx: TagContext): TagService["createTag"] {
     const { input } = params;
     const name = normalizeTagName(input.name);
     if (name.length === 0) {
-      throw new DomainOperationError("tag_name_empty", "a tag name cannot be empty/whitespace-only");
+      throw new DomainOperationError(TAG_REFUSAL_CODE.nameEmpty, "a tag name cannot be empty/whitespace-only");
     }
     try {
       const inserted = await ctx.db
@@ -32,7 +33,7 @@ export function createCreate(ctx: TagContext): TagService["createTag"] {
         .returning();
       const row = inserted[0];
       if (row === undefined) {
-        throw new DomainOperationError("tag_insert_failed", "tag insert returned no row");
+        throw new DomainOperationError(TAG_REFUSAL_CODE.insertFailed, "tag insert returned no row");
       }
       await ctx.audit({
         actorUserId: ownerId,

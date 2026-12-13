@@ -26,7 +26,7 @@ import {
 } from "#backends/http";
 import { generatedImageOf, generationUsageOf, replyBodyLimitOf, replyPriceOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
 import type { MeasuredCost } from "#backends/wire";
-import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult, ScrubbedWarning } from "#contract";
+import type { GeneratedImage, ImageGenerateRequest, ImageGenerateResult, ReportedServedModel, ScrubbedWarning } from "#contract";
 import { imageRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import { assertNever } from "#src/contract/errors.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
@@ -40,7 +40,11 @@ import { imageModelFor, languageModelFor, routerHeadersOf, taskPostFetch } from 
 const ROUTER_IMAGES_PATH = "/images";
 
 // The reply's usage with its cost: OpenRouter's own cost when it reported one, nothing spent on a response-cache hit.
-function imageUsage(accounting: ImageReplyAccounting, measured: MeasuredCost | null, responseCache: ResponseCache | undefined): ImageGenerationUsage {
+function imageUsage(
+  accounting: ImageReplyAccounting,
+  measured: MeasuredCost | null,
+  responseCache: ResponseCache | undefined,
+): ReportedServedModel<ImageGenerationUsage> {
   return {
     ...generationUsageOf(undefined, undefined, replyPriceOf(measured, responseCache)),
     ...accounting.tokens,
@@ -54,7 +58,7 @@ function imageApiUsage(
   body: unknown,
   headers: Headers,
   reply: { readonly spelling: Parameters<typeof imageReplyAccounting>[1]; readonly connection: ImageGenerateRequest["connection"] },
-): ImageGenerationUsage {
+): ReportedServedModel<ImageGenerationUsage> {
   const accounting = imageReplyAccounting(body, reply.spelling);
   const responseCache = speaksResponseReplay(reply.connection)
     ? responseCacheOf(Object.fromEntries(headers.entries()), resolvedScrubSet(reply.connection))
@@ -224,7 +228,7 @@ async function runChatModalities(
   return {
     images: reply.images,
     model: req.connection.model,
-    usage: { ...usage, servedModel: result.response?.modelId ?? null },
+    usage: { ...usage, servedModel: result.response?.modelId === undefined ? null : scrubbedText(result.response.modelId, resolvedScrubSet(req.connection)) },
     warnings: [...plan.warnings, ...call.warnings, ...sdkWarnings(result.warnings, resolvedScrubSet(call.connection)), ...reply.warnings],
   };
 }

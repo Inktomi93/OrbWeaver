@@ -35,9 +35,12 @@ import { narrowedJsonBrandRule } from "./narrowed-json.ts";
 import { baseUiPortalContainerRule, contextReturnTypeRule, directRowReadRule, directRowWriteRule, nativeTitleRule, testFactoryContractRule } from "./native.ts";
 import { optionalAlternativesRule } from "./optional-alternatives.ts";
 import { ownedTableRule } from "./owned-table.ts";
+import { pluginArgCoercionRule } from "./plugin-arg-coercion.ts";
 import { PRINCIPAL_RULES } from "./principal.ts";
+import { privateClassMatchRule } from "./private-class-match.ts";
 import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
+import { noPlatformThrowRule, refusalCodeLiteralRule } from "./refusal-code.ts";
 import { requiredSignalRule } from "./required-signal.ts";
 import { roleComparisonRule } from "./role-comparison.ts";
 import { noResolutionCastRule, soleItemReadRule } from "./role-reads.ts";
@@ -49,6 +52,7 @@ import {
   INFRA_AUTH_RESTRICTIONS,
   OWNED_TABLE_RESTRICTIONS,
   PLUGIN_DUMP_SELECTORS,
+  PLUGIN_STRING_CALL_SELECTORS,
   ROLE_DATA_RESTRICTIONS,
   SANDBOX_WIRE_ID_RESTRICTIONS,
   SERVER_EVENT_RESTRICTIONS,
@@ -396,6 +400,8 @@ export function createOrbPlugin(options: {
       "no-query-state-ladder": queryStateLadderRule,
       "no-optional-alternatives": optionalAlternativesRule,
       "required-signal": requiredSignalRule,
+      "refusal-code-literal": refusalCodeLiteralRule,
+      "no-platform-throw": noPlatformThrowRule,
       "wire-json-parsed-at-consumer": wireJsonRule,
       "no-off-token-inline-style": offTokenInlineStyleRule,
       "theme-override-only-via-scope": themeOverrideRule,
@@ -419,6 +425,7 @@ export function createOrbPlugin(options: {
       "no-filtered-case-table": noFilteredCaseTableRule,
       "no-unproven-filter-binding": noUnprovenFilterBindingRule,
       "no-subject-derived-expected": noSubjectDerivedExpectedRule,
+      "no-structural-match-on-private-class": privateClassMatchRule,
       "no-spread-corpus-capture": noSpreadCorpusCaptureRule,
       "no-tail-recorder-read": noTailRecorderReadRule,
       "owned-root-alias": ownedRootAliasRule,
@@ -443,6 +450,8 @@ export function createOrbPlugin(options: {
       "disable-directive-reason": disableDirectiveReasonRule,
       "enforcement-claim-cites-checker": enforcementClaimRule,
       "plugin-dump-guard": restrictionRule({ selectors: PLUGIN_DUMP_SELECTORS }),
+      "plugin-marshal-strings": restrictionRule({ selectors: PLUGIN_STRING_CALL_SELECTORS }),
+      "plugin-arg-coercion": pluginArgCoercionRule,
       "browser-no-node-globals": browserNoNodeGlobalsRule(options.browserNodeGlobals),
       "browser-support": browserSupportRule({
         unsupported: options.browserUnsupported,

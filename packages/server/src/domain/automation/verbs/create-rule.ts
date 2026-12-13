@@ -3,6 +3,7 @@
 // Global authority is the authenticated author; chat authority remains the room host.
 
 import type { RuleView } from "@orb/contracts/automation";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { AutomationRuleCreationId } from "@orb/kit/ids";
 import { RuleCreationScopeConflictError } from "../contract/errors.ts";
 import type { PlannedRuleInsert, PlanRule, RuleRow } from "../contract/ops.ts";
@@ -76,7 +77,7 @@ async function insertUnkeyedRule(ctx: AutomationContext, planned: PlannedRuleIns
   await insertRule(ctx.db, planned);
   const row = await selectRuleRow(ctx.db, planned.id);
   if (row === undefined) {
-    throw new Error(`createRule: row ${planned.id} vanished immediately after insert`);
+    throw new DomainInternalFaultError(`createRule: row ${planned.id} vanished immediately after insert`);
   }
   notifyRulesChanged(ctx, planned.chatId);
   return toRuleView(row);
@@ -102,7 +103,7 @@ export function createCreateRule(ctx: AutomationContext, planRule: PlanRule): Au
     const inserted = await insertRuleForCreationRequest(ctx.db, planned);
     const row = await readRequestedBirth(ctx, params, creationRequestId);
     if (row === undefined) {
-      throw new Error("createRule: requested birth is no longer available after insert");
+      throw new DomainInternalFaultError("createRule: requested birth is no longer available after insert");
     }
     if (inserted) {
       notifyRulesChanged(ctx, chatId);

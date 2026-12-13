@@ -6,6 +6,7 @@
 
 import type { ProviderId } from "@orb/contracts/inference";
 import type { ClaudeRuntimeScope } from "@orb/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
 import type { CredentialContext } from "../contract/service.ts";
 import { listOwnedCredentials } from "./queries.ts";
@@ -18,7 +19,7 @@ function sameScope(scope: ClaudeRuntimeScope, other: ClaudeRuntimeScope): boolea
       return other.tool === "claude-api" && other.credentialId === scope.credentialId;
     default: {
       const exhaustive: never = scope;
-      throw new Error(`runtime scope: unknown scope ${JSON.stringify(exhaustive)}`);
+      throw new DomainInternalFaultError(`runtime scope: unknown scope ${JSON.stringify(exhaustive)}`);
     }
   }
 }

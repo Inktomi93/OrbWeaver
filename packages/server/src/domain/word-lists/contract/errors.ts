@@ -1,6 +1,7 @@
 // Typed word-lists errors. A list that is missing and one that is another owner's are one answer: every read is
 // owner-scoped in its WHERE, so neither error is a foreign-existence oracle.
 
+import { WORD_LIST_REFUSAL_CODE } from "@orb/contracts/word-lists";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import type { WordListId } from "@orb/kit/ids";
 
@@ -22,7 +23,7 @@ export class WordListNameConflictError extends DomainConflictError {
 /** A write that would leave a list past `WORD_LIST_ENTRIES_MAX` phrases. */
 export class WordListTooLargeError extends DomainOperationError {
   constructor(name: string, count: number, max: number) {
-    super("word_list_too_large", `the word list "${name}" would hold ${String(count)} phrases; a list holds at most ${String(max)}`);
+    super(WORD_LIST_REFUSAL_CODE.tooLarge, `the word list "${name}" would hold ${String(count)} phrases; a list holds at most ${String(max)}`);
     this.name = this.constructor.name;
   }
 }
@@ -30,7 +31,7 @@ export class WordListTooLargeError extends DomainOperationError {
 /** A move names one list as both its source and its target. */
 export class WordListMoveToSelfError extends DomainOperationError {
   constructor() {
-    super("word_list_move_to_self", "phrases cannot be moved to the list they are already in");
+    super(WORD_LIST_REFUSAL_CODE.moveToSelf, "phrases cannot be moved to the list they are already in");
     this.name = this.constructor.name;
   }
 }
@@ -38,7 +39,7 @@ export class WordListMoveToSelfError extends DomainOperationError {
 /** An import whose text is not in the format it names. */
 export class WordImportUnreadableError extends DomainOperationError {
   constructor(format: string, reason: string) {
-    super("word_import_unreadable", `the text is not a ${format} word list: ${reason}`);
+    super(WORD_LIST_REFUSAL_CODE.importUnreadable, `the text is not a ${format} word list: ${reason}`);
     this.name = this.constructor.name;
   }
 }

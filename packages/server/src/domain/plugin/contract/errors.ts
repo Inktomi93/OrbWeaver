@@ -5,7 +5,7 @@
 // host-side lifecycle failures a CALLER sees, never a guest.
 
 import type { PluginSlug, PluginUiHostCallCode } from "@orb/contracts/plugin";
-import { PLUGIN_KV_MAX_KEYS, PLUGIN_UI_HOST_CALL_CODES } from "@orb/contracts/plugin";
+import { PLUGIN_KV_MAX_KEYS, PLUGIN_REFUSAL_CODE, PLUGIN_UI_HOST_CALL_CODES } from "@orb/contracts/plugin";
 import { DomainConflictError, DomainError, DomainNotFoundError, DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
 import type { CharacterId, PluginId } from "@orb/kit/ids";
 
@@ -14,7 +14,7 @@ import type { CharacterId, PluginId } from "@orb/kit/ids";
  *  netHosts). Thrown BEFORE anything persists — a 400/415-class refusal, never retried. */
 export class ManifestInvalidError extends DomainOperationError {
   constructor(message: string, options?: { readonly cause?: unknown }) {
-    super("plugin_manifest_invalid", message);
+    super(PLUGIN_REFUSAL_CODE.manifestInvalid, message);
     if (options?.cause !== undefined) {
       this.cause = options.cause;
     }
@@ -33,7 +33,7 @@ export class ManifestInvalidError extends DomainOperationError {
  *  Maps to BAD_REQUEST. */
 export class PluginBundleFetchError extends DomainOperationError {
   constructor(url: string, options?: { readonly cause?: unknown }) {
-    super("plugin_bundle_fetch_failed", `could not fetch a plugin bundle from ${url} (unreachable, refused, or not a permitted destination)`);
+    super(PLUGIN_REFUSAL_CODE.bundleFetchFailed, `could not fetch a plugin bundle from ${url} (unreachable, refused, or not a permitted destination)`);
     // The cause is forwarded for SERVER-SIDE observability only (safeFetch's `EgressBlockedError` carries the
     // block reason). It never reaches the client: the tRPC error formatter serializes `{message, code, data}`,
     // never `cause` — so the leak-free MESSAGE above is what a caller sees while the reason stays in the logs.
@@ -48,7 +48,7 @@ export class PluginGitSourceError extends DomainOperationError {
   constructor(options?: { readonly cause?: unknown }) {
     // Never echo the supplied URL: the refusal class includes embedded credentials, and errors are a durable
     // log/client surface. The server-side cause retains the operational reason without retaining the secret.
-    super("plugin_git_source_failed", "could not read that plugin repository (unreachable, refused, changed, or not a permitted destination)");
+    super(PLUGIN_REFUSAL_CODE.gitSourceFailed, "could not read that plugin repository (unreachable, refused, changed, or not a permitted destination)");
     if (options?.cause !== undefined) {
       this.cause = options.cause;
     }
@@ -71,7 +71,7 @@ export class PluginBundlePreviewStaleError extends DomainConflictError {
 
 export class PluginNoGitSourceError extends DomainOperationError {
   constructor(pluginId: PluginId) {
-    super("plugin_no_git_source", `plugin ${pluginId} was not installed from Git — choose an update source that matches its provenance`);
+    super(PLUGIN_REFUSAL_CODE.noGitSource, `plugin ${pluginId} was not installed from Git — choose an update source that matches its provenance`);
   }
 }
 
@@ -86,7 +86,7 @@ export class PluginNoSourceUrlError extends DomainOperationError {
     pluginId: PluginId,
   ) {
     super(
-      "plugin_no_source_url",
+      PLUGIN_REFUSAL_CODE.noSourceUrl,
       `plugin ${pluginId} was not installed from a bundle URL — update it from the source it came from (there is no remembered bundle URL to re-fetch)`,
     );
   }
@@ -106,7 +106,7 @@ export class PluginNotShowcaseError extends DomainOperationError {
     pluginId: PluginId,
   ) {
     super(
-      "plugin_not_showcase",
+      PLUGIN_REFUSAL_CODE.notShowcase,
       `plugin ${pluginId} is not one of the examples this build ships — there is no bundled copy to update it from (upload a new bundle instead)`,
     );
   }
@@ -116,7 +116,7 @@ export class PluginNotShowcaseError extends DomainOperationError {
  *  fault so the caller can be told to rebuild against the served major, not "fix your manifest". */
 export class HostVersionUnservedError extends DomainOperationError {
   constructor(requested: number, served: readonly number[]) {
-    super("plugin_host_version_unserved", `plugin host version ${requested} not served (served: ${served.join(", ")})`);
+    super(PLUGIN_REFUSAL_CODE.hostVersionUnserved, `plugin host version ${requested} not served (served: ${served.join(", ")})`);
   }
 }
 
@@ -124,7 +124,7 @@ export class HostVersionUnservedError extends DomainOperationError {
  *  a grant the manifest never asked for. */
 export class CapabilityNotGrantedError extends DomainOperationError {
   constructor(ungrantable: readonly string[]) {
-    super("plugin_capability_not_granted", `grant includes capabilities the manifest does not declare: ${ungrantable.join(", ")}`);
+    super(PLUGIN_REFUSAL_CODE.capabilityNotGranted, `grant includes capabilities the manifest does not declare: ${ungrantable.join(", ")}`);
   }
 }
 
@@ -142,7 +142,7 @@ export class CapabilityNotGrantedError extends DomainOperationError {
 export class PluginNetHostsUnacknowledgedError extends DomainOperationError {
   constructor(unacknowledged: readonly string[]) {
     super(
-      "plugin_net_hosts_unacknowledged",
+      PLUGIN_REFUSAL_CODE.netHostsUnacknowledged,
       `this plugin's manifest declares net.fetch hosts you have not confirmed: ${unacknowledged.join(", ")} — re-read the permissions and grant again`,
     );
   }
@@ -154,7 +154,7 @@ export class PluginNetHostsUnacknowledgedError extends DomainOperationError {
 export class PluginReachUnacknowledgedError extends DomainOperationError {
   constructor(unacknowledged: readonly string[]) {
     super(
-      "plugin_reach_unacknowledged",
+      PLUGIN_REFUSAL_CODE.reachUnacknowledged,
       `this plugin's update asks for reach you have not confirmed: ${unacknowledged.join(", ")} — re-read the permissions and grant again`,
     );
   }
@@ -165,7 +165,7 @@ export class PluginReachUnacknowledgedError extends DomainOperationError {
  *  roll a plugin back. */
 export class PluginDowngradeRefusedError extends DomainOperationError {
   constructor(candidate: string, installed: string) {
-    super("plugin_downgrade_refused", `cannot install version ${candidate} over the newer installed ${installed} (downgrades are refused)`);
+    super(PLUGIN_REFUSAL_CODE.downgradeRefused, `cannot install version ${candidate} over the newer installed ${installed} (downgrades are refused)`);
   }
 }
 
@@ -173,7 +173,7 @@ export class PluginDowngradeRefusedError extends DomainOperationError {
  *  refusal (BAD_REQUEST) carrying the guest's message instead of a bare server error. */
 class PluginActionFailedError extends DomainOperationError {
   constructor(message: string) {
-    super("plugin_action_failed", message);
+    super(PLUGIN_REFUSAL_CODE.actionFailed, message);
   }
 }
 
@@ -213,7 +213,7 @@ export class PluginCrashedError extends DomainUnavailableError {}
  *  character is the installer's own and nothing was written. */
 export class PluginCardDataUnwritableError extends DomainOperationError {
   constructor() {
-    super("plugin_card_data_unwritable", "this character's extension data is nested too deeply to hold per-card plugin state");
+    super(PLUGIN_REFUSAL_CODE.cardDataUnwritable, "this character's extension data is nested too deeply to hold per-card plugin state");
   }
 }
 

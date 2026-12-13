@@ -4,7 +4,7 @@
 // The Word lists library through the composed root's router (D358): a list keeps each phrase once, trimmed; a name is
 // one owner's alone; the entry cap refuses a write past it; bulk remove and move change both lists in one write; and
 // every verb is owner-scoped, so a neighbour's id answers as missing and the neighbour's own list never changes.
-import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_LIST_ENTRIES_MAX } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_LIST_ENTRIES_MAX, WORD_LIST_REFUSAL_CODE } from "@orb/contracts/word-lists";
 import { DomainConflictError, DomainNotFoundError } from "@orb/kit/errors";
 import { expect, test } from "@orb/testkit/node";
 import { principal } from "@orb/testkit/node/helpers";
@@ -52,7 +52,9 @@ test("a write past the entry cap is refused and the list keeps what it held", as
   const list = await services.wordLists.create({ principal: owner, name: "Full", effect: WORD_EFFECT_DEFAULT, entries: full });
   expect(list.entries).toHaveLength(WORD_LIST_ENTRIES_MAX);
 
-  await expect(services.wordLists.update({ principal: owner, id: list.id, add: ["one more"] })).rejects.toMatchObject({ code: "word_list_too_large" });
+  await expect(services.wordLists.update({ principal: owner, id: list.id, add: ["one more"] })).rejects.toMatchObject({
+    code: WORD_LIST_REFUSAL_CODE.tooLarge,
+  });
   // A phrase the list already holds adds nothing, so it is not past the cap.
   await expect(services.wordLists.update({ principal: owner, id: list.id, add: ["phrase 0"] })).resolves.toMatchObject({ entries: full });
 });
@@ -71,7 +73,7 @@ test("bulk remove drops the named phrases, and a move writes both lists so a phr
   expect(moved.to.entries).toEqual(["Beta", "alpha"]);
 
   await expect(services.wordLists.moveWords({ principal: owner, from: to.id, to: to.id, phrases: ["alpha"] })).rejects.toMatchObject({
-    code: "word_list_move_to_self",
+    code: WORD_LIST_REFUSAL_CODE.moveToSelf,
   });
 });
 

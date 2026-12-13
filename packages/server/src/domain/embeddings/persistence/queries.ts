@@ -27,6 +27,7 @@ import {
 } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import { assetUsedAs, batchMany, batchStmt } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type {
   AssetId,
   CharacterEmbeddingId,
@@ -641,7 +642,7 @@ export async function upsertDocumentChunk(db: Db, input: UpsertDocumentChunkInpu
 }
 
 function assertNever(value: never): never {
-  throw new Error(`writeHubScoreRows: unhandled vector table ${String(value)}`);
+  throw new DomainInternalFaultError(`writeHubScoreRows: unhandled vector table ${String(value)}`);
 }
 
 /** The `(id, model)`-keyed UPDATE for one row. Exhaustive over {@link VectorTable}: a new table fails tsc until

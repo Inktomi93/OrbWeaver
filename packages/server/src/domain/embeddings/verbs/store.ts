@@ -24,6 +24,7 @@
 
 import type { StoreResult } from "@orb/contracts/embeddings";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { EmbedGenerationId } from "@orb/kit/ids";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type {
@@ -50,7 +51,7 @@ import { embedFailure } from "../substrate/embed-failure.ts";
 import { contentHash } from "../substrate/hash.ts";
 
 function assertNever(value: never): never {
-  throw new Error(`embeddings.store: unhandled lens ${String(value)}`);
+  throw new DomainInternalFaultError(`embeddings.store: unhandled lens ${String(value)}`);
 }
 
 /** The first vector of an embed result, or `EmbedFailedError` when the family filtered the input (`null`) or

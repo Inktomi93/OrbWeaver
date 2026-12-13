@@ -87,6 +87,11 @@ async function effectiveState(ctx: RpgContext, game: RpgGameRow, turnId: ChatTur
   return ctx.staging.ensure(turnId, base);
 }
 
+/** A tool whose patch would break the game state's shape stages nothing, and the model reads why. */
+function stageRefusal(tool: string, reason: string): ToolHandlerResult {
+  return { ok: false, error: `${tool}: this change would leave the game state invalid, so nothing was kept: ${reason}` };
+}
+
 /** The name→participant-ref index for the actor-targeting tools (F2): resolve the chat's participants once and index it by
  *  name, so `update_party`/`update_inventory` land a party-member write under its participant key — the SAME key the
  *  tracker view + reminder read (never an orphan `npc:<name>`). */
@@ -113,11 +118,11 @@ export function rpgToolDefinitions(input: RpgAssemblyContext): readonly ToolHand
         const state = await effectiveState(ctx, resolved.turn.game, resolved.turn.turnId);
         // TOTAL since R3 — the one refusal arm (`hpDelta` on a null-hp actor) left with `hp`'s demotion to an
         // ordinary tracker, whose per-actor key enum makes the illegal write untypeable instead of refusable.
-        ctx.staging.stage(
+        const staged = ctx.staging.stage(
           resolved.turn.turnId,
           applyUpdateParty(state, args, await participantIndexFor(ctx, resolved.turn.game), resolved.turn.game.config.trackers),
         );
-        return { ok: true, value: { targetRef: args.targetRef } };
+        return staged.ok ? { ok: true, value: { targetRef: args.targetRef } } : stageRefusal("update_party", staged.reason);
       },
     }),
     ["update_inventory"]: rpgTool({
@@ -133,8 +138,8 @@ export function rpgToolDefinitions(input: RpgAssemblyContext): readonly ToolHand
         }
         const state = await effectiveState(ctx, resolved.turn.game, resolved.turn.turnId);
         const patch = applyUpdateInventory(state, args, ctx.ids.item, await participantIndexFor(ctx, resolved.turn.game));
-        ctx.staging.stage(resolved.turn.turnId, patch);
-        return { ok: true, value: { targetRef: args.targetRef } };
+        const staged = ctx.staging.stage(resolved.turn.turnId, patch);
+        return staged.ok ? { ok: true, value: { targetRef: args.targetRef } } : stageRefusal("update_inventory", staged.reason);
       },
     }),
     ["update_scene"]: rpgTool({
@@ -151,8 +156,8 @@ export function rpgToolDefinitions(input: RpgAssemblyContext): readonly ToolHand
         const state = await effectiveState(ctx, resolved.turn.game, resolved.turn.turnId);
         // ScenePatch is a named partial (no index signature) — cast to the [merge-clear] patch shape the
         // accumulator overlays (the staging.ts domain-internal cast pattern).
-        ctx.staging.stage(resolved.turn.turnId, { ...applyUpdateScene(state, args, await participantIndexFor(ctx, resolved.turn.game)) });
-        return { ok: true, value: {} };
+        const staged = ctx.staging.stage(resolved.turn.turnId, { ...applyUpdateScene(state, args, await participantIndexFor(ctx, resolved.turn.game)) });
+        return staged.ok ? { ok: true, value: {} } : stageRefusal("update_scene", staged.reason);
       },
     }),
     ["set_tracker"]: rpgTool({
@@ -167,8 +172,8 @@ export function rpgToolDefinitions(input: RpgAssemblyContext): readonly ToolHand
           return resolved.result;
         }
         const state = await effectiveState(ctx, resolved.turn.game, resolved.turn.turnId);
-        ctx.staging.stage(resolved.turn.turnId, applySetTracker(state, args, resolved.turn.game.config.trackers));
-        return { ok: true, value: { key: args.key } };
+        const staged = ctx.staging.stage(resolved.turn.turnId, applySetTracker(state, args, resolved.turn.game.config.trackers));
+        return staged.ok ? { ok: true, value: { key: args.key } } : stageRefusal("set_tracker", staged.reason);
       },
     }),
     ["upsert_quest"]: rpgTool({
@@ -188,8 +193,8 @@ export function rpgToolDefinitions(input: RpgAssemblyContext): readonly ToolHand
           // Refused before anything stages: the model reads why and can create the quest instead.
           return { ok: false, error: `upsert_quest: no quest is named "${args.name}", and only action "create" starts a quest` };
         }
-        ctx.staging.stage(resolved.turn.turnId, { quests: applied.quests });
-        return { ok: true, value: { name: args.name, action: args.action } };
+        const staged = ctx.staging.stage(resolved.turn.turnId, { quests: applied.quests });
+        return staged.ok ? { ok: true, value: { name: args.name, action: args.action } } : stageRefusal("upsert_quest", staged.reason);
       },
     }),
     ["add_journal_entry"]: rpgTool({

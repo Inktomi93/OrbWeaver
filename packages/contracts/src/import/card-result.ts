@@ -1,4 +1,5 @@
 // The multipart character import response preserves per-card success and failure isolation.
+import type { MemberMap } from "@orb/kit/strings";
 import { z } from "zod";
 import { characterIdSchema } from "#assets";
 import { importTextSchema } from "./preview.ts";
@@ -17,6 +18,19 @@ export type ImportedCard = z.infer<typeof importedCardSchema>;
 
 /** The two ways a card is refused for what it holds: the bytes are no card, or the card fails the canonical schema. */
 export const CARD_REFUSAL_CODES = ["card_unreadable", "card_invalid"] as const;
+/** Each card refusal code by name. */
+export const CARD_REFUSAL_CODE = { cardUnreadable: "card_unreadable", cardInvalid: "card_invalid" } as const satisfies MemberMap<
+  (typeof CARD_REFUSAL_CODES)[number]
+>;
+
+/** Why an import run was refused: a staging owner id that is no safe path segment, a staged upload an update
+ *  replaced, a bulk run with no target owner, or a filesystem fault reading a staged profile. */
+export const IMPORT_REFUSAL_CODE = {
+  infraFailure: "import_infra_failure",
+  stagedUploadOutdated: "staged_upload_outdated",
+  stagingOwnerUnsafe: "staging_owner_unsafe",
+  targetRequired: "import_target_required",
+} as const;
 
 /** Why a card failed. A refusal for what the card holds carries its code; any other fault in the import is `failed`. */
 export const FAILED_CARD_REASONS = [...CARD_REFUSAL_CODES, "failed"] as const;

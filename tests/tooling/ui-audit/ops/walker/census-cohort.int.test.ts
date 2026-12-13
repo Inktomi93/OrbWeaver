@@ -19,7 +19,7 @@ test("row-void rejects an unbound title/actions topbar even when its rendered ga
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
   const report = await readAuditReport(res.stdout);
-  expect(report.populationAccounting?.["row-void"]).toMatchObject({
+  expect(report.populationAccounting["row-void"]).toMatchObject({
     candidates: 1,
     judged: 0,
     withheld: {},
@@ -45,7 +45,7 @@ test("cohort-anatomy withholds an actively animating cohort instead of counting 
   );
   const res = await runSnap(["--file", join(scratch, "animating-cohort.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   const report = await readAuditReport(res.stdout);
-  expect(report.populationAccounting?.["cohort-anatomy"]).toMatchObject({ candidates: 1, judged: 0, withheld: { animating: 1 } });
+  expect(report.populationAccounting["cohort-anatomy"]).toMatchObject({ candidates: 1, judged: 0, withheld: { animating: 1 } });
   expect(report.findings.map(({ rule }) => rule)).not.toContain("cohort-anatomy");
   expect(res.stdout).toContain("INSTRUMENT ERROR");
   await expect(res).toExitWith(2);
@@ -62,7 +62,7 @@ test("cohort-anatomy judges a retained animation after its play state is finishe
   );
   const res = await runSnap(["--file", join(scratch, "finished-cohort.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   const report = await readAuditReport(res.stdout);
-  expect(report.populationAccounting?.["cohort-anatomy"]).toMatchObject({ candidates: 1, judged: 1, withheld: {} });
+  expect(report.populationAccounting["cohort-anatomy"]).toMatchObject({ candidates: 1, judged: 1, withheld: {} });
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
 });
 
@@ -103,7 +103,7 @@ test("cohort-anatomy excludes a cohort of inline prose runs and still judges a b
   const report = await readAuditReport(res.stdout);
   // BOTH cohorts are candidates: the prose one is excluded with a reason, not dropped, so widening this
   // fence shows up in the denominator rather than as a quieter clean run.
-  expect(report.populationAccounting?.["cohort-anatomy"]).toMatchObject({ candidates: 2, judged: 1, withheld: {}, excluded: { inlineTextRun: 1 } });
+  expect(report.populationAccounting["cohort-anatomy"]).toMatchObject({ candidates: 2, judged: 1, withheld: {}, excluded: { inlineTextRun: 1 } });
   expect(res.stdout).toContain("excluded(inlineTextRun=1)");
   // FIRES: the block cohort is the rule's real target and survives the fence.
   expect(
@@ -140,7 +140,7 @@ ${stackedCohort("gapped-group", "", '<i style="height:16px"></i><i style="height
   );
   const res = await runSnap(["--file", join(scratch, "stacked-cohort.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   const report = await readAuditReport(res.stdout);
-  expect(report.populationAccounting?.["cohort-anatomy"]).toMatchObject({ candidates: 3, judged: 3, withheld: {}, excluded: {} });
+  expect(report.populationAccounting["cohort-anatomy"]).toMatchObject({ candidates: 3, judged: 3, withheld: {}, excluded: {} });
   expect(
     report.findings.filter(({ rule }) => rule === "cohort-anatomy"),
     `only the padded and the gapped members are mis-sized:\n${res.stdout}`,
@@ -208,7 +208,7 @@ ${disclosureGroup("a", "", true)}${disclosureGroup("b", "", false)}${disclosureG
   );
   const res = await runSnap(["--file", join(scratch, "open-disclosure.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   const report = await readAuditReport(res.stdout);
-  expect(report.populationAccounting?.["cohort-anatomy"]).toMatchObject({ candidates: 1, judged: 1, withheld: {} });
+  expect(report.populationAccounting["cohort-anatomy"]).toMatchObject({ candidates: 1, judged: 1, withheld: {} });
   expect(
     nonEmpty(report.findings).filter(({ rule }) => rule === "cohort-anatomy"),
     `an open group is its band plus its body, not a mis-sized row:\n${res.stdout}`,

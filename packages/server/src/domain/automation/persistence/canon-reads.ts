@@ -8,6 +8,7 @@ import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { assets, characters, chatBooks, chatParticipants, chats, messages, messageVariants, personas, rpgGames, worldBooks, worldEntries } from "@orb/db";
 import { projectBodyForSummary } from "@orb/kit/content";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ChatId, UserId, WorldBookId } from "@orb/kit/ids";
 import { and, asc, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { captureParticipantRole } from "#primitives/role-data";
@@ -108,7 +109,7 @@ async function selectDomainRowOwner(db: Db, subject: FactSubject): Promise<UserI
     }
     default: {
       const exhaustive: never = subject;
-      throw new Error(`unhandled automation domain-row kind: ${JSON.stringify(exhaustive)}`);
+      throw new DomainInternalFaultError(`unhandled automation domain-row kind: ${JSON.stringify(exhaustive)}`);
     }
   }
 }

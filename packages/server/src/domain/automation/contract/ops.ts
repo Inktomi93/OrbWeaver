@@ -28,6 +28,7 @@ import type { IsToolDrivableByOp } from "@orb/contracts/tool-use";
 import type { UpsertEntriesOp } from "@orb/contracts/world-info";
 import type { automationRules, Db } from "@orb/db";
 import type {
+  AdmittedFunder,
   AssetId,
   AutomationRuleCreationId,
   AutomationRuleId,
@@ -321,7 +322,7 @@ export interface AutomationOps {
    *  generation (the caller treats "" as "no answer"). (Cost VISIBILITY rides the stats domain off the
    *  generation itself; automation no longer gates spend.) */
   readonly summarizeQuiet: (args: {
-    readonly authorUserId: UserId;
+    readonly authorUserId: AdmittedFunder;
     readonly systemPrompt: string;
     readonly prompt: string;
     readonly posture: SideGenKind;
@@ -462,7 +463,8 @@ export interface DispatchFrame {
    *  ERRORS loudly (a `predicate_error` / an arm's typed refusal) instead of silently reading an invented
    *  empty room. Mint refuses it; the runtime cannot fake it. */
   readonly chatId: ChatId | null;
-  readonly authorUserId: UserId;
+  /** The rule author as the funder the dispatch's authority read proved for this fire. */
+  readonly authorUserId: AdmittedFunder;
   readonly fact: TriggerFact;
   readonly env: AutomationCelEnv;
   readonly origin: AutomationOrigin;

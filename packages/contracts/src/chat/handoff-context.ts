@@ -1,4 +1,4 @@
-import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, ConsentingHostId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 
@@ -24,7 +24,7 @@ export const handoffCardPairsSchema = z.array(
 export interface HandoffHealArgs {
   readonly chatId: ChatId;
   readonly newHostUserId: UserId;
-  readonly oldHostUserId: UserId | null;
+  readonly oldHostUserId: ConsentingHostId;
   readonly copyGmPreset: boolean;
   readonly cardCopies: readonly HandoffCardPair[];
 }

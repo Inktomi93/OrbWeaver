@@ -20,7 +20,7 @@
 
 import type { AttachedBookRef } from "@orb/contracts/character";
 import { deriveCharacterHandle, pluginImportedFrom } from "@orb/contracts/character";
-import { clipImportText } from "@orb/contracts/import";
+import { CARD_REFUSAL_CODE, clipImportText } from "@orb/contracts/import";
 import type { RegexScriptCard } from "@orb/contracts/regex";
 import type { BulkImportLorebookInput } from "@orb/contracts/world-info";
 import type { CharacterHandle, CharacterId, RegexScriptId } from "@orb/kit/ids";
@@ -238,7 +238,7 @@ export function createImportCharacter(ctx: ImportContext): ImportService["import
     const parsed = png ? await parseCardPng(bytes, fallbackName) : parseCardJson(bytes, fallbackName);
     if (parsed === null) {
       throw new ImportCardError(
-        "card_unreadable",
+        CARD_REFUSAL_CODE.cardUnreadable,
         // User-facing: this message rides `failed[].error` all the way to the import toast/report, so it
         // names the problem in the owner's terms (the spec keyword stays as the parenthetical evidence).
         png ? "No character data found in this PNG (no ccv3/chara card chunk)" : "This file isn't a V2/V3 character card (unreadable JSON)",

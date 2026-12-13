@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { createDb, runMigrations } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -123,7 +124,7 @@ test("room document consent is current at the native scan, not frozen before que
   const search = (): ReturnType<typeof root.services.search.documents> =>
     root.services.search.documents({
       signal: new AbortController().signal,
-      ownerId: owner.userId,
+      ownerId: ownFunderOf(owner),
       scope: { chatId },
       queryText: "current document consent",
       k: 10,
@@ -133,7 +134,7 @@ test("room document consent is current at the native scan, not frozen before que
   expect(JSON.stringify(positive)).not.toContain("Unconsented private marker");
   const personal = await root.services.search.documents({
     signal: new AbortController().signal,
-    ownerId: owner.userId,
+    ownerId: ownFunderOf(owner),
     scope: { ownerId: owner.userId },
     queryText: "personal bank",
     k: 10,

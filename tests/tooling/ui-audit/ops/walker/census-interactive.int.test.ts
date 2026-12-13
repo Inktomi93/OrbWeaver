@@ -221,7 +221,7 @@ auditRuleTest(
     const report = await auditFixture(scratch, runSnap, "door-toolbar-cell", SWITCHER(' role="toolbar"'));
     expect(doorsIn(report), "the nav button and the toolbar cell are two verbs, not two homes").toHaveLength(0);
     // Counted, never dropped: both cells of the switcher are in the denominator with their reason.
-    expect(report.populationAccounting?.["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 0, excluded: { viewSwitchCell: 2 } });
+    expect(report.populationAccounting["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 0, excluded: { viewSwitchCell: 2 } });
     return report;
   },
 );
@@ -239,7 +239,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "door-plain-cell", SWITCHER(""));
     expect(doorsIn(report), "without the toolbar role there is no view switcher to recognise").toHaveLength(1);
-    expect(report.populationAccounting?.["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 2, excluded: {} });
+    expect(report.populationAccounting["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 2, excluded: {} });
   },
 );
 
@@ -291,7 +291,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "door-one-setting-twice", CHOICES("Chat style"));
     expect(doorsIn(report), "the group-qualified key still pairs a repeated setting").toHaveLength(1);
-    expect(report.populationAccounting?.["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 2, excluded: {} });
+    expect(report.populationAccounting["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 2, excluded: {} });
   },
 );
 
@@ -307,7 +307,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "door-unnamed-groups", CHOICES(null, null));
     expect(doorsIn(report), "an unnamed group is not named after its options").toHaveLength(1);
-    expect(report.populationAccounting?.["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 2, excluded: {} });
+    expect(report.populationAccounting["duplicate-action-door"]).toMatchObject({ candidates: 2, judged: 2, excluded: {} });
   },
 );
 
@@ -338,7 +338,7 @@ auditRuleTest(
     const body = '<textarea style="width:20px;height:20px;display:block;box-sizing:border-box;border:0;padding:0;margin:0"></textarea>';
     const report = await auditFixture(scratch, runSnap, "interactive-vocab-textarea", body);
     expect(tapTargetSelectorsIn(report).length, "a sub-floor textarea must now be a judged candidate").toBeGreaterThan(0);
-    expect(report.populationAccounting?.["tap-target"]?.candidates ?? 0).toBeGreaterThan(0);
+    expect(report.populationAccounting["tap-target"]?.candidates ?? 0).toBeGreaterThan(0);
   },
 );
 
@@ -356,7 +356,7 @@ auditRuleTest(
     const body = '<details><summary style="width:20px;height:20px;display:block">show</summary><p>detail</p></details>';
     const report = await auditFixture(scratch, runSnap, "interactive-vocab-summary", body);
     expect(tapTargetSelectorsIn(report).length, "a sub-floor summary must now be a judged candidate").toBeGreaterThan(0);
-    expect(report.populationAccounting?.["tap-target"]?.candidates ?? 0).toBeGreaterThan(0);
+    expect(report.populationAccounting["tap-target"]?.candidates ?? 0).toBeGreaterThan(0);
   },
 );
 
@@ -411,8 +411,8 @@ auditRuleTest(
       '<label for="anchor">Anchor</label><input id="anchor" style="width:64px;height:32px" />' +
       '<div class="group"><button id="reveal-btn" style="opacity:0;width:40px;height:40px">Reveal</button></div>';
     const report = await auditFixture(scratch, runSnap, "reveal-coverage-fires", body);
-    expect(report.populationAccounting?.["reveal-coverage"]).toMatchObject({ candidates: 1, judged: 0, excluded: { restHiddenReveal: 1 } });
-    expect(report.populationAccounting?.["reveal-coverage"]?.withheld, "the cluster is a CLOSED negative — it must not hold the run's verdict").toEqual({});
+    expect(report.populationAccounting["reveal-coverage"]).toMatchObject({ candidates: 1, judged: 0, excluded: { restHiddenReveal: 1 } });
+    expect(report.populationAccounting["reveal-coverage"]?.withheld, "the cluster is a CLOSED negative — it must not hold the run's verdict").toEqual({});
   },
 );
 
@@ -435,7 +435,7 @@ auditRuleTest(
     // The JSON accounting record is always present (every family carries its own zero); the row this
     // test names is the PRINTED `POPULATION reveal-coverage …` line, which report.ts folds a
     // zero-candidate rule into the `nothing-to-judge` summary instead of printing on its own.
-    expect(report.populationAccounting?.["reveal-coverage"]).toMatchObject({ candidates: 0, withheld: {}, excluded: {} });
+    expect(report.populationAccounting["reveal-coverage"]).toMatchObject({ candidates: 0, withheld: {}, excluded: {} });
     return report;
   },
 );
@@ -459,7 +459,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div class="cm-scroller" tabindex="-1" ${SCROLLER}><div aria-hidden="true">1</div></div>`;
     const report = await auditFixture(scratch, runSnap, "name-programmatic-scroller", body);
-    expect(report.populationAccounting?.["aria-name"]).toMatchObject({ judged: 0, excluded: { programmaticFocus: 1 } });
+    expect(report.populationAccounting["aria-name"]).toMatchObject({ judged: 0, excluded: { programmaticFocus: 1 } });
     return report;
   },
 );
@@ -477,6 +477,6 @@ auditRuleTest(
     const body = `<div role="textbox" tabindex="-1" ${SCROLLER}><div aria-hidden="true">1</div></div>`;
     const report = await auditFixture(scratch, runSnap, "name-roled-tabindex", body);
     expect(namesIn(report)).toHaveLength(1);
-    expect(report.populationAccounting?.["aria-name"]).toMatchObject({ judged: 1, affected: 1, excluded: {} });
+    expect(report.populationAccounting["aria-name"]).toMatchObject({ judged: 1, affected: 1, excluded: {} });
   },
 );

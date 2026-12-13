@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import type { AutomationBusEvent } from "@orb/contracts/automation";
-import { AUTOMATION_SUGGESTION_SUMMARY_MAX } from "@orb/contracts/automation";
+import { AUTOMATION_SUGGESTION_REFUSAL_CODE, AUTOMATION_SUGGESTION_SUMMARY_MAX } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { GUIDED_STEER_INPUT_MAX } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
@@ -214,7 +214,7 @@ test("an installer removed and invited back before the removal is swept gets no 
     await r.h.root.services.chat.acceptInvite({ principal: r.member, inviteId: invitation.inviteId });
 
     await expect(r.h.root.services.automation.confirmSuggestion({ principal: r.h.owner, suggestionId })).rejects.toMatchObject({
-      code: "automation_suggestion_author_lost_authority",
+      code: AUTOMATION_SUGGESTION_REFUSAL_CODE.authorLostAuthority,
     });
   } finally {
     sweep.resolve();
@@ -236,7 +236,7 @@ test("a disabled installer's open ask runs nothing, and a fresh ask runs once th
   await setInstallerEnabled(false);
   await r.h.root.settleBackground();
   await expect(r.h.root.services.automation.confirmSuggestion({ principal: r.h.owner, suggestionId })).rejects.toMatchObject({
-    code: "automation_suggestion_author_lost_authority",
+    code: AUTOMATION_SUGGESTION_REFUSAL_CODE.authorLostAuthority,
   });
   await r.h.root.settleBackground();
   expect(await r.assistantTurns()).toBe(0);

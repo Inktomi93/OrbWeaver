@@ -6,6 +6,7 @@ import type { BindingActorKey, ConnectionBinding, RoutableTask } from "@orb/cont
 import { connectionBindingSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { connectionBindings, userConnections } from "@orb/db";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ConnectionBindingId, UserConnectionId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -100,7 +101,7 @@ export async function upsertBinding(
     .returning();
   const [row] = rows;
   if (row === undefined) {
-    throw new Error("the binding upsert returned no row");
+    throw new DomainInternalFaultError("the binding upsert returned no row");
   }
   return toBinding(row);
 }

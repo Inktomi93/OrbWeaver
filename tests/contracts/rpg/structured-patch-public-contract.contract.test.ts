@@ -312,3 +312,42 @@ test("zero property budgets distinguish an all-required scalar from an optional 
   expect(checkWireSchema([optional], mode, zero).violations).toEqual([{ kind: "union-props", mode, count: 1, limit: 0 }]);
   expect(checkWireSchema([union], mode, zero).violations).toEqual([{ kind: "union-props", mode, count: 1, limit: 0 }]);
 });
+
+// Each refused entry sits among good entries: the good ones still form their call, and the refused one is recorded on
+// its plane's `unassembled` row under its cause's path. A wrong-typed value and an unrecognised key are recorded too,
+// where they once counted only as unreadable or rode through unchecked.
+test.for([
+  { name: "an unknown tool", entry: { plane: "foreign" }, plane: "foreign", path: "(tool)", received: null },
+  { name: "an unknown field", entry: { field: "foreign" }, plane: "add_journal_entry", path: "(field)", received: null },
+  { name: "a call out of range", entry: { call: 1000 }, plane: "add_journal_entry", path: "(call)", received: "received 1000" },
+  { name: "an item out of range", entry: { item: -1 }, plane: "add_journal_entry", path: "(item)", received: "received -1" },
+  { name: "a non-string value", entry: { value: 5 }, plane: "add_journal_entry", path: "(entry)", received: null },
+  { name: "an unrecognised key", entry: { extra: true }, plane: "add_journal_entry", path: "(entry)", received: null },
+])("$name is refused alone and recorded with its cause", ({ entry, plane, path, received }) => {
+  const tools = buildToolRoundWireTools(FLAT_REFS, CONFIG, {});
+  const journal = EXAMPLES[5];
+  const [first] = changesFor(journal, 1);
+  const refused = { ...first, ...entry };
+
+  const decoded = patchChangesToToolCalls({ changes: [...changesFor(journal), refused] }, tools);
+
+  expect(decoded?.calls.map((call) => JSON.parse(call.arguments))).toEqual([JOURNAL_ARGS]);
+  expect(decoded?.unreadable).toBe(0);
+  expect(decoded?.unassembled.map((row) => ({ name: row.name, verdict: row.verdict, args: JSON.parse(row.args) }))).toEqual([
+    { name: plane, verdict: "dropped", args: [refused] },
+  ]);
+  const [issue] = decoded?.unassembled[0]?.issues ?? [];
+  expect(issue?.startsWith(`${path}: `)).toBe(true);
+  expect(issue).toContain(received ?? path);
+});
+
+test("an element that is not an object with a string plane counts as unreadable and drops nothing else", () => {
+  const tools = buildToolRoundWireTools(FLAT_REFS, CONFIG, {});
+  const journal = EXAMPLES[5];
+
+  const decoded = patchChangesToToolCalls({ changes: [...changesFor(journal), "loose text", { plane: 3 }] }, tools);
+
+  expect(decoded?.calls.map((call) => JSON.parse(call.arguments))).toEqual([JOURNAL_ARGS]);
+  expect(decoded?.unreadable).toBe(2);
+  expect(decoded?.unassembled).toEqual([]);
+});

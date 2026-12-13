@@ -7,6 +7,7 @@
 // the "no image embedding route" reason.
 // @subject packages/server/src/domain/embeddings/verbs/runtime-connection.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import { BUILT_IN_EMBED_DIMS, CUSTOM_OPENAI_PROVIDER_ID, EFFORT_SPELLING, modelIdSchema, THINKING_OFF_SPELLING, WIRE } from "@orb/contracts/inference";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
@@ -48,7 +49,7 @@ async function imageEmbedOn(declared: DeclaredCapability): Promise<{ readonly er
     allowBackground: true,
     declared,
   });
-  const snapshot = await createResolveEmbeddingConnection(root.app.runtime, async () => owner)(owner.userId, "imageEmbed", {
+  const snapshot = await createResolveEmbeddingConnection(root.app.runtime, async () => owner)(ownFunderOf(owner), "imageEmbed", {
     signal: new AbortController().signal,
     connectionId: connection.id,
   });

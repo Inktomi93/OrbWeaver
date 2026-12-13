@@ -8,7 +8,6 @@ export { adminApprovalsSection } from "./lib/admin-approvals-section.tsx";
 export { adminGlobalSettingsSection } from "./lib/admin-global-settings-section.tsx";
 export { adminGroup } from "./lib/admin-group.tsx";
 export { adminLinkSsoSection } from "./lib/admin-link-sso-section.tsx";
-export {} from "./lib/admin-model.ts";
 export { adminCatalogSection, adminEmbeddingsSection } from "./lib/admin-ops-sections.tsx";
 export { adminProvidersSection } from "./lib/admin-providers-section.tsx";
 export { adminUsersSection } from "./lib/admin-users-section.tsx";

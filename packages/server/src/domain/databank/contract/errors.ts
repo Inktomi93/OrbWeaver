@@ -4,6 +4,7 @@
 // client both need the identities); callers import those directly from there (a re-export here would be a
 // banned barrel), so this file owns only the databank-local NotFound.
 
+import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { DomainNotFoundError, DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
 
@@ -31,7 +32,7 @@ export class DatabankNoEmbedSpaceError extends DomainUnavailableError {
 
 export class ScrapeFailedError extends DomainOperationError {
   constructor(options?: { readonly cause?: unknown }) {
-    super("scrape_failed", "The web page could not be scraped.");
+    super(SCRAPE_FAILED_OP_CODE, "The web page could not be scraped.");
     this.name = this.constructor.name;
     if (options?.cause !== undefined) {
       this.cause = options.cause;

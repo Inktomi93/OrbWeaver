@@ -29,6 +29,8 @@ interface Served {
   readonly vector?: readonly number[];
   /** The usage block it reports; absent, none at all. */
   readonly usage?: { readonly ["prompt_tokens"]: number; readonly ["total_tokens"]: number };
+  /** The model id it reports serving; absent, the asked model. */
+  readonly model?: string;
 }
 
 interface Driven {
@@ -64,7 +66,7 @@ async function embed(spec: Embed): Promise<Driven> {
     requests.push(requestSchema.parse(await request.json()));
     return Response.json({
       object: "list",
-      model: MODEL,
+      model: served.model ?? MODEL,
       data: [{ object: "embedding", index: 0, embedding: served.vector ?? [0.6, 0.8] }],
       ...(served.usage === undefined ? {} : { usage: served.usage }),
     });
@@ -149,4 +151,12 @@ test("a call with no price, or no reported token count under a price, is recorde
 
   const uncounted = await embed({ pricing: PRICE });
   expect(uncounted.call).toMatchObject({ totalTokens: null, costProvenance: "unrecorded", costUsd: null });
+});
+
+test("the model id a server reports serving is stored on the call's ledger row with a credential it echoes scrubbed out", async () => {
+  const echoedKey = ["sk", "served", "0".repeat(16)].join("-");
+  const { call } = await embed({ served: { model: `${MODEL} ${echoedKey}` } });
+  // The server's own word survives, so a scrub that blanked the field fails here.
+  expect(call.servedModel).toContain(MODEL);
+  expect(call.servedModel).not.toContain(echoedKey);
 });

@@ -1,5 +1,8 @@
 // @subject packages/server/src/domain/discovery/verbs/browse.ts
-import { createCharacterSchema } from "@orb/contracts/character";
+
+import { CURSOR_SORT_MISMATCH_OP_CODE, createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -50,14 +53,34 @@ test("a distilled setting reaches the browse rows, the facet and the filter, for
   }
   // One scripted reply per pass: the setting each card stores is whatever its own distill call received.
   replies.set(DISTILLATION_REPLY, distillation(LOOM_SETTING));
-  await seedCharacterDistillations(root, { signal: new AbortController().signal, ownerId: root.ownerId, funderUserId: root.ownerId, characterId: loom.id });
+  await seedCharacterDistillations(root, {
+    signal: new AbortController().signal,
+    ownerId: root.ownerId,
+    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    characterId: loom.id,
+  });
   replies.set(DISTILLATION_REPLY, distillation(CASTLE_SETTING));
-  await seedCharacterDistillations(root, { signal: new AbortController().signal, ownerId: root.ownerId, funderUserId: root.ownerId, characterId: castle.id });
+  await seedCharacterDistillations(root, {
+    signal: new AbortController().signal,
+    ownerId: root.ownerId,
+    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    characterId: castle.id,
+  });
   // A free-text field can come back empty or as blank space; neither is a setting a reader can filter by.
   replies.set(DISTILLATION_REPLY, distillation(""));
-  await seedCharacterDistillations(root, { signal: new AbortController().signal, ownerId: root.ownerId, funderUserId: root.ownerId, characterId: empty.id });
+  await seedCharacterDistillations(root, {
+    signal: new AbortController().signal,
+    ownerId: root.ownerId,
+    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    characterId: empty.id,
+  });
   replies.set(DISTILLATION_REPLY, distillation("   "));
-  await seedCharacterDistillations(root, { signal: new AbortController().signal, ownerId: root.ownerId, funderUserId: root.ownerId, characterId: blank.id });
+  await seedCharacterDistillations(root, {
+    signal: new AbortController().signal,
+    ownerId: root.ownerId,
+    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    characterId: blank.id,
+  });
 
   const { discovery } = root.services;
   const page = await discovery.browseCharacters(root.ownerId, { sort: "name" });
@@ -90,4 +113,19 @@ test("a distilled setting reaches the browse rows, the facet and the filter, for
   const stranger = await root.actor();
   expect((await discovery.browseCharacters(stranger.id, { setting: CASTLE_SETTING })).items).toEqual([]);
   expect((await discovery.characterFacets(stranger.id)).settings).toEqual([]);
+});
+
+test("a cursor minted under one sort is refused with its code under the other sort", async () => {
+  await using root = await createServerHarness();
+  const principal = await root.principalFor(root.ownerId);
+  for (const handle of ["first-keeper", "second-keeper"]) {
+    await root.services.character.create({ principal, input: createCharacterSchema.parse({ handle, name: handle, description: "A keeper keeps watch." }) });
+  }
+  const { discovery } = root.services;
+  const first = await discovery.browseCharacters(root.ownerId, { sort: "name", limit: 1 });
+  const cursor = present(first.nextCursor);
+  // The same cursor under its own sort reads the next page, so the refusal below is the sort and nothing else.
+  expect((await discovery.browseCharacters(root.ownerId, { sort: "name", limit: 1, cursor })).items.map(({ name }) => name)).toEqual(["second-keeper"]);
+  const refused = discovery.browseCharacters(root.ownerId, { sort: "recent", limit: 1, cursor });
+  await expect(refused).rejects.toMatchObject({ code: CURSOR_SORT_MISMATCH_OP_CODE });
 });

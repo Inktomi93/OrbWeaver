@@ -23,6 +23,7 @@ import {
   AUTOMATION_BUDGET_MAX_FIRES_PER_HOUR,
   AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR,
   AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_REFUSAL_CODE,
   automationActionsSchema,
   automationRuleEditableSchema,
   CHAT_KEYED_CEL_ROOTS,
@@ -41,7 +42,7 @@ import type { AutomationOps, RuleConsentReads } from "../contract/ops.ts";
 export function assertRuleName(name: string): void {
   const parsed = automationRuleEditableSchema.shape.name.safeParse(name);
   if (!parsed.success) {
-    throw new RuleValidationError("name", z.prettifyError(parsed.error));
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.name, z.prettifyError(parsed.error));
   }
 }
 
@@ -116,12 +117,15 @@ function validateActions(input: ValidateInput): readonly AutomationAction[] {
   if (!parsed.success) {
     // `z.prettifyError` over `issues[0].message`: the arms are a discriminated array, so "Invalid input" with no
     // path named neither WHICH arm nor WHICH field. prettify carries `→ at 1.cooldownSeconds` per issue.
-    throw new RuleValidationError("bad_action", `action list invalid:\n${z.prettifyError(parsed.error)}`);
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.badAction, `action list invalid:\n${z.prettifyError(parsed.error)}`);
   }
   const actions = parsed.data;
 
   if (noticeCooldownTooShort({ actions, cooldownSeconds: input.cooldownSeconds })) {
-    throw new RuleValidationError("cooldown_floor", `a post_notification rule requires cooldownSeconds ≥ ${POST_NOTIFICATION_COOLDOWN_FLOOR}`);
+    throw new RuleValidationError(
+      AUTOMATION_RULE_REFUSAL_CODE.cooldownFloor,
+      `a post_notification rule requires cooldownSeconds ≥ ${POST_NOTIFICATION_COOLDOWN_FLOOR}`,
+    );
   }
   return actions;
 }
@@ -138,12 +142,15 @@ function assertTransformDraftShape(trigger: AutomationTrigger, actions: readonly
   }
   if (transformCount !== actions.length) {
     throw new RuleValidationError(
-      "transform_mix",
+      AUTOMATION_RULE_REFUSAL_CODE.transformMix,
       "a transform_draft rule's arms must ALL be transform_draft — it registers into the turn pipeline, not the watcher",
     );
   }
   if (trigger.bus !== "chat" || trigger.type !== "turnStarted") {
-    throw new RuleValidationError("transform_trigger", "a transform_draft rule must trigger on chat/turnStarted (the moment a draft exists to rewrite)");
+    throw new RuleValidationError(
+      AUTOMATION_RULE_REFUSAL_CODE.transformTrigger,
+      "a transform_draft rule must trigger on chat/turnStarted (the moment a draft exists to rewrite)",
+    );
   }
 }
 
@@ -175,7 +182,7 @@ async function assertBooksWritable(deps: ValidateDeps, scope: RuleScope, actions
   const refusedIdx = results.indexOf(false);
   if (refusedIdx !== -1) {
     throw new RuleValidationError(
-      "unattached_book",
+      AUTOMATION_RULE_REFUSAL_CODE.unattachedBook,
       chatId === null ? `book '${bookIds[refusedIdx]}' is not one this rule's author owns` : `book '${bookIds[refusedIdx]}' is not attached to this chat`,
     );
   }
@@ -244,7 +251,7 @@ function globalArmRefusal(action: AutomationAction): string | null {
 function assertGlobalTriggerAdmissible(scope: RuleScope, trigger: AutomationTrigger): void {
   if (scope.chatId === null && trigger.bus !== "domain") {
     throw new RuleValidationError(
-      "global_trigger_bus",
+      AUTOMATION_RULE_REFUSAL_CODE.globalTriggerBus,
       `an owner-global rule can only watch library events, not chat events like '${trigger.type}' — a global rule has no room whose events it could be listening to`,
     );
   }
@@ -259,7 +266,7 @@ function assertArmsScopeAdmissible(scope: RuleScope, actions: readonly Automatio
   // `find` narrows the result to `string | undefined` — a `!== null` beside it would be a dead conditional.
   const refusal = actions.map(globalArmRefusal).find((r) => r !== null);
   if (refusal !== undefined) {
-    throw new RuleValidationError("global_arm_scope", refusal);
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.globalArmScope, refusal);
   }
 }
 
@@ -286,7 +293,7 @@ function assertPredicateScopeAdmissible(global: boolean, predicateCel: string | 
   const named = program.rootIdentifiers().find((root) => CHAT_KEYED_CEL_ROOTS.includes(root));
   if (named !== undefined) {
     throw new RuleValidationError(
-      "global_predicate_scope",
+      AUTOMATION_RULE_REFUSAL_CODE.globalPredicateScope,
       `a global rule's condition cannot read '${named}' — that is one room's state, and this rule has no room. Global conditions read ${CHAT_LESS_CEL_ROOTS.join(", ")}.`,
     );
   }
@@ -296,7 +303,7 @@ function assertPredicateParses(predicateCel: string | null | undefined): void {
   if (predicateCel !== undefined && predicateCel !== null && predicateCel !== "") {
     const program = parseCel(predicateCel);
     if (isCelParseError(program)) {
-      throw new RuleValidationError("bad_cel", `predicate does not parse: ${program.message}`);
+      throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.badCel, `predicate does not parse: ${program.message}`);
     }
   }
 }
@@ -327,7 +334,7 @@ async function assertAnalysisAdmissible(reads: RuleConsentReads, chatId: ChatId 
     const routes = arm.routes;
     const enabled = [routes.steer, routes.lore, routes.suggest, routes.rewrite, routes.vars].filter((r) => r !== undefined).length;
     if (enabled === 0) {
-      throw new RuleValidationError("analysis_no_routes", "a run_analysis arm must enable at least one output route");
+      throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.analysisNoRoutes, "a run_analysis arm must enable at least one output route");
     }
     const confirmClass = [
       routes.steer?.apply === "confirm",
@@ -337,13 +344,16 @@ async function assertAnalysisAdmissible(reads: RuleConsentReads, chatId: ChatId 
     ].filter(Boolean).length;
     if (confirmClass > 1) {
       throw new RuleValidationError(
-        "analysis_confirm_slots",
+        AUTOMATION_RULE_REFUSAL_CODE.analysisConfirmSlots,
         "a run_analysis arm may carry at most one confirm-class route — pending cards replace per rule, so a second would silently displace the first",
       );
     }
   }
   if (await reads.hasActiveGame(chatId)) {
-    throw new RuleValidationError("active_game", "this chat's game directs its own story — analysis rules cannot be added while a game is active");
+    throw new RuleValidationError(
+      AUTOMATION_RULE_REFUSAL_CODE.activeGame,
+      "this chat's game directs its own story — analysis rules cannot be added while a game is active",
+    );
   }
 }
 
@@ -359,7 +369,7 @@ function assertToolsDrivable(deps: ValidateDeps, authorUserId: UserId, actions: 
   const unreachable = named.find((name) => !deps.ops.tools.isToolDrivableBy(name, authorUserId));
   if (unreachable !== undefined) {
     throw new RuleValidationError(
-      "unknown_tool",
+      AUTOMATION_RULE_REFUSAL_CODE.unknownTool,
       `tool '${unreachable}' is not available to this rule's author — a rule may only run tools from a plugin that author installed and enabled`,
     );
   }
@@ -404,10 +414,10 @@ export async function validateRuleCreate(deps: ValidateDeps, scope: RuleScope, i
  *  chat-scoped rule, so a room's rule is validated byte-identically to before C5. */
 export async function validateRuleInput(deps: ValidateDeps, scope: RuleScope, input: ValidateInput): Promise<ValidatedRule> {
   if (input.maxFiresPerHour < 0 || input.maxFiresPerHour > AUTOMATION_RULE_MAX_FIRES_PER_HOUR) {
-    throw new RuleValidationError("fires_cap", `maxFiresPerHour must be in 0..${AUTOMATION_RULE_MAX_FIRES_PER_HOUR}`);
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.firesCap, `maxFiresPerHour must be in 0..${AUTOMATION_RULE_MAX_FIRES_PER_HOUR}`);
   }
   if (input.cooldownSeconds < 0) {
-    throw new RuleValidationError("cooldown_negative", "cooldownSeconds must be ≥ 0");
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.cooldownNegative, "cooldownSeconds must be ≥ 0");
   }
   assertPredicateParses(input.predicateCel);
   const actions = validateActions(input);

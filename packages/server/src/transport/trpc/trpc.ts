@@ -12,7 +12,7 @@ import { DomainRateLimitError } from "@orb/kit/errors";
 import { initTRPC, TRPCError } from "@trpc/server";
 import type * as TRPCCore from "@trpc/server/unstable-core-do-not-import";
 import { requireAdmin } from "#domain/admin";
-import { getLog, securityEvent, setSpanAttrs, span } from "#foundation/observability";
+import { getLog, securityEvent, setSpanAttrs, span, spanText } from "#foundation/observability";
 import type { Context } from "./context.ts";
 import { classifyDomainError, domainDetail, domainReason, internalFaultOf, providerFaultOf } from "./error-mapping.ts";
 import { UNCLASSIFIED_FAULT_MESSAGE } from "./fault-copy.ts";
@@ -103,7 +103,7 @@ const tracingMiddleware = t.middleware(({ path, type, next }) =>
       }
       return result;
     },
-    { "trpc.type": type, "trpc.path": path },
+    { "trpc.type": type, "trpc.path": spanText(path) },
   ),
 );
 

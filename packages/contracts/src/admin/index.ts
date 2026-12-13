@@ -25,3 +25,9 @@ export interface ServerRestartPort {
   /** Closes the app and exits with the restart code on a later tick, so the caller's answer is sent first. Never throws. */
   readonly restart: () => void;
 }
+
+/** A restart refused because no launcher would respawn this process. */
+export const RESTART_UNSUPERVISED_OP_CODE = "restart_unsupervised";
+
+/** A restart refused because the caller confirmed against another process instance. */
+export const RESTART_INSTANCE_CHANGED_OP_CODE = "restart_instance_changed";

@@ -12,6 +12,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
 import { stableStringify } from "@orb/kit/stable-stringify";
+import type { MemberMap } from "@orb/kit/strings";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { reportedTimeZoneSchema, UTC_TIME_ZONE } from "@orb/kit/time";
 import { ENTRY_POSITIONS } from "@orb/kit/world-info";
@@ -956,6 +957,29 @@ const AUTOMATION_RULE_REFUSAL_CODES = [
   "unknown_tool",
 ] as const;
 export type AutomationRuleRefusalCode = (typeof AUTOMATION_RULE_REFUSAL_CODES)[number];
+/** Each rule refusal code by name, so a throw imports the code it refuses with. */
+export const AUTOMATION_RULE_REFUSAL_CODE = {
+  activeGame: "active_game",
+  analysisConfirmSlots: "analysis_confirm_slots",
+  analysisNoRoutes: "analysis_no_routes",
+  badAction: "bad_action",
+  badCel: "bad_cel",
+  cooldownFloor: "cooldown_floor",
+  cooldownNegative: "cooldown_negative",
+  firesCap: "fires_cap",
+  globalArmScope: "global_arm_scope",
+  globalPredicateScope: "global_predicate_scope",
+  globalTriggerBus: "global_trigger_bus",
+  name: "name",
+  presetKnob: "preset_knob",
+  presetScope: "preset_scope",
+  ruleDisabled: "rule_disabled",
+  transformMix: "transform_mix",
+  transformNotRunnable: "transform_not_runnable",
+  transformTrigger: "transform_trigger",
+  unattachedBook: "unattached_book",
+  unknownTool: "unknown_tool",
+} as const satisfies MemberMap<AutomationRuleRefusalCode>;
 
 const RULE_REFUSAL_PREFIX = "automation_rule_";
 
@@ -1328,3 +1352,32 @@ export {
   CHAT_TRIGGER_TYPES,
   DOMAIN_TRIGGER_TYPES,
 } from "./vocabulary.ts";
+
+/** Why a confirmed suggestion was refused after its claim: each code a client keys the refusal on. */
+export const AUTOMATION_SUGGESTION_REFUSAL_CODE = {
+  actFailed: "automation_suggestion_act_failed",
+  authorLostAuthority: "automation_suggestion_author_lost_authority",
+  noStashedArm: "automation_suggestion_no_stashed_arm",
+  notRunnable: "automation_suggestion_not_runnable",
+  ruleDisabled: "automation_suggestion_rule_disabled",
+  ruleGone: "automation_suggestion_rule_gone",
+} as const;
+export type AutomationSuggestionRefusalCode = (typeof AUTOMATION_SUGGESTION_REFUSAL_CODE)[keyof typeof AUTOMATION_SUGGESTION_REFUSAL_CODE];
+
+/** Why a rule reorder was refused: a duplicate or foreign id, an incomplete order, or a set that changed first. */
+export const AUTOMATION_REORDER_REFUSAL_CODE = {
+  changed: "automation_reorder_changed",
+  duplicate: "automation_reorder_duplicate",
+  foreign: "automation_reorder_foreign",
+  incomplete: "automation_reorder_incomplete",
+} as const;
+export type AutomationReorderRefusalCode = (typeof AUTOMATION_REORDER_REFUSAL_CODE)[keyof typeof AUTOMATION_REORDER_REFUSAL_CODE];
+
+/** The other coded automation refusals: a global variable past its cap, a birth request reused in another scope, a
+ *  fire-rate budget out of range, and a plugin's quick-reply chips past the caps a rule's chips carry. */
+export const AUTOMATION_REFUSAL_CODE = {
+  budgetInvalid: "automation_budget_invalid",
+  globalVariableInvalid: "global_variable_invalid",
+  quickReplyOverCap: "automation_quick_reply_over_cap",
+  ruleCreationScopeConflict: "automation_rule_creation_scope_conflict",
+} as const;

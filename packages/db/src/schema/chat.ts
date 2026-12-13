@@ -74,7 +74,7 @@ import {
   TOKEN_PROVENANCES,
   TURN_INITIATORS,
 } from "@orb/contracts/chat";
-import { AUTH_MODES } from "@orb/contracts/identity";
+import { AUTH_MODES, HOST_ROLES } from "@orb/contracts/identity";
 import type {
   CostDetails,
   NormalizedFinishReason,
@@ -112,7 +112,7 @@ import type { VarOp } from "@orb/kit/macro";
 import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { IanaTimeZone } from "@orb/kit/time";
-import { sql } from "drizzle-orm";
+import { eq, isNull, or, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
@@ -723,11 +723,15 @@ export const chatParticipants = sqliteTable(
     // source (D18) and every host-keyed read (roster projection, export scoping, handoff targeting) assumes
     // exactly one — until this index that was writer discipline only, and a double-host row double-counted
     // those reads (the reader's own one-host guard is the belt BELOW this; the index is the one above it, §2.3 — a
-    // prose-only boundary is a wish). PARTIAL by both arms: `role='host'` leaves members unconstrained,
+    // prose-only boundary is a wish). PARTIAL by both arms: the HOST_ROLES arm leaves members unconstrained,
     // `left_seq is null` leaves the DEPARTED-host history (every prior host of the chat) unconstrained.
     // Compatible with `acceptHostHandoffSwapStatements` precisely because its statement order is
     // demote-present-host → promote-nominee: the seat is vacated before it is re-taken, inside one batch.
-    uniqueIndex("chat_participants_chat_host_unique").on(t.chatId).where(sql`role = 'host' and left_seq is null`),
+    // Params are inlined because an index WHERE cannot hold a bound parameter. The roles are an `or` of equalities, not
+    // `in (...)`: SQLite proves a `role = 'host'` read covered by an equality WHERE, never by an `in` list.
+    uniqueIndex("chat_participants_chat_host_unique")
+      .on(t.chatId)
+      .where(sql`${or(...HOST_ROLES.map((role) => eq(t.role, role)))} and ${isNull(t.leftSeq)}`.inlineParams()),
     index("chat_participants_chat_idx").on(t.chatId),
     // The multi-human bridge's junction read (`entry/compose/emit-character-updated.ts`): "every chat where
     // this character is a present seat" filters `characterId` with NO `chatId`, so neither the (chatId,userId)

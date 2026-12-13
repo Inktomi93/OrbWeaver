@@ -2,6 +2,7 @@
 import type { VectorScope, WidthProbe } from "@orb/contracts/embeddings";
 import { VECTOR_SCOPES, VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { EmbedSpaceChangePreview, EmbedTargetRefusal, MovedSpaceFact, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -162,7 +163,7 @@ async function checkTargets(
   const moves: SpaceMove[] = [];
   for (const target of targets) {
     const proof = await ctx.previewTargetMove({
-      ownerId: principal.userId,
+      ownerId: ownFunderOf(principal),
       task: target.task,
       via: target.via,
       connection: target.row,

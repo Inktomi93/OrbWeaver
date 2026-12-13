@@ -9,16 +9,19 @@
 // and 300% text on a phone instead of clipping.
 //
 // A hostile frame is played by evaluating in the frame's own document: `parent.postMessage` from there is exactly
-// what a reply's own script could send.
+// what a reply's own script could send. An error the frame document builder does not recognise reaches the
+// transcript's error boundary, while a stylesheet the browser refuses to read only drops its rules; each frame fault a
+// reply can reach draws on its inert path with that fault's error state, and a dropped mint offers Try again (D375).
 
 import { spawn } from "node:child_process";
-import { PLAIN_REPLY_REASON } from "@orb/client/lib";
+import { RETRY_NAME } from "@orb/client/lib";
 import type { MessageView } from "@orb/contracts/chat";
-import { rendersTrustedHtml } from "@orb/contracts/chat";
+import { CARD_FRAME_ROUTE, rendersTrustedHtml } from "@orb/contracts/chat";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { ThemeChatStyle } from "@orb/contracts/theme";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
+import { FRAME_FOCUS_GRAB_LOOP_BOUND } from "@orb/kit/card-frame";
 import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
@@ -37,6 +40,7 @@ import {
   createCorpusProviderExecution,
   makePluginBundle,
 } from "@orb/testkit/node/composed";
+import type { FrameFault } from "@orb/ui/frame-fault";
 import { SCROLL_END_THRESHOLD_PX } from "@orb/ui/message-list";
 import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { FRAMED_LINK_CONFIRM_LABEL } from "#client/components/framed-link-names.ts";
@@ -90,7 +94,9 @@ const LONG_BODY = "Arthur crosses the great hall without a word, past the hearth
 const BUBBLE = '[data-slot="message-bubble"]';
 const PHONE_VIEWPORT = { width: 320, height: 640 } as const;
 const FORMING_CHIP = '[data-slot="forming-card-chip"]';
-const FRAME_UNAVAILABLE_NOTICE = `[data-slot="plain-notice"][data-reason="${PLAIN_REPLY_REASON.frameUnavailable}"]`;
+// The frame error state for one fault class (D375): the plain notice stamped with the class.
+const faultNotice = (fault: FrameFault): string => `[data-slot="plain-notice"][data-reason="${fault}"]`;
+const CARRY_OVER_LIMIT: FrameFault = "carry-over-limit";
 const STREAM_STORY = "tests/client/features/chat/components/_styled-reply-stream-stories/StyledReplyStreamStory";
 const CHUNK_LABEL = "Stream the next chunk";
 // The styled body as a provider would stream it, cut inside its tag, inside an attribute, and inside the prose.
@@ -480,11 +486,11 @@ test("a styled reply whose runs would carry too much CSS renders plain whole, wi
   await using _routes = await serveRoom(page, root, corpus);
   await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
   const row = page.locator(`[data-slot="message-row"][data-message-id="${room.messageId}"] ${BUBBLE}`);
-  await expect(row.locator(`[data-plain-reason="${PLAIN_REPLY_REASON.carriedStylesOverBudget}"]`)).toHaveCount(1);
+  await expect(row.locator(`[data-plain-reason="${CARRY_OVER_LIMIT}"]`)).toHaveCount(1);
   // The row says once why it is plain, with no control: nothing the viewer sets changes the budget.
   const notice = page.locator(`[data-slot="message-row"][data-message-id="${room.messageId}"] [data-slot="plain-notice"]`);
   await expect(notice).toHaveCount(1);
-  await expect(notice).toHaveAttribute("data-reason", PLAIN_REPLY_REASON.carriedStylesOverBudget);
+  await expect(notice).toHaveAttribute("data-reason", CARRY_OVER_LIMIT);
   await expect(notice.locator('[data-slot="plain-notice-action"]')).toHaveCount(0);
   // Positive control: the script ran on this row, so the plain path is the budget's doing.
   await expect(row.getByText("Camelot · Great Hall", { exact: true })).toBeVisible();
@@ -977,9 +983,63 @@ test("a handle that is gone again after its fresh mint leaves the reply on the i
   await expect(page.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
   await expect(page.getByText("Camelot · Great Hall", { exact: true })).toBeVisible();
   // The reply says why it is plain.
-  await expect(page.locator(FRAME_UNAVAILABLE_NOTICE)).toHaveCount(1);
+  await expect(page.locator(faultNotice("handle-lost"))).toHaveCount(1);
   // Given up: no third mint and no further serve.
   expect([traffic.mints, traffic.serves]).toEqual([2, 2]);
+});
+
+// The browser's stylesheet object model fails one way per case when the page reads an app stylesheet's rules, which is
+// what the frame document builder does while it builds a reply's look. A `SecurityError` is the refusal the builder
+// recognises; any other error is a defect.
+// The bundle chunk that holds `react-dom/server`, the frame document renderer the reply frame imports on first use.
+const RENDERER_MODULE = /\/server\.browser-[^/]*\.js$/;
+
+const CSSOM_FAILURES = { recognised: "SecurityError", unrecognised: "TypeError" } as const;
+
+async function failAppStylesheetReads(page: Page, failure: (typeof CSSOM_FAILURES)[keyof typeof CSSOM_FAILURES]): Promise<void> {
+  await page.addInitScript((kind) => {
+    const read: ((this: CSSStyleSheet) => CSSRuleList) | undefined = Object.getOwnPropertyDescriptor(CSSStyleSheet.prototype, "cssRules")?.get;
+    Object.defineProperty(CSSStyleSheet.prototype, "cssRules", {
+      configurable: true,
+      get(this: CSSStyleSheet): CSSRuleList {
+        if (this.ownerNode instanceof HTMLLinkElement || read === undefined) {
+          throw kind === "SecurityError" ? new DOMException("planted", "SecurityError") : new TypeError("planted");
+        }
+        return read.call(this);
+      },
+    });
+  }, failure);
+}
+
+test("an unrecognised error while the frame document builds reaches the transcript's error boundary, never the frame's error state", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  const room = await openStyledRoom(STYLED_BODY);
+  await using root = room.root;
+  await using traffic = await serveRoom(page, root, corpus);
+  await failAppStylesheetReads(page, CSSOM_FAILURES.unrecognised);
+  await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
+  // The boundary keeps its status line once it has caught an error; the reply never answered with a fault notice.
+  await expect(page.locator('[data-slot="query-boundary-status"]')).toHaveCount(1);
+  await expect(page.locator('[data-slot="plain-notice"]')).toHaveCount(0);
+  expect(traffic.mints).toBe(0);
+});
+
+test("a stylesheet the browser refuses to read is a degrade: the reply still frames, with no error state", async ({ corpus, mount, page }) => {
+  const room = await openStyledRoom(STYLED_BODY);
+  await using root = room.root;
+  await using _traffic = await serveRoom(page, root, corpus);
+  await failAppStylesheetReads(page, CSSOM_FAILURES.recognised);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
+  await expect(page.frameLocator(`${REPLY_FRAME} ${SANDBOX}`).locator("#w6p-location")).toHaveText("Camelot · Great Hall");
+  await expect(page.locator('[data-slot="query-boundary-status"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="plain-notice"]')).toHaveCount(0);
+  // The degrade is logged as a warning, never raised as a page error.
+  expect(pageErrors).toEqual([]);
 });
 
 test("a reply whose mint the server refuses reads on the inert path and says its frame could not draw", async ({ corpus, mount, page }) => {
@@ -993,9 +1053,12 @@ test("a reply whose mint the server refuses reads on the inert path and says its
   await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
   const row = page.locator(`[data-slot="message-row"][data-message-id="${room.messageId}"]`);
   await expect(row.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
-  const notice = row.locator(FRAME_UNAVAILABLE_NOTICE);
+  const notice = row.locator(faultNotice("mint-refused"));
   await expect(notice).toHaveCount(1);
   await expect(notice.locator('[data-slot="plain-notice-action"]')).toHaveCount(0);
+  // The notice is a status the reply names as its description.
+  const status = row.locator(`[role="status"]:has(${faultNotice("mint-refused")})`);
+  await expect(row.locator(REPLY_FRAME)).toHaveAttribute("aria-describedby", (await status.getAttribute("id")) ?? "");
   // Positive control: the script ran on this row, and no mint reached the root.
   await expect(row.getByText("Camelot · Great Hall", { exact: true })).toBeVisible();
   expect(traffic.mints).toBe(0);
@@ -1014,9 +1077,56 @@ for (const status of [401, 500]) {
     await expect(page.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
     await expect(page.locator(FORMING_CHIP)).toHaveCount(0);
     await expect(page.getByText("Camelot · Great Hall", { exact: true })).toBeVisible();
+    await expect(page.locator(faultNotice("no-height"))).toHaveCount(1);
     expect([traffic.mints, traffic.serves]).toEqual([1, 1]);
   });
 }
+
+test("a reply whose mint the network drops reads on the inert path, and Try again frames it", async ({ corpus, mount, page }) => {
+  const room = await openStyledRoom(STYLED_BODY);
+  await using root = room.root;
+  await using traffic = await serveRoom(page, root, corpus);
+  // Only the first mint is dropped; later ones reach the root.
+  let dropped = 0;
+  await page.route(`**${CARD_FRAME_ROUTE}`, async (route) => {
+    if (dropped === 0) {
+      dropped += 1;
+      await route.abort("failed");
+      return;
+    }
+    await route.fallback();
+  });
+  await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
+  const notice = page.locator(faultNotice("mint-unreachable"));
+  await expect(page.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
+  await notice.getByRole("button", { name: RETRY_NAME, exact: true }).click();
+  await expect(page.frameLocator(`${REPLY_FRAME} ${SANDBOX}`).locator("#w6p-location")).toHaveText("Camelot · Great Hall");
+  await expect(page.locator(faultNotice("mint-unreachable"))).toHaveCount(0);
+  expect([dropped, traffic.mints]).toEqual([1, 1]);
+});
+
+test("a reply whose frame renderer fails to load reads on the inert path with the renderer's error state", async ({ corpus, mount, page }) => {
+  const room = await openStyledRoom(STYLED_BODY);
+  await using root = room.root;
+  await using traffic = await serveRoom(page, root, corpus);
+  // The network drops the frame document renderer's own module, which loads only when a reply first frames.
+  let refused = 0;
+  await page.route(RENDERER_MODULE, async (route) => {
+    refused += 1;
+    await route.abort("failed");
+  });
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
+  await expect(page.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
+  await expect(page.locator(faultNotice("renderer-unavailable"))).toHaveCount(1);
+  // A contained fault is logged as a warning, never raised as a page error.
+  expect(pageErrors).toEqual([]);
+  await expect(page.getByText("Camelot · Great Hall", { exact: true })).toBeVisible();
+  // Positive control: the renderer was asked for, and the reply never built a document to mint.
+  expect(refused).toBeGreaterThan(0);
+  expect(traffic.mints).toBe(0);
+});
 
 test("the framed prose reads in the transcript's own type: the app stylesheet and tokens reach the frame", async ({ corpus, mount, page }) => {
   const room = await openStyledRoom(STYLED_BODY);
@@ -1200,6 +1310,25 @@ test("a drawn reply frame's script that takes focus gets none of the reader's ke
   await page.frameLocator(`${REPLY_FRAME} ${SANDBOX}`).locator("#w6p-field").click();
   await page.keyboard.type("ok");
   await expect.poll(async () => keysInFrame(page)).toBe("ok");
+});
+
+test("a reply whose script keeps taking focus falls to its inert path with the scripts-stopped error state", async ({ corpus, mount, page }) => {
+  const room = await openLoggerRoom(false);
+  await using root = room.root;
+  await using _routes = await serveRoom(page, root, corpus);
+  await mount<typeof RoutedReplyBesideFieldStory>(FIELD_STORY, { chatId: room.chatId });
+  await expect(page.locator(`${REPLY_FRAME} ${SANDBOX}`)).toHaveAttribute("data-drawn", "");
+  await page.getByRole("textbox", OUTSIDE_FIELD).click();
+  // Each focus call is refused; past the bound with no reader press between, the reply's scripts stop.
+  for (let grab = 0; grab <= FRAME_FOCUS_GRAB_LOOP_BOUND; grab += 1) {
+    if ((await page.locator(`${REPLY_FRAME} ${SANDBOX}`).count()) === 0) {
+      break;
+    }
+    await frameBody(page).evaluate((body, cue) => body.dispatchEvent(new Event(cue)), GRAB_EVENT);
+    await settle(page);
+  }
+  await expect(page.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
+  await expect(page.locator(faultNotice("scripts-stopped"))).toHaveCount(1);
 });
 
 test("a veiled reply frame that takes focus as it loads gets none of the reader's keys", async ({ corpus, mount, page }) => {
@@ -1923,7 +2052,7 @@ test("tide: a styled reply too heavy to frame trains plain and says why once, un
   await using _routes = await serveRoom(page, root, corpus);
   await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
   const row = trainRow(page, room);
-  await expect(row.locator(`${TRAIN}[data-plain-reason="${PLAIN_REPLY_REASON.carriedStylesOverBudget}"]`)).toHaveCount(1);
+  await expect(row.locator(`${TRAIN}[data-plain-reason="${CARRY_OVER_LIMIT}"]`)).toHaveCount(1);
   // Positive control: the reply trained, so one notice for many bubbles is the train's doing.
   expect(await row.locator(TRAIN_BUBBLE).count()).toBeGreaterThan(1);
   await expect(row.locator('[data-slot="plain-notice"]')).toHaveCount(1);

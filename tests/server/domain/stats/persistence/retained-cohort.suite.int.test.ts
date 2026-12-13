@@ -84,6 +84,10 @@ async function accounting(root: ServerTestHarness): Promise<{
   };
 }
 
+// A stale seat or canon leaves the nomination standing, so the accept is retried. A re-nomination moves the offer to
+// another member, so the refusal is terminal, never a retry; chat's handoff suite pins its code.
+const STALE_RETRIES = { seat: true, canon: true, "copy-plan": false } as const;
+
 for (const change of ["seat", "canon", "copy-plan"] as const) {
   test(`a prepared native copy handoff refuses stale ${change} tuples before any accounting or room swap`, async () => {
     using held = await freshHeldDb();
@@ -128,7 +132,9 @@ for (const change of ["seat", "canon", "copy-plan"] as const) {
       const expectedSeats = await root.db.select().from(chatParticipants).where(eq(chatParticipants.chatId, room.chat.id)).orderBy(chatParticipants.id);
       const expectedCanon = await root.db.select().from(messageVariants).where(eq(messageVariants.messageId, post.id));
       gate.release();
-      await expect(accept).rejects.toMatchObject({ code: TURN_ABORTED_OP_CODE });
+      await expect(accept).rejects.toSatisfy(
+        (error: unknown) => (error instanceof Error && "code" in error && error.code === TURN_ABORTED_OP_CODE) === STALE_RETRIES[change],
+      );
       expect(await accounting(root)).toEqual(expectedAccounting);
       expect(await root.db.select().from(chats).where(eq(chats.id, room.chat.id))).toEqual(expectedRoom);
       expect(await root.db.select().from(chatParticipants).where(eq(chatParticipants.chatId, room.chat.id)).orderBy(chatParticipants.id)).toEqual(

@@ -1,6 +1,6 @@
 import type { DocOrigin, DocumentDestination, DocumentListCursor, IngestPhase, ReindexMode, ReindexScope, UploadResult } from "@orb/contracts/databank";
 import type { Principal } from "@orb/contracts/identity";
-import type { CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, ConsentingHostId, DocumentId } from "@orb/kit/ids";
 
 // domain/databank/contract/params — every verb's *Params, declared ONCE. Every verb carries the resolved
 // `principal` (spine §7.1); ownership scopes off `principal.userId` (the fetchOwned idiom) — never a `users`
@@ -177,8 +177,9 @@ export interface ListActiveForChatParams extends DatabankSpaceReadParams {
  *  `EnqueueIngestOp`. */
 export interface DatabankGatherParams {
   readonly chatId: ChatId;
-  /** The room host — the owner of the document space `search.documents` scans (host-only v1). */
-  readonly hostUserId: UserId;
+  /** The room host — the owner of the document space `search.documents` scans (host-only v1), whose encoder embeds
+   *  the query. */
+  readonly hostUserId: ConsentingHostId;
   readonly queryText: string;
   readonly tokenBudget: number;
   readonly signal: AbortSignal;

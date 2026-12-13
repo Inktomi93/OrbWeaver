@@ -5,6 +5,7 @@
 
 import type { RuleView } from "@orb/contracts/automation";
 import { AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR } from "@orb/contracts/automation";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UpdateRuleParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { requireRuleAuthority } from "../guard.ts";
@@ -66,7 +67,7 @@ export function createUpdateRule(ctx: AutomationContext): AutomationService["upd
     });
     const row = await selectRuleRow(ctx.db, params.ruleId);
     if (row === undefined) {
-      throw new Error(`updateRule: row ${params.ruleId} vanished immediately after update`);
+      throw new DomainInternalFaultError(`updateRule: row ${params.ruleId} vanished immediately after update`);
     }
     // THE SECOND VOID, and it is not redundant: the one above the write closes the
     // confirm-in-the-gap window, this one closes its MIRROR — a dispatch that RAISED a card while the write was

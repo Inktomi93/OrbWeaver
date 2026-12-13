@@ -18,6 +18,7 @@ import type {
   ChatEvent,
   ChatResult,
   FinishedChatResult,
+  ProviderScrubSet,
   Resolved,
   ScrubbedText,
   ScrubbedWarning,
@@ -356,7 +357,14 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     usage: result.usage,
     warnings,
   });
-  emitAgentSdkSpanEvents(deps, { turnId, model: connection.model, startedAt, turn: result, breakpointsPlaced: turnSessions.breakpoints() });
+  emitAgentSdkSpanEvents(deps, {
+    turnId,
+    model: connection.model,
+    secrets: resolvedScrubSet(connection),
+    startedAt,
+    turn: result,
+    breakpointsPlaced: turnSessions.breakpoints(),
+  });
   return appendWarnings(result, warnings, deps.now(), req.onEvent);
 }
 
@@ -385,6 +393,7 @@ function emitAgentSdkSpanEvents(
   args: {
     readonly turnId: InferenceTurnId;
     readonly model: ModelId;
+    readonly secrets: ProviderScrubSet;
     readonly startedAt: number;
     readonly turn: ChatResult;
     readonly breakpointsPlaced: number;
@@ -398,6 +407,7 @@ function emitAgentSdkSpanEvents(
     addSpanEvent: deps.addSpanEvent,
     turnId: args.turnId,
     model: args.model,
+    secrets: args.secrets,
     startedAt: args.startedAt,
     firstDeltaAt: turn.ttftMs === null ? undefined : args.startedAt + turn.ttftMs,
     turn,
