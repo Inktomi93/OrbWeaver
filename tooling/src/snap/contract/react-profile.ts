@@ -229,23 +229,20 @@ const reactCommitPayloadSchema: z.ZodType<ReactCommitPayload> = z.strictObject({
   fibers: z.array(reactFiberPayloadSchema),
 });
 
-// The collector's page read also carries `commitCount`, which the arm spends paging the commits in, so the envelope strips.
-export const reactProfilePagePayloadSchema: z.ZodType<ReactProfilePagePayload> = z
-  .object({
-    hookInstalled: z.boolean(),
-    installError: z.string().nullable(),
-    collectorErrors: z.array(z.string()),
-    windowId: evidenceWindowIdSchema,
-    timeOriginEpochMs: finite,
-    limits: reactProfileLimitsSchema,
-    renderers: z.array(reactRendererEvidenceSchema),
-    commits: z.array(reactCommitPayloadSchema),
-    schedules: z.array(z.unknown()),
-    unmounts: z.array(z.unknown()),
-    postCommits: z.array(z.unknown()),
-    measures: z.array(z.unknown()),
-  })
-  .strip();
+export const reactProfilePagePayloadSchema: z.ZodType<ReactProfilePagePayload> = z.strictObject({
+  hookInstalled: z.boolean(),
+  installError: z.string().nullable(),
+  collectorErrors: z.array(z.string()),
+  windowId: evidenceWindowIdSchema,
+  timeOriginEpochMs: finite,
+  limits: reactProfileLimitsSchema,
+  renderers: z.array(reactRendererEvidenceSchema),
+  commits: z.array(reactCommitPayloadSchema),
+  schedules: z.array(z.unknown()),
+  unmounts: z.array(z.unknown()),
+  postCommits: z.array(z.unknown()),
+  measures: z.array(z.unknown()),
+});
 
 const rankedReactComponentSchema: z.ZodType<RankedReactComponent> = z.strictObject({
   contextIndex: nonnegativeInteger,
