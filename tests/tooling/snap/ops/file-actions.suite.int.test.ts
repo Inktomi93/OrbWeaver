@@ -6,6 +6,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
+import { z } from "zod";
+import type { SnapRunIndex } from "../../../../tooling/src/snap/contract/run-index.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 vi.setConfig({ testTimeout: scaledBudget(90_000), hookTimeout: scaledBudget(90_000) });
@@ -47,17 +50,15 @@ const FILE_ACTION_PAGE = `<!doctype html>
 
 const BASE_ARGS = ["--no-shot", "--no-failure-evidence"] as const;
 
-interface RunIndexProjection {
-  readonly resultPairs: readonly (readonly [string, string])[];
-  readonly artifacts: readonly { readonly path: string; readonly channel: string }[];
-}
+// The core-capture evidence is the snap run's own JSON; no production schema owns it, so the test declares the members it reads.
+const coreCaptureSchema = z.looseObject({ captures: z.array(z.looseObject({ fileActions: z.array(z.unknown()) })) });
 
-function runIndex(stdout: string): RunIndexProjection {
+async function runIndex(stdout: string): Promise<SnapRunIndex> {
   const path = /RESULT snap exit=\d+ index=(\S+)/u.exec(stdout)?.[1];
   if (path === undefined) {
     throw new Error(`Snap output did not publish a run index:\n${stdout}`);
   }
-  return JSON.parse(readFileSync(path, "utf8")) as RunIndexProjection;
+  return await readSnapRunIndex(path);
 }
 
 test("--upload reaches direct/descendant inputs and prints the selected file identity", async ({ plantedTree, runCli }) => {
@@ -72,7 +73,7 @@ test("--upload reaches direct/descendant inputs and prints the selected file ide
   expect(result.stdout).toContain("FILE ACTION");
   expect(result.stdout).toContain("fixture.txt");
   expect(result.stdout).toContain("files=1");
-  const index = runIndex(result.stdout);
+  const index = await runIndex(result.stdout);
   expect(index.resultPairs).toEqual(
     expect.arrayContaining([
       ["file-actions", "1"],
@@ -81,7 +82,7 @@ test("--upload reaches direct/descendant inputs and prints the selected file ide
   );
   const corePath = index.artifacts.find((artifact) => artifact.channel === "core-capture")?.path;
   expect(corePath).toBeDefined();
-  const core = JSON.parse(readFileSync(corePath ?? "", "utf8")) as { readonly captures: readonly { readonly fileActions: readonly unknown[] }[] };
+  const core = coreCaptureSchema.parse(JSON.parse(readFileSync(corePath ?? "", "utf8")));
   expect(core.captures[0]?.fileActions).toEqual([
     expect.objectContaining({
       kind: "upload",

@@ -15,11 +15,13 @@ import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
 import { vi } from "vitest";
+import { z } from "zod";
 import { REQUEST_BODY_CAP_BYTES, REQUEST_RING_CAPACITY } from "../../../../../tooling/src/snap/index.ts";
 import { resultPairsOf } from "../../../../../tooling/src/snap/lib/session-wire.ts";
 import { beginRunArms } from "../../../../../tooling/src/snap/ops/arms/registry.ts";
 import { parseSnapArgs } from "../../../../../tooling/src/snap/ops/parse.ts";
 import { installRequestRing, requestRingFor } from "../../../../../tooling/src/snap/ops/request-ring.ts";
+import { readSnapRunIndex } from "../../../../../tooling/src/snap/ops/run-report.ts";
 import { finishSession, launchSnapSession } from "../../../../../tooling/src/snap/ops/session.ts";
 import { scaledBudget } from "../../../_load-budget.ts";
 import { listeningAddress } from "../../../_server-address.ts";
@@ -37,6 +39,11 @@ const PAGE = `<!doctype html><html lang="en" data-app-ready="loading"><head><tit
 globalThis.__orb={consoleErrors:()=>({records:[],dropped:0,cap:128}),resetEvidence:()=>{}};
 Promise.all([fetch('/known.json?token=${REQUEST_SECRET}'), fetch('/oversize.json')]).then(() => document.documentElement.dataset.appReady='settled');
 </script></body></html>`;
+// The filed request log is the requests arm's own JSON; no production schema owns it, so the test declares the members it reads.
+const requestLogSchema = z.looseObject({
+  total: z.number(),
+  requests: z.array(z.looseObject({ sizes: z.looseObject({ responseBodySize: z.number() }).nullable() })),
+});
 const ARGS = ["--no-shot", "--no-failure-evidence", "--no-deadcss"];
 const SESSION_CALL_ARGS = ["--no-shot", "--no-deadcss"];
 
@@ -86,36 +93,7 @@ test("every request is ordered under one denominator with measured sizes() evide
     expect(run.stdout).toMatch(/size=(?:\d+|unknown)/u);
     const indexPath = /\bindex=(\S+\/run\.json)\b/u.exec(run.stdout)?.[1];
     expect(indexPath).toBeDefined();
-    const index = JSON.parse(await readFile(indexPath as string, "utf8")) as {
-      readonly resultPairs: readonly (readonly [string, string])[];
-      readonly artifacts: readonly {
-        readonly producer: string;
-        readonly producerArm: string | null;
-        readonly channel: string;
-        readonly schema: string | null;
-        readonly completeness: string;
-        readonly records: number | null;
-        readonly publishedPath: string | null;
-        readonly scope: {
-          readonly kind: string;
-          readonly context: { readonly kind: string; readonly values: string };
-          readonly page: { readonly kind: string; readonly values: string };
-          readonly window: { readonly kind: string; readonly values: string };
-        };
-        readonly limits: readonly {
-          readonly source: string;
-          readonly complete: boolean;
-          readonly policy: Readonly<Record<string, number>> | null;
-          readonly events: readonly {
-            readonly kind: string;
-            readonly path: string;
-            readonly original: number | null;
-            readonly retained: number | null;
-            readonly omitted: number | null;
-          }[];
-        }[];
-      }[];
-    };
+    const index = await readSnapRunIndex(indexPath as string);
     expect(index.resultPairs).toEqual(resultPairsOf(run.stdout.split("\n")));
     expect(index.resultPairs).toEqual(
       expect.arrayContaining([
@@ -184,7 +162,7 @@ test("eligible JSON is retained whole and the filed log redacts URL secrets", as
     const logText = await readFile(logPath as string, "utf8");
     expect(logText).not.toContain(REQUEST_SECRET);
     expect(logText).toContain("[REDACTED]");
-    const log = JSON.parse(logText) as { total: number; requests: readonly { sizes: { responseBodySize: number } | null }[] };
+    const log = requestLogSchema.parse(JSON.parse(logText));
     expect(log.total).toBe(4);
     expect(nonEmpty(log.requests).every((entry) => entry.sizes === null || entry.sizes.responseBodySize >= 0)).toBe(true);
     await expect(run).toExitWith(EXIT.clean);
