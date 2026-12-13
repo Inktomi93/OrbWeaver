@@ -19,7 +19,7 @@
 //   `--from` or `--ablate`) over a tree that holds a ledger records its rows there, and every run at a commit writes its
 //   report under the state directory by commit, outside the repository, so `diff` compares two commits' runs and
 //   `review` prints what is left to judge.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import process from "node:process";
@@ -36,10 +36,14 @@ import { inScope, walkScope } from "./files-scope.ts";
 import type { Bucket, Finding as GraphFinding, MemberBucket } from "./graph/analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
+import type { EdgeVerdict } from "./graph/compose-edges.ts";
+import { EDGE_VERDICTS } from "./graph/compose-edges.ts";
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
 import type { DryRunEdit } from "./graph/edit-trial.ts";
-import { readDryRun } from "./graph/edit-trial.ts";
+import { readAppliedTree, readDryRun } from "./graph/edit-trial.ts";
+import type { BlockedBy } from "./graph/functions.ts";
+import { BLOCKERS, blockerOf } from "./graph/functions.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
@@ -140,7 +144,7 @@ const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "wh
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -194,21 +198,38 @@ interface Scan {
   readonly family: RowScan;
   /** False for a verb that reports only part of its family's rows. */
   readonly complete: boolean;
-  readonly execute: (options: ScanOptions) => Promise<{ readonly report: Report; readonly counts: string; readonly rows: readonly RecordedRow[] }>;
+  readonly execute: (options: ScanOptions) => Promise<ScanRun>;
+}
+
+/** One scan's report, its summary-line additions, its ledger rows, and the files it writes beside the report by path. */
+interface ScanRun {
+  readonly report: Report;
+  readonly counts: string;
+  readonly rows: readonly RecordedRow[];
+  readonly sidecars: Readonly<Record<string, unknown>>;
 }
 
 function scan<Found extends Report>(
   { out, family, complete = true }: { readonly out: string; readonly family: RowScan; readonly complete?: boolean },
   run: (options: ScanOptions) => Found | Promise<Found>,
-  more: { readonly counts?: (report: Found) => string; readonly rows?: (report: Found) => readonly RecordedRow[] } = {},
+  more: {
+    readonly counts?: (report: Found) => string;
+    readonly rows?: (report: Found) => readonly RecordedRow[];
+    readonly sidecars?: (report: Found) => Readonly<Record<string, unknown>>;
+  } = {},
 ): Scan {
   return {
     out,
     family,
     complete,
-    execute: async (options): Promise<{ readonly report: Report; readonly counts: string; readonly rows: readonly RecordedRow[] }> => {
+    execute: async (options): Promise<ScanRun> => {
       const report = await run(options);
-      return { report, counts: more.counts?.(report) ?? "", rows: [...reviewRows(report), ...(more.rows?.(report) ?? [])] };
+      return {
+        report,
+        counts: more.counts?.(report) ?? "",
+        rows: [...reviewRows(report), ...(more.rows?.(report) ?? [])],
+        sidecars: more.sidecars?.(report) ?? {},
+      };
     },
   };
 }
@@ -230,6 +251,27 @@ const bucketCounts = (report: object): string =>
     .flatMap(([name, value]: [string, unknown]) => (Array.isArray(value) && !NOT_A_BUCKET.has(name) ? [`${name}=${String(value.length)}`] : []))
     .join(" ");
 
+// The function census's leaving rows per blocker: every kind named so a zero shows, a placement rule per package, and
+// the readers that must move first counted as one kind.
+const blockerCounts = (functions: readonly { readonly blockedBy: BlockedBy | null }[]): string => {
+  const keys = functions.flatMap(({ blockedBy }) => {
+    if (blockedBy === null) {
+      return [];
+    }
+    const kind = blockerOf(blockedBy);
+    return [kind === "placement-rule" ? blockedBy : kind];
+  });
+  const named = [...new Set([...BLOCKERS.filter((kind) => kind !== "placement-rule"), ...keys])].toSorted();
+  return named.map((key) => `${key}=${String(keys.filter((each) => each === key).length)}`).join(" ");
+};
+
+// The compose-edge census's count per verdict, every verdict named so a zero shows.
+const composeVerdicts = (edges: readonly { readonly verdict: EdgeVerdict }[]): string =>
+  EDGE_VERDICTS.map((verdict) => `${verdict}=${String(edges.filter((edge) => edge.verdict === verdict).length)}`).join(" ");
+
+// The keyed plan the function census writes beside the shapes report, which `move-declarations` reads as its `plan`.
+const FUNCTION_PLAN_OUT = "reports/unwired/contracts-function-moves.json";
+
 // The kind an outside-caller row is recorded under: its deliberate entry holds it whatever the tree calls.
 const OUTSIDE_KIND = "outside-caller";
 
@@ -246,7 +288,11 @@ const SCANS: Readonly<Record<ScanVerb, Scan>> = {
   }),
   params: scan({ out: "reports/unwired/params.json", family: "params" }, ({ root, ledger, log: report }) => paramsGraph({ root, ledger }, report)),
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ root, ledger, log: report }) => unionsGraph(root, { ledger }, report)),
-  shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report)),
+  shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report), {
+    counts: (report) =>
+      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}`,
+    sidecars: (report) => ({ [FUNCTION_PLAN_OUT]: report.functionPlan }),
+  }),
   procedures: scan({ out: "reports/unwired/procedures.json", family: "procedures" }, (options) => proceduresGraph(options, options.log), {
     counts: outsideTable,
     rows: (report) => report.outside.map(({ row }) => ({ key: row.key, kind: OUTSIDE_KIND })),
@@ -705,7 +751,7 @@ const TYPE_FLAG = "type";
 // The site plan's names to resolve at each site, and the file of keys a codemod touched.
 const IN_SCOPE_FLAG = "in-scope";
 const CHECK_FLAG = "check";
-// The site plan's edit trial: a codemod dry run's jsonl, and the `-t` directory that run was given.
+// The site plan's edit trial: a codemod dry run's jsonl or a checkout it ran on, and the `-t` directory a dry run was given.
 const EDIT_TRIAL_FLAG = "trial";
 const EDIT_TRIAL_TARGET_FLAG = "trial-target";
 // The site plan's coupled closure: it builds the whole graph first.
@@ -1088,8 +1134,14 @@ function reconcileAsk(args: GraphArgs): ReconcileAsk | null {
 }
 
 // A dry run's edits, its paths read under the run's own target directory.
-const trialEdits = (args: GraphArgs): readonly DryRunEdit[] | null =>
-  args.trial === null ? null : readDryRun(readFileSync(resolve(args.root, args.trial), "utf8"), args.trialTarget ?? ".");
+// A directory is a checkout the codemod ran on for real: its whole changes, never a diff the CLI cut short.
+function trialEdits(args: GraphArgs): readonly DryRunEdit[] | null {
+  if (args.trial === null) {
+    return null;
+  }
+  const trial = resolve(args.root, args.trial);
+  return statSync(trial).isDirectory() ? readAppliedTree(trial) : readDryRun(readFileSync(trial, "utf8"), args.trialTarget ?? ".");
+}
 
 // One line per site, then each target's counts by kind.
 async function runGraphSites(args: GraphArgs): Promise<number> {
@@ -1629,9 +1681,12 @@ async function runPorts(args: Args): Promise<number> {
 async function runScan(args: Args, verb: ScanVerb): Promise<number> {
   const chosen = SCANS[verb];
   const ledger = readLedger(args.root);
-  const { report, counts, rows } = await chosen.execute({ root: args.root, ledger, log });
+  const { report, counts, rows, sidecars } = await chosen.execute({ root: args.root, ledger, log });
   const body = { ...report, deliberateRun: deliberateRun(args.root, report.deliberate) };
   const path = write(args.root, args.out ?? chosen.out, body);
+  for (const [out, sidecar] of Object.entries(sidecars)) {
+    log(`written to ${write(args.root, out, sidecar)}`);
+  }
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }

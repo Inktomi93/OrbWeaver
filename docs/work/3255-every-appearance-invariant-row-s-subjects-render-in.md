@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,1,0,2,1
 area: appearance
+plan: cross-surface-consistency
 ---
 
 # Every appearance invariant row's subjects render in the product

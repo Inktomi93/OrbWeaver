@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,1,1,2
 area: server
+plan: regex-scripts
 ---
 
 # A greeting or edit whose save script reads the databank or memory gives the host no notice when retrieval failed

@@ -1,0 +1,6 @@
+{
+  "moves": [
+    { "row": "packages/a/src/engine.ts:moved", "to": "packages/a/src/other.ts" },
+    { "row": "packages/a/src/engine.ts:alsoMoved", "to": "packages/a/src/other.ts" }
+  ]
+}

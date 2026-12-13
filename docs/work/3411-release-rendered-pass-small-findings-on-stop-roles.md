@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,2,1,2,2
 area: chat
+plan: cross-surface-consistency
 ---
 
 # Release rendered pass: small findings on Stop, roles, the add dialog and the failure line

@@ -1,0 +1,1 @@
+upward-edge: packages/server/src/domain/regex/substrate/new.ts (entities) would use packages/server/src/ports/character.ts (entities)

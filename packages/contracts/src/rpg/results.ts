@@ -1,8 +1,5 @@
 // @orb/contracts/rpg/results — service-built outcomes exposed by the RPG transport.
-
-import { z } from "zod";
 import type { RpgPopulatePart } from "./extraction.ts";
-import { RPG_POPULATE_PARTS } from "./extraction.ts";
 
 /** THE HAND-DOOR VERDICT — the ERRORS-AS-DATA channel the input contract promises ("a bad path is
  *  errors-as-data, never a wire reject", `contracts/rpg/inputs.ts`). ONE shape for the three hand doors that
@@ -62,25 +59,3 @@ export interface RollDiceResult {
   readonly rolls: readonly number[];
   readonly stamp: string;
 }
-
-const handDoorRefusalSchema = z.strictObject({ ok: z.literal(false), reason: z.string() });
-export const handDoorResultSchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ok: z.literal(true) }),
-  handDoorRefusalSchema,
-]) satisfies z.ZodType<HandDoorResult>;
-export const resyncResultSchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ok: z.literal(true), rebuilt: z.boolean() }),
-  handDoorRefusalSchema,
-]) satisfies z.ZodType<ResyncResult>;
-export const populateResultSchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ok: z.literal(true), populated: z.boolean(), dropped: z.array(z.enum(RPG_POPULATE_PARTS)).readonly() }),
-  handDoorRefusalSchema,
-]) satisfies z.ZodType<PopulateResult>;
-export const promoteActorResultSchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ok: z.literal(true) }),
-  handDoorRefusalSchema,
-]) satisfies z.ZodType<PromoteActorResult>;
-export const rollDiceResultSchema = z.strictObject({
-  rolls: z.array(z.number()).readonly(),
-  stamp: z.string(),
-}) satisfies z.ZodType<RollDiceResult>;

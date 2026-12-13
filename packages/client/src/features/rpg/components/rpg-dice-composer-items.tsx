@@ -1,7 +1,7 @@
 // The ruleset-gated dice items in Message tools. The roll promise retains its room and settlement handlers
 // after the popup unmounts on Escape; TanStack's per-call mutation callbacks do not.
 
-import { isRpgEngaged, RPG_RULESET_DICE, rpgAttributeModifier } from "@orb/contracts/rpg";
+import { isRpgEngaged, rpgAttributeModifier } from "@orb/contracts/rpg";
 import type { ChatId } from "@orb/kit/ids";
 import { readOwnKey } from "@orb/kit/objects";
 import { Dices, Icon } from "@orb/ui/icons";
@@ -14,6 +14,7 @@ import { notify, rethrowUnlessTrpcFailure } from "#lib";
 import { readComposerDraft, requestComposerFocus, setComposerDraft } from "#state";
 import { useRollDice } from "../hooks/use-rpg-mutations.ts";
 import { RPG_ABILITY_CHECK_NAME, RPG_SCORE_UNSET_HINT } from "../lib/rpg-names.ts";
+import { RPG_RULESET_DICE } from "../lib/ruleset.ts";
 
 function insertStamp(chatId: ChatId, stamp: string): void {
   const current = readComposerDraft(chatId);

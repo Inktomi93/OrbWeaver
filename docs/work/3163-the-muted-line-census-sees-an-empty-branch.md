@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 2,1,1,0,1
 area: ui
+plan: cross-surface-consistency
 ---
 
 # The muted-line census sees an empty branch only as the true branch of a length check

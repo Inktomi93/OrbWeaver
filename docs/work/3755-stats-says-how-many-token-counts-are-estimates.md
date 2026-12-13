@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,2,1,1
 area: stats
+plan: unwired-code
 ---
 
 # Stats says how many token counts are estimates

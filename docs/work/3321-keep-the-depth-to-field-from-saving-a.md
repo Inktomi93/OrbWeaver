@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,2,0
 area: regex
+plan: regex-scripts
 ---
 
 # Keep the depth To field from saving a maximum below the minimum while typing

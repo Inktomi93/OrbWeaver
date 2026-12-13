@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-11
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: search
+plan: search-behavior
 ---
 
 # The query worker recovers onto the shared worker and the search law matches the code

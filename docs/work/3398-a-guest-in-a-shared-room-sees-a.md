@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,0,2,2
+plan: chat-html-and-presets
 ---
 
 # A guest in a shared room sees a styled reply at the same tier

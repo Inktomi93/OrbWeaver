@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,2,1,1
 area: ui
+plan: stored-data-integrity
 ---
 
 # Pictures from completed tool depths are lost when Stop keeps a reply

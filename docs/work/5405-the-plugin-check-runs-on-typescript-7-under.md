@@ -7,6 +7,7 @@ challenge: A
 scores: 2,3,2,2,2
 area: plugins
 blocked: owner
+plan: major-dep-upgrades
 ---
 
 # The plugin check runs on TypeScript 7 under a ruled sandbox design

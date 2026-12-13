@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 2,1,1,0,1
 area: server
+plan: message-size-bounds
 ---
 
 # The message router's length check counts code points while the builders count UTF-16 units

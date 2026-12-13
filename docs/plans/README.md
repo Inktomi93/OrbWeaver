@@ -22,14 +22,20 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 9 | [Cross-surface visual consistency](cross-surface-consistency/design.md) | active |
 | 10 | [Automated product surface review](surface-walk/design.md) | active |
 | 11 | [Find and judge every unwired and dead piece of code](unwired-code/design.md) | active |
-| 12 | [Snap never writes a secret to disk, argv or a trace](snap-secret-hygiene/design.md) | active |
+| 13 | [Inference flow: owners, ports and callers](inference-flow/design.md) | active |
 | 15 | [Stats and spend stay true after a delete, a regenerate, an import and a rebuild](stats-and-spend/design.md) | active |
 | 17 | [Imported presets and HTML in chat draw as their authors meant, safely](chat-html-and-presets/design.md) | active |
 | 18 | [A reply that cited the web keeps its citations](source-parts-storage/design.md) | active |
 | 20 | [A companion each user keeps builds sandboxed plugins for them](buddy/design.md) | active |
 | 21 | [Model-keyed capability facts, routes, and the axes above them](model-facts/design.md) | active |
 | 23 | [Each package and each server domain has one job, and every dependency between them points one way](package-and-domain-layering/design.md) | active |
-| 13 | [Inference flow: owners, ports and callers](inference-flow/design.md) | parked |
+| 24 | [Regex scripts behave in SillyTavern terms and never fail silently](regex-scripts/design.md) | active |
+| 25 | [Release and CI are reproducible, quiet and checked for parity](ci-and-release-tooling/design.md) | active |
+| 26 | [Major dependency upgrades land one at a time with their patches re-derived](major-dep-upgrades/design.md) | active |
+| 27 | [RPG writes are serialized, bounded and honest in a shared room](rpg-correctness/design.md) | active |
+| 28 | [Every message field has one named bound, refused at one boundary](message-size-bounds/design.md) | active |
+| 29 | [Every search surface escapes, matches and falls back the same way](search-behavior/design.md) | active |
+| 30 | [Connection setup speaks in one voice and every blocking notice links to its fix](connection-setup-polish/design.md) | active |
 | 14 | [Restoration register](restoration-register/design.md) | parked |
 | 16 | [Ideas the owner has not yet chosen](ideas/design.md) | parked |
 | 19 | [A Google reply that hits the output cap continues in the same turn, and the record says so](google-continuation-token/design.md) | parked |

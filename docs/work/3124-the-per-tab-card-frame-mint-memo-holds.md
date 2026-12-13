@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: chat
+plan: chat-html-and-presets
 ---
 
 # The per-tab card-frame mint memo holds whole reply bodies as keys

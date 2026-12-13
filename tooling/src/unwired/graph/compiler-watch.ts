@@ -86,6 +86,24 @@ export class CompilerWatch implements Disposable {
     }
   }
 
+  /** Wait for every compiler the watch saw start to be reaped, once its world closed it: Node reaps a child only on a
+   *  turn of its loop, and a synchronous run gives it none, so each closed compiler stays a defunct child until then. A
+   *  compiler still running after {@link EXIT_WAIT_MS} was never closed, and is logged. */
+  async reaped(log: (line: string) => void): Promise<void> {
+    const open = this.#started.filter(({ start }) => endOf(start.process) === null);
+    if (open.length > 0) {
+      const waited = new AbortController();
+      await Promise.race([
+        Promise.all(open.map(({ start }) => once(start.process, "exit"))),
+        delay(EXIT_WAIT_MS, undefined, { signal: waited.signal }).catch(() => undefined),
+      ]);
+      waited.abort();
+    }
+    for (const { start, step } of this.#started.filter(({ start: { process } }) => endOf(process) === null)) {
+      log(`the compiler for ${start.config} (pid ${String(start.process.pid)}, started in ${step}) still runs after its session closed`);
+    }
+  }
+
   [Symbol.dispose](): void {
     unsubscribe(COMPILER_CHANNEL, this.#onCompiler);
     unsubscribe(COMPILER_ENDING_CHANNEL, this.#onCompilerEnding);

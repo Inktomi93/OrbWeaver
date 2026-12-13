@@ -1,0 +1,12 @@
+[
+  {
+    "row": "packages/a/src/cfg.ts:flag",
+    "outcome": "moved",
+    "detail": ""
+  },
+  {
+    "row": "packages/a/src/x.ts:useFlag",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

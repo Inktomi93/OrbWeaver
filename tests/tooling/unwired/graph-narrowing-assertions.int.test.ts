@@ -1,6 +1,6 @@
 // An assertion that narrows a value of ours holds the operand as the asserted type, as a type predicate does: a read
 // through the asserted type's member reads the operand's member of the same name, at any depth. Shaped from
-// `buildToolRoundWireTools` in packages/contracts/src/rpg/extraction-prompt.ts, which reads a projected schema node's
+// `buildToolRoundWireTools` in packages/server/src/domain/rpg/substrate/extraction-prompt.ts, which reads a projected schema node's
 // `items` through `as { items?: … }`. A widening cast and a cast through `unknown` pair nothing.
 import { expect, test } from "@orb/testkit/tooling";
 import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";

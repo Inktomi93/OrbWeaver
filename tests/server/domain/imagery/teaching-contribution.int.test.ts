@@ -24,7 +24,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
 import { z } from "zod";
-import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
+import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#server/domain/rpg/substrate/extraction.ts";
 import { HOST_MODEL, IMAGE_MODEL, policyRoom } from "./verbs/imagery-policy-room.fixtures.ts";
 
 const IMAGE_GENERATIONS_SUFFIX = "/images/generations";

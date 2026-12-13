@@ -1,0 +1,50 @@
+// The dependency-cruiser rules generated from DOMAIN_TIERS judge each planted ports-tier import: a use port only of a
+// lower rank or the importer's own folder, an implement port at any rank, sub-path rows by their own rank, and every
+// unplaced domain folder refused by the placement rule.
+// @subject tooling/src/floor/shared-facts/domain-tiers.ts
+import { expect, test } from "@orb/testkit/tooling";
+import dependencyCruiser from "../../.dependency-cruiser.ts";
+import { DOMAIN_PLACEMENT_RULE } from "../../tooling/src/floor/shared-facts/domain-tiers.ts";
+import { cruiseRules, unresolvable } from "./_native-cruise.ts";
+
+const TIER_RULE = "domain-tier-";
+const TIER_RULES = dependencyCruiser.forbidden.flatMap(({ name }) => (name?.startsWith(TIER_RULE) === true ? [name] : []));
+const DOMAIN = "packages/server/src/domain";
+
+const CASES = [
+  { name: "a feature uses the rooms tier", from: "rpg/verbs/probe.ts", port: "chat.ts", refused: false },
+  { name: "rooms use a feature", from: "chat/verbs/probe.ts", port: "rpg.ts", refused: true },
+  { name: "one band uses its own band", from: "character/verbs/probe.ts", port: "preset.ts", refused: true },
+  { name: "the upper entities band uses the codec band", from: "character/substrate/probe.ts", port: "regex.ts", refused: false },
+  { name: "the codec band uses the upper entities band", from: "regex/verbs/probe.ts", port: "character.ts", refused: true },
+  { name: "a folder uses its own ports", from: "character/service.ts", port: "character.ts", refused: false },
+  { name: "a room turn uses a feature", from: "chat/assembly/probe.ts", port: "rpg.ts", refused: false },
+  { name: "the turn verb file uses a feature", from: "chat/verbs/turn.ts", port: "rpg.ts", refused: false },
+  { name: "the base ledger uses its own tier", from: "stats/write/probe.ts", port: "settings.ts", refused: true },
+  { name: "the stats aggregator uses the base tier", from: "stats/reads.ts", port: "settings.ts", refused: false },
+  { name: "the base ledger uses its folder's aggregator ports", from: "stats/write/ledger.ts", port: "stats.ts", refused: false },
+  { name: "a lower domain fills a higher port", from: "preset/verbs/probe.ts", port: "chat.needs.ts", refused: false },
+  { name: "a higher domain fills a lower port", from: "plugin/verbs/probe.ts", port: "tag.needs.ts", refused: false },
+  { name: "a placed domain uses an unplaced one", from: "export/verbs/probe.ts", port: "glossary.ts", refused: true },
+].map((row) => ({ ...row, entry: `${DOMAIN}/${row.from}` }));
+
+const depth = (entry: string): string => "../".repeat(entry.split("/").length - 4);
+
+// One planted tree and one run: every case owns its entry file, so its verdict is read off the shared run by path.
+test("the domain tier rules judge each ports import by the importer's row", async ({ plantedTree }) => {
+  const ports = new Set(CASES.map(({ port }) => port));
+  const unplaced = `${DOMAIN}/unplaced-probe/service.ts`;
+  const placed = `${DOMAIN}/tag/service.ts`;
+  const root = await plantedTree({
+    ...Object.fromEntries([...ports].map((port) => [`packages/server/src/ports/${port}`, "export type Op = () => void;\n"])),
+    ...Object.fromEntries(CASES.map(({ entry, port }) => [entry, `import type { Op } from "${depth(entry)}ports/${port}";\nexport type Used = Op;\n`])),
+    [unplaced]: `import type { Op } from "../../ports/chat.needs.ts";\nexport type Used = Op;\n`,
+    [placed]: `import type { Op } from "../../ports/chat.needs.ts";\nexport type Used = Op;\n`,
+  });
+  const violations = await cruiseRules(root, [...CASES.map(({ entry }) => entry), unplaced, placed], TIER_RULES);
+  expect(unresolvable(violations)).toEqual([]);
+  const judged = new Set(violations.filter(({ rule }) => rule !== DOMAIN_PLACEMENT_RULE).map(({ from }) => from));
+  expect(CASES.map(({ name, entry }) => ({ name, refused: judged.has(entry) }))).toEqual(CASES.map(({ name, refused }) => ({ name, refused })));
+  const unplacedFrom = violations.filter(({ rule }) => rule === DOMAIN_PLACEMENT_RULE).map(({ from }) => from);
+  expect([...new Set(unplacedFrom)]).toEqual([unplaced]);
+});

@@ -92,6 +92,18 @@ const STATE_CONSTRUCTORS = new Set(["Map", "Set", "WeakMap", "WeakSet"]);
 
 const ARRAY_MUTATORS = new Set(["push", "shift", "splice", "unshift"]);
 
+// A table declared through a read-only view: the type refuses every write, so it holds no per-process state.
+const READONLY_VIEWS = new Set(["ReadonlyMap", "ReadonlySet"]);
+
+const declaredReadonly = (declarator: TSESTree.VariableDeclarator): boolean => {
+  const annotation = declarator.id.typeAnnotation?.typeAnnotation;
+  return (
+    annotation?.type === AST_NODE_TYPES.TSTypeReference &&
+    annotation.typeName.type === AST_NODE_TYPES.Identifier &&
+    READONLY_VIEWS.has(annotation.typeName.name)
+  );
+};
+
 function singleReplicaConstruction(init: TSESTree.NewExpression, classes: ReadonlyMap<string, TSESTree.ClassDeclaration>): string {
   if (init.callee.type !== AST_NODE_TYPES.Identifier) {
     return "";
@@ -131,7 +143,7 @@ export const assumesSingleReplicaRule: OrbRule = {
       if (init?.type === AST_NODE_TYPES.ArrayExpression) {
         return isMutated(declarator) ? "an array accumulator mutated via push/shift/splice/unshift" : "";
       }
-      return init?.type === AST_NODE_TYPES.NewExpression ? singleReplicaConstruction(init, classes) : "";
+      return init?.type === AST_NODE_TYPES.NewExpression && !declaredReadonly(declarator) ? singleReplicaConstruction(init, classes) : "";
     };
     return {
       Program: (program: TSESTree.Program) => {

@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-12
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,1,2,1,1
 area: server
+plan: major-dep-upgrades
 ---
 
 # node-av moves to 7 for motion preparation

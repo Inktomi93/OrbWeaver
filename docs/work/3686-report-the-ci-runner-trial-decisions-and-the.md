@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: D
 scores: 0,1,0,0,0
 area: ci
+plan: ci-and-release-tooling
 ---
 
 # Report the CI runner trial decisions and the default-branch workflow registration limits

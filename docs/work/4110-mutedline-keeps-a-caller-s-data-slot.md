@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,0,1,2,1
 area: ui
+plan: cross-surface-consistency
 ---
 
 # MutedLine keeps a caller's data-slot

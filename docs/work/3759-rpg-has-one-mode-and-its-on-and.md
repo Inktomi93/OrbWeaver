@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: A
 scores: 3,2,2,1,3
 area: rpg
+plan: unwired-code
 ---
 
 # RPG has one mode and its on and off switch is the only lifecycle

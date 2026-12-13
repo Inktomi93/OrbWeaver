@@ -1,0 +1,1 @@
+{"name": "@orb/kit", "exports": {"./slug": "./src/slug/index.ts"}}

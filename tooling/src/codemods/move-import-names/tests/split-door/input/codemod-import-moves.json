@@ -1,0 +1,6 @@
+{
+  "moves": [
+    { "from": "@orb/contracts/rpg", "to": "#src/domain/rpg/substrate/config.ts", "names": { "configOf": "configOf" }, "files": ["use.ts"] },
+    { "from": "@orb/contracts/rpg", "to": "#src/domain/rpg/substrate/ruleset.ts", "names": { "rulesOf": "rulesOf" }, "files": ["use.ts"] }
+  ]
+}

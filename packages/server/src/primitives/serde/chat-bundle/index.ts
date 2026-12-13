@@ -65,20 +65,12 @@ import type {
   RpgSheet,
   RpgSnapshotState,
 } from "@orb/contracts/rpg";
-import {
-  rpgCheckpointTriggerSchema,
-  rpgGameConfigSchema,
-  rpgGameModeSchema,
-  rpgGameStatusSchema,
-  rpgJournalTypeSchema,
-  rpgRecordedToolCallSchema,
-  rpgSheetSchema,
-  rpgSnapshotStateSchema,
-} from "@orb/contracts/rpg";
+import { rpgGameConfigSchema, rpgJournalTypeSchema, rpgRecordedToolCallSchema, rpgSheetSchema, rpgSnapshotStateSchema } from "@orb/contracts/rpg";
 import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
+import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./enums.ts";
 
 const CHAT_BUNDLE_SCHEMA_VERSION = 1;
 
@@ -747,3 +739,4 @@ export function buildChatBundleFile(chat: PortableChat): Uint8Array {
 export function parseChatBundleFile(bytes: Uint8Array): PortableParse<PortableChat> {
   return chatBundleSerde.parse(bytes);
 }
+export { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./enums.ts";

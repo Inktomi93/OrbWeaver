@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: D
 scores: 1,0,0,0,0
 area: discovery
+plan: test-enforcement
 ---
 
 # The discovery landing case reads the question kind from its owner

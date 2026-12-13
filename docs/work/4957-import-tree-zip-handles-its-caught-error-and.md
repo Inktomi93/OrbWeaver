@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-06
+updated: 2026-12-13
 priority: P2
 challenge: C
 scores: 1,1,1,1,0
 area: import
+plan: typed-enforcers
 ---
 
 # Import tree zip handles its caught error, and the settings door's null read is closed by a type

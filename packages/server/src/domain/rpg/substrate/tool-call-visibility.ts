@@ -32,9 +32,10 @@
 // A HOST READS BOTH VERBATIM (identity, not a walk): the truth is the host's plane (parity-plus §3.6).
 
 import type { RpgRecordedToolCall, RpgToolCallDisclosure } from "@orb/contracts/rpg";
-import { parseToolCallArgs, projectIssueSentValue, RPG_AUDIT_ROUND_FAILED_SUMMARY, RPG_STATE_ROUND_FAILED_SUMMARY } from "@orb/contracts/rpg";
 import { stripHiddenSpansInJsonText } from "@orb/kit/content";
+import { parseToolCallArgs, projectIssueSentValue } from "./extraction.ts";
 import { stripHiddenDeep } from "./hidden-spans.ts";
+import { RPG_AUDIT_ROUND_FAILED_SUMMARY, RPG_STATE_ROUND_FAILED_SUMMARY } from "./views.ts";
 
 /** One JSON payload with every key's and leaf string's hidden spans removed, re-encoded — or `null` when the
  *  input is not readable at all (the withhold arm; see the header). The strip is the kit's

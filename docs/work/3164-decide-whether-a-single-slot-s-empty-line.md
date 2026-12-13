@@ -1,11 +1,12 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,1,0,1
 area: ui
+plan: cross-surface-consistency
 ---
 
 # Decide whether a single slot's empty line is a muted line

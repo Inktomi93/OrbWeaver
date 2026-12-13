@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,0,1,2,2
 area: chat
+plan: chat-html-and-presets
 ---
 
 # Held display row shows a placeholder

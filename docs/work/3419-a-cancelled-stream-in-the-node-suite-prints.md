@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,0,0,1
 area: tests
+plan: ci-and-release-tooling
 ---
 
 # A cancelled stream in the Node suite prints a stack trace

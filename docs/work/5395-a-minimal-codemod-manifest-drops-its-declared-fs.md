@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,2,1,1,0
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # A minimal codemod manifest drops its declared fs capability

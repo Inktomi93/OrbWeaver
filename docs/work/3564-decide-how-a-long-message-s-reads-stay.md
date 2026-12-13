@@ -1,13 +1,12 @@
 ---
 kind: decision
-status: blocked
-updated: 2026-12-01
+status: open
+updated: 2026-12-13
 priority: P2
 challenge: SS
 scores: 2,2,1,3,2
 override: SS
 area: chat
-blocked: owner
 plan: chat-html-and-presets
 ---
 
@@ -27,4 +26,4 @@ The owner picks an approach from the research, the readers are measured at the b
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): a per-message-version cache of the reads, keyed by message id plus the inputs that change the result, so each version is read once and not on every mount.

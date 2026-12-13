@@ -1,0 +1,1 @@
+cycle: packages/a/src/other.ts would import packages/a/src/base.ts

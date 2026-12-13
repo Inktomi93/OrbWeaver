@@ -13,6 +13,15 @@ import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
+import {
+  ANY_TIER_ENFORCED,
+  DOMAIN_PLACEMENT_RULE,
+  DOMAIN_ROWS,
+  PLACED_FOLDERS,
+  ranksBelow,
+  rowsInside,
+  tierEnforced,
+} from "./tooling/src/floor/shared-facts/domain-tiers.ts";
 import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/floor/shared-facts/inference-tiers.ts";
 import { GROUPING_DIRS } from "./tooling/src/floor/shared-facts/module-shapes.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -633,6 +642,20 @@ const TEST_CONSTANT_HOMES = {
     "deepMergePlain: the section-patch merge whose tagged-value replacement its unit suite drives directly, which the settings door does not forward",
   "packages/server/src/domain/rpg/substrate/merge.ts":
     "applyLockedPatch: the lock-honoring snapshot merge whose own-key reads its unit suite drives directly, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/extraction.ts":
+    "constrainExtractionSchema, isUsableToolCall, recordToolCalls, salvagePopulate, strippedToolCallKeys and RPG_TOOL_ROUND_TOOL_NAMES: the extraction engine its unit suites drive directly, and the tool-round names the chat engine, imagery and state-round suites type their scripted rounds by, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/extraction-prompt.ts":
+    "buildToolRoundWireTools, buildStructuredRoundTools, withStateToolExamples and composePlaneTeaching: the state-round write surfaces their unit and planner suites build directly, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/structured-patch.ts":
+    "patchChangesToToolCalls and stateRoundPatchSchema: the patch-list decoder its unit suite drives directly, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/structured-round.ts":
+    "RPG_STATE_CHANGES_FIELD: the structured round's payload field the embeddings ledger suites and the DeepSeek state-round suite script, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/views.ts": "RPG_AUDIT_ROUND_FAILED_SUMMARY: the audit-round failure line the DeepSeek state-round suite asserts",
+  "packages/server/src/domain/rpg/substrate/inputs.ts":
+    "rpgPatchSheetInputSchema and rpgUpdateConfigInputSchema: the procedure inputs whose key sets their unit suites parse directly, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/ruleset.ts":
+    "applyRulesetVocabulary and RPG_RULESET_PROFILE: the additive ruleset vocabulary the config verb suite asserts",
+  "packages/server/src/domain/rpg/substrate/config.ts": "RPG_CONFIG_MAX_TRACKERS: the tracker count cap the config verb suite fills a game to",
   "packages/server/src/domain/settings/verbs/upstream-probes.ts": "UPSTREAM_ANSWER_TTL_MS: the probe answer lifetime",
   "packages/server/src/primitives/serde/chat/index.ts":
     "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
@@ -682,10 +705,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/contracts/src/prose-slot/index.ts": "proseOverrideFromLegacy: the legacy text lift",
   "packages/contracts/src/rpg/actor.ts":
     "rpgActorIdentitySchema, rpgActorVolatileSchema, rpgInventoryItemSchema and rpgRelationshipSchema: the actor part parsers",
-  "packages/contracts/src/rpg/extraction.ts":
-    "RPG_TOOL_ROUND_TOOL_NAMES: the tool round's state-writing tool names, which the per-entry judge reads and the structured-patch and round suites enumerate",
   "packages/contracts/src/rpg/snapshot.ts": "RPG_PLOT_ACTS_MAX: the plot act maximum the stored plot and the scene patch share",
-  "packages/contracts/src/rpg/structured-round.ts": "RPG_STATE_CHANGES_FIELD: the structured round's state field",
   "packages/contracts/src/rpg/trace.ts": "rpgTraceEventSchema: the trace event parser",
   "packages/contracts/src/rpg/tracker.ts": "rpgTrackerValueSchema: the tracker value parser",
   "packages/contracts/src/workloads/admission.ts": "WORKLOAD_UNFUNDED: the unfunded refusal code",
@@ -1160,6 +1180,13 @@ const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOM
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
 // from their home): each line names what it imports and why the suite needs it. No wire carries any of them.
 const SERVER_TEST_REACHES = {
+  // A structured state round's payload rides one named field, and the ledger suites script that round's reply.
+  "tests/server/domain/embeddings/persistence/credential-authority-audits.suite.int.test.ts": {
+    "domain/rpg": "RPG_STATE_CHANGES_FIELD: the payload field a scripted structured state round answers under",
+  },
+  "tests/server/domain/embeddings/persistence/runtime-caller-ledgers.suite.int.test.ts": {
+    "domain/rpg": "RPG_STATE_CHANGES_FIELD: the payload field a scripted structured state round answers under",
+  },
   // A hand-built media resolver admits another member's picture only when its owner is enabled, which sessions answers.
   "tests/server/domain/chat/persistence/attachment-origin-links.int.test.ts": {
     "domain/sessions": "createResolveUserEnabled: the disabled-account read compose hands the media resolver",
@@ -2751,6 +2778,35 @@ const DOMAIN_AUTHORITY = [
   },
 ] satisfies IForbiddenRuleType[];
 
+// The domain tier rules, generated from DOMAIN_TIERS: one per row, so a file a row places imports a use port
+// (`ports/<folder>.ts`) only of its own folder or of a folder ranked strictly below the row. A `.needs.ts` port is
+// filled by an implement edge, lawful at any rank, so no rule reads it. A row's rule skips the longer rows inside it,
+// which carry their own rank. A tier's rules warn until its `enforced` flag is set.
+const PORTS = `${SRV}ports/`;
+const USE_PORT = `${PORTS}[^/.]+\\.ts$`;
+const rowPattern = (row: string): string => {
+  const file = row.endsWith(".ts");
+  const path = file || row.endsWith("/") ? row : `${row}/`;
+  return `${SRV}domain/${path.replaceAll(".", "\\.")}${file ? "$" : ""}`;
+};
+const DOMAIN_TIER_RULES = DOMAIN_ROWS.map((rank): IForbiddenRuleType => {
+  const lawful = [rank.folder, ...PLACED_FOLDERS.filter((below) => ranksBelow(below, rank)).map(({ folder }) => folder)];
+  const inside = rowsInside(rank.row);
+  return {
+    name: `domain-tier-${rank.tier}-${rank.row.replace(/\/$/u, "").replaceAll(/[/.]/gu, "-")}`,
+    severity: tierEnforced(rank) ? "error" : "warn",
+    from: { path: rowPattern(rank.row), ...(inside.length > 0 ? { pathNot: inside.map(rowPattern) } : {}) },
+    to: { path: USE_PORT, pathNot: `${PORTS}(?:${lawful.join("|")})\\.ts$` },
+  };
+});
+const DOMAIN_PLACEMENT: IForbiddenRuleType = {
+  name: DOMAIN_PLACEMENT_RULE,
+  comment: "Every server domain folder has a DOMAIN_TIERS row: an unplaced folder has no rank to judge its server edges by.",
+  severity: ANY_TIER_ENFORCED ? "error" : "warn",
+  from: { path: `${SRV}domain/(?!(?:${PLACED_FOLDERS.map(({ folder }) => folder).join("|")})/)([^/]+)/` },
+  to: { path: SRV, pathNot: `${SRV}domain/$1/` },
+};
+
 // A script that reads an inference internal the public door does not export: per script, each file it reaches and why.
 const SCRIPT_INFERENCE_REACHES = {
   "scripts/measure-local-light-query.ts": {
@@ -3164,6 +3220,8 @@ const config = {
     UI_FRAME_MARKDOWN_FRAME_ONLY,
     ...SERVER_AUTHORITY,
     ...DOMAIN_AUTHORITY,
+    ...DOMAIN_TIER_RULES,
+    DOMAIN_PLACEMENT,
     ...EXECUTOR_BOUNDARIES,
     ...TOOLING_BOUNDARIES,
     ...HYGIENE,

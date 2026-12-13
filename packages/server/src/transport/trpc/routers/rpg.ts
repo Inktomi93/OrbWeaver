@@ -21,13 +21,16 @@
 // stream whose third-always-on-connection cost caused the measured starvation incident; at one
 // socket per tab that class no longer exists.
 
+import { rpgAddJournalEntryInputSchema, rpgQuestSchema } from "@orb/contracts/rpg";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { strictTwin } from "@orb/kit/zod-schema";
+import { z } from "zod";
 import {
   handDoorResultSchema,
   populateResultSchema,
   promoteActorResultSchema,
   resyncResultSchema,
   rollDiceResultSchema,
-  rpgAddJournalEntryInputSchema,
   rpgCheckpointViewSchema,
   rpgConfigViewSchema,
   rpgCreateCheckpointInputSchema,
@@ -46,7 +49,6 @@ import {
   rpgPatchSheetInputSchema,
   rpgPopulateFromCharacterInputSchema,
   rpgPromoteActorInputSchema,
-  rpgQuestSchema,
   rpgReadGameInputSchema,
   rpgRestoreCheckpointInputSchema,
   rpgRevealViewSchema,
@@ -55,10 +57,7 @@ import {
   rpgTurnToolCallsViewSchema,
   rpgUpdateConfigInputSchema,
   rpgUpsertQuestInputSchema,
-} from "@orb/contracts/rpg";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { strictTwin } from "@orb/kit/zod-schema";
-import { z } from "zod";
+} from "#domain/rpg";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const rpgRouter = t.router({

@@ -1,7 +1,8 @@
 // A finite physical RPG script; production alone parses these payloads and applies their consequences.
 import type { RpgToolName } from "@orb/contracts/rpg";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
-import type { CorpusProviderCompletion } from "./corpus-provider.ts";
+import { RPG_LITE_TOOL_NAMES } from "@orb/contracts/rpg";
+import type { CorpusProviderCompletion, CorpusToolCall } from "./corpus-provider.ts";
+import { offeredToolNames } from "./corpus-provider.ts";
 import type { CorpusWireSpend } from "./corpus-wire-spend.ts";
 import { refuseUnspentSteps } from "./corpus-wire-spend.ts";
 
@@ -14,9 +15,22 @@ export const CORPUS_RPG_INVENTORY_TOOL = "update_inventory" satisfies RpgToolNam
 export const CORPUS_RPG_JOURNAL_TOOL = "add_journal_entry" satisfies RpgToolName;
 const EXTRACTION_REQUEST_NAME = '"name":"rpg_state_extraction"';
 
+const STATE_TOOL_NAMES: ReadonlySet<string> = new Set(RPG_LITE_TOOL_NAMES);
+
+/** The quiet call a forced state round answers with: the one tool the request offers beside the state tools, which the
+ *  model may call when nothing changed. Read from the request, so a round that offers no quiet tool, or two, fails the case. */
+export function quietRpgCall(offered: readonly string[]): CorpusToolCall {
+  const quiet = offered.filter((tool) => !STATE_TOOL_NAMES.has(tool));
+  const [name] = quiet;
+  if (quiet.length !== 1 || name === undefined) {
+    throw new Error(`an RPG state round offers one quiet tool beside its state tools; offered ${offered.join(", ")}`);
+  }
+  return { name, argumentsJson: "{}" };
+}
+
 interface PhysicalStep {
   readonly matches: (body: string) => boolean;
-  readonly reply: CorpusProviderCompletion;
+  readonly reply: CorpusProviderCompletion | ((body: string) => CorpusProviderCompletion);
 }
 
 function populateRequest(body: string): boolean {
@@ -83,7 +97,7 @@ export function createCorpusRpgWire(spend: CorpusWireSpend): CorpusRpgWire & Dis
         ],
       },
     },
-    { matches: forcedRequest, reply: { text: "", toolCalls: [{ name: RPG_NO_CHANGES_TOOL, argumentsJson: "{}" }] } },
+    { matches: forcedRequest, reply: (body): CorpusProviderCompletion => ({ text: "", toolCalls: [quietRpgCall(offeredToolNames(body))] }) },
     {
       matches: (body): boolean => body.includes(CORPUS_RPG_FOLDED_INPUT) && body.includes('"tool_choice":"auto"'),
       reply: {
@@ -134,7 +148,7 @@ export function createCorpusRpgWire(spend: CorpusWireSpend): CorpusRpgWire & Dis
       }
       cursor += 1;
       requests.push(body);
-      return step.reply;
+      return typeof step.reply === "function" ? step.reply(body) : step.reply;
     },
   };
 }

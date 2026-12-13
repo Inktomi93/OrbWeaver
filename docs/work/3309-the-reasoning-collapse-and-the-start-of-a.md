@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: A
 scores: 2,2,1,3,1
 area: chat
+plan: cross-surface-consistency
 ---
 
 # The reasoning collapse and the start of a swipe throw a pinned reader far off the bottom

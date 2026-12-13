@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,0,0,2
 area: tooling
+plan: checked-law
 ---
 
 # Partial source paths in comments are neither cites nor moved by the move codemod

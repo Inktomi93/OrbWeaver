@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 1,1,1,2,1
 area: preset
+plan: cross-surface-consistency
 ---
 
 # The prompt budget prices a card field as its macro text

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: A
 scores: 3,1,2,2,2
 area: client
+plan: unwired-code
 ---
 
 # A user can upload a video background from the background picker
