@@ -9,6 +9,7 @@
 // the uploads of a split folder can tell, after the fact, which of their entries are one.
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
+import type { OwnedCharacter } from "@orb/contracts/chat";
 import type { ImportAnswer } from "@orb/contracts/import";
 import { narrowPersonaMetadata } from "@orb/contracts/persona";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
@@ -22,6 +23,7 @@ import { currentCardIdentity, importFileHash, reusedCardRow } from "../substrate
 import { partitionGroups, resolveMembers, seatsOf } from "../substrate/group.ts";
 import { orphanImportHash } from "../substrate/handle.ts";
 import { presetImportFile, themeBytes } from "../substrate/landing-bytes.ts";
+import { foundCharacter, resolveOwnedCharacter } from "../substrate/owned-character.ts";
 
 /** The row a character's chats land under: an owned character, or the one the upload itself creates. A row an upload
  *  creates is named by the content hash of the card that lands it, so a later upload names the same row alike. */
@@ -35,13 +37,12 @@ const newOrphanRow = (handle: string): RowKey => `orphan:${handle}`;
 const chatKey = (row: RowKey, chat: CollectedChat): string => JSON.stringify([row, chat.importHash]);
 
 /** The chats one character already holds, by the identities the chat write skips a transcript by. */
-async function heldChats(deps: ProfileDirImportDeps, characterId: CharacterId | null, chats: readonly CollectedChat[]): Promise<ReadonlySet<CollectedChat>> {
-  if (characterId === null || chats.length === 0) {
+async function heldChats(deps: ProfileDirImportDeps, owned: OwnedCharacter | null, chats: readonly CollectedChat[]): Promise<ReadonlySet<CollectedChat>> {
+  if (owned === null || chats.length === 0) {
     return new Set();
   }
   const held = await deps.ownership.findChatHashes({
-    ownerId: deps.principal.userId,
-    characterId,
+    owned,
     hashes: chats.flatMap((chat) => (chat.fileHash === undefined ? [chat.importHash] : [chat.importHash, chat.fileHash])),
   });
   return new Set(chats.filter((chat) => held.has(chat.importHash) || (chat.fileHash !== undefined && held.has(chat.fileHash))));
@@ -57,10 +58,10 @@ interface ChatJudge {
 async function judgeChats(
   deps: ProfileDirImportDeps,
   judge: ChatJudge,
-  row: { readonly key: RowKey; readonly characterId: CharacterId | null },
+  row: { readonly key: RowKey; readonly owned: OwnedCharacter | null },
   chats: readonly CollectedChat[],
 ): Promise<void> {
-  const held = await heldChats(deps, row.characterId, chats);
+  const held = await heldChats(deps, row.owned, chats);
   const claimed = judge.claims.getOrInsertComputed(row.key, () => new Set<string>());
   for (const chat of chats) {
     const keys = [chatKey(row.key, chat)];
@@ -80,7 +81,7 @@ async function judgeChats(
 interface CardPass {
   readonly characters: Map<CollectedCard, ImportAnswer>;
   readonly rowByCard: Map<CollectedCard, RowKey>;
-  readonly ownedByRow: Map<RowKey, CharacterId>;
+  readonly ownedByRow: Map<RowKey, OwnedCharacter>;
 }
 
 /** The rows a dry run would have written for the cards before the one in hand, standing in for the database the write
@@ -91,7 +92,7 @@ interface CardLedger {
   readonly artless: Set<RowKey>;
   readonly artTaken: Set<RowKey>;
   /** The owned character behind each owned row a lookup has named. */
-  readonly ownedIds: Map<RowKey, CharacterId>;
+  readonly ownedIds: Map<RowKey, OwnedCharacter>;
 }
 
 /** The lookups the shared reuse rule (`reusedCardRow`) runs for one card of the dry run: the owner's rows first, then
@@ -105,24 +106,26 @@ function cardLookups(
 ): Omit<Parameters<typeof reusedCardRow<RowKey>>[0], "hashes"> {
   const ownerId = deps.principal.userId;
   const { characterOps, exportCurrentCard } = deps.contextFor(deps.principal, deps.storeAvatar);
-  const rowOf = (characterId: CharacterId): RowKey => {
-    const row = ownedRow(characterId);
-    ledger.ownedIds.set(row, characterId);
+  const rowOf = (owned: OwnedCharacter): RowKey => {
+    const row = ownedRow(owned.characterId);
+    ledger.ownedIds.set(row, owned);
     return row;
   };
-  const live = currentCardIdentity(exportCurrentCard, ownerId, bundle.carriedHandle);
   const current: CurrentCardIdentity<RowKey> | undefined =
-    live === undefined
+    currentCardIdentity(exportCurrentCard, ownerId, bundle.carriedHandle) === undefined
       ? undefined
       : async (): ReturnType<CurrentCardIdentity<RowKey>> => {
-          const owned = await live();
-          return owned === null ? null : { characterId: rowOf(owned.characterId), hashes: owned.hashes };
+          const found = await resolveOwnedCharacter(
+            ownerId,
+            async (scope) => (await currentCardIdentity(exportCurrentCard, scope, bundle.carriedHandle)?.()) ?? null,
+          );
+          return found === null ? null : { characterId: rowOf(found.owned), hashes: found.hashes };
         };
   return {
     find: async (importHash: string): Promise<RowKey | null> => {
-      const owned = await characterOps.findByImportHash({ ownerId, importHash });
-      if (owned !== null) {
-        return rowOf(owned);
+      const found = await resolveOwnedCharacter(ownerId, async (scope) => foundCharacter(await characterOps.findByImportHash({ ownerId: scope, importHash })));
+      if (found !== null) {
+        return rowOf(found.owned);
       }
       const landed = ledger.landed.get(importHash) ?? null;
       if (landed !== null) {
@@ -132,9 +135,10 @@ function cardLookups(
     },
     current,
     takeArt: async (row: RowKey): Promise<boolean> => {
-      const characterId = ledger.ownedIds.get(row);
+      const owned = ledger.ownedIds.get(row);
       const admits =
-        !ledger.artTaken.has(row) && (characterId === undefined ? ledger.artless.has(row) : await characterOps.admitsImportedArt({ ownerId, characterId }));
+        !ledger.artTaken.has(row) &&
+        (owned === undefined ? ledger.artless.has(row) : await characterOps.admitsImportedArt({ ownerId, characterId: owned.characterId }));
       if (admits) {
         ledger.artTaken.add(row);
       }
@@ -149,7 +153,7 @@ function landCard(
   bundle: CollectedCard,
   found: Awaited<ReturnType<typeof reusedCardRow<RowKey>>>,
   fromUpload: ReadonlySet<RowKey>,
-): { readonly row: RowKey; readonly owned: CharacterId | undefined; readonly answer: ImportAnswer } {
+): { readonly row: RowKey; readonly owned: OwnedCharacter | undefined; readonly answer: ImportAnswer } {
   const keys = [bundle.contentHash];
   if (found === null) {
     const row = newCardRow(bundle.contentHash);
@@ -193,7 +197,7 @@ async function passCards(deps: ProfileDirImportDeps, collected: ProfileCollected
     }
     pass.characters.set(bundle, answer);
     pass.rowByCard.set(bundle, row);
-    await judgeChats(deps, chats, { key: row, characterId: pass.ownedByRow.get(row) ?? null }, bundle.chats);
+    await judgeChats(deps, chats, { key: row, owned: pass.ownedByRow.get(row) ?? null }, bundle.chats);
     // These reads resolve on microtasks, so a large folder would otherwise hold the event loop for the whole pass.
     await yieldToEventLoop();
   }
@@ -213,15 +217,20 @@ async function passOrphans(deps: ProfileDirImportDeps, collected: ProfileCollect
       break;
     }
     const importHash = orphanImportHash(orphan.handle);
-    const characterId = await characterOps.findByImportHash({ ownerId, importHash });
+    const found = await resolveOwnedCharacter(ownerId, async (scope) => foundCharacter(await characterOps.findByImportHash({ ownerId: scope, importHash })));
     const keys = [importHash];
-    if (characterId !== null) {
+    if (found !== null) {
       orphans.set(orphan, { reuse: "library", keys });
     } else {
       orphans.set(orphan, { reuse: named.has(orphan.handle) ? "upload" : null, keys });
     }
     named.add(orphan.handle);
-    await judgeChats(deps, chats, { key: characterId === null ? newOrphanRow(orphan.handle) : ownedRow(characterId), characterId }, orphan.chats);
+    await judgeChats(
+      deps,
+      chats,
+      { key: found === null ? newOrphanRow(orphan.handle) : ownedRow(found.characterId), owned: found?.owned ?? null },
+      orphan.chats,
+    );
     await yieldToEventLoop();
   }
   return orphans;
@@ -251,7 +260,7 @@ async function passGroups(deps: ProfileDirImportDeps, collected: ProfileCollecte
     }
     const founder = groupFounder(group, seatsByGroup.get(group) ?? new Map());
     if (founder !== null) {
-      await judgeChats(deps, chats, { key: founder, characterId: cards.ownedByRow.get(founder) ?? null }, group.chats);
+      await judgeChats(deps, chats, { key: founder, owned: cards.ownedByRow.get(founder) ?? null }, group.chats);
     }
     const judged = group.chats.map((chat) => chats.answers.get(chat));
     const reuses = judged.map((answer) => answer?.reuse ?? null);
@@ -385,8 +394,11 @@ async function passDocuments(deps: ProfileDirImportDeps, collected: ProfileColle
 // Whether every row already holds the image in its gallery. A row the upload creates holds nothing.
 async function galleryHeldByEvery(deps: ProfileDirImportDeps, cards: CardPass, rows: readonly RowKey[], hash: string): Promise<boolean> {
   for (const row of rows) {
-    const characterId = cards.ownedByRow.get(row);
-    if (characterId === undefined || !(await deps.ownership.galleryHashes({ ownerId: deps.principal.userId, characterId, hashes: [hash] })).has(hash)) {
+    const owned = cards.ownedByRow.get(row);
+    if (
+      owned === undefined ||
+      !(await deps.ownership.galleryHashes({ ownerId: deps.principal.userId, characterId: owned.characterId, hashes: [hash] })).has(hash)
+    ) {
       return false;
     }
   }

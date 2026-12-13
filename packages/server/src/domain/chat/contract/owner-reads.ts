@@ -2,6 +2,19 @@ import type { AssetId, CharacterId, PersonaId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
+declare const ownerResolvedAsset: unique symbol;
+
+/**
+ * An owner and one of that owner's assets, as the owner-scoped asset read answered them.
+ * @remarks ONE MINT: `resolveOwnedAsset` in `packages/server/src/domain/chat/substrate/owned-asset.ts`. `orb/no-unsafe-cast`
+ * refuses the mark in every other file, so an owned-background write cannot pair a loose owner with an unchecked asset.
+ */
+export interface OwnedAsset {
+  readonly ownerId: UserId;
+  readonly assetId: AssetId;
+  readonly [ownerResolvedAsset]: true;
+}
+
 /** The character fields chat reads: names for transcripts and rosters, the owner and synthetic flag its gates test. */
 export interface ChatCharacterRow {
   readonly id: CharacterId;
@@ -27,7 +40,8 @@ export interface ChatPersonaRow {
  *
  * @remarks A read that must stay inside one chat statement (a conditional write's guard, a filter inside a keyset
  * query) is an SQL-fragment op instead: the owner builds the predicate from the column or value chat hands it, so the
- * statement stays atomic and the owner keeps its schema and scope rule.
+ * statement stays atomic and the owner keeps its schema and the predicate's shape. Which owner a fragment tests is the
+ * caller's argument, so a guard that tests an owner takes a witness its own-row read minted ({@link OwnedAsset}).
  */
 export interface ChatOwnerReads {
   /** The row of each of `ids` that exists. */

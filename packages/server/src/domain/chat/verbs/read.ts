@@ -191,10 +191,10 @@ async function resolveReasoningHostOnly(ctx: ReadContext, chatId: ChatId): Promi
   return (await ctx.rpg?.resolveReasoningHostOnly(chatId)) ?? false;
 }
 
-/** The collaborators not on `ChatContext` (see the file header). */
 /** The chat context with the `assembly/` entries the previews run. */
 type ReadContext = ChatContext & { readonly assembly: ChatAssemblyOps };
 
+/** The collaborators not on `ChatContext` (see the file header). */
 interface ReadDeps {
   readonly assembly: ChatAssemblyOps;
   readonly openTurns: ChatServiceDeps["openTurns"];

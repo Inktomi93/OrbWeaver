@@ -1,8 +1,8 @@
 import type { ChatMetadata } from "@orb/contracts/chat";
-import type { AssetId, ChatId, UserId } from "@orb/kit/ids";
+import type { AssetId, ChatId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import type { ChatOwnerReads } from "../contract/owner-reads.ts";
+import type { ChatOwnerReads, OwnedAsset } from "../contract/owner-reads.ts";
 
 type AssetExistsSql = ChatOwnerReads["assetExistsSql"];
 
@@ -30,13 +30,10 @@ export function carriedBackgroundAvailable(assetExists: AssetExistsSql, metadata
   return assetExists(assetId);
 }
 
-/** Direct room customization additionally preserves the caller-owned asset authority gate. */
-export function ownedBackgroundAvailable(assetExists: AssetExistsSql, ownerId: UserId, metadata: ChatMetadata | null): SQL {
-  const assetId = backgroundAssetId(metadata);
-  if (assetId === undefined) {
-    return sql`1`;
-  }
-  return assetExists(assetId, ownerId);
+/** Direct room customization keeps the caller-owned asset gate inside the write: the asset the owner's own-asset read
+ *  admitted still exists and is still theirs. No asset (a non-asset background) needs no gate. */
+export function ownedBackgroundAvailable(assetExists: AssetExistsSql, owned: OwnedAsset | null): SQL {
+  return owned === null ? sql`1` : assetExists(owned.assetId, owned.ownerId);
 }
 
 export function carriesAssetBackground(metadata: ChatMetadata | null): boolean {

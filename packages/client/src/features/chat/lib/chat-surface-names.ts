@@ -95,7 +95,6 @@ export function chatRowActionsName(rowName: string): string {
 export const CHAT_ARCHIVE_NAME = "Archive";
 const CHAT_UNARCHIVE_NAME = "Unarchive";
 
-/** The row menu's archive toggle for the room's current state. */
 /** The open room's Chat options item that writes the room's compaction summary now. */
 export const CHAT_COMPACT_NAME = "Compact chat";
 
@@ -108,6 +107,7 @@ export const CHAT_COMPACT_PEEK_NAME = "View compaction summary";
 /** The fallback toast when a compaction fails and the server gave no reason. */
 export const CHAT_COMPACT_FAILED = "Couldn't compact this chat.";
 
+/** The row menu's archive toggle for the room's current state. */
 export function chatArchiveToggleName(archived: boolean): string {
   return archived ? CHAT_UNARCHIVE_NAME : CHAT_ARCHIVE_NAME;
 }

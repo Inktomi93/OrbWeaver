@@ -168,10 +168,10 @@ import { hostStopSequences } from "../substrate/turn-intent.ts";
 /** The shared per-round identity + ctx the driver reuses by reference. */
 type RoundBase = Parameters<TurnEngineOps["driveRound"]>[0]["base"];
 
-/** Collaborators not on `ChatContext` (the second factory arg). */
 /** The `engine/` entries the turn verbs run, bound at the composition root. */
 type TurnEngineOps = typeof chatTurnEngineOps;
 
+/** Collaborators not on `ChatContext` (the second factory arg). */
 interface TurnDeps {
   readonly assembly: ChatAssemblyOps;
   readonly turnEngine: TurnEngineOps;

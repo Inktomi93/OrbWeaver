@@ -1046,7 +1046,7 @@ async function importOneChat(args: {
 /** The read-only twin of {@link createBulkImportChats}'s dedup gate, for a preview that must not write. */
 export function createFindImportedChatHashes(assembly: Pick<ChatImportAssemblyContext, "db" | "ownerReads">): FindImportedChatHashes {
   const db = databaseForOwner(assembly.db);
-  return async ({ ownerId, characterId, hashes }): Promise<ReadonlySet<string>> => {
+  return async ({ owned: { ownerId, characterId }, hashes }): Promise<ReadonlySet<string>> => {
     const found = new Set<string>();
     // each chunk reserves the character and owner binds under the driver cap. Ends if the driver lifts its bind cap.
     for (const chunk of chunkBoundValues([...new Set(hashes)], SCOPED_FILTER_BIND_BUDGET + 1)) {

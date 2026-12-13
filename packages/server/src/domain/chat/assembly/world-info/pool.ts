@@ -14,7 +14,9 @@
 //     `hostUserId` (D18/D19), and both attach writers gate the card and the book under ONE caller, so a
 //     host-owned card can only legitimately carry host-owned books. `loadCharacterCardLore` below has
 //     applied exactly this join since it was written; this is that belt on the per-turn path.
-//   • persona  → the PERSONA'S OWN owner, via the `personas` join — deliberately NOT `target.ownerId`.
+//   • persona  → the PERSONA'S OWN owner, from the persona rows `ownerReads.personas` returns — deliberately NOT
+//     `target.ownerId`. A book joins only when `book.ownerId` equals its persona's owner, and outside member persona
+//     lore only the host's own personas are read at all (the `lorePersonaIds` filter).
 //     `personaIds` is the present members' seat personas plus the room's pin (multi-human native), so in a
 //     shared room they legitimately belong to members other than the host; belting this arm to the host would silently
 //     delete a member's own lore from the prompt. `attachToPersona` gates the persona and the book under
@@ -177,7 +179,7 @@ async function loadWorldInfoSources(
       .where(and(eq(worldBooks.ownerId, target.ownerId), eq(worldEntries.enabled, true))),
     // persona → scoped to the PERSONA'S OWN owner, NOT `target.ownerId` (see FLAG[attachment-scope]).
     // the scope is `personaIds`, the room's present human seats' active personas and its `chats.anchorPersonaId` pin (`lorePersonaIdsOf`, or the editing/selecting member's own seat persona), resolved by the turn caller after the room authority gate; `setActivePersona` seats only a member's own persona, and the pin is a host-gated room column that holds past its owner's leave (D315). The personas row has no owner pin because a shared room legitimately carries members' personas. Ends if a caller-supplied persona id reaches the pool.
-    // each book is pinned to its persona's owner by `eq(worldBooks.ownerId, personas.ownerId)`, and the personas are the room's own in `personaIds` (see the personas waiver above), so a book joins only when the persona's own owner holds it. Ends if a caller-supplied persona id reaches the pool or the owner match is dropped.
+    // each book is pinned to its persona's owner by the `row.book.ownerId !== persona.ownerId` filter on `personaRows` below, and the personas are the room's own in `personaIds` (see the personas waiver above), so a book joins only when the persona's own owner holds it. Ends if a caller-supplied persona id reaches the pool or the owner match is dropped.
     lorePersonaIds.length === 0
       ? Promise.resolve([])
       : db

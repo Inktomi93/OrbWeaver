@@ -96,7 +96,7 @@ export async function loadPresentCharacterNames(db: Db, reads: Pick<ChatOwnerRea
   });
 }
 
-// The character of each present character seat, in seat order.
+// The character of each present character seat.
 async function presentCharacterIds(db: Db, chatId: ChatId): Promise<CharacterId[]> {
   const rows = await db
     .select({ characterId: chatParticipants.characterId })

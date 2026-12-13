@@ -80,6 +80,7 @@ export type {
   FindImportedChatHashes,
   ImportedChatIdentity,
   ImportedChatRemap,
+  OwnedCharacter,
   PendingGenerationObservationInput,
 } from "./bulk-import.ts";
 export { pendingGenerationObservationsSchema } from "./bulk-import.ts";

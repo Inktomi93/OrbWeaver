@@ -592,10 +592,10 @@ type ResolvePromptVariablesOp = (chatId: ChatId) => Promise<readonly ChoiceBlock
  *  Empty is legal and means "nothing teaches this turn" (byte-identical). */
 export type ChatTeachingRegistry = readonly TeachingContribution[];
 
-/** Ops `createChatContext` binds over the finished context; composition never supplies them. */
 /** The room's pin for a room detail, read over the room's roster. */
 export type ResolveAnchorOp = (participants: readonly ParticipantData[], anchorPersonaId: PersonaId | null) => Promise<ResolvedAnchor>;
 
+/** Ops `createChatContext` binds over the finished context; composition never supplies them. */
 export interface ChatContextBoundOps {
   /** The pin's standing from the human-seat lens plus the owner lookup a held pin needs, bound here because every
    *  verb that returns a room detail needs it and one verb never imports another. */

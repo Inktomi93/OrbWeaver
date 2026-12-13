@@ -97,6 +97,12 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/server/src/domain/chat/substrate/participants-humans.ts": {
     hostUserId: `${MINT_RULING}: \`hostConsentOf\` is the one source of a \`ConsentingHostId\`, minted only on its \`consents\` arm after the host is proven seated, present and enabled (D17)`,
   },
+  "packages/server/src/domain/import/substrate/owned-character.ts": {
+    "{ ownerId, characterId: found.characterId }": `${MINT_RULING}: \`resolveOwnedCharacter\` is the one source of an \`OwnedCharacter\`, pairing the owner it scoped a character lookup by with that lookup's answer`,
+  },
+  "packages/server/src/domain/chat/substrate/owned-asset.ts": {
+    "{ ownerId, assetId }": `${MINT_RULING}: \`resolveOwnedAsset\` is the one source of an \`OwnedAsset\`, minted only for an asset the owner-scoped asset read returned for that owner`,
+  },
   "packages/server/src/domain/imagery/verbs/generate-picture.ts": {
     assetId: `${MINT_RULING}: \`roomPicture\` is the one source of a \`HostOwnedAssetId\`, minted only on a room picture, whose images were stored or reused under the room host chat's \`resolveRoomRunAs\` answered (D298)`,
   },
