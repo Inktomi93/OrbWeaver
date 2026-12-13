@@ -1,0 +1,59 @@
+{
+  "keyRule": "<path>#<enclosing names>#<kind>#<ordinal>",
+  "kinds": [],
+  "scope": null,
+  "targets": [
+    {
+      "asked": "src/a.ts#inner",
+      "mode": "symbol",
+      "declared": "ours",
+      "rowKey": "src/a.ts:inner",
+      "scanned": 3,
+      "sites": [
+        {
+          "key": "src/a.ts#inner#declaration#0",
+          "path": "src/a.ts",
+          "line": 1,
+          "column": 14,
+          "kind": "declaration",
+          "context": "declaration",
+          "signature": "declaration",
+          "hides": [],
+          "rowKey": "src/a.ts:inner"
+        },
+        {
+          "key": "src/a.ts#outer#value#0",
+          "path": "src/a.ts",
+          "line": 2,
+          "column": 22,
+          "kind": "value",
+          "context": "value",
+          "signature": "value",
+          "hides": []
+        },
+        {
+          "key": "src/index.ts#module#export#0",
+          "path": "src/index.ts",
+          "line": 1,
+          "column": 10,
+          "kind": "export",
+          "context": "export",
+          "signature": "export",
+          "hides": [],
+          "rowKey": "src/index.ts:inner"
+        }
+      ],
+      "kinds": {},
+      "census": [],
+      "unplaced": {
+        "outside-scope": 0,
+        "outside-program": 0,
+        "unresolved-node": 0
+      },
+      "control": "declaration-found",
+      "stringKeys": "off"
+    }
+  ],
+  "worldsApart": [],
+  "limits": []
+}

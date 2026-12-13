@@ -13,6 +13,7 @@ import type { Syntax } from "./syntax.ts";
 
 const COMMENT = "comment";
 const COMMA = ",";
+const DOC_OPEN = "/**";
 const VARIABLE_STATEMENTS: ReadonlySet<string> = new Set(["lexical_declaration", "variable_declaration"]);
 
 const deletion = (startPos: number, endPos: number): Edit => ({ startPos, endPos, insertedText: "" });
@@ -49,14 +50,17 @@ function tokenBefore<N extends Syntax<N>>(node: N): N | null {
 
 /**
  * The span that removes a whole statement with its own lines and the comments directly above it. Comments that open
- * the block are its header, not the statement's, so they stay.
+ * the block are its header, not the statement's, so they stay; at the file's start only a doc block above it goes.
  */
-function statementDeletion<N extends Syntax<N>>(statement: N): Edit {
+export function statementDeletion<N extends Syntax<N>>(statement: N): Edit {
   const before = tokenBefore(statement);
   if (before !== null) {
     return deletion(before.range().end.index, statement.range().end.index);
   }
-  return deletion(statement.range().start.index, statement.next()?.range().start.index ?? statement.range().end.index);
+  // At the file's start a line comment above the statement is the file's header; only a doc block is the statement's.
+  const comments = leadingComments(statement);
+  const first = comments.at(comments.findLastIndex((comment) => !comment.text().startsWith(DOC_OPEN)) + 1) ?? statement;
+  return deletion(first.range().start.index, statement.next()?.range().start.index ?? statement.range().end.index);
 }
 
 // The statement a list's removal empties: a declaration, an export list, or a named import list beside no default or

@@ -1,0 +1,6 @@
+[
+  {
+    "key": "src/a.ts:inner",
+    "disposition": "unexport"
+  }
+]

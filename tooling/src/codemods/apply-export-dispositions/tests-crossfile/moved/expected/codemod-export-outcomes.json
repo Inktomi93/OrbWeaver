@@ -1,0 +1,7 @@
+[
+  {
+    "key": "src/a.ts:gone",
+    "outcome": "moved",
+    "detail": "src/a.ts declares no gone"
+  }
+]

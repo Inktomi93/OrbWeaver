@@ -1,0 +1,7 @@
+[
+  {
+    "key": "src/a.ts:gone",
+    "disposition": "keep",
+    "reason": "the plugin registry reads it by name"
+  }
+]

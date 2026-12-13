@@ -33,6 +33,7 @@ const NATIVE_ENGINE = ["--compat", "off"];
 // The params a package's workflow needs to find the plan a fixture input carries, where its default names a file the
 // workflow writes in a real run.
 const SMOKE_PARAMS: Readonly<Record<string, readonly string[]>> = {
+  "apply-export-dispositions": ["--param", "mode=targets"],
   "class-token-to-prop": ["--param", "map=codemod-class-prop-map.json"],
 };
 

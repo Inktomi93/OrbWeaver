@@ -1,0 +1,7 @@
+[
+  {
+    "key": "src/a.ts:gone",
+    "outcome": "gained-reader",
+    "detail": "src/use.ts#module#import#0, src/use.ts#module#call#0"
+  }
+]
