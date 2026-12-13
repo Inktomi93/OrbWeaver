@@ -187,13 +187,25 @@ function judged(row: Row, target: TargetSites | undefined): { readonly refusal: 
   return { exports: target.sites.filter((site) => site.kind === EXPORT_KIND) };
 }
 
+/** What a join decides: every row's outcome, the edit orders by file, and the reconcile reasons. */
+export interface Joined {
+  readonly outcomes: readonly RowOutcome[];
+  readonly edits: Readonly<Record<string, readonly EditOrder[]>>;
+  /**
+   * One `<site key> <reason>` line for each planned site the edit pass does not key: every site of a row the join refused,
+   * and an unexported row's reads in its own file. `pnpm unwired graph-sites --reconcile --explained` reads them, so a key
+   * it still reports unexplained is a site no outcome accounts for.
+   */
+  readonly explained: readonly string[];
+}
+
 /** Every row's outcome and the edit orders by file, from the table, the survey of each declaring file and the report. */
-export function joinRows(
-  rows: readonly Row[],
-  surveyed: ReadonlyMap<string, Surveyed>,
-  report: ReadonlyMap<string, TargetSites>,
-): { readonly outcomes: readonly RowOutcome[]; readonly edits: Readonly<Record<string, readonly EditOrder[]>> } {
+export function joinRows(rows: readonly Row[], surveyed: ReadonlyMap<string, Surveyed>, report: ReadonlyMap<string, TargetSites>): Joined {
   const edits: Record<string, EditOrder[]> = {};
+  const explained: string[] = [];
+  const explain = (sites: readonly PlannedSite[], reason: string): void => {
+    explained.push(...sites.map((site) => `${site.key} ${reason}`));
+  };
   const order = (file: string, each: EditOrder): void => {
     edits[file] = [...(edits[file] ?? []), each];
   };
@@ -211,17 +223,25 @@ export function joinRows(
     if (survey.refusal !== null) {
       return refused(row, survey.refusal, survey.detail);
     }
-    const verdict = judged(row, report.get(targetOf(row)));
+    const target = report.get(targetOf(row));
+    const verdict = judged(row, target);
     if ("refusal" in verdict) {
+      const { outcome, detail } = verdict.refusal;
+      explain(target?.sites ?? [], `${outcome}: ${detail}`);
       return verdict.refusal;
     }
+    // A delete's sites are all keyed; an unexport keeps the reads in its own file, which the edit pass leaves alone.
+    explain(
+      (target?.sites ?? []).filter((site) => site.kind !== DECLARATION_KIND && site.kind !== EXPORT_KIND),
+      `${APPLIED.unexport}: a read in its own file stays`,
+    );
     order(row.path, { key: row.key, action: row.disposition, name: row.name, site: `${row.path}:${row.name}` });
     for (const site of verdict.exports) {
       order(site.path, { key: row.key, action: "drop-export", name: exportedName(site) ?? row.name, site: site.key });
     }
     return { key: row.key, outcome: APPLIED[row.disposition], detail: "" };
   });
-  return { outcomes, edits };
+  return { outcomes, edits, explained };
 }
 
 const readOrder: PlanReader<EditOrder> = (value, at) => {

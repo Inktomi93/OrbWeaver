@@ -1,0 +1,167 @@
+{
+  "keyRule": "<path>#<enclosing names>#<kind>#<ordinal>",
+  "kinds": [],
+  "scope": null,
+  "targets": [
+    {
+      "asked": "src/a.ts#gone",
+      "mode": "symbol",
+      "declared": "ours",
+      "rowKey": "src/a.ts:gone",
+      "scanned": 3,
+      "sites": [
+        {
+          "key": "src/a.ts#gone#declaration#0",
+          "path": "src/a.ts",
+          "line": 2,
+          "column": 17,
+          "kind": "declaration",
+          "context": "declaration",
+          "signature": "declaration",
+          "hides": [],
+          "rowKey": "src/a.ts:gone"
+        },
+        {
+          "key": "src/index.ts#module#export#0",
+          "path": "src/index.ts",
+          "line": 1,
+          "column": 10,
+          "kind": "export",
+          "context": "export",
+          "signature": "export",
+          "hides": [],
+          "rowKey": "src/index.ts:gone"
+        },
+        {
+          "key": "src/use.ts#module#import#0",
+          "path": "src/use.ts",
+          "line": 1,
+          "column": 10,
+          "kind": "import",
+          "context": "import",
+          "signature": "import",
+          "hides": [],
+          "rowKey": "src/use.ts:gone"
+        },
+        {
+          "key": "src/use.ts#module#call#0",
+          "path": "src/use.ts",
+          "line": 3,
+          "column": 1,
+          "kind": "call",
+          "context": "call",
+          "signature": "call",
+          "hides": []
+        }
+      ],
+      "kinds": {},
+      "census": [],
+      "unplaced": {
+        "outside-scope": 0,
+        "outside-program": 0,
+        "unresolved-node": 0
+      },
+      "control": "declaration-found",
+      "stringKeys": "off"
+    },
+    {
+      "asked": "src/b.ts#lonely",
+      "mode": "symbol",
+      "declared": "ours",
+      "rowKey": "src/b.ts:lonely",
+      "scanned": 3,
+      "sites": [
+        {
+          "key": "src/b.ts#lonely#declaration#0",
+          "path": "src/b.ts",
+          "line": 1,
+          "column": 14,
+          "kind": "declaration",
+          "context": "declaration",
+          "signature": "declaration",
+          "hides": [],
+          "rowKey": "src/b.ts:lonely"
+        }
+      ],
+      "kinds": {},
+      "census": [],
+      "unplaced": {
+        "outside-scope": 0,
+        "outside-program": 0,
+        "unresolved-node": 0
+      },
+      "control": "declaration-missing",
+      "stringKeys": "off"
+    },
+    {
+      "asked": "src/c.ts#far",
+      "mode": "symbol",
+      "declared": "ours",
+      "rowKey": "src/c.ts:far",
+      "scanned": 3,
+      "sites": [
+        {
+          "key": "src/c.ts#far#declaration#0",
+          "path": "src/c.ts",
+          "line": 1,
+          "column": 17,
+          "kind": "declaration",
+          "context": "declaration",
+          "signature": "declaration",
+          "hides": [],
+          "rowKey": "src/c.ts:far"
+        }
+      ],
+      "kinds": {},
+      "census": [],
+      "unplaced": {
+        "outside-scope": 0,
+        "outside-program": 1,
+        "unresolved-node": 0
+      },
+      "control": "declaration-found",
+      "stringKeys": "off"
+    },
+    {
+      "asked": "src/d.ts#inner",
+      "mode": "symbol",
+      "declared": "ours",
+      "rowKey": "src/d.ts:inner",
+      "scanned": 3,
+      "sites": [
+        {
+          "key": "src/d.ts#inner#declaration#0",
+          "path": "src/d.ts",
+          "line": 1,
+          "column": 14,
+          "kind": "declaration",
+          "context": "declaration",
+          "signature": "declaration",
+          "hides": [],
+          "rowKey": "src/d.ts:inner"
+        },
+        {
+          "key": "src/d.ts#outer#value#0",
+          "path": "src/d.ts",
+          "line": 2,
+          "column": 22,
+          "kind": "value",
+          "context": "value",
+          "signature": "value",
+          "hides": []
+        }
+      ],
+      "kinds": {},
+      "census": [],
+      "unplaced": {
+        "outside-scope": 0,
+        "outside-program": 0,
+        "unresolved-node": 0
+      },
+      "control": "declaration-found",
+      "stringKeys": "off"
+    }
+  ],
+  "worldsApart": [],
+  "limits": []
+}

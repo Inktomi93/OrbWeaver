@@ -4,8 +4,10 @@
 //    whole. A moved row is left out, since `pnpm unwired graph-sites` stops on a target it cannot find.
 // 2. `xargs -a codemod-export-targets.txt pnpm unwired graph-sites --out=codemod-export-sites.json` plans every site of
 //    each target over the whole tree.
-// 3. A dry run, then a real run: survey again, join each row with its sites, and edit. A real run writes every row's
-//    outcome to the outcomes file; a dry run returns them.
+// 3. `mode=explain` surveys again, joins each row with its sites and writes the outcomes file and the explained file,
+//    editing nothing: a dry run writes no file, and `graph-sites --reconcile --explained` needs the reasons.
+// 4. A dry run, then a real run: survey again, join, and edit. A real run writes both files again; a dry run returns the
+//    outcomes.
 //
 // A run ends failed when an edit order finds nothing to edit: the tree changed after the sites report.
 
@@ -17,14 +19,16 @@ import { readPlan } from "../lib/plan.ts";
 import { KEYED } from "../lib/positions.ts";
 import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
-import type { EditOrder, RowOutcome, Surveyed } from "./scripts/dispositions.ts";
+import type { EditOrder, Joined, RowOutcome, Surveyed } from "./scripts/dispositions.ts";
 import { joinRows, readSitesReport, readTable, targetOf } from "./scripts/dispositions.ts";
 import {
+  DEFAULT_EXPLAINED_FILE,
   DEFAULT_OUTCOMES_FILE,
   DEFAULT_SITES_FILE,
   DEFAULT_TABLE_FILE,
   DEFAULT_TARGETS_FILE,
   EDIT_PASS,
+  EXPLAIN_MODE,
   SURVEY_KEY,
   TARGETS_MODE,
 } from "./scripts/plan-file.ts";
@@ -36,9 +40,11 @@ interface Params {
   readonly sites?: string;
   /** Path, relative to the target directory, of the targets file a `mode=targets` run writes */
   readonly targets?: string;
-  /** Path, relative to the target directory, of the outcomes file a real run writes */
+  /** Path, relative to the target directory, of the outcomes file a real or `mode=explain` run writes */
   readonly outcomes?: string;
-  /** `targets` writes the targets file and edits nothing; any other value applies the table */
+  /** Path, relative to the target directory, of the `graph-sites --explained` file a real or `mode=explain` run writes */
+  readonly explained?: string;
+  /** `targets` writes the targets file, `explain` the outcomes and explained files, and neither edits; any other value applies the table */
   readonly mode?: string;
 }
 
@@ -59,6 +65,31 @@ const isSurveyed = (value: unknown): value is Surveyed => isRecord(value) && typ
 
 const ordersOf = (key: string, edits: Readonly<Record<string, readonly EditOrder[]>>): number =>
   Object.values(edits).reduce((total, orders) => total + orders.filter((order) => order.key === key).length, 0);
+
+// Runs the edit pass over every file with an order, and returns the rows whose orders did not all land: the table and
+// the tree disagree for those.
+async function applyOrders(joined: Joined, target: string): Promise<readonly string[]> {
+  const orders = JSON.stringify(joined.edits);
+  const applied: (TransformData | undefined)[] = [];
+  for (const [language, extension] of LANGUAGES) {
+    const include = Object.keys(joined.edits).filter((file) => file.endsWith(extension));
+    if (include.length === 0) {
+      continue;
+    }
+    const run = await step(
+      `Apply the joined orders (${language})`,
+      forEachFile({ include, language }, (file) =>
+        runTransform(file, codemod, codemodSelector, { params: { pass: EDIT_PASS, orders }, language, targetDir: target }),
+      ),
+    );
+    applied.push(...run.outputs);
+  }
+  return step("Check every order landed", () => {
+    const keyed = applied.flatMap((data) => listed(data, KEYED));
+    const landed = (key: string): number => keyed.filter((entry) => isRecord(entry) && entry["key"] === key).length;
+    return joined.outcomes.filter(({ key }) => landed(key) !== ordersOf(key, joined.edits)).map(({ key }) => key);
+  });
+}
 
 export default async function main({ params, target, dryRun }: WorkflowContext<Params>): Promise<readonly RowOutcome[]> {
   const table = params.table ?? DEFAULT_TABLE_FILE;
@@ -90,36 +121,18 @@ export default async function main({ params, target, dryRun }: WorkflowContext<P
   const joined = await step("Join each row with its survey and its sites", () =>
     joinRows(rows, new Map(surveyed.map((each) => [each.key, each])), readPlan(sitesFile, readSitesReport)),
   );
-  const orders = JSON.stringify(joined.edits);
-  const applied: (TransformData | undefined)[] = [];
-  for (const [language, extension] of LANGUAGES) {
-    const include = Object.keys(joined.edits).filter((file) => file.endsWith(extension));
-    if (include.length === 0) {
-      continue;
-    }
-    const run = await step(
-      `Apply the joined orders (${language})`,
-      forEachFile({ include, language }, (file) =>
-        runTransform(file, codemod, codemodSelector, { params: { pass: EDIT_PASS, orders }, language, targetDir: target }),
-      ),
-    );
-    applied.push(...run.outputs);
-  }
-  // Every applied row's orders must all have landed, or the table and the tree disagree.
-  const short = await step("Check every order landed", () => {
-    const keyed = applied.flatMap((data) => listed(data, KEYED));
-    const landed = (key: string): number => keyed.filter((entry) => isRecord(entry) && entry["key"] === key).length;
-    return joined.outcomes.filter(({ key }) => landed(key) !== ordersOf(key, joined.edits));
-  });
+  const short = params.mode === EXPLAIN_MODE ? [] : await applyOrders(joined, target);
   if (short.length > 0) {
-    return fail(`the edit orders of ${short.map(({ key }) => key).join(", ")} did not all land; rerun mode=targets and graph-sites on this tree`, {
-      output: joined.outcomes,
-    });
+    return fail(`the edit orders of ${short.join(", ")} did not all land; rerun mode=targets and graph-sites on this tree`, { output: joined.outcomes });
   }
   if (!dryRun) {
     const outcomesFile = params.outcomes ?? DEFAULT_OUTCOMES_FILE;
-    await step("Write every row's outcome", () => {
-      commitChanges([...replaceFile(outcomesFile, `${JSON.stringify(joined.outcomes, null, 2)}\n`)]);
+    const explainedFile = params.explained ?? DEFAULT_EXPLAINED_FILE;
+    await step("Write the outcomes and explained files", () => {
+      commitChanges([
+        ...replaceFile(outcomesFile, `${JSON.stringify(joined.outcomes, null, 2)}\n`),
+        ...replaceFile(explainedFile, joined.explained.map((line) => `${line}\n`).join("")),
+      ]);
       return null;
     });
   }

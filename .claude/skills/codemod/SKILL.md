@@ -246,9 +246,11 @@ Apply a reviewed table of delete, unexport and keep rows for top-level exports w
 1. Write `codemod-export-dispositions.json`: a list of `{ key, disposition }` rows. `key` is the ledger row key `<path>:<Name>`, as `pnpm unwired review --json` prints it; a knip export is `<file>:<name>`.
 2. Run the workflow with `--param mode=targets`. It writes `codemod-export-targets.txt`, one `<path>#<Name>` per row its declaring file still declares.
 3. Plan the sites over the whole tree: `xargs -a codemod-export-targets.txt pnpm unwired graph-sites --out=codemod-export-sites.json`. A report scoped with `--files` is refused.
-4. Dry-run the workflow, then apply it. Each row ends in one outcome in `codemod-export-outcomes.json`.
-5. Read the refusals. `moved` means the file no longer declares the name. `gained-reader` lists each site the review did not see. A delete allows only its declaration and export sites; an unexport also allows sites in its own file.
-6. Prove the result with `pnpm unwired graph-sites --reconcile` on the `keyed` entries, or with `--trial` before a delete.
+4. Run the workflow with `--param mode=explain`. It edits nothing and writes `codemod-export-outcomes.json` and `codemod-export-explained.txt`: one `<site key> <outcome>: <detail>` line per planned site no edit keys.
+5. Read the refusals in the outcomes. `moved` means the file no longer declares the name. `gained-reader` lists each site the review did not see. A delete allows only its declaration and export sites; an unexport also allows sites in its own file.
+6. Dry-run the workflow with `--format jsonl > dry.jsonl`.
+7. Reconcile: `xargs -a codemod-export-targets.txt pnpm unwired graph-sites --reconcile=dry.jsonl --explained=codemod-export-explained.txt --out=reconcile.json`. An unexplained key is a site no outcome accounts for; stop and read it.
+8. Apply: run the workflow without `--dry-run`. It writes both files again. Use `--trial` before a large delete.
 
 An unexport also removes every barrel specifier that re-exports the name. A default export, a value and a type that share a name, and one declarator of a shared statement are refused by shape.
 

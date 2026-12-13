@@ -1,0 +1,1 @@
+src/a.ts#outer#value#0 unexported: a read in its own file stays
