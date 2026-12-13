@@ -9,6 +9,8 @@
 //   function, so a schema the client reads keeps what it calls and a constant only server code reads leaves with it. A
 //   type declaration is a node too: an exported one is a wire shape that stays and keeps what it reads, and a private
 //   one follows its readers like a private helper. The homes settle by a fixed point over the readers.
+// - A tuple a db schema enum column takes its members from stays in contracts: D34 makes the column derive from the
+//   union's one exported home, which `tests/db/schema/enum-tuples.suite.test.ts` requires.
 // - A doc comment reads nothing: a `{@link}` names a declaration without using it, so it keeps nothing in contracts.
 // - The owning domain is the domain whose contracts area holds the function's own file. A function in an area no domain
 //   names is owned by the domains whose declarations its text names; several of them need a ruling.
@@ -26,12 +28,14 @@ import {
   isImportDeclaration,
   isInterfaceDeclaration,
   isJSDoc,
+  isPropertyAssignment,
   isSourceFile,
   isTypeAliasDeclaration,
   isVariableStatement,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { Symbol as NativeSymbol } from "@typescript/native/sync";
+import { isDbSchemaFile } from "../../floor/shared-facts/source-globs.ts";
 import type { NativeWorld } from "../native.ts";
 import { eachDescendant, lineOf } from "../native.ts";
 import { isProduction } from "../worlds.ts";
@@ -39,6 +43,8 @@ import type { Consumers, Destination, FunctionHome, Home, Placed } from "./funct
 import { belowDoor, destinationOf } from "./function-destinations.ts";
 
 const CONTRACTS = "packages/contracts/src/";
+// The column builder option a db enum column names its member tuple by.
+const ENUM_OPTION = "enum";
 const SERVER_PACKAGE = "server";
 const KIT_PACKAGE = "kit";
 const PRIMITIVES_AREA = "primitives";
@@ -154,6 +160,8 @@ interface Readers {
   readonly callers: Set<string>;
   /** The contracts declarations that are no function and read it, by `<file>:<line>`. */
   readonly fixed: Set<string>;
+  /** The db schema enum columns that take their members from it, by `<file>:<line>`. */
+  readonly enumColumns: Set<string>;
 }
 
 const hasExport = (node: Node): boolean =>
@@ -220,6 +228,7 @@ const emptyReaders = (): Readers => ({
   tests: new Set(),
   callers: new Set(),
   fixed: new Set(),
+  enumColumns: new Set(),
 });
 
 // One reference's reader: a test file, a contracts declaration, or a package and, in the server, its domain or area.
@@ -240,6 +249,9 @@ function recordReader(
       into.callers.add(caller);
     }
   } else {
+    if (isDbSchemaFile(file) && isEnumOption(node)) {
+      into.enumColumns.add(`${file}:${String(lineOf(node))}`);
+    }
     into.outside.add(packageOf(file));
     into.files.add(file);
     const domain = DOMAIN_FILE.exec(file)?.[1];
@@ -250,6 +262,10 @@ function recordReader(
     }
   }
 }
+
+// `text("kind", { enum: NAME })`: the name is the enum option of a column builder.
+const isEnumOption = (node: Node): boolean =>
+  isPropertyAssignment(node.parent) && node.parent.initializer === node && isIdentifier(node.parent.name) && node.parent.name.text === ENUM_OPTION;
 
 function readersOf(world: NativeWorld, declared: readonly Declared[]): ReadonlyMap<string, Readers> {
   // A statement declaring several functions maps to the first; a read from it stays a function caller either way.
@@ -442,7 +458,7 @@ function consumersOf(read: Readers, homes: ReadonlyMap<string, Placed>, domainNa
   const packages = new Set(read.outside);
   const domains = new Set(read.domains);
   const areas = new Set(read.areas);
-  const keptBy = new Set(read.fixed);
+  const keptBy = new Set([...read.fixed, ...read.enumColumns]);
   const files = new Set(read.files);
   for (const caller of read.callers) {
     const home = homes.get(caller);

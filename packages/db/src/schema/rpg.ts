@@ -29,7 +29,15 @@ import type {
   RpgTrackerValues,
   RpgWeather,
 } from "@orb/contracts/rpg";
-import { RPG_CHECKPOINT_TRIGGERS, RPG_GAME_MODES, RPG_GAME_STATUSES, RPG_JOURNAL_TYPES, RPG_SNAPSHOT_KIND, RPG_SNAPSHOT_KINDS } from "@orb/contracts/rpg";
+import {
+  RPG_CHECKPOINT_SNAPSHOT_KINDS,
+  RPG_CHECKPOINT_TRIGGERS,
+  RPG_GAME_MODES,
+  RPG_GAME_STATUSES,
+  RPG_JOURNAL_TYPES,
+  RPG_SNAPSHOT_KIND,
+  RPG_SNAPSHOT_KINDS,
+} from "@orb/contracts/rpg";
 import type {
   CharacterId,
   ChatId,
@@ -53,9 +61,6 @@ import { characters } from "./character.ts";
 import { chats, messages, messageVariants } from "./chat.ts";
 import { presets } from "./preset.ts";
 import { users } from "./users.ts";
-
-/** The snapshot kinds a checkpoint may pin: only its own bookmark copy, never a beat. */
-const RPG_CHECKPOINT_SNAPSHOT_KINDS = [RPG_SNAPSHOT_KIND.bookmark] as const;
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
 // rpg_games — the TRUTH (§2.1). One row per chat (chatId UNIQUE, CASCADE): mode/status/config/state.

@@ -67,11 +67,13 @@ function specifiersOf(statement: SgNode<TS>): readonly SgNode<TS>[] {
     : (statement.find({ rule: { kind: "export_clause" } })?.findAll({ rule: { kind: "export_specifier" } }) ?? []);
 }
 
-// `name` or `name as alias`, with the imported name swapped. A re-export with no alias keeps the name it exported.
+// `name` or `name as alias`, with the imported name swapped and an inline `type` kept, which `verbatimModuleSyntax`
+// needs on a type-only name. A re-export with no alias keeps the name it exported.
 function respell(specifier: SgNode<TS>, renamed: string, kind: StatementKind): string {
   const imported = specifier.field("name")?.text() ?? "";
   const alias = specifier.field("alias")?.text() ?? (kind === "export" && renamed !== imported ? imported : null);
-  return alias === null ? renamed : `${renamed} as ${alias}`;
+  const type = isTypeOnly(specifier) ? "type " : "";
+  return `${type}${alias === null ? renamed : `${renamed} as ${alias}`}`;
 }
 
 function statementText(kind: StatementKind, typeOnly: boolean, specifiers: readonly string[], module: string): string {

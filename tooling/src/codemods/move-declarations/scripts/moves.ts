@@ -264,12 +264,15 @@ function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | 
       lines.push(line);
     }
   }
-  // a private declaration the source keeps is imported from it only where no door must gain it: a door export would
-  // publish what the source kept private
-  for (const { name, typeOnly } of group.departure.kept) {
+  // A kept helper the source already exports may gain a door re-export. One it keeps private is imported only where no
+  // door must gain it: a door export would publish what the source kept private.
+  for (const { name, typeOnly, exported } of group.departure.kept) {
     try {
       const { specifier, reexport } = spellThroughDoor(group.to, group.file, name);
-      if (reexport === null) {
+      if (reexport !== null && exported) {
+        plan.doorExports.push({ ...reexport, typeOnly });
+      }
+      if (reexport === null || exported) {
         lines.push({ specifier, imported: name, local: name, typeOnly });
       } else {
         plan.refusals.push({

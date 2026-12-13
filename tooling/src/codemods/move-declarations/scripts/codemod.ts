@@ -319,7 +319,7 @@ function departureData({ rows, names, exported, text, imports, kept, shared, hea
     exported: [...exported],
     text,
     imports: imports.map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly })),
-    kept: kept.map(({ name, typeOnly }) => ({ name, typeOnly })),
+    kept: kept.map((helper) => ({ name: helper.name, typeOnly: helper.typeOnly, exported: helper.exported })),
     shared: [...shared],
     header,
     droppedImports: [...droppedImports],

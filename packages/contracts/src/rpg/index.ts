@@ -85,6 +85,7 @@ export type {
   RpgTrackerShape,
 } from "./enums.ts";
 export {
+  RPG_CHECKPOINT_SNAPSHOT_KINDS,
   RPG_CHECKPOINT_TRIGGERS,
   RPG_CYOA_CHOICE_BEHAVIORS,
   RPG_GAME_MODES,

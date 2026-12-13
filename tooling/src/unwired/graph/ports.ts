@@ -16,8 +16,8 @@
 //   `ports/<owner>.needs.ts`, which a higher reader also imports downward. An owner that does not read it but ranks
 //   below every reader still owns it, `ports/<owner>.ts`. A type no reader owns goes to its lowest reader's
 //   `ports/<reader>.ts`, the one file every reader imports downward. A tie the rules cannot break is {@link PORT_RULINGS}'.
-// - Edges that mix a use and a need, two readers tied at the lowest rank, or an unplaced domain need a ruling. A type
-//   carried by an edge the tier table refuses waits on that edge. A type a staying contracts declaration reads stays
+// - Two providers tied at the lowest rank, two readers tied with no ruling, or an unplaced domain need a ruling. A type
+//   carried by an edge that waits on a split or an unplaced domain waits with it. A type a staying contracts declaration reads stays
 //   with it; one a leaving contracts function reads waits for that function to move. A type no two domains share is
 //   no port: it belongs to its one reader.
 import type { DomainRank } from "../../floor/shared-facts/domain-tiers.ts";
@@ -33,8 +33,8 @@ const NEEDS_SUFFIX = ".needs.ts";
 const MIN_DOMAINS = 2;
 
 /**
- * The ports files owner rulings gave rows the rules leave tied, each with its reason (coordinator rulings, 5183).
- * A row here that the census no longer finds tied is dropped from the table.
+ * The ports files owner rulings gave rows the rules leave tied, each with its reason (coordinator rulings, 5183). Only
+ * a type two domains read with no edge and no owner is looked up here.
  */
 export const PORT_RULINGS: ReadonlyMap<string, string> = new Map([
   // connection and embeddings tie at entities/1; a target move is an embeddings concept

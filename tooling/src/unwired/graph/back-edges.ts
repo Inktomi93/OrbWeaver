@@ -104,7 +104,9 @@ export interface ScopeCensus {
   readonly greedySets: number;
   readonly edges: readonly UnitEdge[];
   readonly rows: readonly BackEdgeRow[];
-  readonly plan: { readonly moves: readonly { readonly row: string; readonly to: string }[] };
+  /** The mover's plan; `greedyOrder` says a set above {@link EXACT_LIMIT} units ordered it, so its moves may not be the
+   *  fewest. */
+  readonly plan: { readonly greedyOrder: boolean; readonly moves: readonly { readonly row: string; readonly to: string }[] };
 }
 
 const WHOLE_MODULE = "*";
@@ -295,7 +297,18 @@ function rowsOf(scope: string, edges: readonly UnitEdge[], rankOf: (unit: string
         : { row, to: landing(scope, lowest, row.slice(0, row.lastIndexOf(":"))), blockedBy: null, options: [] },
     );
   }
-  return [...new Map(rows.map((row) => [`${row.row} ${row.blockedBy ?? ""}`, row])).values()].toSorted((a, b) => a.row.localeCompare(b.row));
+  return oneRowEach(rows);
+}
+
+// One row per declaration. A move down or a tie outranks the advice to import from its own file, since the move changes
+// that file; a declaration two edges reach through barrels keeps every importer they name.
+function oneRowEach(rows: readonly BackEdgeRow[]): readonly BackEdgeRow[] {
+  return [...Map.groupBy(rows, ({ row }) => row)]
+    .map(([row, same]): BackEdgeRow => {
+      const decided = same.find(({ blockedBy }) => blockedBy !== "reimport");
+      return decided ?? { row, to: null, blockedBy: "reimport", options: [...new Set(same.flatMap(({ options }) => options))].toSorted() };
+    })
+    .toSorted((a, b) => a.row.localeCompare(b.row));
 }
 
 function scopeCensus(rule: ScopeRule, statements: ReturnType<typeof statementsIn>): ScopeCensus {
@@ -343,7 +356,15 @@ function scopeCensus(rule: ScopeRule, statements: ReturnType<typeof statementsIn
   const sorted = judged.toSorted((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
   const rows = rowsOf(scope, sorted, rankOf);
   const greedySets = rule.rank === null ? sets.filter((set) => set.length > EXACT_LIMIT).length : 0;
-  return { scope, items, sets: orders, greedySets, edges: sorted, rows, plan: { moves: rows.flatMap(({ row, to }) => (to === null ? [] : [{ row, to }])) } };
+  return {
+    scope,
+    items,
+    sets: orders,
+    greedySets,
+    edges: sorted,
+    rows,
+    plan: { greedyOrder: greedySets > 0, moves: rows.flatMap(({ row, to }) => (to === null ? [] : [{ row, to }])) },
+  };
 }
 
 /** Census the up edges of every ruled scope over the session's merged program. */

@@ -19,12 +19,31 @@ const ring = Object.fromEntries(
   }),
 );
 
+// Four inference files whose least-carry order carries 4 names up, where placing the unit that carries least each step
+// carries 5: the exact order and the greedy one disagree.
+const INFERENCE = "packages/contracts/src/inference";
+const crossed = {
+  [`${INFERENCE}/a.ts`]:
+    'import { c_a0, c_a1, c_a2 } from "./c.ts";\nexport const a_b0 = 1;\nexport const a_b1 = 1;\nexport const a_b2 = 1;\nexport const a_c0 = 1;\nexport const a_c1 = 1;\nexport const a_c2 = 1;\nexport const a_d0 = 1;\nexport const use_a = [c_a0, c_a1, c_a2];',
+  [`${INFERENCE}/b.ts`]:
+    'import { a_b0, a_b1, a_b2 } from "./a.ts";\nimport { c_b0 } from "./c.ts";\nexport const b_c0 = 1;\nexport const b_c1 = 1;\nexport const b_c2 = 1;\nexport const use_b = [a_b0, a_b1, a_b2, c_b0];',
+  [`${INFERENCE}/c.ts`]:
+    'import { a_c0, a_c1, a_c2 } from "./a.ts";\nimport { b_c0, b_c1, b_c2 } from "./b.ts";\nimport { d_c0, d_c1 } from "./d.ts";\nexport const c_a0 = 1;\nexport const c_a1 = 1;\nexport const c_a2 = 1;\nexport const c_b0 = 1;\nexport const use_c = [a_c0, a_c1, a_c2, b_c0, b_c1, b_c2, d_c0, d_c1];',
+  [`${INFERENCE}/d.ts`]: 'import { a_d0 } from "./a.ts";\nexport const d_c0 = 1;\nexport const d_c1 = 1;\nexport const use_d = [a_d0];',
+};
+
 const TREE = {
   ...ring,
+  ...crossed,
+  // one preset thing reached through chat's barrel from identity, below it, and from preset itself: one row, the move
+  [`${CONTRACTS}/preset/thing.ts`]: "export type PresetThing = string;",
+  [`${CONTRACTS}/identity/use.ts`]: 'import type { PresetThing } from "../chat/index.ts";\nexport type IdUse = PresetThing;',
+  [`${CONTRACTS}/preset/use.ts`]: 'import type { PresetThing } from "../chat/index.ts";\nexport type PresetUse = PresetThing;',
   // contracts: chat re-exports a thing of its own and one identity declares
   [`${CONTRACTS}/identity/id.ts`]: "export type IdThing = string;",
   [`${CONTRACTS}/chat/thing.ts`]: "export type ChatThing = number;",
-  [`${CONTRACTS}/chat/index.ts`]: 'export { ChatThing } from "./thing.ts";\nexport { IdThing } from "../identity/id.ts";',
+  [`${CONTRACTS}/chat/index.ts`]:
+    'export { ChatThing } from "./thing.ts";\nexport { IdThing } from "../identity/id.ts";\nexport { PresetThing } from "../preset/thing.ts";',
   // inference sits below chat: the thing moves down into inference, and the identity name is imported from its own file
   [`${CONTRACTS}/inference/reads.ts`]: ['import type { ChatThing, IdThing } from "../chat/index.ts";', "export type Read = ChatThing | IdThing;"].join("\n"),
   // rpg and buddy share the features band, both below plugin: two importers tied at the bottom need a ruling
@@ -72,7 +91,9 @@ test("each ruled scope's up edges are found, judged against its order and planne
   expect(edgeLines("5169,5170")).toEqual([
     "buddy -> plugin up [*,Plugged]",
     "glossary -> rpg unranked [Play]",
+    "identity -> chat up [PresetThing]",
     "inference -> chat up [ChatThing,IdThing]",
+    "preset -> chat up [PresetThing]",
     "rpg -> buddy same-rank [Pet]",
     "rpg -> plugin up [Plugged]",
   ]);
@@ -81,6 +102,8 @@ test("each ruled scope's up edges are found, judged against its order and planne
     `${CONTRACTS}/identity/id.ts:IdThing reimport ${CONTRACTS}/inference/reads.ts`,
     `${CONTRACTS}/plugin/index.ts:* whole-module ${CONTRACTS}/buddy/pet.ts`,
     `${CONTRACTS}/plugin/index.ts:Plugged shared-down buddy | rpg`,
+    // preset's own reimport advice folds into the move to identity: one row for the declaration
+    `${CONTRACTS}/preset/thing.ts:PresetThing ${CONTRACTS}/identity/thing.ts`,
   ]);
   expect(edgeLines("5164")).toEqual(["http -> compose up [buildRoot]", "index.ts -> boot unranked [start]"]);
   expect(scope("5164").plan.moves).toEqual([{ row: `${ENTRY}/compose/root.ts:buildRoot`, to: `${ENTRY}/http/root.ts` }]);
@@ -88,9 +111,17 @@ test("each ruled scope's up edges are found, judged against its order and planne
   expect(scope("5162").sets[0]).toEqual(["c.ts", "b.ts", "a.ts"]);
   // the ring is ordered greedily, and breaking it carries one name up
   expect(scope("5162").greedySets).toBe(1);
+  expect(scope("5162").plan.greedyOrder).toBe(true);
+  expect(scope("5164").plan.greedyOrder).toBe(false);
   expect(scope("5162").sets[1]).toHaveLength(RING.length);
   expect(edgeLines("5162").filter((line) => line.startsWith("r"))).toHaveLength(1);
   expect(edgeLines("5162").filter((line) => !line.startsWith("r"))).toEqual(["c.ts -> a.ts up [a1]"]);
   expect(scope("5162").plan.moves.filter(({ row }) => row.startsWith(`${DATA}/a.ts`))).toEqual([{ row: `${DATA}/a.ts:a1`, to: `${DATA}/c.ts` }]);
-  expect(scope("5163").edges).toEqual([]);
+  // the exact order carries 4 names up; the greedy one would carry 5
+  expect(scope("5163").greedySets).toBe(0);
+  expect(
+    scope("5163")
+      .edges.filter(({ slope }) => slope === "up")
+      .reduce((sum, { carried }) => sum + carried.length, 0),
+  ).toBe(4);
 });
