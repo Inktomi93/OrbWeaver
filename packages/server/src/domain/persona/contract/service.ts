@@ -2,7 +2,6 @@
 // CRUD + the character⇄persona junction + the non-lossy createFromCharacter mint. Every verb gates on
 // `principal.userId`; persona sideways-imports nothing.
 
-import type { RequireParticipantOp } from "@orb/contracts/chat";
 import type { EmitDomainEvent } from "@orb/contracts/events";
 import type { Principal } from "@orb/contracts/identity";
 import type { PersonaCollision } from "@orb/contracts/import";
@@ -15,11 +14,13 @@ import type {
   ListPersonasOp,
   PersonaDetail,
   RemovePersonaResult,
+  RequirePersonaRoomMemberOp,
+  SetRoomActivePersonaOp,
 } from "@orb/contracts/persona";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { ChatId, PersonaId, UserId } from "@orb/kit/ids";
+import type { PersonaId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
 import type { PersonaSeedRepointPlan, ReseatPersonaSeatsStatementOp } from "./delete-seeds.ts";
@@ -62,8 +63,8 @@ export interface PersonaContext {
    *  capture cannot fault the delete. A persona seated/anchored nowhere captures ∅ (a no-op thunk). */
   readonly captureRoomReachForDelete: CapturePersonaRoomReachOp;
 
-  readonly requireChatMember: RequireParticipantOp;
-  readonly setChatActivePersona: (chatId: ChatId, userId: UserId, personaId: PersonaId | null) => Promise<void>;
+  readonly requireChatMember: RequirePersonaRoomMemberOp;
+  readonly setChatActivePersona: SetRoomActivePersonaOp;
   /** Plan the global seed pointers a delete of `deletedId` leaves, read before the delete; `remove` runs the
    *  plan's write once the delete commits. A deleted default moves to the last-played persona, else the newest
    *  remaining; a deleted last-played moves to the default, else the newest remaining. */

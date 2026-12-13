@@ -13,15 +13,16 @@ import type { AssetsService } from "#domain/assets";
 import { createAssetEmbeddingReads } from "#domain/assets";
 import type { CharacterService } from "#domain/character";
 import { createEmbeddableCardText, createLoadCharacterEmbeddingOwner, createReadAmbiguousCharacterNames } from "#domain/character";
-import type { ChatBoundBackfillOps, ChatServiceDeps, EmitDurableChatEventOp, SignupInviteDeps } from "#domain/chat";
+import type { ChatServiceDeps, EmitDurableChatEventOp, SignupInviteDeps } from "#domain/chat";
 import {
   consolidationHash,
+  createEmptyMemoryScope,
   createLiveTier0Range,
   createLoadConsentingHostUserId,
+  createPersonaRoomGate,
   createReseatPersonaSeatsStatement,
   createResolveStandingAsks,
   createResolveViewerVisibility,
-  createWiredChatGuards,
   setParticipantActivePersona,
 } from "#domain/chat";
 import { resolveActiveDocumentIds, resolveActiveDocumentScope } from "#domain/databank";
@@ -33,7 +34,6 @@ import type {
   EmbeddingsIndexer,
   EmbeddingsService,
   ResolveEmbeddingConnection,
-  VacuousMemoryReceiptDeps,
   VectorSweepDeps,
 } from "#domain/embeddings";
 import {
@@ -103,7 +103,7 @@ export interface SearchDiscoveryComposeDeps {
   readonly wordedIntent: EmbeddingsAssemblyContext["wordedIntent"];
   readonly character: Pick<CharacterService, "listEmbeddableCharacterIds" | "loadCardText">;
   readonly assets: Pick<AssetsService, "listImageAssetIds" | "loadAssetBytes" | "assetCasRefById">;
-  readonly settings: Pick<SettingsService, "loadUserSettings" | "updateUserSettingsSection">;
+  readonly settings: Pick<SettingsService, "loadUserSettings" | "updateUserSettingsSection" | "isMemoryEnabled">;
   /** LIVE effective-config getter (the memory tier-grid seam reads memoryDefaults per call). */
   readonly getEffectiveConfig: NonNullable<DebugRoutesOptions["effectiveConfig"]>;
   /** chat's bus durable-first emit — persona's active-persona write publishes onto it. */
@@ -128,9 +128,6 @@ export interface SearchDiscoveryComposeDeps {
   /** The disabled-account read: workloads refuse a disabled payer, and the room document union narrows its
    *  crediting members by it. */
   readonly isAccountEnabled: WorkloadServiceContext["isAccountEnabled"];
-  /** chat's memory-enabled read (LATE-BOUND: chat composes after this seam), for the memory-off receipt. */
-  readonly isMemoryEnabled: VacuousMemoryReceiptDeps["isMemoryEnabled"];
-  readonly emptyMemoryScope: ChatBoundBackfillOps["emptyMemoryScope"];
 }
 
 /** The cluster compose product. `detachEmbedReindex` is returned so the keystone can bind it onto its
@@ -252,7 +249,8 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     // The DELETE residual (§3.6): `remove` snapshots the persona's rooms through this BEFORE the delete NULLs
     // its seat/anchor pointers, then fans the captured set — the post-write `emit` path above would see ∅.
     captureRoomReachForDelete: deleteReachCapture.persona,
-    requireChatMember: createWiredChatGuards({ db, can }).requireParticipant,
+    // Persona declares both room ports; chat fills them from its own guard and seat write.
+    requireChatMember: createPersonaRoomGate({ db, can }),
     setChatActivePersona: async (chatId, userId, personaId) => {
       await setParticipantActivePersona(db, deps.emitChatEvent, { chatId, targetUserId: userId, personaId });
     },
@@ -373,8 +371,9 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
   // The memory receipt for an owner a sweep covers but builds no space for.
   const vacuousMemoryReceipt = createVacuousMemoryReceipt({
     isAccountEnabled: deps.isAccountEnabled,
-    isMemoryEnabled: deps.isMemoryEnabled,
-    emptyMemoryScope: deps.emptyMemoryScope,
+    isMemoryEnabled: settings.isMemoryEnabled,
+    // Chat fills the port from its own tables, built here from the db alone.
+    emptyMemoryScope: createEmptyMemoryScope({ db }),
     embeddings,
   });
 

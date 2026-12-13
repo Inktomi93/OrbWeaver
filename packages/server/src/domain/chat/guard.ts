@@ -11,11 +11,12 @@
 //
 // RESOLVED: the DECISION routes through the injected `can()` seam (`substrate/auth/decide`). This guard
 // LOADS the caller's membership (`loadMemberChat` — chat's own data) and feeds the roster to `ctx.can`; the
-// `role === 'host'` verdict lives in admin's `can()`, never here (Spine-Identity-and-Auth invariant 6). `can` is injected on `ChatContext`
-// (wired at the entry composition root) — chat NEVER imports admin (`domain-no-cross-feature`).
+// `role === 'host'` verdict lives in the guards' `can()`, never here (Spine-Identity-and-Auth invariant 6). `can` is injected on `ChatContext`
+// (wired at the entry composition root) — chat NEVER imports the guards (`domain-no-cross-feature`).
 
 import type { HistoryFloorSeq, RequireHostOp, RequireParticipantOp, RoomAdmission } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
+import type { RequirePersonaRoomMemberOp } from "@orb/contracts/persona";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId } from "@orb/kit/ids";
@@ -153,6 +154,11 @@ export function createWiredChatGuards(ctx: DbAssemblyInput<GuardCtx>): {
     requireHost: (principal, chatId) => requireWiredHost(ctx, principal, chatId).then((): void => undefined),
     requireParticipant: (principal, chatId) => requireWiredParticipant(ctx, principal, chatId).then((): void => undefined),
   };
+}
+
+/** The room-membership gate persona declares (`RequirePersonaRoomMemberOp`) and chat fills: the participant gate. */
+export function createPersonaRoomGate(ctx: DbAssemblyInput<GuardCtx>): RequirePersonaRoomMemberOp {
+  return (principal, chatId) => requireWiredParticipant(ctx, principal, chatId).then((): void => undefined);
 }
 
 /** A nominee is a present non-host target; the caller's requireHost gate remains separate. */

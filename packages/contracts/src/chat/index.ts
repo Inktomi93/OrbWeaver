@@ -321,7 +321,6 @@ export type {
   CallerInChatOp,
   ChatLivePublish,
   ChatScopedParams,
-  IsMemoryEnabledOp,
   MemoryDigestInput,
   PresentCharacterSeat,
   ReadChatUserMacrosOp,

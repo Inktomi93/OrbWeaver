@@ -40,7 +40,6 @@ import { estimateMemoryBackfillCalls } from "./memory/backfill/estimate.ts";
 import { restampStrikeSeqsStatement } from "./memory/persistence/strikes.ts";
 import { recallMemory } from "./memory/recall/recall.ts";
 import { buildMemoryView, forkMemoryStrikes, restampStrikesForHandoff, restoreMemoryStrike, writeMemoryStrike } from "./memory/strikes.ts";
-import { emptyMemoryScopePredicate, loadBackfillChatIds } from "./persistence/backfill-scope.ts";
 import { loadTranscriptNames } from "./substrate/chat-identity.ts";
 import { resolveAnchorState } from "./substrate/participants-humans.ts";
 
@@ -155,8 +154,6 @@ export function createChatBoundBackfillOps(
 ): ChatBoundBackfillOps {
   const ctx = createChatContext(input);
   return {
-    isMemoryEnabled: async (hostUserId) => (await resolveMemoryConfig(hostUserId)).mode !== "off",
-    emptyMemoryScope: async (hostUserId) => ((await loadBackfillChatIds(ctx.db, hostUserId)).length === 0 ? emptyMemoryScopePredicate(hostUserId) : null),
     backfill: {
       memory: (args) => backfillMemory(ctx, args, resolveMemoryConfig),
       groupCharacters: (args) => backfillGroupCharacters(ctx, args),

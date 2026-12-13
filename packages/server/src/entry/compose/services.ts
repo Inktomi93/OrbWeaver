@@ -42,7 +42,6 @@
 
 import { resolve } from "node:path";
 import type { ServerRestartPort } from "@orb/contracts/admin";
-import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
@@ -648,9 +647,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     syncTargetGenerations: () => Promise.reject(new Error("compose: syncTargetGenerations invoked before search-discovery wiring")),
     previewTargetMove: () => Promise.reject(new Error("compose: previewTargetMove invoked before search-discovery wiring")),
   };
-  // chat's memory-enabled read for the search-discovery seam, which composes before chat. Bound once chat exists.
-  const isMemoryEnabledBinding = createBinding<{ readonly isMemoryEnabled: IsMemoryEnabledOp }>("compose: isMemoryEnabled invoked before chat wiring");
-  let emptyMemoryScope: ChatComposeResult["emptyMemoryScope"] = () => Promise.reject(new Error("compose: emptyMemoryScope invoked before chat wiring"));
   // The connection pane's embedder-change preview counts the embeddings domain's rows, which compose after it.
   let countOwnedVectors: ConnectionAssemblyContext["countOwnedVectors"] = () =>
     Promise.reject(new Error("compose: countOwnedVectors invoked before search-discovery wiring"));
@@ -1033,8 +1029,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     getContributions: getWorkloadContributions,
     isBoxOwner,
     isAccountEnabled: createResolveUserEnabled(sessions),
-    isMemoryEnabled: (ownerId) => isMemoryEnabledBinding.read().isMemoryEnabled(ownerId),
-    emptyMemoryScope: (ownerId) => emptyMemoryScope(ownerId),
   });
   const {
     embeddings,
@@ -1306,8 +1300,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   });
   chatLifetime = chatCompose;
   const { service: chat, emitBusEvent: emitChatBusEvent } = chatCompose;
-  isMemoryEnabledBinding.bind(chatCompose);
-  emptyMemoryScope = chatCompose.emptyMemoryScope;
 
   // The preset-ownership gate (fork-clones-the-game §3.2) — `forkGame` asks whether a source game's `gmPresetId`
   // is SAFE for the forker to carry (readable BY them). Off the preset front door `get` (the ONLY legal preset
@@ -1746,8 +1738,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     targetSnapshot: embeddings.targetSnapshot,
     backfillMemory: (args) => chatCompose.backfill.memory(args),
     estimateMemoryBackfill: (args) => chatCompose.backfill.estimateMemory(args),
-    // The memory admission gate's read — one hop to the ONE memory-config merge, never a second settings read.
-    isMemoryEnabled: chatCompose.isMemoryEnabled,
+    // The memory admission gate's read — settings' memory-enabled read, the one the embeddings receipt also takes.
+    isMemoryEnabled: settings.isMemoryEnabled,
     backfillGroupCharacters: (args) => chatCompose.backfill.groupCharacters(args),
     loadUserSettings: settings.loadUserSettings,
     // The ONE per-user freshness plane the background passes fan `corpusRecomputed` on at their terminals

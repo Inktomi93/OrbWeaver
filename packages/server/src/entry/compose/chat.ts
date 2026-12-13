@@ -40,7 +40,6 @@ import { createCharacterRoomProjections, createCopyHandoffCards, createLoadSeatC
 import type {
   BeginGenerationObservation,
   ChatAssemblyContext,
-  ChatBoundBackfillOps,
   ChatInferenceDeps,
   ChatRoomInputs,
   ChatService,
@@ -313,11 +312,6 @@ export interface ChatComposeResult extends AsyncDisposable {
    *  host is resolved from the room, and the four walls (depth/authority/budget/consent) enforce inside the verb
    *  + the engine belts. See {@link RequestTurnOp}. */
   readonly requestTurn: RequestTurnOp;
-  /** Is memory ON for this host? The admission gate's read, resolved through the SAME
-   *  `resolveMemoryConfig` merge the live turn and the corpus sweep use, so the gate cannot drift from the
-   *  per-host skip it exists to pre-empt. */
-  readonly isMemoryEnabled: ChatWorkloadDeps["isMemoryEnabled"];
-  readonly emptyMemoryScope: ChatBoundBackfillOps["emptyMemoryScope"];
   /** D259 — the signup-invite ops the entry signup route runs, built over chat's own ctx. */
   readonly signupInvites: SignupInviteOps;
   /** Chat's corpus sweeps, bound over the chat ctx. */

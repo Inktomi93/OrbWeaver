@@ -1,5 +1,5 @@
 // The typed API surface: the `SettingsContext` DI bundle and the `SettingsService` interface. Cross-feature
-// deps arrive injected — admin's guard ops are type-only imports; the runtime ops wire at the entry root.
+// deps arrive injected — the guard ops are type-only imports; the runtime ops wire at the entry root.
 
 import type { RequireAdmin, RequireOwner } from "@orb/contracts/admin";
 import type {
@@ -9,6 +9,7 @@ import type {
   GetUserSettingsOp,
   GlobalSettingList,
   GlobalSettingView,
+  IsMemoryEnabledOp,
   LoadUserSettings,
   NewBackgroundEntryId,
   UserSettingsView,
@@ -131,6 +132,9 @@ export interface SettingsService {
   readonly addExternalBackground: (params: AddExternalBackgroundParams) => Promise<BackgroundLibraryEntry>;
   /** The lenient typed-blob loader for cross-feature callers (raw `userId`, not a gated user-facing verb). */
   readonly loadUserSettings: LoadUserSettings;
+  /** Whether memory runs for a host: the host's opt-out and the admin default mode, the gate the memory sweeps and
+   *  the embeddings receipt share. */
+  readonly isMemoryEnabled: IsMemoryEnabledOp;
 
   /** WHAT THIS BOX IS — version + commit + channel + where the answer came from, frozen at boot. Deployment-global and
    *  principal-less by construction: every authed caller reads the same block, and there is no id to accept. */
