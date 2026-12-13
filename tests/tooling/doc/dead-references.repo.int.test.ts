@@ -3,11 +3,13 @@
 // comment marker tag. Each check holds no list of its own; the names come from `package.json`, `pnpm help`, the exports
 // maps and the rule sources. A `policy` cite is checked beside the law's rule cites, in `tests/tooling/law-rule-citations.test.ts`.
 import { execFileSync } from "node:child_process";
-import { extname } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
 import { parse } from "yaml";
+import { z } from "zod";
 import { NON_LITERAL, PNPM_NAME, ROOTED, SCRIPT } from "../../../tooling/src/eslint/cites.ts";
+import { manifestExports, namedManifest } from "../../../tooling/src/floor/shared-facts/package-names.ts";
 import type { Source, Span, Tracked } from "./_sources.ts";
 import { LAW_DOC, MARKDOWN, REPO_ROOT, ROOT_CONFIG, readFromRepo, SCRIPT_KINDS, scriptComments, scriptStrings, trackedFiles, VENDORED } from "./_sources.ts";
 
@@ -38,6 +40,9 @@ const MARKER_HINT = /@(?:orb-waive|[a-z][\w-]*-ok)\b/u;
 // The sources whose rules read comment or attribute markers: the lint plugins, the stylelint configs and the
 // ui-audit walker, whose rules read the markers a rendered control declares.
 const RULE_SOURCES = [/^tooling\/src\/eslint\//u, /^tooling\/src\/biome-config\//u, /^stylelint[\w.-]*\.ts$/u, /^tooling\/src\/ui-audit\//u] as const;
+
+// The root manifest's script names are the commands a `pnpm` mention may name.
+const rootManifestSchema = z.looseObject({ scripts: z.record(z.string(), z.string()) });
 
 const kindOf = (path: string): (typeof SCRIPT_KINDS)[string] | undefined => SCRIPT_KINDS[extname(path)];
 const isVendored = (path: string): boolean => path.startsWith(VENDORED);
@@ -136,12 +141,15 @@ function deadPnpmCommands(sources: readonly Source[], known: ReadonlySet<string>
 // ── package specifiers ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Each workspace package's name and the subpath patterns its `exports` map admits. */
-function exportMaps(tracked: Tracked, read: (path: string) => string): ReadonlyMap<string, readonly string[]> {
+function exportMaps(tracked: Tracked): ReadonlyMap<string, readonly string[]> {
   return new Map(
     [...tracked.paths]
       .filter((path) => PACKAGE_MANIFESTS.test(path))
-      .map((path) => JSON.parse(read(path)) as { readonly name: string; readonly exports?: Readonly<Record<string, unknown>> })
-      .map((manifest) => [manifest.name, Object.keys(manifest.exports ?? {})] as const),
+      .flatMap((path) => {
+        const manifest = join(REPO_ROOT, path);
+        const name = namedManifest(dirname(manifest))?.name;
+        return name === undefined ? [] : [[name, Object.keys(manifestExports(manifest))] as const];
+      }),
   );
 }
 
@@ -214,7 +222,7 @@ describe("the real tree", () => {
   });
 
   test("every pnpm command a tool, script, workflow or law names is a package script or a pnpm built-in", () => {
-    const scripts = Object.keys((JSON.parse(readFromRepo("package.json")) as { readonly scripts: Readonly<Record<string, string>> }).scripts);
+    const scripts = Object.keys(rootManifestSchema.parse(JSON.parse(readFromRepo("package.json"))).scripts);
     const builtIns = pnpmBuiltIns(execFileSync("pnpm", ["--help"], { cwd: REPO_ROOT, encoding: "utf8" }));
     // An unread help table would pass nothing; one it does read holds the commands every script leans on.
     expect([...builtIns]).toEqual(expect.arrayContaining(["exec", "install", "dlx", "run"]));
@@ -230,7 +238,7 @@ describe("the real tree", () => {
   });
 
   test("every @orb subpath a lint configuration or lint message names is admitted by its package's exports map", () => {
-    const exports = exportMaps(tracked, readFromRepo);
+    const exports = exportMaps(tracked);
     expect([...exports.keys()]).toEqual(expect.arrayContaining(["@orb/ui", "@orb/testkit", "@orb/tooling"]));
     const sources = sourcesWhere(tracked, (path) => kindOf(path) !== undefined && LINT_HOMES.some((home) => home.test(path)), "@orb/");
     expect(deadSpecifiers(sources, exports)).toStrictEqual([]);

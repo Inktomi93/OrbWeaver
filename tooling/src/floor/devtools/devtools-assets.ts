@@ -142,7 +142,7 @@ function parseAsset(value: unknown, index: number): DevToolsAssetEntry {
   };
 }
 
-function parseManifest(value: unknown): DevToolsAssetManifest {
+export function parseDevToolsAssetManifest(value: unknown): DevToolsAssetManifest {
   const manifest = record(value, "manifest");
   if (manifest["schemaVersion"] !== 1) {
     throw new Error("unsupported DevTools asset manifest schema");
@@ -160,7 +160,7 @@ function parseNotice(value: unknown, label: string): DevToolsLicenseFile {
   };
 }
 
-function parseLicenses(input: unknown): DevToolsLicenseManifest {
+export function parseDevToolsLicenses(input: unknown): DevToolsLicenseManifest {
   const manifest = record(input, "licenses");
   if (manifest["schemaVersion"] !== 1) {
     throw new Error("unsupported DevTools license manifest schema");
@@ -276,8 +276,8 @@ export function adjudicateDevToolsClosure(input: DevToolsClosureInput, installed
   if (sha256(input.manifestText) !== pin.manifestSha256) {
     throw new Error("DevTools closure manifest checksum does not match the tuple pin");
   }
-  const manifest = parseManifest(JSON.parse(input.manifestText));
-  const licenses = parseLicenses(JSON.parse(input.licensesText));
+  const manifest = parseDevToolsAssetManifest(JSON.parse(input.manifestText));
+  const licenses = parseDevToolsLicenses(JSON.parse(input.licensesText));
   if (installed.version !== pin.playwrightVersion || installed.browserVersion !== pin.browserVersion) {
     throw new Error(
       `Playwright/Chromium tuple drift: installed ${installed.version}/${installed.browserVersion}, pinned ${pin.playwrightVersion}/${pin.browserVersion}`,

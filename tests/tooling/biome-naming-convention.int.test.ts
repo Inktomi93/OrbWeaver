@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
+import type { BiomeReport, NamingConvention, NamingRule } from "./_biome-config.ts";
+import { parseBiomeConfig, parseBiomeReport } from "./_biome-config.ts";
 import { scaledBudget } from "./_load-budget.ts";
 import { trackedFile } from "./_source-homes.ts";
 
@@ -17,47 +19,18 @@ const BIOME_EXIT_DIAGNOSTICS = 1;
 const SPAWN_BUDGET_MS = scaledBudget(60_000);
 const STDOUT_BUFFER_BYTES = 16_000_000;
 
-interface Convention {
-  readonly formats?: readonly string[];
-  readonly match?: string;
-  readonly selector?: { readonly kind?: string; readonly modifiers?: readonly string[]; readonly scope?: string };
-}
-
-interface NamingRule {
-  readonly level?: string;
-  readonly options?: { readonly conventions?: readonly Convention[] };
-}
-
-interface BiomeOverride {
-  readonly includes?: readonly string[];
-  readonly linter?: { readonly rules?: { readonly style?: { readonly useNamingConvention?: NamingRule | string } } };
-}
-
-interface BiomeConfig {
-  readonly linter?: { readonly rules?: { readonly style?: { readonly useNamingConvention?: NamingRule | string } } };
-  readonly overrides?: readonly BiomeOverride[];
-}
-
-interface BiomeReport {
-  readonly summary: { readonly unchanged?: number; readonly skipped?: number; readonly diagnosticsNotPrinted?: number };
-  readonly diagnostics: readonly {
-    readonly category?: string;
-    readonly location?: { readonly path?: string; readonly start?: { readonly line?: number } };
-  }[];
-}
-
-function isPathKeyRow(row: Convention): boolean {
+function isPathKeyRow(row: NamingConvention): boolean {
   return row.selector?.kind === "objectLiteralProperty" || (row.selector?.kind === "typeProperty" && row.selector.modifiers === undefined);
 }
 
 const SNAKE = "snake_case";
-const allowsSnake = (rows: readonly Convention[], kind: string): boolean =>
+const allowsSnake = (rows: readonly NamingConvention[], kind: string): boolean =>
   rows.some((row) => row.selector?.kind === kind && row.selector.modifiers === undefined && row.formats?.includes(SNAKE) === true);
 
 // A real file whose override lets both snake wire keys through, an object literal's and a type's, read from the config so
 // a file that leaves the override (or the tree) moves the probe with it instead of planting into the wrong scope.
 function keyOverrideFile(): string {
-  const config = JSON.parse(readFileSync(join(import.meta.dirname, "../..", CONFIG_REL), "utf8")) as BiomeConfig;
+  const config = parseBiomeConfig(readFileSync(join(import.meta.dirname, "../..", CONFIG_REL), "utf8"));
   const override = (config.overrides ?? []).find((row) => {
     const rule = row.linter?.rules?.style?.useNamingConvention;
     const rows = typeof rule === "object" ? (rule.options?.conventions ?? []) : [];
@@ -87,7 +60,7 @@ function namingReport(scratch: string, repoRoot: string, files: readonly string[
   if (result.status !== BIOME_EXIT_CLEAN && result.status !== BIOME_EXIT_DIAGNOSTICS) {
     throw new Error(`biome naming probe did not reach a verdict (status ${String(result.status)}):\n${result.stderr}`);
   }
-  return JSON.parse(result.stdout) as BiomeReport;
+  return parseBiomeReport(result.stdout);
 }
 
 test(
@@ -124,7 +97,7 @@ test(
 test(
   "an override carries code rules itself: restrictive mutations still flag its local variable while its snake wire key passes",
   ({ scratch, repoRoot }) => {
-    const config = JSON.parse(readFileSync(join(repoRoot, CONFIG_REL), "utf8")) as BiomeConfig;
+    const config = parseBiomeConfig(readFileSync(join(repoRoot, CONFIG_REL), "utf8"));
     const globalRule = config.linter?.rules?.style?.useNamingConvention;
     if (typeof globalRule !== "object") {
       throw new Error("global useNamingConvention is not an object rule");
@@ -135,7 +108,7 @@ test(
     }
     // If Biome merged arrays, this camel-only global key row would reject the snake key below. Under its
     // actual replacement semantics the path override owns that key, and its key row comes first.
-    (globalConventions as Convention[]).splice(1, 0, {
+    globalConventions.splice(1, 0, {
       selector: { kind: "objectLiteralProperty" },
       formats: ["camelCase"],
     });
@@ -145,7 +118,7 @@ test(
     for (const rule of namingRules) {
       const variable = rule.options?.conventions?.find((row) => row.selector?.kind === "variable");
       if (variable !== undefined) {
-        (variable as { formats?: readonly string[] }).formats = ["CONSTANT_CASE"];
+        variable.formats = ["CONSTANT_CASE"];
       }
     }
 
@@ -172,7 +145,7 @@ test(
 );
 
 test("the global and every override spell the complete code matrix with no naming rule-off scopes", ({ repoRoot }) => {
-  const config = JSON.parse(readFileSync(join(repoRoot, CONFIG_REL), "utf8")) as BiomeConfig;
+  const config = parseBiomeConfig(readFileSync(join(repoRoot, CONFIG_REL), "utf8"));
   const globalRule = config.linter?.rules?.style?.useNamingConvention;
   expect(typeof globalRule).toBe("object");
   const conventions = typeof globalRule === "object" ? (globalRule.options?.conventions ?? []) : [];

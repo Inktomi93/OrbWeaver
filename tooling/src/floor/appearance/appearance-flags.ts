@@ -21,7 +21,7 @@ const PRESETS_PATH = new URL("./appearance-presets.json", import.meta.url);
 const DEFAULTS_PRESET = "defaults";
 
 // The catalogue is authored beside this reader, so every key is declared and a misspelt one refuses.
-const presetFileSchema = z.strictObject({
+export const presetFileSchema = z.strictObject({
   "$schema-note": z.string().optional(),
   presets: z.record(z.string(), z.strictObject({ why: z.string().optional(), appearance: z.unknown().optional() })).optional(),
 });
