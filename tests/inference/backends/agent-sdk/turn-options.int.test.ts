@@ -12,6 +12,7 @@ import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { TerminalToolUnliftableError } from "#inference/backends/agent-sdk/terminal-tools.ts";
 import { MCP_NAMESPACE, PROMPT_BOUNDARY_SENTINEL, TERMINAL_MCP_NAMESPACE } from "#inference/backends/agent-sdk/translate.ts";
 import type { TurnSpec } from "./turn.fixtures.ts";
 import { assistantFrame, attemptedTurn, flagValue, INIT, REPLY, resultFrame, runTurn } from "./turn.fixtures.ts";
@@ -224,13 +225,12 @@ test("a terminal tool mounts the schema the structured plan sends, the wire subs
   expect(title).not.toHaveProperty("maxLength");
 });
 
-test("a terminal surface with a tool the lifter cannot shape is not mounted at all, and the turn still runs", { tags: "slow" }, async () => {
-  const run = await runTurn({ request: { tools: { terminal: [RECORD_SCENE, UNLIFTABLE] } } });
-  expect(run.turn.reply).toBe(REPLY);
-  // The declared names stay on the capture, the mount does not: a half-mounted surface would lose a plane without a word.
-  expect(run.capture).toMatchObject({ terminalTools: ["record_scene", "record_either"], terminalToolsMounted: false });
-  // No channel, never "called none": the consumer runs its fallback instead of reading a quiet beat.
-  expect(run.turn.toolCalls).toBeNull();
+// Terminal tools are the host's own state tools, so one the lifter refuses is a defect: mounting none would send the turn
+// without its tool channel. Red on a mount that skips the surface: the turn runs and reports no channel.
+test("a terminal surface with a tool the lifter cannot shape fails the turn by name, and mounts nothing", { tags: "slow" }, async () => {
+  const run = await attemptedTurn({ request: { tools: { terminal: [RECORD_SCENE, UNLIFTABLE] } } });
+  expect(run.outcome).toBeInstanceOf(TerminalToolUnliftableError);
+  expect(run.outcome).toMatchObject({ kind: "invalid", message: expect.stringContaining(UNLIFTABLE.name) });
 });
 
 test("a mounted terminal surface the model answers in prose states an empty tool channel", { tags: "slow" }, async () => {

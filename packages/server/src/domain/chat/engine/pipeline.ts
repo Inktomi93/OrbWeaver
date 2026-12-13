@@ -1338,17 +1338,17 @@ function attachTerminalTools(
  *      consumer must run its own fallback.
  *    • `[]`   — the wire DID deliver a completion and it carried zero tool calls: a genuine quiet beat.
  *  Collapsing the first case into `[]` is the dangerous read: it would report "the model chose to record
- *  nothing", suppress the fallback, and drop the turn's state with a cheerful log. So a null economics, or a
- *  completion whose own tool channel is `null` (the backend put no tools on the wire, or could not mount them), is
- *  reported as a missing channel, never as a quiet one. Extracted so the pipeline body stays under the
- *  cognitive-complexity cap.
+ *  nothing", suppress the fallback, and drop the turn's state with a cheerful log. So a null economics is reported as
+ *  a missing channel, never as a quiet one. A completion of an attached surface always states its channel: a backend
+ *  that cannot carry the surface fails the turn instead (an HTTP plan refuses it as uncomposable, and the agent-sdk
+ *  mount throws `TerminalToolUnliftableError`). Extracted so the pipeline body stays under the cognitive-complexity cap.
  *
  *  The calls are the ones {@link runRecurseLoop} PARTITIONED OFF each depth — never a re-read of the
  *  final aggregate economics. Two things that re-read got wrong: it reported registry calls as terminal ones
  *  in a mixed turn, and `aggregateEconomics` keeps only the LAST depth's `toolCalls`, so a terminal call
  *  co-emitted with a registry call at depth 0 was silently dropped by the recursion it triggered. */
 function terminalCallsOf(attached: boolean, economics: TurnEconomics | null, calls: readonly ToolCallInput[]): readonly ToolCallInput[] | null {
-  if (!attached || economics === null || economics.toolCalls === null) {
+  if (!attached || economics === null) {
     return null;
   }
   return calls;
