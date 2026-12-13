@@ -53,6 +53,8 @@ const TREE = {
     "export interface ChatOnly {\n  readonly id: string;\n}",
     // chat offers it to regex and character, both below: the refused use inverts into the lowest consumer's need
     "export type RequireHost = (id: string) => string;",
+    // chat offers it to rpg above and to regex and world-info below, tied: regex's need by name, which rpg reaches
+    "export type RequireMember = (id: string) => string;",
     // preset offers it to character at the same rank: the refused use inverts into character's need
     "export type ReadConfig = (id: string) => string;",
     // regex offers its own emit op to chat above it: a use, regex's own op
@@ -104,7 +106,14 @@ const TREE = {
   [`${CONTRACTS}/preset/ports.ts`]: "export type CardPort = (id: string) => string;",
   [`${DOMAIN}/chat/service.ts`]: service(
     "chat",
-    { getMembership: "GetMembership", readName: "ReadName", countWords: "CountWords", keepSeat: "KeepSeat", requireHost: "RequireHost" },
+    {
+      getMembership: "GetMembership",
+      readName: "ReadName",
+      countWords: "CountWords",
+      keepSeat: "KeepSeat",
+      requireHost: "RequireHost",
+      requireMember: "RequireMember",
+    },
     "ops/index.ts",
   ),
   [`${DOMAIN}/preset/service.ts`]: service("preset", { readConfig: "ReadConfig" }, "ops/index.ts"),
@@ -115,15 +124,16 @@ const TREE = {
   [`${DOMAIN}/character/service.ts`]: service("character", { readCard: "CardPort" }, "preset/ports.ts"),
   [`${DOMAIN}/rpg/context.ts`]: context(
     "RpgContext",
-    { getMembership: "GetMembership", readName: "ReadName", countWords: "CountWords", keepSeat: "KeepSeat" },
+    { getMembership: "GetMembership", readName: "ReadName", countWords: "CountWords", keepSeat: "KeepSeat", requireMember: "RequireMember" },
     "ops/index.ts",
   ),
+  [`${DOMAIN}/world-info/context.ts`]: context("WorldInfoContext", { requireMember: "RequireMember" }, "ops/index.ts"),
   [`${DOMAIN}/character/context.ts`]: context(
     "CharacterContext",
     { readName: "ReadName", requireHost: "RequireHost", readConfig: "ReadConfig" },
     "ops/index.ts",
   ),
-  [`${DOMAIN}/regex/context.ts`]: context("RegexContext", { requireHost: "RequireHost" }, "ops/index.ts"),
+  [`${DOMAIN}/regex/context.ts`]: context("RegexContext", { requireHost: "RequireHost", requireMember: "RequireMember" }, "ops/index.ts"),
   [`${DOMAIN}/chat/context.ts`]: context("ChatContext", { setPointer: "SetPointer", emitNote: "EmitNote" }, "ops/index.ts"),
   [`${DOMAIN}/preset/context.ts`]: context("PresetContext", { readCard: "CardPort" }, "preset/ports.ts"),
   "packages/client/src/words.ts": `import type { CountWords } from "../../contracts/src/ops/index.ts";\nexport const count: CountWords = (text) => text;`,
@@ -132,19 +142,22 @@ const TREE = {
     ...["rpg", "character", "chat", "preset", "regex"].map(
       (domain) => `import type { ${domain.charAt(0).toUpperCase()}${domain.slice(1)}Context } from "../../domain/${domain}/context.ts";`,
     ),
+    'import type { WorldInfoContext } from "../../domain/world-info/context.ts";',
     ...["chat", "regex", "rpg", "character", "preset"].map((domain) => `import { ${domain}Service } from "../../domain/${domain}/service.ts";`),
     "export const rpg: RpgContext = {",
     "  getMembership: chatService.getMembership,",
     "  readName: chatService.readName,",
     "  countWords: chatService.countWords,",
     "  keepSeat: chatService.keepSeat,",
+    "  requireMember: chatService.requireMember,",
     "};",
+    "export const worldInfo: WorldInfoContext = { requireMember: chatService.requireMember };",
     "export const character: CharacterContext = {",
     "  readName: regexService.readName,",
     "  requireHost: chatService.requireHost,",
     "  readConfig: presetService.readConfig,",
     "};",
-    "export const regex: RegexContext = { requireHost: chatService.requireHost };",
+    "export const regex: RegexContext = { requireHost: chatService.requireHost, requireMember: chatService.requireMember };",
     "export const chat: ChatContext = { setPointer: rpgService.setPointer, emitNote: regexService.emitNote };",
     "export const preset: PresetContext = { readCard: characterService.readCard };",
   ].join("\n"),
@@ -173,6 +186,7 @@ test("each server-to-server contracts type gets the ports-tier file its compose 
     // two providers offer one op: the lower-ranked provider's file, which both reach downward
     "ReadName packages/server/src/ports/regex.ts [character:readName <- regex use; rpg:readName <- chat use]",
     "RequireHost packages/server/src/ports/regex.needs.ts [character:requireHost <- chat refused-upward; regex:requireHost <- chat refused-upward]",
+    "RequireMember packages/server/src/ports/regex.needs.ts [regex:requireMember <- chat refused-upward; rpg:requireMember <- chat use; world-info:requireMember <- chat refused-upward]",
     "RoomIdParams reader-moves-first:packages/contracts/src/ops/index.ts:roomIdOf []",
     "RoomRef packages/server/src/ports/chat.ts []",
     "RpgAnswer packages/server/src/ports/rpg.needs.ts []",
@@ -185,6 +199,7 @@ test("each server-to-server contracts type gets the ports-tier file its compose 
   // the plan runs in DOMAIN_TIERS order: entities, then rooms, then features
   expect(report.portPlan.moves).toEqual([
     { row: `${CONTRACTS}/ops/index.ts:RequireHost`, to: "packages/server/src/ports/regex.needs.ts" },
+    { row: `${CONTRACTS}/ops/index.ts:RequireMember`, to: "packages/server/src/ports/regex.needs.ts" },
     { row: `${CONTRACTS}/ops/index.ts:EmitNote`, to: "packages/server/src/ports/regex.ts" },
     { row: `${CONTRACTS}/ops/index.ts:ReadName`, to: "packages/server/src/ports/regex.ts" },
     { row: `${CONTRACTS}/regex/owned.ts:OwnedBelow`, to: "packages/server/src/ports/regex.ts" },
