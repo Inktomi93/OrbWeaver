@@ -1,4 +1,6 @@
 // The reverse assembly-pool view keeps the joined attachment/seat reads and host-only global scope.
+
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { characterBooks, chatBooks, chatParticipants, chats, globalBooks, personaBooks, worldBooks } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
@@ -41,7 +43,7 @@ async function resolveWorldInfoRooms(db: Db, bookId: WorldBookId): Promise<ChatI
               .innerJoin(worldBooks, eq(worldBooks.id, globalBooks.worldBookId))
               .where(eq(globalBooks.worldBookId, bookId)),
           ),
-          eq(chatParticipants.role, "host"),
+          inArray(chatParticipants.role, HOST_ROLES),
           isNull(chatParticipants.leftSeq),
         ),
       ),

@@ -1,5 +1,6 @@
 // Memory sweeps and empty-owner completion share the same present-host room universe.
 import type { ImportWindow } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { chatImportClaims, chatParticipants, chats } from "@orb/db";
 import type { ChatId, UserId } from "@orb/kit/ids";
@@ -16,7 +17,7 @@ function hostedChatIds(ownerId: UserId): SQL {
       and(
         eq(chatParticipants.chatId, chats.id),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, ownerId),
         isNull(chatParticipants.leftSeq),
       ),

@@ -7,17 +7,16 @@
 // failure, so a degraded audit channel used to promote a user to `admin` and return the new view with no
 // forensic row. `identityChanged` still fans AFTER the commit — it is live-only and total (context header).
 
+import { OWNER_ROLES } from "@orb/contracts/identity";
 import { users } from "@orb/db";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { SetRoleParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
 import { isBootstrapOwnerRole, isBootstrapOwnerRoleCode, requireOwner } from "../guard.ts";
 import { commitAuditedWrite } from "../persistence/audited-write.ts";
 import { loadUser, toAdminUserData, userCols } from "../persistence/queries.ts";
-
-const OWNER_ROLE = "owner";
 
 export function createSetRole(ctx: AdminContext): AdminService["setRole"] {
   return async (params: SetRoleParams) => {
@@ -47,7 +46,7 @@ export function createSetRole(ctx: AdminContext): AdminService["setRole"] {
       write: ctx.db
         .update(users)
         .set({ role })
-        .where(and(eq(users.id, userId), ne(users.role, OWNER_ROLE)))
+        .where(and(eq(users.id, userId), notInArray(users.role, [...OWNER_ROLES])))
         .returning(userCols),
       entry: {
         actorUserId: params.principal.userId,

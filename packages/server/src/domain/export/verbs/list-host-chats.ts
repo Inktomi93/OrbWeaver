@@ -11,9 +11,10 @@
 // (aliased), ordered so the FIRST row per chat is that chat's primary character.
 
 import { storedGroupConfigSchema } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import { characters, chatParticipants, chats } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { ListHostChatsCreatedAtParams, ListHostChatsParams } from "../contract/params.ts";
 import type { HostChatRef } from "../contract/results.ts";
@@ -30,7 +31,7 @@ export function createListHostChats(ctx: ExportContext): ExportService["listHost
       .innerJoin(chats, eq(chats.id, hostSeat.chatId))
       .innerJoin(charSeat, and(eq(charSeat.chatId, hostSeat.chatId), isNotNull(charSeat.characterId), isNull(charSeat.leftSeq)))
       .innerJoin(characters, eq(characters.id, charSeat.characterId))
-      .where(and(eq(hostSeat.role, "host"), eq(hostSeat.userId, principal.userId), isNull(hostSeat.leftSeq)))
+      .where(and(inArray(hostSeat.role, HOST_ROLES), eq(hostSeat.userId, principal.userId), isNull(hostSeat.leftSeq)))
       .orderBy(asc(hostSeat.chatId), asc(charSeat.joinSeq), asc(charSeat.id));
 
     // The join emits one row per seated character, the ORDER BY makes row 0 of each chat its primary seat.
@@ -65,7 +66,7 @@ export function createListHostChatsCreatedAt(ctx: ExportContext): ExportService[
       .from(hostSeat)
       .innerJoin(charSeat, and(eq(charSeat.chatId, hostSeat.chatId), eq(charSeat.characterId, characterId), isNull(charSeat.leftSeq)))
       .innerJoin(chats, and(eq(chats.id, hostSeat.chatId), eq(chats.createdAt, createdAt)))
-      .where(and(eq(hostSeat.role, "host"), eq(hostSeat.userId, principal.userId), isNull(hostSeat.leftSeq)))
+      .where(and(inArray(hostSeat.role, HOST_ROLES), eq(hostSeat.userId, principal.userId), isNull(hostSeat.leftSeq)))
       .orderBy(asc(hostSeat.chatId));
     return rows.map((row) => row.chatId);
   };

@@ -23,17 +23,16 @@
 //     (`transport/trpc/routers/sessions.ts`); `enabled` appears in none of them.
 // `setRole` is the arm that genuinely strands a live tab, and it emits.
 
+import { OWNER_ROLES } from "@orb/contracts/identity";
 import { users } from "@orb/db";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { SetEnabledParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
 import { isBootstrapOwnerRole, requireAdmin } from "../guard.ts";
 import { commitAuditedWrite } from "../persistence/audited-write.ts";
 import { loadUser, toAdminUserData, userCols } from "../persistence/queries.ts";
-
-const OWNER_ROLE = "owner";
 
 export function createSetEnabled(ctx: AdminContext): AdminService["setEnabled"] {
   return async (params: SetEnabledParams) => {
@@ -60,7 +59,7 @@ export function createSetEnabled(ctx: AdminContext): AdminService["setEnabled"] 
       write: ctx.db
         .update(users)
         .set({ enabled })
-        .where(and(eq(users.id, userId), ne(users.role, OWNER_ROLE)))
+        .where(and(eq(users.id, userId), notInArray(users.role, [...OWNER_ROLES])))
         .returning(userCols),
       entry: {
         actorUserId: params.principal.userId,
