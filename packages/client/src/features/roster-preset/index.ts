@@ -5,7 +5,5 @@
 
 export { rosterPresetHomeTile } from "./lib/home-rosters-tile.tsx";
 
-export {} from "./lib/roster-collection.tsx";
-
 export { rosterGroup } from "./lib/roster-group.tsx";
 export { savedRostersModal } from "./lib/saved-rosters-modal.tsx";

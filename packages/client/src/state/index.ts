@@ -235,10 +235,8 @@ export {
   useSelectedCorpusCharacterId,
   useSelectedCorpusDestination,
 } from "./corpus-selection-store.ts";
-export {} from "./create-drill-selection-store.ts";
 export { createEntityDraftStore } from "./create-entity-draft-store.ts";
 export type { KindedSelection } from "./create-kinded-selection-store.ts";
-export {} from "./create-kinded-selection-store.ts";
 // `IngestPhase`/`INGEST_PHASES` are a `databank.list` input homed in `@orb/contracts/databank`; never re-export them here.
 export {
   clearDatabankPhaseFilter,

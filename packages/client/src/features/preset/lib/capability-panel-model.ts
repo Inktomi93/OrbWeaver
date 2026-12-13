@@ -9,8 +9,9 @@ import type { EffortLevel, Range, ReasoningDisplayMode, ReasoningExecutionMode, 
 import { WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlsCarriage, SamplerServerOffer } from "@orb/contracts/preset";
 import { carriedOffer } from "@orb/contracts/preset";
+import { knobLabel } from "./preset-control-copy.ts";
 import type { SamplingKnobSpec } from "./sampling-knob-catalog.ts";
-import { SAMPLING_KNOB_CATALOG, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
+import { SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
 import { WHOLE_CONTEXT_LABEL } from "./sent-as-names.ts";
 
 /** One renderable sampling knob — a spec PLUS the range of the route that carries it. */
@@ -48,14 +49,14 @@ export function samplerStagesFor(controls: ControlsCarriage): readonly SamplerSt
 export const SAMPLER_STAGE_LABELS: Readonly<Record<SamplerStage, string>> = {
   penalties: "Repetition penalties",
   dry: "DRY",
-  topNSigma: SAMPLING_KNOB_CATALOG.topNSigma.label,
-  topK: SAMPLING_KNOB_CATALOG.topK.label,
-  topA: SAMPLING_KNOB_CATALOG.topA.label,
-  typicalP: SAMPLING_KNOB_CATALOG.typicalP.label,
-  topP: SAMPLING_KNOB_CATALOG.topP.label,
-  minP: SAMPLING_KNOB_CATALOG.minP.label,
+  topNSigma: knobLabel("topNSigma"),
+  topK: knobLabel("topK"),
+  topA: knobLabel("topA"),
+  typicalP: knobLabel("typicalP"),
+  topP: knobLabel("topP"),
+  minP: knobLabel("minP"),
   xtc: "XTC",
-  temperature: SAMPLING_KNOB_CATALOG.temperature.label,
+  temperature: knobLabel("temperature"),
   adaptiveP: "Adaptive-P",
 };
 

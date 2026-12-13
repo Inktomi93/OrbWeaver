@@ -316,7 +316,6 @@ export { KEEP_MINE_NAME } from "./keep-mine-name.ts";
 export { BAND_NEW_LABEL } from "./list-band-names.ts";
 export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header-view.ts";
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
-export {} from "./log-clock.ts";
 export { logprobLine } from "./logprob-lines.ts";
 export {
   MACRO_DIAGNOSTIC_SLOT,
@@ -347,7 +346,6 @@ export type {
   UiGuestUnavailableMessage,
 } from "./plugin-ui-guest-protocol.ts";
 export { UI_GUEST_BOOT_WALL_MS, UI_GUEST_BUDGETS, UI_GUEST_WALL_MS } from "./plugin-ui-guest-protocol.ts";
-export {} from "./probe-mode.ts";
 export type { CatalogMacro, MacroCatalog, MacroPlane } from "./prompt-macros.ts";
 export {
   BUILTIN_MACRO_SUGGESTIONS,

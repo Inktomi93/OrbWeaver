@@ -10,6 +10,7 @@ import { SettingRowGroup, SettingTrackRow } from "#components";
 import type { AppFormInstance } from "#forms/editor";
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { RESPONSE_REPLAY_CHOICES, RESPONSE_REPLAY_LABELS, responseReplayChoice } from "../lib/effective-knobs.ts";
+import { knobLabel } from "../lib/preset-control-copy.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { PRESET_REPLAY_LIFETIME_NAME } from "../lib/preset-names.ts";
 
@@ -35,12 +36,12 @@ export function ResponseReplayCluster({ form, effective }: { readonly form: AppF
           <form.Field name="params.responseCache">
             {(field): ReactElement => (
               <Field
-                label="Complete-response replay"
+                label={knobLabel("responseCache")}
                 name={field.name}
                 description="Inherit preserves intentional connection-header opt-in. Off explicitly bypasses replay for this preset."
               >
                 <Select
-                  aria-label="Complete-response replay"
+                  aria-label={knobLabel("responseCache")}
                   items={RESPONSE_REPLAY_CHOICES.map((value) => ({ value, label: RESPONSE_REPLAY_LABELS[value] }))}
                   value={responseReplayChoice(field.state.value)}
                   onValueChange={(value): void => {

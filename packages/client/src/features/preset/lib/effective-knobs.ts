@@ -10,15 +10,15 @@
 // tRPC-inferred at the call site, never a re-declared contract): the effective wire view lives in
 // `@orb/contracts/preset`.
 
-import type { DeclaredRouteKey, GenerationCapability } from "@orb/contracts/inference";
-import type { EffectiveKnob, ResponseCacheSettings } from "@orb/contracts/preset";
+import type { DeclaredRouteKey } from "@orb/contracts/inference";
+import type { ResponseCacheSettings } from "@orb/contracts/preset";
 import { EFFECTIVE_PROVENANCES } from "@orb/contracts/preset";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { declaredRouteLabel } from "#lib";
-import { PRESET_EFFORT_LABEL, resolvedForLabel } from "./preset-names.ts";
-import type { SAMPLING_KNOB_CATALOG } from "./sampling-knob-catalog.ts";
-import { SAMPLING_FLAG_LABELS, SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";
+import type { PresetControlField } from "./preset-control-copy.ts";
+import { knobLabel, PRESET_CONTROL_FIELDS } from "./preset-control-copy.ts";
+import { resolvedForLabel } from "./preset-names.ts";
 
 export type EffectiveProfileRow = Pick<
   inferOutput<Trpc["preset"]["resolveEffective"]>,
@@ -58,23 +58,6 @@ export function responseReplayChoice(settings: ResponseCacheSettings | undefined
   return settings.enabled ? "on" : "off";
 }
 
-/** A resolved knob the deck's sampling catalog does not name, and the Context row the readout adds. */
-type LabelledKnob = Exclude<EffectiveKnob, keyof typeof SAMPLING_KNOB_CATALOG | keyof typeof SAMPLING_FLAG_LABELS> | "maxContextTokens";
-
-/** The DISPLAY name for one resolved knob the deck does not name. The read is keyed by SCHEMA names
- *  (`maxOutputTokens`), and a readout that prints those is showing the eye a wire identifier instead of a datum label.
- *  A total record, so a new effective knob fails `tsc` until it has a name. */
-const KNOB_LABELS: Readonly<Record<LabelledKnob, string>> = {
-  effort: PRESET_EFFORT_LABEL,
-  thinkingBudgetTokens: "Thinking budget",
-  thinkingDisplay: "Reasoning display",
-  reasoningMode: "Reasoning mode",
-  maxOutputTokens: "Max output",
-  maxContextTokens: "Context",
-  verbosity: "Verbosity",
-  replyMedia: "Reply pictures",
-};
-
 /** What a knob's row says while the server's Mirostat branch replaces it: the value still rides, and nothing runs it. */
 export const MIROSTAT_SKIPPED_GLOSS = "not run while Mirostat is on";
 
@@ -87,42 +70,21 @@ export function mirostatSkipped(effective: EffectiveProfileRow | undefined, skip
 
 const SERVER_DEFAULT_GLOSS = "server default";
 
-/** A sampling knob reads as the deck names it; the rest read as {@link KNOB_LABELS}; a key the read carries that
- *  neither names prints itself. Sentence case: this is a row label. */
-export function knobLabel(knob: string): string {
-  const deck = SAMPLING_KNOBS.find((spec) => spec.key === knob)?.label ?? (isFlagKnob(knob) ? SAMPLING_FLAG_LABELS[knob] : undefined);
-  return deck ?? (isLabelledKnob(knob) ? KNOB_LABELS[knob] : knob);
+/** A control's name inside a running sentence or list (`effort high · temp 1.0`): lowercased. */
+function knobWord(field: PresetControlField): string {
+  return knobLabel(field).toLowerCase();
 }
 
-function isLabelledKnob(knob: string): knob is LabelledKnob {
-  return Object.hasOwn(KNOB_LABELS, knob);
-}
-
-/** The same knob name inside a running sentence or list (`effort high · temp 1.0`): lowercased, except an
- *  unmapped key, which prints itself. */
-function knobWord(knob: string): string {
-  const label = knobLabel(knob);
-  return label === knob ? knob : label.toLowerCase();
-}
-
-function isFlagKnob(knob: string): knob is keyof typeof SAMPLING_FLAG_LABELS {
-  return Object.hasOwn(SAMPLING_FLAG_LABELS, knob);
-}
-
-/** Sampling-capability keys that state a fact about other knobs rather than name one (`exclusive` pairs knobs a
- *  model refuses together; `mirostatSkips` lists knobs Mirostat replaces), so the honors list never prints them. */
-const SAMPLING_CONSTRAINT_KEYS: ReadonlySet<string> = new Set(["exclusive", "mirostatSkips"] satisfies (keyof GenerationCapability["sampling"])[]);
-
-/** The Capability card's `honors …` list: one knob word per sampling key the capability advertises. */
+/** The Capability card's `honors …` list: one knob word per preset control the capability's sampling block advertises.
+ *  The block's constraint keys (`exclusive`, `mirostatSkips`) state facts about other knobs and are not controls, so the
+ *  list never prints them. */
 export function honoredKnobLabels(sampling: Readonly<Record<string, unknown>>): readonly string[] {
-  return Object.keys(sampling)
-    .filter((key) => !SAMPLING_CONSTRAINT_KEYS.has(key))
-    .map((knob) => knobWord(knob));
+  return PRESET_CONTROL_FIELDS.filter((field) => Object.hasOwn(sampling, field)).map(knobWord);
 }
 
 /** The samplers the route's SDK drops for this model, in the same words as the `honors …` list they narrow. */
-export function unsentKnobLabels(unsent: readonly string[] | undefined): readonly string[] {
-  return (unsent ?? []).map((knob) => knobWord(knob));
+export function unsentKnobLabels(unsent: readonly PresetControlField[]): readonly string[] {
+  return unsent.map(knobWord);
 }
 
 /** What a KnobRow needs to paint its inherited state: the number to ghost at + the provenance gloss. */

@@ -5,7 +5,6 @@
 // mounts for every authed principal (the entry file states the whole ruling). The hooks stay
 // internal (the bell IS the inbox surface).
 
-export {} from "./components/notification-bell.tsx";
 export { NotificationsRoom } from "./components/notifications-room.tsx";
 export { notificationDeliverySections } from "./lib/notification-delivery-section.tsx";
 export { notificationsChrome } from "./lib/notifications-chrome.tsx";

@@ -175,11 +175,11 @@ async function writeStateHalf(
     return { ok: true, wrote: false }; // nothing established (a model no-op) — no row, no write
   }
   // Merge onto the base — locks HONORED (a populate fills the model plane, never a hand-pin).
-  const nextState = applyLockedPatch(args.baseState, args.statePatch, args.baseState.fieldLocks);
+  const merged = applyLockedPatch(args.baseState, args.statePatch, args.baseState.fieldLocks);
   const snapshotId = ctx.ids.snapshot();
-  const written = await writeResyncedSnapshot(ctx.db, args.claim, nextState, { id: snapshotId, gameId: args.gameId, now: ctx.now() });
+  const written = merged.ok ? await writeResyncedSnapshot(ctx.db, args.claim, merged.state, { id: snapshotId, gameId: args.gameId, now: ctx.now() }) : merged;
   if (!written.ok) {
-    // The F1 backstop refused a contract-invalid state — drop the state half and SURFACE it (never a silent
+    // The merge or the F1 backstop refused a contract-invalid state — drop the state half and SURFACE it (never a silent
     // vanish; the same observability contract the flush's and the resync's drop honor). A hand write has no
     // variant to name, so the drop reports `variantId: null`.
     ctx.onFlushDropped({ chatId: args.chatId, gameId: args.gameId, variantId: null, reason: written.reason });

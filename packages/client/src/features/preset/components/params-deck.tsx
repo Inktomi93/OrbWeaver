@@ -72,6 +72,7 @@ import {
 } from "../lib/capability-panel-model.ts";
 import type { EffectiveProfileRow } from "../lib/effective-knobs.ts";
 import { MIROSTAT_SKIPPED_GLOSS, mirostatSkipped } from "../lib/effective-knobs.ts";
+import { knobLabel } from "../lib/preset-control-copy.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { APP_DEFAULT_LABEL, MODEL_DEFAULT_LABEL, PRESET_EFFORT_LABEL, PRESET_REASONING_SEED_LABEL } from "../lib/preset-names.ts";
 import {
@@ -82,7 +83,6 @@ import {
   thinkingDisplayItems,
   thinkingDisplayLabel,
 } from "../lib/preset-nav.ts";
-import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 import { CapabilityGate, CapabilityGatePending } from "./capability-gate.tsx";
 import { KnobGrid, KnobRow } from "./knob-row.tsx";
 import { KnobSentAs } from "./knob-sent-as.tsx";
@@ -240,9 +240,7 @@ function SamplingCluster({
         <SettingRowGroup>
           <SettingTrackRow>
             <form.AppField name="params.seed">
-              {(field): ReactElement => (
-                <field.NumberField hint="A fixed seed makes sampling reproducible." label={SAMPLING_FLAG_LABELS.seed} placeholder="random" />
-              )}
+              {(field): ReactElement => <field.NumberField hint="A fixed seed makes sampling reproducible." label={knobLabel("seed")} placeholder="random" />}
             </form.AppField>
           </SettingTrackRow>
         </SettingRowGroup>

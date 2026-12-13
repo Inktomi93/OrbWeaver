@@ -14,10 +14,10 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import type { AppFormInstance } from "#forms/editor";
 import { SAMPLER_STAGE_LABELS } from "../lib/capability-panel-model.ts";
+import { knobLabel } from "../lib/preset-control-copy.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
-import { SAMPLING_FLAG_LABELS } from "../lib/sampling-knob-catalog.ts";
 
-const LEGEND = SAMPLING_FLAG_LABELS.samplerOrder;
+const LEGEND = knobLabel("samplerOrder");
 const HINT = "The order the server applies its samplers in. Drag a row, or focus its grip and use Space and the arrow keys.";
 const FIXED_LAST_GLOSS = "always runs last";
 

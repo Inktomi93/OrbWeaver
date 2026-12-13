@@ -3,7 +3,3 @@
 // registry). Every tile is exported by the feature that owns its data + intent; home imports none of them.
 
 export { makeHomeSection } from "./lib/home-section.tsx";
-
-export {} from "./lib/order-home-tiles.ts";
-
-export {} from "./surfaces/home-surface.tsx";

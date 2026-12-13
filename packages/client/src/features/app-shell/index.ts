@@ -6,9 +6,6 @@
 
 export { AppToaster } from "./components/app-toaster.tsx";
 export { BootVeil } from "./components/boot-veil.tsx";
-export {} from "./components/you-sheet.tsx";
-
-export {} from "./hooks/use-shell-layout.ts";
 
 // The five app-shell-owned appearance SECTIONS (SET-SEAMS stage 1): app-shell reads these knobs (the shell
 // scope tokens, the content-width clamp, `data-elevation`, the root appearance channel, the reading scope, the
