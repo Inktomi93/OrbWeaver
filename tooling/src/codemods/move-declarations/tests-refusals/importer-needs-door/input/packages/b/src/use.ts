@@ -1,3 +1,3 @@
-import { moved } from "@orb/a";
+import { moved } from "@orb/a/x";
 
 export const used = moved;
