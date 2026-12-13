@@ -14,11 +14,25 @@
 //   the review ledger": `file:Home.member` or `file:name`, which names no line, offset or ordinal either.
 // - The syntax context is the census's own (./census.ts `contextOf`), so a plan row and a census shape use one
 //   vocabulary.
+// - A local the target is destructured or assigned into is followed to a fixpoint, each local once and with no depth
+//   bound: an alias of an alias is as much a site as the first.
+// - A member target also reads its quoted spellings through the literal search (../literal-hits.ts `searchLiterals`),
+//   which keeps a string only where the checker ties it to the member, and each constant spelling the member, to the
+//   element accesses it keys. Find-references links neither.
 
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import type { Node, NoSubstitutionTemplateLiteral, SourceFile, StringLiteral } from "@typescript/native/ast";
+import { extname } from "node:path";
+import type {
+  AsExpression,
+  Node,
+  NonNullExpression,
+  NoSubstitutionTemplateLiteral,
+  ParenthesizedExpression,
+  SatisfiesExpression,
+  SourceFile,
+  StringLiteral,
+} from "@typescript/native/ast";
 import {
+  getTokenAtPosition,
   isArrayBindingPattern,
   isArrowFunction,
   isAsExpression,
@@ -30,6 +44,7 @@ import {
   isElementAccessExpression,
   isExportAssignment,
   isExportSpecifier,
+  isExpression,
   isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
@@ -41,6 +56,7 @@ import {
   isJsxClosingElement,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
+  isLiteralTypeNode,
   isMethodDeclaration,
   isNamespaceImport,
   isNewExpression,
@@ -58,22 +74,31 @@ import {
   isStringLiteral,
   isTaggedTemplateExpression,
   isTypeNode,
+  isTypeReferenceNode,
   isVariableDeclaration,
   ModifierFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle, ReferencedSymbolEntry, Type } from "@typescript/native/sync";
-import { SymbolFlags } from "@typescript/native/sync";
+import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import { editorColumnOf, editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
-import { gitGrep } from "../literal-hits.ts";
+import type { FileType, HitKind, LiteralSearch } from "../literal-hits.ts";
+import { fileType, GIT_GREP_FLAGS, HIT_KINDS as HIT_KIND_ORDER, searchLiterals, WORD_GREP_FLAGS } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
-import { aliasTarget, constituents, DEFAULT_LIBRARY, declarationKeys, eachDescendant, hasFlag, sameNode } from "../native.ts";
+import { aliasTarget, constituents, DEFAULT_LIBRARY, declarationKeys, eachDescendant, hasFlag, sameNode, slotProperties } from "../native.ts";
 import { programsApart } from "../worlds.ts";
 import { contextOf, contextShape, contextSignature, Slots } from "./census.ts";
+import type { CoupledDecl } from "./coupled.ts";
+import { COUPLED_LEFT_OUT, coupledOf } from "./coupled.ts";
 import type { DryRunEdit, EditTrialReport, PlannedPlace } from "./edit-trial.ts";
 import { editTrial } from "./edit-trial.ts";
+import type { BlameOptions, Provenance, Sweep } from "./provenance.ts";
+import { FileTexts, originsOf, windowOf } from "./provenance.ts";
+import type { Reconcile, ReconcileAsk } from "./reconcile.ts";
+import { reconcileOf } from "./reconcile.ts";
+import type { GraphFacts } from "./state.ts";
 
 /**
  * What a site does, read from its syntax alone, first match wins. `literal`: a string literal. `doc`: inside a doc
@@ -89,10 +114,10 @@ export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
  * How a site hides from a syntax census of the target's name. `alias`: found through another symbol's group, or a
  * renaming import or export. `destructure`: inside a binding pattern. `computed-key`: inside a computed property name,
  * or the key of an element access. `hand-off`: passed whole, through parentheses and assertions, as an argument.
- * `rebound`: a use of a local the target was destructured or assigned into, which find-references does not link back
- * (`const { getLog } = await import(...)`).
+ * `rebound`: a use of a local the target was destructured or assigned into, at any depth, which find-references does not
+ * link back (`const { getLog } = await import(...)`). `string-key`: a string that spells a member by its text.
  */
-export const HIDING_TAGS = ["alias", "destructure", "computed-key", "hand-off", "rebound"] as const;
+export const HIDING_TAGS = ["alias", "destructure", "computed-key", "hand-off", "rebound", "string-key"] as const;
 export type HidingTag = (typeof HIDING_TAGS)[number];
 
 /** Why a reference find-references answered is not a planned site: outside the `--files` scope, in a file the merged
@@ -138,6 +163,39 @@ export interface PlannedSite {
   readonly declaredIn?: string;
   /** Type mode: how the site's type holds the target. */
   readonly match?: TypeMatch;
+  /** `--provenance`: the commit that last wrote the site's line, its scope and the lines around it. */
+  readonly provenance?: Provenance;
+}
+
+/** One text-only occurrence: `path:line`, where it sits by the literal search's own classifier (../literal-hits.ts
+ *  `HIT_KINDS`), how its file is read, and its enclosing symbol path where the program holds the file. */
+export interface TextHit {
+  readonly at: string;
+  readonly kind: HitKind;
+  readonly fileType: FileType;
+  readonly scope: string | null;
+  readonly provenance?: Provenance;
+}
+
+/** What the text pass read: the tracked files `git ls-files` lists, the files a hit sits in, the ignored paths it left
+ *  out, and the grep it ran. */
+export interface TextReceipt {
+  readonly searched: number;
+  readonly matched: number;
+  readonly ignored: number;
+  readonly args: readonly string[];
+}
+
+/** The second method: every occurrence of the target's last name in the tracked tree on a line that holds no site. */
+export interface TextOnly {
+  readonly receipt: TextReceipt;
+  /** Each in-scope TypeScript `path:line`. */
+  readonly typescript: readonly string[];
+  /** Every other file's `path:line`, by extension, over the whole tree: docs, styles, configs and markup. */
+  readonly byExtension: Readonly<Record<string, readonly string[]>>;
+  /** The occurrences by where they sit. */
+  readonly kinds: Readonly<Partial<Record<HitKind, number>>>;
+  readonly hits: readonly TextHit[];
 }
 
 /** One context shape among a target's sites, the row a codemod's fixture matrix takes a case from. */
@@ -167,12 +225,19 @@ export interface TargetPlan {
   readonly census: readonly CensusRow[];
   /** Symbol mode: the references find-references answered that are not sites, by reason. */
   readonly unplaced: Readonly<Record<UnplacedReason, number>>;
-  /** The second method: each in-scope `path:line` of the tracked tree that spells the target's name as a word and holds
-   *  no site (a comment, a string, another binding of the name); null for a root with no git checkout. */
-  readonly textOnly?: readonly string[] | null;
+  /** The second method (a comment, a string, another binding of the name, a doc); null for a root with no git checkout. */
+  readonly textOnly?: TextOnly | null;
   /** The run's positive control: the target's own declaration among its sites, when its file is in scope. */
   readonly control?: TargetControl;
+  /** Whether the string-key pass ran: a member target in a git checkout. */
+  readonly stringKeys: StringKeyPass;
+  /** `--coupled`: each declaration the built graph ties the target to (./coupled.ts). */
+  readonly coupled?: readonly CoupledDecl[];
 }
+
+/** Whether a target's string-key pass searched, or why it did not. */
+export const STRING_KEY_PASSES = ["searched", "no-git", "not-a-member"] as const;
+export type StringKeyPass = (typeof STRING_KEY_PASSES)[number];
 
 /** Whether a target found its own declaration, which find-references always answers. */
 export const TARGET_CONTROLS = ["declaration-found", "declaration-missing", "out-of-scope"] as const;
@@ -190,6 +255,12 @@ export interface SitesReport {
   readonly check: Readonly<Record<CheckVerdict, readonly string[]>> | null;
   /** The edit trial of a codemod dry run; null without `--trial`. */
   readonly trial: EditTrialReport | null;
+  /** `--coupled`: the graph relations the closure does not follow, with the reason; null without `--coupled`. */
+  readonly coupledLeftOut: typeof COUPLED_LEFT_OUT | null;
+  /** `--reconcile`: the codemod's keys against the plan; null without `--reconcile`. */
+  readonly reconcile: Reconcile | null;
+  /** `--provenance`: the files blamed, the wall time it took and the sweeps blame walked past; null without it. */
+  readonly blame: { readonly files: number; readonly wallMs: number; readonly sweeps: readonly Sweep[] } | null;
   readonly limits: readonly string[];
 }
 
@@ -197,7 +268,8 @@ const KEY_RULE =
   "<path from the repository root>#<enclosing names, outermost first, joined by '.', or 'module'>#<0-based ordinal among sites of the same kind in that enclosing path, in source order>";
 
 const SITE_LIMITS: readonly string[] = [
-  "Symbol mode sees what find-references links to the declaration: a string key under a keyof constraint, a computed key and a name read from data are no reference.",
+  "Symbol mode sees what find-references links to the declaration, the locals it is bound into, and for a member, each string the checker ties to it and each element access keyed by a constant spelling it: a key under a keyof constraint and a name read from data are no site.",
+  "The string-key pass needs a git checkout (stringKeys: no-git) and follows a constant to its element accesses only, never through a second binding.",
   "Type mode asks the type of every identifier, call and string literal in scope: a value held only inside an expression that is neither (a parenthesized or asserted value, an element access) shows only at its names.",
   "Type mode matches a type by identity: a structurally equal type the checker builds apart, or a narrowed arm of the target, is not a site.",
   "The merged program reads no world apart (worldsApart) and no file outside every world: their sites are not planned.",
@@ -211,8 +283,8 @@ const TARGET_JOIN = "#";
 const ROW_JOIN = ":";
 const OWN_GROUP = "own";
 const SHOWN_SAMPLES = 3;
-const GIT_DIR = ".git";
 const TYPESCRIPT_FILE = /\.[cm]?tsx?$/u;
+const NO_EXTENSION = "(none)";
 
 // The tree-sitter grammar spells a constructor as a method named `constructor`.
 const CONSTRUCTOR_NAME = "constructor";
@@ -346,7 +418,8 @@ export function referenceKind(node: Node): ReferenceKind {
   return isConstructed(node) ? "new" : "value";
 }
 
-const isWrapper = (node: Node): boolean => isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node);
+const isWrapper = (node: Node): node is ParenthesizedExpression | AsExpression | SatisfiesExpression | NonNullExpression =>
+  isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node);
 
 // Passed whole as an argument, or spread into one, through parentheses and assertions.
 function isHandedOff(node: Node): boolean {
@@ -375,6 +448,7 @@ export function hidingTags(node: Node, group: string | undefined, rebound = fals
     "computed-key": () => isComputedKey(node),
     "hand-off": () => isHandedOff(node),
     rebound: () => rebound,
+    "string-key": () => isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node),
   };
   return HIDING_TAGS.filter((tag) => tests[tag]());
 }
@@ -577,9 +651,12 @@ function placeOf(
 }
 
 interface PlanAsk {
+  /** The literal search of a name over the tracked tree, run once per name; null without a git checkout. */
+  readonly search: (name: string) => LiteralSearch | null;
   readonly asked: string;
   readonly scope: WalkScope;
   readonly names: readonly string[];
+  readonly facts: GraphFacts | null;
 }
 
 // Every in-scope site find-references gives the declaration `name`, each group labelled, and the rest by reason.
@@ -597,14 +674,26 @@ function referenceSites(
     .map((group, at) => ({ group, label: labels[at] ?? OWN_GROUP }))
     .toSorted((a, b) => Number(b.label === OWN_GROUP) - Number(a.label === OWN_GROUP));
   const collected = new Collected(world, scope);
-  collected.add(ordered, false);
-  // One step past find-references: the uses of each local the target was destructured or assigned into.
-  const locals = collected.found.flatMap(({ node }) => boundLocal(node) ?? []);
-  const localGroups = world.batch(locals.map((local) => world.referencedSymbolsOf(local)));
-  collected.add(
-    localGroups.flatMap((held, at) => held.map((group) => ({ group, label: locals[at]?.getText() ?? OWN_GROUP }))),
-    true,
-  );
+  let reached = collected.add(ordered, false);
+  // Past find-references to a fixpoint: the uses of each local the target was destructured or assigned into, then of each
+  // local those were bound into. Each local is followed once, so a cycle of assignments ends.
+  const followed = new Set<string>();
+  while (reached.length > 0) {
+    const locals = reached.flatMap(({ node, file }) => {
+      const local = boundLocal(node);
+      const place = local === undefined ? "" : `${file}:${String(local.pos)}`;
+      if (local === undefined || followed.has(place)) {
+        return [];
+      }
+      followed.add(place);
+      return [local];
+    });
+    const localGroups = world.batch(locals.map((local) => world.referencedSymbolsOf(local)));
+    reached = collected.add(
+      localGroups.flatMap((held, at) => held.map((group) => ({ group, label: locals[at]?.getText() ?? OWN_GROUP }))),
+      true,
+    );
+  }
   return { found: collected.found, unplaced: collected.unplaced };
 }
 
@@ -621,7 +710,9 @@ class Collected {
     this.#scope = scope;
   }
 
-  add(groups: readonly { readonly group: ReferencedSymbolEntry; readonly label: string }[], rebound: boolean): void {
+  /** Add each group's references; returns the sites this call found first. */
+  add(groups: readonly { readonly group: ReferencedSymbolEntry; readonly label: string }[], rebound: boolean): readonly Found[] {
+    const before = this.found.length;
     const world = this.#world;
     const nodes = world.batch(groups.map(({ group }) => resolved(group.references)));
     const homes = world.batch(groups.map(({ group }) => declaredInOf(world, group.definition)));
@@ -631,6 +722,7 @@ class Collected {
         this.#place(placeOf(world.fileOf(handle), nodes[at]?.[index], this.#scope), { group: label, declaredIn, rebound });
       }
     }
+    return this.found.slice(before);
   }
 
   #place(placed: ReturnType<typeof placeOf>, found: { readonly group: string; readonly declaredIn: string; readonly rebound: boolean }): void {
@@ -656,15 +748,176 @@ function boundLocal(node: Node): Node | undefined {
   return isVariableDeclaration(value.parent) && sameNode(value.parent.initializer, value) && isIdentifier(value.parent.name) ? value.parent.name : undefined;
 }
 
+// Declarations whose name is a member's: the string-key pass reads their quoted spellings.
+const MEMBER_DECLARATIONS = new Set<SyntaxKind>([
+  SyntaxKind.PropertySignature,
+  SyntaxKind.PropertyDeclaration,
+  SyntaxKind.PropertyAssignment,
+  SyntaxKind.ShorthandPropertyAssignment,
+  SyntaxKind.MethodSignature,
+  SyntaxKind.MethodDeclaration,
+  SyntaxKind.GetAccessor,
+  SyntaxKind.SetAccessor,
+  SyntaxKind.EnumMember,
+]);
+
+// The text a member is read by: its identifier, or its quoted name. A computed or private name has none a string spells.
+function memberText(name: Node): string | undefined {
+  if (!MEMBER_DECLARATIONS.has(name.parent.kind)) {
+    return undefined;
+  }
+  return isIdentifier(name) || isStringLiteral(name) ? name.text : undefined;
+}
+
+// The constant a string spells whole: `const KEY = "role"`, through `as const`, parentheses and `satisfies`.
+function constantOf(token: Node): Node | undefined {
+  let value = token;
+  while (isWrapper(value.parent)) {
+    value = value.parent;
+  }
+  const { parent } = value;
+  return isVariableDeclaration(parent) && sameNode(parent.initializer, value) && isIdentifier(parent.name) ? parent.name : undefined;
+}
+
+// The value an element access keyed by `key` reads its member off, with parentheses and assertions taken off.
+function keyedReceiver(key: Node): Node | undefined {
+  const access = key.parent;
+  if (!(isElementAccessExpression(access) && sameNode(access.argumentExpression, key))) {
+    return undefined;
+  }
+  let value: Node = access.expression;
+  while (isWrapper(value)) {
+    value = value.expression;
+  }
+  return value;
+}
+
+// The member's quoted spellings the checker ties to it, each string a `keyof` slot types beside a value the member
+// belongs to, and each constant that spells it whole with the element accesses it keys. Null without a git checkout.
+function stringKeySites(world: NativeWorld, texts: PlanAsk["search"], name: Node, scope: WalkScope): readonly Found[] | null {
+  const text = memberText(name);
+  const search = text === undefined ? null : texts(text);
+  if (text === undefined || search === null) {
+    return null;
+  }
+  const [symbol] = world.symbolsAt([name]);
+  const member: MemberAsk = { keys: new Set(symbol === undefined ? [] : declarationKeys(symbol)), text, scope };
+  const held = (search.hits.get(text) ?? []).flatMap((hit) => {
+    const token = hitToken(world, hit, scope);
+    return token === undefined ? [] : [{ file: hit.file, token, ties: [...(search.resolved.get(hit) ?? []), ...(search.owned.get(hit) ?? [])] }];
+  });
+  const owned = held.filter(({ ties }) => ties.some((key) => member.keys.has(key)));
+  const rest = held.filter((each) => !owned.includes(each) && isLiteralCandidate(each.token));
+  const keyed = keyofSpelled(world, rest, member);
+  const constants = constantKeyed(
+    world,
+    rest.flatMap(({ token }) => constantOf(token) ?? []),
+    member,
+  );
+  const spelled = rest.filter(({ token }) => {
+    const constant = constantOf(token);
+    return constant !== undefined && constants.keying.has(constant);
+  });
+  return [...[...owned, ...keyed, ...spelled].map(({ token, file }): Found => ({ node: token, file, group: OWN_GROUP })), ...constants.uses];
+}
+
+// What the string-key pass asks of a member: its declarations, its text and the scope its sites keep to.
+interface MemberAsk {
+  readonly keys: ReadonlySet<string>;
+  readonly text: string;
+  readonly scope: WalkScope;
+}
+
+// The token a literal hit sits on, for an in-scope hit in a file the program holds.
+function hitToken(
+  world: NativeWorld,
+  hit: { readonly file: string; readonly offset: number | null; readonly graph: boolean },
+  scope: WalkScope,
+): Node | undefined {
+  const source = hit.graph && hit.offset !== null && inScope(scope, hit.file) ? world.source(hit.file) : undefined;
+  return source === undefined || hit.offset === null ? undefined : getTokenAtPosition(source, hit.offset);
+}
+
+// The values or types a string sits beside as a key: the other type arguments of `Pick<Row, "role">`, or the other
+// arguments of a call whose parameter types the string as something narrower than `string`.
+function keySiblings(token: Node): { readonly siblings: readonly Node[]; readonly call: boolean } {
+  const { parent } = token;
+  const reference = isLiteralTypeNode(parent) ? parent.parent : undefined;
+  if (reference !== undefined && isTypeReferenceNode(reference)) {
+    return { siblings: (reference.typeArguments ?? []).filter((argument) => !sameNode(argument, parent)), call: false };
+  }
+  if (isCallExpression(parent) && parent.arguments.some((argument) => sameNode(argument, token))) {
+    return { siblings: parent.arguments.filter((argument) => !sameNode(argument, token)), call: true };
+  }
+  return { siblings: [], call: false };
+}
+
+// The strings a `keyof` slot types: beside a value or type whose `text` member is the target, in a slot that is no plain
+// `string`. A string handed to a plain `string` parameter beside the value is data, not a key.
+function keyofSpelled<T extends { readonly token: Node }>(world: NativeWorld, candidates: readonly T[], { keys, text }: MemberAsk): readonly T[] {
+  const { checker } = world;
+  const answers = world.batch(
+    candidates.map(function* ({ token }): APIRequestGenerator<boolean> {
+      const { siblings, call } = keySiblings(token);
+      if (siblings.length === 0) {
+        return false;
+      }
+      const slot = call && isExpression(token) ? yield* checker.getContextualType.gen(token) : undefined;
+      if (call && (slot === undefined || hasFlag(slot.flags, TypeFlags.String))) {
+        return false;
+      }
+      for (const sibling of siblings) {
+        const members = yield* slotProperties(checker, yield* checker.getTypeAtLocation.gen(sibling), text);
+        if (members.some((member) => declarationKeys(member).some((key) => keys.has(key)))) {
+          return true;
+        }
+      }
+      return false;
+    }),
+  );
+  return candidates.filter((_, at) => answers[at] === true);
+}
+
+// Each in-scope use of a constant as an element access's key on a value whose `text` member is the target, and the
+// constants that key at least one: a constant no access keys by is only a string.
+function constantKeyed(
+  world: NativeWorld,
+  constants: readonly Node[],
+  { keys, text, scope }: MemberAsk,
+): { readonly uses: readonly Found[]; readonly keying: ReadonlySet<Node> } {
+  const groups = world.batch(constants.map((constant) => world.referencedSymbolsOf(constant)));
+  const handles = groups.flatMap((held, owner) => held.flatMap(({ references }) => references.map((handle) => ({ handle, owner }))));
+  const [nodes = []] = world.batch([resolved(handles.map(({ handle }) => handle))]);
+  const uses = handles.flatMap(({ handle, owner }, at) => {
+    const placed = placeOf(world.fileOf(handle), nodes[at], scope);
+    const receiver = "reason" in placed ? undefined : keyedReceiver(placed.node);
+    return "reason" in placed || receiver === undefined ? [] : [{ ...placed, receiver, owner }];
+  });
+  const { checker } = world;
+  const members = world.batch(
+    uses.map(function* ({ receiver }) {
+      return yield* slotProperties(checker, yield* checker.getTypeAtLocation.gen(receiver), text);
+    }),
+  );
+  const keying = uses.filter((_, at) => (members[at] ?? []).some((member) => declarationKeys(member).some((key) => keys.has(key))));
+  return {
+    uses: keying.map(({ node, file }) => ({ node, file, group: OWN_GROUP })),
+    keying: new Set(keying.flatMap(({ owner }) => constants[owner] ?? [])),
+  };
+}
+
 // A target's plan, and its sites' places for the edit trial.
 interface Planned {
   readonly plan: TargetPlan;
   readonly places: readonly PlannedPlace[];
 }
 
-function symbolPlan(world: NativeWorld, { asked, scope, names }: PlanAsk): Planned {
+function symbolPlan(world: NativeWorld, { search, asked, scope, names, facts }: PlanAsk): Planned {
   const { name, file, source } = targetName(world, asked);
-  const { found, unplaced } = referenceSites(world, name, scope);
+  const references = referenceSites(world, name, scope);
+  const keyed = stringKeySites(world, search, name, scope);
+  const placed = new Set(references.found.map(({ node, file: path }) => `${path}:${String(node.pos)}:${String(node.end)}`));
+  const found = [...references.found, ...(keyed ?? []).filter(({ node, file: path }) => !placed.has(`${path}:${String(node.pos)}:${String(node.end)}`))];
   const { sites, places } = keySites(found, world, names);
   const plan: TargetPlan = {
     asked,
@@ -678,10 +931,32 @@ function symbolPlan(world: NativeWorld, { asked, scope, names }: PlanAsk): Plann
       sites.map(({ kind }) => kind),
     ),
     census: censusOf(sites),
-    unplaced,
+    unplaced: references.unplaced,
+    stringKeys: stringKeyPass(name, keyed),
+    ...coupledPart(world, facts, name),
   };
   return { plan, places };
 }
+
+const stringKeyPass = (name: Node, keyed: readonly Found[] | null): StringKeyPass => {
+  if (keyed !== null) {
+    return "searched";
+  }
+  return memberText(name) === undefined ? "not-a-member" : "no-git";
+};
+
+// `--coupled`: the declarations the built graph ties the target's declaration to.
+const coupledPart = (world: NativeWorld, facts: GraphFacts | null, name: Node): { readonly coupled?: readonly CoupledDecl[] } =>
+  facts === null
+    ? {}
+    : {
+        coupled: coupledOf(
+          world,
+          facts,
+          name.parent,
+          (declaration) => `${world.fileOfSource(declaration.getSourceFile())}${ROW_JOIN}${declarationPath(declaration)}`,
+        ),
+      };
 
 // How `type` holds the target: itself, or a union holding every arm of it.
 function* holds(type: Type, target: Type, arms: ReadonlySet<number>): APIRequestGenerator<TypeMatch | null> {
@@ -703,7 +978,7 @@ const isLiteralCandidate = (node: Node): node is StringLiteral | NoSubstitutionT
 // Files a type pass reads per round: each round's answers are released before the next, so the pass holds one round's.
 const TYPE_FILES_PER_ROUND = 64;
 
-function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames }: PlanAsk): Planned {
+function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames, facts }: PlanAsk): Planned {
   const { name, file, source } = targetName(world, asked);
   const { checker } = world;
   const [target] = world.batch([
@@ -763,6 +1038,8 @@ function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames }: Pla
     ),
     census: censusOf(sites),
     unplaced: references.unplaced,
+    stringKeys: "not-a-member",
+    ...coupledPart(world, facts, name),
   };
   return { plan, places };
 }
@@ -793,22 +1070,52 @@ export interface SitesAsk {
   readonly check: readonly string[] | null;
   /** A codemod dry run's edits to load into a throwaway snapshot (./edit-trial.ts); null runs no trial. */
   readonly trial: readonly DryRunEdit[] | null;
+  /** A codemod's keyed dry run and the lane's reasons, reconciled against the plan (./reconcile.ts); null runs none. */
+  readonly reconcile: ReconcileAsk | null;
+  /** `--provenance`: the context lines on each side of a hit and how blame treats sweeps; null blames nothing. */
+  readonly provenance: ({ readonly context: number } & BlameOptions) | null;
 }
 
 // The name a target's declaration path ends in: the word a text search looks for.
 const lastName = (asked: string): string => asked.slice(Math.max(asked.lastIndexOf(TARGET_JOIN), asked.lastIndexOf(NAME_JOIN)) + 1);
 
-// The second method: each in-scope line of the tracked tree that spells the target's name as a word and holds no site.
-// Null for a root with no git checkout.
-function textOnly(root: string, plan: TargetPlan, scope: WalkScope): readonly string[] | null {
-  if (!existsSync(join(root, GIT_DIR))) {
+// The second method over the literal search's own hits: each occurrence of the target's last name on a line no site
+// holds. TypeScript keeps to the scope the sites keep to; any other file counts tree-wide, since a doc, a style or a config
+// is where a text control finds what the checker cannot.
+function textOnly(world: NativeWorld, search: LiteralSearch | null, plan: TargetPlan, scope: WalkScope): TextOnly | null {
+  if (search === null) {
     return null;
   }
+  const name = lastName(plan.asked);
   const sited = new Set(plan.sites.map(({ path, line }) => `${path}:${String(line)}`));
-  return gitGrep(root, null, ["-w", "-F", lastName(plan.asked)])
-    .filter(({ file }) => inScope(scope, file) && TYPESCRIPT_FILE.test(file))
-    .map(({ file, line }) => `${file}:${String(line)}`)
-    .filter((at) => !sited.has(at));
+  const all = search.hits.get(name) ?? [];
+  const typescript = (file: string): boolean => TYPESCRIPT_FILE.test(file);
+  const hits = all.filter(({ at, file }) => !sited.has(at) && (!typescript(file) || inScope(scope, file)));
+  const byExtension = new Map<string, Set<string>>();
+  for (const { at, file } of hits.filter(({ file: path }) => !typescript(path))) {
+    byExtension.getOrInsertComputed(extname(file) || NO_EXTENSION, () => new Set()).add(at);
+  }
+  return {
+    receipt: {
+      searched: search.files,
+      matched: new Set(all.map(({ file }) => file)).size,
+      ignored: search.ignored,
+      args: [...GIT_GREP_FLAGS, ...WORD_GREP_FLAGS, `<word pattern of ${name}>`],
+    },
+    typescript: [...new Set(hits.filter(({ file }) => typescript(file)).map(({ at }) => at))],
+    byExtension: Object.fromEntries([...byExtension].map(([extension, lines]) => [extension, [...lines]])),
+    kinds: tally(
+      HIT_KIND_ORDER,
+      hits.map(({ kind }) => kind),
+    ),
+    hits: hits.map(({ at, kind, file, offset, graph }) => ({ at, kind, fileType: fileType(file), scope: hitScope(world, { file, offset, graph }) })),
+  };
+}
+
+// A held file's hit's enclosing symbol path; null for a file the program does not hold.
+function hitScope(world: NativeWorld, hit: { readonly file: string; readonly offset: number | null; readonly graph: boolean }): string | null {
+  const source = hit.graph && hit.offset !== null ? world.source(hit.file) : undefined;
+  return source === undefined || hit.offset === null ? null : enclosingNames(getTokenAtPosition(source, hit.offset));
 }
 
 // The run's own positive control: a target declared in scope must find its own declaration among its sites.
@@ -819,11 +1126,18 @@ function controlOf(plan: TargetPlan, scope: WalkScope): TargetControl {
   return plan.sites.some(({ kind, rowKey }) => kind === "declaration" && rowKey === plan.rowKey) ? "declaration-found" : "declaration-missing";
 }
 
-/** The site plan of every asked symbol and type over the session's merged program, and the edit trial when asked. */
-export function sitesPass(world: NativeWorld, ask: SitesAsk): SitesReport {
-  const asking = (asked: string): PlanAsk => ({ asked, scope: ask.files, names: ask.inScope });
+/** The site plan of every asked symbol and type over the session's merged program, the edit trial when asked, and with
+ *  a built graph's `facts`, each target's coupled declarations. */
+export function sitesPass(world: NativeWorld, ask: SitesAsk, facts: GraphFacts | null = null): SitesReport {
+  const searched = new Map<string, LiteralSearch | null>();
+  const search = (name: string): LiteralSearch | null => searched.getOrInsertComputed(name, () => searchLiterals(ask.root, world, [name]));
+  const asking = (asked: string): PlanAsk => ({ search, asked, scope: ask.files, names: ask.inScope, facts });
   const planned = [...ask.symbols.map((asked) => symbolPlan(world, asking(asked))), ...ask.types.map((asked) => typePlan(world, asking(asked)))];
-  const targets = planned.map(({ plan }) => ({ ...plan, textOnly: textOnly(ask.root, plan, ask.files), control: controlOf(plan, ask.files) }));
+  const targets = planned.map(({ plan }) => ({
+    ...plan,
+    textOnly: textOnly(world, search(lastName(plan.asked)), plan, ask.files),
+    control: controlOf(plan, ask.files),
+  }));
   return {
     keyRule: KEY_RULE,
     kinds: REFERENCE_KINDS,
@@ -835,6 +1149,60 @@ export function sitesPass(world: NativeWorld, ask: SitesAsk): SitesReport {
       ask.trial === null
         ? null
         : editTrial(world, { root: ask.root, edits: ask.trial, planned: planned.flatMap(({ places }) => places), scopeOf: enclosingNames }),
+    coupledLeftOut: facts === null ? null : COUPLED_LEFT_OUT,
+    reconcile: ask.reconcile === null ? null : reconcileOf(targets, ask.reconcile),
+    blame: null,
     limits: SITE_LIMITS,
   };
+}
+
+/** The report with `--provenance` filled in: each site's and text-only hit's origin, scope and context window, and the
+ *  reconcile again, so each one-sided key shows its origin. Blame runs only when the ask names provenance. */
+export async function withProvenance(world: NativeWorld, report: SitesReport, ask: SitesAsk): Promise<SitesReport> {
+  if (ask.provenance === null) {
+    return report;
+  }
+  const { context, ...options } = ask.provenance;
+  const began = performance.now();
+  const asked = report.targets.flatMap(({ sites, textOnly: text }) => [
+    ...sites.map(({ path, line }) => ({ file: path, line })),
+    ...(text?.hits ?? []).map(({ at }) => placeOfLine(at)),
+  ]);
+  const { origins, files, sweeps } = await originsOf(ask.root, asked, options);
+  const texts = new FileTexts(ask.root, (file) => world.source(file)?.text);
+  const provenance = (file: string, line: number, scope: string | null): Provenance => ({
+    origin: origins.get(`${file}:${String(line)}`) ?? null,
+    scope,
+    context: windowOf(texts.textOf(file), line, context),
+  });
+  const targets = report.targets.map((plan) => ({
+    ...plan,
+    sites: plan.sites.map((site) => ({
+      ...site,
+      provenance: provenance(site.path, site.line, site.key.slice(site.path.length + 1, site.key.lastIndexOf(KEY_JOIN))),
+    })),
+    ...(plan.textOnly === null || plan.textOnly === undefined
+      ? {}
+      : {
+          textOnly: {
+            ...plan.textOnly,
+            hits: plan.textOnly.hits.map((hit) => {
+              const { file, line } = placeOfLine(hit.at);
+              return { ...hit, provenance: provenance(file, line, hit.scope) };
+            }),
+          },
+        }),
+  }));
+  return {
+    ...report,
+    targets,
+    reconcile: ask.reconcile === null ? null : reconcileOf(targets, ask.reconcile),
+    blame: { files, wallMs: performance.now() - began, sweeps },
+  };
+}
+
+// A `path:line` as its file and line.
+function placeOfLine(at: string): { readonly file: string; readonly line: number } {
+  const split = at.lastIndexOf(ROW_JOIN);
+  return { file: at.slice(0, split), line: Number(at.slice(split + 1)) };
 }
