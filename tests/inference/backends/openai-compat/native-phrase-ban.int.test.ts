@@ -548,6 +548,21 @@ test("a turn that offers tools still runs the ban, and a reply it cuts continues
   expect(chats.map(offeredTools)).toStrictEqual([[DRAW.name], [DRAW.name], undefined]);
   expect(prefillOf(chats[2] ?? {})).toBe("Love");
   expect(result.reply).toBe("Love won.");
+  // The last attempt went without the tools, but they rode the turn: its channel says the model called none.
+  expect(result.toolCalls).toStrictEqual([]);
+});
+
+test("a cut reply on a turn that offers no tools states no tool channel", async () => {
+  const { result, chats } = await runTurn({
+    providerId: "llama-cpp",
+    lists: [{ name: "Bans", effect: WORD_EFFECT_BAN, entries: [BANNED] }],
+    params: { wordLists: ["Bans"] },
+    replies: [{ pieces: words("A testament to love. She smiled.") }, { pieces: ["Love"], finish: "length" }, { pieces: words(" won.") }],
+  });
+
+  expect(chats.map(offeredTools)).toStrictEqual([undefined, undefined, undefined]);
+  expect(result.reply).toBe("Love won.");
+  expect(result.toolCalls).toBeNull();
 });
 
 test("a route that keeps a prefill beside tools keeps them offered on the continuation of a cut reply", async () => {
