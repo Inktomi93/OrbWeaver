@@ -19,6 +19,7 @@ import {
   planObject,
   planSites,
   planString,
+  planStrings,
   planValue,
 } from "../../lib/plan.ts";
 
@@ -65,6 +66,33 @@ export interface EditOrder {
   readonly name: string;
   /** The key `pnpm unwired graph-sites --reconcile` matches: the declaration's `<path>:<Name>`, without ` (type)`, or the export site's key. */
   readonly site: string;
+  /**
+   * The files a `drop-export` specifier may re-export from: the row's file, then each file the report plans an export
+   * site in, so a barrel chain resolves. A specifier of the same name from any other module is another declaration.
+   */
+  readonly sources: readonly string[];
+}
+
+/** What the edit pass found for one order: the nodes it would remove or unexport. */
+export interface Matched {
+  readonly site: string;
+  readonly key: string;
+  readonly action: EditOrder["action"];
+  readonly matched: number;
+}
+
+// A declaration order needs at least one declaration (overloads and merges are several); a `drop-export` order is one
+// planned site, so it must match exactly one specifier, or the edit would remove a specifier the report never planned.
+const lands = (order: EditOrder, found: Matched | undefined): boolean =>
+  found !== undefined && (order.action === "drop-export" ? found.matched === 1 : found.matched > 0);
+
+/** The rows whose orders the edit pass did not each find exactly as the report planned them. */
+export function unlanded(edits: Readonly<Record<string, readonly EditOrder[]>>, found: readonly Matched[]): readonly string[] {
+  const bySite = new Map(found.map((each) => [`${each.action} ${each.site}`, each]));
+  const short = Object.values(edits)
+    .flat()
+    .filter((order) => !lands(order, bySite.get(`${order.action} ${order.site}`)));
+  return [...new Set(short.map(({ key }) => key))];
 }
 
 const ROW_KEY = /^(?<path>[^:]+):(?<name>[A-Za-z_$][\w$]*)(?: \(type\))?$/u;
@@ -235,9 +263,10 @@ export function joinRows(rows: readonly Row[], surveyed: ReadonlyMap<string, Sur
       (target?.sites ?? []).filter((site) => site.kind !== DECLARATION_KIND && site.kind !== EXPORT_KIND),
       `${APPLIED.unexport}: a read in its own file stays`,
     );
-    order(row.path, { key: row.key, action: row.disposition, name: row.name, site: `${row.path}:${row.name}` });
+    const sources = [...new Set([row.path, ...verdict.exports.map((site) => site.path)])];
+    order(row.path, { key: row.key, action: row.disposition, name: row.name, site: `${row.path}:${row.name}`, sources });
     for (const site of verdict.exports) {
-      order(site.path, { key: row.key, action: "drop-export", name: exportedName(site) ?? row.name, site: site.key });
+      order(site.path, { key: row.key, action: "drop-export", name: exportedName(site) ?? row.name, site: site.key, sources });
     }
     return { key: row.key, outcome: APPLIED[row.disposition], detail: "" };
   });
@@ -255,6 +284,7 @@ const readOrder: PlanReader<EditOrder> = (value, at) => {
     action,
     name: planField(order, at, "name", planString),
     site: planField(order, at, "site", planString),
+    sources: planField(order, at, "sources", planStrings),
   };
 };
 

@@ -1,0 +1,8 @@
+[
+  {
+    "site": "a.ts#module#call#0"
+  },
+  {
+    "site": "b.ts#module#call#1"
+  }
+]

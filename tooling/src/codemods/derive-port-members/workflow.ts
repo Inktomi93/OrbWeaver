@@ -1,7 +1,8 @@
 import type { TransformData } from "codemod/ast-grep";
+import { createFile } from "codemod/files";
 import type { WorkflowContext } from "codemod/workflow";
 import { commitChanges, forEachFile, step } from "codemod/workflow";
-import { keyedEntries, replaceFile } from "../keyed-plan.ts";
+import { clearedFiles, keyedEntries } from "../keyed-plan.ts";
 import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector, editedCount, keyedTargetsText } from "./scripts/codemod.ts";
 import { DEFAULT_TARGETS_FILE } from "./scripts/plan-file.ts";
@@ -35,8 +36,13 @@ export default async function main({ params, target }: WorkflowContext<Params>):
     outputs.push(...run.outputs);
   }
   if (positions !== undefined) {
+    const keyed = await step("Key the plan", () => keyedTargetsText(positions, keyedEntries(given, outputs)));
+    await step("Clear the old plan", () => {
+      commitChanges(clearedFiles([targets]));
+      return null;
+    });
     await step("Write the keyed plan", () => {
-      commitChanges([...replaceFile(targets, keyedTargetsText(positions, keyedEntries(given, outputs)))]);
+      commitChanges([createFile(targets, keyed)]);
       return null;
     });
   }

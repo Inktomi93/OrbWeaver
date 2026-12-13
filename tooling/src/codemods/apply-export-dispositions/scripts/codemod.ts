@@ -13,10 +13,12 @@ import type TSX from "codemod/ast-grep/langs/tsx";
 import { deleteMembers, statementDeletion } from "../../lib/members.ts";
 import { parsePlan, readPlan } from "../../lib/plan.ts";
 import { KEYED } from "../../lib/positions.ts";
+import { planTarget } from "../../lib/specifier.ts";
+import { stringText } from "../../lib/syntax.ts";
 import { attach, count, withCounts } from "../../tally.ts";
-import type { EditOrder, Refusal, Row, Surveyed } from "./dispositions.ts";
+import type { EditOrder, Matched, Refusal, Row, Surveyed } from "./dispositions.ts";
 import { readOrders, readTable } from "./dispositions.ts";
-import { DEFAULT_TABLE_FILE, EDIT_PASS, SURVEY_KEY } from "./plan-file.ts";
+import { CHECK_PASS, DEFAULT_TABLE_FILE, EDIT_PASS, SURVEY_KEY } from "./plan-file.ts";
 
 const TOP_LEVEL: RuleConfig<TSX> = { rule: { kind: "program" } };
 
@@ -105,13 +107,36 @@ function defaultExported(top: SgNode<TSX>): ReadonlySet<string> {
   return new Set([...assigned, ...named]);
 }
 
-// Every export specifier in the file, local or re-exported, that reads or exports `name`: a planned export site sits on
-// either of a renaming specifier's names.
-const exportSpecifiers = (top: SgNode<TSX>, name: string): readonly SgNode<TSX>[] =>
-  top.findAll({ rule: { kind: "export_specifier" } }).filter((specifier) => {
+// The files a module specifier may name: the path itself, with an extension, or a directory's index.
+const MODULE_FILES = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"] as const;
+
+// Whether a re-export's `from`, read against the re-exporting file, names one of `sources`. A package specifier names
+// no repository file, so it never matches: the order then finds nothing and the run refuses before it writes.
+function namesSource(file: string, from: string, sources: readonly string[]): boolean {
+  let target: string;
+  try {
+    target = planTarget(file, from);
+  } catch {
+    return false;
+  }
+  return MODULE_FILES.some((suffix) => sources.includes(`${target}${suffix}`));
+}
+
+// The export specifiers a `drop-export` order planned: the name read or exported, and the statement's module one of the
+// order's sources, or, for a local `export { x }`, the row's own file. A same-named specifier of another module stays.
+function plannedSpecifiers(top: SgNode<TSX>, file: string, order: EditOrder): readonly SgNode<TSX>[] {
+  return top.findAll({ rule: { kind: "export_specifier" } }).filter((specifier) => {
     const { local, exported } = specifierNames(specifier);
-    return local === name || exported === name;
+    const source =
+      specifier
+        .ancestors()
+        .find((node) => node.kind() === EXPORT_STATEMENT)
+        ?.field("source") ?? null;
+    const from = source === null ? undefined : stringText(source);
+    const fromRow = source === null ? file === order.sources[0] : from !== undefined && namesSource(file, from, order.sources);
+    return (local === order.name || exported === order.name) && fromRow;
   });
+}
 
 const surveyed = (row: Row, refusal: Refusal | null, detail = ""): Surveyed => ({ key: row.key, refusal, detail });
 
@@ -164,31 +189,31 @@ function declarationEdits(order: EditOrder, declared: readonly Declared[]): { re
   return { edits: statements, removed: declarators };
 }
 
+// Every order's edits, and what each found. The workflow checks the counts against the report before any pass writes.
 function edit(top: SgNode<TSX>, file: string, ordersParam: string): readonly Edit[] {
   const orders = parsePlan(ordersParam, readOrders).get(file) ?? [];
   const declarations = top.children().flatMap(declaredIn);
   const edits: Edit[] = [];
   const removed: SgNode<TSX>[] = [];
+  const matched: Matched[] = [];
   for (const order of orders) {
-    const found = order.action === "drop-export" ? exportSpecifiers(top, order.name) : declarations.filter((each) => each.name === order.name);
-    if (found.length === 0) {
-      throw new Error(`${file}: the ${order.action} order of ${order.key} finds no ${order.name}; the tree changed after the sites report`);
-    }
-    if (order.action === "drop-export") {
-      removed.push(...exportSpecifiers(top, order.name));
+    const { site, key, action } = order;
+    if (action === "drop-export") {
+      const specifiers = plannedSpecifiers(top, file, order);
+      removed.push(...specifiers);
+      matched.push({ site, key, action, matched: specifiers.length });
     } else {
-      const own = declarationEdits(
-        order,
-        declarations.filter((each) => each.name === order.name),
-      );
+      const declared = declarations.filter((each) => each.name === order.name);
+      const own = declarationEdits(order, declared);
       edits.push(...own.edits);
       removed.push(...own.removed);
+      matched.push({ site, key, action, matched: declared.length });
     }
-    count("applied", order.action);
+    count("applied", action);
   }
   attach(
     KEYED,
-    orders.map(({ site, key, action }) => ({ site, key, action })),
+    matched.map(({ site, key, action, matched: found }) => ({ site, key, action, matched: found })),
   );
   return [...edits, ...deleteMembers(removed)];
 }
@@ -196,7 +221,7 @@ function edit(top: SgNode<TSX>, file: string, ordersParam: string): readonly Edi
 const codemod: Codemod<TSX> = withCounts((root, options) => {
   const file = root.relativeFilename();
   const top = root.root();
-  if (options.params["pass"] !== EDIT_PASS) {
+  if (options.params["pass"] !== EDIT_PASS && options.params["pass"] !== CHECK_PASS) {
     attach(
       SURVEY_KEY,
       survey(top, file, options.params["table"] ?? DEFAULT_TABLE_FILE).map(({ key, refusal, detail }) => ({ key, refusal, detail })),
@@ -204,7 +229,8 @@ const codemod: Codemod<TSX> = withCounts((root, options) => {
     return Promise.resolve(null);
   }
   const edits = edit(top, file, options.params["orders"] ?? "[]");
-  return Promise.resolve(edits.length === 0 ? null : top.commitEdits([...edits]));
+  // The check pass only reports what each order found; the write pass runs once every order found exactly its sites.
+  return Promise.resolve(edits.length === 0 || options.params["pass"] === CHECK_PASS ? null : top.commitEdits([...edits]));
 });
 
 export default codemod;

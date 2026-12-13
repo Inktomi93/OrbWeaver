@@ -9,19 +9,22 @@
 // 4. A dry run, then a real run: survey again, join, and edit. A real run writes both files again; a dry run returns the
 //    outcomes.
 //
-// A run ends failed when an edit order finds nothing to edit: the tree changed after the sites report.
+// A run ends failed, before it writes any file, when an edit order finds other than its planned sites: the tree changed
+// after the sites report, or a specifier the report never planned would go with it.
 
 import type { TransformData } from "codemod/ast-grep";
+import { createFile } from "codemod/files";
 import type { WorkflowContext } from "codemod/workflow";
 import { commitChanges, fail, forEachFile, step } from "codemod/workflow";
-import { replaceFile } from "../keyed-plan.ts";
+import { clearedFiles } from "../keyed-plan.ts";
 import { readPlan } from "../lib/plan.ts";
 import { KEYED } from "../lib/positions.ts";
 import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
-import type { EditOrder, Joined, RowOutcome, Surveyed } from "./scripts/dispositions.ts";
-import { joinRows, readSitesReport, readTable, targetOf } from "./scripts/dispositions.ts";
+import type { Joined, Matched, RowOutcome, Surveyed } from "./scripts/dispositions.ts";
+import { joinRows, readSitesReport, readTable, targetOf, unlanded } from "./scripts/dispositions.ts";
 import {
+  CHECK_PASS,
   DEFAULT_EXPLAINED_FILE,
   DEFAULT_OUTCOMES_FILE,
   DEFAULT_SITES_FILE,
@@ -61,34 +64,41 @@ const listed = (data: TransformData | undefined, key: string): readonly unknown[
   return Array.isArray(value) ? value.map((entry: unknown) => entry) : [];
 };
 
+const isMatched = (value: unknown): value is Matched =>
+  isRecord(value) && typeof value["site"] === "string" && typeof value["key"] === "string" && typeof value["matched"] === "number";
+
 const isSurveyed = (value: unknown): value is Surveyed => isRecord(value) && typeof value["key"] === "string" && typeof value["detail"] === "string";
 
-const ordersOf = (key: string, edits: Readonly<Record<string, readonly EditOrder[]>>): number =>
-  Object.values(edits).reduce((total, orders) => total + orders.filter((order) => order.key === key).length, 0);
-
-// Runs the edit pass over every file with an order, and returns the rows whose orders did not all land: the table and
-// the tree disagree for those.
-async function applyOrders(joined: Joined, target: string): Promise<readonly string[]> {
+// Runs the edit transform over every file with an order: the check pass reports what each order found and writes
+// nothing, the edit pass writes.
+async function ordersPass(joined: Joined, target: string, pass: string): Promise<readonly (TransformData | undefined)[]> {
   const orders = JSON.stringify(joined.edits);
-  const applied: (TransformData | undefined)[] = [];
+  const outputs: (TransformData | undefined)[] = [];
   for (const [language, extension] of LANGUAGES) {
     const include = Object.keys(joined.edits).filter((file) => file.endsWith(extension));
     if (include.length === 0) {
       continue;
     }
     const run = await step(
-      `Apply the joined orders (${language})`,
-      forEachFile({ include, language }, (file) =>
-        runTransform(file, codemod, codemodSelector, { params: { pass: EDIT_PASS, orders }, language, targetDir: target }),
-      ),
+      `${pass === CHECK_PASS ? "Check" : "Apply"} the joined orders (${language})`,
+      forEachFile({ include, language }, (file) => runTransform(file, codemod, codemodSelector, { params: { pass, orders }, language, targetDir: target })),
     );
-    applied.push(...run.outputs);
+    outputs.push(...run.outputs);
   }
-  return step("Check every order landed", () => {
-    const keyed = applied.flatMap((data) => listed(data, KEYED));
-    const landed = (key: string): number => keyed.filter((entry) => isRecord(entry) && entry["key"] === key).length;
-    return joined.outcomes.filter(({ key }) => landed(key) !== ordersOf(key, joined.edits)).map(({ key }) => key);
-  });
+  return outputs;
+}
+
+// Every order must find exactly what the report planned before any file is written, so a refused run leaves the tree
+// as it was: no declaration deleted while a barrel still re-exports it.
+async function applyOrders(joined: Joined, target: string): Promise<readonly string[]> {
+  const checked = await ordersPass(joined, target, CHECK_PASS);
+  const short = await step("Check every order finds its planned sites", () =>
+    unlanded(joined.edits, checked.flatMap((data) => listed(data, KEYED)).filter(isMatched)),
+  );
+  if (short.length === 0) {
+    await ordersPass(joined, target, EDIT_PASS);
+  }
+  return short;
 }
 
 export default async function main({ params, target, dryRun }: WorkflowContext<Params>): Promise<readonly RowOutcome[]> {
@@ -110,9 +120,13 @@ export default async function main({ params, target, dryRun }: WorkflowContext<P
   if (params.mode === TARGETS_MODE) {
     const whole = surveyed.filter((each) => each.refusal === null).map((each) => each.key);
     const targetsFile = params.targets ?? DEFAULT_TARGETS_FILE;
+    await step("Clear the targets file", () => {
+      commitChanges(clearedFiles([targetsFile]));
+      return null;
+    });
     await step("Write the targets file", () => {
       const targets = rows.filter((row) => whole.includes(row.key)).map(targetOf);
-      commitChanges([...replaceFile(targetsFile, targets.map((each) => `${each}\n`).join(""))]);
+      commitChanges([createFile(targetsFile, targets.map((each) => `${each}\n`).join(""))]);
       return null;
     });
     return [];
@@ -123,15 +137,22 @@ export default async function main({ params, target, dryRun }: WorkflowContext<P
   );
   const short = params.mode === EXPLAIN_MODE ? [] : await applyOrders(joined, target);
   if (short.length > 0) {
-    return fail(`the edit orders of ${short.join(", ")} did not all land; rerun mode=targets and graph-sites on this tree`, { output: joined.outcomes });
+    return fail(
+      `the edit orders of ${short.join(", ")} did not find exactly their planned sites, so nothing was written; rerun mode=targets and graph-sites on this tree`,
+      { output: joined.outcomes },
+    );
   }
   if (!dryRun) {
     const outcomesFile = params.outcomes ?? DEFAULT_OUTCOMES_FILE;
     const explainedFile = params.explained ?? DEFAULT_EXPLAINED_FILE;
+    await step("Clear the outcomes and explained files", () => {
+      commitChanges(clearedFiles([outcomesFile, explainedFile]));
+      return null;
+    });
     await step("Write the outcomes and explained files", () => {
       commitChanges([
-        ...replaceFile(outcomesFile, `${JSON.stringify(joined.outcomes, null, 2)}\n`),
-        ...replaceFile(explainedFile, joined.explained.map((line) => `${line}\n`).join("")),
+        createFile(outcomesFile, `${JSON.stringify(joined.outcomes, null, 2)}\n`),
+        createFile(explainedFile, joined.explained.map((line) => `${line}\n`).join("")),
       ]);
       return null;
     });

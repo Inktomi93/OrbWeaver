@@ -13,6 +13,8 @@ export const DEFAULT_EXPLAINED_FILE = "codemod-export-explained.txt";
 
 /** The transform's `pass` param for the edit pass; any other value surveys. */
 export const EDIT_PASS = "edit";
+/** The transform's `pass` param that runs the edit pass without writing, to check each order against the report. */
+export const CHECK_PASS = "check";
 /** The `mode` param that writes the targets file and edits nothing. */
 export const TARGETS_MODE = "targets";
 /** The `mode` param that writes the outcomes and explained files and edits nothing, since a dry run writes no file. */

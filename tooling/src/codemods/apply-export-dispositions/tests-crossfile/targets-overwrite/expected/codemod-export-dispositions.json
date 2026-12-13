@@ -1,0 +1,18 @@
+[
+  {
+    "key": "src/a.ts:gone",
+    "disposition": "delete"
+  },
+  {
+    "key": "src/a.ts:first",
+    "disposition": "unexport"
+  },
+  {
+    "key": "src/a.ts:missing",
+    "disposition": "delete"
+  },
+  {
+    "key": "src/a.ts:stays",
+    "disposition": "keep"
+  }
+]

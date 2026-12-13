@@ -43,6 +43,11 @@ export function leadingComments<N extends Syntax<N>>(node: N): readonly N[] {
   return comments;
 }
 
+// A statement that declares: a doc block above it documents it. An import or an export list declares nothing, so a doc
+// block above one at the file's start is the file's header.
+const isDeclaration = <N extends Syntax<N>>(statement: N): boolean =>
+  statement.kind() !== "import_statement" && !(statement.kind() === "export_statement" && statement.field("declaration") === null);
+
 // The token before `node`, past the comments directly above it.
 function tokenBefore<N extends Syntax<N>>(node: N): N | null {
   return (leadingComments(node)[0] ?? node).prev();
@@ -50,15 +55,15 @@ function tokenBefore<N extends Syntax<N>>(node: N): N | null {
 
 /**
  * The span that removes a whole statement with its own lines and the comments directly above it. Comments that open
- * the block are its header, not the statement's, so they stay; at the file's start only a doc block above it goes.
+ * the block are its header, not the statement's, so they stay; at the file's start only a declaration's doc block goes.
  */
 export function statementDeletion<N extends Syntax<N>>(statement: N): Edit {
   const before = tokenBefore(statement);
   if (before !== null) {
     return deletion(before.range().end.index, statement.range().end.index);
   }
-  // At the file's start a line comment above the statement is the file's header; only a doc block is the statement's.
-  const comments = leadingComments(statement);
+  // At the file's start a comment above the statement is the file's header, except a doc block on a declaration.
+  const comments = isDeclaration(statement) ? leadingComments(statement) : [];
   const first = comments.at(comments.findLastIndex((comment) => !comment.text().startsWith(DOC_OPEN)) + 1) ?? statement;
   return deletion(first.range().start.index, statement.next()?.range().start.index ?? statement.range().end.index);
 }

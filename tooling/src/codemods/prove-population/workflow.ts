@@ -1,8 +1,9 @@
 import type { TransformData } from "codemod/ast-grep";
 import { parse } from "codemod/ast-grep";
+import { createFile } from "codemod/files";
 import type { WorkflowContext } from "codemod/workflow";
 import { commitChanges, forEachFile, step } from "codemod/workflow";
-import { keyedPlan } from "../keyed-plan.ts";
+import { clearedFiles, keyedPlanText } from "../keyed-plan.ts";
 import transform, { readSkipPositions } from "./scripts/codemod.ts";
 import { DEFAULT_SKIPS_FILE } from "./scripts/plan-file.ts";
 
@@ -38,8 +39,13 @@ export default async function main({ params, target }: WorkflowContext<Params>):
     outputs.push(...run.outputs);
   }
   if (positions !== undefined) {
+    const keyed = await step("Key the plan", () => keyedPlanText(given, outputs));
+    await step("Clear the old plan", () => {
+      commitChanges(clearedFiles([skips]));
+      return null;
+    });
     await step("Write the keyed plan", () => {
-      commitChanges([...keyedPlan(skips, given, outputs)]);
+      commitChanges([createFile(skips, keyed)]);
       return null;
     });
   }
