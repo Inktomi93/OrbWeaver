@@ -2,10 +2,11 @@
 // from the checker. Both sides compute each part from syntax alone, so a plan written there names the sites a codemod
 // reaches here. A key never carries a line: an edit above a site leaves its key alone.
 //
-// - A use site is `<path>#<enclosing names>#<ordinal>`. A function, generator, method or class declaration names the
-//   scope it opens, and so does a variable declarator or object member whose value is an arrow or a plain function
-//   expression; `module` stands for no name. The ordinal is 0-based and counts the target's sites of the same
-//   reference kind in that scope, in source order.
+// - A use site is `<path>#<enclosing names>#<reference kind>#<ordinal>`. A function, generator, method or class
+//   declaration names the scope it opens, and so does a variable declarator or object member whose value is an arrow or
+//   a plain function expression; `module` stands for no name. The ordinal is 0-based and counts the target's sites of
+//   the same reference kind in that scope, in source order, so the kind is part of the key: without it an import and a
+//   call in one scope share `#0`.
 // - A declaration is the review ledger's row key `<path>:Home.member` (docs/law/unwired-fields-scan.md, "Row keys and
 //   the review ledger").
 // - `<path>` is relative to the target: a run whose target is the repository root writes the plan's paths.
@@ -218,7 +219,7 @@ export class SiteKeys {
     const counted = `${scope}${KEY_JOIN}${kind}`;
     const ordinal = this.#ordinals.get(counted) ?? 0;
     this.#ordinals.set(counted, ordinal + 1);
-    return `${scope}${KEY_JOIN}${String(ordinal)}`;
+    return `${counted}${KEY_JOIN}${String(ordinal)}`;
   }
 }
 

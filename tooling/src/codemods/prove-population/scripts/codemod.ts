@@ -4,7 +4,7 @@
 // becomes a `present(...)` narrowing, so a missing row throws instead of comparing `undefined`.
 // A filtered list held empty (`expect(rows.filter(p)).toEqual([])`, `.toHaveLength(0)`, `.length).toBe(0)`) proves
 // `rows` the same way. A source that is empty on purpose needs a positive control instead, so the `skips` param names
-// a keyed plan in the target of filter sites to leave for hand review: `[{ "site": "<path>#<enclosing names>#<ordinal>" }]`,
+// a keyed plan in the target of filter sites to leave for hand review: `[{ "site": "<path>#<enclosing names>#value#<ordinal>" }]`,
 // the ordinal counting the scope's filter sites. A dry run warns each filter site's key. The `positions` param keys
 // a JSON array of `<path>:<line>:<ordinal>` filter sites, the ordinal counting them on the `expect` line, into that
 // plan in a run that rewrites nothing.

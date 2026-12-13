@@ -1,6 +1,6 @@
 // `pnpm unwired graph-sites` (tooling/src/unwired/graph/site-plan.ts header): every site of a symbol or a type over the
-// merged program, keyed `<path>#<enclosing names>#<ordinal>` by the codemod side's scope rule, the ordinal counted per
-// reference kind. A site a text census misses (an alias, a barrel, a value typed with no annotation, a literal its
+// merged program, keyed `<path>#<enclosing names>#<reference kind>#<ordinal>` by the codemod side's scope rule, the ordinal
+// counted per reference kind. A site a text census misses (an alias, a barrel, a value typed with no annotation, a literal its
 // context types) is planned; a same-named local and a string the target type does not ask for are not.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -90,27 +90,27 @@ test("a symbol's sites are keyed by enclosing names, counted per kind, across a 
   const [target] = report.targets;
   const sites = target?.sites ?? [];
   expect(keysOf(sites, USE)).toEqual([
-    `${USE}#module#0 import`,
-    `${USE}#module#0 call`,
-    `${USE}#run#0 call`,
-    `${USE}#run#1 call`,
-    `${USE}#Worker.start#0 call`,
+    `${USE}#module#import#0 import`,
+    `${USE}#module#call#0 call`,
+    `${USE}#run#call#0 call`,
+    `${USE}#run#call#1 call`,
+    `${USE}#Worker.start#call#0 call`,
     // A class field names nothing on the codemod side, so its arrow's call keys under the class alone.
-    `${USE}#Worker#0 call`,
-    `${USE}#send#0 call`,
-    `${USE}#handle#0 call`,
-    `${USE}#module#0 value`,
-    `${USE}#module#0 type`,
+    `${USE}#Worker#call#0 call`,
+    `${USE}#send#call#0 call`,
+    `${USE}#handle#call#0 call`,
+    `${USE}#module#value#0 value`,
+    `${USE}#module#type#0 type`,
   ]);
-  expect(keysOf(sites, VIA_BARREL)).toEqual([`${VIA_BARREL}#module#0 import`, `${VIA_BARREL}#viaBarrel#0 call`]);
-  expect(keysOf(sites, BARREL)).toEqual([`${BARREL}#module#0 export`]);
+  expect(keysOf(sites, VIA_BARREL)).toEqual([`${VIA_BARREL}#module#import#0 import`, `${VIA_BARREL}#viaBarrel#call#0 call`]);
+  expect(keysOf(sites, BARREL)).toEqual([`${BARREL}#module#export#0 export`]);
   expect(keysOf(sites, LOCAL)).toEqual([]);
   expect(sites.find(({ path, kind }) => path === USE && kind === "value")?.hides).toEqual(["hand-off"]);
   const renamed = sites.filter(({ path }) => path === RENAMED);
   expect(renamed.map(({ key, kind, hides }) => `${key} ${kind} ${hides.join(",")}`)).toEqual([
-    `${RENAMED}#module#0 import alias`,
-    `${RENAMED}#module#1 import alias`,
-    `${RENAMED}#renamed#0 call alias`,
+    `${RENAMED}#module#import#0 import alias`,
+    `${RENAMED}#module#import#1 import alias`,
+    `${RENAMED}#renamed#call#0 call alias`,
   ]);
   expect(target?.rowKey).toBe(`${LOG}:getLog`);
   expect(sites.find(({ path, kind }) => path === LOG && kind === "declaration")?.rowKey).toBe(`${LOG}:getLog`);
@@ -125,7 +125,7 @@ test("a module-level call beside its import specifier keys as the scope's first 
     },
     { symbols: [`${LOG}#getLog`] },
   );
-  expect(keysOf(report.targets[0]?.sites ?? [], USE)).toEqual([`${USE}#module#0 import`, `${USE}#module#0 call`]);
+  expect(keysOf(report.targets[0]?.sites ?? [], USE)).toEqual([`${USE}#module#import#0 import`, `${USE}#module#call#0 call`]);
 });
 
 const TYPE_TREE = {
@@ -147,22 +147,22 @@ test("a type's sites include values typed with no annotation and literals their 
   const sites = report.targets[0]?.sites ?? [];
   const rows = sites.map(({ key, kind, match, line }) => `${String(line)} ${key} ${kind} ${match ?? ""}`);
   expect(rows).toEqual([
-    `1 ${ROLE_USE}#module#0 import `,
-    `2 ${ROLE_USE}#judge#0 declaration within`,
-    `2 ${ROLE_USE}#judge#0 type `,
-    `3 ${ROLE_USE}#judge#1 declaration exact`,
-    `3 ${ROLE_USE}#judge#0 value exact`,
-    `4 ${ROLE_USE}#judge#2 declaration exact`,
-    `4 ${ROLE_USE}#judge#1 value exact`,
-    `5 ${ROLE_USE}#judge#0 literal exact`,
-    `7 ${ROLE_USE}#judge#2 value within`,
-    `7 ${ROLE_USE}#judge#3 value exact`,
+    `1 ${ROLE_USE}#module#import#0 import `,
+    `2 ${ROLE_USE}#judge#declaration#0 declaration within`,
+    `2 ${ROLE_USE}#judge#type#0 type `,
+    `3 ${ROLE_USE}#judge#declaration#1 declaration exact`,
+    `3 ${ROLE_USE}#judge#value#0 value exact`,
+    `4 ${ROLE_USE}#judge#declaration#2 declaration exact`,
+    `4 ${ROLE_USE}#judge#value#1 value exact`,
+    `5 ${ROLE_USE}#judge#literal#0 literal exact`,
+    `7 ${ROLE_USE}#judge#value#2 value within`,
+    `7 ${ROLE_USE}#judge#value#3 value exact`,
   ]);
   expect(report.targets[0]?.scanned).toBe(1);
 });
 
 test("a check confirms planned keys, refutes others and names the planned sites it left out", TIMEOUT, async ({ plantedTree }) => {
-  const touched = [`${USE}#module#0`, `${USE}#nowhere#0`];
+  const touched = [`${USE}#module#import#0`, `${USE}#nowhere#call#0`];
   const report = await plan(
     plantedTree,
     {
@@ -171,8 +171,11 @@ test("a check confirms planned keys, refutes others and names the planned sites 
     },
     { symbols: [`${LOG}#getLog`], files: [USE], check: touched, inScope: ["ctx", "deps"] },
   );
-  expect(report.check).toEqual({ confirmed: [`${USE}#module#0`], refuted: [`${USE}#nowhere#0`], unresolved: [`${USE}#run#0`] });
-  expect(report.targets[0]?.sites.map(({ key, inScope }) => `${key} ${(inScope ?? []).join(",")}`)).toEqual([`${USE}#module#0 `, `${USE}#run#0 ctx`]);
+  expect(report.check).toEqual({ confirmed: [`${USE}#module#import#0`], refuted: [`${USE}#nowhere#call#0`], unresolved: [`${USE}#run#call#0`] });
+  expect(report.targets[0]?.sites.map(({ key, inScope }) => `${key} ${(inScope ?? []).join(",")}`)).toEqual([
+    `${USE}#module#import#0 `,
+    `${USE}#run#call#0 ctx`,
+  ]);
   expect(report.targets[0]?.unplaced).toEqual({ "outside-scope": 1, "outside-program": 0, "unresolved-node": 0 });
 });
 
@@ -187,8 +190,8 @@ test("a use of a local the target was destructured into is planned one step past
   );
   const [target] = report.targets;
   expect(target?.sites.filter(({ path }) => path === USE).map(({ key, kind, hides }) => `${key} ${kind} ${hides.join(",")}`)).toEqual([
-    `${USE}#boot#0 declaration destructure`,
-    `${USE}#boot#0 call rebound`,
+    `${USE}#boot#declaration#0 declaration destructure`,
+    `${USE}#boot#call#0 call rebound`,
   ]);
   expect(target?.control).toBe("declaration-found");
 });
@@ -349,7 +352,7 @@ test("a dry run that breaks a caller is attributed to the edited file and keyed 
   const report = await plan(plantedTree, TRIAL_TREE, { symbols: [`${LOG}#getLog`], trial });
   expect(report.trial?.control).toBe("caught");
   expect(report.trial?.errors.map(({ at, code, kind, cause, site }) => `${at} TS${String(code)} ${kind} ${cause} ${site ?? ""}`)).toEqual([
-    `${USE}:3 TS2554 read ${LOG} ${USE}#run#0`,
+    `${USE}:3 TS2554 read ${LOG} ${USE}#run#call#0`,
   ]);
 });
 
@@ -366,7 +369,7 @@ test("an error beside a planned site, in its statement, is keyed to that site", 
   expect(report.trial?.errors.map(({ at, code, site }) => `${at} TS${String(code)} ${site ?? ""}`)).toEqual([
     // The edited body's own return no longer fits, and sits on no planned site.
     `${LOG}:2 TS2322 `,
-    `${USE}:3 TS2322 ${USE}#run#0`,
+    `${USE}:3 TS2322 ${USE}#run#call#0`,
   ]);
 });
 
@@ -434,30 +437,30 @@ const RECONCILE_TREE = {
 
 test("a reconcile buckets keys on both sides, checker-only keys with their hiding shape, and codemod-only lookalikes", TIMEOUT, async ({ plantedTree }) => {
   // The codemod keyed the caller, the declaration by its row key and the same-named local's call; it never saw the barrel.
-  const keys = readCodemodKeys(keyedRun([`${USE}#run#0`, `${LOG}:getLog`, `${LOCAL}#module#0`]));
+  const keys = readCodemodKeys(keyedRun([`${USE}#run#call#0`, `${LOG}:getLog`, `${LOCAL}#module#call#0`]));
   const report = await plan(
     plantedTree,
     RECONCILE_TREE,
-    { symbols: [`${LOG}#getLog`], reconcile: { keys, explained: new Map([[`${BARREL}#module#0`, "a barrel the rename leaves to the export"]]) } },
+    { symbols: [`${LOG}#getLog`], reconcile: { keys, explained: new Map([[`${BARREL}#module#export#0`, "a barrel the rename leaves to the export"]]) } },
     { git: true },
   );
   const reconcile = report.reconcile;
   expect(reconcile?.codemodKeys).toBe(3);
-  expect(reconcile?.both).toEqual([`${LOG}#getLog#0`, `${USE}#run#0`]);
+  expect(reconcile?.both).toEqual([`${LOG}#getLog#declaration#0`, `${USE}#run#call#0`]);
   expect(reconcile?.checkerOnly.map(({ key, kind, explained }) => `${key} ${kind} ${explained ?? "unexplained"}`)).toEqual([
-    `${BARREL}#module#0 export a barrel the rename leaves to the export`,
-    `${USE}#module#0 import unexplained`,
+    `${BARREL}#module#export#0 export a barrel the rename leaves to the export`,
+    `${USE}#module#import#0 import unexplained`,
   ]);
-  expect(reconcile?.codemodOnly).toEqual([{ key: `${LOCAL}#module#0`, explained: null }]);
+  expect(reconcile?.codemodOnly).toEqual([{ key: `${LOCAL}#module#call#0`, explained: null }]);
   expect(reconcile?.unexplained).toBe(2);
 });
 
 test("a reconcile with an unexplained one-sided key fails the run", SPAWNS_CLI, async ({ plantedTree, runCli }) => {
   const root = await plantedTree(graphTree(RECONCILE_TREE));
-  writeFileSync(join(root, "dry.jsonl"), keyedRun([`${USE}#run#0`, `${LOCAL}#module#0`]));
+  writeFileSync(join(root, "dry.jsonl"), keyedRun([`${USE}#run#call#0`, `${LOCAL}#module#call#0`]));
   const run = await runCli("unwired", ["graph-sites", `${LOG}#getLog`, "--reconcile=dry.jsonl", `--root=${root}`, "--out=sites.json"]);
   await expect(run).toExitWith(EXIT.violations);
-  expect(run.stdout).toContain(`reconcile\tcodemod-only\t${LOCAL}#module#0\tunexplained`);
+  expect(run.stdout).toContain(`reconcile\tcodemod-only\t${LOCAL}#module#call#0\tunexplained`);
 });
 
 // A planted history: a caller written in one commit, a second caller added with its own trailer, then a format sweep

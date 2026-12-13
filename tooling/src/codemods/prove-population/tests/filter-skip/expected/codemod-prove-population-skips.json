@@ -1,8 +1,8 @@
 [
   {
-    "site": "checks.test.ts#module#0"
+    "site": "checks.test.ts#module#value#0"
   },
   {
-    "site": "checks.test.ts#module#2"
+    "site": "checks.test.ts#module#value#2"
   }
 ]

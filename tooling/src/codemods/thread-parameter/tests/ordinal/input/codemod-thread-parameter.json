@@ -1,2 +1,2 @@
 [{"callee":"getLog","declaredIn":"foundation/observability/logger.ts","from":"#foundation/observability","argument":0,"binders":["ctx"],"field":"logger","sites":[]},
- {"callee":"securityEvent","declaredIn":"foundation/observability/logger.ts","from":"#foundation/observability","argument":3,"binders":["ctx"],"field":"logger","fill":["","{}","undefined"],"sites":["a.ts#two#0"]}]
+ {"callee":"securityEvent","declaredIn":"foundation/observability/logger.ts","from":"#foundation/observability","argument":3,"binders":["ctx"],"field":"logger","fill":["","{}","undefined"],"sites":["a.ts#two#call#0"]}]

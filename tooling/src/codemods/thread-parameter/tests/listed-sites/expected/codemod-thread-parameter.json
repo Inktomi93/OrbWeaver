@@ -10,7 +10,7 @@
     ],
     "field": "logger",
     "sites": [
-      "a.ts#two#0"
+      "a.ts#two#call#0"
     ]
   }
 ]

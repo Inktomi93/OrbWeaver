@@ -5,7 +5,7 @@
         "OPENROUTER_PROVIDER_ID": 1
       },
       "sites": [
-        "input.ts#module#0"
+        "input.ts#module#literal#0"
       ]
     },
     "file": "input.ts"

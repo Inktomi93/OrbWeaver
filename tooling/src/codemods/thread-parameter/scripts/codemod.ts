@@ -34,7 +34,7 @@ interface Thread {
   readonly field: string;
   /** The text for each position before `argument` a call leaves out, by position. */
   readonly fill: readonly string[];
-  /** `<path>#<enclosing names>#<ordinal>` keys of the calls to change; absent, every call of the callee. */
+  /** `<path>#<enclosing names>#call#<ordinal>` keys of the calls to change; absent, every call of the callee. */
   readonly sites: readonly string[] | undefined;
 }
 

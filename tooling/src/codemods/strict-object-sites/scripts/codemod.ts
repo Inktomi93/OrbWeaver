@@ -1,7 +1,7 @@
 // Gives each object-constructor site a plan names its declared unknown-key mode: `strict` becomes `z.strictObject(`,
 // `strip` gains an explicit `.strip()`, and `loose` turns `z.object(...).loose()` into `z.looseObject(...)`.
 //
-// Plan, `codemod-strict-object-sites.json`: `[{ "site": "<path>#<enclosing names>#<ordinal>", "mode": "strict" }]`, the
+// Plan, `codemod-strict-object-sites.json`: `[{ "site": "<path>#<enclosing names>#value#<ordinal>", "mode": "strict" }]`, the
 // ordinal counting the `z.object`, `z.strictObject` and `z.looseObject` calls in the scope by their constructor name;
 // counting all three keeps a site's key stable after a rewrite. Write it with the `positions` param: a JSON object of
 // `"<path>:<line>:<ordinal on the line>": "<mode>"`, keyed in a run that rewrites nothing.

@@ -1,14 +1,14 @@
 [
   {
-    "site": "views.ts#module#0",
+    "site": "views.ts#module#value#0",
     "mode": "loose"
   },
   {
-    "site": "views.ts#module#1",
+    "site": "views.ts#module#value#1",
     "mode": "strip"
   },
   {
-    "site": "views.ts#module#2",
+    "site": "views.ts#module#value#2",
     "mode": "loose"
   }
 ]

@@ -1,8 +1,8 @@
 [
   {
-    "site": "a.ts#module#0"
+    "site": "a.ts#module#value#0"
   },
   {
-    "site": "b.ts#module#1"
+    "site": "b.ts#module#value#1"
   }
 ]

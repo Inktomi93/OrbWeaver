@@ -26,13 +26,14 @@ pnpm unwired graph-sites --files=<prefix> --type='<path>#<TypeName>' --out=<scra
 
 ### The site key
 
-A key is `<path>#<enclosing names>#<ordinal>`. `enclosingNames` and `keySites` in `tooling/src/unwired/graph/site-plan.ts` are its one home; a codemod computes the same key from syntax.
+A key is `<path>#<enclosing names>#<reference kind>#<ordinal>`. `enclosingNames` and `keySites` in `tooling/src/unwired/graph/site-plan.ts` are its one home; a codemod computes the same key from syntax.
 
 - A function, generator, method, accessor or class declaration names itself. A constructor names itself `constructor`.
 - A variable declarator or object literal member names itself when its value is an arrow or a plain function expression.
 - A declaration with no body, an abstract class, a class field and a generator expression name nothing.
 - `module` stands for no enclosing name.
-- The ordinal counts the sites of the same kind in that scope, in source order. A module-level call beside its import specifier is the scope's first call.
+- The ordinal counts the sites of the same kind in that scope, in source order. A module-level call beside its import specifier is the scope's first call, so the kind in the key keeps the two apart: `#module#import#0` and `#module#call#0`.
+- A plan that keys two sites alike is refused.
 
 ## The shapes
 

@@ -10,16 +10,16 @@
         "VLLM_PROVIDER_ID": 2
       },
       "sites": [
-        "input.ts#module#0",
-        "input.ts#module#1",
-        "input.ts#module#2",
-        "input.ts#module#3",
-        "input.ts#module#4",
-        "input.ts#module#5",
-        "input.ts#module#6",
-        "input.ts#module#7",
-        "input.ts#module#8",
-        "input.ts#counter#0"
+        "input.ts#module#literal#0",
+        "input.ts#module#literal#1",
+        "input.ts#module#literal#2",
+        "input.ts#module#literal#3",
+        "input.ts#module#literal#4",
+        "input.ts#module#literal#5",
+        "input.ts#module#literal#6",
+        "input.ts#module#literal#7",
+        "input.ts#module#literal#8",
+        "input.ts#counter#literal#0"
       ]
     },
     "file": "input.ts"

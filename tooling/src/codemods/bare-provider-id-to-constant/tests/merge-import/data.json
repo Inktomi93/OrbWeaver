@@ -6,8 +6,8 @@
         "OPENAI_PROVIDER_ID": 1
       },
       "sites": [
-        "input.ts#module#0",
-        "input.ts#module#1"
+        "input.ts#module#literal#0",
+        "input.ts#module#literal#1"
       ]
     },
     "file": "input.ts"

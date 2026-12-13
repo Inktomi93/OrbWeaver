@@ -9,8 +9,8 @@
         "a.ts"
       ],
       "sites": [
-        "a.ts#module#0",
-        "a.ts#module#2"
+        "a.ts#module#value#0",
+        "a.ts#module#value#2"
       ]
     }
   ]

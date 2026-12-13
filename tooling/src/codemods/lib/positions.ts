@@ -2,7 +2,7 @@
 // by line, and a line moves when anything above it changes, so a plan never stores one: a codemod's keying mode reads
 // the producer's fresh positions, keys the matches at them, and writes the plan the rewrite reads.
 //
-// - A codemod keys its own shape's matches: `<path>#<enclosing names>#<ordinal>`, the ordinal counting that shape's
+// - A codemod keys its own shape's matches: `<path>#<enclosing names>#value#<ordinal>`, the ordinal counting that shape's
 //   matches in the scope, in source order. Keying and rewriting run the same selector, so both count the same matches.
 // - A position names the match that starts on its line; a column picks among several, and so does an ordinal, which
 //   counts the line's matches from 0.
@@ -13,7 +13,8 @@ import type { ReferenceKind } from "./site-key.ts";
 import { SiteKeys } from "./site-key.ts";
 import type { Syntax } from "./syntax.ts";
 
-// Every match of one shape counts in one ordinal sequence per scope, whatever reference it is.
+// Every match of one shape counts in one ordinal sequence per scope, whatever reference it is, and its keys carry this
+// kind: `<path>#<enclosing names>#value#<ordinal>`.
 const SHAPE_KIND: ReferenceKind = "value";
 
 /** A site as a producer names it: the path relative to the target, a 1-based line, and optionally a 1-based column or a 0-based ordinal among the line's matches. */

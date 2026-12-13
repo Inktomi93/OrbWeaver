@@ -8,22 +8,22 @@
         "missing -> none"
       ],
       "sites": [
-        "a.ts#module#0 import",
-        "a.ts#module#0 export",
-        "a.ts#outer#0 call",
-        "a.ts#outer#1 call",
-        "a.ts#outer#0 value",
-        "a.ts#outer#0 new",
-        "a.ts#outer#2 call",
-        "a.ts#outer.send#0 call",
-        "a.ts#outer.run#0 call",
-        "a.ts#outer#1 value",
-        "a.ts#outer.Box.method#0 call",
-        "a.ts#outer#0 type",
-        "a.ts#module#0 call",
-        "a.ts#module#0 declaration a.ts:target",
-        "a.ts#module#0 literal",
-        "a.ts#module#1 declaration a.ts:Home.target"
+        "a.ts#module#import#0 import",
+        "a.ts#module#export#0 export",
+        "a.ts#outer#call#0 call",
+        "a.ts#outer#call#1 call",
+        "a.ts#outer#value#0 value",
+        "a.ts#outer#new#0 new",
+        "a.ts#outer#call#2 call",
+        "a.ts#outer.send#call#0 call",
+        "a.ts#outer.run#call#0 call",
+        "a.ts#outer#value#1 value",
+        "a.ts#outer.Box.method#call#0 call",
+        "a.ts#outer#type#0 type",
+        "a.ts#module#call#0 call",
+        "a.ts#module#declaration#0 declaration a.ts:target",
+        "a.ts#module#literal#0 literal",
+        "a.ts#module#declaration#1 declaration a.ts:Home.target"
       ]
     },
     "file": "a.ts"

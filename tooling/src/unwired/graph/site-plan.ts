@@ -1,7 +1,7 @@
 // `pnpm unwired graph-sites`: every site of a symbol, from the checker's find-references, or of a type, from the
 // checker's type at each name, call and string literal; written as the site plan a codemod reads.
 //
-// - A site key is `<path>#<enclosing names>#<ordinal>`. The enclosing names follow the codemod side's rule
+// - A site key is `<path>#<enclosing names>#<reference kind>#<ordinal>`. The enclosing names follow the codemod side's rule
 //   (`enclosingNames` in `tooling/src/codemods/lib/site-key.ts`): a function, generator, method or class
 //   declaration names itself, and a variable declarator or object literal member whose value is a function expression or
 //   an arrow takes its own name. A declaration with no body, an abstract class, a class field and a generator
@@ -9,6 +9,7 @@
 // - The ordinal counts the sites of the same reference kind (REFERENCE_KINDS) in that enclosing path, in source order:
 //   calls among calls, imports among imports. Both sides compute a kind from syntax alone; the codemod side cannot list
 //   every checker reference (a re-export, a type position, a doc comment), so a count over all of them could never match.
+//   The kind is part of the key, since an ordinal counted per kind repeats across kinds; a plan with a key twice is refused.
 // - A key never carries a line: an edit above a site leaves its key alone. Line and column are for display.
 // - A declaration, import or export site also carries its row key under docs/law/unwired-fields-scan.md "Row keys and
 //   the review ledger": `file:Home.member` or `file:name`, which names no line, offset or ordinal either.
@@ -265,7 +266,7 @@ export interface SitesReport {
 }
 
 const KEY_RULE =
-  "<path from the repository root>#<enclosing names, outermost first, joined by '.', or 'module'>#<0-based ordinal among sites of the same kind in that enclosing path, in source order>";
+  "<path from the repository root>#<enclosing names, outermost first, joined by '.', or 'module'>#<reference kind>#<0-based ordinal among sites of that kind in that enclosing path, in source order>";
 
 const SITE_LIMITS: readonly string[] = [
   "Symbol mode sees what find-references links to the declaration, the locals it is bound into, and for a member, each string the checker ties to it and each element access keyed by a constant spelling it: a key under a keyof constraint and a name read from data are no site.",
@@ -496,8 +497,9 @@ function namesInScope(world: NativeWorld, nodes: readonly Node[], names: readonl
 }
 
 /** The site key rule, the one home the codemod side matches: every site in `found` keyed
- *  `<path>#<enclosing names>#<ordinal>` ({@link enclosingNames}), the ordinal counting the sites of the same
- *  {@link referenceKind} in that scope in source order; each with its place, for keying an error to it. */
+ *  `<path>#<enclosing names>#<reference kind>#<ordinal>` ({@link enclosingNames}), the ordinal counting the sites of
+ *  the same {@link referenceKind} in that scope in source order; each with its place, for keying an error to it.
+ *  @throws When two sites get one key: a plan that names a site twice hides the second from `--check`. */
 function keySites(
   found: readonly Found[],
   world: NativeWorld,
@@ -522,7 +524,7 @@ function keySites(
     ordinals.set(counted, ordinal + 1);
     const context = contextOf(node, slots);
     const rowKey = rowKeyOf(node, kind, file);
-    const key = `${scope}${KEY_JOIN}${String(ordinal)}`;
+    const key = `${counted}${KEY_JOIN}${String(ordinal)}`;
     places.push({ key, file, start, end: node.end, statement: { start: context.statement.pos, end: context.statement.end } });
     return {
       key,
@@ -540,6 +542,14 @@ function keySites(
       ...(match === undefined ? {} : { match }),
     };
   });
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const { key } of sites) {
+    (seen.has(key) ? twice : seen).add(key);
+  }
+  if (twice.size > 0) {
+    throw new Error(`the site plan keys two sites alike: ${[...twice].join(", ")}`);
+  }
   return { sites, places };
 }
 
@@ -1156,6 +1166,9 @@ export function sitesPass(world: NativeWorld, ask: SitesAsk, facts: GraphFacts |
   };
 }
 
+// The enclosing names of a site's key: what sits between its path and its trailing `#<kind>#<ordinal>`.
+const scopeOfKey = ({ key, path, kind }: PlannedSite): string => key.slice(path.length + KEY_JOIN.length, key.lastIndexOf(`${KEY_JOIN}${kind}${KEY_JOIN}`));
+
 /** The report with `--provenance` filled in: each site's and text-only hit's origin, scope and context window, and the
  *  reconcile again, so each one-sided key shows its origin. Blame runs only when the ask names provenance. */
 export async function withProvenance(world: NativeWorld, report: SitesReport, ask: SitesAsk): Promise<SitesReport> {
@@ -1179,7 +1192,7 @@ export async function withProvenance(world: NativeWorld, report: SitesReport, as
     ...plan,
     sites: plan.sites.map((site) => ({
       ...site,
-      provenance: provenance(site.path, site.line, site.key.slice(site.path.length + 1, site.key.lastIndexOf(KEY_JOIN))),
+      provenance: provenance(site.path, site.line, scopeOfKey(site)),
     })),
     ...(plan.textOnly === null || plan.textOnly === undefined
       ? {}

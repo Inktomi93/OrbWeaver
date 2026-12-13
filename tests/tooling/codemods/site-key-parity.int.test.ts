@@ -103,3 +103,18 @@ test("a codemod keys every call of a symbol as the census keys it", { timeout: 1
   expect(census.length).toBeGreaterThan(10);
   expect(codemodCallKeys(root).toSorted()).toEqual(census.toSorted());
 });
+
+// The ordinal counts per reference kind, so the kind is in the key: the import of getLog and the first call in use.ts's
+// module scope are both ordinal 0, and only the kind tells them apart; the second module-level call sits in `lazy`, a generator expression, which names nothing.
+test("two reference kinds at one name in one scope get distinct keys", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(graphTree(TREE));
+  const report = await sitesGraph(root, { ...NO_ASK, root, symbols: [`${LOG}#getLog`] }, () => undefined);
+  const sites = report.targets[0]?.sites ?? [];
+  const use = `${GRAPH_SOURCE}/use.ts`;
+  expect(sites.filter(({ path, key }) => path === use && key.startsWith(`${use}#module#`)).map(({ key, kind }) => `${kind} ${key}`)).toEqual([
+    `import ${use}#module#import#0`,
+    `call ${use}#module#call#0`,
+    `call ${use}#module#call#1`,
+  ]);
+  expect(new Set(sites.map(({ key }) => key)).size).toBe(sites.length);
+});

@@ -6,7 +6,7 @@
     "argument": 0,
     "binders": ["ctx"],
     "field": "logger",
-    "sites": ["a.ts#both#1"]
+    "sites": ["a.ts#both#call#1"]
   },
   {
     "callee": "securityEvent",
@@ -15,6 +15,6 @@
     "argument": 3,
     "binders": ["ctx"],
     "field": "logger",
-    "sites": ["a.ts#both#0"]
+    "sites": ["a.ts#both#call#0"]
   }
 ]
