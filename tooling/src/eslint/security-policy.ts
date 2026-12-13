@@ -216,32 +216,70 @@ const writerReference = (name: string): { selector: string; message: string }[] 
   { selector: stringSpelled(`'${name}'`), message: IDENTITY_WRITER_MESSAGE },
 ];
 
-const RAW_USERS_WRITE_TEXT = "/\\b(?:insert(?:\\s+or\\s+\\w+)?\\s+into|replace\\s+into|update(?:\\s+or\\s+\\w+)?)\\s+[`\"']?users[`\"']?(?!\\w)/i";
+// A raw SQL write: the verb, then the table name or, in a template, an interpolation of the table.
+const RAW_WRITE_VERB = String.raw`(?:insert(?:\s+or\s+\w+)?\s+into|replace\s+into|update(?:\s+or\s+\w+)?)`;
 
-const RAW_USERS_WRITE_HEAD = "/\\b(?:insert(?:\\s+or\\s+\\w+)?\\s+into|replace\\s+into|update(?:\\s+or\\s+\\w+)?)\\s+[`\"']?$/i";
+const rawWriteText = (table: string): string => String.raw`/\b${RAW_WRITE_VERB}\s+[${"`"}"']?${table}[${"`"}"']?(?!\w)/i`;
+
+const RAW_WRITE_HEAD = String.raw`/\b${RAW_WRITE_VERB}\s+[${"`"}"']?$/i`;
+
+const RAW_USERS_WRITE_TEXT = rawWriteText("users");
+
+const VARIANTS = "messageVariants";
 
 const variantsTableAt = (path: string): string =>
-  `:matches([${path}.type='Identifier'][${path}.name='messageVariants'], [${path}.type='MemberExpression']${memberAt(path, "messageVariants")}, [${path}.type=/^TS(As|Satisfies|NonNull)Expression$/][${path}.expression.name='messageVariants'])`;
+  `:matches([${path}.type='Identifier'][${path}.name='${VARIANTS}'], [${path}.type='MemberExpression']${memberAt(path, VARIANTS)})`;
+
+const VARIANTS_INSERT = `CallExpression${memberAt("callee", "insert")}${variantsTableAt("arguments.0")}`;
+
+const VARIANTS_JSON_INSERT = `CallExpression:matches([callee.name='insertRowsAsJson'], ${memberAt("callee", "insertRowsAsJson")})${variantsTableAt("arguments.1")}`;
+
+const VARIANTS_UPDATE = `CallExpression${memberAt("callee", "update")}${variantsTableAt("arguments.0")}`;
 
 const VARIANTS_UPDATE_SET = `CallExpression${memberAt("callee", "set")}[callee.object.type='CallExpression']${memberAt("callee.object.callee", "update")}${variantsTableAt("callee.object.arguments.0")}`;
+
+// The value positions that only read the table: a query source or join, the drizzle read helpers, a `.select` column
+// map, a `sql` interpolation (a raw write is judged by its text), a shorthand holder that keeps the canonical name, and
+// a member or type read. A write call's own argument is judged by the write selectors.
+const VARIANTS_READ_POSITIONS = [
+  "MemberExpression > Identifier",
+  "ImportSpecifier > Identifier",
+  "ExportSpecifier > Identifier",
+  "TSTypeQuery > Identifier",
+  "TSQualifiedName > Identifier",
+  "Property > Identifier.key",
+  "Property[shorthand=true] > Identifier",
+  "CallExpression[callee.property.name=/^(from|innerJoin|leftJoin|rightJoin|fullJoin|delete)$/] > Identifier",
+  "CallExpression[callee.name=/^(rowTuple|aliasedTable|getTableName|getTableColumns)$/] > Identifier",
+  `CallExpression${memberAt("callee", "select")} > ObjectExpression > Property > Identifier`,
+  "TemplateLiteral > Identifier",
+  `:matches(${VARIANTS_INSERT}, ${VARIANTS_JSON_INSERT}, ${VARIANTS_UPDATE}) > Identifier`,
+  `CallExpression${DYNAMIC_CALLEE} > Identifier`,
+].join(", ");
 
 const CANON_TEXT_WRITE_MESSAGE =
   "Write message_variants rows, or their text columns, through the canon writers in domain/chat/persistence/canon-write.ts; they cap every text column at MESSAGE_TEXT_MAX_CHARS. Only import-write.ts, which checks each imported row, and verbs/fork.ts, which copies stored rows, write the table outside it.";
 
-// A non-text column update (token, cost or tool-call backfills, generation observation) stays legal. A `.set` whose
-// argument is not an object literal is not judged: its keys are not in the source.
+// Every insert is refused, and an update must call `.set` on the builder at once with an object literal that names no
+// capped column, spreads nothing and computes no key. A non-text update (token, cost or tool-call backfills, generation
+// observation) stays legal. `.set(variable)` is not judged: its keys are not in the source. Any other value use of the
+// table is refused, so a rebinding or a helper call cannot carry it to a write this rule does not see.
 export const CANON_TEXT_WRITE_RESTRICTIONS = [
   {
     id: "canon-text-write",
     selectors: [
-      `CallExpression${memberAt("callee", "insert")}${variantsTableAt("arguments.0")}`,
-      `CallExpression:matches([callee.name='insertRowsAsJson'], ${memberAt("callee", "insertRowsAsJson")})${variantsTableAt("arguments.1")}`,
+      VARIANTS_INSERT,
+      VARIANTS_JSON_INSERT,
+      `${VARIANTS_UPDATE}:not(MemberExpression${memberNamed("set")} > CallExpression.object)`,
       `${VARIANTS_UPDATE_SET} > ObjectExpression > Property${keySpelled(alternation(MESSAGE_TEXT_CAPPED_COLUMNS))}`,
-      `${VARIANTS_UPDATE_SET} > ObjectExpression > ${DYNAMIC_KEY}`,
+      `${VARIANTS_UPDATE_SET} > ObjectExpression > :matches(${DYNAMIC_KEY}, SpreadElement)`,
+      `${VARIANTS_UPDATE_SET} > :matches(ConditionalExpression, LogicalExpression)`,
       `CallExpression${DYNAMIC_CALLEE}${variantsTableAt("arguments.0")}`,
-      // Rebinding hides the table name from every write position above.
-      "ImportSpecifier:matches([imported.name='messageVariants'], [imported.value='messageVariants']):not([local.name='messageVariants'])",
-      "VariableDeclarator:matches([init.name='messageVariants'], [init.expression.name='messageVariants'])",
+      `:matches(Literal[value=${rawWriteText("message_variants")}], TemplateElement[value.raw=${rawWriteText("message_variants")}])`,
+      `TemplateLiteral:has(TemplateElement[value.raw=${RAW_WRITE_HEAD}]):has(Identifier[name='${VARIANTS}'])`,
+      `ImportSpecifier:matches([imported.name='${VARIANTS}'], [imported.value='${VARIANTS}']):not([local.name='${VARIANTS}'])`,
+      `ExportSpecifier:matches([local.name='${VARIANTS}'], [local.value='${VARIANTS}'])`,
+      `Identifier[name='${VARIANTS}']:not(${VARIANTS_READ_POSITIONS})`,
     ].map((selector) => ({ selector, message: CANON_TEXT_WRITE_MESSAGE })),
   },
 ];
@@ -309,7 +347,7 @@ export const IDENTITY_WRITER_RESTRICTIONS = [
         message: `${IDENTITY_WRITER_MESSAGE} Raw SQL cannot write users outside its persistence file.`,
       },
       {
-        selector: `TemplateLiteral:has(> TemplateElement[value.raw=${RAW_USERS_WRITE_HEAD}]):has(> :matches(Identifier[name='users'], MemberExpression${memberAt("", "users")}))`,
+        selector: `TemplateLiteral:has(> TemplateElement[value.raw=${RAW_WRITE_HEAD}]):has(> :matches(Identifier[name='users'], MemberExpression${memberAt("", "users")}))`,
         message: `${IDENTITY_WRITER_MESSAGE} Raw SQL cannot write users outside its persistence file.`,
       },
     ],

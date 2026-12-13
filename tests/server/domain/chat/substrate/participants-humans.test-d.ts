@@ -12,7 +12,7 @@ import type {
   createLoadConsentingHostUserId,
   ImageryRoomAccessDeps,
 } from "@orb/server/domain/chat";
-import type { createMemoryEmbeddingOps } from "@orb/server/domain/embeddings";
+import type { createMemoryEmbeddingOps, EmbeddingsAssemblyContext } from "@orb/server/domain/embeddings";
 import { expectTypeOf, test } from "vitest";
 
 type ResolveArgs = Parameters<ChatServiceDeps["resolveConnection"]>[0];
@@ -23,6 +23,7 @@ type DigestQueryEmbedOwner = Parameters<Parameters<typeof createChatMemorySearch
 type DigestStoreOwner = MemoryDigestInput["ownerId"];
 type SegmentStoreOwner = StoreSegmentParams["ownerId"];
 type StoreGuardHost = Awaited<ReturnType<Parameters<typeof createMemoryEmbeddingOps>[0]["resolveConsentingHostUserId"]>>;
+type PruneHost = Awaited<ReturnType<EmbeddingsAssemblyContext["resolveConsentingHostUserId"]>>;
 type RoomSettingsHost = NonNullable<Awaited<ReturnType<Parameters<typeof createChatRoomInputs>[0]["readPresentHostUserId"]>>>;
 
 test("the consent read is the source of the brand and the doors take only it", () => {
@@ -31,6 +32,8 @@ test("the consent read is the source of the brand and the doors take only it", (
   // The vector stores re-read the room's host per write to catch a host who left or was disabled mid-sweep; a
   // presence-only read would keep spending a disabled host's encoder.
   expectTypeOf<StoreGuardHost>().toEqualTypeOf<ConsentingHostId | null>();
+  // A memory prune resolves the host's target generation, which can probe the encoder.
+  expectTypeOf<PruneHost>().toEqualTypeOf<ConsentingHostId | null>();
   expectTypeOf<ResolveArgs["funderUserId"]>().toEqualTypeOf<ConsentingHostId>();
   expectTypeOf<RunAs>().toEqualTypeOf<ConsentingHostId>();
   expectTypeOf<EmbedSpaceOwner>().toEqualTypeOf<ConsentingHostId>();

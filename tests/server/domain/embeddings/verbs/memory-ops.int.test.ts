@@ -1,9 +1,11 @@
 // A mixed-owner batch consults the production consenting-host read for every row before admitting any vector write,
 // so a host who left the room or was disabled since the sweep planned stops the write before it spends.
 
-import type { StoreSegmentParams } from "@orb/contracts/chat";
+import { createCharacterSchema } from "@orb/contracts/character";
+import type { MemoryDigestInput, StoreSegmentParams } from "@orb/contracts/chat";
 import { ownFunderOf } from "@orb/contracts/identity";
 import { createMemoryEmbeddingOps } from "@orb/server/domain/embeddings";
+import { sha256Hex } from "@orb/server/primitives/content-hash";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -14,18 +16,23 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   seedChat,
+  seedChatInvite,
   seedCorpusActors,
+  seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
 
-test("an own segment stores; a later foreign row refuses the flood by name; a departed or disabled host refuses before the store", async (): Promise<void> => {
-  const provider = createCorpusProviderExecution({
+const corpusProvider = (): ReturnType<typeof createCorpusProviderExecution> =>
+  createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
   });
+
+test("an own segment stores; a later foreign row refuses the flood by name; a departed or disabled host refuses before the store", async (): Promise<void> => {
+  const provider = corpusProvider();
   await using root = await createServerHarness({ startJobs: false, providerFetch: provider.execute });
   const { owner: ownHost, secondUserId } = await seedCorpusActors(root);
   const neighborHost = await root.principalFor(secondUserId);
@@ -92,4 +99,67 @@ test("an own segment stores; a later foreign row refuses the flood by name; a de
     `memory segment owner changed during sweep for chat ${own.id}`,
   );
   expect(storeSegments).toHaveBeenCalledTimes(2);
+});
+
+test("a digest stores for its consenting host and refuses before the store once that host is disabled or hands the room off", async (): Promise<void> => {
+  const provider = corpusProvider();
+  await using root = await createServerHarness({ startJobs: false, providerFetch: provider.execute });
+  const { owner: admin, secondUserId } = await seedCorpusActors(root);
+  const host = await root.principalFor(secondUserId);
+  const keeper = await root.services.character.create({
+    principal: host,
+    input: createCharacterSchema.parse({ handle: "digest-guard-keeper", name: "Ledger keeper", description: "The keeper tallies the night's arrivals." }),
+  });
+  const {
+    view: { chat },
+  } = await seedChat(root, { principal: host, characterIds: [keeper.id] });
+  const consentingHost = consentingHostOf(root);
+  const consent = await consentingHost(chat.id);
+  if (consent === null) {
+    throw new Error("the seeded room seats a present, enabled host");
+  }
+  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(host), "embed");
+  const store = vi.fn(root.app.embeddings.store);
+  const ops = createMemoryEmbeddingOps({ resolveConsentingHostUserId: consentingHost, embeddings: { ...root.app.embeddings, store } });
+  const text = "[ledger — hall]\nThe keeper tallies the night's arrivals.";
+  const digest: MemoryDigestInput & { readonly signal: AbortSignal } = {
+    ownerId: consent,
+    model: generation.space,
+    key: { chatId: chat.id, tier: 0, blockIdx: 0, scopedCharacterId: keeper.id },
+    text,
+    contentHash: sha256Hex(text),
+    topicAnchor: "[ledger — hall]",
+    keywords: ["ledger"],
+    isGroup: false,
+    speakerCharacterIds: [keeper.id],
+    signal: new AbortController().signal,
+  };
+  const refusal = `memory digest owner changed during sweep for chat ${chat.id}`;
+
+  await expect(ops.embeddingsStore(digest)).resolves.toEqual({
+    ownerId: host.userId,
+    model: generation.space,
+    generationId: generation.id,
+    generationEpoch: generation.epoch,
+  });
+  expect(store).toHaveBeenCalledTimes(1);
+
+  await root.services.admin.setEnabled({ principal: admin, userId: host.userId, enabled: false });
+  await expect(ops.embeddingsStore(digest)).rejects.toThrow(refusal);
+  expect(store).toHaveBeenCalledTimes(1);
+
+  // Re-enabled, the host hands the room to a member: the sweep planned under the old host stops at the next write.
+  await root.services.admin.setEnabled({ principal: admin, userId: host.userId, enabled: true });
+  const invite = await seedChatInvite(root, { principal: host, chatId: chat.id, input: { invitedHandle: admin.handle } });
+  await seedInvitedChatParticipant(root, { principal: admin, inviteId: invite.inviteId });
+  await root.services.chat.nominateHostHandoff({
+    principal: host,
+    chatId: chat.id,
+    userId: admin.userId,
+    offer: { copyCharacters: true, copyGmPreset: false },
+  });
+  await root.services.chat.acceptHostHandoff({ principal: admin, chatId: chat.id });
+  expect(await consentingHost(chat.id)).toBe(admin.userId);
+  await expect(ops.embeddingsStore(digest)).rejects.toThrow(refusal);
+  expect(store).toHaveBeenCalledTimes(1);
 });
