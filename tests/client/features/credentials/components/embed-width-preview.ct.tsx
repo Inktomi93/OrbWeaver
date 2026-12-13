@@ -283,6 +283,64 @@ test("a generation minted now names a moved capability leaf, not the model, with
   );
 });
 
+test("a refused pick's line goes once a later pick on the same role lands", async ({ mount, page }) => {
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_ALTERNATE_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    structuredReplies: new Map(),
+    chatText: (): never => {
+      throw new Error("The embedding preview must not request a chat completion");
+    },
+    images: [],
+  });
+  await using root = await createCorpusHarness(undefined, { providerFetch: provider.execute, startJobs: false });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const unmakeable = await caller.connection.create({
+    label: "Width it cannot make",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_ALTERNATE_EMBED_MODEL,
+    allowBackground: true,
+    declared: { kind: "embedding", embedding: { dims: CORPUS_EMBEDDING_VECTOR.length + 1, mrl: false }, server: { detectServer: false } },
+  });
+  const other = await createOtherModel(root);
+  await routeTrpc(page, {
+    ...createShellAmbientReads(root.corpus.wire, root.ownerId),
+    ...serveCorpusProcedures(caller, [
+      "sessions.me",
+      "search.spaceStatus",
+      "workloads.list",
+      "connection.list",
+      "connection.listBindings",
+      "connection.providersAvailable",
+      "preset.list",
+      "connection.embedSpaceChangePreview",
+      "connection.setBinding",
+    ]),
+  });
+  await mount<typeof ModelRolesStory>("tests/client/features/credentials/components/_model-roles-stories/ModelRolesStory", {});
+  const role = ROLE_ROWS_ORDERED.find((row) => row.task === "embed");
+  if (role === undefined) {
+    throw new Error("The role picker has no text embedding role");
+  }
+  const picker = page.getByRole("group", { name: role.heading, exact: true }).getByRole("combobox");
+  await picker.click();
+  await page.getByRole("option", { name: connectionSummary(unmakeable), exact: true }).click();
+  const refusal = page.locator(`[role="alert"][data-refusal="${EMBED_REFUSAL_SLOTS.width}"]`);
+  await expect(refusal).toContainText(unmakeable.label);
+
+  await picker.click();
+  await page.getByRole("option", { name: connectionSummary(other), exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: REINDEX_CONFIRM_COPY.title });
+  await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
+  // Control: the later pick landed, and the picker shows it.
+  await expect(confirm).toHaveCount(0);
+  await expect(picker).toHaveText(connectionSummary(other));
+  await expect.poll(async () => (await caller.connection.listBindings()).find((binding) => binding.task === "embed")?.binding?.connectionId).toBe(other.id);
+  await expect(refusal).toHaveCount(0);
+});
+
 test("cancelling a role pick's confirm hands focus back to the picker", async ({ mount, page }) => {
   await confirmAfterPicking(
     { mount, page },

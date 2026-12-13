@@ -7,6 +7,7 @@ import type { WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
 import { ACTIVE_WORKLOAD_STATUSES, EMBEDDER_REBUILD_KINDS } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import { groupThousands, sentenceCase } from "@orb/kit/strings";
+import { grouped } from "./fact-format.ts";
 import type { NotifyNotice } from "./notify.ts";
 import { trpcErrorDetailFlag, trpcErrorDetailNumber, trpcErrorReason } from "./trpc-error-reason.ts";
 
@@ -147,11 +148,12 @@ const AUTH_NEXT_STEP = "Check the key under Credentials, then try again.";
 
 type WidthRefusal = Extract<EmbedTargetRefusal, { readonly kind: "width" }>;
 
-/** "makes 768-wide vectors, not 1,024", "makes at most 1,024-wide…" for a model that can shorten its vectors, and
+/** The width row's own formatter says each width ({@link grouped}), so the row and its refusal read one number one way.
+ *  "makes 768-wide vectors, not 1,024", "makes at most 1,024-wide…" for a model that can shorten its vectors, and
  *  "…not the 1,024 assumed for it" when no width was set, so the user is not told they stated one. */
 function makesWidth(refusal: WidthRefusal): string {
-  const stated = groupThousands(refusal.stated);
-  return `makes ${refusal.truncatable ? "at most " : ""}${groupThousands(refusal.measured)}-wide vectors, not ${refusal.assumed ? `the ${stated} assumed for it` : stated}`;
+  const stated = grouped(refusal.stated);
+  return `makes ${refusal.truncatable ? "at most " : ""}${grouped(refusal.measured)}-wide vectors, not ${refusal.assumed ? `the ${stated} assumed for it` : stated}`;
 }
 
 /** A role re-pointed at a connection, as the rebuild confirm names the change: "Text embedding on Corpus embed". */
@@ -168,7 +170,7 @@ export function embedRefusalText(refusal: EmbedTargetRefusal, embedder?: string)
     case "auth":
       return `${embedder ?? "This embedder"} refused its key, so its vector width couldn't be checked and nothing changed. ${AUTH_NEXT_STEP}`;
     case "width":
-      return `${embedder ?? "This model"} ${makesWidth(refusal)}, so nothing changed. Set its vector width under Advanced to ${groupThousands(refusal.measured)}.`;
+      return `${embedder ?? "This model"} ${makesWidth(refusal)}, so nothing changed. Set its vector width under Advanced to ${grouped(refusal.measured)}.`;
   }
 }
 
@@ -182,7 +184,7 @@ export function refusedEditText(change: string, refusal: EmbedTargetRefusal): st
     case "auth":
       return `${edit} wasn't saved: the embedder refused its key, so its vector width couldn't be checked. ${AUTH_NEXT_STEP}`;
     case "width":
-      return `${edit} wasn't saved: this model ${makesWidth(refusal)}. Set its vector width under Advanced to ${groupThousands(refusal.measured)}.`;
+      return `${edit} wasn't saved: this model ${makesWidth(refusal)}. Set its vector width under Advanced to ${grouped(refusal.measured)}.`;
   }
 }
 

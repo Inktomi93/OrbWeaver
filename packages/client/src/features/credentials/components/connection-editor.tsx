@@ -97,7 +97,7 @@ import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
 import { ConnectionAccount } from "./connection-account.tsx";
 import { ConnectionBehavedAs } from "./connection-behaved-as.tsx";
 import { ModelField, SavedTextField } from "./connection-editor-essential.tsx";
-import { factNoteOf, focusFact, landOnFact } from "./connection-editor-fact-note.tsx";
+import { factNoteOf, focusFact, landOnFact, noteUnder } from "./connection-editor-fact-note.tsx";
 import { CapabilityRail, KindVerdict, PurposeNotes } from "./connection-editor-purpose.tsx";
 import type { EditorEmbedderCheck } from "./connection-editor-refusal.tsx";
 import { EditorFailureLine, GuardedEditsWaiting, TopEmbedderNote } from "./connection-editor-refusal.tsx";
@@ -237,6 +237,10 @@ type EditorPatch = GuardedPlain & Omit<ConnectionPatchPart, keyof GuardedPlain>;
 
 /** Where an edit was made: the fact row it came from, the row's name for the rebuild confirm, whether focus moves to the
  *  row (not when the control survives the change), and what to undo when the edit is not stored. */
+/** The background switch, as the row its edit's check and refusal are said under: it sits above Advanced, but a line at
+ *  the editor's head would stand far from the control it names. No fact row carries this path. */
+const BACKGROUND_SWITCH_ROW = "allowBackground";
+
 interface EditOrigin {
   readonly factPath?: string | null;
   readonly name?: string;
@@ -643,9 +647,10 @@ function ReadConnectionEditorBody({
                 className="shrink-0"
                 disabled={busy && !backgroundPending}
                 readOnly={backgroundPending}
-                onCheckedChange={(checked): void => patch({ allowBackground: checked })}
+                onCheckedChange={(checked): void => patch({ allowBackground: checked }, { factPath: BACKGROUND_SWITCH_ROW, returnsFocus: false })}
               />
             </Row>
+            {noteUnder(factNote, BACKGROUND_SWITCH_ROW)}
             {/* A standing live region, so the warning is said when the switch's write brings or clears it; it takes no room while
                   empty, and the switch names it as its description. */}
             <Stack id={backgroundWarningId} placed="outWhileEmpty" role="status">
