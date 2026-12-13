@@ -26,7 +26,7 @@ beforeAll(async () => {
 
 const DECLARATIONS = [
   'import { DomainForbiddenError, DomainInternalFaultError, DomainOperationError } from "@orb/kit/errors";',
-  'const CODE = { gone: "alpha_gone", taken: "alpha_taken" } as const;',
+  'export const CODE = { gone: "alpha_gone", taken: "alpha_taken" } as const;',
   "type AlphaCode = (typeof CODE)[keyof typeof CODE];",
   "class AlphaError extends DomainOperationError {",
   "  constructor(code: AlphaCode, message: string) {",
@@ -81,6 +81,18 @@ test.for([
     "a code spelled in a subclass's super call",
     'export class OwnError extends DomainOperationError {\n  constructor() {\n    super("alpha_own", "Own.");\n  }\n}',
   ],
+  ["a code behind an as cast", 'export const e = new AlphaError("alpha_gone" as AlphaCode, "Gone.");'],
+  ["a code behind satisfies", 'export const e = new DomainOperationError("alpha_gone" satisfies string, "Gone.");'],
+  ["a concatenated code", 'export const e = new DomainOperationError("alpha_" + String(flag), "Gone.");'],
+  ["a module const with no export", 'const LOCAL = "alpha_gone";\nexport const e = new DomainOperationError(LOCAL, "Gone.");'],
+  [
+    "a const inside a function",
+    'export function f(): DomainOperationError {\n  const local = "alpha_gone";\n  return new DomainOperationError(local, "Gone.");\n}',
+  ],
+  ["a member of a map with no export", 'const LOCAL = { gone: "alpha_gone" } as const;\nexport const e = new DomainOperationError(LOCAL.gone, "Gone.");'],
+  ["a class reached through a const alias", 'const Alias = AlphaError;\nexport const e = new Alias("alpha_gone", "Gone.");'],
+  ["a spread of a local array", 'const args = ["alpha_gone", "Gone."] as const;\nexport const e = new AlphaError(...args);'],
+  ["a shorthand options property", 'const code = "alpha_gone";\nexport const e = new OptionsError("Gone.", { code });'],
 ] as const)("the code slot refuses %s", async ([, body]) => {
   expect(await findings(SUBSTRATE, LITERAL_RULE, body)).toHaveLength(1);
 });
@@ -104,6 +116,9 @@ test.for([
   ["a class whose constructor fixes the code", 'export const e = new MessageError("Gone.");'],
   ["the forbidden base's message alone", 'export const e = new DomainForbiddenError("Not yours.");'],
   ["an invariant fault's message", 'export const e = new DomainInternalFaultError("Unreachable.");'],
+  ["an exported const", 'export const HOME = "alpha_home";\nexport const e = new DomainOperationError(HOME, "Gone.");'],
+  ["a parameter", 'export function f(code: AlphaCode): AlphaError {\n  return new AlphaError(code, "Gone.");\n}'],
+  ["a spread of a parameter", "export function f(args: readonly [AlphaCode, string]): AlphaError {\n  return new AlphaError(...args);\n}"],
 ] as const)("the code slot passes %s", async ([, body]) => {
   expect(await findings(SUBSTRATE, LITERAL_RULE, body)).toEqual([]);
 });
@@ -113,6 +128,10 @@ const PLATFORM_THROWS = [
   'export function f(): never {\n  throw new TypeError("boom");\n}',
   'export function f(): never {\n  throw Error("boom");\n}',
   'export function f(failure: unknown): never {\n  throw Error.isError(failure) ? failure : new Error("boom", { cause: failure });\n}',
+  'export function f(): never {\n  const failure = new Error("boom");\n  throw failure;\n}',
+  'export function f(held: Error | undefined): never {\n  throw held ?? new Error("boom");\n}',
+  'export function f(): never {\n  throw new DOMException("boom");\n}',
+  'export async function f(): Promise<never> {\n  return Promise.reject(new Error("boom"));\n}',
 ] as const;
 
 test.for([VERB, PERSISTENCE] as const)("%s refuses a platform Error throw and passes a domain error", async (path) => {
@@ -121,6 +140,10 @@ test.for([VERB, PERSISTENCE] as const)("%s refuses a platform Error throw and pa
   }
   expect(await findings(path, THROW_RULE, 'export function f(): never {\n  throw new DomainInternalFaultError("Unreachable.");\n}')).toEqual([]);
   expect(await findings(path, THROW_RULE, 'export function f(): never {\n  throw new AlphaError(CODE.gone, "Gone.");\n}')).toEqual([]);
+  expect(
+    await findings(path, THROW_RULE, 'export async function f(): Promise<never> {\n  return Promise.reject(new DomainInternalFaultError("Unreachable."));\n}'),
+  ).toEqual([]);
+  expect(await findings(path, THROW_RULE, "export function f(caught: unknown): never {\n  throw caught;\n}")).toEqual([]);
 });
 
 test("a platform Error outside verbs and persistence is not this rule's", async () => {

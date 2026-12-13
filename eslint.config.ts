@@ -565,8 +565,14 @@ const TEST_SECRET_HOMES = {
   "tests/e2e/support/modes.ts": "the run token that names this run's disposable state, and a run-only password for an account a spec mints",
   "tests/e2e/support/oidc-issuer.ts": "the fake issuer's authorization codes and access tokens",
 } as const satisfies Readonly<Record<string, string>>;
+// A module object hides its members from the entry above, so the module is imported by name in every test file.
+const TEST_CRYPTO_BY_NAME_RESTRICTION = {
+  selector: String.raw`:matches(ImportDeclaration[source.value=/^(node:)?crypto$/] > :matches(ImportNamespaceSpecifier, ImportDefaultSpecifier), ImportExpression[source.value=/^(node:)?crypto$/])`,
+  message: "Import node:crypto members by name, so the randomness entry can see each one (Spine-Testing §3).",
+};
 const TEST_DETERMINISM_SYNTAX = [
   TEST_CRYPTO_RANDOM_RESTRICTION,
+  TEST_CRYPTO_BY_NAME_RESTRICTION,
   {
     selector: CLOCK_SYNTAX.selector,
     message:

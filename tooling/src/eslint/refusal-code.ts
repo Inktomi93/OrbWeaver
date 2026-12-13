@@ -7,10 +7,15 @@
 // passes there reads one of its own parameters (`code`, `ruleRefusalReason(code)`, `` `prefix_${code}` ``) or a
 // property of one (`options.code`); that parameter, or that property of the object passed for it, is the subclass's
 // slot. The walk follows the class chain to the kit base, so a construction and a `super(...)` call are judged alike.
+// A code counts as spelled behind a cast (`as`, `satisfies`, `!`), in a `+` concatenation, and through a const that is
+// no home: one declared in a function, or at module level without an export. A class reached through a const alias,
+// and arguments passed by spreading an array literal, are judged the same way.
 //
 // `orb/no-platform-throw` refuses a throw of an error the platform declares (`Error`, `TypeError` and the rest of the
 // default library's constructors) in a verb or a persistence module. The transport answers such a throw as an
 // unknown server fault: a refusal is a coded domain error, and an invariant is the kit's `DomainInternalFaultError`.
+// The construction is followed through a const, either side of `??` or `||`, and a conditional, and
+// `Promise.reject(...)` is judged like a throw. Node's globals (`DOMException`) count as the platform's.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -21,6 +26,9 @@ import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { posixPath } from "./syntax.ts";
 
 const KIT_ERRORS = "/packages/kit/src/errors/index.ts";
+const NODE_TYPES_PACKAGE = "@types/node";
+// Past this many hops through consts, casts and aliases a resolution stops: a real chain is a few hops long.
+const RESOLVE_DEPTH_MAX = 8;
 
 /** A refusal-code slot of a constructor: the argument at `index`, or the `property` of the object literal passed there. */
 interface CodeSlot {
@@ -39,11 +47,95 @@ const LITERAL_MESSAGE =
 const PLATFORM_THROW_MESSAGE =
   "Throw a coded domain error for a refusal, or DomainInternalFaultError for an invariant: the transport answers a platform Error as an unknown server fault.";
 
-function classDeclarationOf(checker: ts.TypeChecker, expression: ts.Expression): ts.ClassLikeDeclaration | undefined {
-  const symbol = checker.getSymbolAtLocation(expression);
-  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
-  const target = symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
-  return target?.declarations?.find(ts.isClassLike);
+// An expression with its casts and parentheses taken off.
+function unwrap(expression: ts.Expression): ts.Expression {
+  let node = expression;
+  while (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  ) {
+    node = node.expression;
+  }
+  return node;
+}
+
+// biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
+const isAlias = (symbol: ts.Symbol): boolean => (symbol.flags & ts.SymbolFlags.Alias) !== 0;
+
+// The symbol an identifier names; a shorthand property names the variable it copies, not the property it declares.
+function valueSymbol(checker: ts.TypeChecker, node: ts.Identifier): ts.Symbol | undefined {
+  return ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
+    ? checker.getShorthandAssignmentValueSymbol(node.parent)
+    : checker.getSymbolAtLocation(node);
+}
+
+// A module-level declaration its file exports, by modifier or by an export list.
+function isExported(checker: ts.TypeChecker, symbol: ts.Symbol, statement: ts.VariableStatement): boolean {
+  if (ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true) {
+    return true;
+  }
+  const module = checker.getSymbolAtLocation(statement.getSourceFile());
+  return (
+    module !== undefined &&
+    checker.getExportsOfModule(module).some((exported) => (isAlias(exported) ? checker.getAliasedSymbol(exported) : exported) === symbol)
+  );
+}
+
+/** The initializer of the const an identifier reads, with whether that const is a home: exported from its module. */
+function constOf(checker: ts.TypeChecker, node: ts.Identifier): { readonly initializer: ts.Expression; readonly home: boolean } | undefined {
+  const symbol = valueSymbol(checker, node);
+  const declaration = symbol === undefined || isAlias(symbol) ? undefined : symbol.valueDeclaration;
+  if (symbol === undefined || declaration === undefined || !ts.isVariableDeclaration(declaration) || declaration.initializer === undefined) {
+    return undefined;
+  }
+  const list = declaration.parent;
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript NodeFlags is a compiler-owned bitfield.
+  if (!ts.isVariableDeclarationList(list) || (list.flags & ts.NodeFlags.Const) === 0) {
+    return undefined;
+  }
+  const statement = list.parent;
+  const home = ts.isVariableStatement(statement) && ts.isSourceFile(statement.parent) && isExported(checker, symbol, statement);
+  return { initializer: declaration.initializer, home };
+}
+
+// The value an expression reads when it is written in this file and is no home: a local const, or a property of one.
+function localValue(checker: ts.TypeChecker, expression: ts.Expression): ts.Expression | undefined {
+  const node = unwrap(expression);
+  if (ts.isIdentifier(node)) {
+    const held = constOf(checker, node);
+    return held === undefined || held.home ? undefined : held.initializer;
+  }
+  if (ts.isPropertyAccessExpression(node)) {
+    const owner = localValue(checker, node.expression);
+    const object = owner === undefined ? undefined : unwrap(owner);
+    const property =
+      object !== undefined && ts.isObjectLiteralExpression(object)
+        ? object.properties.find(
+            (candidate): candidate is ts.PropertyAssignment =>
+              ts.isPropertyAssignment(candidate) &&
+              (ts.isIdentifier(candidate.name) || ts.isStringLiteral(candidate.name)) &&
+              candidate.name.text === node.name.text,
+          )
+        : undefined;
+    return property?.initializer;
+  }
+  return undefined;
+}
+
+function classDeclarationOf(checker: ts.TypeChecker, expression: ts.Expression, depth = 0): ts.ClassLikeDeclaration | undefined {
+  const node = unwrap(expression);
+  const symbol = checker.getSymbolAtLocation(node);
+  const target = symbol !== undefined && isAlias(symbol) ? checker.getAliasedSymbol(symbol) : symbol;
+  const declared = target?.declarations?.find(ts.isClassLike);
+  if (declared !== undefined || depth >= RESOLVE_DEPTH_MAX || !ts.isIdentifier(node)) {
+    return declared;
+  }
+  // A class reached through a const alias (`const Err = AlphaError`).
+  const held = constOf(checker, node);
+  return held === undefined ? undefined : classDeclarationOf(checker, held.initializer, depth + 1);
 }
 
 const isKitFile = (declaration: ts.Node): boolean => posixPath(declaration.getSourceFile().fileName).endsWith(KIT_ERRORS);
@@ -77,39 +169,74 @@ function parameterRead(
   return found === undefined ? undefined : { index: found };
 }
 
+// The arguments by position, with a spread of an array written in this file laid out in place. A spread of anything
+// else ends the list: the positions after it are unknown.
+function positionalArguments(checker: ts.TypeChecker, args: readonly ts.Expression[]): readonly ts.Expression[] {
+  const laid: ts.Expression[] = [];
+  for (const argument of args) {
+    if (!ts.isSpreadElement(argument)) {
+      laid.push(argument);
+      continue;
+    }
+    const spread = unwrap(argument.expression);
+    const array = ts.isArrayLiteralExpression(spread) ? spread : localValue(checker, spread);
+    const elements = array === undefined ? undefined : unwrap(array);
+    if (elements === undefined || !ts.isArrayLiteralExpression(elements)) {
+      break;
+    }
+    laid.push(...positionalArguments(checker, elements.elements));
+  }
+  return laid;
+}
+
 /** The argument or object property a construction passes at `slot`, or undefined when it passes none there. */
-function argumentAt(args: readonly ts.Expression[], slot: CodeSlot): ts.Expression | undefined {
-  const argument = args[slot.index];
+function argumentAt(checker: ts.TypeChecker, args: readonly ts.Expression[], slot: CodeSlot): ts.Expression | undefined {
+  const argument = positionalArguments(checker, args)[slot.index];
   if (argument === undefined || slot.property === undefined) {
     return argument;
   }
-  const object = ts.skipPartiallyEmittedExpressions(argument);
-  if (!ts.isObjectLiteralExpression(object)) {
+  const written = unwrap(argument);
+  const object = ts.isObjectLiteralExpression(written) ? written : localValue(checker, written);
+  const literal = object === undefined ? undefined : unwrap(object);
+  if (literal === undefined || !ts.isObjectLiteralExpression(literal)) {
     return undefined;
   }
-  const property = object.properties.find(
-    (candidate): candidate is ts.PropertyAssignment =>
-      ts.isPropertyAssignment(candidate) && ts.isIdentifier(candidate.name) && candidate.name.text === slot.property,
-  );
-  return property?.initializer;
+  for (const candidate of literal.properties) {
+    if (ts.isPropertyAssignment(candidate) && ts.isIdentifier(candidate.name) && candidate.name.text === slot.property) {
+      return candidate.initializer;
+    }
+    if (ts.isShorthandPropertyAssignment(candidate) && candidate.name.text === slot.property) {
+      return candidate.name;
+    }
+  }
+  return undefined;
 }
 
-// A value spelled in place: a string, a template, or a branch or default that is one.
-function isSpelled(expression: ts.Expression): boolean {
-  const node = ts.isParenthesizedExpression(expression) ? expression.expression : expression;
+// A value spelled in place: a string, a template, a concatenation with one, a branch or default that is one, or a const
+// that is no home holding one.
+function isSpelled(checker: ts.TypeChecker, expression: ts.Expression, depth = 0): boolean {
+  const node = unwrap(expression);
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
     return true;
   }
+  if (depth >= RESOLVE_DEPTH_MAX) {
+    return false;
+  }
   if (ts.isConditionalExpression(node)) {
-    return isSpelled(node.whenTrue) || isSpelled(node.whenFalse);
+    return isSpelled(checker, node.whenTrue, depth + 1) || isSpelled(checker, node.whenFalse, depth + 1);
   }
-  if (
-    ts.isBinaryExpression(node) &&
-    (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
-  ) {
-    return isSpelled(node.right);
+  if (ts.isBinaryExpression(node)) {
+    const operator = node.operatorToken.kind;
+    if (operator === ts.SyntaxKind.QuestionQuestionToken || operator === ts.SyntaxKind.BarBarToken) {
+      return isSpelled(checker, node.right, depth + 1);
+    }
+    if (operator === ts.SyntaxKind.PlusToken) {
+      return isSpelled(checker, node.left, depth + 1) || isSpelled(checker, node.right, depth + 1);
+    }
+    return false;
   }
-  return false;
+  const held = localValue(checker, node);
+  return held !== undefined && isSpelled(checker, held, depth + 1);
 }
 
 const slotsByClass = new WeakMap<ts.ClassLikeDeclaration, readonly CodeSlot[]>();
@@ -145,7 +272,7 @@ function inheritedSlots(checker: ts.TypeChecker, declaration: ts.ClassLikeDeclar
     return [];
   }
   return baseSlots.flatMap((slot) => {
-    const passed = argumentAt(superCall.arguments, slot);
+    const passed = argumentAt(checker, superCall.arguments, slot);
     const read = passed === undefined ? undefined : parameterRead(checker, ctor, passed);
     return read === undefined ? [] : [read];
   });
@@ -174,8 +301,8 @@ export const refusalCodeLiteralRule: OrbRule = {
     const { checker, esTreeNodeToTSNodeMap: toTs, tsNodeToESTreeNodeMap: toEs } = requireTypeServices(context);
     const judge = (declaration: ts.ClassLikeDeclaration | undefined, args: readonly ts.Expression[]): void => {
       for (const slot of declaration === undefined ? [] : codeSlots(checker, declaration, 0)) {
-        const passed = argumentAt(args, slot);
-        if (passed !== undefined && isSpelled(passed)) {
+        const passed = argumentAt(checker, args, slot);
+        if (passed !== undefined && isSpelled(checker, passed)) {
           context.report({ node: toEs.get(passed), message: LITERAL_MESSAGE });
         }
       }
@@ -195,13 +322,27 @@ export const refusalCodeLiteralRule: OrbRule = {
   },
 };
 
-// The constructions a thrown expression can evaluate to: itself, or either branch of a conditional.
-function constructions(thrown: ts.Expression): readonly (ts.NewExpression | ts.CallExpression)[] {
-  const node = ts.isParenthesizedExpression(thrown) ? thrown.expression : thrown;
-  if (ts.isConditionalExpression(node)) {
-    return [...constructions(node.whenTrue), ...constructions(node.whenFalse)];
+// The constructions a thrown expression can evaluate to: itself, either branch of a conditional, either side of `??` or
+// `||`, or the initializer of a const it reads.
+function constructions(checker: ts.TypeChecker, thrown: ts.Expression, depth = 0): readonly (ts.NewExpression | ts.CallExpression)[] {
+  const node = unwrap(thrown);
+  if (ts.isNewExpression(node) || ts.isCallExpression(node)) {
+    return [node];
   }
-  return ts.isNewExpression(node) || ts.isCallExpression(node) ? [node] : [];
+  if (depth >= RESOLVE_DEPTH_MAX) {
+    return [];
+  }
+  if (ts.isConditionalExpression(node)) {
+    return [...constructions(checker, node.whenTrue, depth + 1), ...constructions(checker, node.whenFalse, depth + 1)];
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+  ) {
+    return [...constructions(checker, node.left, depth + 1), ...constructions(checker, node.right, depth + 1)];
+  }
+  const held = ts.isIdentifier(node) ? constOf(checker, node) : undefined;
+  return held === undefined ? [] : constructions(checker, held.initializer, depth + 1);
 }
 
 /** Refuses a throw of an error the platform declares. */
@@ -210,14 +351,36 @@ export const noPlatformThrowRule: OrbRule = {
   create(context: OrbRuleContext): RuleVisitor {
     const { program, checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
     const sources = librarySources(program, context.cwd);
-    const isPlatformError = (construction: ts.NewExpression | ts.CallExpression): boolean => {
-      const declarations = checker.getSymbolAtLocation(construction.expression)?.declarations ?? [];
-      return declarations.length > 0 && declarations.every((declaration) => sources.isDefaultLibrary(declaration.getSourceFile()));
+    const isPlatform = (expression: ts.Expression): boolean => {
+      const declarations = checker.getSymbolAtLocation(expression)?.declarations ?? [];
+      return (
+        declarations.length > 0 &&
+        declarations.every(
+          (declaration) => sources.isDefaultLibrary(declaration.getSourceFile()) || sources.packageOf(declaration.getSourceFile())?.name === NODE_TYPES_PACKAGE,
+        )
+      );
+    };
+    // Global augmentations merge interface declarations into `Promise`, so the receiver is judged by the value it names.
+    const isPlatformPromise = (expression: ts.Expression): boolean => {
+      const declaration = checker.getSymbolAtLocation(expression)?.valueDeclaration;
+      return declaration !== undefined && sources.isDefaultLibrary(declaration.getSourceFile());
+    };
+    const judge = (thrown: ts.Expression, node: TSESTree.Node): void => {
+      if (constructions(checker, thrown).some((construction) => isPlatform(construction.expression))) {
+        context.report({ node, message: PLATFORM_THROW_MESSAGE });
+      }
     };
     return {
       ThrowStatement: (node: TSESTree.ThrowStatement): void => {
-        if (constructions(toTs.get(node).expression).some(isPlatformError)) {
-          context.report({ node: node.argument, message: PLATFORM_THROW_MESSAGE });
+        judge(toTs.get(node).expression, node.argument);
+      },
+      // A rejected promise reaches the caller as a throw does.
+      "CallExpression[callee.type='MemberExpression'][callee.property.name='reject']": (node: TSESTree.CallExpression): void => {
+        const call = toTs.get(node);
+        const [reason] = call.arguments;
+        const [first] = node.arguments;
+        if (ts.isPropertyAccessExpression(call.expression) && isPlatformPromise(call.expression.expression) && reason !== undefined && first !== undefined) {
+          judge(reason, first);
         }
       },
     };

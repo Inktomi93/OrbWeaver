@@ -794,3 +794,7 @@ export const regexChatInputSchema = z.strictObject({ chatId: typeIdSchema(ID_PRE
 
 /** A portable regex script file that does not parse. */
 export const REGEX_SCRIPT_UNPARSEABLE_OP_CODE = "regex_script_unparseable" as const;
+
+/** A script patch whose merged script breaks a pairing rule (a save pass beside an ephemeral one, a ceiling shallower
+ *  than its floor). */
+export const REGEX_SCRIPT_INCOHERENT_OP_CODE = "regex_script_incoherent";

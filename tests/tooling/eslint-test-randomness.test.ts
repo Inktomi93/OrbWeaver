@@ -1,6 +1,8 @@
 // A test names its values from a seeded or run-scoped source (Spine-Testing §3); `node:crypto` randomness differs on
 // every run. The `no-restricted-syntax` entry in `eslint.config.ts` refuses it in every test class, and admits it only
-// in the files that mint a credential or the run's own identity. Each probe resolves the real config for its path.
+// in the files that mint a credential or the run's own identity. A namespace, default or dynamic import of the module
+// hides its members from that entry, so every test file, a secret home included, imports them by name. Each probe
+// resolves the real config for its path.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -31,6 +33,12 @@ const CRYPTO_RANDOMNESS = [
   "globalThis.crypto.randomUUID();",
   "crypto.getRandomValues(buffer);",
   "webcrypto.getRandomValues(buffer);",
+] as const;
+// A module object the member check cannot name: the randomness behind it is refused by the import's shape.
+const HIDDEN_CRYPTO = [
+  'import * as nodeCrypto from "node:crypto";\nnodeCrypto.randomUUID();',
+  'import nodeCrypto from "crypto";\nnodeCrypto.randomUUID();',
+  'const { randomUUID } = await import("node:crypto");',
 ] as const;
 const DETERMINISTIC = [
   'import { createHash } from "node:crypto";',
@@ -66,6 +74,11 @@ test.for(TEST_BLOCKS)("%s refuses crypto randomness and passes seeded values", a
     expect(found, source).toHaveLength(1);
     expect(found[0]?.message, source).toContain("TEST_SECRET_HOMES");
   }
+  for (const source of HIDDEN_CRYPTO) {
+    const found = await findings(path, source);
+    expect(found, source).toHaveLength(1);
+    expect(found[0]?.message, source).toContain("by name");
+  }
   for (const source of DETERMINISTIC) {
     expect(await findings(path, source), source).toEqual([]);
   }
@@ -74,6 +87,9 @@ test.for(TEST_BLOCKS)("%s refuses crypto randomness and passes seeded values", a
 test.for(SECRET_HOMES)("%s mints a credential from crypto randomness and keeps the clock refusal", async (path) => {
   for (const source of CRYPTO_RANDOMNESS) {
     expect(await findings(path, source), source).toEqual([]);
+  }
+  for (const source of HIDDEN_CRYPTO) {
+    expect(await findings(path, source), source).toHaveLength(1);
   }
   const clock = await findings(path, "Date.now();");
   expect(clock).toHaveLength(1);
