@@ -17,9 +17,10 @@ import type { ProviderId, ProviderRoute, RoutableTask, ServerFeatures } from "@o
 import { BINDING_ACTOR_KINDS, CATALOG_STRATEGIES, PLUGIN_PROVIDER_ID_PREFIX, PROVIDER_AUTHS, ROUTABLE_TASKS } from "@orb/contracts/inference";
 import type { AutomationRuleId, ConnectionBindingId, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
-import { check, ForeignKeyBuilder, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
+import { foreignKeyOnDelete } from "../query/foreign-key.ts";
 import { automationRules } from "./automation.ts";
 import { userConnections } from "./connection.ts";
 import { plugins } from "./plugin.ts";
@@ -169,15 +170,13 @@ export const pluginProviderClaims = sqliteTable(
     index("plugin_provider_claims_plugin_idx").on(t.pluginId),
     // The RESTRICT parent scan when reconciliation reaps an unclaimed definition.
     index("plugin_provider_claims_definition_idx").on(t.providerId, t.definitionHash),
-    // Not `foreignKey({...}).onDelete(...)`: type-aware lint meets that call before the table call has typed `t` and
-    // resolves its deprecated callback overload.
-    new ForeignKeyBuilder(
-      () => ({
+    foreignKeyOnDelete(
+      {
         columns: [t.providerId, t.definitionHash],
         foreignColumns: [providerRows.id, providerRows.definitionHash],
         name: "plugin_provider_claims_definition_fk",
-      }),
-      { onDelete: "restrict" },
+      },
+      "restrict",
     ),
     check("plugin_provider_claims_namespace_check", sql.raw(`substr(provider_id, 1, ${PLUGIN_PROVIDER_ID_PREFIX.length}) = '${PLUGIN_PROVIDER_ID_PREFIX}'`)),
   ],
