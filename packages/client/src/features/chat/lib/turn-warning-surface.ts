@@ -265,6 +265,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
     case WARNING_CODE.tailPrefillSuppressedByTools:
     case WARNING_CODE.prefillContinuationLost:
     case WARNING_CODE.toolChoiceDowngraded:
+    case WARNING_CODE.toolsWithheldByRoute:
     case WARNING_CODE.cacheControlAdjusted:
     case WARNING_CODE.pinnedRouteFellBack:
     case WARNING_CODE.rowReattachSkipped:

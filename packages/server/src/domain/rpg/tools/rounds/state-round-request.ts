@@ -3,11 +3,12 @@
 //
 // Route first (owner ruling): the connection decides the route, so the round's route is asked before its tools exist,
 // and its forced round gates the tool vehicle. The tool list derives from that route (`cheapRoundTools` reads its
-// features), and the round then asks with exactly the list it sends, so the forced choice is answered for that set.
+// features), and the round then asks with exactly the list it sends, which the request reads back off the route: a
+// list the route refuses as written (a strict-tool ceiling) sends the extraction instead.
 
 import type { RpgStateRoundTool, RpgStructuredRoundShape, RpgToolCall } from "@orb/contracts/rpg";
 import { rpgExtractionSchema } from "@orb/contracts/rpg";
-import type { Resolved, StructuredRoundSend, TurnRoute, WordFreeIntent } from "@orb/inference";
+import type { Resolved, StructuredRoundSend, ToolListing, TurnRoute, WordFreeIntent } from "@orb/inference";
 import { generationOf, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { PromptInputs, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
@@ -29,11 +30,10 @@ export type StateRoundRequest =
   | { readonly vehicle: "structured"; readonly round: StructuredRound; readonly userPrompt: string }
   | {
       readonly vehicle: "tools";
-      /** The route asked with {@link StateRoundRequest.tools}, the one the round is sent on. */
-      readonly route: TurnRoute;
+      /** The route the round is sent on, asked with the tools the round sends. */
+      readonly route: TurnRoute<"chat", readonly RpgStateRoundTool[], readonly []>;
       readonly systemPrompt: string;
       readonly userPrompt: string;
-      readonly tools: readonly RpgStateRoundTool[];
       /** The structured retry after a round whose `required` went out as `auto` and came back with `calls` unusable,
        *  or `null` when none is owed. */
       readonly retry: (calls: readonly RpgToolCall[]) => StructuredRetry | null;
@@ -52,14 +52,15 @@ export function stateRoundRequest(
   { caller, params }: { readonly caller: StateRoundCaller; readonly params: WordFreeIntent },
 ): StateRoundRequest {
   const { refs, config, prose } = inputs;
+  const extraction = (): StateRoundRequest => ({
+    vehicle: "extraction",
+    systemPrompt: extractionSystem(inputs),
+    userPrompt,
+    send: extractionSend(conn, params, constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs)),
+  });
   const opened = toolRoundRoute(conn, params);
   if (!opened.forcedRound) {
-    return {
-      vehicle: "extraction",
-      systemPrompt: extractionSystem(inputs),
-      userPrompt,
-      send: extractionSend(conn, params, constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), refs)),
-    };
+    return extraction();
   }
   const roundTools = buildStructuredRoundTools(refs, config, prose);
   const tools = caller === "turn" ? cheapRoundTools(opened, roundTools.union) : roundTools.union;
@@ -71,12 +72,14 @@ export function stateRoundRequest(
   if (primary !== null) {
     return { vehicle: "structured", round: build(primary), userPrompt };
   }
+  if (!route.forcedRound) {
+    return extraction();
+  }
   return {
     vehicle: "tools",
     route,
     systemPrompt: toolRoundSystem(inputs),
     userPrompt: caller === "turn" ? toolRoundUserPrompt(userPrompt, prose) : userPrompt,
-    tools,
     retry: (calls): StructuredRetry | null => {
       const shape = fallbackStateRound(calls, shapes.plans);
       return shape === null ? null : { shape, round: build(shape) };
@@ -92,7 +95,7 @@ export function stateRoundRequestText(request: StateRoundRequest): readonly stri
     case "structured":
       return [request.round.systemPrompt, request.userPrompt, JSON.stringify(request.round.send.format.schema)];
     case "tools":
-      return [request.systemPrompt, request.userPrompt, JSON.stringify(request.tools)];
+      return [request.systemPrompt, request.userPrompt, JSON.stringify(request.route.tools)];
     default:
       return request satisfies never;
   }
@@ -104,7 +107,7 @@ export function stateRoundWindowOf(request: StateRoundRequest): number {
   return generationOf(sentRouteOf(request).connection).context.window;
 }
 
-function sentRouteOf(request: StateRoundRequest): TurnRoute {
+function sentRouteOf(request: StateRoundRequest): TurnRoute<"chat", ToolListing, ToolListing> {
   switch (request.vehicle) {
     case "extraction":
       return turnRouteOf(request.send.ask);

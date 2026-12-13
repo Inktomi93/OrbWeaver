@@ -723,6 +723,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.contextWindowClamped]: null,
   [WARNING_CODE.toolResultErrorDropped]: null,
   [WARNING_CODE.toolChoiceDowngraded]: null,
+  [WARNING_CODE.toolsWithheldByRoute]: null,
   [WARNING_CODE.carryReasoningDowngraded]: null,
   [WARNING_CODE.pinnedRouteFellBack]: null,
   [WARNING_CODE.reasoningDroppedForPrefill]: null,

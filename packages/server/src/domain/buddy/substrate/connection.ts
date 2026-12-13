@@ -1,6 +1,7 @@
 // domain/buddy/substrate/connection — the buddy role's connection for a model call, and the usage a call reports. The
 // workspace loop and the chat turn both run on it.
 
+import { BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
@@ -9,7 +10,7 @@ import { NoConnectionError, turnRouteOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyStepUsage } from "../contract/loop.ts";
-import type { BuddyContext } from "../contract/service.ts";
+import type { BuddyContext, BuddyToolOffer } from "../contract/service.ts";
 import { admitOwnerFunder } from "./agent.ts";
 import { smallestSessionOf } from "./context.ts";
 import { familiarTurnAsk, presetFold } from "./preset-intent.ts";
@@ -33,8 +34,16 @@ export interface LoopTurnRoute {
 
 type LoopTurnRouteContext = Pick<
   BuddyContext,
-  "findAgentPrincipal" | "readContextTokens" | "resolveBuddyConnection" | "resolveBuddyPresetParams" | "resolveUserEnabled" | "wordedIntent"
+  "agentTools" | "findAgentPrincipal" | "readContextTokens" | "resolveBuddyConnection" | "resolveBuddyPresetParams" | "resolveUserEnabled" | "wordedIntent"
 >;
+
+/** The familiar's tools, each asking for strict input. The connection's `strictJson` decides whether the ask rides
+ *  (`structured/plan.ts`): a row with no strict mode drops it, so that request goes out as before, and a call's null at
+ *  an optional the strict grammar made required arrives absent. The gate and every step ask with this list. */
+export function familiarTools(ctx: Pick<BuddyContext, "agentTools">): BuddyToolOffer {
+  const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
+  return { ...offer, definitions: offer.definitions.map((definition) => ({ ...definition, strict: true })) };
+}
 
 /** The tool gate asks with the cap and carry rung a tool step sends (`familiarTurnAsk`), so a step is sent on the route
  *  the gate admitted. */
@@ -54,8 +63,10 @@ export async function loopTurnRoute(ctx: LoopTurnRouteContext, principal: Princi
   const intent = await ctx.wordedIntent(resolved, presetFold(await ctx.resolveBuddyPresetParams(principal.userId)), null);
   const agentUserId = await ctx.findAgentPrincipal(principal.userId);
   const session = smallestSessionOf(resolved, agentUserId === null ? null : await ctx.readContextTokens(agentUserId));
-  const route = turnRouteOf(familiarTurnAsk(resolved, intent, session, true));
-  if (!route.toolsRide) {
+  const route = turnRouteOf(familiarTurnAsk(resolved, intent, session, familiarTools(ctx).definitions));
+  // A list the route refuses as written is not a model without tools: the step sends it and fails as uncomposable, which
+  // names the refusal and tells the user to fix the connection.
+  if (!route.toolsRide && route.toolsWithheld === null) {
     throw new DomainOperationError(BUDDY_OP_CODES.modelNoTools, "your familiar's model makes no tool calls; assign a model that does");
   }
   return { resolved: route.connection, intent };

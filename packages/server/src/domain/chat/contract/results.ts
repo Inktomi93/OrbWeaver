@@ -49,15 +49,15 @@ import type {
   ChatHistoryMessage,
   ChatRunnerEvent,
   ChatTool,
+  ChatToolOffer,
+  ChatTurnAsk,
   ChatTurnInput,
-  ChatTurnTools,
   GeneratedImage,
   GenerationObservationCallback,
   HistoryMediaKind,
   Resolved,
   ResolvedWarning,
   ToolCallInput,
-  TurnAsk,
 } from "@orb/inference";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageId, ModelId, PersonaId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { MacroRegistry, RowCharacterName, RowPersonaName } from "@orb/kit/macro";
@@ -147,6 +147,16 @@ export interface ResolvedMediaRef {
  * provider-free: carries no sessionStore/resume/runner/family. The runner translates this into its sealed
  * request at the boundary.
  */
+/** The execute path a turn's request carries beside its ask's tool definitions. */
+export type TurnRequestOffer = Omit<ChatToolOffer, "definitions">;
+
+/** Which of the ask's tool lists a turn's request carries: the lists themselves are the ask's. */
+export interface TurnRequestTools {
+  readonly offer?: TurnRequestOffer | undefined;
+  /** The ask's terminal declarations mount (D112). */
+  readonly terminal?: true | undefined;
+}
+
 export interface TurnRequest {
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   /** Told the route each provider call is sent on, before it dials: a call a stop cuts short is priced on it. */
@@ -161,9 +171,10 @@ export interface TurnRequest {
   readonly history: readonly ChatHistoryMessage[];
   /** The params the turn states and records on its reply. */
   readonly intent: UserIntent;
-  /** The turn's question to its route door: the connection it asked on and the params it sends, `intent` with its word
-   *  lists expanded once. The request sends these params, the value its route was asked with. */
-  readonly ask: TurnAsk;
+  /** The turn's question to its route door: the connection it asked on, the params it sends (`intent` with its word
+   *  lists expanded once) and the tools it offers. The request sends these params and these tools, the values its route
+   *  was asked with, so a request cannot carry a tool its route never weighed. */
+  readonly ask: ChatTurnAsk["ask"];
   readonly kind: TurnKind;
   /** The rolling-pair cache breakpoint offset from the tail; null means no safe boundary this round. */
   readonly cacheBreakpointFromEnd: number | null;
@@ -178,12 +189,12 @@ export interface TurnRequest {
   readonly prefillReasoning?: string | undefined;
   /** The room's character and user names, with their words, for a server's word list to leave alone. */
   readonly slopAllowNames?: readonly string[] | undefined;
-  /** The tools this turn offers, BACKEND-NEUTRAL (D177): the executable set
-   *  as definitions + the ONE `execute` callback the pipeline binds to `executeToolCalls`, and the TERMINAL (D112
-   *  R1) declarations. How they reach the wire — an MCP server the SDK loops over, or a `tools[]` array the
-   *  pipeline's own recurse loop answers — is `@orb/inference`'s `toChatRequest` decision, never this domain's.
-   *  Absent on a tool-less turn, so the request stays byte-identical to pre-tools. */
-  readonly tools?: ChatTurnTools | undefined;
+  /** Which of the ask's tool lists ride, BACKEND-NEUTRAL (D177): the ONE `execute` callback the pipeline binds to
+   *  `executeToolCalls` beside the ask's definitions, and whether the ask's TERMINAL (D112 R1) declarations mount. How
+   *  they reach the wire — an MCP server the SDK loops over, or a `tools[]` array the pipeline's own recurse loop
+   *  answers — is `@orb/inference`'s `toChatRequest` decision, never this domain's. Absent on a tool-less turn, so the
+   *  request stays byte-identical to pre-tools. */
+  readonly tools?: TurnRequestTools | undefined;
   /** The structured-output request for this turn (D79) — set by the request-builder gate only when the model
    *  supports it; the runChatTurn translator maps it onto the wire arm's `responseFormat`. */
   readonly responseFormat?: ResponseFormat | undefined;

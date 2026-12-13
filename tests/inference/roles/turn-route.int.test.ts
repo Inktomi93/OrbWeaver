@@ -13,8 +13,8 @@ import {
 } from "@orb/contracts/inference";
 import { CARRY_REASONING_DEFAULT } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool, Resolved, TurnAsk } from "@orb/inference";
-import { BREAKERS_AS_WRITTEN, buddyTurnAsk, chatTurnAsk, forcedRoundAsk, sideGenAsk, turnRouteOf } from "@orb/inference";
+import type { ChatTool, ChatToolDefinition, Resolved, SentIntent, ToolListing, TurnAsk } from "@orb/inference";
+import { BREAKERS_AS_WRITTEN, buddyTurnAsk, chatTurnAsk, forcedRoundAsk, NO_TOOLS, sideGenAsk, turnRouteOf } from "@orb/inference";
 import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -34,15 +34,27 @@ const PLAIN: TurnShape = { tools: false, continues: false };
 const TOOL_TURN: TurnShape = { tools: true, continues: false };
 const CONTINUED_TOOL_TURN: TurnShape = { tools: true, continues: true };
 
+/** An ask a case hands the door, its tool lists known or asked as a gate's question. */
+type CaseAsk<T extends "chat" | "buddy" = "chat"> = TurnAsk<T, SentIntent, ToolListing, ToolListing>;
+
 /** The chat turn's ask on `connection`, minted by the chat family's builder for a turn with no preset, stop or name, and
- *  the response format the turn sends, if any. */
-async function chatAsk(root: ServerTestHarness, connection: Resolved<"chat">, shape: TurnShape, structured: ResponseFormat | null = null): Promise<TurnAsk> {
-  const turn = { preset: {}, stops: [], breakers: BREAKERS_AS_WRITTEN, names: null, terminal: false, structured, ...shape };
+ *  the response format the turn sends, if any. A turn that offers tools asks whether any ride, as a gate does. */
+async function chatAsk(root: ServerTestHarness, connection: Resolved<"chat">, shape: TurnShape, structured: ResponseFormat | null = null): Promise<CaseAsk> {
+  const turn = {
+    preset: {},
+    stops: [],
+    breakers: BREAKERS_AS_WRITTEN,
+    names: null,
+    terminal: NO_TOOLS,
+    structured,
+    ...shape,
+    tools: shape.tools ? null : NO_TOOLS,
+  };
   return (await chatTurnAsk(root.app.runtime.wordedIntent, connection, turn)).ask;
 }
 
 /** A forced tool round's ask on `connection`, with the round's own tools where the case holds them. */
-function forcedAsk(connection: Resolved<"chat">, tools: readonly ChatTool[] | null = null): TurnAsk {
+function forcedAsk(connection: Resolved<"chat">, tools: ToolListing = null): CaseAsk {
   return forcedRoundAsk(connection, { params: {}, tools });
 }
 
@@ -236,9 +248,9 @@ test("a chat turn with a response format is answered on the route that carries i
 });
 
 /** A familiar turn's ask on `connection`, minted by the familiar family's builder with no preset. */
-async function familiarAsk(root: ServerTestHarness, connection: Resolved<"buddy">, tools: boolean): Promise<TurnAsk<"buddy">> {
+async function familiarAsk(root: ServerTestHarness, connection: Resolved<"buddy">, tools: boolean): Promise<CaseAsk<"buddy">> {
   const intent = await root.app.runtime.wordedIntent(connection, {}, null);
-  return buddyTurnAsk(connection, { intent, maxOutputTokens: FAMILIAR_CAP, carryReasoning: CARRY_REASONING_DEFAULT, tools });
+  return buddyTurnAsk(connection, { intent, maxOutputTokens: FAMILIAR_CAP, carryReasoning: CARRY_REASONING_DEFAULT, tools: tools ? null : NO_TOOLS });
 }
 
 /** A reply cap well inside every route's session. */
@@ -296,16 +308,55 @@ const ONE_STRICT_TOOL = declaredCapabilitySchema.parse({
   ],
 });
 
-// The forced round's own tools decide whether its composed request keeps the forced choice: a strict-tool ceiling the
-// set breaks refuses the composition, so the round would send without its forced call. Red on a stand-in tool: one
-// tool never breaks the ceiling, so the door answers the choice held.
-test("a forced round's choice is answered with the round's own tools, which a strict-tool ceiling can refuse", async () => {
+// The forced round's own tools decide whether its request composes: a strict-tool ceiling the set breaks refuses the
+// round with or without its forced choice, so the round stands down and names why. Red on a stand-in tool: one tool
+// never breaks the ceiling, so the door answers the round riding and the send fails as uncomposable.
+test("a forced round is answered with the round's own tools, which a strict-tool ceiling stands down", async () => {
   await using root = await createRuntimeRoot();
   const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "m", declared: ONE_STRICT_TOOL });
   const two = turnRouteOf(forcedAsk(connection, [strictlySent("mood"), strictlySent("place")]));
-  expect([two.forcedRound, two.choiceForced]).toEqual([true, false]);
+  expect([two.carriesTools, two.forcedRound, two.choiceForced, two.toolsWithheld?.code]).toEqual([true, false, false, WARNING_CODE.toolsWithheldByRoute]);
   // Control: one strict tool fits the ceiling, and the forced choice holds.
   expect(turnRouteOf(forcedAsk(connection, [strictlySent("mood")])).choiceForced).toBe(true);
+});
+
+/** {@link strictlySent} as a tool the turn executes, with the shape the Agent SDK mounts. */
+function executedStrictly(name: string): ChatToolDefinition {
+  return { ...strictlySent(name), inputShape: { value: z.string() } };
+}
+
+/** A chat turn's ask that offers these executed tools and terminal declarations. */
+async function toolListsAsk(
+  root: ServerTestHarness,
+  connection: Resolved<"chat">,
+  lists: { readonly tools: readonly ChatToolDefinition[]; readonly terminal: readonly ChatTool[] },
+): Promise<TurnAsk> {
+  const turn = { preset: {}, stops: [], breakers: BREAKERS_AS_WRITTEN, names: null, continues: false, structured: null, ...lists };
+  return (await chatTurnAsk(root.app.runtime.wordedIntent, connection, turn)).ask;
+}
+
+// The door composes a turn's own lists, so a list the route refuses as written stands down with a notice that names
+// the refusal, the terminal declarations first. Red on a stand-in probe: one tool never breaks the ceiling, so the
+// terminal list rides and the send fails the whole turn as uncomposable.
+test("a tool list a strict-tool ceiling refuses stands down with a named notice, the terminal list first", async () => {
+  await using root = await createRuntimeRoot();
+  const connection = await wireConnection(root, { task: "chat", providerId: CUSTOM_OPENAI_PROVIDER_ID, model: "m", declared: ONE_STRICT_TOOL });
+  const folded = turnRouteOf(await toolListsAsk(root, connection, { tools: [], terminal: [strictlySent("mood"), strictlySent("place")] }));
+  expect([folded.carriesTools, folded.terminalRides, folded.toolsWithheld]).toEqual([true, false, null]);
+  expect(folded.terminalWithheld).toMatchObject({ code: WARNING_CODE.toolsWithheldByRoute, message: expect.stringContaining("terminal declarations") });
+  // Beside an executed tool the ceiling admits, the passenger stands down and the turn's own tool rides.
+  const beside = turnRouteOf(await toolListsAsk(root, connection, { tools: [executedStrictly("look")], terminal: [strictlySent("mood")] }));
+  expect([beside.toolsRide, beside.terminalRides, beside.toolsWithheld === null, beside.terminalWithheld?.code]).toEqual([
+    true,
+    false,
+    true,
+    WARNING_CODE.toolsWithheldByRoute,
+  ]);
+  const executed = turnRouteOf(await toolListsAsk(root, connection, { tools: [executedStrictly("look"), executedStrictly("find")], terminal: [] }));
+  expect([executed.toolsRide, executed.toolsWithheld?.code]).toEqual([false, WARNING_CODE.toolsWithheldByRoute]);
+  // Control: one strict tool fits the ceiling, so it rides and nothing is withheld.
+  const fits = turnRouteOf(await toolListsAsk(root, connection, { tools: [], terminal: [strictlySent("mood")] }));
+  expect([fits.terminalRides, fits.terminalWithheld]).toEqual([true, null]);
 });
 
 // A route's constructor is reachable from any route, but only the door holds its key. Red on a keyless constructor: a

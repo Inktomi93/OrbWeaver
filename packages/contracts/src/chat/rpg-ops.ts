@@ -31,6 +31,8 @@ interface RpgTurnFacts {
   readonly transcript: readonly RpgTurnTranscriptMessage[];
   /** A registry-name collision withheld the folded channel; distinct from an incapable connection. */
   readonly terminalToolsCollided: readonly string[];
+  /** The route refused the folded declarations as written (a strict-tool ceiling), so the channel never rode. */
+  readonly terminalToolsWithheld: boolean;
   /** The initiator owns cancellation, independently of the frozen host's execution authority. */
   readonly triggeredBy: UserId;
   /** The turn's captured prose view, never a later re-resolve after commit. */

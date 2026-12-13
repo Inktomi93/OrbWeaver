@@ -87,7 +87,6 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       chatId,
       systemPrompt: request.systemPrompt,
       history: [{ role: "user", content: [{ type: "text", text: request.userPrompt }] }],
-      tools: request.tools,
       signal,
     };
     let calls: readonly RpgToolCall[];
@@ -120,7 +119,16 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       });
       return await runStructuredStateRound(deps, { input, refs, round: fallback.round, userPrompt, priorCalls: calls });
     }
-    const audited = await withInventoryAudit({ deps, round, prose, wireTools: request.tools, turnId, baseState, transcript: turnConnection.transcript, calls });
+    const audited = await withInventoryAudit({
+      deps,
+      round,
+      asked: { conn: connection, params },
+      prose,
+      turnId,
+      baseState,
+      transcript: turnConnection.transcript,
+      calls,
+    });
     const delta = await foldRoundCalls(deps, {
       chatId,
       conn,

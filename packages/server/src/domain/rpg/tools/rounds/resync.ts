@@ -119,7 +119,6 @@ async function resyncRound(
         chatId,
         systemPrompt: request.systemPrompt,
         history: [{ role: "user", content: [{ type: "text", text: request.userPrompt }] }],
-        tools: request.tools,
         signal: args.signal,
       }),
     );

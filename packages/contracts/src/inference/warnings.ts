@@ -66,6 +66,9 @@ export const WARNING_CODE = {
   // model or server (`capability.tools.requiredChoice` / `namedChoice: false`). The tools still ride; only the
   // forcing was withdrawn.
   toolChoiceDowngraded: "tool_choice_downgraded",
+  // The turn's tools did not ride: no route it may take carries them as written, such as a strict-tool ceiling the
+  // list exceeds, and the turn composes without them. The message names the route's refusal.
+  toolsWithheldByRoute: "tools_withheld_by_route",
   // A `conversation` reasoning carry ran as `tool-chain`: the model binds thinking to its prefix and this route
   // cannot keep a prefix edit from failing the turn (`capability.reasoning.prefixEditSafe`), so thinking rides
   // back only inside the turn's own tool loop, where the prefix does not change.

@@ -263,6 +263,7 @@ export const PROVIDER_ADJUSTMENT_KINDS = [
   WARNING_CODE.tailPrefillSuppressedByTools,
   WARNING_CODE.prefillContinuationLost,
   WARNING_CODE.toolChoiceDowngraded,
+  WARNING_CODE.toolsWithheldByRoute,
   WARNING_CODE.carryReasoningDowngraded,
   WARNING_CODE.cacheControlAdjusted,
   WARNING_CODE.pinnedRouteFellBack,

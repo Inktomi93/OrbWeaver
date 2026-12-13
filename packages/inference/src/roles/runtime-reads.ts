@@ -41,7 +41,7 @@ import {
 import type { BuiltBackends } from "./backends.ts";
 import type { CatalogMirrors } from "./catalog-mirrors.ts";
 import type { CatalogWarms } from "./catalog-warms.ts";
-import { BREAKERS_AS_WRITTEN, chatTurnAsk } from "./turn-ask.ts";
+import { BREAKERS_AS_WRITTEN, chatTurnAsk, NO_TOOLS } from "./turn-ask.ts";
 import { turnRouteOf } from "./turn-route.ts";
 import { wordedIntent } from "./words.ts";
 
@@ -236,8 +236,8 @@ export function tokenReads(
         stops,
         breakers: BREAKERS_AS_WRITTEN,
         names: null,
-        tools: false,
-        terminal: false,
+        tools: NO_TOOLS,
+        terminal: NO_TOOLS,
         continues: false,
         structured: null,
       });

@@ -2380,6 +2380,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
         transcript: projectTurnRpgTranscript(canonAll, view, historyMacroNames),
         terminalToolCalls: result.terminalToolCalls,
         terminalToolsCollided: result.terminalToolsCollided,
+        terminalToolsWithheld: result.terminalToolsWithheld,
         prose: turnProse(prep),
         // The round's cancellation inputs. `triggeredBy` is the OWNER it is scoped to (`cancelStateRounds` mirrors
         // `activeTurns.abort`'s owner-only rule); `signal` is this turn's own registration signal, which covers
@@ -2902,6 +2903,7 @@ function toChatWarning(warning: NoticeWarning): ChatWarning {
     case WARNING_CODE.tailPrefillSuppressedByTools:
     case WARNING_CODE.prefillContinuationLost:
     case WARNING_CODE.toolChoiceDowngraded:
+    case WARNING_CODE.toolsWithheldByRoute:
     case WARNING_CODE.carryReasoningDowngraded:
     case WARNING_CODE.cacheControlAdjusted:
     case WARNING_CODE.toolCallCutByOutputCap:

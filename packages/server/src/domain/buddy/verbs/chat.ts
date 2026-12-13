@@ -20,7 +20,7 @@
 
 import { reasoningReplayOf } from "@orb/contracts/inference";
 import type { ChatTurnInput, ToolCallInput, WordedIntent } from "@orb/inference";
-import { generationOf, generationReadOf, replayableReasoningParts, resolveCarryReasoning, toolCallReplayOf, wireToolsOf } from "@orb/inference";
+import { generationOf, generationReadOf, NO_TOOLS, replayableReasoningParts, resolveCarryReasoning, toolCallReplayOf, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -101,20 +101,21 @@ interface ChatRound {
 // and whether the round gate ended the turn at its ceiling.
 async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readonly reply: string; readonly called: boolean; readonly stopped: boolean }> {
   const { ctx, owner, principal, offer, signal } = round;
-  const definitions = offerTools && offer.definitions.length > 0 ? offer.definitions : undefined;
-  const prefix =
-    estimateTokens(BUDDY_CHAT_PROMPT) +
-    estimateTokens(round.voice) +
-    (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))));
   // The window, reply cap and replay facts the round's copy is built for are those of the route this round is sent on:
-  // the turn's last round offers no tools, and a tool-less turn may go out on another route than a tool round.
+  // the turn's last round offers no tools, and a tool-less turn may go out on another route than a tool round. The
+  // round sends the tools that route was asked with.
   const ask = familiarTurnAsk(
     round.resolved,
     round.intent,
     smallestSessionOf(round.resolved, await contextTokensOf(ctx.db, owner.agentUserId)),
-    definitions !== undefined,
+    offerTools ? offer.definitions : NO_TOOLS,
   );
-  const { route: sentOn, view } = await sendFitOf(ctx.db, owner.agentUserId, ask);
+  const { route: sentOn, view, tools: sent } = await sendFitOf(ctx.db, owner.agentUserId, ask);
+  const definitions = sent.length > 0 ? sent : undefined;
+  const prefix =
+    estimateTokens(BUDDY_CHAT_PROMPT) +
+    estimateTokens(round.voice) +
+    (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))));
   const { params } = ask;
   const generation = generationOf(sentOn);
   const entries = windowOf(

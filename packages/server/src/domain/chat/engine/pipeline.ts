@@ -96,6 +96,7 @@ import type {
   BoundToolExecution,
   ChatToolExecFrame,
   ChatToolOps,
+  ChatToolSet,
   EngineContext,
   LoadInlineReplyAssetIdsOp,
   OpenRegexPassOp,
@@ -114,11 +115,13 @@ import type {
   ReplyPartReceipt,
   TurnEconomics,
   TurnRequest,
+  TurnRequestOffer,
   TurnSpeakerShape,
   TurnStreamChunk,
 } from "../contract/results.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
-import { kindOffersTools, turnInChatInjections } from "../substrate/turn-intent.ts";
+import type { TurnToolLists } from "../substrate/turn-intent.ts";
+import { turnInChatInjections, turnToolLists } from "../substrate/turn-intent.ts";
 import {
   appendToolExchange,
   buildWireHistory,
@@ -294,6 +297,9 @@ interface TurnPipelineResult {
    *  otherwise report "this wire cannot carry terminal tools", which is false — the wire was fine and a
    *  contributor re-spelled a name. Names, not a count, because the fix is per-declaration. */
   readonly terminalToolsCollided: readonly string[];
+  /** True when the route refused the terminal declarations as written (a strict-tool ceiling), so they never rode and
+   *  `terminalToolCalls` is `null`; the turn's warnings carry the route's notice. */
+  readonly terminalToolsWithheld: boolean;
   /** True when tools were attached but the model's capability lacks tools support (ran tool-less). */
   readonly toolsUnsupported: boolean;
   /** The WI entries that fired this turn (budget-survived). */
@@ -825,18 +831,35 @@ function logMacroRefusals(args: RunTurnPipelineArgs, diagnostics: Parameters<Cha
   }
 }
 
+// The tools the turn offers, resolved before its route is asked, so the ask and the request carry one list. The host's
+// copy of a plugin two people installed is the one that runs.
+function offeredToolsOf(args: RunTurnPipelineArgs): TurnToolLists {
+  return turnToolLists({
+    kind: args.kind,
+    tools: args.tools,
+    runAsUserId: args.toolExecFrame.runAsUserId,
+    names: args.attachedToolNames,
+    terminal: args.terminalTools ?? [],
+  });
+}
+
 // The turn's question to its route door, from the turn's own ingredients: the preset, the host's stops, the DRY breakers
-// rendered against the speaking turn's macro context, the names it states, and the needs its tools, its Continue or tail
-// prefill and its response format state. The request sends the params this ask holds.
-async function chatTurnOf(input: RunTurnPipelineArgs, ctx: AssembleContext, inChatInjections: readonly ChatInjection[]): Promise<ChatTurnAsk> {
+// rendered against the speaking turn's macro context, the names it states, the tools it offers, and the needs its
+// Continue or tail prefill and its response format state. The request sends the params and the tools this ask holds.
+async function chatTurnOf(
+  input: RunTurnPipelineArgs,
+  ctx: AssembleContext,
+  turn: { readonly inChatInjections: readonly ChatInjection[]; readonly offered: TurnToolLists },
+): Promise<ChatTurnAsk> {
+  const { inChatInjections, offered } = turn;
   return await chatTurnAsk(input.wordedIntent, input.connection, {
     preset: ctx.promptConfig.params,
     stops: input.extraStopSequences ?? [],
     breakers: (breakers) =>
       input.assembly.resolveSequenceBreakers(breakers, ctx, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random }),
     names: input.assembly.turnSpeakerNames(ctx),
-    tools: offersTools(input),
-    terminal: (input.terminalTools?.length ?? 0) > 0,
+    tools: offered.definitions,
+    terminal: offered.terminal,
     continues: input.kind === "continue" || inChatInjections.some(isTailPrefill),
     structured: input.responseFormat ?? null,
   });
@@ -880,7 +903,8 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   // fit, the turn cells SHAPE reads, the carry and replay facts, the attachment verdicts, whether the tools and a
   // continued row ride) is that route's, never the connection's first offered route. The window rides every offered
   // route: on a route whose request sets it (Ollama's native `num_ctx`), the effective Max context.
-  const { ask, intent: effectiveIntent } = await chatTurnOf(input, ctx, inChatInjections);
+  const offered = offeredToolsOf(input);
+  const { ask, intent: effectiveIntent } = await chatTurnOf(input, ctx, { inChatInjections, offered });
   const turn = turnRouteOf(ask);
   const args: RunTurnPipelineArgs = {
     ...input,
@@ -1041,11 +1065,8 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
 
   // REDUCE + the tool-recurse loop. The two request-builder gates chain (they touch disjoint fields, and by
   // construction a turn sets tools OR responseFormat, never both — 04 §8).
-  const attach = await attachTools(args, turn, baseRequest, { textOffset: () => streamedText.length, reserveToolOrdinals });
-  // The REGISTRY names that actually rode this turn — the left half of the tool-identity partition.
-  // Empty when no set resolved (unwired ops / no capability), which is exactly when nothing may execute.
-  const registryNames: ReadonlySet<string> = new Set(attach.execute === null ? [] : args.attachedToolNames);
-  const terminal = attachTerminalTools(args, turn, attach.request, registryNames);
+  const attach = await attachTools(args, { turn, set: offered.set }, baseRequest, { textOffset: () => streamedText.length, reserveToolOrdinals });
+  const terminal = attachTerminalTools(args, { turn, collided: offered.collided }, attach.request);
   const structured = attachResponseFormat(args, terminal.request);
   // RECEIVE, applied once over the depth-cumulative text (prose flows across recursion depths into one variant).
   // A stopped loop takes the same pass over what it kept (`receiveStopped`), so a kept reply is stored as a finished one would be.
@@ -1068,6 +1089,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
       ctx,
       droppedKinds,
       prefillWarning,
+      routeNotices: { tools: turn.toolsWithheld, terminal: turn.terminalWithheld },
     });
   const finish = (loop: RecurseLoopTotals): TurnPipelineResult =>
     settle(loop, applyReceiveTransforms({ content: loop.content, reasoning: loop.reasoning }, args, ctx));
@@ -1112,6 +1134,8 @@ function pipelineResult(input: {
   readonly droppedKinds: ReadonlySet<DroppedAttachment>;
   /** The route's notice for an authored tail prefill the turn's tools stood down ({@link prefillVerdictOf}). */
   readonly prefillWarning: ResolvedWarning | null;
+  /** The route's notices for the tool lists it refused as written ({@link TurnRoute.toolsWithheld}). */
+  readonly routeNotices: { readonly tools: ResolvedWarning | null; readonly terminal: ResolvedWarning | null };
 }): TurnPipelineResult {
   const {
     loop,
@@ -1131,6 +1155,7 @@ function pipelineResult(input: {
     ctx,
     droppedKinds,
     prefillWarning,
+    routeNotices,
   } = input;
   return {
     toolEvents,
@@ -1166,22 +1191,16 @@ function pipelineResult(input: {
     replyImages: loop.replyImages,
     terminalToolCalls: terminalCallsOf(terminal.attached, loop.economics, loop.terminalCalls),
     terminalToolsCollided: terminal.collided,
+    terminalToolsWithheld: terminal.withheld,
     toolsUnsupported: attach.unsupported,
     worldInfoEntryIds: (ctx.wiTrace?.activated ?? []).map((e) => e.id),
     guidedPlacedAsInjection: ctx.guidedPlacedAsInjection === true,
-    runnerWarnings: prefillWarning === null ? loop.warnings : [...loop.warnings, prefillWarning],
+    runnerWarnings: [...loop.warnings, ...[prefillWarning, routeNotices.tools, routeNotices.terminal].filter((warning) => warning !== null)],
     runnerEvents: loop.events,
   };
 }
 
-/** Whether THIS turn offers tools it executes: names were gather-contributed, the ops are wired, and its kind calls
- *  tools ({@link kindOffersTools}). The route asks it before it chooses, so a turn that offers tools is sent where they
- *  ride. */
-function offersTools(args: Pick<RunTurnPipelineArgs, "attachedToolNames" | "kind" | "tools">): boolean {
-  return kindOffersTools(args.kind, args.attachedToolNames.length > 0 && args.tools !== null);
-}
-
-// Tools ride only when the turn offers them ({@link offersTools}) AND the turn's route carries them
+// Tools ride only when the turn offers them ({@link turnToolLists}) AND the turn's route carries them
 // (`TurnRoute.toolsRide`) — offered-but-uncarried drops them (runs tool-less) and flags tools_unsupported. A
 // tool-less request carries no tools field. The offer is BACKEND-NEUTRAL (D177): the
 // resolved set as definitions, the round ceiling, and ONE `execute` callback over the ONE execute path.
@@ -1195,7 +1214,7 @@ function offersTools(args: Pick<RunTurnPipelineArgs, "attachedToolNames" | "kind
 // throw would reach the model as tool-result text and leave no record.
 async function attachTools(
   args: RunTurnPipelineArgs,
-  turn: TurnRoute,
+  { turn, set }: { readonly turn: TurnRoute; readonly set: ChatToolSet | null },
   baseRequest: TurnRequest,
   counters: {
     readonly textOffset: () => number;
@@ -1208,20 +1227,17 @@ async function attachTools(
   offerRecords: readonly ToolCallRecord[];
 }> {
   const { textOffset, reserveToolOrdinals } = counters;
-  if (args.tools === null || !offersTools(args)) {
+  if (set === null) {
     return { request: baseRequest, execute: null, unsupported: false, offerRecords: [] };
   }
   if (!turn.toolsRide) {
-    return { request: baseRequest, execute: null, unsupported: true, offerRecords: [] };
+    // A list the route refuses as written raises its own notice (`TurnRoute.toolsWithheld`), which names the refusal.
+    return { request: baseRequest, execute: null, unsupported: turn.toolsWithheld === null, offerRecords: [] };
   }
-  // Resolved on the TURN HOST's shelf — the same identity the teaching contributions enumerated the
-  // attach union from (`tctx.runAsUserId`). A guest in the room never pulls their own plugin's tools in, and
-  // the host's copy of a plugin two people installed is the one that runs.
-  const set = args.tools.resolveTools(args.toolExecFrame.runAsUserId, args.attachedToolNames);
   const execute = await set.prepareExecution(args.toolExecFrame);
   const offerRecords: ToolCallRecord[] = [];
-  const offer: ChatToolOffer = {
-    definitions: set.toToolDefinitions(),
+  // The definitions are the ask's, which the route weighed: the request carries the execute path beside them.
+  const offer: TurnRequestOffer = {
     execute: (call) =>
       executeOfferedCall({
         execute,
@@ -1233,7 +1249,7 @@ async function attachTools(
       }),
     turnLimit: args.toolRecurseLimit,
   };
-  return { request: { ...baseRequest, tools: { offer } }, execute, unsupported: false, offerRecords };
+  return { request: { ...baseRequest, tools: { ...baseRequest.tools, offer } }, execute, unsupported: false, offerRecords };
 }
 
 /** ONE backend-driven invocation through the ONE execute path: single call in, single record out. The record is
@@ -1311,24 +1327,28 @@ async function executeOfferedCall(input: {
  *  ride anyway. */
 function attachTerminalTools(
   args: RunTurnPipelineArgs,
-  turn: TurnRoute,
+  { turn, collided }: { readonly turn: TurnRoute; readonly collided: readonly string[] },
   baseRequest: TurnRequest,
-  registryNames: ReadonlySet<string>,
-): { request: TurnRequest; attached: boolean; names: ReadonlySet<string>; collided: readonly string[] } {
+): { request: TurnRequest; attached: boolean; names: ReadonlySet<string>; collided: readonly string[]; withheld: boolean } {
   const requested = args.terminalTools ?? [];
-  if (requested.length === 0 || !turn.terminalRides) {
-    return { request: baseRequest, attached: false, names: new Set(), collided: [] };
+  // The eligibility gate reads the route's carriage, not `terminalRides`: a collided list was asked as none, so the
+  // route never weighed it, and the collision still names why the channel is missing.
+  if (requested.length === 0 || !(turn.carriesTools && turn.coEmitsProse)) {
+    return { request: baseRequest, attached: false, names: new Set(), collided: [], withheld: false };
   }
-  const collided = requested.filter((tool) => registryNames.has(tool.name)).map((tool) => tool.name);
   if (collided.length > 0) {
     getLog(args.logger).warn(
       { chatId: args.chatId, collided },
       "chat: terminal tool declarations collided with registry tool names — the registry owns the name, so the whole terminal channel is withheld this turn",
     );
-    return { request: baseRequest, attached: false, names: new Set(), collided };
+    return { request: baseRequest, attached: false, names: new Set(), collided, withheld: false };
   }
-  const names: ReadonlySet<string> = new Set(requested.map((tool) => tool.name));
-  return { request: { ...baseRequest, tools: { ...baseRequest.tools, terminal: requested } }, attached: true, names, collided };
+  if (!turn.terminalRides) {
+    // The route refuses the list as written: its notice rides the turn's warnings (`TurnRoute.terminalWithheld`).
+    return { request: baseRequest, attached: false, names: new Set(), collided, withheld: turn.terminalWithheld !== null };
+  }
+  const names: ReadonlySet<string> = new Set(turn.terminal.map((tool) => tool.name));
+  return { request: { ...baseRequest, tools: { ...baseRequest.tools, terminal: true } }, attached: true, names, collided, withheld: false };
 }
 
 /** The terminal channel's total read. The two arms carry DIFFERENT instructions to the consumer and the

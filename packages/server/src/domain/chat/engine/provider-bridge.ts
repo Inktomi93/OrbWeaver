@@ -1,8 +1,8 @@
 // Preserve streamed text and every runner event while adapting push delivery to chat's pull stream.
-import type { ChatEvent, ChatRequest, ChatResult, ChatRunnerEvent, ChatTurnInput, ModelDeltaSink, ProviderExecutor } from "@orb/inference";
+import type { ChatEvent, ChatRequest, ChatResult, ChatRunnerEvent, ChatTurnInput, ChatTurnTools, ModelDeltaSink, ProviderExecutor } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import type { PromptCacheMinDepthOp } from "../contract/engine-context.ts";
-import type { TurnEconomics, TurnRequest, TurnStreamChunk } from "../contract/results.ts";
+import type { TurnEconomics, TurnRequest, TurnRequestTools, TurnStreamChunk } from "../contract/results.ts";
 import { resultUsageFacts } from "../substrate/result-usage.ts";
 
 /** The runner's `ChatResult.events` → the domain stream's out-of-band chunks (D41 no-silent-degrade, the READ
@@ -63,6 +63,14 @@ const FRESH_RESPONSE_BY_KIND: Readonly<Record<TurnRequest["kind"], boolean>> = {
   force: true,
 };
 
+// The tools a request sends: the lists its ask holds, the ones its route weighed, beside the request's execute path.
+function sentTools(req: TurnRequest, tools: TurnRequestTools): ChatTurnTools {
+  return {
+    ...(tools.offer === undefined ? {} : { offer: { ...tools.offer, definitions: req.ask.tools } }),
+    ...(tools.terminal === true ? { terminal: req.ask.terminal } : {}),
+  };
+}
+
 /** The domain {@link TurnRequest} → the BACKEND-NEUTRAL {@link ChatTurnInput}. No wire branch lives here: how
  *  the history and the tools reach a backend (Agent SDK seed frames + an MCP server, or a history array + a
  *  `tools[]` declaration) is `@orb/inference`'s `toChatRequest` (D177). What
@@ -90,7 +98,7 @@ function chatTurnInputOf(args: { readonly req: TurnRequest; readonly onDelta: Mo
     // is a guaranteed wasted cache write, not a preference. SHAPE's abort therefore stays absolute: no safe depth
     // ⇒ no breakpoint, whatever the knob says.
     cacheBreakpointDepth: req.cacheBreakpointFromEnd === null ? undefined : Math.max(req.cacheBreakpointFromEnd, args.promptCacheMinDepth),
-    ...(req.tools !== undefined ? { tools: req.tools } : {}),
+    ...(req.tools !== undefined ? { tools: sentTools(req, req.tools) } : {}),
     ...(req.responseFormat !== undefined ? { responseFormat: req.responseFormat } : {}),
     ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
     ...(req.prefillReasoning !== undefined ? { prefillReasoning: req.prefillReasoning } : {}),
