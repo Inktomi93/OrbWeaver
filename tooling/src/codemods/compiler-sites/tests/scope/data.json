@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "rewritten": {
+        "fill-funder": 1
+      },
+      "skipped": {
+        "fill-funder": 2
+      }
+    },
+    "file": "a.ts"
+  }
+]
