@@ -1,8 +1,8 @@
 // Makes named optional properties required on composition-deps interfaces, so a forgotten seam fails to compile.
 // Drops the `?` and a trailing `| undefined`; the reads that defaulted the seam are judgment edits, left to hand.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 const DEFAULT_PROPERTIES = "timers,random,randomInt,idSource,newOpaqueId,scheduleTimeout,scheduleInterval";
 // Deps and compose-input bags only; a domain read model with an optional `random` field is not a seam.

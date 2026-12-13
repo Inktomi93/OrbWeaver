@@ -101,7 +101,6 @@
     "@babel/parser": "catalog:",
     "@biomejs/biome": "catalog:",
     "@cloudflare/workers-types": "catalog:",
-    "@codemod.com/jssg-types": "catalog:",
     "@electric-sql/pglite": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@orb/client": "workspace:*",

@@ -1,0 +1,48 @@
+[
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      },
+      "skipped": {
+        "helper": 1,
+        "lookup": 1,
+        "shape": 1,
+        "spread": 2
+      },
+      "skips": [
+        {
+          "line": 2,
+          "path": "a.tsx",
+          "reason": "spread: a spread on the element can carry className or the prop",
+          "token": "justify-end"
+        },
+        {
+          "line": 3,
+          "path": "a.tsx",
+          "reason": "spread: a spread on the element can carry className or the prop",
+          "token": "justify-end"
+        },
+        {
+          "line": 4,
+          "path": "a.tsx",
+          "reason": "lookup: the string is one value of a lookup, so the prop would apply it in every state",
+          "token": "justify-end"
+        },
+        {
+          "line": 5,
+          "path": "a.tsx",
+          "reason": "helper: pick decides what the string becomes",
+          "token": "justify-end"
+        },
+        {
+          "line": 6,
+          "path": "a.tsx",
+          "reason": "shape: the string sits under array",
+          "token": "justify-end"
+        }
+      ]
+    },
+    "file": "a.tsx"
+  }
+]

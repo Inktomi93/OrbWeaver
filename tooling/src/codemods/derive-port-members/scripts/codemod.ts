@@ -2,9 +2,9 @@
 // for a whole port, the owner's alias), adds the type-only imports and door exports the derive needs. The targets come from `pnpm unwired ports`, which
 // matched each member to its owner with the type checker; this transform only edits text at those positions.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_TARGETS_FILE = "reports/unwired/port-targets.json";
@@ -42,7 +42,7 @@ function isTargetList(value: unknown): value is readonly PortTarget[] {
 }
 
 function readTargets(targetDir: string, file: string): readonly PortTarget[] {
-  const parsed = JSON.parse(readFileSync(join(targetDir, file), "utf8")) as { readonly targets?: readonly PortTarget[] };
+  const parsed = JSON.parse(targetFiles.read(join(targetDir, file))) as { readonly targets?: readonly PortTarget[] };
   if (!isTargetList(parsed.targets)) {
     throw new Error(`${file}: expected { targets: [...] } from pnpm unwired ports`);
   }

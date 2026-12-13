@@ -7,12 +7,12 @@
 // `#src/` and `#<module>` aliases and the root `#<package>/` aliases all follow a move. A comment cite is a rooted path
 // or a `./` or `../` path; a bare file name survives a move unchanged.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readdirSync, readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files } from "codemod/files";
 import { join } from "path";
 
-// The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
+// The plan lives in the target directory so a directory fixture can carry its own.
 const DEFAULT_PLAN_FILE = "codemod-module-moves.json";
 // `#src/<path>` names a file inside the importer's own package source (Core-0 §1, principle 2).
 const SRC_ALIAS = "#src/";
@@ -61,8 +61,8 @@ const MODULE_SPECIFIER: RuleConfig<TS> = {
 /** Every static, dynamic or mocked module specifier and every comment; the plan decides which ones change. */
 export const getSelector: GetSelector<TS> = () => MODULE_SPECIFIER;
 
-function readPlan(targetDir: string, planFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, planFile), "utf8"));
+function readPlan(planFile: string): ReadonlyMap<string, string> {
+  const parsed: unknown = JSON.parse(files.read(planFile));
   const moves = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)["moves"] : undefined;
   if (moves === null || typeof moves !== "object" || Array.isArray(moves)) {
     throw new Error(`${planFile}: expected { "moves": { "old/path.ts": "new/path.ts" } }`);
@@ -152,31 +152,31 @@ function entriesOf(dir: string, manifest: unknown): readonly AliasEntry[] {
   return entries.toSorted((left, right) => right.keyHead.length - left.keyHead.length);
 }
 
-const listing = (targetDir: string, dir: string): readonly string[] => readdirSync(join(targetDir, dir === "" ? "." : dir));
-
 // The target root and each directory below it on the way to `dir` that exists: a moved file's new directory may not
 // exist yet, and it then takes its nearest existing ancestor's scope.
-function existingAncestors(targetDir: string, dir: string): readonly string[] {
+function existingAncestors(dir: string): readonly string[] {
   const parts = dir.split("/").filter((part) => part !== "");
   const found = [""];
-  for (const [index, part] of parts.entries()) {
-    if (!listing(targetDir, parts.slice(0, index).join("/")).includes(part)) {
+  for (const index of parts.keys()) {
+    const ancestor = parts.slice(0, index + 1).join("/");
+    if (!files.exists(ancestor)) {
       break;
     }
-    found.push(parts.slice(0, index + 1).join("/"));
+    found.push(ancestor);
   }
   return found;
 }
 
-function scopeOf(targetDir: string, path: string, scopes: Map<string, Scope | null>): Scope | null {
+function scopeOf(path: string, scopes: Map<string, Scope | null>): Scope | null {
   const cached = scopes.get(dirOf(path));
   if (cached !== undefined) {
     return cached;
   }
   let scope: Scope | null = null;
-  for (const dir of existingAncestors(targetDir, dirOf(path))) {
-    if (listing(targetDir, dir).includes(PACKAGE_MANIFEST)) {
-      scope = { dir, entries: entriesOf(dir, JSON.parse(readFileSync(join(targetDir, dir, PACKAGE_MANIFEST), "utf8"))) };
+  for (const dir of existingAncestors(dirOf(path))) {
+    const manifest = dir === "" ? PACKAGE_MANIFEST : join(dir, PACKAGE_MANIFEST);
+    if (files.exists(manifest)) {
+      scope = { dir, entries: entriesOf(dir, JSON.parse(files.read(manifest))) };
     }
   }
   scopes.set(dirOf(path), scope);
@@ -226,7 +226,6 @@ function aliasFor(scope: Scope, path: string, preferred: AliasEntry): string | n
 }
 
 interface MoveContext {
-  readonly targetDir: string;
   readonly plan: ReadonlyMap<string, string>;
   readonly importer: string;
   readonly moved: string;
@@ -236,7 +235,7 @@ interface MoveContext {
 // An alias specifier keeps its alias while the scope the moved importer lands in can spell the target; otherwise it
 // becomes relative. A bare package name resolves through no alias and stays.
 function respellAlias(specifier: string, context: MoveContext): string | null {
-  const scope = scopeOf(context.targetDir, context.importer, context.scopes);
+  const scope = scopeOf(context.importer, context.scopes);
   if (scope === null) {
     return null;
   }
@@ -245,7 +244,7 @@ function respellAlias(specifier: string, context: MoveContext): string | null {
     return null;
   }
   const next = context.plan.get(resolved.path) ?? resolved.path;
-  const movedScope = scopeOf(context.targetDir, context.moved, context.scopes);
+  const movedScope = scopeOf(context.moved, context.scopes);
   if (movedScope === null) {
     return spellRelative(context.moved, next);
   }
@@ -303,9 +302,9 @@ function editOf(node: SgNode<TS>, context: MoveContext): Edit | null {
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE);
+  const plan = readPlan(options.params["plan"] ?? DEFAULT_PLAN_FILE);
   const importer = root.relativeFilename();
-  const context: MoveContext = { targetDir: options.targetDir, plan, importer, moved: plan.get(importer) ?? importer, scopes: new Map() };
+  const context: MoveContext = { plan, importer, moved: plan.get(importer) ?? importer, scopes: new Map() };
   const rootNode = root.root();
   const nodes = options.matches ?? rootNode.findAll(MODULE_SPECIFIER);
   const edits = nodes.flatMap((node) => editOf(node, context) ?? []);

@@ -1,7 +1,7 @@
 // Replaces `server.address() as AddressInfo` with `listeningAddress(server)` (tests/tooling/_server-address.ts), which
 // checks the TCP arm instead of asserting it. A now-unused `AddressInfo` import is left for Biome to report.
-import type { Codemod, Edit, GetSelector, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 const ASSERTION = { rule: { kind: "as_expression", pattern: "$SERVER.address() as AddressInfo" } } as const;
 const TOOLING_DIR = "tests/tooling/";

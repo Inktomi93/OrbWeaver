@@ -1,7 +1,9 @@
-// Every codemod's fixture directories, run through `codemod jssg test` against the script they prove. The language
-// follows the fixture extensions: `--language typescript` skips `.tsx`, and CSS has its own grammar. A
-// `tests-crossfile/` case needs cross-file resolution, which `jssg test` lacks, so `jssg run` rewrites a copy of its
-// `input/` with the copy as the semantic workspace, and the result must equal its `expected/` file for file.
+// Every codemod's fixture directories, run through `codemod jssg test` against the script they prove, with each case's
+// directory as the semantic workspace so lookups resolve across its files. The language follows the fixture extensions:
+// `--language typescript` skips `.tsx`, and CSS has its own grammar. A `tests-crossfile/` case edits files other than
+// the one a callback was handed, which only a workflow can commit, so its package's workflow rewrites a copy of its
+// `input/`, and the result must equal its `expected/` file for file. Every package's workflow also runs as a dry run
+// over a copy of a fixture input: `jssg test` loads the transform alone, so a workflow that cannot load passes it.
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +25,11 @@ const SCRIPT_BY_FIXTURES: Readonly<Record<string, string>> = {
   "tests-retask": "scripts/retask.ts",
 };
 const TRANSFORM = "scripts/codemod.ts";
+// The params a package's workflow needs to find the plan a fixture input carries, where its default names a file the
+// workflow writes in a real run.
+const SMOKE_PARAMS: Readonly<Record<string, readonly string[]>> = {
+  "class-token-to-prop": ["--param", "map=codemod-class-prop-map.json"],
+};
 
 function languageOf(fixtures: string): "css" | "tsx" | "typescript" {
   const files = readdirSync(fixtures, { recursive: true, encoding: "utf8" });
@@ -71,10 +78,25 @@ test("the fixture population holds the second-script suite", () => {
   expect(suites.map(({ name }) => name)).toContain("plugin-node-sources/tests-schemas");
 });
 
+// A package without the engine line runs in the runner's 2.1 compatibility mode in a real run while its fixtures
+// still pass, so the engine is checked per package rather than forced with `--compat off` here.
+const ENGINE_LINE = /^engine: "2\.2"$/mu;
+const codemodNames = readdirSync(CODEMODS, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
+
+forEachNonEmpty(codemodNames, "codemod packages", (name) => {
+  test(`codemod package runs on the 2.2 engine: ${name}`, () => {
+    expect(readFileSync(join(CODEMODS, name, "codemod.yaml"), "utf8")).toMatch(ENGINE_LINE);
+  });
+});
+
 forEachNonEmpty(suites, "codemod fixture suites", ({ name, dir, fixtures }) => {
   test(`codemod fixtures pass: ${name}`, { timeout: 60_000 }, () => {
     const script = join(dir, SCRIPT_BY_FIXTURES[fixtures] ?? TRANSFORM);
-    const run = spawnSync(CODEMOD_BIN, ["jssg", "test", "-l", languageOf(join(dir, fixtures)), script, join(dir, fixtures)], { cwd: ROOT, encoding: "utf8" });
+    const args = ["jssg", "test", "-l", languageOf(join(dir, fixtures)), "--semantic-workspace", script, join(dir, fixtures)];
+    const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
     expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
   });
 });
@@ -84,8 +106,8 @@ forEachNonEmpty(crossFileCases, "codemod cross-file cases", ({ name, dir, fixtur
     const work = mkdtempSync(join(tmpdir(), "codemod-crossfile-"));
     try {
       cpSync(join(fixture, "input"), work, { recursive: true });
-      const args = ["--disable-analytics", "jssg", "run", "--language", languageOf(work), "--target", work, "--semantic-workspace", work];
-      const run = spawnSync(CODEMOD_BIN, [...args, "--allow-fs", "--no-interactive", "--allow-dirty", join(dir, TRANSFORM)], { cwd: ROOT, encoding: "utf8" });
+      const args = ["--disable-analytics", "workflow", "run", "-w", dir, "-t", work, "--no-interactive", "--allow-dirty"];
+      const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
       expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
       expect(contents(work)).toStrictEqual(contents(join(fixture, "expected")));
     } finally {
@@ -99,11 +121,56 @@ forEachNonEmpty(refusalCases, "codemod refusal cases", ({ name, dir, fixture }) 
     const work = mkdtempSync(join(tmpdir(), "codemod-refusal-"));
     try {
       cpSync(join(fixture, "input"), work, { recursive: true });
-      const args = ["--disable-analytics", "jssg", "run", "--language", languageOf(work), "--target", work, "--allow-fs", "--no-interactive", "--allow-dirty"];
+      const args = ["--disable-analytics", "jssg", "run", "--language", languageOf(work), "--target", work, "--no-interactive", "--allow-dirty"];
       const run = spawnSync(CODEMOD_BIN, [...args, join(dir, TRANSFORM)], { cwd: ROOT, encoding: "utf8" });
       expect(run.status, `${run.stdout}${run.stderr}`).not.toBe(0);
       expect(`${run.stdout}${run.stderr}`).toContain(readFileSync(join(fixture, "error.txt"), "utf8").trim());
       expect(contents(work)).toStrictEqual(contents(join(fixture, "input")));
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+});
+
+/** A copy of one fixture input of the package, as a directory: a directory case's `input/`, or a single-file case's `input.*`. */
+function smokeTarget(dir: string, work: string): void {
+  const cases = readdirSync(join(dir, FIXTURE_PREFIX), { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  const [first] = cases.toSorted((a, b) => a.name.localeCompare(b.name));
+  if (first === undefined) {
+    return;
+  }
+  const caseDir = join(dir, FIXTURE_PREFIX, first.name);
+  const entries = readdirSync(caseDir);
+  if (entries.includes("input")) {
+    cpSync(join(caseDir, "input"), work, { recursive: true });
+    return;
+  }
+  for (const entry of entries.filter((name) => name.startsWith("input."))) {
+    cpSync(join(caseDir, entry), join(work, `a${entry.slice("input".length)}`));
+  }
+}
+
+forEachNonEmpty(codemodNames, "codemod packages", (name) => {
+  test(`codemod package workflow runs as a dry run over a fixture input: ${name}`, { timeout: 60_000 }, () => {
+    const work = mkdtempSync(join(tmpdir(), "codemod-workflow-"));
+    try {
+      const dir = join(CODEMODS, name);
+      smokeTarget(dir, work);
+      const args = [
+        "--disable-analytics",
+        "workflow",
+        "run",
+        "-w",
+        dir,
+        "-t",
+        work,
+        "--dry-run",
+        "--no-interactive",
+        "--allow-dirty",
+        ...(SMOKE_PARAMS[name] ?? []),
+      ];
+      const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
+      expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

@@ -2,9 +2,9 @@
 // make the other mode's fields optional-never. Members outside the groups stay on the shared interface.
 // A field listed in two modes is allowed in both and forbidden in the rest. The alias keeps the
 // interface's export: a module-private interface becomes a module-private alias.
-import type { Codemod, Edit, GetSelector, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { count, withCounts } from "../../tally.ts";
 
 const GROUPS = new Map<string, readonly (readonly string[])[]>([
   ["ToggleGroupProps", [['"aria-label"'], ['"aria-labelledby"']]],
@@ -88,11 +88,10 @@ function aliasOf(declaration: SgNode<TS>, name: string, groups: readonly (readon
   return `type ${name}${params?.text() ?? ""} = ${name}Base${args.length === 0 ? "" : `<${args.join(", ")}>`} & (\n${arms.join("\n")}\n);`;
 }
 
-const codemod: Codemod<TS> = (root, { matches }) => {
+const codemod: Codemod<TS> = withCounts((root, { matches }) => {
   const top = root.root();
   const edits: Edit[] = [];
   const bytes = new TextEncoder().encode(top.text());
-  const changed = useMetricAtom("exclusive prop interfaces");
   for (const declaration of matches ?? top.findAll(SELECTOR)) {
     const parent = declaration.parent();
     const name = declaration.field("name");
@@ -120,9 +119,9 @@ const codemod: Codemod<TS> = (root, { matches }) => {
       endPos: declaration.range().end.index,
       insertedText: `\n\n${exported ? "export " : ""}${aliasOf(declaration, name.text(), groups, fields)}`,
     });
-    changed.increment({ owner: name.text() });
+    count("exclusive prop interfaces", name.text());
   }
   return Promise.resolve(edits.length === 0 ? null : top.commitEdits(edits));
-};
+});
 
 export default codemod;

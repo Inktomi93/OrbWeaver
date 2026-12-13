@@ -1,6 +1,6 @@
 // Rewrites a bare string-literal union alias into the `as const` tuple plus derived union the type law requires.
-import type { Codemod, Edit, GetSelector, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 // Two or more string literals and nothing else. `\s` spans line breaks and a wrapped union may open with `|`.
 const STRING_UNION = String.raw`^(\|\s*)?["'][^"']*["'](\s*\|\s*["'][^"']*["'])+$`;

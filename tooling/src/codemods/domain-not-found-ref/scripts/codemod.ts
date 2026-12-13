@@ -4,9 +4,9 @@
 // value into the ref, and `pnpm typecheck` then judges every site, so a value of the wrong brand fails there. A site whose
 // second argument is a string literal other than "" passes a word, not an id, and is skipped for a hand fix.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { count, withCounts } from "../../tally.ts";
 
 const STRING_KIND = "string";
 const EMPTY_LITERAL = '""';
@@ -44,9 +44,6 @@ const NOT_FOUND_CALLS: RuleConfig<TS> = {
 
 export const getSelector: GetSelector<TS> = () => NOT_FOUND_CALLS;
 
-const rewritten = useMetricAtom("domain-not-found-ref.rewritten");
-const skipped = useMetricAtom("domain-not-found-ref.skipped");
-
 // A string literal's text without its quotes: the labels are plain words, so no escape is read.
 function unquoted(literal: SgNode<TS>): string {
   return literal.text().slice(QUOTE_LENGTH, -QUOTE_LENGTH);
@@ -66,30 +63,30 @@ function refEdit(call: SgNode<TS>): Edit | null {
   const args = argumentList?.children().filter((child) => child.isNamed()) ?? [];
   const [label, value] = args;
   if (argumentList === null || args.length !== 2 || label === undefined || value === undefined) {
-    skipped.increment({ reason: "not-two-arguments" });
+    count("skipped", "not-two-arguments");
     return null;
   }
   const kind = kindOf(label);
   if (value.kind() === STRING_KIND) {
     if (value.text() !== EMPTY_LITERAL) {
-      skipped.increment({ reason: "string-literal-value" });
+      count("skipped", "string-literal-value");
       return null;
     }
-    rewritten.increment({ arm: "bare" });
+    count("rewritten", "bare");
     return argumentList.replace(`({ kind: ${kind} })`);
   }
   const field = label.kind() === STRING_KIND && KEY_KINDS.has(unquoted(label)) ? "key" : "id";
-  rewritten.increment({ arm: field });
+  count("rewritten", field);
   return argumentList.replace(`({ kind: ${kind}, ${field}: ${value.text()} })`);
 }
 
-const codemod: Codemod<TS> = (root) => {
+const codemod: Codemod<TS> = withCounts((root) => {
   const rootNode = root.root();
   const edits = rootNode
     .findAll(NOT_FOUND_CALLS)
     .map(refEdit)
     .filter((edit): edit is Edit => edit !== null);
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

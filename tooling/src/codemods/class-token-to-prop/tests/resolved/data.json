@@ -1,0 +1,25 @@
+[
+  {
+    "data": {
+      "moved": {
+        "justify": 3
+      },
+      "skipped": {
+        "unproven": 1
+      },
+      "skips": [
+        {
+          "line": 7,
+          "path": "a.tsx",
+          "reason": "unproven: Row is not an import",
+          "token": "justify-end"
+        }
+      ]
+    },
+    "file": "a.tsx"
+  },
+  {
+    "data": {},
+    "file": "ui/layout.tsx"
+  }
+]

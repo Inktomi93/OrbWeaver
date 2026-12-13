@@ -1,0 +1,12 @@
+[
+  {
+    "data": {
+      "edits": {
+        "chain-not": 4,
+        "every": 1
+      },
+      "skips": {}
+    },
+    "file": "input.ts"
+  }
+]

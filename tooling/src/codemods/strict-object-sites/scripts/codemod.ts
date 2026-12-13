@@ -3,9 +3,9 @@
 // A site is `<path relative to the target>:<1-based line of the constructor name>:<0-based ordinal of the z.object,
 // z.strictObject and z.looseObject calls on that line>`; counting all three keeps a site's key stable after a rewrite.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -26,7 +26,7 @@ function isObjectMode(value: unknown): value is ObjectMode {
 }
 
 function readPlan(targetDir: string, sitesFile: string): ReadonlyMap<string, ObjectMode> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, sitesFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, sitesFile)));
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(`${sitesFile}: expected an object of "<path>:<line>:<ordinal>" keys`);
   }

@@ -1,7 +1,7 @@
 // Moves a native `title` that only repeats an element's accessible name or its sole child off the element,
 // for `orb/no-native-title`. A title that carries anything else is left for a hand edit; the lint reports it.
-import type { Codemod, Edit, GetSelector, SgNode } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
+import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
 
 const TITLE_ATTRIBUTE = {
   rule: { kind: "jsx_attribute", has: { kind: "property_identifier", regex: "^title$" } },

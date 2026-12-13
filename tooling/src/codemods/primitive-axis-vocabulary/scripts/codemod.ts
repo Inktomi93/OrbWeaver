@@ -2,8 +2,8 @@
 // map. An element whose mapped axis is an expression or a spread value is left for a hand edit, and so
 // is a literal the map does not name; tsc refuses what is left (`pnpm typecheck`), so nothing is silently half-moved.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
 
 /** The resulting attributes, in order; a value in braces is a JSX expression. `null` refuses the element. */
 type Rewrite = readonly (readonly [string, string])[] | null;

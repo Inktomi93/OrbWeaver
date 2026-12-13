@@ -16,7 +16,7 @@ const CENSUS_DIR = "reports/ui-facts-census";
 const USAGE = "usage: pnpm migrate-owner <component.axis> [--apply]";
 const SIGNAL_EXIT_BASE = 128;
 const RESTORE_SIGNALS = ["SIGINT", "SIGTERM"] as const;
-// `workflow.yaml` refuses `apply=yes` without this value: only this transaction restores a failed apply.
+// The workflow refuses `apply=yes` without this value: only this transaction restores a failed apply.
 const TRANSACTION = "migrate-owner";
 
 interface Args {
@@ -102,7 +102,7 @@ function plannedFiles(map: string): readonly string[] {
 export function runMigrateOwner(argv: readonly string[]): Promise<number> | number {
   const { owner, apply } = parseArgs(argv);
   const map = `${MAP_DIR}/${owner}.json`;
-  // `codemod --dry-run` skips every `run:` step, so the plan is written here, before the workflow reads it.
+  // A dry run skips every shell step, so the plan is written here, before the workflow reads it.
   const planned = run("pnpm", ["ui-facts", "--only=hand-rolling", `--out=${CENSUS_DIR}`, `--plan=${owner}`, `--map=${map}`]);
   if (planned !== EXIT.clean) {
     return planned;

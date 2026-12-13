@@ -1,6 +1,6 @@
 // Layer rank is declared separately; consolidating top-level blocks preserves source order inside each layer.
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type CSS from "codemod:ast-grep/langs/css";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type CSS from "codemod/ast-grep/langs/css";
 
 const LAYER: RuleConfig<CSS> = { rule: { kind: "at_rule", has: { kind: "at_keyword", regex: "^@layer$" } } };
 export const getSelector: GetSelector<CSS> = () => LAYER;

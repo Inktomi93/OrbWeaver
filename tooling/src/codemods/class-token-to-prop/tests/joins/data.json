@@ -1,0 +1,42 @@
+[
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      }
+    },
+    "file": "a.tsx"
+  },
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      }
+    },
+    "file": "b.tsx"
+  },
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      }
+    },
+    "file": "c.tsx"
+  },
+  {
+    "data": {
+      "skipped": {
+        "join": 1
+      },
+      "skips": [
+        {
+          "line": 3,
+          "path": "d.tsx",
+          "reason": "join: the join would be left holding object, which the rewrite does not unwrap",
+          "token": "justify-end"
+        }
+      ]
+    },
+    "file": "d.tsx"
+  }
+]

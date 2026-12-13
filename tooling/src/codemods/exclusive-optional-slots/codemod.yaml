@@ -1,4 +1,5 @@
 schema_version: "1.0"
+engine: "2.2"
 name: "exclusive-optional-slots"
 version: "0.1.0"
 description: "Split reviewed alternative field groups into a union while preserving the common fields."
@@ -10,4 +11,4 @@ capabilities: []
 workflows:
   - name: main
     default: true
-    path: workflow.yaml
+    path: workflow.ts

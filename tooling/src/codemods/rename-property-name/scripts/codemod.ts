@@ -6,9 +6,9 @@
 // The names come from the `from` and `to` params, or from a JSON file in the target directory (`codemod-rename-name.json`)
 // so a directory fixture can carry its own.
 
-import type { Codemod, GetSelector, RuleConfig } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_CONFIG_FILE = "codemod-rename-name.json";
@@ -33,7 +33,7 @@ function readConfig(targetDir: string, params: Record<string, string>): RenameCo
   if (params["from"] !== undefined || params["to"] !== undefined) {
     return checked(params["from"], params["to"]);
   }
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, DEFAULT_CONFIG_FILE), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, DEFAULT_CONFIG_FILE)));
   const candidate = parsed !== null && typeof parsed === "object" ? (parsed as Partial<Record<keyof RenameConfig, unknown>>) : {};
   return checked(candidate.from, candidate.to);
 }

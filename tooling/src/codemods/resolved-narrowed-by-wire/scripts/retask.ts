@@ -2,9 +2,9 @@
 // "chat")`, which re-addresses the connection through the resolver's own narrowing. A spread cannot narrow a connection
 // to the wires that serve the new task, so the spread no longer types as `Resolved<T>`. Only an object of exactly a
 // spread and a `task` member is rewritten; a `task` set beside other overrides is a different shape and stays.
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { count, withCounts } from "../../tally.ts";
 
 const HELPER = "resolvedFor";
 const HELPER_DOOR = "@orb/testkit/node/helpers";
@@ -25,8 +25,6 @@ const RETASK: RuleConfig<TS> = {
 
 /** Only files with a spread beside a `task` member can change. */
 export const getSelector: GetSelector<TS> = () => RETASK;
-
-const rewritten = useMetricAtom("resolved-narrowed-by-wire.retask-rewritten");
 
 /** The spread's subject and the task's value, when the object is exactly those two members. */
 function retaskOf(object: SgNode<TS>): { readonly subject: string; readonly task: string } | null {
@@ -99,7 +97,7 @@ function importEdit(rootNode: SgNode<TS>, source: string): Edit | null {
   return { startPos: at, endPos: at, insertedText: lastImport === undefined ? `${line}\n` : `\n${line}` };
 }
 
-const codemod: Codemod<TS> = (root, options) => {
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const filename = root.filename();
   if (filename.endsWith(HELPER_FILE)) {
     return Promise.resolve(null);
@@ -113,7 +111,7 @@ const codemod: Codemod<TS> = (root, options) => {
     }
     const { start, end } = object.range();
     edits.push({ startPos: start.index, endPos: end.index, insertedText: `${HELPER}(${retask.subject}, ${retask.task})` });
-    rewritten.increment({});
+    count("retask", "rewritten");
   }
   if (edits.length === 0) {
     return Promise.resolve(null);
@@ -123,6 +121,6 @@ const codemod: Codemod<TS> = (root, options) => {
     edits.push(added);
   }
   return Promise.resolve(rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

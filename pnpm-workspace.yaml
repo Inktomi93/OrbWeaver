@@ -66,12 +66,10 @@ catalog:
   # @types/node tracks the RUNTIME (Node 26).
   "@types/node": ^26.6.12
   "@types/whatwg-url": 13.0.0
-  # codemod: the JSSG runner for repeatable multi-file rewrites (`.claude/skills/codemod`). Pinned exact:
-  # the transform API, byte-offset edit semantics and the jssg-types package move together.
-  codemod: 1.18.7
-  "@codemod.com/jssg-types": 1.6.3
-  # @jssg/utils: the import-binding helpers a codemod runs inside the JSSG sandbox (`importBindingOf`). Pinned exact with the runner.
-  "@jssg/utils": 0.0.11
+  # codemod: the JSSG runner for repeatable multi-file rewrites (`.claude/skills/codemod`), and the home of the
+  # transform types. Pinned exact: the transform API, edit semantics and the experimental `codemod/semantic` module
+  # change between releases.
+  codemod: 2.2.1
   # --- test ---
   # Typecheck integration is experimental; validate upgrades explicitly and keep coverage in lockstep.
   vitest: 5.1.2
@@ -522,7 +520,6 @@ patchedDependencies:
   "@codemirror/autocomplete@6.20.4": patches/@codemirror__autocomplete@6.20.4.patch
   "@codemirror/lint@6.9.8": patches/@codemirror__lint@6.9.8.patch
   "@codemirror/view@6.43.15": patches/@codemirror__view@6.43.15.patch
-  "@codemod.com/jssg-types@1.6.3": patches/@codemod.com__jssg-types@1.6.3.patch
   "@electric-sql/pglite@0.2.17": patches/@electric-sql__pglite@0.2.17.patch
   "@floating-ui/dom@1.8.0": patches/@floating-ui__dom@1.8.0.patch
   "@floating-ui/utils@0.2.12": patches/@floating-ui__utils@0.2.12.patch
@@ -549,5 +546,6 @@ patchedDependencies:
   "typed-query-selector@2.12.4": patches/typed-query-selector@2.12.4.patch
   # selector-no-unmatchable admits :only-child on ::view-transition-old/new, children of their image pair (css-view-transitions-1).
   stylelint@18.2.0: patches/stylelint@18.2.0.patch
+  codemod@2.2.1: patches/codemod@2.2.1.patch
 
 nodeOptions: "--max-old-space-size=16384"

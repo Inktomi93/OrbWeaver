@@ -1,56 +1,187 @@
 ---
 name: codemod
-description: Author, test and run a repeatable multi-file rewrite with the pinned `codemod` CLI (JSSG, ast-grep in a sandbox). Use for import rewrites, export retirements, union or type-home moves, and any edit that applies one rule across many files.
+description: Census, author, prove and run a repeatable multi-file rewrite with the pinned `codemod` CLI (JSSG, ast-grep in a sandbox, `workflow.ts`), and hand its leftover sites to a lane. Use for import rewrites, export retirements, union or type-home moves, and any edit that applies one rule across many files.
 ---
 
 # Codemod
 
-A codemod is a TypeScript transform over the tree-sitter AST, with fixtures that prove it, run through `pnpm codemod`. Use one when a change applies the same rule to more than a handful of files. Hand-edit when the files differ in judgment, not in shape.
+A codemod is a TypeScript transform over the tree-sitter AST, with fixtures that prove it, run through `pnpm codemod`. Every codemod here runs on the native engine (`engine: "2.2"`) with a `workflow.ts`. The pin lives in `pnpm-workspace.yaml`.
 
-## Layout
+## When a codemod beats hand edits
 
-Each codemod is one directory under `tooling/src/codemods/`:
+| Use a codemod | Hand-edit |
+| - | - |
+| One rule applies to more than a handful of files | The files differ in judgment, not in shape |
+| A census can list every site | Each site needs a reading of its caller or its data |
+| The shape may recur, or its fixtures document it | The change is one file, or one line per file with different text |
+| A rewrite claims type equivalence that assert mode can prove | The proof needs a runtime fact |
+
+- Ship a one-off ast-grep rewrite over more than a handful of files as a codemod with fixtures. The engine is ast-grep, so a script loses only the fixtures, the dry-run diff and the kept transform.
+- Write a codemod instead of running `eslint --fix` over the tree. A bulk fixer can write unparseable code, weaken assertions and change truthiness. Read a rule's fixer before you run it.
+- Find the root type or source first. Fixing one `any` source often clears every site. An identity wrapper that only quiets a rule is not a fix.
+- Keep the edit AST-first. Do not rewrite a parsed language with regex, line splits or whole-file `replace`, and do not use a transform as a file walker around such a rewrite.
+
+## The flow
+
+Work in this order. Each step leaves the evidence the next one reads.
+
+1. Census. List every site with two methods.
+2. Plan. Split the sites into mechanical and hand-judged, and write the plan file.
+3. Fixtures. Write the cases before the transform, near-miss no-ops included.
+4. Transform. Write the rule and the edits until the fixtures pass.
+5. Dry run. Reconcile the changed-file set against the census, and read the diff.
+6. Assert. Prove each site of a type change with the type checker.
+7. Apply. Run it, rerun it as a no-op, then format, typecheck, lint and test.
+8. Close. Turn on a lint rule at zero, and hand the hand-judged sites to a lane.
+
+### 1. Census
+
+Count the shape with ast-grep over both grammars. `--inspect summary` prints the scanned-file count on stderr.
+
+```bash
+ast-grep run -p '<pattern>' -l ts --inspect summary --json=stream <paths> > <scratch>/census-ts.jsonl
+ast-grep run -p '<pattern>' -l tsx --inspect summary --json=stream <paths> > <scratch>/census-tsx.jsonl
+rg --count-matches '<regex>' --type ts <paths>
+```
+
+- Read `scannedFileCount` before any count. A zero count with zero scanned files means the search did not run.
+- ast-grep exits 1 on no match, and also on a wrong language or path. Prove a zero with the `rg` count.
+- `-l ts` skips `.tsx`, and `-l tsx` scans only `.tsx`. `rg --type ts` covers `.ts`, `.tsx`, `.mts` and `.cts`.
+- Explain every difference between the two counts. A comment, a string or a local function with the same name is a common cause.
+- When the shape depends on a binding or a type, add a `codemod/semantic` census as the second method. `reference/semantic.md` holds the rules.
+- To count inside the engine, with the workflow's own selectors, add a census step: `forEachFile(selector, astGrep(rules, { byFile: true }))`. `reference/workflow.md` shows it under "Census step".
+- Keep the outputs. The dry run reconciles against them.
+
+### 2. Plan
+
+- Add the missing owner by hand first: the recipe value, token, primitive or helper. A codemod moves a site only to an owner that exists.
+- Treat a site as mechanical only when the owner writes exactly what it replaces. Send any other site to the hand-edit list.
+- Write the plan as a JSON file in the target directory, and read it with `files.read` from `codemod/files`. Keep it out of the commit.
+- Give each planned site a key from its position, such as `<path>:<line>:<ordinal>`, never its text alone.
+- List every excluded site under a skip key with its reason. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` refuses a plan that lists one type as both a site and a skip.
+- Build an index the whole target needs in an earlier step, and pass the part each file needs as params. Never read or parse other files from every file's run.
+
+### 3. Fixtures
+
+Each codemod is one directory under `tooling/src/codemods/`. Copy the closest existing codemod to start. Do not run `codemod init`; its scaffold sets `skipLibCheck` and a test layout this repository does not use.
 
 | Path | Role |
 | - | - |
-| `scripts/codemod.ts` | the transform; default export plus an exported `getSelector` |
-| `tests/<case>/input.ts` and `expected.ts` | one fixture per case; a `tests/<case>/input/` and `expected/` pair when files are created or deleted, or when the codemod reads a config file from the target |
-| `tests-crossfile/<case>/input/` and `expected/` | a case that needs cross-file semantic resolution; verify it through `jssg run`, not `jssg test` |
-| `scripts/<second>.ts` with `tests-<second>/` | a second transform in the same codemod; its fixtures prove that script, not `scripts/codemod.ts` (`tooling/src/codemods/plugin-node-sources/scripts/node-schemas.ts`) |
-| `codemod.yaml` | name, description, target languages |
-| `workflow.yaml` | one `js-ast-grep` step per language with explicit `include` globs |
+| `codemod.yaml` | `engine: "2.2"`, name, description, `targets.languages`, `capabilities`, `workflows` pointing at `workflow.ts` |
+| `workflow.ts` | one `forEachFile` step per language that calls `runTransform` from `tooling/src/codemods/run-transform.ts` |
+| `scripts/codemod.ts` | the transform: default export plus an exported `getSelector` |
+| `tests/<case>/input.ts` and `expected.ts` | one case per shape |
+| `tests/<case>/input/` and `expected/` | a directory case: files the codemod creates or deletes, a plan file it reads from the target, or an import that must resolve to another file of the case |
+| `tests/<case>/data.json` | the data the case must report: `[{ "file": ..., "data": ... }]` |
+| `tests-crossfile/<case>/input/` and `expected/` | a case that edits files other than the one handed to the transform; the suite runs it through the package's `workflow run` |
+| `tests-refusals/<case>/input/` and `error.txt` | an input the codemod must refuse, with a fragment of the message |
+| `scripts/<second>.ts` with `tests-<second>/` | a second transform; its fixtures prove that script (`tooling/src/codemods/plugin-node-sources/scripts/node-schemas.ts`) |
 
-`tooling/src/codemods/tsconfig.json` typechecks every `scripts/` file against `@codemod.com/jssg-types`. Fixtures are data: Biome, ESLint, dependency-cruiser and knip skip them.
+Write these cases. A no-op case keeps `expected` equal to `input`.
 
-Copy the closest existing codemod to start a new one. Do not run `codemod init`; its scaffold does not typecheck here.
+| Case | Proves |
+| - | - |
+| positive, one per shape the census found | the rewrite |
+| the name not imported from the package the rule targets | a binding check, not a text match |
+| an unrelated use of the same shape in the same file | the rule touches only its sites |
+| a shadowed name: a parameter, a local or a local function with the same name | scope |
+| a conflict: the target name or import already exists | the rewrite skips, or merges without a duplicate |
+| a variant the plan excludes on purpose | the exclusion holds |
+| comments next to and inside the rewritten node | comments survive |
+| namespace, default and aliased imports, and `require` where the target has CommonJS | each import form |
+| non-ASCII text before the first edit | byte offsets, not string indexes |
+| a rerun: an input already rewritten | a second run changes nothing |
+| the helper's own file, when the rewrite adds a call to a helper | no self-import |
+| an `import type` line, when the rewrite adds a value import | the value import lands (`tooling/src/codemods/trpc-error-code/scripts/codemod.ts` shows the check) |
+| a callback that runs in another realm | it stays unchanged (see "Gotchas") |
+| the shape inside a string or a comment | no match |
+
+Skip a row only when the shape cannot occur, and say why in the work item.
+
+`jssg test` writes a missing `data.json` on the first run and compares an existing one exactly, without a trailing newline. Read a new `data.json` before you commit it.
+
+- The suite runs `jssg test --semantic-workspace`, so lookups resolve across the files of one directory case. The case's temporary directory is the workspace.
+- Keep `engine: "2.2"` in `codemod.yaml`. A package without it passes its fixtures but runs in compatibility mode for real. `tests/tooling/codemods/fixtures.suite.repo.int.test.ts` fails a package that lacks the line.
+- `jssg test` loads the transform alone, so it cannot catch a `workflow.ts` that fails to load. `tests/tooling/codemods/fixtures.suite.repo.int.test.ts` also dry-runs each package's workflow over the input of its first `tests/` case.
+- Add the package to `SMOKE_PARAMS` in that suite when its workflow needs a param to find what the fixture input carries, such as a plan file whose default path the real run writes.
+
+Fixtures are data: Biome, ESLint, dependency-cruiser and knip skip them.
+
+### 4. Transform
+
+1. Read `reference/api.md` for the modules, rule keys, node methods and edit rules.
+2. Print the AST of a representative input: `echo '<code>' | pnpm codemod ai dump-ast --language typescript`.
+3. Write the rule with `kind` and `has`, `inside` or `pattern`. Use `regex` only on a leaf node's text.
+4. Export `getSelector` returning the same rule. `runTransform` skips a file with no match before it calls the transform.
+5. Build every edit from `node.replace()` or `node.range()`, and commit once with `root.root().commitEdits(edits)`. Return `null` when nothing matched.
+6. Skip matches inside another match with `not: { inside: ... }`. Overlapping edits throw, and a new syntax error fails the file.
+7. Match only the pre-change shape, so a rerun changes nothing.
+8. When a rule keys on a component or function name, prove the binding through `symbols(lang).definition`, never by its text. `reference/semantic.md` names the rule that reads the answer.
+9. Wrap the transform in `withCounts` from `tooling/src/codemods/tally.ts`, and call `count(metric, label)` for each edit and each skip reason. A run then reconciles against its plan.
+10. Report a skipped site with `warn` from `codemod/runtime`. Stop a run whose plan and tree disagree with `failStep`.
+11. Read other files with `files.read` and `files.exists` from `codemod/files`, with paths relative to the target. Write them as the next section says.
+
+Gate the edits:
+
+- Rewrite a definition only when every use from `references()` is rewritable. When one use is not, skip the definition and all its uses, and report the blocking use.
+- Leave a whole file unchanged when one of its sites fails a check the others depend on, such as an import the rewrite needs and cannot add. Report the file with its reason.
+- Take every skip reason from a string-literal union in the transform, so the data, the hand-edit list and the plan group by the same reasons.
+- Insert a shared edit once per file, such as an import that several sites need. Collect the sites first, then add the insertion.
+
+### Writing files other than the handed one
+
+A workflow ignores `capabilities` and `--allow-fs`; they apply only to a standalone `jssg run` or `jssg test`. A workflow callback that imports `fs` fails to load: "fs is not available in 2.0 workflows". Use one of these:
+
+| Need | Do |
+| - | - |
+| Edit another file the lookups reached | The transform for the declaring file computes every edit from `references()`. The workflow commits them with `commitChanges([...own, ...others])`. The transform alone keeps only its own file's edits. |
+| Create, move or delete a file | `commitChanges([createFile(...), moveFile(...), deleteFile(...)])` from `codemod/workflow`, in a `forEachFile` callback or a function step |
+| A report per file, such as skips | Return it as the transform's data, and write it in a later function step from the step's `outputs` |
+
+`root.write()` throws inside a `forEachFile` callback. Edit the other files from the declaring file's run: after a rename lands, a use in another file no longer resolves to its declaration. `tooling/src/codemods/rename-identifier/workflow.ts` shows the commit. `tooling/src/codemods/class-token-to-prop/workflow.ts` shows the report: the transform returns `data.skips`, and on apply a function step commits the `createFile` changes `skipSidecars` builds.
 
 | Codemod | Shape it shows |
 | - | - |
 | `remove-composed-real-warm` | delete a matched statement with its line |
 | `string-union-to-tuple` | insert a declaration and rewrite a node, comments preserved |
-| `rewrite-import-specifiers` | config read from the target directory, workflow `params` |
-| `rename-identifier` | semantic `references()` with cross-file `root.write()` |
+| `rewrite-import-specifiers` | config read from the target directory, workflow params |
+| `rename-identifier` | the declaring file computes edits in every file from `references()`; the workflow commits them with `commitChanges` |
+| `prove-population` | data per edit shape and skip reason, checked by `data.json`; the language loop in the workflow body |
+| `strict-object-sites` | the plain house workflow: one `runTransform` step per language |
+| `vars-to-infer-input` | a plan file with sites and skips, and assert mode |
+| `class-token-to-prop` | a whole migration in one workflow: plan, rewrite, format, prove, typecheck; skips as data, written by a function step |
 
-## Author
+### 5. Dry run
 
-1. Find the root type or source first. Fixing one `any` source often clears every site. An identity wrapper that only quiets a rule is not a fix.
-2. Read `reference/api.md` for the rule keys, node methods and edit contract.
-3. Print the AST of a representative input: `echo '<code>' | pnpm codemod ai dump-ast --language typescript`.
-4. Write the fixtures first: the positive case, a no-op case with similar code that must stay unchanged, and every shape the tree uses. Grep the tree for the shapes before you guess.
-5. Write the rule with `kind` and `has`, `inside` or `pattern`. Use `regex` only on a leaf node's text.
-6. Export `getSelector` returning the same rule so unmatched files are skipped. A workflow run uses it; `jssg run` does not load the workflow's filters.
-7. Build every edit from `node.range()` and commit once with `root.root().commitEdits(edits)`. Return `null` when nothing matched.
-8. Match only the pre-change shape, so a rerun changes nothing.
-9. When a rule keys on a component or function name, prove the name with `importBindingOf`, never by its text. See `reference/api.md`.
-10. Count each edit and each skip reason with `codemod:metrics`, so a run reconciles against its plan.
-11. When the rewrite claims type equivalence, add an assert mode that proves each site first. See "Assert mode".
-12. When the rewrite adds a call to a helper, skip the helper's own file. Cover it with a fixture.
-13. When the rewrite adds a value import, never merge it into an `import type` line. Cover it with a fixture; `tooling/src/codemods/trpc-error-code/scripts/codemod.ts` shows the check.
-14. Skip callbacks that run in another realm and cover them with a no-op fixture. See "Gotchas".
-15. Ship a one-off ast-grep rewrite over more than a handful of files as a codemod with fixtures. The codemod engine is ast-grep, so a script loses only the fixtures, the dry-run diff and the kept transform.
-16. Write a codemod instead of running `eslint --fix` over the tree. A bulk fixer can write unparseable code, weaken assertions and change truthiness. Read a rule's fixer before you run it.
+Run from the repository root.
 
-## Assert mode
+1. Run the plan step by hand when the transform reads its output. A dry run skips every `shell` step.
+
+2. Dry-run the workflow against the real target and keep the event stream:
+
+   ```bash
+   pnpm codemod workflow run -w tooling/src/codemods/<name> -t <dir> --dry-run --no-interactive --allow-dirty --format jsonl > <scratch>/dry.jsonl
+   ```
+
+3. List the changed files:
+
+   ```bash
+   jq -r 'select(.event=="run_diff").path' <scratch>/dry.jsonl
+   ```
+
+4. Compare that set against the census. Explain each difference in either direction, so you prove what the transform skipped. Accept only when no difference stays unexplained.
+
+5. Check the counts against the plan. Each step's data sits in `run_finished.steps[].result.outputs`.
+
+6. Read the diff for the hunk shapes, with zero unexpected `+` lines. Each `run_diff` event carries its `diff`. `jssg run` prints one without the workflow's selectors:
+
+   ```bash
+   pnpm codemod jssg run tooling/src/codemods/<name>/scripts/codemod.ts --language typescript -t <dir> --dry-run --no-interactive --allow-dirty --no-color
+   ```
+
+7. Time a no-op on the same target, through the same entry path. The codemod should sit near it, not at many times its cost.
+
+### 6. Assert mode
 
 A rewrite that changes a type proves the new type is not wider. A wider type compiles at every call site, so a green typecheck proves nothing. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` shows the shape.
 
@@ -59,74 +190,112 @@ A rewrite that changes a type proves the new type is not wider. A wider type com
 3. Mark each passing site as proved in the plan, keyed to the site and never to its type text alone. Remove every failing site and list it with a reason under `skip`.
 4. Run the rewrite. It rewrites only proved sites, prints a reason for any other, and deletes the appended check lines in the same pass.
 
-## Verify
+`types(lang).typeOf` from `codemod/semantic` prints a type but proves no relation. Use it to plan sites; keep assert mode as the proof.
 
-Run from the repository root.
-
-1. `pnpm codemod jssg test -l typescript tooling/src/codemods/<name>/scripts/codemod.ts tooling/src/codemods/<name>/tests`. `pnpm test:tools tests/tooling/codemods/fixtures.suite.repo.int.test.ts` runs every codemod's fixtures.
-2. `pnpm typecheck tooling/src/codemods/tsconfig.json`
-3. `pnpm codemod workflow validate -w tooling/src/codemods/<name>`
-4. Dry-run against the real target and keep the event stream: `pnpm codemod workflow run -w tooling/src/codemods/<name> -t <dir> --dry-run --no-interactive --allow-dirty --format jsonl > <scratch>/dry.jsonl`. The workflow's `include` globs scope each language step. The text format prints no per-file result for a workflow dry run.
-5. List the files: `grep -o 'Would modify file (dry run): [^"]*' <scratch>/dry.jsonl`. Compare that set against an independent `rg` of the same shape. Explain each difference in either direction, so you prove what the transform skipped. Accept only when no difference stays unexplained.
-6. Check edit and skip counts against the plan. Time a no-op on the same target when a run feels slow: the codemod should sit near it.
-7. Read the diff for the hunk shapes: `pnpm codemod jssg run tooling/src/codemods/<name>/scripts/codemod.ts --language typescript -t <dir> --dry-run --no-interactive --allow-dirty --no-color`. Zero unexpected `+` lines.
-
-`jssg run` takes one language and no `include` globs. Use it for the diff, and for applying only on a single-extension target.
-
-## Apply
+### 7. Apply
 
 1. Run the dry-run command without `--dry-run`.
-2. Rerun the dry run. It must report zero changes.
-3. Run `pnpm typecheck` and `pnpm lint:eslint` on the touched paths, then Biome: `pnpm biome format --write <files>`. Typecheck alone misses lint findings.
+2. Rerun the dry run. It must report no `run_diff` event.
+3. Run `pnpm typecheck` and `pnpm lint:eslint` on the touched paths, then `pnpm exec biome check --write <files>`. Typecheck alone misses lint findings. When the target has type errors before the run, compare instead (see below).
 4. Remove unused imports the rewrite left, with a scoped removal over the touched files.
 5. Run the affected tests. The commit hook checks staged files.
-6. Keep the codemod directory. A rewrite that may recur, or whose fixtures document a shape, stays; delete a one-shot codemod in the same commit that applies it.
+6. Keep the codemod directory when the rewrite may recur or its fixtures document a shape. Delete a one-shot codemod in the same commit that applies it.
 
-## Mass migration
+A differential typecheck counts only the errors the run added. Key each error by file, code and message, without its line and column, because the rewrite moves lines:
 
-Run a rewrite that a census can list as one workflow. The census is the plan and the proof.
+```bash
+pnpm typecheck <tsconfig> > <scratch>/tc-before.txt
+# apply the codemod
+pnpm typecheck <tsconfig> > <scratch>/tc-after.txt
+key() { grep ': error TS' "$1" | sed -E 's/\([0-9]+,[0-9]+\): /: /' | sort -u; }
+comm -13 <(key <scratch>/tc-before.txt) <(key <scratch>/tc-after.txt)
+```
 
-1. Add the missing owner by hand first: the recipe value, token or primitive. A codemod moves a site only to an owner that exists.
-2. Plan: a `run:` step writes the map into the target directory from the census output. Keep the map out of the commit.
-3. Rewrite: one `js-ast-grep` step per language, with `semantic_analysis: workspace` when a rule keys on a component.
-4. Format: a `run:` step formats the touched files with Biome.
-5. Prove: a `run:` step reruns the census. The owner's count reaches zero, or each remaining site has a skip reason.
-6. Check: a `run:` step typechecks the touched programs. Run the affected tests.
-7. Close: turn on a lint rule at zero, so the shape cannot return.
+Every line it prints is a new error. Fix or skip each site, then rerun until it prints nothing.
 
-- Treat a site as mechanical only when the owner writes exactly what it replaces. Send any other site to review.
-- Gate the apply steps with `if: params.apply == "yes"`.
-- Run the plan step before a dry run, because `--dry-run` skips every `run:` step.
-- Stop a run with `failStep` when the plan and the tree disagree. Report a skipped site with `warn`.
-- Migrate a `component.axis` recipe owner with `pnpm migrate-owner <owner>`: a dry run that plans and previews. Add `--apply` to rewrite, format, prove and typecheck. The workflow is `tooling/src/codemods/class-token-to-prop/workflow.yaml`.
-- The workflow refuses `apply=yes` without the marker `pnpm migrate-owner` passes. A workflow has no step that runs after a failure, so the command owns the transaction: its dry run stops a plan that disagrees with the tree before any write, the real recipes judge each changed element before the apply is accepted, and a failed or interrupted apply restores every planned file.
+A migration that a census can list runs as one workflow: a `shell` plan step, one `forEachFile` step per language, then `shell` steps that format, rerun the census and typecheck.
+
+- Gate the apply steps on a param, and read `dryRun` from `WorkflowContext`.
+- Stop a run with `failStep` when the plan and the tree disagree, or end it with `fail(message, { output })` to keep a report.
+- A workflow has no step that runs after a failure, so the command that starts it owns the transaction. `pnpm migrate-owner <owner>` plans and previews a `component.axis` recipe owner; `--apply` rewrites, formats, proves and typechecks, and restores every planned file on a failure. Its workflow is `tooling/src/codemods/class-token-to-prop/workflow.ts`.
 - Prove a move before you plan it. `tooling/src/ui-facts/move-proof.ts` states the rule: nothing that renders after the axis's slot conflicts with the class, and the variant value the prop selects does exactly what the class did.
+
+### 8. Close
+
+- Turn on a lint rule at zero, so the shape cannot return. Fix every remaining site first; never add a baseline.
+- Rerun the census. The owner's count reaches zero, or each remaining site is on the hand-edit list.
+- Hand the hand-judged sites to a lane. See "Hand-off".
+
+## Run, test and debug
+
+| Task | Command |
+| - | - |
+| One codemod's fixtures | `pnpm codemod jssg test -l typescript tooling/src/codemods/<name>/scripts/codemod.ts tooling/src/codemods/<name>/tests` |
+| One case | add `--filter <case>`; the fixture argument stays the parent `tests/` directory |
+| A case that resolves imports across its files | add `--semantic-workspace` |
+| Every codemod's fixtures, cross-file and refusal cases, and a workflow dry run per package | `pnpm test:tools tests/tooling/codemods/fixtures.suite.repo.int.test.ts` |
+| Script and workflow types | `pnpm typecheck tooling/src/codemods/tsconfig.json` |
+| Workflow build and callback rules | `pnpm codemod workflow validate -w tooling/src/codemods/<name>` |
+| Workflow params | `pnpm codemod workflow inspect -w tooling/src/codemods/<name>` |
+| Node tree of a snippet | `echo '<code>' \| pnpm codemod ai dump-ast --language typescript`, or pass a file path |
+| Node kinds and fields | `pnpm codemod ai node-types typescript` |
+| Upstream docs | `pnpm codemod ai docs <name>`; `jssg-gotchas` and `ast-grep-gotchas` before a new transform |
+
+- Pick `-l` from the fixture extensions: `tsx` when a case holds a `.tsx` file, `css` for CSS. The suite test does the same.
+- Run `jssg test -v` or `--sequential` to read one failing case.
+- `reference/workflow.md` covers steps, tasks, dry runs, resume, sharding and the test tools, with every `jssg test` flag.
+
+## Hand-off
+
+A codemod rarely covers every site. Hand the rest to a lane with two artifacts.
+
+1. A hand-edit list: one row per site the codemod did not change, with `path:line`, the shape and the reason.
+
+   | Site | Shape | Reason |
+   | - | - | - |
+   | `packages/server/src/<file>.ts:<line>` | the matched code | why the owner does not write exactly what it replaces |
+
+2. A skips plan: the JSON file the codemod reads, listing each site it must leave by key and reason. A rerun then reports the same skips instead of new findings.
+
+- Put the list in the work item's evidence or the lane's brief, never only in a report.
+- Take each reason from the run's `warn` lines, its data and the plan's skips, not from memory.
+- Name the owner each site needs. A site that needs a new owner is a design question for the lane, not an edit.
+- Include the census commands and their counts, so the lane can rerun them.
 
 ## Gotchas
 
 | Fact | Consequence |
 | - | - |
 | `range().index` and `Edit` positions are UTF-8 byte offsets | Never index `root.text()` by them. Use `new TextEncoder().encode(text)` for byte lookups. |
-| Each file runs in a fresh QuickJS runtime | A module-level cache dies between files. Share through `codemod:workflow` state under `acquireLock`, in small per-file pieces. |
-| Semantic analysis gives bindings, not types | Run `tsc` after a rewrite that depends on a type. Under `jssg run`, pass `--semantic-workspace <root>`. |
-| `Codemod<T>` must return a `Promise` | Return `Promise.resolve(...)`; Biome refuses an `async` function with no `await`. |
-| `--language typescript` skips `.tsx`; `--language tsx` also visits `.ts` and parses it with the TSX grammar | Give a mixed target one workflow step per language with `include` globs. |
+| Each file runs in a fresh QuickJS runtime | A module-level cache dies between files. Build an index in an earlier step and pass it as params. |
+| `jssg test -u` rewrites `expected` outputs as well as `data.json` | Diff the outputs first. Run `-u` only to write `data.json`, then read the whole diff. |
+| `data.json` is compared byte for byte | Keep it without a trailing newline. |
+| Overlapping edits throw, and a new syntax error fails the file | Skip nested matches with `not: { inside: ... }`. Pass `{ overlaps: "first-wins" }` or `{ check: false }` only with a comment that says why. |
+| `workflow upgrade` adds `{ overlaps: "first-wins" }` to every `commitEdits` | Never run it on a native package. |
+| `symbols().definition` reports an unaliased import from an unresolved module as `kind: "local"`, and a resolved one as `external` | Read the rule under "Is a name an import" in `reference/semantic.md`. |
+| `Lookup.get` takes a node or its `key()` | Use `root.nodeByKey(key)` to get a typed node back, with no cast. |
+| `TransformData` has an index signature | An interface value does not satisfy it. Return an object literal. |
+| A `forEachFile` callback cannot use a function declared inside `main` | Declare helpers at module level, or import them. Callbacks can call imports. |
+| A dry run skips `shell` steps | Run the plan step by hand before a dry run that reads its output. |
+| A `shell` step starts in the `--target` directory | Write commands relative to the target, or set `cwd`. |
+| `types` from `codemod/semantic` needs `typescript@7.0.x` or `CODEMOD_TS_API` | `typeOf` answers `undefined` on this tree without it. `reference/semantic.md` holds the procedure. |
+| `--language typescript` skips `.tsx`; `--language tsx` also visits `.ts` and parses it with the TSX grammar | Give a mixed target one step per language with `include` globs. |
 | tree-sitter parses `await using x = ...` as `await (using = ...)` | No `ERROR` node appears. Do not target explicit resource management declarations. |
 | The fixture argument is the parent `tests/` directory | Use `--filter <case>` to run one case. |
 | The transform is the module's default export | `biome.json` turns `noDefaultExport` off for `tooling/src/codemods/*/scripts/*.ts`. |
-| Fixtures run in test mode | `jssgTransform` to secondary files is a no-op there; cover multi-file edits with a directory fixture. |
-| The sandbox denies `fetch`, `child_process` and disk outside the target | Declare a capability in `codemod.yaml` only when the transform needs it. No codemod here does. |
-| `validate_codemod_package` wants a `package.json` and `README.md` | It checks registry packages. Use `codemod workflow validate` here. |
-| `jssg test --semantic-workspace` resolves bindings within one fixture file only | Keep a cross-file case under `tests-crossfile/` and prove it with `jssg run --semantic-workspace <copy>` against its `expected/`. |
-| Cross-file edits order-dependent through `definition()` | Edit from the declaring file: `declaration.references()` then `fileRoot.write(...)`; `jssgTransform` and `write` are no-ops under `jssg test`. |
-| jssg-types declares `fs` and `path`, not `node:fs` and `node:path` | Import the bare names in a codemod; `biome.json` turns `useNodejsImportProtocol` off for codemod scripts. |
+| `jssg test` without `--semantic-workspace` resolves lookups within one file only | Pass the flag; it makes each directory case's temporary directory the workspace. |
+| `jssg test` runs the transform alone, so it never sees the edits the workflow commits in other files | Put a case that edits other files under `tests-crossfile/`; the suite runs it through `workflow run`. |
+| `--expect-errors` and `expect_errors` in `test.config.json` do not pass a case whose transform throws, on the pin | Keep refusals under `tests-refusals/`; the suite also checks the message and that the input stayed unchanged. |
+| The sandbox `fs` types declare no `existsSync` | Call `files.exists(path)` from `codemod/files`. |
 | `page.evaluate`, `evaluateAll`, `evaluateHandle`, `waitForFunction`, `addInitScript`, `$eval` and `$$eval` serialize their callback to the browser | An imported helper does not exist there. Skip these callbacks; typecheck passes, so only ESLint's error-typed argument shows the break. |
 | A bare pattern such as `case $S:` matches nothing in ast-grep | Write the whole node, for example `switch ($X) { case $S: $$$B }`. |
 | A metavariable cannot match inside a string literal | Match the string node and test its text. |
-| ast-grep exits 1 on no match, and on a wrong language or path | Count such shapes from another source. A zero count proves nothing. |
+| ast-grep exits 1 on no match, and on a wrong language or path | Read `scannedFileCount` from `--inspect summary`, and count such shapes from another source. A zero count proves nothing. |
+| A token gate that matches most files saves nothing | Gate on a syntax-shaped check, or let `getSelector` decide. |
 
 ## Reference
 
-- `reference/api.md`: the JSSG API and rule syntax used here.
-- `pnpm codemod ai docs <name>`: the upstream docs offline, for example `jssg-instructions`, `jssg-utils-instructions`, `jssg-runtime-capabilities-instructions`.
-- `pnpm codemod ai node-types typescript`: the node kinds and fields of a language.
+- `reference/api.md`: modules, the transform contract, rules, nodes, edits, files, capabilities and runtime hooks.
+- `reference/workflow.md`: `workflow.ts`, steps, `forEachFile`, tasks, dry runs, resume, sharding and tests.
+- `reference/semantic.md`: `codemod/semantic`, the import rule, the TypeScript checker pin, probes and the judgment for typed codemods.
+- `tests/tooling/codemods/fixtures.suite.repo.int.test.ts`: how the suite picks a language, runs cross-file and refusal cases, and dry-runs each workflow.

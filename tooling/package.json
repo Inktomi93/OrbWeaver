@@ -149,11 +149,11 @@
     "vite": "catalog:"
   },
   "devDependencies": {
-    "@jssg/utils": "catalog:",
     "@orb/client": "workspace:*",
     "@orb/db": "workspace:*",
     "@orb/ui": "workspace:*",
     "@trpc/client": "catalog:",
+    "codemod": "catalog:",
     "drizzle-orm": "catalog:",
     "lighthouse": "catalog:",
     "puppeteer-core": "catalog:",

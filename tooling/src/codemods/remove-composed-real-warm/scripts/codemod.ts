@@ -1,6 +1,6 @@
 // Removes the per-file `composed-real` warm import from integration files; the integration project's `setupFiles` owns the warm.
-import type { Codemod, Edit, GetSelector } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 // Testkit's own tests import the warm relatively; everything outside testkit uses the package subpath.
 const WARM_IMPORT = {

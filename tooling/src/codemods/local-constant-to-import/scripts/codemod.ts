@@ -2,9 +2,9 @@
 // comment above it (its `export` too), a file that imports the constant drops that specifier, each reference becomes the
 // expression, and the binding is imported once, on the file's value import from that module when it has one.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -53,7 +53,7 @@ function parseMove(entry: unknown, planFile: string, index: number): ConstantMov
 }
 
 function readPlan(targetDir: string, planFile: string): readonly ConstantMove[] {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, planFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
   if (parsed === null || typeof parsed !== "object" || !("moves" in parsed) || !Array.isArray(parsed.moves)) {
     throw new Error(`${planFile}: expected { "moves": [...] }`);
   }

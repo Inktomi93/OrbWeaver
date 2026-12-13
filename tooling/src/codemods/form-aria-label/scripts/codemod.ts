@@ -1,8 +1,8 @@
 // Adds `aria-label` to a `<form>` that has no accessible name. A name is a decision about the user's task, so the labels
 // are a file-keyed map read from the target directory; a form in an unmapped file is left for a hand edit.
-import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_LABELS_FILE = "codemod-form-labels.json";
@@ -21,7 +21,7 @@ const NAMING_ATTRIBUTE: RuleConfig<TSX> = { rule: { kind: "jsx_attribute", regex
 export const getSelector: GetSelector<TSX> = () => FORM_OPENING;
 
 function readLabels(targetDir: string, labelsFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, labelsFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, labelsFile)));
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`${labelsFile}: expected an object of file path to label`);
   }

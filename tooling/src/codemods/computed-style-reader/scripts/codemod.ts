@@ -1,7 +1,7 @@
 // Replaces a spec's local `style(locator, property)` computed-style reader with the testkit's `computedStyle`: the
 // declaration goes, each `style(...)` call is renamed, and one import from the spec door is added.
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
 
 const DOOR = "@orb/testkit/browser/spec";
 const HELPER = "computedStyle";
