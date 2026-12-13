@@ -156,16 +156,23 @@ interface CorpusProviderScript {
   readonly structuredReplies: ReadonlyMap<string, string>;
   readonly images: Uint8Array[];
   readonly usage?: TerminalFrameOptions["usage"];
-  readonly toolCall?: { readonly name: string; readonly argumentsJson: string };
+  /** The call a tool-offering request gets, or the call picked from the tool names the request offers. */
+  readonly toolCall?: CorpusToolCall | ((offered: readonly string[]) => CorpusToolCall);
   readonly completion?: (requestBody: string) => CorpusProviderCompletion | undefined;
   /** The Messages responder sees the physical body and headers after the real converter. */
   readonly anthropicMessages?: (body: string, headers: Headers) => readonly AnthropicStreamEvent[];
 }
 
+/** One scripted tool call: the wire name and its raw arguments. */
+export interface CorpusToolCall {
+  readonly name: string;
+  readonly argumentsJson: string;
+}
+
 /** Physical completion bytes for a request-specific script, before native provider parsing. */
 export interface CorpusProviderCompletion {
   readonly text: string;
-  readonly toolCalls: readonly NonNullable<CorpusProviderScript["toolCall"]>[];
+  readonly toolCalls: readonly CorpusToolCall[];
   readonly usage?: TerminalFrameOptions["usage"];
   /** The terminal frame's reason. Defaults to what the reply carries — `tool_calls` when it calls, `stop` otherwise.
    *  A case pins `length` to script a step whose output cap ran out mid-turn. */
@@ -192,6 +199,11 @@ const requestSchema = z.object({
 const messagesRequestSchema = requestSchema.pick({ model: true });
 
 type ProviderRequest = z.infer<typeof requestSchema>;
+
+/** The tool names a physical completion request offers, in its order. */
+export function offeredToolNames(requestBody: string): readonly string[] {
+  return (requestSchema.parse(JSON.parse(requestBody)).tools ?? []).map((offered) => offered.function.name);
+}
 interface CorpusProviderExecution {
   readonly execute: typeof fetch;
   readonly requests: string[];
@@ -266,12 +278,12 @@ function completionCalls(
   fields: ProviderRequest,
   completion: CorpusProviderCompletion | undefined,
 ): CorpusProviderCompletion["toolCalls"] {
-  const calls = completion?.toolCalls ?? ((fields.tools?.length ?? 0) === 0 || script.toolCall === undefined ? [] : [script.toolCall]);
+  const offered = (fields.tools ?? []).map((tool) => tool.function.name);
+  const scripted = typeof script.toolCall === "function" ? script.toolCall(offered) : script.toolCall;
+  const calls = completion?.toolCalls ?? (offered.length === 0 || scripted === undefined ? [] : [scripted]);
   for (const call of calls) {
-    if (!fields.tools?.some((offered) => offered.function.name === call.name)) {
-      throw new Error(
-        `corpus provider was not offered its scripted tool: ${call.name}; offered ${(fields.tools ?? []).map((offered) => offered.function.name).join(", ")}`,
-      );
+    if (!offered.includes(call.name)) {
+      throw new Error(`corpus provider was not offered its scripted tool: ${call.name}; offered ${offered.join(", ")}`);
     }
   }
   return calls;
