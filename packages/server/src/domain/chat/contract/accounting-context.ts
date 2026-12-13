@@ -1,15 +1,14 @@
 // Canon accounting follows retained owner/voice facts, independently of request authority and funding.
+
 import type {
-  ApplyStatsDelta,
-  BumpStatsCanonVersion,
   PrepareCanonAdmission,
   PrepareCanonRetirement,
-  RecordLedgerSpend,
   ResolveRetainedChatAccountingScope,
   ResolveRetainedChatRebase,
   SettleRetainedChatRebase,
   ShiftCharacterCensus,
-} from "@orb/contracts/stats";
+} from "@orb/contracts/chat";
+import type { ApplyStatsDelta, BumpStatsCanonVersion, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { chats, Db, messages, messageVariants } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { Clock } from "@orb/kit/time";

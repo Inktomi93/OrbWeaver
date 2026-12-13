@@ -1,10 +1,8 @@
-// domain/admin — front door (the only legal external import). Also re-exports the guard seam primitives
-// (can/isAdmin/isOwner/requireAdmin/requireOwner) — NOT AdminService methods — which the entry composition
-// injects into the other domains that gate; a sibling domain never runtime-imports them sideways.
+// domain/admin — front door (the only legal external import). User management, an aggregator over sessions,
+// character and embeddings; the guard seam it gates on is the guards domain's, injected at the composition root.
 
 export type { AdminCardEmbedDeps } from "./contract/ops.ts";
 export type { AdminContext, AdminService } from "./contract/service.ts";
-export { can, canAgent, isAdmin, isOwner, requireAdmin, requireOwner } from "./guard.ts";
 export { createAdminService } from "./service.ts";
 export { createAdminCardEmbed } from "./verbs/card-embed.ts";
 export { createEnabledUserIds } from "./verbs/enabled-user-ids.ts";

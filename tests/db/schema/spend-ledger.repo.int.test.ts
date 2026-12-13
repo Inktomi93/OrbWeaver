@@ -1,6 +1,6 @@
 // The spend-ledger migration carries every compaction pass over as a `compaction` row under its stored id, and the
 // ledger then admits each kind of the contracts tuple and refuses any other.
-// @subject packages/db/src/schema/stats.ts
+// @subject packages/db/src/schema/spend.ts
 // @subject packages/db/src/migrations/0012_spend-ledger.sql
 import { SPEND_LEDGER_KINDS } from "@orb/contracts/stats";
 import { assertReferentialIntegrity, createDb, runMigrations, spendLedger } from "@orb/db";

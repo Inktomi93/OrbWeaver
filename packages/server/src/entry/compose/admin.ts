@@ -1,25 +1,22 @@
-// Wire admin policy to session, producer and transport ops; the tool registry and export service are singletons.
+// Wire admin user management to the guard, session, producer and transport ops.
 
 import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { Clock } from "@orb/kit/time";
 import type { AdminCardEmbedDeps, AdminContext, AdminService } from "#domain/admin";
-import { can, createAdminCardEmbed, createAdminService, createAdminSessionPort } from "#domain/admin";
+import { createAdminCardEmbed, createAdminService, createAdminSessionPort } from "#domain/admin";
 import type { CharacterService } from "#domain/character";
 import type { EmbeddingsService } from "#domain/embeddings";
-import type { ExportService } from "#domain/export";
-import { createExportService } from "#domain/export";
 import type { SessionsService } from "#domain/sessions";
-import type { ToolUseService } from "#domain/tool-use";
-import { createToolUseService } from "#domain/tool-use";
 import type { AuditWiring } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
 import type { LiveBuses } from "#transport/trpc";
 import type { SessionSocketEviction } from "../http/index.ts";
 
-/** Boot dependencies and precise sibling service capabilities wired into admin and export. */
+/** Boot dependencies and precise sibling service capabilities wired into admin. */
 export interface AdminComposeDeps {
   readonly emitUserEvent: LiveBuses["user"]["publishUserEvent"];
+  readonly guards: AdminContext["guards"];
 
   readonly db: DatabaseHandle;
   readonly now: Clock;
@@ -46,32 +43,15 @@ export interface AdminComposeDeps {
   readonly embeddings: Pick<EmbeddingsService, "store">;
   /** The per-FUNDER role-client binder: the inline card embed writes into the CARD OWNER's own space (§7.5). */
   readonly roleClientsFor: AdminCardEmbedDeps["roleClientsFor"];
-  /** CAS + the sharp image transform for the export service's character/chat bundle serialization. */
-  readonly cas: Parameters<typeof createExportService>[0]["cas"];
-  readonly imageTransform: Parameters<typeof createExportService>[0]["imageTransform"];
-  /** D121-E: the card RE-EMBED op (a card's regex scripts are library rows now, not a column). */
-  readonly exportCardScripts: Parameters<typeof createExportService>[0]["exportCardScripts"];
-  /** R6: the chat-anchored rpg CAMPAIGN read the orb-native chat-bundle export carries. */
-  readonly exportRpgGame: Parameters<typeof createExportService>[0]["exportRpgGame"];
-  /** The character restore's card identity, so an exported chat seat names the row its card restores as. */
-  readonly cardPngIdentity: Parameters<typeof createExportService>[0]["cardPngIdentity"];
   /** The process restart `admin.restart` drives; the lifecycle owns the close and the exit. */
   readonly serverRestart: ServerRestartPort;
   readonly serverInstanceId: string;
 }
 
-/** The admin compose product: the admin service + the two singletons built here (the ONE tool-use registry and
- *  the export service). */
-export interface AdminComposeResult {
-  readonly admin: AdminService;
-  readonly toolUse: ToolUseService;
-  readonly exportService: ExportService;
-}
-
-export function buildAdmin(deps: AdminComposeDeps): AdminComposeResult {
+export function buildAdmin(deps: AdminComposeDeps): AdminService {
   const { db, now, audit, sessions, character, embeddings } = deps;
 
-  const admin = createAdminService({
+  return createAdminService({
     db,
     now,
     newUserId: deps.newUserId,
@@ -97,21 +77,8 @@ export function buildAdmin(deps: AdminComposeDeps): AdminComposeResult {
       store: (input) => embeddings.store(input),
       roleClientsFor: (userId) => deps.roleClientsFor(userId),
     }),
+    guards: deps.guards,
     serverRestart: deps.serverRestart,
     serverInstanceId: deps.serverInstanceId,
   });
-
-  // Registrants and consumers share one process-lifetime registry (D48).
-  const toolUse = createToolUseService({ can, clock: now });
-
-  const exportService = createExportService({
-    db,
-    cas: deps.cas,
-    imageTransform: deps.imageTransform,
-    exportCardScripts: deps.exportCardScripts,
-    exportRpgGame: deps.exportRpgGame,
-    cardPngIdentity: deps.cardPngIdentity,
-  });
-
-  return { admin, toolUse, exportService };
 }

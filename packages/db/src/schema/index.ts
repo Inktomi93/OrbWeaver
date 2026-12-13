@@ -52,7 +52,7 @@ export * from "./rpg.ts";
 export * from "./sdk-session.ts";
 export * from "./sessions.ts";
 export * from "./settings.ts";
-export * from "./stats.ts";
+export * from "./spend.ts";
 export * from "./tag.ts";
 export * from "./users.ts";
 export * from "./word-lists.ts";

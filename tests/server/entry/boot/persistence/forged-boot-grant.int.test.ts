@@ -20,9 +20,8 @@ import { listEnabledAcrossOwners, readInstalledPluginSlugs } from "@orb/server/d
 import { migrateProseSlotVocab } from "@orb/server/domain/preset";
 import { createListSeedAccountIds, createSettleSessionSecret } from "@orb/server/domain/sessions";
 import { ensureSeedThemes, healLegacyBackgroundPins } from "@orb/server/domain/settings";
-import { reconcileOwnersMissingTimeline } from "@orb/server/domain/stats";
 import { reclaimInFlightOnBoot } from "@orb/server/domain/workloads";
-import { rehashProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
+import { rebuildStatsTimelineOnBoot, rehashProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
 import { forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -44,7 +43,8 @@ const VERBS: readonly { readonly name: string; readonly run: (grant: BootDatabas
   { name: "migrateProseSlotVocab", run: (grant) => migrateProseSlotVocab(grant) },
   {
     name: "reconcileOwnersMissingTimeline",
-    run: (grant, root) => reconcileOwnersMissingTimeline(grant, root.clock.now, root.idSource, new AbortController().signal),
+    run: (grant, root) =>
+      rebuildStatsTimelineOnBoot({ logger: root.logger, db: grant, now: root.clock.now, idSource: root.idSource, signal: new AbortController().signal }),
   },
   {
     name: "reclaimInFlightOnBoot",

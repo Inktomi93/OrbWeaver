@@ -1,37 +1,29 @@
 // domain/assets/contract/service — the typed API surface: AssetsContext (the DI bundle) + AssetsService
-// (upload/fetch/variant core, gallery, and maintenance/DR verbs). Every surface is owner-scoped off
+// (upload/fetch/variant core and maintenance/DR verbs). Every surface is owner-scoped off
 // `principal.userId`; maintenance verbs are un-principal (CLI/workload/DR callers only).
 
 import type {
   AssetBlobRef,
   AssetCasRefByIdOp,
   AssetListItem,
-  GalleryItemView,
+  GalleryHeldAssetIds,
   LoadAssetBytesOp,
   LoadChatAssetRefsOp,
   LoadCoParticipantOwnerOp,
   ReadOwnedAssetBytes,
   StoreAsset,
+  StoreStagedCard,
 } from "@orb/contracts/assets";
-import type { CharacterOwnedOp, FindGalleryCharacterByHandleOp, LinkCharacterAvatars, ResolveGalleryCharacterHandleOp } from "@orb/contracts/character";
 import type { ListImageAssetIds } from "@orb/contracts/embeddings";
 import type { EmitDomainEvent } from "@orb/contracts/events";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { AssetId, ChatId, GalleryItemId, UserId } from "@orb/kit/ids";
+import type { AssetId, ChatId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { ImageAdapter } from "#infra/image";
 import type { Cas, VariantCache } from "#infra/storage";
-import type { BackfillParams, BackfillResult, FsckOptions, FsckResult, GcOptions, GcResult, RebuildOptions, RebuildResult } from "./maintenance.ts";
-import type {
-  AdoptAsBackgroundParams,
-  GalleryAddParams,
-  GalleryListParams,
-  GetMetadataParams,
-  ListOwnedParams,
-  RemoveFromGalleryParams,
-  ResolveVariantParams,
-} from "./params.ts";
+import type { FsckOptions, FsckResult, GcOptions, GcResult, RebuildOptions, RebuildResult } from "./maintenance.ts";
+import type { AdoptAsBackgroundParams, GetMetadataParams, ListOwnedParams, ResolveVariantParams } from "./params.ts";
 import type { AssetMetadata } from "./results.ts";
 
 /** The DI bundle every assets verb closes over (wired at `service.ts`); explicit interface, not `ReturnType<>`. */
@@ -47,24 +39,14 @@ export interface AssetsContext {
   readonly emit: EmitDomainEvent;
   readonly now: Clock;
   readonly newAssetId: () => AssetId;
-  readonly newGalleryItemId: () => GalleryItemId;
   /** Roster-avatar reference-check (NOT a hash→any-owner oracle): returns the asset's owner only if the
    *  hash is an avatar/attachment the caller may render in a shared chat; `undefined` otherwise. Optional. */
   readonly loadCoParticipantOwner?: LoadCoParticipantOwnerOp;
   /** Chat-scoped render resolver: `(assetId, hash)` pairs among `assetIds` the caller may render in `chatId`
    *  (structural `message_assets` reference + owner present and enabled + caller present). Optional. */
   readonly loadChatAssetRefs?: LoadChatAssetRefsOp;
-  /** Gallery owner-only posture: does `ownerId` own `characterId`? Optional — absent skips the subject check. */
-  readonly assertCharacterOwned?: CharacterOwnedOp;
-  /** Gallery export re-link: an owned character's portable handle, or null if missing or foreign. Optional. */
-  readonly resolveCharacterHandle?: ResolveGalleryCharacterHandleOp;
-  /** Gallery import re-link: the owner's own character id carrying `handle`, or null if none exists. Optional. */
-  readonly findCharacterByHandle?: FindGalleryCharacterByHandleOp;
-  /** The character-owned avatar-pointer WRITE `backfillAvatars` delegates to (`characters.avatarAssetId` is
-   *  CHARACTER's column — a cross-domain write routes through the owning domain, Constitution.md §2 / Tier-1-DB.md
-   *  §"Cross-tier composition"). REQUIRED, not optional: an absent op would silently turn the relink into a
-   *  no-op that still reports `linked: n`. Locally declared (structural), never a sideways type import. */
-  readonly linkCharacterAvatars: LinkCharacterAvatars;
+  /** The gallery's held assets for one character, which `listOwned`'s gallery-candidate filter leaves out. */
+  readonly galleryHeldAssetIds: GalleryHeldAssetIds;
 }
 
 export interface AssetsService {
@@ -90,13 +72,6 @@ export interface AssetsService {
   /** Record that an owned asset is used as a background, and return the identity its library entry carries. Throws
    *  AssetNotFoundError for a missing or foreign id, and AssetContentRejectedError for bytes no background renders. */
   readonly adoptAsBackground: (params: AdoptAsBackgroundParams) => Promise<AssetBlobRef>;
-  /** Gallery v2: curate an owned asset into the gallery (optionally as a character's subject). Idempotent
-   *  on `(assetId, subjectCharacterId)`. */
-  readonly addToGallery: (params: GalleryAddParams) => Promise<GalleryItemView>;
-  /** Gallery v2: remove a gallery item the caller owns (owner resolved through the asset join). */
-  readonly removeFromGallery: (params: RemoveFromGalleryParams) => Promise<void>;
-  /** Gallery v2: the caller's gallery, newest-first, keyset-paged; optional `subjectCharacterId` filter. */
-  readonly listGallery: (params: GalleryListParams) => Promise<GalleryItemView[]>;
   /** Resolve `(assetId, hash)` pairs the owner owns among `assetIds` — inline-image render + attach boundary. */
   readonly resolveOwnedAssetRefs: (ownerId: UserId, assetIds: readonly AssetId[]) => Promise<readonly AssetBlobRef[]>;
   /** The owner's asset id for each content hash it holds — how a restore re-links a carried reference. */
@@ -108,8 +83,8 @@ export interface AssetsService {
 
   // ── Maintenance / DR — CLI/workload-driven, not user-facing. ──
 
-  /** Re-link staged card PNGs to `characters.avatarAssetId` where the stored blob's hash matches `importHash`. */
-  readonly backfillAvatars: (params: BackfillParams) => Promise<BackfillResult>;
+  /** Store a staged card PNG under its owner for the gallery's avatar backfill, which proved the bytes first. */
+  readonly storeStagedCard: StoreStagedCard;
   /** Mark-sweep GC over the whole per-user CAS against the live reference set, with a grace window on mtime. */
   readonly collectGarbage: (options: GcOptions) => Promise<GcResult>;
   /** Targeted reap of a known id set with no grace — caller must have already deleted these assets' references. */
@@ -120,14 +95,9 @@ export interface AssetsService {
   readonly rebuildFromTree: (options: RebuildOptions) => Promise<RebuildResult>;
 }
 
-/** What the domain's `WorkloadContribution` factory needs from the composition root (the CAS
- *  maintenance kinds). `db` + `cas` are here because the `assets-backfill` GATHER (the staged-card scan +
- *  per-row CAS probe) belongs in this domain. */
+/** What the domain's `WorkloadContribution` factory needs from the composition root: the CAS maintenance verbs. */
 export interface AssetsWorkloadDeps {
-  readonly db: Db;
-  readonly cas: Cas;
-  readonly assets: Pick<AssetsService, "backfillAvatars" | "collectGarbage" | "fsck" | "rebuildFromTree">;
+  readonly assets: Pick<AssetsService, "collectGarbage" | "fsck" | "rebuildFromTree">;
 }
 
 export type AssetsAssemblyContext = DbAssemblyInput<AssetsContext>;
-export type AssetsWorkloadAssemblyDeps = DbAssemblyInput<AssetsWorkloadDeps>;

@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/stats/substrate/rates.ts
-// @subject packages/server/src/domain/stats/persistence/apply-delta.ts
+// @subject packages/server/src/domain/spend/persistence/apply-delta.ts
 // A rollup row written before the estimated share existed records no share: its cost reads recorded and its share
 // unknown, never a measured zero. A live turn adds to the cost and leaves the share unknown, and Recompute writes the
 // share from canon on every row it recreates.

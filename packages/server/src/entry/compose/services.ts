@@ -35,14 +35,13 @@
 //     `DomainNotFoundError` first). An op whose params cannot carry a caller can never check membership,
 //     so every future caller silently inherits an unfenced read.
 //
-// THREE late-bind / forward-ref threads this keystone owns (each breaks a genuine construction cycle; the
-// pattern is documented at each holder below): `materializeBackgroundOp` (rebound once assets is live),
-// `embedReindex` (bound once workloads exists), `resolveViewerVisibility` (getter threaded into imagery
-// before chat composes; the real const into automation after).
+// TWO late-bind / forward-ref threads this keystone owns (each breaks a genuine construction cycle; the
+// pattern is documented at each holder below): `embedReindex` (bound once workloads exists),
+// `resolveViewerVisibility` (getter threaded into imagery before chat composes; the real const into automation
+// after).
 
 import { resolve } from "node:path";
 import type { ServerRestartPort } from "@orb/contracts/admin";
-import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
@@ -51,7 +50,6 @@ import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
 import type { ImportCardScripts } from "@orb/contracts/regex";
 import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/settings";
-import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
@@ -65,7 +63,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
 import type { WorkbenchMounts } from "@orb/workbench";
-import { can, canAgent, createEnabledUserIds, isAdmin, isOwner, requireAdmin, requireOwner } from "#domain/admin";
+import { createEnabledUserIds } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -113,6 +111,8 @@ import { createGatherDatabankForTurn } from "#domain/databank";
 import type { EmbeddingReindexTriggers, EmbeddingsIndexer, EmbeddingsService } from "#domain/embeddings";
 import { createRecordUsage, createResolveEmbeddingConnection, createVectorSweepOps } from "#domain/embeddings";
 import type { ExportService } from "#domain/export";
+import { createExportService } from "#domain/export";
+import { can, canAgent, createGuardsService, isAdmin, isOwner, requireAdmin, requireOwner } from "#domain/guards";
 import { createImageryPortability, createImageryTeachingContributions } from "#domain/imagery";
 import type { ExportCurrentCard } from "#domain/import";
 import { buildImportContext, cardPngIdentity, createInstallerCharacterImport, serializeImportCard } from "#domain/import";
@@ -154,10 +154,11 @@ import {
 } from "#domain/settings";
 import type { CertificateController, RelayController, ShareFacts, ShareGraphOptions } from "#domain/share";
 import { createEnableShareSeating, createShareService } from "#domain/share";
-import { createSpendLedgerBackup, createStatsBatchWiring } from "#domain/stats";
+import { createSpendBatchWiring, createSpendLedgerBackup, createSpendRollupWiring } from "#domain/spend";
+import { createRebuildStatsFromCanon } from "#domain/stats";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createReadAttachedEntity, createTagService } from "#domain/tag";
-import { createToolUseTeachingContributions } from "#domain/tool-use";
+import { createToolUseService, createToolUseTeachingContributions } from "#domain/tool-use";
 import type { WordListsAssemblyContext } from "#domain/word-lists";
 import { createWordListsService } from "#domain/word-lists";
 import type { WorkloadContributions, WorkloadProgressBus } from "#domain/workloads";
@@ -205,6 +206,7 @@ import { createUserContentSeeder } from "../boot/seed-user-content.ts";
 import type { CardFrameDeps } from "../http/index.ts";
 import { createRateLimitGate } from "../rate-limit-gate.ts";
 import { buildAdmin } from "./admin.ts";
+import { buildAssets } from "./assets.ts";
 import { buildAssetsCharacter } from "./assets-character.ts";
 import type { AutomationPluginComposeDeps, AutomationPluginComposeResult } from "./automation-plugin.ts";
 import { buildAutomationPlugin } from "./automation-plugin.ts";
@@ -598,7 +600,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   const audit = deps.audit.log;
   const newUserId = (): UserId => idSource.userId();
-  const { applyStatsDelta, bumpStatsCanonVersion, recordLedgerSpend } = createStatsBatchWiring(idSource, now);
+  const { applyStatsDelta, bumpStatsCanonVersion, recordLedgerSpend } = createSpendBatchWiring(idSource);
   // biome-ignore lint/nursery/useDisposables: resources adopts this owner through the moved graph stack; local using would close it before the graph starts.
   const eventBus = resources.use(createDomainEventBus(background.supervise, newOpaqueId));
 
@@ -646,22 +648,35 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     syncTargetGenerations: () => Promise.reject(new Error("compose: syncTargetGenerations invoked before search-discovery wiring")),
     previewTargetMove: () => Promise.reject(new Error("compose: previewTargetMove invoked before search-discovery wiring")),
   };
-  // chat's memory-enabled read for the search-discovery seam, which composes before chat. Bound once chat exists.
-  const isMemoryEnabledBinding = createBinding<{ readonly isMemoryEnabled: IsMemoryEnabledOp }>("compose: isMemoryEnabled invoked before chat wiring");
-  let emptyMemoryScope: ChatComposeResult["emptyMemoryScope"] = () => Promise.reject(new Error("compose: emptyMemoryScope invoked before chat wiring"));
   // The connection pane's embedder-change preview counts the embeddings domain's rows, which compose after it.
   let countOwnedVectors: ConnectionAssemblyContext["countOwnedVectors"] = () =>
     Promise.reject(new Error("compose: countOwnedVectors invoked before search-discovery wiring"));
   // The admin provider writes announce to every enabled user, whose list the admin domain owns and composes after connection.
   let listEnabledUserIds: ConnectionAssemblyContext["listEnabledUserIds"] = () =>
     Promise.reject(new Error("compose: listEnabledUserIds invoked before admin wiring"));
-  // materializeBackground: built after `assets` + `effectiveConfig` exist (the assets-character
-  // seam), but settings/character/chat compose BEFORE `assets`, so they deref this late-bound holder at request
-  // time (the `spriteSheetOps` pattern). Invoked only when a user pastes an external background URL.
-  let materializeBackgroundOp: MaterializeBackgroundOp<AbortSignal> = () => {
-    throw new Error("compose: materializeBackground invoked before assets wiring");
-  };
-  const materializeBackground: MaterializeBackgroundOp<AbortSignal> = (principal, url, signal) => materializeBackgroundOp(principal, url, signal);
+  // The root's auth snapshot decides the mode floor, so the floor and the auth seam agree on the mode. Built before
+  // the assets store, whose byte cap and variant quality read it live, and before settings, which is built over it.
+  const effectiveConfigCache = createEffectiveConfigCache(db, { ...deps.env, [AUTH_MODE_KEY]: authMode }, deps.logger);
+  // Built before the runtime so the hosted image arms get the real GIF→first-frame-PNG wire-normalize
+  // transform (MA-6) — the sharp adapter, wrapped inside the package so it never leaks in.
+  const imageAdapter = createImageAdapter();
+  const cas = createCas(deps.casDir, deps.logger);
+  const variants = createVariantCache(deps.variantDir);
+  // ── the assets store (the assets seam). Settings stores a pasted background URL through its
+  // `materializeBackground`, so the store composes first.
+  const { assets, assetsCtx, materializeBackground } = buildAssets({
+    db,
+    cas,
+    variants,
+    imageAdapter,
+    emit: eventBus.emit,
+    now,
+    idSource,
+    resolveUserEnabled: createResolveUserEnabled(sessions),
+    fetchImpl: egress.safeFetch,
+    maxImageBytes: () => effectiveConfigCache.getEffectiveConfig().maxImageBytes,
+    imageVariantQuality: () => effectiveConfigCache.getEffectiveConfig().imageVariantQuality,
+  });
   // The initial settings reload runs before search-discovery; its trigger takes that warmed value as its
   // baseline, so boot must not treat it as an off-to-on transition or read an unbound trigger.
   let refreshAutoindex = (): void => undefined;
@@ -670,8 +685,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     throw new Error("compose: the memory model warm-up invoked before the inference runtime wiring");
   };
   const settingsDeps: SettingsServiceDeps = {
-    // The root's auth snapshot decides the mode floor, so the floor and the auth seam agree on the mode.
-    effectiveConfig: createEffectiveConfigCache(db, { ...deps.env, [AUTH_MODE_KEY]: authMode }, deps.logger),
+    effectiveConfig: effectiveConfigCache,
     onEffectiveConfigChanged: () => refreshAutoindex(),
     db,
     now,
@@ -712,16 +726,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   const effectiveConfig = createEffectiveConfigWiring(settings);
   await effectiveConfig.reload();
 
-  // Built before the runtime so the hosted image arms get the real GIF→first-frame-PNG wire-normalize
-  // transform (MA-6) — the sharp adapter, wrapped inside the package so it never leaks in.
-  const imageAdapter = createImageAdapter();
   // TASK-24: wire the provider wire-capture sink ONLY when the record enables capture. When off, no sink is
   // injected → the send boundaries never record → zero cost, zero retained bytes, prod-safe.
   const wireCaptureOn = isWireCaptureEnabled(deps.env);
   const wireReplyCaptureOn = wireCaptureOn && isWireReplyCaptureEnabled(deps.env);
   const secretBox = createSecretBox(deps.secretBoxKey);
-  const cas = createCas(deps.casDir, deps.logger);
-  const variants = createVariantCache(deps.variantDir);
   const extractorVersions: ExtractorVersions = { ...EXTRACTOR_VERSIONS, ...deps.extractorVersions };
   const extractText = createExtractText(deps.logger, extractorVersions);
   const passwordHasher = createPasswordHasher(deps.sessionSecret);
@@ -950,28 +959,22 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // The chat's PRESENT host (role='host', leftSeq NULL) — the room authority a room picture runs as.
   const resolveConsentingHostUserId = createLoadConsentingHostUserId({ db, resolveUserEnabled: createResolveUserEnabled(sessions) });
 
-  // ── assets + character + the two seeders (the assets-character seam). Threads the late-bound
-  // materializeBackground holder + the request-time preset/persona forward-ref getters (both compose below).
+  // ── character + gallery + the seeders (the assets-character seam). Threads the request-time preset/persona
+  // forward-ref getters (both compose below).
   const assetsCharacter = buildAssetsCharacter({
     logger: deps.logger,
     env: deps.env,
     evictFieldIndex: fieldIndex.evict,
     emitUserEvent: liveBuses.user.publishUserEvent,
-    fetchImpl: egress.safeFetch,
     idSource,
     db,
-    resolveUserEnabled: createResolveUserEnabled(sessions),
     now,
-    cas,
-    variants,
-    imageAdapter,
+    assets,
     emit: eventBus.emit,
     audit,
     tag,
     roleClientsFor,
     materializeBackground,
-    maxImageBytes: () => effectiveConfig.getEffectiveConfig().maxImageBytes,
-    imageVariantQuality: () => effectiveConfig.getEffectiveConfig().imageVariantQuality,
     settings,
     newBackgroundEntryId: settingsDeps.newBackgroundEntryId,
     getPreset: () => preset,
@@ -980,9 +983,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     getCardExport: () => exportService,
     resolveUtilityPresetParams,
   });
-  const { assets, character, galleryCtx, characterSeeder, personaSeeder, backgroundSeeder, characterOwned } = assetsCharacter;
-  // Now that `assets` exists, rebind the real materializeBackground op (the holder above forwards to it).
-  materializeBackgroundOp = assetsCharacter.materializeBackgroundOp;
+  const { character, gallery, galleryCtx, characterSeeder, personaSeeder, backgroundSeeder, characterOwned } = assetsCharacter;
 
   // ── the regex script LIBRARY (D121-E). Built before preset, admin and chat: the preset import door lifts a
   // SillyTavern preset's scripts through it, admin's export service needs its card RE-EMBED op and chat's context
@@ -1031,8 +1032,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     getContributions: getWorkloadContributions,
     isBoxOwner,
     isAccountEnabled: createResolveUserEnabled(sessions),
-    isMemoryEnabled: (ownerId) => isMemoryEnabledBinding.read().isMemoryEnabled(ownerId),
-    emptyMemoryScope: (ownerId) => emptyMemoryScope(ownerId),
   });
   const {
     embeddings,
@@ -1071,9 +1070,23 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     loadUserSettings: settings.loadUserSettings,
   });
 
-  // ── admin + the ONE tool-use registry + the export service (the admin seam).
-  const { admin, toolUse, exportService } = buildAdmin({
+  // ── the ONE tool-use registry, the export service and admin user management (the admin seam).
+  // Registrants and consumers share one process-lifetime registry (D48).
+  const toolUse = createToolUseService({ can, clock: now });
+  const exportService = createExportService({
+    db,
+    cas,
+    imageTransform: imageAdapter.transform,
+    // D121-E: the card RE-EMBED op (a card's regex scripts are library rows now, not a column).
+    exportCardScripts: regexCompose.exportCardScripts,
+    // R6 — the chat-anchored campaign READ the orb-native chat-bundle export carries. A standalone factory
+    // (db only), so it wires here rather than waiting on the rpg compose seam below.
+    exportRpgGame: createExportRpgGame({ db }),
+    cardPngIdentity,
+  });
+  const admin = buildAdmin({
     emitUserEvent: liveBuses.user.publishUserEvent,
+    guards: createGuardsService(),
     db,
     now,
     newUserId,
@@ -1088,13 +1101,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     character,
     embeddings,
     roleClientsFor,
-    cas,
-    imageTransform: imageAdapter.transform,
-    exportCardScripts: regexCompose.exportCardScripts,
-    // R6 — the chat-anchored campaign READ the orb-native chat-bundle export carries. A standalone factory
-    // (db only), so it wires here rather than waiting on the rpg compose seam below.
-    exportRpgGame: createExportRpgGame({ db }),
-    cardPngIdentity,
     serverRestart: deps.serverRestart,
     serverInstanceId: deps.serverInstanceId,
   });
@@ -1110,6 +1116,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     connection,
     executor,
     assets,
+    gallery,
     characterOwned,
     character,
     roleClientsFor,
@@ -1262,7 +1269,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       signupUserStatement: sessions.signupUserStatement,
       signupPersonaStatement: joinerPersonaStatement,
       signupPersonaPointersStatement: createJoinerSettingsStatement({ db }),
-      minterMayMintSignup: createSignupMinterCheck(sessions, resolveHostPrincipal),
+      minterMayMintSignup: createSignupMinterCheck(sessions, resolveHostPrincipal, isAdmin),
     },
     passageCounter: runtime.catalogs.passageCounter,
     runChatTurn: executor.runChatTurn,
@@ -1299,8 +1306,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   });
   chatLifetime = chatCompose;
   const { service: chat, emitBusEvent: emitChatBusEvent } = chatCompose;
-  isMemoryEnabledBinding.bind(chatCompose);
-  emptyMemoryScope = chatCompose.emptyMemoryScope;
 
   // The preset-ownership gate (fork-clones-the-game §3.2) — `forkGame` asks whether a source game's `gmPresetId`
   // is SAFE for the forker to carry (readable BY them). Off the preset front door `get` (the ONLY legal preset
@@ -1515,6 +1520,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       newBookId: minter(ID_PREFIX.worldBook, idSource),
       newEntryId: minter(ID_PREFIX.worldEntry, idSource),
     }),
+    assetsCtx,
     galleryCtx,
     spendLedgerPortability: createSpendLedgerBackup(db, idSource),
     // The buddy's backup halves mint the principal and read the instance switch the way a hatch does, and sessions
@@ -1668,7 +1674,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       workloadEvents.emitWorkloadEvent({ type: "stream", workloadId, at: now(), delta });
     },
     resolvePrincipal: resolveHostPrincipal,
-    recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
+    recordLedgerSpend: createSpendBatchWiring(idSource).recordLedgerSpend,
     // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so
     // no buddy path tests a connection or lists a server's models (docs/plans/buddy/design.md, The Orbweaver expert).
     checkConnectionDraft: (principal, draft) => connection.checkDraft({ principal, draft }),
@@ -1716,14 +1722,14 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({
-    idSource,
+    rebuildFromCanon: createRebuildStatsFromCanon(db, { now, idSource, writes: createSpendRollupWiring(idSource) }),
     db,
-    now,
     cas,
     embeddings,
     discovery,
     connection,
     assets,
+    gallery,
     databankIngest,
     importWorkloads,
     refineryWorkloads,
@@ -1739,8 +1745,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     targetSnapshot: embeddings.targetSnapshot,
     backfillMemory: (args) => chatCompose.backfill.memory(args),
     estimateMemoryBackfill: (args) => chatCompose.backfill.estimateMemory(args),
-    // The memory admission gate's read — one hop to the ONE memory-config merge, never a second settings read.
-    isMemoryEnabled: chatCompose.isMemoryEnabled,
+    // The memory admission gate's read — settings' memory-enabled read, the one the embeddings receipt also takes.
+    isMemoryEnabled: settings.isMemoryEnabled,
     backfillGroupCharacters: (args) => chatCompose.backfill.groupCharacters(args),
     loadUserSettings: settings.loadUserSettings,
     // The ONE per-user freshness plane the background passes fan `corpusRecomputed` on at their terminals
@@ -1805,6 +1811,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     credentials,
     databank,
     discovery,
+    gallery,
     imagery,
     notifications,
     persona,

@@ -29,8 +29,8 @@ const TREE = {
   // no DOMAIN_TIERS row places this folder
   ...offers("glossary", ["ReadWords"]),
   ...offers("search", ["IndexCard"]),
-  // stats still sits in one folder, though the table splits its ledger into a base row
-  ...offers("stats", ["RecordSpend"]),
+  // the spend ledger sits in the base tier, under chat
+  ...offers("spend", ["RecordSpend"]),
   // an event emitter's type lives on a bus, which no domain declares
   "packages/contracts/src/user-bus/index.ts": "export type EmitUserEvent = (userId: string) => void;",
   // preset declares a port of its own that character fills: an implement edge at the same rank
@@ -42,7 +42,7 @@ const TREE = {
   [`${DOMAIN}/chat/context.ts`]: [
     'import type { SetPointer } from "../rpg/contract/ops.ts";',
     'import type { ReadWords } from "../glossary/contract/ops.ts";',
-    'import type { RecordSpend } from "../stats/contract/ops.ts";',
+    'import type { RecordSpend } from "../spend/contract/ops.ts";',
     'import type { EmitUserEvent } from "../../../../contracts/src/user-bus/index.ts";',
     "export interface ChatContext {\n  readonly setPointer: SetPointer;\n  readonly readWords: ReadWords;\n  readonly recordSpend: RecordSpend;\n  readonly emitUserEvent: EmitUserEvent;\n  readonly roomId: string;\n}",
   ].join("\n"),
@@ -67,14 +67,14 @@ const TREE = {
     'import type { PresetContext } from "../../domain/preset/context.ts";',
     'import type { CharacterContext } from "../../domain/character/context.ts";',
     'import type { RegexContext } from "../../domain/regex/context.ts";',
-    ...["chat", "rpg", "preset", "character", "regex", "glossary", "search", "stats"].map(
+    ...["chat", "rpg", "preset", "character", "regex", "glossary", "search", "spend"].map(
       (domain) => `import { ${domain.replace("-", "")}Service } from "${FROM_COMPOSE}/${domain}/service.ts";`,
     ),
     "export const rpg: RpgContext = { getMembership: chatService.getMembership };",
     "export const chat: ChatContext = {",
     "  setPointer: rpgService.setPointer,",
     "  readWords: glossaryService.readWords,",
-    "  recordSpend: statsService.recordSpend,",
+    "  recordSpend: spendService.recordSpend,",
     // a lower domain's own emit op, which the higher emitter uses
     "  emitUserEvent: regexService.runRegex,",
     // a plain id from another domain's service is data handed through, no edge
@@ -101,8 +101,7 @@ test("each cross-domain op compose hands over is judged against the tier table a
     "character:runRegex <- regex entities/0 -> entities/1 use",
     "chat:emitUserEvent <- regex entities/0 -> rooms/0 use",
     "chat:readWords <- glossary glossary (unplaced) -> rooms/0 unplaced",
-    // the ledger op would pass from the base row the table splits stats into
-    "chat:recordSpend <- stats aggregators/0 -> rooms/0 refused-until-split stats/write/",
+    "chat:recordSpend <- spend base/0 -> rooms/0 use",
     // a feature's op would pass into chat's turn rows, never into its rooms remainder
     "chat:setPointer <- rpg features/0 -> rooms/0 refused-until-split chat/assembly/,chat/memory/,chat/engine/,chat/verbs/compaction.ts,chat/verbs/memory-search.ts,chat/verbs/memory-strikes.ts,chat/verbs/turn.ts",
     "preset:readCard <- character entities/1 -> entities/1 implement",

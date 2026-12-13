@@ -1,5 +1,5 @@
 // Owner-target validity is distinct from caller privilege; exercise both through the composed service.
-// @subject packages/server/src/domain/admin/guard.ts
+// @subject packages/server/src/domain/guards/guard.ts
 // @subject packages/server/src/domain/admin/verbs/create-user.ts
 // @subject packages/server/src/domain/admin/verbs/link-sso-identity.ts
 // @subject packages/server/src/domain/admin/verbs/reset-password.ts

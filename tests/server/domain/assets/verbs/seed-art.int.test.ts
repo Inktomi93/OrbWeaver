@@ -24,14 +24,18 @@ test("truncated real shipped art is refused by the production magic guard before
   const ops = createSeedAvatarOps({
     readAvatar: () => Promise.resolve({ ...art, bytes: art.bytes.subarray(0, 3) }),
     store: (args) => services.assets.store(args),
-    addToGallery: (args) => services.assets.addToGallery(args),
+    addToGallery: async (caller, assetId, subjectCharacterId) => {
+      await services.gallery.addToGallery({ principal: caller, assetId, subjectCharacterId });
+    },
   });
   await expect(ops.character.storeAvatar(actor, CARD.input.handle)).rejects.toThrow(AssetContentRejectedError);
   expect(await services.assets.listOwned({ principal: actor, limit: 100 })).toEqual([]);
   const valid = createSeedAvatarOps({
     readAvatar: readSeedAvatar,
     store: (args) => services.assets.store(args),
-    addToGallery: (args) => services.assets.addToGallery(args),
+    addToGallery: async (caller, assetId, subjectCharacterId) => {
+      await services.gallery.addToGallery({ principal: caller, assetId, subjectCharacterId });
+    },
   });
   expect(await valid.character.storeAvatar(actor, CARD.input.handle)).not.toBeNull();
   expect(await services.assets.listOwned({ principal: actor, limit: 100 })).toMatchObject([{ kinds: ["avatar"], mime: art.mime }]);
@@ -46,13 +50,15 @@ test("seed gallery keeps the actual Principal and refuses a foreign subject whil
   const ops = createSeedAvatarOps({
     readAvatar: readSeedAvatar,
     store: (args) => services.assets.store(args),
-    addToGallery: (args) => services.assets.addToGallery(args),
+    addToGallery: async (caller, assetId, subjectCharacterId) => {
+      await services.gallery.addToGallery({ principal: caller, assetId, subjectCharacterId });
+    },
   });
   await expect(ops.character.seedGallery(neighbor, card.id, CARD.input.handle)).rejects.toThrow(DomainNotFoundError);
-  expect(await services.assets.listGallery({ principal: neighbor, subjectCharacterId: card.id, limit: 100 })).toEqual([]);
+  expect(await services.gallery.listGallery({ principal: neighbor, subjectCharacterId: card.id, limit: 100 })).toEqual([]);
   await ops.character.seedGallery(actor, card.id, CARD.input.handle);
-  const first = await services.assets.listGallery({ principal: actor, subjectCharacterId: card.id, limit: 100 });
+  const first = await services.gallery.listGallery({ principal: actor, subjectCharacterId: card.id, limit: 100 });
   expect(first).toHaveLength(1);
   await ops.character.seedGallery(actor, card.id, CARD.input.handle);
-  expect(await services.assets.listGallery({ principal: actor, subjectCharacterId: card.id, limit: 100 })).toEqual(first);
+  expect(await services.gallery.listGallery({ principal: actor, subjectCharacterId: card.id, limit: 100 })).toEqual(first);
 });

@@ -30,11 +30,11 @@ import { and, eq, notInArray } from "drizzle-orm";
 import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { SetEnabledParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { isBootstrapOwnerRole, requireAdmin } from "../guard.ts";
 import { commitAuditedWrite } from "../persistence/audited-write.ts";
 import { loadUser, toAdminUserData, userCols } from "../persistence/queries.ts";
 
 export function createSetEnabled(ctx: AdminContext): AdminService["setEnabled"] {
+  const { isBootstrapOwnerRole, requireAdmin } = ctx.guards;
   return async (params: SetEnabledParams) => {
     requireAdmin(params.principal);
     const { userId, enabled } = params;

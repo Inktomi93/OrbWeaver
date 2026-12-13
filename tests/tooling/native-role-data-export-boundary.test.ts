@@ -13,7 +13,7 @@ test.for([
   "primitives/role-data/index.ts",
   "primitives/role-data/registry.ts",
   "primitives/role-data/decode/index.ts",
-  "domain/admin/guard.ts",
+  "domain/guards/guard.ts",
   "domain/chat/substrate/participants-host.ts",
   "domain/chat/substrate/member-visibility.ts",
   "domain/chat/persistence/role-encoding.ts",

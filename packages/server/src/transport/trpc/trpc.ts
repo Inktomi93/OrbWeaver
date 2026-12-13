@@ -11,7 +11,7 @@ import { STREAM_INACTIVITY_TIMEOUT_MS } from "@orb/contracts/stream";
 import { DomainRateLimitError } from "@orb/kit/errors";
 import { initTRPC, TRPCError } from "@trpc/server";
 import type * as TRPCCore from "@trpc/server/unstable-core-do-not-import";
-import { requireAdmin } from "#domain/admin";
+import { requireAdmin } from "#domain/guards";
 import { getLog, securityEvent, setSpanAttrs, span, spanText } from "#foundation/observability";
 import type { Context } from "./context.ts";
 import { classifyDomainError, domainDetail, domainReason, internalFaultOf, providerFaultOf } from "./error-mapping.ts";

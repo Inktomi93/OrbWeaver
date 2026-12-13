@@ -460,6 +460,10 @@ export type GeneratedAssetStore = (
   params: Pick<StoreParams, "principal" | "bytes" | "kind" | "mime"> & { readonly automationDepth: number },
 ) => Promise<StoredAsset>;
 
+/** Stores a staged card PNG under its owner, un-principal and without the magic check, and answers its asset id: the
+ *  gallery's avatar backfill calls it only for bytes it already proved against the card's recorded import hash. */
+export type StoreStagedCard = (ownerId: UserId, bytes: Uint8Array) => Promise<AssetId>;
+
 /** Joins an owned picture to its owner's gallery under the subject character. */
 export type ImageryGalleryAdd = (owner: Principal, assetId: AssetId, subjectCharacterId: CharacterId) => Promise<void>;
 
@@ -497,6 +501,10 @@ export type ImportGalleryImage = (args: {
   readonly mime: string;
   readonly characterIds: readonly CharacterId[];
 }) => Promise<{ readonly created: number }>;
+
+/** The owner's assets one character's gallery already holds: the gallery-candidate filter of `listOwned` leaves them
+ *  out. A read: it writes nothing. A character that is not the owner's holds none. */
+export type GalleryHeldAssetIds = (args: { readonly ownerId: UserId; readonly characterId: CharacterId }) => Promise<readonly AssetId[]>;
 
 /** Which of these content hashes one character's gallery already holds: the key {@link ImportGalleryImage} dedups by.
  *  A read: it writes nothing. A character that is not the owner's holds none. */

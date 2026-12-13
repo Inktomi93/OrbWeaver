@@ -2,12 +2,12 @@
 // character-OWNED avatar-pointer WRITE (`createLinkCharacterAvatars`), the mirror of persona's
 // `contract/import.ts` / `createBulkImportPersonas`.
 //
-// WHY IT EXISTS. `assets.backfillAvatars` (the workload re-link of staged card PNGs) has to write
+// WHY IT EXISTS. `gallery.backfillAvatars` (the workload re-link of staged card PNGs) has to write
 // `characters.avatarAssetId` — another domain's column. Tier-1-DB.md §"Cross-tier composition" allows a
 // cross-domain READ in `persistence/` but routes every cross-domain WRITE through the OWNING domain's own
 // persistence helper (`domain/import` writes six domains' canon and imports `@orb/db` zero times), and
-// Constitution.md §2 makes the delivery an INJECTED op, never a sideways import. So the write lives here and assets
-// receives it as `AssetsContext.linkCharacterAvatars`, wired at `entry/compose/assets-character.ts`.
+// Constitution.md §2 makes the delivery an INJECTED op, never a sideways import. So the write lives here and the gallery
+// receives it as `GalleryContext.linkCharacterAvatars`, wired at `entry/compose/assets-character.ts`.
 //
 // A PURPOSE-BUILT context (NOT the full `CharacterContext`): the relink needs only `db` — no audit, no
 // event bus, no id minter. A backfill is a maintenance reconciliation, not a card edit: it emits nothing

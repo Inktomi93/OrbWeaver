@@ -1,9 +1,23 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
+import type {
+  BumpStatsCanonVersion,
+  GuardStatsCanon,
+  MoveRetiredSpend,
+  OwnerRollupRows as OwnerRollupRowSets,
+  ReplaceOwnerRollups,
+  ReplaceOwnerTimeline,
+  SettleRollupExtrema,
+  ShiftCharacterCount,
+  ShiftStatsRollups,
+} from "@orb/contracts/stats";
 import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
+import type { BatchStmt } from "@orb/db/query";
+import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
 import type { CharacterId, IdSource, ModelId, UserId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { Clock } from "@orb/kit/time";
+import type { SQL } from "drizzle-orm";
 
 export interface TokenSampleAccum {
   tokensInMeasuredSamples: number;
@@ -124,6 +138,8 @@ export interface ReconcileOpts {
   now: Clock;
   /** Cooperative abort between owners. */
   signal: AbortSignal;
+  /** The spend statements every replace is built from. */
+  readonly writes: StatsRollupWrites;
 }
 
 export interface CanonMessage {
@@ -195,9 +211,47 @@ export interface OwnerRollupScope {
   readonly ownedCharacterIds: readonly CharacterId[];
 }
 
-export interface OwnerRollupRows {
-  ownerRow: typeof ownerStats.$inferInsert;
-  charRows: (typeof characterStats.$inferInsert)[];
-  bucketRows: (typeof dailyStats.$inferInsert)[];
-  modelRows: (typeof modelStats.$inferInsert)[];
+export type OwnerRollupRows = OwnerRollupRowSets<
+  typeof ownerStats.$inferInsert,
+  typeof characterStats.$inferInsert,
+  typeof dailyStats.$inferInsert,
+  typeof modelStats.$inferInsert
+>;
+
+// The spend statements the stats aggregator places in its batches (D337), declared here as the port spend fills at
+// compose. The column unions are the ones stats moves, so a column spend's tables lack fails to compose.
+
+/** The additive (numeric) fields of an accumulator, which name the rollup columns of the same name. */
+export type Additive<T> = { [K in keyof T]-?: T[K] extends number ? K : never }[keyof T];
+
+type RoomCounts = "chats" | "forkedChats";
+
+/** The owner fields a retirement takes away; last activity is an extremum the settle re-derives. */
+export type OwnerGrainColumn = Exclude<Additive<OwnerAccum>, "lastActivityAt">;
+/** The character fields a retirement takes away; the last message is re-derived by the settle like the owner's. */
+export type CharacterGrainColumn = Exclude<Additive<CharAccum>, "lastMsgAt">;
+
+/** The owner columns a retirement or admission moves. */
+export type StatsOwnerColumn = OwnerGrainColumn | RoomCounts;
+/** The character columns a retirement moves. */
+export type StatsCharacterColumn = CharacterGrainColumn | RoomCounts;
+
+export interface StatsRollupWrites {
+  readonly bumpStatsCanonVersion: BumpStatsCanonVersion<BatchHandle, DatabaseHandle>;
+  readonly guardStatsCanon: GuardStatsCanon<BatchHandle, DatabaseHandle>;
+  readonly replaceOwnerRollups: ReplaceOwnerRollups<BatchHandle, DatabaseHandle, OwnerRollupRows>;
+  readonly replaceOwnerTimeline: ReplaceOwnerTimeline<BatchHandle, DatabaseHandle, typeof dailyStats.$inferInsert>;
+  readonly shiftStatsRollups: ShiftStatsRollups<BatchHandle, DatabaseHandle, StatsOwnerColumn, StatsCharacterColumn>;
+  readonly retireCanonSpend: MoveRetiredSpend<BatchHandle, DatabaseHandle>;
+  readonly admitCanonSpend: MoveRetiredSpend<BatchHandle, DatabaseHandle>;
+  readonly shiftCharacterCount: ShiftCharacterCount<BatchHandle, DatabaseHandle, SQL>;
+  readonly settleRollupExtrema: SettleRollupExtrema<BatchHandle, DatabaseHandle, SQL>;
 }
+
+type Bound<Op> = Op extends (batch: BatchHandle, db: DatabaseHandle, args: infer Args) => void ? (args: Args) => void : never;
+
+/** The spend statements bound to one batch and its connection. */
+export type BoundStatsWrites = { readonly [K in keyof StatsRollupWrites]: Bound<StatsRollupWrites[K]> };
+
+/** The bound spend statements for one batch under construction. */
+export type WriterFor = (batch: BatchStmt[]) => BoundStatsWrites;

@@ -6,7 +6,8 @@
 // context binds the turn gather in `assembly/` with its `memory/` reads, the `memory/backfill/` sweeps, and the
 // memory view and strikes. Core-0 §4 has verbs receive subsystems from the composition root.
 
-import type { CanonAdmission, CanonRetirement } from "@orb/contracts/stats";
+import type { CanonRetirement } from "@orb/contracts/character";
+import type { CanonAdmission } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
@@ -47,7 +48,6 @@ import {
   restoreMemoryStrike,
   writeMemoryStrike,
 } from "./memory/strikes.ts";
-import { emptyMemoryScopePredicate, loadBackfillChatIds } from "./persistence/backfill-scope.ts";
 import { loadTranscriptNames } from "./substrate/chat-identity.ts";
 import { resolveAnchorState } from "./substrate/participants-humans.ts";
 
@@ -163,8 +163,6 @@ export function createChatBoundBackfillOps(
 ): ChatBoundBackfillOps {
   const ctx = createChatContext(input);
   return {
-    isMemoryEnabled: async (hostUserId) => (await resolveMemoryConfig(hostUserId)).mode !== "off",
-    emptyMemoryScope: async (hostUserId) => ((await loadBackfillChatIds(ctx.db, hostUserId)).length === 0 ? emptyMemoryScopePredicate(hostUserId) : null),
     backfill: {
       memory: (args) => backfillMemory(ctx, args, resolveMemoryConfig),
       groupCharacters: (args) => backfillGroupCharacters(ctx, args),

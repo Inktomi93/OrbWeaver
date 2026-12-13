@@ -42,7 +42,6 @@ import { createCharacterRoomProjections, createCopyHandoffCards, createLoadSeatC
 import type {
   BeginGenerationObservation,
   ChatAssemblyContext,
-  ChatBoundBackfillOps,
   ChatInferenceDeps,
   ChatRoomInputs,
   ChatService,
@@ -109,7 +108,8 @@ import { withRetrievalDegrade } from "#domain/search";
 import type { SessionsService } from "#domain/sessions";
 import { createTokenHasher, selectHandleById, selectHandlesByIds } from "#domain/sessions";
 import type { SettingsService } from "#domain/settings";
-import { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase, createStatsBatchWiring } from "#domain/stats";
+import { createSpendBatchWiring, createSpendRollupWiring } from "#domain/spend";
+import { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase, createStatsCanonWiring } from "#domain/stats";
 import type { ResolvedToolSet, ToolUseService } from "#domain/tool-use";
 import { createCopyHandoffBooks, createCountHandoffBooks, createDetachHandoffBooks } from "#domain/world-info";
 import type { AuditWiring, Logger, TraceRing } from "#foundation/observability";
@@ -320,11 +320,6 @@ export interface ChatComposeResult extends AsyncDisposable {
    *  host is resolved from the room, and the four walls (depth/authority/budget/consent) enforce inside the verb
    *  + the engine belts. See {@link RequestTurnOp}. */
   readonly requestTurn: RequestTurnOp;
-  /** Is memory ON for this host? The admission gate's read, resolved through the SAME
-   *  `resolveMemoryConfig` merge the live turn and the corpus sweep use, so the gate cannot drift from the
-   *  per-host skip it exists to pre-empt. */
-  readonly isMemoryEnabled: ChatWorkloadDeps["isMemoryEnabled"];
-  readonly emptyMemoryScope: ChatBoundBackfillOps["emptyMemoryScope"];
   /** D259 — the signup-invite ops the entry signup route runs, built over chat's own ctx. */
   readonly signupInvites: SignupInviteOps;
   /** Chat's corpus sweeps, bound over the chat ctx. */
@@ -341,7 +336,8 @@ export interface ChatComposeResult extends AsyncDisposable {
  */
 export function buildChatService(input: ChatComposeInput): ChatComposeResult {
   const { db, now, emitChatEvent, timers } = input;
-  const stats = createStatsBatchWiring(input.idSource, input.now);
+  const spend = createSpendBatchWiring(input.idSource);
+  const stats = createStatsCanonWiring({ now: input.now, writes: createSpendRollupWiring(input.idSource) });
   const auditStatements = input.auditStatements;
 
   const lifetime = new AsyncDisposableStack();
@@ -367,7 +363,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     roleClientsFor: input.roleClientsFor,
     resolveHostPrincipal: realHostPrincipal,
     wordedIntent: input.wordedIntent,
-    beginObservation: (parent) => createGenerationObservationSink({ db, now, applyStatsDelta: stats.applyStatsDelta }, parent, chatCtx),
+    beginObservation: (parent) => createGenerationObservationSink({ db, now, applyStatsDelta: spend.applyStatsDelta }, parent, chatCtx),
     newChatTurnId,
     speakerRerankerDownloading: input.speakerRerankerDownloading,
   });
@@ -478,7 +474,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     // never calls any of them.
     copyHandoffCards: createCopyHandoffCards({
       db: input.db,
-      bumpStatsCanonVersion: stats.bumpStatsCanonVersion,
+      bumpStatsCanonVersion: spend.bumpStatsCanonVersion,
       now: input.now,
       newCharacterId: minter(ID_PREFIX.character, input.idSource),
       // The picture RE-OWN, avatar AND carried background: `assets` is per-owner with an
@@ -527,14 +523,14 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     filterOwnedAssetIds: assetOps.filterOwnedAssetIds,
     materializeBackground: input.materializeBackground,
     storeInlineReplyImage: input.storeInlineReplyImage,
-    applyStatsDelta: stats.applyStatsDelta,
+    applyStatsDelta: spend.applyStatsDelta,
     resolveRetainedChatAccountingScope: createResolveRetainedChatAccountingScope(db),
-    applyCharacterStatsDelta: stats.applyCharacterStatsDelta,
+    applyCharacterStatsDelta: spend.applyCharacterStatsDelta,
     resolveRetainedChatRebase: createResolveRetainedChatRebase(db),
     settleRetainedChatRebase: stats.settleRetainedChatRebase,
-    bumpStatsCanonVersion: stats.bumpStatsCanonVersion,
+    bumpStatsCanonVersion: spend.bumpStatsCanonVersion,
     shiftCharacterCensus: stats.shiftCharacterCensus,
-    recordLedgerSpend: stats.recordLedgerSpend,
+    recordLedgerSpend: spend.recordLedgerSpend,
     prepareCanonRetirement: stats.prepareCanonRetirement,
     prepareCanonAdmission: stats.prepareCanonAdmission,
     summarize: inferenceOps.summarize,

@@ -1249,7 +1249,6 @@ const SERVER_TEST_REACHES = {
     "domain/preset": "migrateProseSlotVocab: a cross-owner boot verb",
     "domain/sessions": "createListSeedAccountIds and createSettleSessionSecret: cross-owner boot verbs",
     "domain/settings": "ensureSeedThemes and healLegacyBackgroundPins: cross-owner boot verbs",
-    "domain/stats": "reconcileOwnersMissingTimeline: a cross-owner boot verb",
     "domain/workloads": "reclaimInFlightOnBoot: a cross-owner boot verb",
   },
   // A reader that skips a room an import is still landing is proven against a room of several landing stages, sized by
@@ -2705,7 +2704,7 @@ const DOMAIN_AUTHORITY = [
     severity: "error",
     from: {
       pathNot:
-        "^packages/server/src/(domain/admin/guard|domain/chat/(substrate/(member-visibility|participants-host)|persistence/role-encoding)|entry/http/auth-meta|transport/trpc/role-output)\\.ts$",
+        "^packages/server/src/(domain/guards/guard|domain/chat/(substrate/(member-visibility|participants-host)|persistence/role-encoding)|entry/http/auth-meta|transport/trpc/role-output)\\.ts$",
     },
     to: { path: "^packages/server/src/primitives/role-data/decode/index\\.ts$" },
   },
@@ -3094,8 +3093,9 @@ const EXECUTOR_BOUNDARIES = [
   },
   {
     name: "stats-no-vector-tables",
+    comment: "Economics shares no table with semantics: the spend writer and the stats reader stay off the vector schema.",
     severity: "error",
-    from: { path: `${SRV}domain/stats/` },
+    from: { path: `${SRV}domain/(?:stats|spend)/` },
     to: { path: `${DB}schema/embeddings` },
   },
 ] satisfies IForbiddenRuleType[];

@@ -1,8 +1,8 @@
-// transport/trpc/routers/assets — the owned-asset + gallery surface. authed;
-// owner-scoped. Thin: validate with the `@orb/contracts/assets` wire schemas → `ctx.services.assets.<verb>`
-// passing the resolved `Principal` as the actor (the same actor-passing shape as the other routers). The
-// upload/blob-serve paths are NOT here — they are the non-tRPC `entry/http` registrars (multipart + byte
-// serve); this router is the JSON verb surface (list/curate).
+// transport/trpc/routers/assets — the owned-asset + gallery surface. authed; owner-scoped. Thin: validate with the
+// `@orb/contracts/assets` wire schemas → `ctx.services.assets.<verb>`, or `ctx.services.gallery.<verb>` for the
+// curation verbs (the route names stay `assets.*` on the wire), passing the resolved `Principal` as the actor. The
+// upload/blob-serve paths are NOT here — they are the non-tRPC `entry/http` registrars (multipart + byte serve);
+// this router is the JSON verb surface (list/curate).
 
 import {
   adoptAsBackgroundParamsSchema,
@@ -33,13 +33,13 @@ export const assetsRouter = t.router({
   addToGallery: authedProcedure
     .output(galleryItemViewSchema)
     .input(galleryAddParamsSchema)
-    .mutation(({ ctx, input }) => ctx.services.assets.addToGallery({ principal: ctx.auth, ...input })),
+    .mutation(({ ctx, input }) => ctx.services.gallery.addToGallery({ principal: ctx.auth, ...input })),
 
   removeFromGallery: authedProcedure
     .output(z.void())
     .input(z.strictObject({ galleryItemId: galleryItemIdSchema }))
     .mutation(({ ctx, input }) =>
-      ctx.services.assets.removeFromGallery({
+      ctx.services.gallery.removeFromGallery({
         principal: ctx.auth,
         galleryItemId: input.galleryItemId,
       }),
@@ -48,7 +48,7 @@ export const assetsRouter = t.router({
   listGallery: authedProcedure
     .output(z.array(galleryItemViewSchema))
     .input(galleryListParamsSchema)
-    .query(({ ctx, input }) => ctx.services.assets.listGallery({ principal: ctx.auth, ...input })),
+    .query(({ ctx, input }) => ctx.services.gallery.listGallery({ principal: ctx.auth, ...input })),
 
   // Resolve inline-message `asset:<id>` refs → `(assetId, hash)` for render. Owner scoped to the
   // SESSION principal (never a user-supplied owner); the client builds `blobUrl(hash)` from each pair.

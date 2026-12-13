@@ -8,7 +8,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { shouldIgnoreArid } from "@orb/tooling/mutation-arid";
 
 /** The canonical two-arm dispatcher: the `can()` kernel, whose two `default:` clauses are the house exhaustiveness shape. */
-const SUBJECT = "packages/server/src/domain/admin/guard.ts";
+const SUBJECT = "packages/server/src/domain/guards/guard.ts";
 
 /** Babel attaches these back-references and position blobs to most nodes; walking them re-visits the same
  *  subtree (and, for `loc`, adds nothing the predicate reads). */

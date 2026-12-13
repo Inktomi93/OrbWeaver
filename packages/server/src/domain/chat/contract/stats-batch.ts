@@ -1,15 +1,8 @@
 // The stats batch ops D337 rules into chat's committed turn. Stats builds them; chat folds each into its batch and the
 // composition root wires them, so the signatures are chat's own, over `@orb/db` handles.
 
-import type {
-  ApplyStatsDelta,
-  BumpStatsCanonVersion,
-  PrepareCanonAdmission,
-  PrepareCanonRetirement,
-  RecordLedgerSpend,
-  SettleRetainedChatRebase,
-  ShiftCharacterCensus,
-} from "@orb/contracts/stats";
+import type { PrepareCanonAdmission, PrepareCanonRetirement, SettleRetainedChatRebase, ShiftCharacterCensus } from "@orb/contracts/chat";
+import type { ApplyStatsDelta, BumpStatsCanonVersion, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
 
 export interface ChatStatsBatchWiring {

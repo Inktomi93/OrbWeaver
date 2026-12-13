@@ -6,7 +6,7 @@
 // Economics live on `message_variants`, not `messages` — the read aggregates the selected variant of each
 // assistant slot, so a swipe that isn't selected never double-counts. Owner scope derives via
 // `messages.character_id → characters.owner_id` PLUS the domain's one owner-chat definition
-// (`persistence/owner-chat-scope.ts`): a husk chat (`chats.started_at IS NULL`, e.g. an unclaimed
+// (`retained-chat-scope.ts` in `@orb/db/query`): a husk chat (`chats.started_at IS NULL`, e.g. an unclaimed
 // seeded greeting) is never one of the owner's chats, so its assistant generations must not enter these
 // sums either — both reads here honour that boundary, as
 // heatmap/momentum/latency/rebuild do.
@@ -14,12 +14,12 @@
 import type { CharacterEconomics, CharacterModelEconomics } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { characters, messages, messageVariants } from "@orb/db";
+import { ownerChatIds } from "@orb/db/query";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { and, eq, sql } from "drizzle-orm";
 import type { SelectedCostMaps } from "../contract/cost-samples.ts";
 import { aggregateTokenProvenance, recordedTokens } from "../substrate/rates.ts";
 import { costOfSamples, createSelectedCostAccumulator, modelCostKey } from "../substrate/selected-cost-samples.ts";
-import { ownerChatIds } from "./owner-chat-scope.ts";
 
 // The raw aggregated row as it comes back from the untyped `sql`` boundary — module-private.
 interface EconomicsRow {

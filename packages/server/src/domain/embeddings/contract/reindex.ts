@@ -1,7 +1,6 @@
-import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
+import type { GetEffectiveConfigOp, IsMemoryEnabledOp } from "@orb/contracts/settings";
 import type { StartWorkloadOp } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";

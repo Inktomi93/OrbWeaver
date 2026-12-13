@@ -9,6 +9,9 @@ import type { AssetsContext, AssetsService } from "../contract/service.ts";
 import { listOwnedAssetRows } from "../persistence/queries.ts";
 
 export function createListOwned(ctx: AssetsContext): AssetsService["listOwned"] {
-  return ({ principal, kinds, limit, galleryCandidatesFor, cursor }: ListOwnedParams): Promise<AssetListItem[]> =>
-    listOwnedAssetRows(ctx.db, { ownerId: principal.userId, kinds, limit, galleryCandidatesFor, cursor });
+  return async ({ principal, kinds, limit, galleryCandidatesFor, cursor }: ListOwnedParams): Promise<AssetListItem[]> => {
+    const ownerId = principal.userId;
+    const galleryHeld = galleryCandidatesFor === undefined ? undefined : await ctx.galleryHeldAssetIds({ ownerId, characterId: galleryCandidatesFor });
+    return await listOwnedAssetRows(ctx.db, { ownerId, kinds, limit, galleryHeld, cursor });
+  };
 }

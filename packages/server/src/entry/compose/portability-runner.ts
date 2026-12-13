@@ -17,9 +17,8 @@ import type { DatabaseHandle } from "@orb/db/wiring";
 import type { IdSource, PersonaId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
-import { can } from "#domain/admin";
 import type { AssetsAssemblyContext, AssetsService } from "#domain/assets";
-import { createAdmitsAvatar, createBackgroundStore, createHeldGalleryHashes, createImportGalleryImage } from "#domain/assets";
+import { createAdmitsAvatar, createBackgroundStore } from "#domain/assets";
 import type { BuddyPortabilityService } from "#domain/buddy";
 import type { CharacterService } from "#domain/character";
 import {
@@ -32,6 +31,9 @@ import {
 import type { DatabankPortabilityAssemblyContext } from "#domain/databank";
 import { createHeldDocumentHashes } from "#domain/databank";
 import type { ExportService } from "#domain/export";
+import type { GalleryAssemblyContext } from "#domain/gallery";
+import { createHeldGalleryHashes, createImportGalleryImage } from "#domain/gallery";
+import { can } from "#domain/guards";
 import type { ImageryPortabilityService } from "#domain/imagery";
 import type {
   ExportCurrentCard,
@@ -59,8 +61,9 @@ import type { PresetAssemblyContext } from "#domain/preset";
 import { createImportPresets } from "#domain/preset";
 import type { SettingsAssemblyContext } from "#domain/settings";
 import { createAdoptImportedDefaultPersona, createApplyImportedAppearance, createImportTheme, createOwnedBackgroundHashes } from "#domain/settings";
-import type { SpendLedgerPortabilityService } from "#domain/stats";
-import { createStatsBatchWiring, reconcileStats } from "#domain/stats";
+import type { SpendLedgerPortabilityService } from "#domain/spend";
+import { createSpendBatchWiring, createSpendRollupWiring } from "#domain/spend";
+import { reconcileStats } from "#domain/stats";
 import type { TagAssemblyContext, TagService } from "#domain/tag";
 import type { WorkloadService } from "#domain/workloads";
 import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
@@ -90,8 +93,10 @@ export interface PortabilityRunnerComposeDeps {
   readonly presetCtx: PresetAssemblyContext;
   readonly worldInfoExportCtx: WorldInfoExportAssemblyContext;
   readonly importStandaloneLorebooks: ImportStandaloneLorebooks;
-  /** The gallery-extended assets ctx (the two character-handle resolvers the gallery export/import verbs need). */
-  readonly galleryCtx: AssetsAssemblyContext;
+  /** The store's DI bundle, for the assets descriptor's export and import halves. */
+  readonly assetsCtx: AssetsAssemblyContext;
+  /** The gallery's DI bundle, for the gallery descriptor and a profile's gallery images. */
+  readonly galleryCtx: GalleryAssemblyContext;
   readonly imageryPortability: ImageryPortabilityService;
   readonly spendLedgerPortability: SpendLedgerPortabilityService;
   readonly buddyPortability: BuddyPortabilityService;
@@ -157,7 +162,13 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
   const settleImportStats = createSettleImportStats({
     // Runs after the import's rows landed; the owner's rollups must cover all of them, so no cancel may stop it.
     rebuild: async ({ ownerId }) => {
-      await reconcileStats(db, { ownerId, now, idSource: deps.idSource, signal: new AbortController().signal });
+      await reconcileStats(db, {
+        ownerId,
+        now,
+        idSource: deps.idSource,
+        signal: new AbortController().signal,
+        writes: createSpendRollupWiring(deps.idSource),
+      });
     },
     workloads,
     logger: deps.logger,
@@ -200,7 +211,8 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     presetCtx: deps.presetCtx,
     worldInfoExportCtx: deps.worldInfoExportCtx,
     importStandaloneLorebooks: deps.importStandaloneLorebooks,
-    assetsCtx: deps.galleryCtx,
+    assetsCtx: deps.assetsCtx,
+    galleryCtx: deps.galleryCtx,
     imagery: deps.imageryPortability,
     spend: deps.spendLedgerPortability,
     buddy: deps.buddyPortability,
@@ -221,7 +233,7 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     operatorImportPort: createOperatorImportPort(deps.stProfileDir ?? DEFAULT_ST_PROFILE_DIR),
     stagedImportPort: async (root, digest) => createStagedImportPort(root, await readStagedManifest(root, digest)),
     listTokenUsageCandidates: createListImportedTokenUsageCandidates(db),
-    compareAndSetTokenUsage: createCompareAndSetImportedTokenUsage(db, createStatsBatchWiring(deps.idSource, deps.now).bumpStatsCanonVersion),
+    compareAndSetTokenUsage: createCompareAndSetImportedTokenUsage(db, createSpendBatchWiring(deps.idSource).bumpStatsCanonVersion),
     ...createImportWorkloadDrivers({
       now,
       quiet: deps.quiet,

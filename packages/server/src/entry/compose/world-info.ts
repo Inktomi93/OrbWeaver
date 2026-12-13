@@ -17,15 +17,15 @@ import type { DatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
-import { can } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import type { CharacterService } from "#domain/character";
 import type { ChatServiceDeps } from "#domain/chat";
 import { createBulkImportChats, createPermitsRoomHost, createReadInheritedChatBooks, createWiredChatGuards, loadPresentHostUserId } from "#domain/chat";
+import { can } from "#domain/guards";
 import { createBulkImportPersonas } from "#domain/persona";
 import type { SessionsService } from "#domain/sessions";
 import { createResolveUserEnabled } from "#domain/sessions";
-import { createStatsBatchWiring } from "#domain/stats";
+import { createSpendBatchWiring } from "#domain/spend";
 import type { WorldInfoService } from "#domain/world-info";
 import { createBulkImportLorebook, createHasPrimaryBook, createLinkCarriedBooks, createWorldInfoService } from "#domain/world-info";
 import type { AuditWiring, Logger } from "#foundation/observability";
@@ -122,7 +122,7 @@ export function buildWorldInfo(deps: WorldInfoComposeDeps): WorldInfoComposeResu
   const bulkImportChats = createBulkImportChats({
     db,
     ownerReads: createChatOwnerReads(db),
-    bumpStatsCanonVersion: createStatsBatchWiring(deps.idSource, deps.now).bumpStatsCanonVersion,
+    bumpStatsCanonVersion: createSpendBatchWiring(deps.idSource).bumpStatsCanonVersion,
     now,
     newChatId: minter(ID_PREFIX.chat, deps.idSource),
     newChatTurnId: minter(ID_PREFIX.chatTurn, deps.idSource),

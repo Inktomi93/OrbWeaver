@@ -229,11 +229,11 @@ Where it diverges from the rulings:
 - packages/server/src/infra/plugin-host/: the broker, the runtime pool and the README's runtime pin and memory measurements; buddy test runs take a bounded share under D347, D348 and D349.
 - packages/server/src/domain/plugin/: the install funnel, consent and activation, and plugin.list invalidation that makes an approved plugin appear live. The path from approval to a live plugin has not been traced end to end.
 - packages/server/src/domain/workloads/: the durable build job, admission and boot reclaim.
-- packages/server/src/domain/stats/write/ledger-spend.ts: the spend ledger a build charges.
+- packages/server/src/domain/spend/write/ledger-spend.ts: the spend ledger a build charges.
 - The memory subsystem (recall and strike) and the character domain, for the companion stage.
 - D60, D147, D188, D265, D347, D348 and D349, and the cascade-depth work for automation triggers.
 - D60 states the familiar's rules: the familiar's user only, opt-in, user-approved grants, no sign-in and the instance toggle.
-- `AGENT_ACTIONS` in @orb/contracts/identity and `canAgent` in `packages/server/src/domain/admin/guard.ts`: the closed tuple D60 rules, with one decision row per action. The custom-command grant re-check (`packages/server/src/domain/buddy/substrate/agent.ts`) calls it for every host command, over the `agent_grants` rows and the three switches. Agents stay sessionless and Principal-less.
+- `AGENT_ACTIONS` in @orb/contracts/identity and `canAgent` in `packages/server/src/domain/guards/guard.ts`: the closed tuple D60 rules, with one decision row per action. The custom-command grant re-check (`packages/server/src/domain/buddy/substrate/agent.ts`) calls it for every host command, over the `agent_grants` rows and the three switches. Agents stay sessionless and Principal-less.
 - `USER_KINDS` in @orb/contracts/identity carries `agent`, and the `users.kind` CHECK derives from that tuple. The familiar's agent row is minted by `provisionAgentPrincipal` in `domain/sessions` behind `buddy.hatch` and the `EffectiveAppConfig.buddyEnabled` switch.
 - AGENTS.md "Package direction", the package list in `docs/law/Core-0-Architecture-and-Structure.md` §2 and .dependency-cruiser.ts carry `workbench`: `contracts`, `kit`, `plugin-toolchain`, and `server` adds `workbench`.
 - packages/contracts/src/inference/tasks.ts: the buddy role row in `TASKS` and `TASK_DEFS`, requiring tools. It needs a name other than `agent`, which `RETIRED_TASKS` holds. Every exhaustive consumer of `TASKS` follows, including the connection domain's bindings (packages/server/src/domain/connection/verbs/bindings.ts), resolution in packages/inference/src/resolve/resolve-task.ts and the client's Model roles pane.

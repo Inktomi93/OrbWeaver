@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/character/persistence/gallery-character.ts
-// @subject packages/server/src/domain/assets/verbs/export-gallery.ts
+// @subject packages/server/src/domain/gallery/verbs/export-gallery.ts
 // An owned curation row pointing at a foreign subject has no producing verb; the row is moved directly to prove the read refuses it.
 
 import { createCharacterSchema } from "@orb/contracts/character";
@@ -28,9 +28,9 @@ test("composed gallery export never resolves a foreign subject handle even from 
     kind: "gallery",
     mime: "image/png",
   });
-  const item = await services.assets.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: owned.id });
+  const item = await services.gallery.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: owned.id });
   await expect(
-    services.assets.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: foreign.id }),
+    services.gallery.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: foreign.id }),
   ).rejects.toThrow(DomainNotFoundError);
   await db.update(galleryItems).set({ subjectCharacterId: foreign.id }).where(eq(galleryItems.id, item.galleryItemId));
   const gallery = app.portability.find((entity) => entity.kind === "gallery");
@@ -66,7 +66,7 @@ test("composed gallery import relinks only the importing owner's handle and pres
   if (gallery === undefined) {
     throw new Error("composed gallery descriptor is missing");
   }
-  const item = await services.assets.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: owned.id });
+  const item = await services.gallery.addToGallery({ principal: await principal(harness, owner.id), assetId: image.assetId, subjectCharacterId: owned.id });
   const files: PortableFile[] = [];
   for await (const file of gallery.exportAll(owner.id, failOnExportNote)) {
     files.push(file);
@@ -75,7 +75,7 @@ test("composed gallery import relinks only the importing owner's handle and pres
   if (file === undefined) {
     throw new Error("composed gallery produced no file");
   }
-  await services.assets.removeFromGallery({ principal: await principal(harness, owner.id), galleryItemId: item.galleryItemId });
+  await services.gallery.removeFromGallery({ principal: await principal(harness, owner.id), galleryItemId: item.galleryItemId });
   expect(await gallery.importFile(owner.id, file)).toEqual({ ok: true, created: true });
   const text = new TextDecoder().decode(file.bytes);
   expect(text.split(owned.handle)).toHaveLength(2);
@@ -83,7 +83,7 @@ test("composed gallery import relinks only the importing owner's handle and pres
     ok: true,
     created: true,
   });
-  const rows = await services.assets.listGallery({ principal: await principal(harness, owner.id), limit: 100 });
+  const rows = await services.gallery.listGallery({ principal: await principal(harness, owner.id), limit: 100 });
   expect(rows).toHaveLength(2);
   expect(new Set((await db.select({ subject: galleryItems.subjectCharacterId }).from(galleryItems)).map((row) => row.subject))).toEqual(
     new Set([null, owned.id]),

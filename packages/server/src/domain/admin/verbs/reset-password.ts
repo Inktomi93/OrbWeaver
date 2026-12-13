@@ -25,11 +25,11 @@ import { eq } from "drizzle-orm";
 import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { ResetPasswordParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { isBootstrapOwnerRole, isOwner, requireAdmin } from "../guard.ts";
 import { commitAuditedWrite } from "../persistence/audited-write.ts";
 import { loadUser } from "../persistence/queries.ts";
 
 export function createResetPassword(ctx: AdminContext): AdminService["resetPassword"] {
+  const { isBootstrapOwnerRole, isOwner, requireAdmin } = ctx.guards;
   return async (params: ResetPasswordParams) => {
     requireAdmin(params.principal);
     const { userId, password } = params;

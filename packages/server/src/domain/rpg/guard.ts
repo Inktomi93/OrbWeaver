@@ -9,7 +9,7 @@
 // `DomainForbidden` (they legitimately know the chat exists — the action, not the chat, is gated).
 //
 // THE SPLIT: the VERDICT is the kernel's, the REFUSAL is this file's. Every host
-// comparison routes through the injected `can()` seam (`ctx.can`, `domain/admin/guard.ts` — Spine-Identity-and-Auth invariant 6:
+// comparison routes through the injected `can()` seam (`ctx.can`, `domain/guards/guard.ts` — Spine-Identity-and-Auth invariant 6:
 // `role === "host"` is compared THERE and nowhere else; the `AutomationContext.can` precedent), and this file
 // catches the kernel's `DomainForbiddenError` and re-raises the rpg-coded sentence — chat's `permits()`
 // catch-and-reword (`chat/substrate/auth/decide.ts`). What stays rpg's: the leak-free not-found-vs-forbidden

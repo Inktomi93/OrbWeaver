@@ -3,10 +3,10 @@
 
 import type { ListUsersParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { requireAdmin } from "../guard.ts";
 import { listUsers } from "../persistence/queries.ts";
 
 export function createListUsers(ctx: AdminContext): AdminService["listUsers"] {
+  const { requireAdmin } = ctx.guards;
   // `async` so a gate-deny surfaces as a REJECTED promise (consistent with every other verb), not a
   // synchronous throw — a caller doing `.catch()` without `await` is still safe.
   return async (params: ListUsersParams) => {

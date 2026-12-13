@@ -37,7 +37,7 @@ import {
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
-import { requireOwner } from "#domain/admin";
+import { requireOwner } from "#domain/guards";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const workloadsRouter = t.router({

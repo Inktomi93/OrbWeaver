@@ -183,7 +183,7 @@ async function livedInLibrary(root: ServerTestHarness, pictures: Uint8Array[]): 
     text: "The bridge was built in spring.",
     funder: ownFunderOf(owner),
   });
-  await root.services.assets.addToGallery({ principal: owner, assetId: art.assetId });
+  await root.services.gallery.addToGallery({ principal: owner, assetId: art.assetId });
   await generatePicture(root, owner, pictures);
   const { chat } = await root.services.chat.startChat({ principal: owner, characterIds: [warden.id], anchorPersonaId: persona.id, opening: "none" });
   const params = { principal: owner, chatId: chat.id };

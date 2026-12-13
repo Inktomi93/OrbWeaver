@@ -151,6 +151,19 @@ export {
   UNCOMPOSABLE_FAILURE_REASON,
   USER_MACRO_UNKNOWN_PICK_OP_CODE,
 } from "./bus.ts";
+export type {
+  CanonAdmission,
+  PrepareCanonAdmission,
+  PrepareCanonRetirement,
+  ResolveRetainedChatAccountingScope,
+  ResolveRetainedChatRebase,
+  RetainedChatAccountingScope,
+  RetainedChatRebaseSnapshot,
+  RetainedChatRekeys,
+  RoomCanonRetirementScope,
+  SettleRetainedChatRebase,
+  ShiftCharacterCensus,
+} from "./canon-accounting.ts";
 export type { CardFrameMintRequest, CardFrameMintResponse } from "./card-frame.ts";
 export {
   CARD_FRAME_CARRIED_AUTHORS_MAX,
@@ -322,7 +335,6 @@ export type {
   ChatLivePublish,
   ChatScopedParams,
   HostChatBookEntry,
-  IsMemoryEnabledOp,
   LoadHostChatBookEntries,
   MemoryDigestInput,
   PresentCharacterSeat,

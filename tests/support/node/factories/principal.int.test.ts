@@ -2,7 +2,7 @@
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { users } from "@orb/db";
-import { isAdmin, isOwner } from "@orb/server/domain/admin";
+import { isAdmin, isOwner } from "@orb/server/domain/guards";
 import { eq } from "drizzle-orm";
 import { expect, test } from "../fixtures.ts";
 import { createServerHarness } from "../server.ts";

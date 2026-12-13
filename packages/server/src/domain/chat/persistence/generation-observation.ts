@@ -1,9 +1,8 @@
 // Completed paid facts exist under retained chat/source parents until one atomic canon transfer removes them.
 
-import type { GenerationObservationParent } from "@orb/contracts/chat";
+import type { GenerationObservationParent, RetainedChatAccountingScope } from "@orb/contracts/chat";
 import { parseVariantMetadata } from "@orb/contracts/chat";
 import { generationUsageLegSchema, projectGenerationUsage, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
-import type { RetainedChatAccountingScope } from "@orb/contracts/stats";
 import { generationObservationSpendDelta } from "@orb/contracts/stats";
 import { chatGenerationObservations, chats, messages, messageVariants, userConnections } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";

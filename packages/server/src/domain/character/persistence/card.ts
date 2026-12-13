@@ -15,8 +15,8 @@
 // writing from an OLD basis, and the provenance claim only for the one caller whose `importedFrom`
 // is an idempotency key.
 
-import type { CardWriteBasis } from "@orb/contracts/character";
-import type { BumpStatsCanonVersion, PrepareCanonRetirement } from "@orb/contracts/stats";
+import type { CardWriteBasis, PrepareCharacterCanonRetirement } from "@orb/contracts/character";
+import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import { CANON_RETIREMENT_ATTEMPTS } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { assets, characterSnapshots, characters } from "@orb/db";
@@ -321,7 +321,7 @@ export async function deleteOwnedCharacter(
   db: Db,
   characterId: CharacterId,
   ownerId: UserId,
-  prepareCanonRetirement: PrepareCanonRetirement<BatchStmt[], Db>,
+  prepareCanonRetirement: PrepareCharacterCanonRetirement<BatchStmt[], Db>,
 ): Promise<boolean> {
   for (let attempt = 0; attempt < CANON_RETIREMENT_ATTEMPTS; attempt++) {
     const retirement = await prepareCanonRetirement(db, { kind: "character", ownerId, characterId });

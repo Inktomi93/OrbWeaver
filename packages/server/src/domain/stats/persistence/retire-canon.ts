@@ -8,46 +8,45 @@
 // The plan is read before the delete's batch; the batch opens with a guard that rolls everything back when a live write
 // moved an affected owner's canon in between, and the caller prepares again.
 
-import type { CanonAdmission, CanonRetirement, CanonRetirementScope, PrepareCanonAdmission, PrepareCanonRetirement, RetiredSpend } from "@orb/contracts/stats";
-import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
+import type { CanonRetirement, CharacterCanonRetirementScope } from "@orb/contracts/character";
+import type { CanonAdmission, PrepareCanonAdmission, RoomCanonRetirementScope } from "@orb/contracts/chat";
+import type { RetiredSpend } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
-import { characterStats, dailyStats, modelStats, ownerStats, spendLedger } from "@orb/db";
-import type { BatchStmt } from "@orb/db/query";
-import { chunkBoundValues, isConstraintViolation } from "@orb/db/query";
-import type { CharacterId, ChatId, IdSource, UserId } from "@orb/kit/ids";
+import { chunkBoundValues, isConstraintViolation, retainedCharacterSeatPredicate, retainedChatOwners } from "@orb/db/query";
+import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
+import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
+import { statsBucketStart } from "@orb/kit/stats-tally";
 import type { Clock } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
-import { and, eq, sql } from "drizzle-orm";
-import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import type { Accums } from "../contract/rebuild-from-canon.ts";
+import { sql } from "drizzle-orm";
+import type { Accums, BoundStatsWrites, StatsRollupWrites } from "../contract/rebuild-from-canon.ts";
 import { RETAINED_CHAT_OWNERS_ALIAS } from "../contract/retained-chat-accounting.ts";
+import { bindStatsWrites } from "../substrate/bound-writes.ts";
 import { createOwnerAccums, foldCanonMessage, foldCanonSwipe, retiredSpendOf } from "../substrate/rebuild-rollups.ts";
-import { bumpStatsCanonVersion } from "./apply-delta.ts";
 import { retireCharacterCensus, shiftCharacterCensus } from "./character-census.ts";
-import { retainedCharacterSeatPredicate, retainedChatOwners } from "./owner-chat-scope.ts";
 import type { CanonSnapshot } from "./rebuild-from-canon.ts";
-import { canonUnchangedStatement, ownerCanonSnapshot, scanMessages, scanSwipes } from "./rebuild-from-canon.ts";
+import { guardCanonUnchanged, ownerCanonSnapshot, scanMessages, scanSwipes } from "./rebuild-from-canon.ts";
 import { settleRetainedChatRebase } from "./retained-chat-accounting.ts";
 import type { Disposition } from "./rollup-grains.ts";
 import { BUCKET_GRAIN, CHARACTER_GRAIN, MODEL_GRAIN, OWNER_GRAIN } from "./rollup-grains.ts";
 
 const CHARACTER_ID = typeIdSchema(ID_PREFIX.character);
 
-/** `column = column - value` for every retired column of one grain. */
-function retiredSet<K extends string>(
-  columns: { readonly [P in K]: SQLiteColumn },
-  acc: { readonly [P in K]: number },
-  grain: Readonly<Record<K, Disposition>>,
-): Record<string, SQL> {
-  const set: Record<string, SQL> = {};
+/** What a delete takes out of owners' stats scope: a room, from every owner it counts for, or a character, with every
+ *  started room it was its owner's last seat in. */
+export type CanonRetirementScope = RoomCanonRetirementScope | CharacterCanonRetirementScope;
+
+// The moves that take a grain's retired columns away (`sign` -1) or bring them back (`sign` 1).
+function grainMoves<K extends string>(acc: { readonly [P in K]: number }, grain: Readonly<Record<K, Disposition>>, sign: 1 | -1): Partial<Record<K, number>> {
+  const moves: Partial<Record<K, number>> = {};
   for (const key of Object.keys(grain) as K[]) {
     if (grain[key] === "retire" && acc[key] !== 0) {
-      set[key] = sql`${columns[key]} - ${acc[key]}`;
+      moves[key] = sign * acc[key];
     }
   }
-  return set;
+  return moves;
 }
 
 /** One owner's share of the leaving canon: its fold, the paid samples it keeps, and the rooms' library counts. */
@@ -128,93 +127,56 @@ async function foldOwnerRetirement(db: Db, ownerId: UserId, rooms: readonly Chat
   };
 }
 
-function appendRetirement(batch: BatchStmt[], db: Db, plan: OwnerRetirement, idSource: IdSource): void {
+// The rollups lose exactly the contribution the rebuild's fold gives the leaving canon, but its paid spend, which moves
+// into the ledger as `retired-canon` rows.
+function appendRetirement(write: BoundStatsWrites, plan: OwnerRetirement): void {
   const { ownerId, accums } = plan;
   const forks = plan.rooms.filter((room) => room.forked).length;
-  batch.push(
-    db
-      .update(ownerStats)
-      .set({
-        ...retiredSet(ownerStats, accums.owner, OWNER_GRAIN),
-        chats: sql`${ownerStats.chats} - ${plan.rooms.length}`,
-        forkedChats: sql`${ownerStats.forkedChats} - ${forks}`,
-      })
-      .where(eq(ownerStats.ownerId, ownerId)),
-  );
   const created = Map.groupBy(plan.rooms, (room) => statsBucketStart(room.createdAt));
-  for (const bucketStart of new Set([...accums.bucketMap.keys(), ...created.keys()])) {
-    const bucket = accums.bucketMap.get(bucketStart);
-    batch.push(
-      db
-        .update(dailyStats)
-        .set({
-          ...(bucket === undefined ? {} : retiredSet(dailyStats, bucket, BUCKET_GRAIN)),
-          chatsCreated: sql`${dailyStats.chatsCreated} - ${created.get(bucketStart)?.length ?? 0}`,
-        })
-        .where(and(eq(dailyStats.ownerId, ownerId), eq(dailyStats.bucketStart, bucketStart))),
-    );
-  }
-  for (const entry of accums.modelMap.values()) {
-    const set = retiredSet(modelStats, entry.acc, MODEL_GRAIN);
-    if (Object.keys(set).length > 0) {
-      batch.push(
-        db
-          .update(modelStats)
-          .set(set)
-          .where(and(eq(modelStats.ownerId, ownerId), eq(modelStats.model, entry.model), eq(modelStats.provider, entry.provider ?? MODEL_PROVIDER_UNKNOWN))),
-      );
-    }
-  }
-  for (const characterId of plan.characters) {
-    const acc = accums.charMap.get(characterId);
-    const seats = plan.seats.get(characterId) ?? [];
-    batch.push(
-      db
-        .update(characterStats)
-        .set({
-          ...(acc === undefined ? {} : retiredSet(characterStats, acc, CHARACTER_GRAIN)),
-          chats: sql`${characterStats.chats} - ${seats.length}`,
-          forkedChats: sql`${characterStats.forkedChats} - ${seats.filter((seat) => seat.forked).length}`,
-        })
-        .where(eq(characterStats.characterId, characterId)),
-    );
-  }
-  for (const spend of plan.kept) {
-    batch.push(
-      db.insert(spendLedger).values({
-        id: idSource.typeId(ID_PREFIX.spendLedger),
-        ownerId,
-        kind: RETIRED_CANON_KIND,
-        costUsd: spend.costUsd,
-        createdAt: spend.now,
-        model: spend.model,
-        provider: spend.model === null ? null : spend.provider,
-        notional: spend.notional,
-        estimated: spend.estimated,
-      }),
-    );
-  }
-  bumpStatsCanonVersion(batch, db, ownerId);
+  write.shiftStatsRollups({
+    ownerId,
+    owner: { ...grainMoves(accums.owner, OWNER_GRAIN, -1), chats: -plan.rooms.length, forkedChats: -forks },
+    buckets: [...new Set([...accums.bucketMap.keys(), ...created.keys()])].map((bucketStart) => {
+      const bucket = accums.bucketMap.get(bucketStart);
+      return {
+        bucketStart,
+        moves: { ...(bucket === undefined ? {} : grainMoves(bucket, BUCKET_GRAIN, -1)), chatsCreated: -(created.get(bucketStart)?.length ?? 0) },
+      };
+    }),
+    models: [...accums.modelMap.values()].map((entry) => ({ model: entry.model, provider: entry.provider, moves: grainMoves(entry.acc, MODEL_GRAIN, -1) })),
+    characters: plan.characters.map((characterId) => {
+      const acc = accums.charMap.get(characterId);
+      const seats = plan.seats.get(characterId) ?? [];
+      return {
+        characterId,
+        moves: {
+          ...(acc === undefined ? {} : grainMoves(acc, CHARACTER_GRAIN, -1)),
+          chats: -seats.length,
+          forkedChats: -seats.filter((seat) => seat.forked).length,
+        },
+      };
+    }),
+  });
+  write.retireCanonSpend({ ownerId, spends: plan.kept });
+  write.bumpStatsCanonVersion(ownerId);
 }
 
 // Before the delete: the census guards read the seats the delete's cascade removes.
 function appendCensus(
-  batch: BatchStmt[],
-  db: Db,
+  write: BoundStatsWrites,
   scope: CanonRetirementScope,
   { ownerId, plan }: { readonly ownerId: UserId; readonly plan: OwnerRetirement | undefined },
 ): void {
   if (scope.kind === "character") {
-    retireCharacterCensus(batch, db, { ownerId, characterId: scope.characterId });
+    retireCharacterCensus(write, { ownerId, characterId: scope.characterId });
     return;
   }
   for (const characterId of plan?.seats.keys() ?? []) {
-    shiftCharacterCensus(batch, db, { ownerId, characterId, chatId: scope.chatId, direction: -1 });
+    shiftCharacterCensus(write, { ownerId, characterId, chatId: scope.chatId, direction: -1 });
   }
 }
 
-const snapshotMoved = (before: CanonSnapshot, now: CanonSnapshot): boolean =>
-  now.canonVersion !== before.canonVersion || now.characterCount !== before.characterCount;
+const snapshotMoved = (before: CanonSnapshot, now: CanonSnapshot): boolean => now.canonVersion !== before.canonVersion;
 
 async function anyMoved(db: Db, plans: readonly OwnerRetirement[], error: unknown): Promise<boolean> {
   if (plans.length === 0 || isConstraintViolation(error)?.kind !== "not-null") {
@@ -240,8 +202,11 @@ async function leavingShares(db: Db, scope: CanonRetirementScope): Promise<{ own
 }
 
 /** Stats-built: the caller has already authorized the delete this plan surrounds. */
-export function createPrepareCanonRetirement(idSource: IdSource): PrepareCanonRetirement<BatchStmt[], Db> {
-  return async (db: Db, scope: CanonRetirementScope): Promise<CanonRetirement<BatchStmt[], Db>> => {
+export function createPrepareCanonRetirement(
+  writes: StatsRollupWrites,
+): (handle: DatabaseHandle, scope: CanonRetirementScope) => Promise<CanonRetirement<BatchHandle, DatabaseHandle>> {
+  return async (handle, scope) => {
+    const db = databaseForOwner(handle);
     const shares = await leavingShares(db, scope);
     // A share with no leaving room moves only the census, which decides inside its own statement, so it reads no
     // canon and pays no guard: a bulk delete of unseated cards never contends with itself.
@@ -252,12 +217,15 @@ export function createPrepareCanonRetirement(idSource: IdSource): PrepareCanonRe
     const planOf = new Map(plans.map((plan) => [plan.ownerId, plan]));
     return {
       beforeDelete: (batch, batchDb): void => {
-        batch.push(...plans.map((plan) => canonUnchangedStatement(batchDb, plan.ownerId, plan.snapshot)));
+        const write = bindStatsWrites(writes, batch, batchDb);
         for (const plan of plans) {
-          appendRetirement(batch, batchDb, plan, idSource);
+          guardCanonUnchanged(write, plan.ownerId, plan.snapshot);
+        }
+        for (const plan of plans) {
+          appendRetirement(write, plan);
         }
         for (const { ownerId } of shares) {
-          appendCensus(batch, batchDb, scope, { ownerId, plan: planOf.get(ownerId) });
+          appendCensus(write, scope, { ownerId, plan: planOf.get(ownerId) });
         }
       },
       afterDelete: (batch, batchDb): void => {
@@ -266,146 +234,50 @@ export function createPrepareCanonRetirement(idSource: IdSource): PrepareCanonRe
         }
         const deleted = scope.kind === "character" ? scope.characterId : null;
         const characterIds = plans.flatMap((plan) => plan.characters.filter((id) => id !== deleted));
-        settleRetainedChatRebase(batch, batchDb, { ownerIds: plans.map((plan) => plan.ownerId), characterIds });
+        settleRetainedChatRebase(bindStatsWrites(writes, batch, batchDb), { ownerIds: plans.map((plan) => plan.ownerId), characterIds });
       },
       refused: (error): Promise<boolean> => anyMoved(db, plans, error),
     };
   };
 }
 
-/** `column = column + value` for every column a retirement takes away. */
-function admittedSet<K extends string>(
-  columns: { readonly [P in K]: SQLiteColumn },
-  acc: { readonly [P in K]: number },
-  grain: Readonly<Record<K, Disposition>>,
-): Record<string, SQL> {
-  const set: Record<string, SQL> = {};
-  for (const key of Object.keys(grain) as K[]) {
-    if (grain[key] === "retire" && acc[key] !== 0) {
-      set[key] = sql`${columns[key]} + ${acc[key]}`;
-    }
-  }
-  return set;
-}
-
-/** The plain values a fresh timeline or model row starts from, for the grain's taken-away columns. */
-function admittedValues<K extends string>(acc: { readonly [P in K]: number }, grain: Readonly<Record<K, Disposition>>): Partial<Record<K, number>> {
-  const values: Partial<Record<K, number>> = {};
-  for (const key of Object.keys(grain) as K[]) {
-    if (grain[key] === "retire") {
-      values[key] = acc[key];
-    }
-  }
-  return values;
-}
-
-/** The ids and the clock reading the rows an admission recreates are minted from. */
-interface AdmissionMint {
-  readonly idSource: IdSource;
-  readonly at: number;
-}
-
 // The inverse of `appendRetirement` for one room coming back into scope. Spend is not added: the retirement kept it
 // on the live rollups, and one retired ledger row per paid sample leaves instead, so canon carries it again. A room no
 // owned seat holds voices no living owned character (a deleted voice reads as none), so the character grain is
 // untouched; the new seat's own delta counts its character. The timeline and model rows a retirement emptied were
-// deleted, so they are upserted here.
-function appendAdmission(batch: BatchStmt[], db: Db, plan: OwnerRetirement, mint: AdmissionMint): void {
-  const { idSource, at } = mint;
+// deleted, so they are recreated here.
+function appendAdmission(write: BoundStatsWrites, plan: OwnerRetirement, at: number): void {
   const { ownerId, accums } = plan;
   const forks = plan.rooms.filter((room) => room.forked).length;
-  batch.push(
-    db
-      .update(ownerStats)
-      .set({
-        ...admittedSet(ownerStats, accums.owner, OWNER_GRAIN),
-        chats: sql`${ownerStats.chats} + ${plan.rooms.length}`,
-        forkedChats: sql`${ownerStats.forkedChats} + ${forks}`,
-      })
-      .where(eq(ownerStats.ownerId, ownerId)),
-  );
   const created = Map.groupBy(plan.rooms, (room) => statsBucketStart(room.createdAt));
-  for (const bucketStart of new Set([...accums.bucketMap.keys(), ...created.keys()])) {
-    const bucket = accums.bucketMap.get(bucketStart);
-    const chatsCreated = created.get(bucketStart)?.length ?? 0;
-    batch.push(
-      db
-        .insert(dailyStats)
-        .values({
-          id: idSource.typeId(ID_PREFIX.dailyStat),
-          ownerId,
-          bucketStart,
-          // A row is deleted only at zero spend, so the one recreated here holds a known zero share, never NULL: the column
-          // has no default, and NULL reads as a share the row predates.
-          estimatedCostUsd: 0,
-          ...(bucket === undefined ? {} : admittedValues(bucket, BUCKET_GRAIN)),
-          chatsCreated,
-          computedAt: at,
-        })
-        .onConflictDoUpdate({
-          target: [dailyStats.ownerId, dailyStats.bucketStart],
-          set: {
-            ...(bucket === undefined ? {} : admittedSet(dailyStats, bucket, BUCKET_GRAIN)),
-            chatsCreated: sql`${dailyStats.chatsCreated} + ${chatsCreated}`,
-          },
-        }),
-    );
-  }
-  for (const entry of accums.modelMap.values()) {
-    const set = admittedSet(modelStats, entry.acc, MODEL_GRAIN);
-    if (Object.keys(set).length > 0) {
-      batch.push(
-        db
-          .insert(modelStats)
-          .values({
-            id: idSource.typeId(ID_PREFIX.modelStat),
-            ownerId,
-            model: entry.model,
-            provider: entry.provider ?? MODEL_PROVIDER_UNKNOWN,
-            estimatedCostUsd: 0,
-            ...admittedValues(entry.acc, MODEL_GRAIN),
-            computedAt: at,
-          })
-          .onConflictDoUpdate({ target: [modelStats.ownerId, modelStats.model, modelStats.provider], set }),
-      );
-    }
-  }
-  // Retired rows are facts with no identity of their own: two with equal facts are interchangeable for every figure,
-  // so each paid sample takes away any one row that states it. The `estimated` flag is no part of that identity: a row
-  // retired before the column existed holds its default, while the sample re-derives the flag from its provenance.
-  for (const spend of plan.kept) {
-    const provider = spend.model === null ? null : spend.provider;
-    batch.push(
-      db
-        .delete(spendLedger)
-        .where(
-          eq(
-            spendLedger.id,
-            sql`(SELECT ${spendLedger.id} FROM ${spendLedger} WHERE ${and(
-              eq(spendLedger.ownerId, ownerId),
-              eq(spendLedger.kind, RETIRED_CANON_KIND),
-              eq(spendLedger.costUsd, spend.costUsd),
-              eq(spendLedger.createdAt, spend.now),
-              sql`${spendLedger.model} IS ${spend.model}`,
-              sql`${spendLedger.provider} IS ${provider}`,
-              eq(spendLedger.notional, spend.notional),
-            )} ORDER BY ${spendLedger.id} LIMIT 1)`,
-          ),
-        ),
-    );
-  }
-  bumpStatsCanonVersion(batch, db, ownerId);
+  write.shiftStatsRollups({
+    ownerId,
+    owner: { ...grainMoves(accums.owner, OWNER_GRAIN, 1), chats: plan.rooms.length, forkedChats: forks },
+    buckets: [...new Set([...accums.bucketMap.keys(), ...created.keys()])].map((bucketStart) => {
+      const bucket = accums.bucketMap.get(bucketStart);
+      return {
+        bucketStart,
+        moves: { ...(bucket === undefined ? {} : grainMoves(bucket, BUCKET_GRAIN, 1)), chatsCreated: created.get(bucketStart)?.length ?? 0 },
+      };
+    }),
+    models: [...accums.modelMap.values()].map((entry) => ({ model: entry.model, provider: entry.provider, moves: grainMoves(entry.acc, MODEL_GRAIN, 1) })),
+    characters: [],
+    recreateAt: at,
+  });
+  write.admitCanonSpend({ ownerId, spends: plan.kept });
+  write.bumpStatsCanonVersion(ownerId);
 }
 
-const NO_ADMISSION: CanonAdmission<BatchStmt[], Db> = {
+const NO_ADMISSION: CanonAdmission<BatchHandle, DatabaseHandle> = {
   beforeSeat: () => undefined,
   afterSeat: () => undefined,
   refused: () => Promise.resolve(false),
 };
 
 /** Stats-built: the caller has already authorized the seat this plan surrounds. */
-export function createPrepareCanonAdmission(idSource: IdSource, now: Clock): PrepareCanonAdmission<BatchStmt[], Db> {
-  return async (db: Db, { ownerId, chatId }): Promise<CanonAdmission<BatchStmt[], Db>> => {
+export function createPrepareCanonAdmission(writes: StatsRollupWrites, now: Clock): PrepareCanonAdmission<BatchHandle, DatabaseHandle> {
+  return async (handle, { ownerId, chatId }) => {
+    const db = databaseForOwner(handle);
     const [outOfScope] = await db.all<{ id: ChatId }>(sql`
       SELECT ch.id AS id FROM chats ch WHERE ch.id = ${chatId} AND ch.started_at IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM chat_participants cp JOIN characters c ON c.id = cp.character_id
@@ -416,10 +288,11 @@ export function createPrepareCanonAdmission(idSource: IdSource, now: Clock): Pre
     const plan = await foldOwnerRetirement(db, ownerId, [chatId]);
     return {
       beforeSeat: (batch, batchDb): void => {
-        batch.push(canonUnchangedStatement(batchDb, ownerId, plan.snapshot));
-        appendAdmission(batch, batchDb, plan, { idSource, at: now() });
+        const write = bindStatsWrites(writes, batch, batchDb);
+        guardCanonUnchanged(write, ownerId, plan.snapshot);
+        appendAdmission(write, plan, now());
       },
-      afterSeat: (batch, batchDb): void => settleRetainedChatRebase(batch, batchDb, { ownerIds: [ownerId], characterIds: [] }),
+      afterSeat: (batch, batchDb): void => settleRetainedChatRebase(bindStatsWrites(writes, batch, batchDb), { ownerIds: [ownerId], characterIds: [] }),
       refused: (error): Promise<boolean> => anyMoved(db, [plan], error),
     };
   };

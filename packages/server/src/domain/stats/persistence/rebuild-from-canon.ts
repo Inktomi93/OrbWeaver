@@ -21,27 +21,25 @@ import {
   StatsRebuildStarvedError,
 } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
-import {
-  assets,
-  characterStats,
-  characters,
-  chatGenerationObservations,
-  dailyStats,
-  embeddingCalls,
-  imageryGenerations,
-  modelStats,
-  ownerStats,
-  spendLedger,
-  statsCanonVersions,
-} from "@orb/db";
+import { assets, characters, chatGenerationObservations, embeddingCalls, imageryGenerations, spendLedger } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, chunkInsertRows, isConstraintViolation } from "@orb/db/query";
-import type { IdSource, ModelId, UserId } from "@orb/kit/ids";
+import { batchMany, isConstraintViolation, ownerChatIds, retainedCharacterSeatPredicate } from "@orb/db/query";
+import type { CharacterId, IdSource, ModelId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { eq, sql } from "drizzle-orm";
 import { yieldToLoop } from "#primitives/abort";
 import { calendarBucketStartSql } from "#primitives/calendar-bucket-sql";
-import type { Accums, CanonMessage, CharChatMeta, ChatMeta, OwnerRollupRows, ReconcileOpts, SwipeRow } from "../contract/rebuild-from-canon.ts";
+import type {
+  Accums,
+  BoundStatsWrites,
+  CanonMessage,
+  CharChatMeta,
+  ChatMeta,
+  OwnerRollupRows,
+  ReconcileOpts,
+  SwipeRow,
+  WriterFor,
+} from "../contract/rebuild-from-canon.ts";
 import {
   buildBucketRows,
   buildChatMeta,
@@ -52,7 +50,6 @@ import {
   foldSpend,
   ownerExtrema,
 } from "../substrate/rebuild-rollups.ts";
-import { ownerChatIds, retainedCharacterSeatPredicate } from "./owner-chat-scope.ts";
 
 /**
  * Rows per streaming page. The driver reads a page synchronously, so a page's query and its fold hold the event loop
@@ -64,7 +61,10 @@ export const CHUNK = 250;
 /** Full rebuild of the stats rollups from canon. `ownerId` scopes to one user; omit to rebuild every owner with
  *  canon or a rollup row: a character, an embedding call, a pending generation observation, or `owner_stats`,
  *  which every live spend writer lands. Aborts cooperatively between owners via `signal`. */
-export async function reconcileStats(db: Db, opts: ReconcileOpts): Promise<ReconcileStatsResult> {
+/** A rebuild's options with the spend statements bound per batch. */
+export type RebuildRun = Omit<ReconcileOpts, "writes"> & { readonly writerFor: WriterFor };
+
+export async function reconcileStats(db: Db, opts: RebuildRun): Promise<ReconcileStatsResult> {
   const owners =
     opts.ownerId !== undefined && opts.ownerId !== ""
       ? [userIdSchema.parse(opts.ownerId)]
@@ -75,10 +75,12 @@ export async function reconcileStats(db: Db, opts: ReconcileOpts): Promise<Recon
         ).map((r) => userIdSchema.parse(r.ownerId));
 
   const now = opts.now();
-  const idSource = opts.idSource;
+  const { idSource, writerFor } = opts;
   let totalChars = 0;
   for (const ownerId of owners) {
-    const built = await untilCanonStable(db, ownerId, opts.signal, (fence) => computeOwner(db, { ownerId, now, idSource, fence }));
+    const built = await untilCanonStable(db, { ownerId, signal: opts.signal, writerFor }, (fence) =>
+      computeOwner(db, { ownerId, now, idSource, writerFor, fence }),
+    );
     totalChars += built.charCount;
   }
   return { owners: owners.length, characters: totalChars };
@@ -93,7 +95,8 @@ export async function reconcileStats(db: Db, opts: ReconcileOpts): Promise<Recon
  *  character deleted since. Such an owner re-runs an empty (cheap) timeline rebuild each boot. A generated
  *  picture never leaves that state, because its provenance row retains its asset from every delete path.
  *  A shutdown during boot aborts it between owners through `signal`. Returns the owners rebuilt. */
-export async function reconcileOwnersMissingTimeline(db: Db, now: () => number, idSource: IdSource, signal: AbortSignal): Promise<number> {
+export async function reconcileOwnersMissingTimeline(db: Db, run: Omit<RebuildRun, "ownerId">): Promise<number> {
+  const { idSource, signal, writerFor } = run;
   const owners = await db.all<{ ownerId: unknown }>(sql`
     SELECT o.owner_id AS ownerId FROM owner_stats o
     WHERE (o.user_turns + o.assistant_turns + o.system_turns + o.chats > 0
@@ -101,25 +104,33 @@ export async function reconcileOwnersMissingTimeline(db: Db, now: () => number, 
            OR EXISTS (SELECT 1 FROM model_stats m WHERE m.owner_id = o.owner_id))
       AND NOT EXISTS (SELECT 1 FROM daily_stats d WHERE d.owner_id = o.owner_id)
   `);
-  const stamp = now();
+  const stamp = run.now();
   for (const row of owners) {
     const ownerId = userIdSchema.parse(row.ownerId);
-    await untilCanonStable(db, ownerId, signal, (fence) => computeOwnerTimeline(db, { ownerId, now: stamp, idSource, fence }));
+    await untilCanonStable(db, { ownerId, signal, writerFor }, (fence) => computeOwnerTimeline(db, { ownerId, now: stamp, idSource, writerFor, fence }));
   }
   return owners.length;
 }
 
-/** Run one owner's rebuild against the canon it read. The replace commits only while the owner's canon version and
- *  character count still equal the snapshot taken before the scan ({@link canonUnchangedStatement}), so a live write
+/** Run one owner's rebuild against the canon it read. The replace commits only while the owner's canon version still
+ *  equals the snapshot taken before the scan ({@link guardCanonUnchanged}), so a live write
  *  that raced the scan is never overwritten by the older fold: the replace rolls back and the fold runs again. A
  *  writer that outpaces every attempt leaves the live rollups as they were and refuses with a retry-later answer,
  *  never a total folded from canon that has since moved. */
-async function untilCanonStable<T>(db: Db, ownerId: UserId, signal: AbortSignal, build: (fence: (stmts: BatchStmt[]) => void) => Promise<T>): Promise<T> {
+async function untilCanonStable<T>(
+  db: Db,
+  { ownerId, signal, writerFor }: { readonly ownerId: UserId; readonly signal: AbortSignal; readonly writerFor: WriterFor },
+  build: (fence: (stmts: BatchStmt[]) => void) => Promise<T>,
+): Promise<T> {
   for (let attempt = 0; attempt < STATS_REBUILD_ATTEMPTS; attempt++) {
     signal.throwIfAborted();
     const before = await ownerCanonSnapshot(db, ownerId);
     try {
-      return await build((stmts) => stmts.unshift(canonUnchangedStatement(db, ownerId, before)));
+      return await build((stmts) => {
+        const guard: BatchStmt[] = [];
+        guardCanonUnchanged(writerFor(guard), ownerId, before);
+        stmts.unshift(...guard);
+      });
     } catch (error) {
       const violation = isConstraintViolation(error);
       if (violation?.kind !== "not-null" || violation.statementIndex !== 0) {
@@ -130,7 +141,7 @@ async function untilCanonStable<T>(db: Db, ownerId: UserId, signal: AbortSignal,
   throw new StatsRebuildStarvedError();
 }
 
-// The owner's chats (membership, husk-excluding) is `persistence/owner-chat-scope.ts` — ONE home, shared with
+// The owner's chats (membership, husk-excluding) is `retained-chat-scope.ts` in `@orb/db/query` — ONE home, shared with
 // the on-read scans. It is reused by every per-owner scan below (the message stream, the daily
 // chats-created histogram, the library totals); `loadChatMeta`'s per-character aggregate needs its own join
 // shape (it GROUPs by participant) and carries the same arm inline.
@@ -139,34 +150,27 @@ async function untilCanonStable<T>(db: Db, ownerId: UserId, signal: AbortSignal,
 // A character-less agent-only room is un-constructable in v1, so that case is deferred, not built
 // (docs/work/0048).
 
-/** Owner-scoped canon version plus the owned-character count. Every stats-affecting live canon mutator
- *  increments `stats_canon_versions` through `applyStatsDelta` in the same batch as canon + rollups;
+/** Owner-scoped canon version. Every stats-affecting live canon mutator, a character insert or delete included,
+ *  increments `stats_canon_versions` in the same batch as its canon write;
  *  comparing again after the rollup replace closes the scan/write window without holding a transaction
  *  across the streaming reads. A write after the second snapshot is safe: its live stats delta runs after
  *  the rebuild rather than being overwritten by it. */
 export async function ownerCanonSnapshot(db: Db, ownerId: UserId): Promise<CanonSnapshot> {
-  const [row] = await db.all<CanonSnapshot>(sql`SELECT ${canonVersionOf(ownerId)} AS canonVersion, ${characterCountOf(ownerId)} AS characterCount`);
-  return row ?? { canonVersion: 0, characterCount: 0 };
+  const [row] = await db.all<CanonSnapshot>(sql`SELECT ${canonVersionOf(ownerId)} AS canonVersion`);
+  return row ?? { canonVersion: 0 };
 }
 
 export interface CanonSnapshot {
   readonly canonVersion: number;
-  readonly characterCount: number;
 }
 
 const canonVersionOf = (ownerId: UserId): SQL => sql`COALESCE((SELECT version FROM stats_canon_versions WHERE owner_id = ${ownerId}), 0)`;
-const characterCountOf = (ownerId: UserId): SQL => sql`(SELECT COUNT(*) FROM characters WHERE owner_id = ${ownerId})`;
 
-/** The replace batch's first write: it rewrites the owner's version to itself while the snapshot still holds, and
- *  writes NULL into the NOT NULL column (rolling the whole batch back) once a live write has moved it. */
-export function canonUnchangedStatement(db: Db, ownerId: UserId, before: CanonSnapshot): BatchStmt {
-  return db
-    .insert(statsCanonVersions)
-    .values({
-      ownerId,
-      version: sql`(SELECT ${canonVersionOf(ownerId)} WHERE ${canonVersionOf(ownerId)} = ${before.canonVersion} AND ${characterCountOf(ownerId)} = ${before.characterCount})`,
-    })
-    .onConflictDoUpdate({ target: statsCanonVersions.ownerId, set: { version: sql`excluded.version` } });
+/** The replace batch's first write, which spend builds: it rewrites the owner's version to itself while the snapshot
+ *  still holds, and writes NULL into the NOT NULL column (rolling the whole batch back) once a live write has moved
+ *  it. */
+export function guardCanonUnchanged(write: BoundStatsWrites, ownerId: UserId, before: CanonSnapshot): void {
+  write.guardStatsCanon({ ownerId, canonVersion: before.canonVersion });
 }
 
 /** Stream the messages of `rooms` (keyset-paged on m.id), each joined to its SELECTED variant. The rebuild scans an
@@ -386,27 +390,16 @@ async function loadChatMeta(db: Db, ownerId: UserId): Promise<ChatMeta> {
   return buildChatMeta(chatAgg, chatBuckets, { characters: chatAgg.length, ...rooms });
 }
 
-/** Atomic per-owner REPLACE: ONE db.batch of [delete ×4, insert owner_stats, ...chunked inserts] so a read
- *  never sees a half-rebuilt owner. character_stats is deleted by the owner's characters (it has no ownerId
- *  — D23). owner_stats is ALWAYS written (even all-zeros) so freshness distinguishes computed-empty. */
-async function writeOwner(db: Db, ownerId: UserId, rows: OwnerRollupRows, fence: (stmts: BatchStmt[]) => void): Promise<void> {
-  const stmts: BatchStmt[] = [
-    db.delete(characterStats).where(sql`${characterStats.characterId} IN (SELECT id FROM characters WHERE owner_id = ${ownerId})`),
-    db.delete(ownerStats).where(eq(ownerStats.ownerId, ownerId)),
-    db.delete(dailyStats).where(eq(dailyStats.ownerId, ownerId)),
-    db.delete(modelStats).where(eq(modelStats.ownerId, ownerId)),
-    db.insert(ownerStats).values(rows.ownerRow),
-  ];
-  for (const chunk of chunkInsertRows(characterStats, rows.charRows)) {
-    stmts.push(db.insert(characterStats).values(chunk));
-  }
-  for (const chunk of chunkInsertRows(dailyStats, rows.bucketRows)) {
-    stmts.push(db.insert(dailyStats).values(chunk));
-  }
-  for (const chunk of chunkInsertRows(modelStats, rows.modelRows)) {
-    stmts.push(db.insert(modelStats).values(chunk));
-  }
-  fence(stmts);
+/** Atomic per-owner REPLACE: ONE db.batch of the guard and spend's replace, so a read never sees a half-rebuilt
+ *  owner. */
+async function writeOwner(
+  db: Db,
+  run: OwnerRebuild,
+  replace: { readonly characterIds: readonly CharacterId[]; readonly rows: OwnerRollupRows },
+): Promise<void> {
+  const stmts: BatchStmt[] = [];
+  run.writerFor(stmts).replaceOwnerRollups({ ownerId: run.ownerId, ...replace });
+  run.fence(stmts);
   await db.batch(batchMany(stmts));
 }
 
@@ -429,28 +422,28 @@ interface OwnerRebuild {
   readonly ownerId: UserId;
   readonly now: number;
   readonly idSource: IdSource;
+  readonly writerFor: WriterFor;
   readonly fence: (stmts: BatchStmt[]) => void;
 }
 
 /** Replace one owner's `daily_stats` timeline from canon, in one batch, leaving every other rollup as it is. */
-async function computeOwnerTimeline(db: Db, { ownerId, now, idSource, fence }: OwnerRebuild): Promise<number> {
+async function computeOwnerTimeline(db: Db, { ownerId, now, idSource, writerFor, fence }: OwnerRebuild): Promise<number> {
   const { a, meta } = await foldOwnerCanon(db, ownerId);
   const rows = buildBucketRows({ ownerId, idSource }, a.bucketMap, meta, now);
-  const stmts: BatchStmt[] = [db.delete(dailyStats).where(eq(dailyStats.ownerId, ownerId))];
-  for (const chunk of chunkInsertRows(dailyStats, rows)) {
-    stmts.push(db.insert(dailyStats).values(chunk));
-  }
+  const stmts: BatchStmt[] = [];
+  writerFor(stmts).replaceOwnerTimeline({ ownerId, rows });
   fence(stmts);
   await db.batch(batchMany(stmts));
   return rows.length;
 }
 
-async function computeOwner(db: Db, { ownerId, now, idSource, fence }: OwnerRebuild): Promise<{ charCount: number }> {
+async function computeOwner(db: Db, run: OwnerRebuild): Promise<{ charCount: number }> {
+  const { ownerId, now, idSource } = run;
   const { a, meta } = await foldOwnerCanon(db, ownerId);
   ownerExtrema(a.owner, meta);
 
   const ownedCharacters = (await db.select({ id: characters.id }).from(characters).where(eq(characters.ownerId, ownerId))).map((row) => row.id);
   const rows = buildOwnerRows({ ownerId, ownedCharacterIds: ownedCharacters, idSource }, a, meta, now);
-  await writeOwner(db, ownerId, rows, fence);
+  await writeOwner(db, run, { characterIds: ownedCharacters, rows });
   return { charCount: rows.charRows.length };
 }

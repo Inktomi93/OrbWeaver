@@ -1,10 +1,10 @@
 // `@orb/contracts/stats` — the chat↔stats economics WIRE: `StatsDelta` (the per-canon-write increment
 // payload chat produces every turn) + `ApplyStatsDelta` (the injected-op signature stats' write
 // substrate fulfils). Lives here (not `domain/stats`) because a feature home would force an illegal
-// chat→stats sideways import; the apply IMPL lives in `packages/server/src/domain/stats/persistence/apply-delta.ts`.
+// chat→stats sideways import; the apply IMPL lives in `packages/server/src/domain/spend/persistence/apply-delta.ts`.
 
 import { DomainUnavailableError } from "@orb/kit/errors";
-import type { CharacterHandle, CharacterId, ChatId, ChatParticipantId, EmbeddingCallId, ModelId, PersonaId, UserId } from "@orb/kit/ids";
+import type { CharacterHandle, CharacterId, EmbeddingCallId, ModelId, PersonaId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
 import { z } from "zod";
@@ -430,71 +430,9 @@ export function variantUsageLegDelta(args: {
  *  generic, bound to concrete db types at the impl + injection sites. */
 export type ApplyStatsDelta<Batch, Db> = (batch: Batch, db: Db, delta: StatsDelta) => void;
 
-/** Retained-data accounting scope and its same-batch immutable membership fence. */
-export interface RetainedChatAccountingScope<Predicate> {
-  readonly ownerIds: readonly UserId[];
-  readonly characterOwnerId: UserId | null;
-  readonly predicate: Predicate;
-}
-
-/** Stats owns the membership relation; consumers neither infer ownership from host authority nor copy SQL. */
-export type ResolveRetainedChatAccountingScope<Predicate> = (
-  chatId: ChatId,
-  characterId: CharacterId | null,
-) => Promise<RetainedChatAccountingScope<Predicate>>;
-
-/** Private retained-room rebase input: the accepted copy plan, not a new ownership decision. */
-export interface RetainedChatRekeys {
-  readonly chatId: ChatId;
-  readonly seats: ReadonlyMap<ChatParticipantId, CharacterId>;
-  readonly characters: ReadonlyMap<CharacterId, CharacterId>;
-}
-
-/** A stats-owned immutable read snapshot. DB rows and SQL remain implementation-supplied generic types. */
-export interface RetainedChatRebaseSnapshot<ChatRow, SlotRow, VariantRow, Predicate> {
-  readonly chat: ChatRow;
-  readonly slots: readonly SlotRow[];
-  readonly variants: readonly VariantRow[];
-  readonly beforeOwnerIds: readonly UserId[];
-  readonly afterOwnerIds: readonly UserId[];
-  readonly beforeSeatIds: readonly CharacterId[];
-  readonly afterSeatIds: readonly CharacterId[];
-  readonly characterOwners: ReadonlyMap<CharacterId, UserId>;
-  readonly predicate: Predicate;
-}
-
-/** Canonical membership and immutable canon facts are read by stats; chat reuses its own delta builders. */
-export type ResolveRetainedChatRebase<ChatRow, SlotRow, VariantRow, Predicate> = (
-  rekeys: RetainedChatRekeys,
-) => Promise<RetainedChatRebaseSnapshot<ChatRow, SlotRow, VariantRow, Predicate> | null>;
-
-/** Repair only extrema and unsupported voice rows after an atomic retained-room rekey. */
-export type SettleRetainedChatRebase<Batch, Database> = (
-  batch: Batch,
-  db: Database,
-  scope: { readonly ownerIds: readonly UserId[]; readonly characterIds: readonly CharacterId[] },
-) => void;
-
 /** Append only the per-owner rebuild fence to an existing canon batch. Used when canon changes but no
  *  exact incremental rollup delta exists; the next reconcile must still detect the mutation. */
 export type BumpStatsCanonVersion<Batch, Db> = (batch: Batch, db: Db, ownerId: UserId) => void;
-
-/** What a delete takes out of owners' stats scope: a room, from every owner it counts for, or a character, with every
- *  started room it was its owner's last seat in. */
-export type CanonRetirementScope =
-  | { readonly kind: "room"; readonly chatId: ChatId }
-  | { readonly kind: "character"; readonly ownerId: UserId; readonly characterId: CharacterId };
-
-/** The statements a delete places around itself so the live rollups equal a rebuild over the canon it leaves. Counts
- *  and activity leave with the canon; paid spend stays and moves into the owner-stamped ledger. `beforeDelete` goes
- *  ahead of the delete, because its census reads the seats the cascade removes, and opens with a guard that rolls
- *  the batch back when a live write moved the canon it read; `afterDelete` re-derives the extrema from what is left.
- *  `refused` tells that guard's rollback apart from any other failure of the batch. */
-export interface CanonRetirement<Batch, Db> {
-  readonly beforeDelete: (batch: Batch, db: Db) => void;
-  readonly afterDelete: (batch: Batch, db: Db) => void;
-  readonly refused: (error: unknown) => Promise<boolean>;
-}
 
 /** How many times a delete prepares its retirement again after a live write moved the canon it read, before it
  *  refuses with retry later. */
@@ -511,34 +449,6 @@ export class StatsRebuildStarvedError extends DomainUnavailableError {
     super("the library kept changing while its stats were rebuilt; the live totals are unchanged, try again shortly");
   }
 }
-
-/** Read the canon a delete will take out of scope, through the delete's own connection, and plan its retirement. The
- *  caller has already authorized the delete; a refused plan is prepared again against the canon that moved. */
-export type PrepareCanonRetirement<Batch, Db> = (db: Db, scope: CanonRetirementScope) => Promise<CanonRetirement<Batch, Db>>;
-
-/** The statements a seat places around itself when it brings a started room back into its owner's stats scope, the
- *  inverse of a character delete's retirement: the counts the rebuild folds for the room return, and the retired
- *  ledger rows of its paid samples leave, since the spend they carried is still shown and the canon holds it again.
- *  `beforeSeat` opens with the same guard; `afterSeat` re-derives the owner's extrema with the seat in place. A seat
- *  in a room its owner already counts gets no statements and no guard. */
-export interface CanonAdmission<Batch, Db> {
-  readonly beforeSeat: (batch: Batch, db: Db) => void;
-  readonly afterSeat: (batch: Batch, db: Db) => void;
-  readonly refused: (error: unknown) => Promise<boolean>;
-}
-
-/** Read the room a seat is about to bring into `ownerId`'s scope and plan its admission. The caller has already
- *  authorized the seat; a refused plan is prepared again. */
-export type PrepareCanonAdmission<Batch, Db> = (db: Db, room: { readonly ownerId: UserId; readonly chatId: ChatId }) => Promise<CanonAdmission<Batch, Db>>;
-
-/** Move the owner's character count by one when a room re-points a seat onto or off `character`: `+1` when it
- *  now holds a seat in `chatId`, `-1` when it no longer does. Stats applies it only when the character holds
- *  no seat in any other started room, so a character seated in two rooms counts once. */
-export type ShiftCharacterCensus<Batch, Db> = (
-  batch: Batch,
-  db: Db,
-  shift: { readonly ownerId: UserId; readonly characterId: CharacterId; readonly chatId: ChatId; readonly direction: 1 | -1 },
-) => void;
 
 // The narrowed, already-aggregated economics results stats hands to a consumer (discovery's insights)
 // through an injected op — the raw `message_variants` economics row is unspellable outside stats, so a
@@ -957,3 +867,139 @@ export type CharacterEconomicsOp = (ownerId: UserId) => Promise<CharacterEconomi
 
 /** Per-(character, model) selected-variant economics, owner-scoped. */
 export type CharacterModelEconomicsOp = (ownerId: UserId) => Promise<CharacterModelEconomics[]>;
+
+// The statements spend builds for the stats aggregator's writes to the rollup, timeline and ledger tables (D337): stats
+// folds canon and decides each value, spend builds every statement that writes its tables, and stats places them in its
+// batch. A value that must be read inside the batch, after its earlier statements, arrives as a stats-built `Operand`
+// (a SQL fragment over the tables stats reads), which spend places without reading it.
+
+/** What a canon retirement does with an additive rollup column: "retire" takes it away with the leaving canon, "keep"
+ *  leaves it on the live rollups, because the ledger rows carry that spend. */
+export type RollupDisposition = "retire" | "keep";
+
+/** The additive columns of a timeline row and what a retirement does with each. The stats fold names the same fields,
+ *  so a fold field missing here fails the grain's types. */
+export const DAILY_STATS_GRAIN = {
+  userTurns: "retire",
+  assistantTurns: "retire",
+  systemTurns: "retire",
+  swipes: "retire",
+  userWords: "retire",
+  assistantWords: "retire",
+  tokensIn: "retire",
+  tokensOut: "retire",
+  tokensInMeasuredSamples: "retire",
+  tokensInEstimatedSamples: "retire",
+  tokensOutMeasuredSamples: "retire",
+  tokensOutEstimatedSamples: "retire",
+  genTimeMs: "retire",
+  costUsd: "keep",
+  costSamples: "keep",
+  notionalCostSamples: "keep",
+  estimatedCostUsd: "keep",
+} as const satisfies Readonly<Record<string, RollupDisposition>>;
+
+/** The additive columns of a model row and what a retirement does with each. */
+export const MODEL_STATS_GRAIN = {
+  generations: "retire",
+  tokensIn: "retire",
+  tokensOut: "retire",
+  tokensInMeasuredSamples: "retire",
+  tokensInEstimatedSamples: "retire",
+  tokensOutMeasuredSamples: "retire",
+  tokensOutEstimatedSamples: "retire",
+  genTimeMs: "retire",
+  genSamples: "retire",
+  reasoningGenerations: "retire",
+  reasoningMs: "retire",
+  costUsd: "keep",
+  costSamples: "keep",
+  notionalCostSamples: "keep",
+  estimatedCostUsd: "keep",
+  cacheReadTokens: "retire",
+  cacheWriteTokens: "retire",
+} as const satisfies Readonly<Record<string, RollupDisposition>>;
+
+/** The columns that decide a timeline row is empty: a row whose every one reads zero is a row a rebuild would not
+ *  write. A retirement never moves `chatsCreated` by disposition; it moves it by the rooms leaving. */
+export const DAILY_STATS_ADDITIVE_COLUMNS = [...(Object.keys(DAILY_STATS_GRAIN) as (keyof typeof DAILY_STATS_GRAIN)[]), "chatsCreated"] as const;
+
+/** The columns that decide a model row is empty, under the same rule as the timeline's. */
+export const MODEL_STATS_ADDITIVE_COLUMNS = Object.keys(MODEL_STATS_GRAIN) as readonly (keyof typeof MODEL_STATS_GRAIN)[];
+
+/** Signed moves of a row's additive columns, by column name: a retirement moves down, an admission up. */
+export type RollupMoves<Column extends string> = Readonly<Partial<Record<Column, number>>>;
+
+/** One owner's moves across every rollup grain. With `recreateAt`, a timeline or model row a retirement deleted is
+ *  inserted again from its moves, stamped then; without it, only existing rows move. */
+export interface RollupShift<OwnerColumn extends string, CharacterColumn extends string> {
+  readonly ownerId: UserId;
+  readonly owner: RollupMoves<OwnerColumn>;
+  readonly buckets: readonly { readonly bucketStart: number; readonly moves: RollupMoves<(typeof DAILY_STATS_ADDITIVE_COLUMNS)[number]> }[];
+  readonly models: readonly {
+    readonly model: ModelId;
+    readonly provider: ProviderId | null;
+    readonly moves: RollupMoves<(typeof MODEL_STATS_ADDITIVE_COLUMNS)[number]>;
+  }[];
+  readonly characters: readonly { readonly characterId: CharacterId; readonly moves: RollupMoves<CharacterColumn> }[];
+  readonly recreateAt?: number;
+}
+
+export type ShiftStatsRollups<Batch, Db, OwnerColumn extends string, CharacterColumn extends string> = (
+  batch: Batch,
+  db: Db,
+  shift: RollupShift<OwnerColumn, CharacterColumn>,
+) => void;
+
+/** A retirement's paid samples enter the ledger as `retired-canon` rows; an admission takes one equal row out per sample. */
+export type MoveRetiredSpend<Batch, Db> = (batch: Batch, db: Db, moved: { readonly ownerId: UserId; readonly spends: readonly RetiredSpend[] }) => void;
+
+/** The guard a batch that replaces or moves an owner's rollups opens with: it rewrites the owner's canon version to
+ *  itself while the version still equals `canonVersion`, and writes NULL into the NOT NULL column (rolling the batch
+ *  back) once a live write has moved it. */
+export type GuardStatsCanon<Batch, Db> = (batch: Batch, db: Db, guard: { readonly ownerId: UserId; readonly canonVersion: number }) => void;
+
+/** An owner's four rollups replaced whole by a rebuild: the character rows of `characterIds`, then the owner, timeline
+ *  and model rows. */
+export type ReplaceOwnerRollups<Batch, Db, Rows> = (
+  batch: Batch,
+  db: Db,
+  replace: { readonly ownerId: UserId; readonly characterIds: readonly CharacterId[]; readonly rows: Rows },
+) => void;
+
+/** An owner's timeline replaced whole, leaving every other rollup as it is. */
+export type ReplaceOwnerTimeline<Batch, Db, Row> = (batch: Batch, db: Db, replace: { readonly ownerId: UserId; readonly rows: readonly Row[] }) => void;
+
+/** Move the owner's character count by `direction` when `when`, read inside the batch, holds. */
+export type ShiftCharacterCount<Batch, Db, Operand> = (
+  batch: Batch,
+  db: Db,
+  shift: { readonly ownerId: UserId; readonly direction: 1 | -1; readonly when: Operand },
+) => void;
+
+/** The extrema a settle re-derives inside the batch, after its delete or rekey: each value is read there. A timeline or
+ *  model row left all zero is deleted, and a character row is deleted when `gone` holds. */
+export interface RollupExtrema<Operand> {
+  readonly owners: readonly {
+    readonly ownerId: UserId;
+    readonly firstChatAt: Operand;
+    readonly lastActivityAt: Operand;
+    readonly maxContextTokens: Operand;
+  }[];
+  readonly characters: readonly {
+    readonly characterId: CharacterId;
+    readonly firstChatAt: Operand;
+    readonly lastActivityAt: Operand;
+    readonly gone: Operand;
+  }[];
+}
+
+export type SettleRollupExtrema<Batch, Db, Operand> = (batch: Batch, db: Db, extrema: RollupExtrema<Operand>) => void;
+
+/** A rebuild's four row sets for one owner. */
+export interface OwnerRollupRows<OwnerRow, CharacterRow, BucketRow, ModelRow> {
+  readonly ownerRow: OwnerRow;
+  readonly charRows: readonly CharacterRow[];
+  readonly bucketRows: readonly BucketRow[];
+  readonly modelRows: readonly ModelRow[];
+}

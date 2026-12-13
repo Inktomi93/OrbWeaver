@@ -1,5 +1,5 @@
 import type { UserId } from "@orb/kit/ids";
-import { isOwner } from "#domain/admin";
+import { isOwner } from "#domain/guards";
 import type { SessionsService } from "#domain/sessions";
 import { createHostPrincipalResolver } from "./seam.ts";
 

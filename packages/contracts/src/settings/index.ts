@@ -1325,3 +1325,6 @@ export type OwnedBackgroundHashes = (ownerId: UserId) => Promise<ReadonlySet<str
 
 /** An external background added with no URL. */
 export const BACKGROUND_URL_EMPTY_OP_CODE = "background_url_empty" as const;
+
+/** Is the memory subsystem on for this host? */
+export type IsMemoryEnabledOp = (hostUserId: UserId) => Promise<boolean>;

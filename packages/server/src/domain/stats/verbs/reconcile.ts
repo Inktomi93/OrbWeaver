@@ -3,8 +3,8 @@
 // the ALL-OWNERS bulk sweep (single-active lock + run history), while a user asking "recompute my stats"
 // gets an answer in the same request instead of a queued row to babysit.
 //
-// The op has ONE home either way — `persistence/rebuild-from-canon.reconcileStats` — and this path was already
-// proven in production: the import post-settle calls the very same function awaited.
+// The op has ONE home either way — the rebuild from canon in `../persistence/rebuild-from-canon.ts`, bound as
+// `ctx.rebuildFromCanon` — and the import post-settle runs the very same rebuild awaited.
 //
 // SCOPE: `ownerId` is the resolved `Principal.userId` at the router (never client input), so a caller can
 // only ever rebuild its own rollups; owner enumeration inside the rebuild is membership-derived from the
@@ -19,13 +19,13 @@ import type { ReconcileStatsResult } from "@orb/contracts/stats";
 import type { UserId } from "@orb/kit/ids";
 import type { ReconcileInFlight } from "../contract/reconcile-in-flight.ts";
 import type { StatsContext, StatsService } from "../contract/service.ts";
-import { reconcileOwnerStats } from "../persistence/reconcile-owner.ts";
 
 export function createReconcile(ctx: StatsContext, inFlight: ReconcileInFlight): Pick<StatsService, "reconcile"> {
   async function reconcile(ownerId: UserId): Promise<ReconcileStatsResult> {
     // Every click for this owner joins the one running rebuild, so no one caller's cancel may end it.
     const signal = new AbortController().signal;
-    return await inFlight.run(ownerId, () => reconcileOwnerStats(ctx.db, { ownerId, now: ctx.now, idSource: ctx.idSource, signal }));
+    // Always one owner: the caller-scoped path never inherits the workload's all-owners sweep.
+    return await inFlight.run(ownerId, () => ctx.rebuildFromCanon({ ownerId, signal }));
   }
   return { reconcile };
 }

@@ -11,7 +11,7 @@ import { createSerialLanes } from "@orb/kit/serial-lanes";
 import type { Clock, ScheduleOp, TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
 import type { AdminService } from "#domain/admin";
-import { can, createPluginDistributionRecipients, createPluginUserHandles } from "#domain/admin";
+import { createPluginDistributionRecipients, createPluginUserHandles } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import { createPluginAssetReads } from "#domain/assets";
 import type { AutomationOps, AutomationService } from "#domain/automation";
@@ -29,6 +29,7 @@ import { findPluginCardData, readPluginCardData, writePluginCardData } from "#do
 import { createPluginChatAuthority, createWiredChatGuards, emitPictureWarnings, loadPresentHostUserId } from "#domain/chat";
 import type { ConnectionService } from "#domain/connection";
 import type { DatabankService } from "#domain/databank";
+import { can } from "#domain/guards";
 import type { ImageryService } from "#domain/imagery";
 import type { NotificationsService } from "#domain/notifications";
 import { createPluginNotificationDelivery, createRecordAndPublishNotification } from "#domain/notifications";

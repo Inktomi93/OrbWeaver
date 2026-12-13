@@ -13,6 +13,7 @@ import { createGetUserSettings } from "./verbs/get-user-settings.ts";
 import { createGlobalSettings } from "./verbs/global-settings.ts";
 import { createImportTheme } from "./verbs/import-theme.ts";
 import { createImportThemeFile } from "./verbs/import-theme-file.ts";
+import { createIsMemoryEnabled } from "./verbs/is-memory-enabled.ts";
 import { createListThemes } from "./verbs/list-themes.ts";
 import { createLoadUserSettings } from "./verbs/load-user-settings.ts";
 import { createPromoteTheme } from "./verbs/promote-theme.ts";
@@ -31,6 +32,7 @@ export function createSettingsService(input: SettingsAssemblyContext): SettingsS
     resetUserConfig: createResetUserConfig(ctx),
     addExternalBackground: createAddExternalBackground(ctx),
     loadUserSettings: createLoadUserSettings(ctx),
+    isMemoryEnabled: createIsMemoryEnabled(ctx),
     getVersion: createGetVersion(ctx),
     checkForUpdate: createCheckForUpdate(ctx),
     getGlobalSetting: globalSettings.getGlobalSetting,

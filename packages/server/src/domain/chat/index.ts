@@ -6,7 +6,6 @@ export { createActiveTurns } from "./active-turns.ts";
 export { createTurnPersonaResolver } from "./assembly/turn-personas.ts";
 export { createChatBus } from "./bus.ts";
 export { createChatBoundBackfillOps } from "./context.ts";
-export type { ChatBoundBackfillOps } from "./contract/bound-backfill.ts";
 export type {
   ChatServiceDeps,
   ExtractQuietDeps,
@@ -35,7 +34,7 @@ export type {
 export type { ChatAssemblyContext } from "./contract/wiring.ts";
 export type { ChatWorkloadDeps } from "./contract/workloads.ts";
 export { createRunChatTurnBridge } from "./engine/provider-bridge.ts";
-export { createWiredChatGuards } from "./guard.ts";
+export { createPersonaRoomGate, createWiredChatGuards } from "./guard.ts";
 export { SUMMARIZE_TRANSCRIPT_MARKER } from "./memory/generate/substrate/prompts.ts";
 export { consolidationHash } from "./memory/generate/substrate/transcript.ts";
 export { createImportMemoryStrikes } from "./memory/persistence/import-strikes.ts";
@@ -104,6 +103,7 @@ export { buildChatToolOps } from "./verbs/create-tool-ops.ts";
 // root; each is principal-free (rpg gates game authority) and teaches chat nothing rpg-shaped.
 // The `chatsChanged` member fan wired onto `ChatContext.emitChatChanged`; compose injects the user bus.
 export { createEmitChatChanged } from "./verbs/emit-chat-changed.ts";
+export { createEmptyMemoryScope } from "./verbs/empty-memory-scope.ts";
 export { emitPictureWarnings } from "./verbs/generate-image.ts";
 export { createGenerationObservationSink } from "./verbs/generation-observation-sink.ts";
 export { createGetMembership } from "./verbs/get-membership.ts";

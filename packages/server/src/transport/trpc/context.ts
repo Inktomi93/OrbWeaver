@@ -16,6 +16,7 @@ import type { ConnectionService } from "#domain/connection";
 import type { CredentialsService } from "#domain/credentials";
 import type { DatabankService } from "#domain/databank";
 import type { DiscoveryService } from "#domain/discovery";
+import type { GalleryService } from "#domain/gallery";
 import type { ImageryService } from "#domain/imagery";
 import type { NotificationsService } from "#domain/notifications";
 import type { PersonaService } from "#domain/persona";
@@ -55,6 +56,7 @@ export interface Services {
   readonly credentials: CredentialsService;
   readonly databank: DatabankService;
   readonly discovery: DiscoveryService;
+  readonly gallery: GalleryService;
   readonly imagery: ImageryService;
   readonly notifications: NotificationsService;
   readonly persona: PersonaService;

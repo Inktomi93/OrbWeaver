@@ -63,7 +63,7 @@ test.for([
   const entry =
     "owner" in row
       ? `${SERVER}/${row.owner}`
-      : `${SERVER}/domain/${"kernel" in row ? "admin/guard.ts" : `chat/${"barrel" in row ? "substrate" : "verbs"}/probe${"generated" in row ? ".gen" : ""}.ts`}`;
+      : `${SERVER}/domain/${"kernel" in row ? "guards/guard.ts" : `chat/${"barrel" in row ? "substrate" : "verbs"}/probe${"generated" in row ? ".gen" : ""}.ts`}`;
   const target = "target" in row ? row.target : DECODER;
   const source = JSON.stringify(relative(dirname(entry), target));
   const root = await plantedTree({

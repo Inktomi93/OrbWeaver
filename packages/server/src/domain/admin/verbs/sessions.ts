@@ -13,13 +13,13 @@ import type { UserId } from "@orb/kit/ids";
 import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { AdminActorParams, ListSessionsParams, RevokeSessionParams, RevokeUserSessionsParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { isBootstrapOwnerRole, isOwner, requireAdmin } from "../guard.ts";
 import { loadUser } from "../persistence/queries.ts";
 import { loadSessionUserId } from "../persistence/sessions.ts";
 
 type SessionVerbs = Pick<AdminService, "listSessions" | "revokeSession" | "revokeUserSessions">;
 
 export function createSessions(ctx: AdminContext): SessionVerbs {
+  const { isBootstrapOwnerRole, isOwner, requireAdmin } = ctx.guards;
   // Whether this caller may not touch `userId`'s sessions: the owner's, to anyone but the owner.
   const ownerTargetRefused = async (params: AdminActorParams, userId: UserId): Promise<boolean> => {
     const target = await loadUser(ctx.db, userId);

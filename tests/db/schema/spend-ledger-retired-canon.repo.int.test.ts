@@ -1,6 +1,6 @@
 // The retired-canon migration rebuilds the ledger table: every row of the earlier kinds keeps its id, owner, kind,
 // cost and time, and arrives with no model, no provider and not notional; the rebuilt table then admits retired canon.
-// @subject packages/db/src/schema/stats.ts
+// @subject packages/db/src/schema/spend.ts
 // @subject packages/db/src/migrations/0015_spend-ledger-retired-canon.sql
 import type { SpendLedgerKind } from "@orb/contracts/stats";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";

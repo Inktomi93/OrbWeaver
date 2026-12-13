@@ -13,7 +13,7 @@ plan: checked-law
 
 ## What
 
-Comments such as `domain/stats/write/ledger-spend.ts` in packages/db/src/schema/stats.ts and `write/apply-delta.ts` in a domain service header are neither rooted nor relative. The cite grammar does not resolve them, and the move codemod does not rewrite them. Spell each as a rooted cite, and decide whether a lint rule refuses a path-shaped comment token that is not a cite.
+Comments such as `domain/spend/write/ledger-spend.ts` in packages/db/src/schema/spend.ts and `write/apply-delta.ts` in a domain service header are neither rooted nor relative. The cite grammar does not resolve them, and the move codemod does not rewrite them. Spell each as a rooted cite, and decide whether a lint rule refuses a path-shaped comment token that is not a cite.
 
 ## Why
 

@@ -22,7 +22,7 @@ A buddy build is a durable, capped, unattended job.
 
 **The job and its caps.**
 
-- A build is a durable job in the workloads domain (D117). It survives an idle or closed tab, and after a restart it resumes or fails with a named reason. Each build charges the spend ledger in `packages/server/src/domain/stats/write/ledger-spend.ts`.
+- A build is a durable job in the workloads domain (D117). It survives an idle or closed tab, and after a restart it resumes or fails with a named reason. Each build charges the spend ledger in `packages/server/src/domain/spend/write/ledger-spend.ts`.
 - Building happens only in a workspace: `buddy.send` queues a build, and every model call in a workspace meets its limit.
 - Chat is its own area. `buddy.chat` runs a turn with only the chat area's tools (D363), records it in `buddy_chat_entries` and charges the ledger. No workspace limit meters it, and it never reaches a workspace tool.
 - A build's row is its owner's alone. An admin meets another user's build as not found at every workloads door. The admin's control over builds is the instance switch, which stops a running build at its next step and fails a queued one.

@@ -667,7 +667,7 @@ export interface RpgContext {
   readonly ids: RpgIdMints;
   readonly staging: RpgStagingStore;
   readonly handWrites: RpgHandWrites;
-  /** The ONE privilege-decision kernel (`domain/admin/guard.ts::can`, injected — never an admin import; the
+  /** The ONE privilege-decision kernel (`domain/guards/guard.ts::can`, injected — never an admin import; the
    *  `AutomationContext.can` precedent). rpg RESOLVES membership itself (`getMembership`, below) and hands the
    *  resolved role to the kernel for the VERDICT — Spine-Identity-and-Auth invariant 6: `role === "host"` is compared inside
    *  `can()` and nowhere else. Pure + principal-explicit per call, so no caller can be dropped. rpg's `guard.ts`

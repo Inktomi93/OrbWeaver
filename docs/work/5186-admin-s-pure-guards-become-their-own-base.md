@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Split `packages/server/src/domain/admin/guard.ts` (`requireAdmin`, `requireOwner`, `isAdmin`, pure) into a base-tier domain that workloads, settings, share, connection and tool-use use, and leave user management (which uses sessions, character and embeddings, `packages/server/src/entry/compose/admin.ts`) as an aggregator. Move the tool-use and export builds out of `buildAdmin`. Evidence: `reports/scout/2026-12-09-domain-placement.md`.
+Split `packages/server/src/domain/guards/guard.ts` (`requireAdmin`, `requireOwner`, `isAdmin`, pure) into a base-tier domain that workloads, settings, share, connection and tool-use use, and leave user management (which uses sessions, character and embeddings, `packages/server/src/entry/compose/admin.ts`) as an aggregator. Move the tool-use and export builds out of `buildAdmin`. Evidence: `reports/scout/2026-12-09-domain-placement.md`.
 
 ## Why
 

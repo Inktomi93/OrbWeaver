@@ -7,11 +7,11 @@
 //
 // Retained owner/voice attribution is projected by retainedCanonDeltas; funding remains the frozen host.
 
-import type { MessageView, TokenProvenance, VariantMetadata } from "@orb/contracts/chat";
+import type { MessageView, RetainedChatRekeys, TokenProvenance, VariantMetadata } from "@orb/contracts/chat";
 import { legacyNotionalCostSamples, VARIANT_METADATA_REASONING_MS_KEY } from "@orb/contracts/chat";
 import type { GenerationUsageLeg } from "@orb/contracts/inference";
 import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
-import type { RetainedChatRekeys, StatsDelta } from "@orb/contracts/stats";
+import type { StatsDelta } from "@orb/contracts/stats";
 import { variantUsageLegDelta } from "@orb/contracts/stats";
 import type { messageVariants } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";

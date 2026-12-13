@@ -4,7 +4,7 @@
 // so a rebuild, a second rebuild and a restore of the same library onto itself all show the same totals.
 // @subject packages/server/src/domain/stats/persistence/retire-canon.ts
 // @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
-// @subject packages/server/src/domain/stats/persistence/spend-ledger-portability.ts
+// @subject packages/server/src/domain/spend/persistence/spend-ledger-portability.ts
 // @subject packages/server/src/domain/stats/substrate/rebuild-rollups.ts
 // @subject packages/server/src/domain/character/persistence/card.ts
 // @subject packages/server/src/domain/chat/verbs/chat-lifecycle.ts

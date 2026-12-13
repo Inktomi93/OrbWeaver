@@ -6,7 +6,7 @@
 // @subject packages/server/src/domain/import/loader/collect.ts
 // @subject packages/server/src/domain/import/loader/profile-directory.ts
 // @subject packages/server/src/domain/databank/verbs/import-attached.ts
-// @subject packages/server/src/domain/assets/verbs/import-gallery-image.ts
+// @subject packages/server/src/domain/gallery/verbs/import-gallery-image.ts
 // @subject packages/server/src/primitives/serde/databank/index.ts
 
 import { readFile } from "node:fs/promises";
@@ -66,7 +66,7 @@ async function galleryAdded(root: ServerTestHarness, before: ReadonlySet<string>
 }
 
 async function galleryIds(root: ServerTestHarness): Promise<ReadonlySet<string>> {
-  const items = await root.services.assets.listGallery({ principal: await root.requestPrincipalFor(root.ownerId), limit: 100 });
+  const items = await root.services.gallery.listGallery({ principal: await root.requestPrincipalFor(root.ownerId), limit: 100 });
   return new Set(items.map((item) => item.galleryItemId));
 }
 

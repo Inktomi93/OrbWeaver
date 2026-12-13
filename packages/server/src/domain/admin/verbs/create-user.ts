@@ -23,7 +23,6 @@ import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { CreateUserParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
 import type { AdminUserData } from "../contract/views.ts";
-import { can, isBootstrapOwnerRoleCode } from "../guard.ts";
 import { commitAuditedWrite } from "../persistence/audited-write.ts";
 import { loadUser } from "../persistence/queries.ts";
 
@@ -32,13 +31,13 @@ const LIMIT_ONE = 1;
 
 /** The authority required to mint the requested role: the identity contracts name the global action that grants
  *  it, so a regular `user` is delegated-admin work and anything elevated is owner-only, the gate `setRole` uses. */
-function requireMintAuthority(principal: Principal, role: UserRole): void {
-  can(principal, roleGrantAction(role), { kind: "global" });
+function requireMintAuthority(guards: AdminContext["guards"], principal: Principal, role: UserRole): void {
+  guards.can(principal, roleGrantAction(role), { kind: "global" });
 }
 
 /** Validate the create params into a clean `handle`, throwing the typed reason on each failure. The
  *  requested `role` is derived + authorized by `requireMintAuthority` BEFORE this runs. */
-function validateCreate(params: CreateUserParams, role: UserRole, isReservedHandle: (handle: Handle) => boolean): Handle {
+function validateCreate(ctx: AdminContext, params: CreateUserParams, role: UserRole): Handle {
   const handle = params.handle.trim();
   if (handle.length === 0) {
     throw new DomainOperationError(ADMIN_OP_CODES.invalidHandle, "handle must not be empty");
@@ -51,13 +50,13 @@ function validateCreate(params: CreateUserParams, role: UserRole, isReservedHand
   }
   const parsed = handleSchema.parse(handle);
   // D258: an account holding the owner seed key, or a look-alike, becomes the owner at the next seeded-mode boot.
-  if (isReservedHandle(parsed)) {
+  if (ctx.sessions.isReservedHandle(parsed)) {
     throw new DomainOperationError(ADMIN_OP_CODES.invalidHandle, "handle is reserved for the owner (an OWNER_HANDLES seed key or a look-alike of one)");
   }
 
   // The owner is the immutable bootstrap row — never minted through admin. Refuses even the owner caller,
   // so a second owner can never be minted.
-  if (isBootstrapOwnerRoleCode(role)) {
+  if (ctx.guards.isBootstrapOwnerRoleCode(role)) {
     throw new DomainOperationError(ADMIN_OP_CODES.cannotGrantOwner, "the owner role cannot be assigned to a newly created user");
   }
   if (params.password.length < MIN_PASSWORD_LENGTH) {
@@ -116,8 +115,8 @@ export function createCreateUser(ctx: AdminContext): AdminService["createUser"] 
   return async (params: CreateUserParams) => {
     const role = params.role ?? DEFAULT_ROLE;
     // Authorize before validating: the requested role selects the gate.
-    requireMintAuthority(params.principal, role);
-    const handle = validateCreate(params, role, ctx.sessions.isReservedHandle);
+    requireMintAuthority(ctx.guards, params.principal, role);
+    const handle = validateCreate(ctx, params, role);
 
     // Friendly pre-check on the handle key (D257: a case variant or look-alike is the same handle) — the
     // key's unique index + the TOCTOU translation in insertLocalUser are the real defense.

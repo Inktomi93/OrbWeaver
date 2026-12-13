@@ -128,9 +128,6 @@ export interface RoomRunAs {
  *  portrait or named subject while the host's member-pictures switch is off. */
 export type ResolveRoomRunAsOp = (caller: Principal, chatId: ChatId, ask: RoomPictureAsk) => Promise<RoomRunAs>;
 
-/** Is the memory subsystem on for this host? */
-export type IsMemoryEnabledOp = (hostUserId: UserId) => Promise<boolean>;
-
 export type ResolveSeatDecosOp = (params: {
   readonly ownerId: UserId;
   readonly characterIds: readonly CharacterId[];

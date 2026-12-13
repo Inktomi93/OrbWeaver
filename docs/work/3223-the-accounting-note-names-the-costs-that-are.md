@@ -13,7 +13,7 @@ plan: stats-and-spend
 
 ## What
 
-`packages/client/src/features/stats/lib/analytics-copy.ts` says prompt extraction and captioning costs are omitted, while the spend ledger header in `packages/db/src/schema/stats.ts` says the ledger records exactly those calls. State in the copy what the totals include and what they leave out.
+`packages/client/src/features/stats/lib/analytics-copy.ts` says prompt extraction and captioning costs are omitted, while the spend ledger header in `packages/db/src/schema/spend.ts` says the ledger records exactly those calls. State in the copy what the totals include and what they leave out.
 
 ## Why
 
