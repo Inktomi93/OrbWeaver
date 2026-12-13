@@ -155,8 +155,9 @@ export type SummarizeOp = (funderUserId: UserId, ...args: Parameters<RoleClients
 /** The room's preset generation params for a quiet generation, which runs on the CHAT connection and so on the
  *  preset the turn runs: the same ladder (a game's GM-voice preset, else the host's default). Resolved at the entry
  *  root (chat never reads the preset domain); a hostless/stale room degrades to the system-default params.
- *  `maxContextTokens` sets the window on a route that sends one, so the pass runs the turn's own. */
-export type ResolveChatPresetParamsOp = (chatId: ChatId) => Promise<RolePresetParams & Pick<UserIntent, "maxContextTokens">>;
+ *  `maxContextTokens` sets the window on a route that sends one, so the pass runs the turn's own; `compaction` is the
+ *  preset's compaction setting the manual pass reads. */
+export type ResolveChatPresetParamsOp = (chatId: ChatId) => Promise<RolePresetParams & Pick<UserIntent, "maxContextTokens" | "compaction">>;
 
 /** B7 — a user's per-user reaction defaults, picked off the same schema-real `UserSettings.chat` arm the
  *  turn path consumes as `ChatBehaviorInputs` (never a re-spelled shape). The op half of

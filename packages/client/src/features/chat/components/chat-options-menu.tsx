@@ -40,7 +40,7 @@ import {
   openCharacterGallery,
   selectChat,
 } from "#state";
-import { useArchiveChat, useDeleteChat, useSetGameEngaged, useStartGame, useUpdateChatTitle } from "../hooks/use-chat-row-mutations.ts";
+import { useArchiveChat, useCompactChat, useDeleteChat, useSetGameEngaged, useStartGame, useUpdateChatTitle } from "../hooks/use-chat-row-mutations.ts";
 import { useSelfLeave } from "../hooks/use-membership-mutations.ts";
 import { chatActionsForScope } from "../lib/chat-actions.ts";
 import {
@@ -210,10 +210,12 @@ function ParentChatItem({ chatId }: { readonly chatId: ChatId }): ReactElement |
 function OpenActionItems({
   chatId,
   setArchived,
+  onCompact,
   viewerIsHost,
 }: {
   readonly chatId: ChatId;
   readonly setArchived: (archived: boolean) => void;
+  readonly onCompact: () => void;
   readonly viewerIsHost: boolean | undefined;
 }): ReactElement | null {
   const trpc = useTRPC();
@@ -223,7 +225,7 @@ function OpenActionItems({
   if (viewerIsHost !== true || archived === undefined) {
     return null;
   }
-  const handlers: Readonly<Record<(typeof CHAT_OPEN_ACTIONS)[number]["id"], () => void>> = { archive: (): void => setArchived(!archived) };
+  const handlers: Readonly<Record<(typeof CHAT_OPEN_ACTIONS)[number]["id"], () => void>> = { compact: onCompact, archive: (): void => setArchived(!archived) };
   return (
     <>
       {CHAT_OPEN_ACTIONS.map((action) => (
@@ -262,6 +264,7 @@ export function ChatOptionsMenu({ chatId, title, characters, galleryCharacters, 
   const updateTitle = useUpdateChatTitle({ trpc, invalidation });
   const deleteChat = useDeleteChat({ trpc, invalidation });
   const archiveChat = useArchiveChat({ trpc, invalidation });
+  const compactChat = useCompactChat({ trpc, invalidation });
   const selfLeave = useSelfLeave({ trpc, invalidation, failureShownInline: "the leave-chat confirm's alert line" });
   // "New chat with the same characters" is a CREATION, and creation is one shared client seam (`#data`), never a
   // store write that hands a rowless room to the chat surface.
@@ -378,7 +381,12 @@ export function ChatOptionsMenu({ chatId, title, characters, galleryCharacters, 
           <Icon icon={ListChecks} size="sm" />
           {CHAT_SELECT_MESSAGES_NAME}
         </MenuItem>
-        <OpenActionItems chatId={chatId} viewerIsHost={viewerIsHost} setArchived={(archived): void => archiveChat.mutate({ chatId, archived })} />
+        <OpenActionItems
+          chatId={chatId}
+          viewerIsHost={viewerIsHost}
+          setArchived={(archived): void => archiveChat.mutate({ chatId, archived })}
+          onCompact={(): void => compactChat.mutate({ chatId })}
+        />
 
         <MenuSeparator />
         <TrailingItems onRename={viewerIsHost === true ? openRename : undefined} />

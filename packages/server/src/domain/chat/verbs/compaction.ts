@@ -20,7 +20,7 @@
 // not the resolved speaker name — richer per-speaker labeling is a later refinement.
 
 import type { UserIntent } from "@orb/contracts/preset";
-import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
+import { DEFAULT_COMPACT_INSTRUCTIONS, SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import { chats } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -37,7 +37,7 @@ import type { CompactResult } from "../contract/results.ts";
 import type { ChatService } from "../contract/service.ts";
 import { requireHost } from "../guard.ts";
 import { loadParticipants } from "../persistence/participants-read.ts";
-import { loadCanonHistoryAfter, loadChatRow } from "../persistence/queries.ts";
+import { loadCanonHistoryAfter, loadChatRow, loadMaxMessageSeq } from "../persistence/queries.ts";
 import { hostConsentOf } from "../substrate/participants-humans.ts";
 import { isPromptEligible } from "../substrate/prompt-eligibility.ts";
 
@@ -250,7 +250,19 @@ function createCompact(ctx: ChatContext, deps: CompactionDeps, runCompaction: En
       throw new ChatHostWithoutConsentError(chatId);
     }
     const connection = await deps.resolveConnection({ funderUserId: consent.hostUserId, signal });
-    const result = await runCompaction({ chatId, connection, ownerId: principal.userId, signal, ...(instructions !== undefined ? { instructions } : {}) });
+    // The room preset owns compaction: a verbatim tail it sets holds the newest rows out of the marker, as the
+    // engine's pass does, and its instructions steer a pass the host gave none. With no tail set the host's press
+    // covers through the newest row; the engine's default tail is a floor for its own automatic pass.
+    const compaction = (await ctx.resolveChatPresetParams(chatId)).compaction;
+    const verbatimTail = compaction?.verbatimTail;
+    const result = await runCompaction({
+      chatId,
+      connection,
+      ownerId: principal.userId,
+      ...(verbatimTail === undefined ? {} : { coveragePoint: (await loadMaxMessageSeq(ctx.db, chatId)) - verbatimTail }),
+      instructions: instructions ?? compaction?.instructions ?? DEFAULT_COMPACT_INSTRUCTIONS,
+      signal,
+    });
     await deps.emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     return result;
   };

@@ -161,6 +161,8 @@ export {
   cardFrameMintResponseSchema,
   cardFrameUrl,
 } from "./card-frame.ts";
+export type { CompactResult } from "./compaction.ts";
+export { compactResultSchema } from "./compaction.ts";
 export type { CardTrust, ContentSpansToBlocksOptions, MessageContentBlock } from "./content-blocks.ts";
 export { contentSpansToBlocks } from "./content-blocks.ts";
 export type { ContentClassPolicy } from "./content-classes.ts";

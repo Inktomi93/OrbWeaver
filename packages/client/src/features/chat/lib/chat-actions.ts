@@ -4,8 +4,8 @@
 // `open` slice.
 
 import type { LucideIcon } from "@orb/ui/icons";
-import { Archive } from "@orb/ui/icons";
-import { chatArchiveToggleName } from "./chat-surface-names.ts";
+import { Archive, ScrollText } from "@orb/ui/icons";
+import { CHAT_COMPACT_NAME, chatArchiveToggleName } from "./chat-surface-names.ts";
 
 const CHAT_ACTION_SCOPES = ["open"] as const;
 
@@ -13,7 +13,7 @@ type ChatActionScope = (typeof CHAT_ACTION_SCOPES)[number];
 
 // Which verbs each surface offers, in its render order.
 const CHAT_ACTION_SCOPE_IDS = {
-  open: ["archive"],
+  open: ["compact", "archive"],
 } as const satisfies Readonly<Record<ChatActionScope, readonly string[]>>;
 
 type ChatActionId = (typeof CHAT_ACTION_SCOPE_IDS)[ChatActionScope][number];
@@ -30,6 +30,7 @@ export interface ChatActionDef<Id extends ChatActionId = ChatActionId> {
 
 // The vocabulary; the mapped `Id` pins each entry's own `id` to its key.
 const CHAT_ACTIONS: { readonly [Id in ChatActionId]: ChatActionDef<Id> } = {
+  compact: { id: "compact", label: () => CHAT_COMPACT_NAME, glyph: ScrollText },
   archive: { id: "archive", label: ({ archived }) => chatArchiveToggleName(archived), glyph: Archive },
 };
 
