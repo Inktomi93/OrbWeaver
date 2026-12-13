@@ -2,7 +2,7 @@
 import type { CharacterDetail, CreateCharacterInput } from "@orb/contracts/character";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GroupConfigInput } from "@orb/contracts/chat";
-import type { Principal } from "@orb/contracts/identity";
+import type { RequestPrincipal } from "@orb/contracts/identity";
 import type { CreatePersonaInput } from "@orb/contracts/persona";
 import type { PromptConfig } from "@orb/contracts/preset";
 import type { MemoryDefaults } from "@orb/contracts/settings";
@@ -30,7 +30,7 @@ export interface ChatRootOptions {
 
 export interface ChatRoot extends AsyncDisposable {
   readonly root: ServerTestHarness;
-  readonly owner: Principal;
+  readonly owner: RequestPrincipal;
   readonly caller: AppCaller;
   readonly chatId: ChatId;
   readonly characters: readonly CharacterDetail[];

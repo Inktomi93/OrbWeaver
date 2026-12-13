@@ -41,7 +41,7 @@ test("a distilled setting reaches the browse rows, the facet and the filter, for
     images: [],
   });
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   const [loom, castle, plain, empty, blank] = await Promise.all(
     ["loom-keeper", "castle-keeper", "plain-keeper", "empty-keeper", "blank-keeper"].map((handle) =>
@@ -56,14 +56,14 @@ test("a distilled setting reaches the browse rows, the facet and the filter, for
   await seedCharacterDistillations(root, {
     signal: new AbortController().signal,
     ownerId: root.ownerId,
-    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
     characterId: loom.id,
   });
   replies.set(DISTILLATION_REPLY, distillation(CASTLE_SETTING));
   await seedCharacterDistillations(root, {
     signal: new AbortController().signal,
     ownerId: root.ownerId,
-    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
     characterId: castle.id,
   });
   // A free-text field can come back empty or as blank space; neither is a setting a reader can filter by.
@@ -71,14 +71,14 @@ test("a distilled setting reaches the browse rows, the facet and the filter, for
   await seedCharacterDistillations(root, {
     signal: new AbortController().signal,
     ownerId: root.ownerId,
-    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
     characterId: empty.id,
   });
   replies.set(DISTILLATION_REPLY, distillation("   "));
   await seedCharacterDistillations(root, {
     signal: new AbortController().signal,
     ownerId: root.ownerId,
-    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
     characterId: blank.id,
   });
 
@@ -117,7 +117,7 @@ test("a distilled setting reaches the browse rows, the facet and the filter, for
 
 test("a cursor minted under one sort is refused with its code under the other sort", async () => {
   await using root = await createServerHarness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   for (const handle of ["first-keeper", "second-keeper"]) {
     await root.services.character.create({ principal, input: createCharacterSchema.parse({ handle, name: handle, description: "A keeper keeps watch." }) });
   }

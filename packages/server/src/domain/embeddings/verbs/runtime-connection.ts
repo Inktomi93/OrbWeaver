@@ -10,7 +10,7 @@ import type { EmbedResult, SoleEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, SoleImageTextInput } from "@orb/contracts/role-clients";
 import type { Resolved } from "@orb/inference";
 import { DomainInternalFaultError } from "@orb/kit/errors";
-import type { UserConnectionId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserConnectionId } from "@orb/kit/ids";
 import type { NonBlankText } from "@orb/kit/strings";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
 import type { EmbeddingRuntime } from "../contract/runtime-connection.ts";
@@ -28,7 +28,10 @@ function isResolvedTask<T extends Resolved["task"]>(candidate: Resolved, task: T
  * gone); an implicit resolve rethrows, because "no binding" is the caller's typed refusal to surface, never a silent
  * null. Any other failure rethrows on both forms.
  */
-export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, principalOf: (userId: UserId) => Promise<Principal>): ResolveEmbeddingConnection {
+export function createResolveEmbeddingConnection(
+  runtime: EmbeddingRuntime,
+  principalOf: (funder: AdmittedFunder) => Promise<Principal>,
+): ResolveEmbeddingConnection {
   // The funnel turns the caller's knobs into the wire's: dimensions, input type and instruction.
   const embedKnobsOf = (
     encoderConnection: Resolved<"embed">,
@@ -108,13 +111,13 @@ export function createResolveEmbeddingConnection(runtime: EmbeddingRuntime, prin
   });
   // The overloads are the op's own: only an explicit id with no previewed connection can answer `null`.
   function resolveConnection(
-    ownerId: UserId,
+    ownerId: AdmittedFunder,
     task: EmbeddingTask,
     call: ResolveCall & ({ readonly connectionId?: undefined } | { readonly connectionId: UserConnectionId; readonly previewConnection: UserConnection }),
   ): Promise<EmbeddingConnectionSnapshot>;
-  function resolveConnection(ownerId: UserId, task: EmbeddingTask, call: ResolveCall): Promise<EmbeddingConnectionSnapshot | null>;
+  function resolveConnection(ownerId: AdmittedFunder, task: EmbeddingTask, call: ResolveCall): Promise<EmbeddingConnectionSnapshot | null>;
   async function resolveConnection(
-    ownerId: UserId,
+    ownerId: AdmittedFunder,
     task: EmbeddingTask,
     { signal, connectionId, previewConnection }: ResolveCall,
   ): Promise<EmbeddingConnectionSnapshot | null> {

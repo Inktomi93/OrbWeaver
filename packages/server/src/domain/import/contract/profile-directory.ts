@@ -9,7 +9,7 @@ import type { ImportCardScripts, ImportGlobalScripts, ImportPresetScripts, PlanP
 import type { ImportedAppearance, ImportedAppearanceOutcome, ImportThemes, NewBackgroundEntryId, OwnedBackgroundHashes } from "@orb/contracts/settings";
 import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
 import type { AttachOwnedBooksByName, ImportStandaloneLorebooks, ImportWorldInfoPort } from "@orb/contracts/world-info";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { ImportContextWiring } from "./build-context.ts";
 import type {
@@ -77,6 +77,8 @@ export interface ProfileDirImportDeps {
   /** The tree holding one subdir per ST user profile (the loader collects each subdir independently). */
   readonly fs: ImportFsPort;
   readonly principal: Principal;
+  /** The owner's account as the run proved it enabled; a document's upload spends it on its embed-space read. */
+  readonly funder: AdmittedFunder;
   readonly contextFor: (principal: Principal, store: StoreAvatarAsset) => ImportContextWiring;
   readonly storeAvatar: StoreAvatarAsset;
   readonly attachCardTag: AttachCardTagByNameOp;

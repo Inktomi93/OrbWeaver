@@ -29,7 +29,7 @@ test("admin authority does not widen card ownership; foreign and synthetic refus
     secretBoxKey,
   });
   const cardOwner = await root.actor({ role: "admin" });
-  const owner = await root.principalFor(cardOwner.id);
+  const owner = await root.requestPrincipalFor(cardOwner.id);
   const delegate = await root.actor({ role: "admin" });
   const ordinary = await root.actor();
   const { row: card } = await seedCharacterRows(root, {
@@ -43,7 +43,7 @@ test("admin authority does not widen card ownership; foreign and synthetic refus
   const { chat } = await root.services.chat.startChat({ principal: owner, characterIds: [card.id], opening: "none" });
   const synthetic = await root.services.character.mintSyntheticGroupCharacter({ ownerId: owner.userId, chatId: chat.id });
   const { row: ordinaryCard } = await seedCharacterRows(root, {
-    principal: await root.principalFor(ordinary.id),
+    principal: await root.requestPrincipalFor(ordinary.id),
     input: createCharacterSchema.parse({ handle: "ordinary-card", name: "Ordinary archivist", description: "An ordinary account owns this card." }),
   });
   const caller = await root.internalCallerFor(cardOwner.id);
@@ -69,12 +69,16 @@ test("admin authority does not widen card ownership; foreign and synthetic refus
   await expect(
     root.services.admin.embedCharacterCard({
       signal: new AbortController().signal,
-      principal: await root.principalFor(ordinary.id),
+      principal: await root.requestPrincipalFor(ordinary.id),
       characterId: ordinaryCard.id,
     }),
   ).rejects.toBeInstanceOf(DomainForbiddenError);
   await expect(
-    root.services.admin.embedCharacterCard({ signal: new AbortController().signal, principal: await root.principalFor(delegate.id), characterId: card.id }),
+    root.services.admin.embedCharacterCard({
+      signal: new AbortController().signal,
+      principal: await root.requestPrincipalFor(delegate.id),
+      characterId: card.id,
+    }),
   ).rejects.toBeInstanceOf(DomainNotFoundError);
   await expect
     .soft(root.services.admin.embedCharacterCard({ signal: new AbortController().signal, principal: owner, characterId: ordinaryCard.id }))
@@ -84,7 +88,11 @@ test("admin authority does not widen card ownership; foreign and synthetic refus
   ).rejects.toBeInstanceOf(DomainNotFoundError);
   await expect
     .soft(
-      root.services.admin.embedCharacterCard({ signal: new AbortController().signal, principal: await root.principalFor(root.ownerId), characterId: card.id }),
+      root.services.admin.embedCharacterCard({
+        signal: new AbortController().signal,
+        principal: await root.requestPrincipalFor(root.ownerId),
+        characterId: card.id,
+      }),
     )
     .rejects.toBeInstanceOf(DomainNotFoundError);
   expect(fundingProvider.requestBodies).toEqual(beforeRefusalBodies);
@@ -118,7 +126,7 @@ test("the inline admin producer follows the owner's changed binding and persists
   networkExecution,
 }) => {
   await using root = await createServerHarness({ startJobs: false, providerFetch: fundingProvider.fetch, networkExecution });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const { row: card } = await seedCharacterRows(root, {
     principal,

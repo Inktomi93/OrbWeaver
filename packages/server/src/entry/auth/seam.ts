@@ -33,7 +33,7 @@
 // resolution at that door is what closed it to the owner's own dev session. It is OWNER-only, deliberately
 // narrower than every other privileged surface in the app (D17 — see the verdict's own doc).
 
-import type { Principal, RequestTransport, UserKind } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal, RequestTransport, UserKind } from "@orb/contracts/identity";
 import { handleSchema, isCookieAuthMode } from "@orb/contracts/identity";
 import type { UserPrincipalFields } from "@orb/contracts/session";
 import { DomainForbiddenError } from "@orb/kit/errors";
@@ -47,6 +47,7 @@ import { readRequestCookie, resolve, selectSignedForwardJwt, sessionCookieFor } 
 import { captureUserRole } from "#primitives/role-data";
 import type { LiveBuses } from "#transport/trpc";
 import { mintPrincipal } from "./principal-mint.ts";
+import { mintRequestPrincipal } from "./request-principal-mint.ts";
 
 const SESSION_TOKEN = brandedId("SessionToken");
 const AGENT_KIND = "agent" satisfies UserKind;
@@ -91,7 +92,7 @@ export interface PerRequestSeamDeps {
 
 /** The seam output: the immutable `Principal` (or `null` for anonymous/disabled → transport 401). */
 export interface AuthSeamResolution {
-  readonly principal: Principal | null;
+  readonly principal: RequestPrincipal | null;
   /**
    * WHICH cookie session admitted this request — the COOKIE arm only; `null` for the owner fallback, the SSO
    * header arms, and any anonymous caller (none of them has a session to name).
@@ -134,7 +135,7 @@ export function readSessionCookie(headers: Headers, transport: RequestTransport)
 
 /** The cookie arm's product: the Principal PLUS the session row that admitted it (see `AuthSeamResolution`). */
 interface CookieAdmission {
-  readonly principal: Principal;
+  readonly principal: RequestPrincipal;
   readonly sessionId: SessionId;
 }
 
@@ -149,7 +150,7 @@ async function resolveCookiePrincipal(sessions: SessionsService, headers: Header
     return null;
   }
   return {
-    principal: mintPrincipal({
+    principal: mintRequestPrincipal({
       userId: validated.userId,
       role: validated.role,
       handle: validated.handle,
@@ -186,9 +187,9 @@ function ownerHandleForFallback(sessions: SessionsService, verificationHandle: H
 async function resolveHeaderOrFallbackPrincipal(
   sessions: SessionsService,
   res: IdentityResolution,
-  resolveFallbackPrincipal: (userId: UserId) => Promise<Principal | null>,
+  resolveFallbackPrincipal: (userId: UserId) => Promise<RequestPrincipal | null>,
   emitUserEvent: LiveBuses["user"]["publishUserEvent"],
-): Promise<Principal | null> {
+): Promise<RequestPrincipal | null> {
   if (res.identity === null) {
     return null;
   }
@@ -231,7 +232,7 @@ async function resolveHeaderOrFallbackPrincipal(
   if (provisioned.identityChanged) {
     emitUserEvent(provisioned.userId, { type: "identityChanged" });
   }
-  return mintPrincipal({
+  return mintRequestPrincipal({
     userId: provisioned.userId,
     role: provisioned.role,
     handle: res.identity.handle,
@@ -249,12 +250,17 @@ async function resolveHeaderOrFallbackPrincipal(
  * fail-closed-DENY the owner's own privileged turn.
  */
 function principalFromRow(userId: UserId, fields: UserPrincipalFields | null): Principal {
-  return mintPrincipal({
+  return mintPrincipal(principalFieldsOfRow(userId, fields));
+}
+
+// The row fields both row-driven resolvers stamp, so the owner fallback and the bridge read one column (D135).
+function principalFieldsOfRow(userId: UserId, fields: UserPrincipalFields | null): Pick<Principal, keyof Principal> {
+  return {
     userId,
     role: fields?.role ?? captureUserRole("user"),
     handle: fields?.handle ?? handleSchema.parse(userId),
     via: "fallback",
-  });
+  };
 }
 
 /**
@@ -298,14 +304,15 @@ export function createHostPrincipalResolver(sessions: Pick<SessionsService, "loa
  * mid-request — anonymous is the fail-closed answer for a REQUEST (the bridge above, which has no admission
  * decision to make, keeps degrading instead). An agent row is anonymous too (D60), as on the other request paths.
  */
-function createFallbackPrincipalResolver(sessions: Pick<SessionsService, "loadUserById">): (userId: UserId) => Promise<Principal | null> {
-  return async (userId: UserId): Promise<Principal | null> => {
+function createFallbackPrincipalResolver(sessions: Pick<SessionsService, "loadUserById">): (userId: UserId) => Promise<RequestPrincipal | null> {
+  const admitFallbackPrincipal = async (userId: UserId): Promise<RequestPrincipal | null> => {
     const fields = await sessions.loadUserById(userId);
     if (fields === null || !fields.enabled || fields.kind === AGENT_KIND) {
       return null;
     }
-    return principalFromRow(userId, fields);
+    return mintRequestPrincipal(principalFieldsOfRow(userId, fields));
   };
+  return admitFallbackPrincipal;
 }
 
 /**

@@ -5,6 +5,7 @@ import { sessions } from "@orb/db";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createAuthModeRoot, mintMember, signIn } from "@orb/testkit/node/auth";
+import { INTERNAL_CALLER_USER_AGENT } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 
 const COOKIE_PAIR = /^[^=]+=(?<token>[^;]+)/u;
@@ -19,7 +20,8 @@ test("a login's raw cookie token is in no column of the session row it validates
     throw new Error("the login answered with a session cookie");
   }
 
-  const rows = await root.db.select().from(sessions).where(eq(sessions.userId, member.userId));
+  // `signIn` also admits the member through the harness's own session, which this login did not write.
+  const rows = (await root.db.select().from(sessions).where(eq(sessions.userId, member.userId))).filter((row) => row.userAgent !== INTERNAL_CALLER_USER_AGENT);
   expect(rows).toHaveLength(1);
   for (const [column, value] of Object.entries(rows[0] ?? {})) {
     expect(String(value), column).not.toContain(token);

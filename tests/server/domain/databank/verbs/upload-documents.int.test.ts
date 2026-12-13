@@ -10,6 +10,7 @@
 // @subject packages/server/src/infra/extraction/loaders/epub.ts
 
 import { docUploadMime, EXTRACTION_OP_CODES, ExtractionFailedError, UnsupportedDocTypeError } from "@orb/contracts/extraction";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { strToU8, zipSync } from "fflate";
@@ -128,8 +129,15 @@ function mimeOf(filename: string): string {
 
 test.for(DOCUMENTS)("an uploaded $filename reads back as its normalized text", async ({ filename, bytes, text }) => {
   await using root = await createServerHarness();
-  const principal = await root.principalFor(root.ownerId);
-  const uploaded = await root.services.databank.upload({ signal: new AbortController().signal, principal, bytes, mime: mimeOf(filename), name: filename });
+  const principal = await root.requestPrincipalFor(root.ownerId);
+  const uploaded = await root.services.databank.upload({
+    signal: new AbortController().signal,
+    principal,
+    bytes,
+    mime: mimeOf(filename),
+    name: filename,
+    funder: ownFunderOf(principal),
+  });
   expect(uploaded).toMatchObject({ outcome: "created", document: { name: filename } });
   expect(uploaded).not.toHaveProperty("warning");
   const read = await root.services.databank.get({ signal: new AbortController().signal, principal, id: uploaded.document.id, includeText: true });
@@ -177,7 +185,7 @@ const PDF_JOINS: readonly { readonly label: string; readonly stream: string; rea
 
 test.for(PDF_JOINS)("a pdf with $label reads back as the page draws it", async ({ stream, text }) => {
   await using root = await createServerHarness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const filename = "joins.pdf";
   const uploaded = await root.services.databank.upload({
     signal: new AbortController().signal,
@@ -185,6 +193,7 @@ test.for(PDF_JOINS)("a pdf with $label reads back as the page draws it", async (
     bytes: buildPdf([stream]),
     mime: mimeOf(filename),
     name: filename,
+    funder: ownFunderOf(principal),
   });
   expect(
     (await root.services.databank.get({ signal: new AbortController().signal, principal, id: uploaded.document.id, includeText: true })).extractedText,
@@ -193,8 +202,15 @@ test.for(PDF_JOINS)("a pdf with $label reads back as the page draws it", async (
 
 test("a document type extraction does not do is refused before any parse and stores no document", async () => {
   await using root = await createServerHarness();
-  const principal = await root.principalFor(root.ownerId);
-  const unsupported = { signal: new AbortController().signal, principal, bytes: strToU8("id,name\n1,lantern\n"), mime: "text/csv", name: "ledger.csv" };
+  const principal = await root.requestPrincipalFor(root.ownerId);
+  const unsupported = {
+    signal: new AbortController().signal,
+    principal,
+    bytes: strToU8("id,name\n1,lantern\n"),
+    mime: "text/csv",
+    name: "ledger.csv",
+    funder: ownFunderOf(principal),
+  };
   const refusal = root.services.databank.upload(unsupported);
   await expect(refusal).rejects.toBeInstanceOf(UnsupportedDocTypeError);
   await expect(refusal).rejects.toMatchObject({ code: EXTRACTION_OP_CODES.unsupportedType, mime: unsupported.mime });
@@ -207,6 +223,7 @@ test("a document type extraction does not do is refused before any parse and sto
     bytes: strToU8("The keeper's ledger."),
     mime: "text/plain",
     name: "ledger.txt",
+    funder: ownFunderOf(principal),
   });
   expect(supported).toMatchObject({ outcome: "created" });
   expect((await root.services.databank.list({ signal: new AbortController().signal, principal })).items.map((item) => item.id)).toEqual([
@@ -225,8 +242,15 @@ const CORRUPT: readonly Pick<DocumentCase, "filename" | "bytes">[] = [
 
 test.for(CORRUPT)("a corrupt $filename fails extraction and stores no document", async ({ filename, bytes }) => {
   await using root = await createServerHarness();
-  const principal = await root.principalFor(root.ownerId);
-  const refusal = root.services.databank.upload({ signal: new AbortController().signal, principal, bytes, mime: mimeOf(filename), name: filename });
+  const principal = await root.requestPrincipalFor(root.ownerId);
+  const refusal = root.services.databank.upload({
+    signal: new AbortController().signal,
+    principal,
+    bytes,
+    mime: mimeOf(filename),
+    name: filename,
+    funder: ownFunderOf(principal),
+  });
   await expect(refusal).rejects.toBeInstanceOf(ExtractionFailedError);
   await expect(refusal).rejects.toMatchObject({ code: EXTRACTION_OP_CODES.failed });
   expect((await root.services.databank.list({ signal: new AbortController().signal, principal })).items).toEqual([]);

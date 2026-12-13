@@ -149,7 +149,7 @@ async function consentRoom(
     input: createPersonaSchema.parse({ name: "Host witness", description: "The host persona participates in the room." }),
   });
   await f.h.root.services.persona.setActivePersona({ principal: f.h.owner, chatId: f.chatId, personaId: hostPersona.id });
-  const member = await f.h.root.principalFor((await f.h.root.actor()).id);
+  const member = await f.h.root.requestPrincipalFor((await f.h.root.actor()).id);
   const memberPersona = await f.h.root.services.persona.create({
     principal: member,
     input: createPersonaSchema.parse({ name: "Member witness", description: "The member persona participates only while enabled." }),

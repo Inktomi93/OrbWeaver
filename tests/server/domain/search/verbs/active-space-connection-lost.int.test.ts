@@ -42,7 +42,7 @@ interface ReadyGeneration {
 /** A root whose owner holds a promoted embed generation, with the by-id connection read of a search held for the test to race. */
 async function readyGeneration(held: HeldDb, root: ServerTestHarness): Promise<ReadyGeneration> {
   const actor = await root.actor();
-  const principal = await root.principalFor(actor.id);
+  const principal = await root.requestPrincipalFor(actor.id);
   const caller = await root.internalCallerFor(actor.id);
   const { embed } = await seedCorpusConnections(root, principal);
   await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });

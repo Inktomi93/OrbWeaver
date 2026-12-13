@@ -1,4 +1,4 @@
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { StartWorkloadInput, StartWorkloadParams, WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
 
@@ -10,7 +10,7 @@ import type { UserId, WorkloadId } from "@orb/kit/ids";
 /** The call estimate asks about the same run `start` would admit, under the same mode and owner rules; the
  *  caller is always a person, because the estimate exists for a confirm a person reads. */
 export interface EstimateModelCallsParams extends Pick<StartWorkloadParams, "input" | "mode" | "targetOwnerId"> {
-  readonly caller: Principal;
+  readonly caller: RequestPrincipal;
   /** The stages a chained confirm runs before `input`, in order, each counted under this estimate's mode and owner. */
   readonly after?: readonly StartWorkloadInput[] | undefined;
   /** Count the run as if its owning domain would admit it. A run `start` would refuse is otherwise counted as 0
@@ -22,7 +22,7 @@ export interface EstimateModelCallsParams extends Pick<StartWorkloadParams, "inp
 /** The call estimate for a retry: the row a retry would clone, counted under that row's own scope. */
 export interface EstimateRetryModelCallsParams {
   readonly id: WorkloadId;
-  readonly caller: Principal;
+  readonly caller: RequestPrincipal;
   readonly signal: AbortSignal;
 }
 

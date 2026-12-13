@@ -34,8 +34,8 @@ export async function room(replies: readonly string[] = []): Promise<
   if (claim === undefined) {
     throw new Error("the public claim produced no user row");
   }
-  const member = await h.root.principalFor((await h.root.actor()).id);
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
+  const member = await h.root.requestPrincipalFor((await h.root.actor()).id);
+  const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
   const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
   await h.root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
   const lifetime = construction.move();

@@ -57,6 +57,11 @@ const SECURITY_REACH = [
     importers: ["packages/server/src/entry/auth/seam.ts", "packages/server/src/entry/compose/chat.ts"],
   },
   {
+    row: "request-principal",
+    mint: "packages/server/src/entry/auth/request-principal-mint.ts",
+    importers: ["packages/server/src/entry/auth/seam.ts"],
+  },
+  {
     row: "viewer-visibility",
     mint: "packages/server/src/domain/chat/substrate/viewer-visibility-registry.ts",
     importers: ["packages/server/src/domain/chat/verbs/resolve-viewer-visibility.ts", "packages/server/src/domain/chat/persistence/plugin-reads.ts"],

@@ -21,6 +21,8 @@ test("the buddy's agent row resolves to no principal and no caller, while its ha
   }
 
   await expect(root.principalFor(agent.id)).rejects.toBeInstanceOf(DomainForbiddenError);
-  await expect(root.internalCallerFor(agent.id)).rejects.toBeInstanceOf(DomainForbiddenError);
+  // A request as the agent is anonymous: its row holds no session the cookie path admits.
+  await expect((await root.internalCallerFor(agent.id)).sessions.me()).toThrowTRPCError("UNAUTHORIZED");
   expect((await root.principalFor(member.id)).userId).toBe(member.id);
+  expect((await caller.sessions.me()).userId).toBe(member.id);
 });

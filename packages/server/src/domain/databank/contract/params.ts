@@ -1,6 +1,6 @@
 import type { DocOrigin, DocumentDestination, DocumentListCursor, IngestPhase, ReindexMode, ReindexScope, UploadResult } from "@orb/contracts/databank";
-import type { Principal } from "@orb/contracts/identity";
-import type { CharacterId, ChatId, ConsentingHostId, DocumentId } from "@orb/kit/ids";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
+import type { AdmittedFunder, CharacterId, ChatId, ConsentingHostId, DocumentId } from "@orb/kit/ids";
 
 // domain/databank/contract/params — every verb's *Params, declared ONCE. Every verb carries the resolved
 // `principal` (spine §7.1); ownership scopes off `principal.userId` (the fetchOwned idiom) — never a `users`
@@ -11,12 +11,23 @@ interface DatabankActorParams {
   readonly principal: Principal;
 }
 
-/** A verb that reads the owner's live embed space, whose resolve can wake their encoder, takes the caller's cancel. */
+/** A verb that reads the owner's live embed space, whose resolve can wake their encoder, takes the caller's cancel and
+ *  funds that resolve on the caller's own account, so it takes the request's Principal. */
 interface DatabankSpaceReadParams extends DatabankActorParams {
+  readonly principal: RequestPrincipal;
   readonly signal: AbortSignal;
 }
 
-interface DocumentIngestionParams extends DatabankSpaceReadParams {
+/** A write into the owner's bank. Its duplicate answer reads the owner's live embed space, so it names `funder`: the
+ *  owner's account as its lane proved it enabled, the request's own or a workload or plugin installer's fresh read. */
+interface DocumentIngestionParams extends DatabankActorParams {
+  readonly funder: AdmittedFunder;
+  readonly signal: AbortSignal;
+  readonly destination?: DocumentDestination | undefined;
+}
+
+/** A scrape the caller asks for on their own bank: the verb funds the write's space read from the request. */
+interface ScrapeRequestParams extends DatabankSpaceReadParams {
   readonly destination?: DocumentDestination | undefined;
 }
 
@@ -30,21 +41,21 @@ export interface UploadDocumentParams extends DocumentIngestionParams {
 
 /** scrapeWeb (DB7) — fetch a web page over the compose-bound ANY_HOST safeFetch guard, extract its html, then
  *  the SAME §2 canon pipeline as upload. `url` is validated `z.url()` at the tRPC seam; the domain trusts it. */
-export interface ScrapeWebParams extends DocumentIngestionParams {
+export interface ScrapeWebParams extends ScrapeRequestParams {
   readonly url: string;
 }
 
 /** scrapeYoutube (DB8) — fetch a video's caption track over the SAME safeFetch guard, join it to plain text,
  *  then the §2 canon pipeline. `url` is a watch URL (or bare id); `lang` selects the caption language (the tRPC
  *  seam defaults it to `en`). origin 'youtube', mime 'text/plain'. */
-export interface ScrapeYoutubeParams extends DocumentIngestionParams {
+export interface ScrapeYoutubeParams extends ScrapeRequestParams {
   readonly url: string;
   readonly lang: string;
 }
 
 /** scrapeWiki (DB8) — fetch a MediaWiki article's plain-text extract over the SAME guard (the API endpoint is
  *  derived from the article URL's host), then the §2 canon pipeline. origin 'wiki', mime 'text/plain'. */
-export interface ScrapeWikiParams extends DocumentIngestionParams {
+export interface ScrapeWikiParams extends ScrapeRequestParams {
   readonly url: string;
 }
 

@@ -11,8 +11,8 @@ test("journal readers retain inclusive member floors, unfiltered host reads and 
   await using root = await createServerHarness();
   // The host's chat binding funds each committed canon line.
   const { owner: host } = await seedCorpusActors(root);
-  const member = await root.principalFor((await root.actor()).id);
-  const stranger = await root.principalFor((await root.actor()).id);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
+  const stranger = await root.requestPrincipalFor((await root.actor()).id);
   const { chat } = await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" });
   const chatId = chat.id;
   await root.services.rpg.createGame({ principal: host, chatId, mode: "lite" });

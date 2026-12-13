@@ -6,11 +6,12 @@
 // readiness reads below start and report it, and turning memory on starts the models memory runs on. With the prefetch
 // off, boot and a newly bound embed space still warm weights already on disk into memory, which downloads nothing.
 
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import { admitFunder } from "@orb/contracts/identity";
 import type { FactsReach, RoutableTask } from "@orb/contracts/inference";
 import type { InferenceRuntime, LocalLightModelSlot, LocalLightPrefetchTarget } from "@orb/inference";
 import { LOCAL_LIGHT_LOAD_PRIORITY, LOCAL_LIGHT_MODEL_SLOTS, localLightTargetOf, NoConnectionError } from "@orb/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { SearchModelReadiness, SearchReadiness } from "#domain/search";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
@@ -79,7 +80,8 @@ export interface SearchModelReadinessDeps {
   readonly logger: Logger;
   readonly resolve: InferenceRuntime["resolve"];
   readonly readiness: InferenceRuntime["localLight"]["readiness"];
-  readonly principalOf: (userId: UserId) => Promise<Principal>;
+  /** The funder's row-derived Principal: a readiness read resolves, and so can wake, the funder's own connections. */
+  readonly principalOf: (funder: AdmittedFunder) => Promise<Principal>;
 }
 
 type LoadReadiness = Awaited<ReturnType<InferenceRuntime["localLight"]["readiness"]["check"]>>;
@@ -123,6 +125,8 @@ export function createSearchModelReadiness(deps: SearchModelReadinessDeps): Sear
 const WARM_SLOTS = ["embed", "rerank"] as const satisfies readonly LocalLightModelSlot[];
 
 export interface OwnerModelWarmupDeps extends SearchModelReadinessDeps {
+  /** The owner's fresh enabled read: a warm-up resolves the owner's connections, and a disabled account warms nothing. */
+  readonly isOwnerEnabled: ResolveUserEnabled;
   /** Runs the warm-up detached: the write that started it never waits for a model. */
   readonly detach: (name: string, run: () => Promise<void>) => void;
   /** The root's background cancel: shutdown ends the warm-up's resolves. */
@@ -155,10 +159,14 @@ function createOwnerWarmup(
 ): (ownerId: UserId) => void {
   return (ownerId) => {
     deps.detach(name, async () => {
+      const funder = await admitFunder(deps.isOwnerEnabled, ownerId);
+      if (funder === null) {
+        return;
+      }
       const targets = await planLocalLightPrefetch({
         logger: deps.logger,
         resolve: deps.resolve,
-        principals: [await deps.principalOf(ownerId)],
+        principals: [await deps.principalOf(funder)],
         signal: deps.signal,
         reach,
       });

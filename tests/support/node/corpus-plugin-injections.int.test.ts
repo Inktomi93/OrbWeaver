@@ -138,7 +138,7 @@ test("native plugin values render once in authored injections without re-expandi
   expect(await caller.chat.getRuntimeVariables({ chatId })).not.toHaveProperty("steerEscape");
   expect(await caller.chat.listChatInjections({ chatId })).toEqual(expect.arrayContaining(templates));
 
-  const member = await root.principalFor(actors.secondUserId);
+  const member = await root.requestPrincipalFor(actors.secondUserId);
   const other = await root.internalCallerFor(member.userId);
   await expect(other.chat.setChatInjection({ chatId, position: "in_chat", role: "system", depth: 0, content: "Foreign replacement" })).rejects.toMatchObject({
     code: "NOT_FOUND",

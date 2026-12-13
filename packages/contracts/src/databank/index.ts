@@ -10,7 +10,7 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { ChunkParams } from "@orb/kit/chunk";
-import type { CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { Principal } from "#identity";
@@ -469,6 +469,8 @@ export const ingestRunResultSchema = z.strictObject({
 
 export interface CreateFromTextParams {
   readonly principal: Principal;
+  /** The owner's account as its lane proved it enabled: the duplicate answer reads the owner's live embed space. */
+  readonly funder: AdmittedFunder;
   readonly destination?: DocumentDestination | undefined;
   readonly name: string;
   /** origin 'text' (SillyTavern's Notepad) — no bytes, no extraction; `extractedText` IS the canon. */
@@ -524,6 +526,8 @@ export interface ImportedDocumentScopes {
  *  caller's cancel, as for {@link CreateDocumentFromText}. */
 export type ImportAttachedDocument<Signal> = (args: {
   readonly principal: Principal;
+  /** The owner's account as the import run proved it enabled, which the upload's duplicate answer spends. */
+  readonly funder: AdmittedFunder;
   readonly bytes: Uint8Array;
   readonly mime: string;
   readonly name: string;

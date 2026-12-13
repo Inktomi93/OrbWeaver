@@ -3,7 +3,7 @@
 // which the queue stamped from the caller who started it.
 
 import type { BuddyHatchForm, BuddyHatchLock, BuddyHatchMirrorRow, BuddyLimit, BuddyOwnSheetRow, BuddyPet, BuddyProposalKind } from "@orb/contracts/buddy";
-import type { AgentAction, Principal } from "@orb/contracts/identity";
+import type { AgentAction, Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { ModelDeltaSink } from "@orb/contracts/inference";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { AssetId, BuddyBranchId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
@@ -32,7 +32,7 @@ export interface BuddyMemoryParams {
 
 /** The hatch run's identity lock drafted from the user's brief. */
 export interface DraftBuddyHatchLockParams {
-  readonly principal: Principal;
+  readonly principal: RequestPrincipal;
   readonly brief: string;
   readonly signal: AbortSignal;
 }
@@ -51,7 +51,8 @@ export interface BuddyHatchParams {
 
 /** A hatch step that calls the caller's image model. */
 export interface DrawBuddyHatchParams {
-  readonly principal: Principal;
+  /** The draw spends the caller's own image connection, so it takes the request's Principal. */
+  readonly principal: RequestPrincipal;
   readonly signal: AbortSignal;
 }
 
@@ -63,7 +64,8 @@ export interface ApproveBuddyHatchParams {
 
 /** Draw one row of the run, or draw it again. */
 export interface DrawBuddyHatchRowParams {
-  readonly principal: Principal;
+  /** The row edit spends the caller's own image connection, so it takes the request's Principal. */
+  readonly principal: RequestPrincipal;
   readonly row: BuddyOwnSheetRow;
   readonly signal: AbortSignal;
 }

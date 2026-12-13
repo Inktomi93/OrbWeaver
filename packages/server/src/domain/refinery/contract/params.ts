@@ -2,7 +2,7 @@
 // principal; ownership derives through the CHARACTER join off `principal.userId` (D23 — refinery tables
 // stamp no owner), never a caller-supplied ownerId.
 
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type {
   RefinableField,
   RefineryForgeArm,
@@ -21,8 +21,10 @@ interface RefineryActorParams {
   readonly principal: Principal;
 }
 
-/** A verb that reaches the owner's model or fetches carries the request's cancel. */
+/** A verb that reaches the owner's model or fetches carries the request's cancel, and funds that call on the caller's own
+ *  account, so it takes the request's Principal. */
 interface RefineryCallParams extends RefineryActorParams {
+  readonly principal: RequestPrincipal;
   readonly signal: AbortSignal;
 }
 

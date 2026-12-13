@@ -90,8 +90,9 @@ Use `@orb/testkit/node/auth` for any case that needs an authenticated request.
 
 1. Build a root in one mode with `createAuthModeRoot(mode)`, or run the case under every mode with `forEachAuthMode(name, body)`.
 2. Mint accounts with `mintMember(root)` and take the owner with `ownerSubject(root)`.
-3. Call `signIn(root, who)`. It returns the request `headers`, the admitted `viewer` and the row-derived `principal`.
-4. Send `headers` with every `root.http.request`.
+3. Call `signIn(root, who)`. It returns the request `headers`, the admitted `viewer` and the `principal` the request seam admits for direct verb calls.
+4. For a direct call to a verb that spends the caller's own account, take the Principal from `root.requestPrincipalFor(userId)`. It admits through the seam's cookie path with a real session, so a disabled or agent account throws. `root.principalFor` is the stored-id resolver, and `tsc` refuses its Principal at `ownFunderOf`, as `tests/server/entry/auth/request-principal.test-d.ts` shows.
+5. Send `headers` with every `root.http.request`.
 
 `signIn` drives the mode's own login path and reads `sessions.me` back. A product refusal throws `SignInRefusal` with the HTTP status; `trySignIn` returns it instead.
 

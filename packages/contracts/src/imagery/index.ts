@@ -1,5 +1,5 @@
 // Strip mode: these schemas also read plugin guest data, model output and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
@@ -517,9 +517,13 @@ export type GeneratePicturePrompt =
 /** Whose authority a picture spends. `room: true` is a person's picture in a room (chat's picture op, and the model's
  *  image tool on behalf of the human who started the turn): imagery takes its run-as principal from chat's
  *  `resolveRoomRunAs`, which answers the host for a member only after the seat and member-pictures checks (D298).
- *  Without it the caller funds, styles and owns its own picture: the automation and plugin lanes (D204). `chatId` is
- *  provenance and the extraction shaper's history scope, REQUIRED unless `mode:"free"` with a `prompt`. */
-type GeneratePictureScope = { readonly room: true; readonly chatId: ChatId } | { readonly room?: undefined; readonly chatId?: ChatId | undefined };
+ *  Without it the caller funds, styles and owns its own picture: the automation and plugin lanes (D204), and a person's
+ *  own picture. That arm names its `funder`, the caller's account as its lane proved it enabled: the request's own, an
+ *  automation author's standing read or a plugin installer's fresh read. `chatId` is provenance and the extraction
+ *  shaper's history scope, REQUIRED unless `mode:"free"` with a `prompt`. */
+type GeneratePictureScope =
+  | { readonly room: true; readonly chatId: ChatId }
+  | { readonly room?: undefined; readonly chatId?: ChatId | undefined; readonly funder: AdmittedFunder };
 export type GeneratePictureParams = GeneratePictureFields & GeneratePicturePrompt & GeneratePictureScope;
 /** A room picture's params: the `room: true` arm of {@link GeneratePictureParams}. */
 export type RoomPictureParams = GeneratePictureFields & GeneratePicturePrompt & Extract<GeneratePictureScope, { readonly room: true }>;

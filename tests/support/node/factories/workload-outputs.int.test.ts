@@ -38,8 +38,8 @@ test("native cancellation outputs distinguish queued, running and terminal work 
     return await physical.execute(request);
   };
   await using root = await createServerHarness({ providerFetch });
-  const principal = await root.principalFor((await root.actor()).id);
-  const foreign = await root.principalFor((await root.actor()).id);
+  const principal = await root.requestPrincipalFor((await root.actor()).id);
+  const foreign = await root.requestPrincipalFor((await root.actor()).id);
   await seedCorpusConnections(root, principal);
   await root.services.character.create({
     principal,

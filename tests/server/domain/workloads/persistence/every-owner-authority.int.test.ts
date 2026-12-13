@@ -20,8 +20,8 @@ import { executeAdmitted, physicalWire } from "../funding.fixtures.ts";
 test("only actual NULL-owner execution carries every-owner authority, independently of a null caller", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   for (const principal of [owner, member]) {
     await seedCorpusConnections(root, principal);
     for (const suffix of ["first", "second"]) {
@@ -102,11 +102,11 @@ test("only actual NULL-owner execution carries every-owner authority, independen
 test("exact estimates remain count-only and owner/mode admission refuses ordinary callers before effects", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   const adminId = (await root.actor()).id;
   await root.services.admin.setRole({ principal: owner, userId: adminId, role: "admin" });
-  const admin = await root.principalFor(adminId);
+  const admin = await root.requestPrincipalFor(adminId);
   await seedCorpusConnections(root, owner);
   const owned = await root.services.character.create({
     principal: owner,
@@ -171,7 +171,7 @@ test("exact estimates remain count-only and owner/mode admission refuses ordinar
 test("an admitted owner binding funds the actual bulk distill independently of its synthetic actor", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await seedCorpusConnections(root, owner);
   const card = await root.services.character.create({
     principal: owner,
@@ -199,7 +199,7 @@ test("an admitted owner binding funds the actual bulk distill independently of i
 test("theme estimates use the same seeded clustering as real owned execution without writes or provider effects", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const connections = await seedCorpusConnections(root, owner);
   const recall = await seedRecallCorpus(root, {
     chatConnectionId: connections.text.id,

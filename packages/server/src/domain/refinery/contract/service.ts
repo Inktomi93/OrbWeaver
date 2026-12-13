@@ -15,7 +15,7 @@ import type {
   StampRefinerySignalsOp,
   UpdateCharacterOp,
 } from "@orb/contracts/character";
-import type { Principal } from "@orb/contracts/identity";
+import type { RequestPrincipal } from "@orb/contracts/identity";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type {
@@ -158,7 +158,7 @@ export interface RefineryWorkloadDeps {
  *  discovery `AnalyzeDeps` precedent). Reloads the session per call, so `iterate`'s analyze always sees
  *  the rewrite the same round just landed. */
 export type ExecuteStage = (args: {
-  readonly principal: Principal;
+  readonly principal: RequestPrincipal;
   readonly sessionId: RefinerySessionId;
   readonly stage: RefineryStage;
   /** True on `iterate`'s rewrite half — the `refinery.refine.system` slot + the latest analyze feedback

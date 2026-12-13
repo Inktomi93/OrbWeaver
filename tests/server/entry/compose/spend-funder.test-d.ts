@@ -1,7 +1,9 @@
 // Model work spends an `AdmittedFunder`, which only a read that proved an enabled account mints: the request
 // Principal's `ownFunderOf`, the enabled read `admitFunder`, and the host consent read as its subtype. A raw `UserId`
-// fails at every branded spend door, and no other id spelling stands in for the brand.
+// fails at every branded spend door, and no other id spelling stands in for the brand. A seam that resolves a
+// connection for a funder takes the brand, never a Principal, so a stored-id resolver Principal cannot reach it.
 import type { RoomRunAs } from "@orb/contracts/chat";
+import type { CreateFromTextParams } from "@orb/contracts/databank";
 import type {
   CardTextStoreInput,
   DocumentChunkStoreInput,
@@ -9,7 +11,7 @@ import type {
   PreviewTargetMoveOp,
   ResolveEmbeddingConnectionOp,
 } from "@orb/contracts/embeddings";
-import type { admitFunder, ownFunderOf } from "@orb/contracts/identity";
+import type { admitFunder, ownFunderOf, Principal } from "@orb/contracts/identity";
 import type { PluginDocumentReads } from "@orb/contracts/plugin";
 import type { RoleClientsFor } from "@orb/contracts/role-clients";
 import type { CorpusParams, DocumentSearchParams, MemoryQueryOptions, SimilarCharactersParams } from "@orb/contracts/search";
@@ -17,13 +19,22 @@ import type { requireWorkloadFunder, WorkloadRunContext } from "@orb/contracts/w
 import type { AdmittedFunder, ConsentingHostId, UserId, VerifiedUserId } from "@orb/kit/ids";
 import { brandedId, createIdSource } from "@orb/kit/ids";
 import type { AdminCardEmbedDeps } from "@orb/server/domain/admin";
+import type { AutomationOps } from "@orb/server/domain/automation";
 import type { ExtractQuietDeps } from "@orb/server/domain/chat";
-import type { EmbeddingsService } from "@orb/server/domain/embeddings";
+import type { createResolveEmbeddingConnection, EmbeddingsService } from "@orb/server/domain/embeddings";
+import type { createImageProviderOps } from "@orb/server/domain/imagery";
+import type { ProfileDirImportDeps } from "@orb/server/domain/import";
+import type { PluginHostOps } from "@orb/server/domain/plugin";
+import type { createResolveStructuredBinding } from "@orb/server/domain/refinery";
 import { expectTypeOf, test } from "vitest";
+import type { createBuddyService } from "#server/domain/buddy/index.ts";
 
 type RoleClientsFunder = Parameters<RoleClientsFor<AbortSignal>>[0];
 type EncoderResolveOwner = Parameters<ResolveEmbeddingConnectionOp<unknown, AbortSignal>>[0];
 type SummarizeFunder = Parameters<ExtractQuietDeps["summarize"]>[0];
+type ImageResolveFunder = Parameters<ReturnType<typeof createImageProviderOps>["resolveGenerateImage"]>[0];
+type BuddyResolveFunder = Parameters<Parameters<typeof createBuddyService>[0]["resolveBuddyConnection"]>[0];
+type PrincipalOfSeam = (funder: AdmittedFunder) => Promise<Principal>;
 
 test("the mints are the only sources of the brand, and a consenting host is one", () => {
   expectTypeOf<ReturnType<typeof ownFunderOf>>().toEqualTypeOf<AdmittedFunder>();
@@ -52,6 +63,32 @@ test("every branded spend door takes the brand", () => {
   expectTypeOf<CorpusParams["ownerId"]>().toEqualTypeOf<AdmittedFunder>();
   expectTypeOf<DocumentSearchParams["ownerId"]>().toEqualTypeOf<AdmittedFunder>();
   expectTypeOf<SimilarCharactersParams["ownerId"]>().toEqualTypeOf<AdmittedFunder>();
+});
+
+test("a connection resolve for a funder takes the brand, and its Principal lookup keys on the brand", () => {
+  expectTypeOf<ImageResolveFunder>().toEqualTypeOf<AdmittedFunder>();
+  expectTypeOf<BuddyResolveFunder>().toEqualTypeOf<AdmittedFunder>();
+  expectTypeOf<Parameters<typeof createImageProviderOps>[0]["principalOf"]>().toEqualTypeOf<PrincipalOfSeam>();
+  expectTypeOf<Parameters<typeof createResolveEmbeddingConnection>[1]>().toEqualTypeOf<PrincipalOfSeam>();
+  expectTypeOf<Parameters<typeof createResolveStructuredBinding>[0]["principalOf"]>().toEqualTypeOf<PrincipalOfSeam>();
+});
+
+test("a lane that spends a stored id's account names its funder", () => {
+  expectTypeOf<Parameters<AutomationOps["imagery"]["generatePicture"]>[0]["authorUserId"]>().toEqualTypeOf<AdmittedFunder>();
+  expectTypeOf<Parameters<PluginHostOps["imagery"]["generatePicture"]>[0]["authorUserId"]>().toEqualTypeOf<AdmittedFunder>();
+  expectTypeOf<Parameters<PluginHostOps["databank"]["ingest"]>[0]["installerUserId"]>().toEqualTypeOf<AdmittedFunder>();
+  expectTypeOf<ProfileDirImportDeps["funder"]>().toEqualTypeOf<AdmittedFunder>();
+  expectTypeOf<CreateFromTextParams["funder"]>().toEqualTypeOf<AdmittedFunder>();
+});
+
+test("a resolver Principal cannot stand in for the funder of an image or familiar resolve", () => {
+  const resolveAs = (principal: Principal): readonly [ImageResolveFunder, BuddyResolveFunder] => [
+    // @ts-expect-error an image resolve spends the funder's connection, so it needs the admission proof, not a Principal
+    principal,
+    // @ts-expect-error the familiar's connection is its owner's, admitted by a fresh enabled read
+    principal,
+  ];
+  expectTypeOf(resolveAs).toBeFunction();
 });
 
 test("a raw user id cannot fund role clients, a summary or an encoder resolve", () => {

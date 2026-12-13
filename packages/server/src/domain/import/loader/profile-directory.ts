@@ -577,6 +577,7 @@ async function importCollectedDocuments(args: {
     try {
       const { created } = await deps.importDocument({
         principal: deps.principal,
+        funder: deps.funder,
         bytes: document.bytes,
         mime: DATABANK_TEXT_MIME,
         name: document.name,

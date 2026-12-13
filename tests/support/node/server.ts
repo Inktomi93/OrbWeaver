@@ -8,13 +8,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { execPath } from "node:process";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
-import type { AuthMode, UserRole } from "@orb/contracts/identity";
-import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE, handleSchema } from "@orb/contracts/identity";
+import type { AuthMode, RequestPrincipal, RequestTransport, UserRole } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE, handleSchema, SESSION_COOKIE_NAMES } from "@orb/contracts/identity";
 import type { BuddyDb, Db } from "@orb/db";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, LocalLightModelCache } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
-import type { ExternalId, Handle, UserId, WorkloadId } from "@orb/kit/ids";
+import type { ExternalId, Handle, SessionToken, UserId, WorkloadId } from "@orb/kit/ids";
 import { createIdSource } from "@orb/kit/ids";
 import { isAdmin } from "@orb/server/domain/admin";
 import { stagedOwnerRoot } from "@orb/server/domain/import";
@@ -23,7 +23,7 @@ import { createResolveUserEnabled, createSessionsRolePolicy } from "@orb/server/
 import type { ShareGraph, ShareGraphOptions } from "@orb/server/domain/share";
 import type { WorkloadRunnerAssemblyDeps } from "@orb/server/domain/workloads";
 import { loadWorkload, runWorkload, tickWorkloadSchedules } from "@orb/server/domain/workloads";
-import { authConfigFromEnv, createBoxOwnerRead, createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
+import { authConfigFromEnv, createAuthSeam, createBoxOwnerRead, createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import type { BootOwner } from "@orb/server/entry/boot";
 import { announceOwnerClaim, prepareBootOwner, removeOwnerClaimFileOnSpend, runPostComposeBoot } from "@orb/server/entry/boot";
 import type { createConfiguredOidc, createHttpApp, ServicesDeps, ServicesResult } from "@orb/server/entry/compose";
@@ -158,8 +158,53 @@ interface UnclaimedActorSpec extends Pick<ActorSpec, "handle" | "enabled" | "ext
   readonly email?: string;
 }
 
-/** A tRPC caller bound to a user's row-derived Principal; `signal` ends the subscriptions it opens. */
+/** A tRPC caller bound to the Principal the request seam admits for a user, anonymous when it refuses them; `signal`
+ *  ends the subscriptions it opens. */
 type InternalCallerFor = (userId: UserId | null, signal?: AbortSignal) => Promise<ReturnType<typeof createCaller>>;
+
+// The cookie arm reads only its transport's own cookie name, so the in-process admission speaks plain http.
+const IN_PROCESS_TRANSPORT = "http" satisfies RequestTransport;
+// The cookie arm runs only in a cookie mode; it reads nothing else of the config, so a root in any mode admits the same way.
+const COOKIE_ADMISSION_MODE = "local" satisfies AuthMode;
+/** The user agent on every session the harness signs in for an internal caller, so a case counting the sessions a
+ *  login minted can tell them apart. */
+export const INTERNAL_CALLER_USER_AGENT = "orbweaver-testkit-internal-caller";
+
+/** Admit `userId` through the request seam's cookie arm with a real session, the way a signed-in browser is admitted:
+ *  `sessions.validate` re-reads the account, so a disabled or agent account answers `null`. One session per user is
+ *  kept and signed in afresh once when the seam refuses it, so an expired or revoked session is not mistaken for a
+ *  refused account. */
+function createRequestAdmission(
+  app: Pick<ServicesResult, "sessions" | "liveBuses">,
+  logger: ServicesDeps["logger"],
+  authConfig: AuthConfig,
+): (userId: UserId) => Promise<RequestPrincipal | null> {
+  const seam = createAuthSeam({
+    logger,
+    emitUserEvent: app.liveBuses.user.publishUserEvent,
+    sessions: app.sessions,
+    config: { ...authConfig, mode: COOKIE_ADMISSION_MODE },
+  });
+  const tokens = new Map<UserId, SessionToken>();
+  const admit = async (token: SessionToken): Promise<RequestPrincipal | null> => {
+    const cookie = `${SESSION_COOKIE_NAMES[IN_PROCESS_TRANSPORT]}=${encodeURIComponent(token)}`;
+    return (await seam.resolvePrincipal(new Headers({ cookie }), { transport: IN_PROCESS_TRANSPORT })).principal;
+  };
+  return async (userId) => {
+    const held = tokens.get(userId);
+    const kept = held === undefined ? null : await admit(held);
+    if (kept !== null) {
+      return kept;
+    }
+    // An id with no account can hold no session, so it signs in as nobody, as it would over HTTP.
+    if ((await app.sessions.loadUserById(userId)) === null) {
+      return null;
+    }
+    const { token } = await app.sessions.create({ userId, userAgent: INTERNAL_CALLER_USER_AGENT });
+    tokens.set(userId, token);
+    return await admit(token);
+  };
+}
 
 // The tRPC caller is a recursive callable proxy, so each path segment stays both readable and callable; every procedure
 // is async, so delaying the call keeps its contract. Methods run against their own owner, never the wrapper.
@@ -292,9 +337,13 @@ export interface ServerTestHarness extends ComposedServerRoot, AsyncDisposable {
   readonly timers: Omit<ControlledTimers, keyof Disposable>;
   readonly ownerId: UserId;
   readonly principalFor: ReturnType<typeof createHostPrincipalResolver>;
+  /** The Principal the request seam's cookie arm admits for a user, for a direct call to a verb that spends the
+   *  caller's own account. Throws when the seam refuses the account, as a disabled or agent account is refused over
+   *  HTTP; {@link ServerTestHarness.principalFor} is the stored-id resolver, which reads no enabled gate. */
+  readonly requestPrincipalFor: (userId: UserId) => Promise<RequestPrincipal>;
   /** The funder's role clients through the runtime's own binder, under that user's row-derived Principal. */
   readonly roleClientsFor: (userId: UserId) => Promise<ReturnType<ServicesResult["runtime"]["roleClientsFor"]>>;
-  /** Internal row-derived tRPC calls, not request authentication; HTTP owns cookie/session admission proof. */
+  /** Internal tRPC calls under the Principal the request seam's cookie arm admits; HTTP owns the transport proof. */
   readonly internalCallerFor: InternalCallerFor;
   readonly actor: (spec?: ActorSpec) => Promise<ActorAccount>;
   readonly http: Pick<OwnedHttpRequests, "request" | "routes">;
@@ -876,12 +925,22 @@ export async function createServerHarness(
   // biome-ignore lint/nursery/useDisposables: httpLifetime owns this resource through closeHarnessGraph's share-first teardown; local disposal would close the returned harness.
   const http = createOwnedHttpRequests(httpApp, timers.timeout, bind.host);
   httpLifetime = http;
+  const admitRequest = createRequestAdmission(app, logger, authConfig);
+  const requestPrincipalFor = async (userId: UserId): Promise<RequestPrincipal> => {
+    const admitted = await admitRequest(userId);
+    if (admitted === null) {
+      throw new Error(`server harness: the request seam refused ${userId}; a disabled or agent account signs in as nobody`);
+    }
+    return admitted;
+  };
   const internalCallerFor: InternalCallerFor = async (userId, signal) => {
     const caller = createCaller(
       app.trpcContext({
-        auth: userId === null ? null : await principalFor(userId),
+        auth: userId === null ? null : await admitRequest(userId),
         sessionId: null,
-        csrfHeaderPresent: false,
+        // The caller stands for the app's own client, which sends the CSRF header on every request; the HTTP
+        // suites own the refusal of a cookie mutation without it.
+        csrfHeaderPresent: true,
         clientIp: IN_PROCESS_CLIENT_IP,
       }),
       signal === undefined ? undefined : { signal },
@@ -901,6 +960,7 @@ export async function createServerHarness(
     ...(ownerId === undefined ? {} : { ownerId }),
     ...(configuredOidc === undefined ? {} : { ownerClaimFile: configuredOidc.ownerClaimFile }),
     principalFor,
+    requestPrincipalFor,
     roleClientsFor: async (userId: UserId) => app.runtime.roleClientsFor(await principalFor(userId)),
     actor,
     listen: async (): Promise<Readonly<AddressInfo>> => {

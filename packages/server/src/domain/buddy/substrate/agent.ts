@@ -4,8 +4,9 @@
 // switches can turn off while a run is in flight, and the next host command must meet it.
 
 import type { AgentStanding } from "@orb/contracts/identity";
+import { admitFunder } from "@orb/contracts/identity";
 import { DomainOperationError } from "@orb/kit/errors";
-import type { UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyContext } from "../contract/service.ts";
 
@@ -19,7 +20,7 @@ export async function requireCallerAgent(ctx: BuddyContext, ownerUserId: UserId)
   if (agentUserId === null) {
     // The find answers null for a disabled owner too, so the owner's own switch names that reason.
     if (!(await ctx.resolveUserEnabled(ownerUserId))) {
-      throw new DomainOperationError(BUDDY_OP_CODES.accountDisabled, "this account is disabled, so its familiar cannot act");
+      throw new DomainOperationError(BUDDY_OP_CODES.accountDisabled, BUDDY_MESSAGES.accountDisabled);
     }
     throw new DomainOperationError(BUDDY_OP_CODES.notHatched, "hatch your familiar first");
   }
@@ -27,6 +28,15 @@ export async function requireCallerAgent(ctx: BuddyContext, ownerUserId: UserId)
     throw new DomainOperationError(BUDDY_OP_CODES.off, BUDDY_MESSAGES.off);
   }
   return agentUserId;
+}
+
+/** The owner as the funder of their familiar's model call, read fresh: a disabled account stands as a departed one. */
+export async function admitOwnerFunder(ctx: Pick<BuddyContext, "resolveUserEnabled">, ownerUserId: UserId): Promise<AdmittedFunder> {
+  const funder = await admitFunder(ctx.resolveUserEnabled, ownerUserId);
+  if (funder === null) {
+    throw new DomainOperationError(BUDDY_OP_CODES.accountDisabled, BUDDY_MESSAGES.accountDisabled);
+  }
+  return funder;
 }
 
 /** The standing for one decision; `grants` is the agent's stored set, read by the caller at the same moment. */

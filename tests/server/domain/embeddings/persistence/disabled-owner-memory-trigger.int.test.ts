@@ -78,8 +78,8 @@ test("boot's stale-space catch-up sends nothing to a disabled owner's encoder an
     spent = [];
     return models;
   };
-  const admin = await root.principalFor(root.ownerId);
-  const owner = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor((await root.actor()).id);
   // The encoder states its width and leaves its input window to what the server reports.
   const encoder = await root.services.connection.create({
     principal: owner,

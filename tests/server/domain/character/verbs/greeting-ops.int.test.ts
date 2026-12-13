@@ -11,7 +11,7 @@ import { makeGenerationCapability } from "@orb/testkit/iso";
 import { test as base, expect } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { seedCharacter, withheldTable } from "@orb/testkit/node/composed";
-import { principal, TEST_BASE_URL, TEST_PROVIDER_ID, terminalSseLine } from "@orb/testkit/node/helpers";
+import { TEST_BASE_URL, TEST_PROVIDER_ID, terminalSseLine } from "@orb/testkit/node/helpers";
 import { CharacterNotFoundError } from "#server/domain/character/contract/errors.ts";
 
 const test = base.extend<{ requests: Request[]; providerFetch: typeof fetch }>({
@@ -74,8 +74,8 @@ test("the real greeting gate precedes template/funding reads; each completion re
 }) => {
   const owner = await harness.actor();
   const stranger = await harness.actor();
-  const actor = await principal(harness, owner.id);
-  const neighbor = await principal(harness, stranger.id);
+  const actor = await harness.requestPrincipalFor(owner.id);
+  const neighbor = await harness.requestPrincipalFor(stranger.id);
   const { view: card } = await seedCharacter(harness, {
     principal: actor,
     input: createCharacterSchema.parse({ handle: "greeter", name: "Greeter", description: "" }),
@@ -117,7 +117,7 @@ test("the real greeting gate precedes template/funding reads; each completion re
 
 test("a greeting run returns what the Utility connection's pricing says it cost, for generate and rewrite alike", async ({ harness, services }) => {
   const owner = await harness.actor();
-  const actor = await principal(harness, owner.id);
+  const actor = await harness.requestPrincipalFor(owner.id);
   const { view: card } = await seedCharacter(harness, {
     principal: actor,
     input: createCharacterSchema.parse({ handle: "greeter", name: "Greeter", description: "" }),
@@ -141,7 +141,7 @@ test("a foreign preset degrades to the shipped template, but a real preset datab
 }) => {
   const owner = await harness.actor();
   const stranger = await harness.actor();
-  const actor = await principal(harness, owner.id);
+  const actor = await harness.requestPrincipalFor(owner.id);
   const { view: card } = await seedCharacter(harness, {
     principal: actor,
     input: createCharacterSchema.parse({ handle: "greeter", name: "Greeter", description: "" }),
@@ -156,7 +156,7 @@ test("a foreign preset degrades to the shipped template, but a real preset datab
       guidedActions: { ...DEFAULT_GUIDED_ACTIONS, ["greeting_new"]: { ...DEFAULT_GUIDED_ACTIONS.greeting_new, prompt: "FOREIGN TEMPLATE {{char}}" } },
     },
   });
-  const neighbor = await principal(harness, stranger.id);
+  const neighbor = await harness.requestPrincipalFor(stranger.id);
   await services.settings.updateUserSettingsSection({ principal: neighbor, input: { section: "seeds", patch: { defaultPresetId: foreign.id } } });
   // The shipped template is what a caller with no default preset receives; a foreign default must degrade to it.
   await services.character.generateGreeting({ signal: new AbortController().signal, principal: actor, characterId: card.id, steer: "hi" });

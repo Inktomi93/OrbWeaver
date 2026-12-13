@@ -2828,6 +2828,17 @@ export const MINT_IMPORTERS = {
     tests: false,
     typeImports: "refused",
   },
+  // A security row: the module's function is the authority. Refusing type imports costs nothing, because the minted
+  // type is declared in `@orb/contracts/identity`, which every holder imports instead.
+  "request-principal": {
+    mint: "packages/server/src/entry/auth/request-principal-mint.ts",
+    importers: {
+      "packages/server/src/entry/auth/seam.ts":
+        "the request seam mints the Principal of a request whose cookie, SSO header or owner-fallback path refused a disabled account, the read `ownFunderOf` trusts",
+    },
+    tests: false,
+    typeImports: "refused",
+  },
   "viewer-visibility": {
     mint: "packages/server/src/domain/chat/substrate/viewer-visibility-registry.ts",
     importers: {

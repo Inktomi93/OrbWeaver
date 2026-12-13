@@ -212,6 +212,7 @@ async function drawCanonical(ctx: BuddyContext, { principal, signal }: DrawBuddy
   const run = await requireRun(ctx, principal);
   const picture = await ctx.generatePicture({
     caller: principal,
+    funder: ownFunderOf(principal),
     mode: "free",
     prompt: canonicalPrompt(run.lock, CANONICAL_KEY),
     n: 1,

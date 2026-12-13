@@ -31,14 +31,14 @@ test("a real embedder model change still asks before rebuilding an index that ho
     },
   });
   await using root = await createServerHarness({ providerFetch: physical.execute, startJobs: false, logLevel: "error" });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({
     principal,
     input: createCharacterSchema.parse({ handle: "index-holder", name: "The indexed one", description: "A card the index holds." }),
   });
   const seeded = await seedCorpusConnections(root, principal);
   // The stored target names the bound encoder before the preview judges a move against it.
-  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
+  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "embed");
   await root.settleBackground();
   const caller = await root.internalCallerFor(root.ownerId);
   const admitted = await caller.workloads.start({ input: { kind: "index", params: { source: "text", force: true } }, mode: "singular" });

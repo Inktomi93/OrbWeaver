@@ -26,7 +26,7 @@ test("a current credential linkage cannot silently reroute a captured execution"
     reach: "full",
     signal: new AbortController().signal,
     task: "summarize",
-    principal: await harness.principalFor(harness.ownerId),
+    principal: await harness.requestPrincipalFor(harness.ownerId),
     connectionId: captured.connectionId,
   });
   await app.runtime.executor.summarize({ ...request, connection: resolvedFor(fresh.resolved, "summarize") });
@@ -42,7 +42,7 @@ test("in-place key replacement before the next pinned call uses the current decr
   const key = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: before });
   const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed", credentialId: key.id });
   const snapshot = await createResolveEmbeddingConnection(app.runtime, harness.principalFor)(
-    ownFunderOf(await harness.principalFor(harness.ownerId)),
+    ownFunderOf(await harness.requestPrincipalFor(harness.ownerId)),
     "embed",
     {
       signal: new AbortController().signal,

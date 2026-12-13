@@ -11,7 +11,7 @@
 
 import { assetIdSchema } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { CSRF_HEADER } from "@orb/contracts/identity";
+import { CSRF_HEADER, ownFunderOf } from "@orb/contracts/identity";
 import type { ProfileZipRefusal } from "@orb/contracts/import";
 import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, importStartedSchema, profileZipRefusalSchema, TREE_FILE_FIELD } from "@orb/contracts/import";
 import { modelIdSchema } from "@orb/contracts/inference";
@@ -117,8 +117,8 @@ async function callerOf(root: ServerTestHarness): Promise<Awaited<ReturnType<Ser
   return await root.internalCallerFor(root.ownerId);
 }
 
-async function ownerOf(root: ServerTestHarness): Promise<Awaited<ReturnType<ServerTestHarness["principalFor"]>>> {
-  return await root.principalFor(root.ownerId);
+async function ownerOf(root: ServerTestHarness): Promise<Awaited<ReturnType<ServerTestHarness["requestPrincipalFor"]>>> {
+  return await root.requestPrincipalFor(root.ownerId);
 }
 
 /** A gallery image the source owns, curated into its gallery; the mark is its content hash, which a restore keeps. */
@@ -186,7 +186,13 @@ const SECTIONS: { readonly [K in SectionKind]: Section } = {
   },
   databank: {
     seed: async (root) => {
-      await root.services.databank.createFromText({ signal: new AbortController().signal, principal: await ownerOf(root), name: MARK, text: MARK });
+      await root.services.databank.createFromText({
+        signal: new AbortController().signal,
+        principal: await ownerOf(root),
+        name: MARK,
+        text: MARK,
+        funder: ownFunderOf(await ownerOf(root)),
+      });
       return MARK;
     },
     holds: async (root, mark) => (await (await callerOf(root)).databank.list({ limit: 10 })).items.some((row) => row.name === mark),
@@ -230,7 +236,7 @@ const SECTIONS: { readonly [K in SectionKind]: Section } = {
 };
 
 async function jobsOf(root: ServerTestHarness): Promise<number> {
-  return (await root.services.workloads.list({ caller: await root.principalFor(root.ownerId) })).length;
+  return (await root.services.workloads.list({ caller: await root.requestPrincipalFor(root.ownerId) })).length;
 }
 
 for (const kind of EXPORTABLE_KINDS) {

@@ -65,7 +65,7 @@ async function roomFor(options: RoomOptions, calls: number): Promise<Room> {
       },
     ),
   );
-  const bob = options.bob === false ? await h.root.principalFor((await h.root.actor()).id) : await invitePerson(h);
+  const bob = options.bob === false ? await h.root.requestPrincipalFor((await h.root.actor()).id) : await invitePerson(h);
   await h.root.services.chat.setChatAnchorPersona({ principal: h.owner, chatId: h.chatId, personaId: null });
   const online = new AbortController();
   construction.defer(() => online.abort());

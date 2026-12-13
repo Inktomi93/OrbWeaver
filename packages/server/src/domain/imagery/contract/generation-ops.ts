@@ -1,3 +1,4 @@
+import type { Principal } from "@orb/contracts/identity";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { LoadUserSettings } from "@orb/contracts/settings";
 import type { InferenceRuntime, ProviderExecutor, RoleClientsWithSignal } from "@orb/inference";
@@ -6,6 +7,8 @@ import type { ImageryContext } from "./service.ts";
 
 export interface ImageProviderDeps {
   readonly resolve: InferenceRuntime["resolve"];
+  /** The funder's row-derived Principal, which the connection resolve reads its bindings under. */
+  readonly principalOf: (funder: AdmittedFunder) => Promise<Principal>;
   readonly generateImage: ProviderExecutor["generateImage"];
 }
 export type ImageProviderOps = Pick<ImageryContext, "resolveGenerateImage" | "generateImage">;

@@ -33,7 +33,7 @@ async function room(replies: readonly string[] = ["victim canon"]): Promise<TwoR
   if (reply === undefined) {
     throw new Error("the actual victim generation produced no slot");
   }
-  const attacker = await h.root.principalFor((await h.root.actor()).id);
+  const attacker = await h.root.requestPrincipalFor((await h.root.actor()).id);
   const attackerCard = await h.root.services.character.create({
     principal: attacker,
     input: createCharacterSchema.parse({ handle: "attacker-card", name: "Attacker card", description: "A distinct owner's own character." }),

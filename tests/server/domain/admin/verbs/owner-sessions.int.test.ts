@@ -14,9 +14,9 @@ test("a delegated admin cannot list or revoke the owner's sessions, the owner ca
   await using root = await createServerHarness();
   const delegate = await root.actor({ role: "admin" });
   const member = await root.actor();
-  await root.app.sessions.create({ userId: root.ownerId });
-  await root.app.sessions.create({ userId: member.id });
+  // The owner's caller signs in with a real session, which is the owner session this case lists and revokes.
   const ownerCaller = await root.internalCallerFor(root.ownerId);
+  await root.app.sessions.create({ userId: member.id });
   const adminCaller = await root.internalCallerFor(delegate.id);
   const [ownerSession] = await ownerCaller.admin.listSessions({ userId: root.ownerId });
   if (ownerSession === undefined) {

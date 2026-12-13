@@ -71,6 +71,9 @@ test("a preview subject funds the host's extraction only for a present member na
   await memberCaller.invites.acceptInvite({ inviteId: invite.inviteId });
   await root.settleBackground();
 
+  // A member's preview runs as the room host on the Principal the host resolver builds from the stored row, never as a
+  // request: the consent read proves the host, and the spend charges that host, not the member's request.
+  const hostRunAs = await root.principalFor(host.userId);
   // The extraction path reads the subject through `getCard`; the caption path reads it through `get`, then its avatar bytes.
   const getCard = vi.spyOn(root.services.character, "getCard");
   const getCharacter = vi.spyOn(root.services.character, "get");
@@ -95,12 +98,12 @@ test("a preview subject funds the host's extraction only for a present member na
   expect(completions).toEqual([]);
 
   expect(await preview(memberCaller, seated.id)).toMatchObject({ prompt: EXTRACTED, source: "extracted" });
-  expect(getCard).toHaveBeenCalledExactlyOnceWith({ principal: host, characterId: seated.id });
+  expect(getCard).toHaveBeenCalledExactlyOnceWith({ principal: hostRunAs, characterId: seated.id });
   expect(completions).toHaveLength(1);
 
   // The same seated subject on a caption mode reads the host's card and captions its avatar for an admitted member.
   expect(await preview(memberCaller, seated.id, "character_multimodal")).toMatchObject({ prompt: EXTRACTED, source: "captioned" });
-  expect(getCharacter).toHaveBeenCalledExactlyOnceWith({ principal: host, characterId: seated.id });
-  expect(readAvatar).toHaveBeenCalledExactlyOnceWith(host, avatar.assetId);
+  expect(getCharacter).toHaveBeenCalledExactlyOnceWith({ principal: hostRunAs, characterId: seated.id });
+  expect(readAvatar).toHaveBeenCalledExactlyOnceWith(hostRunAs, avatar.assetId);
   expect(completions).toHaveLength(2);
 });

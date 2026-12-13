@@ -202,7 +202,7 @@ test("the exported tree imports back as the same library, Data Bank scopes and g
     const path = `${ST_EXPORT_PROFILE_DIR}${leaf}`;
     expect(strFromU8(present(again[path])), path).toBe(strFromU8(present(zip[path])));
   }
-  const principal = await target.principalFor(target.ownerId);
+  const principal = await target.requestPrincipalFor(target.ownerId);
   const signal = new AbortController().signal;
   const [document] = (await target.services.databank.list({ signal, principal })).items;
   const scopes = await target.services.databank.listAttachments({ signal, principal, id: present(document).id });

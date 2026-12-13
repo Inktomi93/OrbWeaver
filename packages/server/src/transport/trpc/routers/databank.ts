@@ -25,6 +25,7 @@ import {
   reindexScopeSchema,
   uploadResultSchema,
 } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
@@ -37,6 +38,7 @@ export const databankRouter = t.router({
     .mutation(({ ctx, input, signal }) =>
       ctx.services.databank.createFromText({
         principal: ctx.auth,
+        funder: ownFunderOf(ctx.auth),
         signal: procedureSignal(signal),
         name: input.name,
         text: input.text,

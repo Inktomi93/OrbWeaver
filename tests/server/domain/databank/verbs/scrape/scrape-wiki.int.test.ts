@@ -15,7 +15,7 @@ test.each([
 ])("MediaWiki $label preserves first valid extract and native ingestion", async ({ pages }) => {
   const { root: prepared, requests } = await rootFor(JSON.stringify({ query: { pages }, batchcomplete: "" }));
   await using root = prepared;
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const result = await root.services.databank.scrapeWiki({ signal: new AbortController().signal, principal, url: ARTICLE });
   expect(result).toMatchObject({ outcome: "created", ingest: "queued", document: { name: "Northern Passes", origin: "wiki", sourceUrl: ARTICLE } });
   expect(requests).toEqual(["https://wiki.example/w/api.php?action=query&prop=extracts&explaintext=1&format=json&redirects=1&titles=Northern%20Passes"]);

@@ -97,7 +97,7 @@ async function imageSearch(search: ImageSearchCase): Promise<ImageSearchWire & {
       return Response.json({ results: body.documents.map((_, rank) => ({ index: last - rank, ["relevance_score"]: body.documents.length - rank })) });
     },
   });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const { embed } = await seedCorpusConnections(root, principal);
   const reranker = await root.services.connection.create({
     principal,

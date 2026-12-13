@@ -37,7 +37,7 @@ export interface SeededCorpusRefinery {
 /** Execute real modeled/manual/custom paths without substituting a stored run, card anchor or schema version. */
 export async function seedCorpusRefinery(root: ServerTestHarness): Promise<SeededCorpusRefinery> {
   const caller = await root.internalCallerFor(root.ownerId);
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const character = await caller.character.create({
     input: createCharacterSchema.parse({
       handle: "corpus-refinery",

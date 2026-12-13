@@ -33,7 +33,7 @@ test("a second user with the same embedding space retrieves none of the owner's 
     images: [],
   });
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: ["127.0.0.1"] } });
   const connections = await seedCorpusConnections(root, owner);
   const corpus = await seedRecallCorpus(root, {
@@ -49,7 +49,7 @@ test("a second user with the same embedding space retrieves none of the owner's 
   expect(stored.segments.length).toBeGreaterThan(0);
   const query = { queryText: "ledger", mode: "mixB", minScore: 0 } as const;
   const sources = async (ownerId: UserId): Promise<CorpusSource[]> => {
-    const funder = ownFunderOf(await root.principalFor(ownerId));
+    const funder = ownFunderOf(await root.requestPrincipalFor(ownerId));
     const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId: funder, ...query });
     const discovered = await root.services.search.discover({
       signal: new AbortController().signal,
@@ -65,7 +65,7 @@ test("a second user with the same embedding space retrieves none of the owner's 
   };
   expect(new Set((await sources(owner.userId)).map((source) => source.kind))).toEqual(new Set(["digest", "segment"]));
 
-  const other = await root.principalFor((await root.actor()).id);
+  const other = await root.requestPrincipalFor((await root.actor()).id);
   await seedCorpusConnections(root, other);
   expect(await sources(other.userId)).toEqual([]);
 });
@@ -79,9 +79,9 @@ test("the owner predicate alone keeps a stranger's embedded card out of a card s
     images: [],
   });
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: ["127.0.0.1"] } });
-  const stranger = await root.principalFor((await root.actor()).id);
+  const stranger = await root.requestPrincipalFor((await root.actor()).id);
   await seedCorpusConnections(root, owner);
   await seedCorpusConnections(root, stranger);
   const card = async (principal: typeof owner, handle: string): Promise<CharacterId> =>

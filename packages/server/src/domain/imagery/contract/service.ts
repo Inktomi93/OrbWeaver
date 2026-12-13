@@ -106,8 +106,8 @@ export interface ImageryContext {
   readonly now: Clock;
   readonly newGenerationId: () => ImageryGenerationId;
   readonly newCallId: () => ImageryCallId;
-  /** The `generateImage` connection of the run-as principal (the funder). */
-  readonly resolveGenerateImage: (runAs: Principal, signal: AbortSignal, actor?: BindingActor) => Promise<ResolvedGenerateImage>;
+  /** The `generateImage` connection the funder's account pays for. */
+  readonly resolveGenerateImage: (funder: AdmittedFunder, signal: AbortSignal, actor?: BindingActor) => Promise<ResolvedGenerateImage>;
   /** The principal a room picture or prompt preview runs as: the room host for a member (D298), the caller for the
    *  host. Chat's one seat check: it refuses a caller the room does not admit, and a member's subject that is not a
    *  present character seat or that the host's member-pictures switch withholds, BEFORE any host read, card read

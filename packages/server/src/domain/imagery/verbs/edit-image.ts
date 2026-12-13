@@ -6,7 +6,8 @@
 // instruction VERBATIM — no template, no extraction) → the shared generation tail (`edited:true`,
 // `mode:"free"`, never reuse-gated — edits are moment art, doc 03 §4.4). Never posts (the caller's job).
 
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { GeneratedPicture } from "@orb/contracts/imagery";
 import { acceptsImageEdit } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
@@ -31,9 +32,9 @@ async function resolveSourceBytes(ctx: ImageryContext, caller: Principal, source
 }
 
 /** Resolve the generateImage role + capability; a resolve failure wraps into `ImageryNotConfiguredError`. */
-async function resolveOrThrow(ctx: ImageryContext, caller: Principal, signal: AbortSignal): Promise<ResolvedGenerateImage> {
+async function resolveOrThrow(ctx: ImageryContext, caller: RequestPrincipal, signal: AbortSignal): Promise<ResolvedGenerateImage> {
   try {
-    return await ctx.resolveGenerateImage(caller, signal);
+    return await ctx.resolveGenerateImage(ownFunderOf(caller), signal);
   } catch (err) {
     const error = new ImageryNotConfiguredError("imagery: no generateImage role is configured for this caller");
     error.cause = err;

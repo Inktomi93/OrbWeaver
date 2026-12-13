@@ -3,7 +3,7 @@
 // cross-feature/infra dep arrives as an injected op — admin sideways-imports nothing.
 
 import type { ServerRestartPort } from "@orb/contracts/admin";
-import type { Principal, UserRole } from "@orb/contracts/identity";
+import type { RequestPrincipal, UserRole } from "@orb/contracts/identity";
 import type { IsReservedSignupHandleOp, ListSessionsForUserOp, RevokeAllSessionsForUserOp, SettleUnclaimedLink } from "@orb/contracts/session";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
@@ -75,7 +75,7 @@ export type AdminSessionWiring = Omit<SessionAdminPort, keyof SessionStatementWi
 /** The inline-embed slice admin needs — composed at the root from `character` and `embeddings`. Resolves
  *  `false` when the caller doesn't own the character, it's gone, or it has no embeddable text. */
 interface EmbedProducerPort {
-  readonly embedCharacterCard: (principal: Principal, characterId: CharacterId, signal: AbortSignal) => Promise<boolean>;
+  readonly embedCharacterCard: (principal: RequestPrincipal, characterId: CharacterId, signal: AbortSignal) => Promise<boolean>;
 }
 
 /** The DI bundle the admin verbs close over, wired at the composition root. admin reads `users` directly

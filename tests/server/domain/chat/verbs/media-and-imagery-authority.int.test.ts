@@ -166,8 +166,9 @@ test("quiet extraction sends only the caller's visible scene through the host's 
   const params = { chatId: chat.id, mode: "character" as const, subjectCharacterId: subject.id, timeZone: UTC_TIME_ZONE };
   const extracted = await root.services.imagery.extractPrompt({ signal: new AbortController().signal, caller: member, ...params });
   expect(extracted).toMatchObject({ prompt: extractedPrompt, source: "extracted" });
+  // The card read runs under the room host's stored-id Principal, not under any request's.
   expect(getCard).toHaveBeenCalledExactlyOnceWith({
-    principal: host,
+    principal: await root.principalFor(host.userId),
     characterId: subject.id,
   });
   const extractionRequests = requests

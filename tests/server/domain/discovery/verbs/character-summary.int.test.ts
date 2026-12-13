@@ -30,7 +30,7 @@ test("a distilled card reads back its overview, sub-genres, model and time; an u
     images: [],
   });
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   const [keeper, undistilled] = await Promise.all(
     ["summary-keeper", "summary-plain"].map((handle) =>
@@ -57,7 +57,7 @@ test("a distilled card reads back its overview, sub-genres, model and time; an u
   await seedCharacterDistillations(root, {
     signal: new AbortController().signal,
     ownerId: root.ownerId,
-    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
     characterId: keeper.id,
   });
 

@@ -10,6 +10,7 @@
 // any upload; the old one stays until removed — no in-place overwrite of canon another chat may have retrieved).
 
 import type { UploadResult } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { getLog } from "#foundation/observability";
 import { isRecordedEgressBlock } from "#infra/network";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
@@ -48,6 +49,7 @@ export function createScrapeWeb(ctx: DatabankContext, deps: { readonly finalizeS
 
     return deps.finalizeScrape({
       principal,
+      funder: ownFunderOf(principal),
       signal,
       destination,
       bytes,

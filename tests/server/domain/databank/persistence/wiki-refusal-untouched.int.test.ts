@@ -15,7 +15,7 @@ test.each([
 ])("MediaWiki $label refuses before assets, documents, or queued work", async ({ body }) => {
   const { root: prepared, requests } = await rootFor(body);
   await using root = prepared;
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const before = await root.db.select().from(workloads);
   const storedAssets = await root.db.select().from(assets);
   await expect(root.services.databank.scrapeWiki({ signal: new AbortController().signal, principal, url: ARTICLE })).rejects.toMatchObject({

@@ -10,7 +10,8 @@
 import { ingestRunResultSchema } from "@orb/contracts/databank";
 import type { EmbedPassResult } from "@orb/contracts/embeddings";
 import { embedPassResultSchema } from "@orb/contracts/embeddings";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { readSeedAvatar, SEED_MANIFEST } from "@orb/default-content";
 import type { WorkloadId } from "@orb/kit/ids";
@@ -45,7 +46,7 @@ interface SweepRoom extends AsyncDisposable {
 }
 
 // Both owners' content is stored before any encoder is bound, so nothing is indexed until a sweep runs.
-async function sweepRoom(seed: (root: ServerTestHarness, owner: Principal, index: number) => Promise<unknown>): Promise<SweepRoom> {
+async function sweepRoom(seed: (root: ServerTestHarness, owner: RequestPrincipal, index: number) => Promise<unknown>): Promise<SweepRoom> {
   const physical = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -68,9 +69,9 @@ async function sweepRoom(seed: (root: ServerTestHarness, owner: Principal, index
       },
     }),
   );
-  const admin = await root.principalFor(root.ownerId);
-  const kept = await root.principalFor((await root.actor()).id);
-  const gone = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const kept = await root.requestPrincipalFor((await root.actor()).id);
+  const gone = await root.requestPrincipalFor((await root.actor()).id);
   for (const [index, owner] of [kept, gone].entries()) {
     await seed(root, owner, index);
   }
@@ -180,7 +181,13 @@ test("a bulk avatar index neither captions nor embeds a disabled owner's avatar,
 test("a bulk databank reindex skips a disabled owner's document, and the sweep after re-enable embeds it", async () => {
   await using room = await sweepRoom(
     async (root, owner) =>
-      await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name: "lamps.txt", text: DOCUMENT_TEXT }),
+      await root.services.databank.createFromText({
+        signal: new AbortController().signal,
+        principal: owner,
+        name: "lamps.txt",
+        text: DOCUMENT_TEXT,
+        funder: ownFunderOf(owner),
+      }),
   );
   room.spentSince();
 

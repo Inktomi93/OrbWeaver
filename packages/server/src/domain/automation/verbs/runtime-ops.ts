@@ -30,6 +30,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
       const picture = await imagery.generatePicture({
         ...pictureArgs,
         caller,
+        funder: authorUserId,
         actor: { kind: "automation-rule", ruleId },
         automationDepth,
         ...(chatId === null ? {} : { chatId }),

@@ -42,8 +42,9 @@ function imageryWarningsOf(warning: ResolvedWarning): readonly ImageryWarning[] 
 
 export function createImageProviderOps(deps: ImageProviderDeps): ImageProviderOps {
   return {
-    resolveGenerateImage: async (runAs, signal, actor): ReturnType<ImageProviderOps["resolveGenerateImage"]> => {
-      const { resolved } = await deps.resolve({ task: "generateImage", principal: runAs, signal, reach: "full", ...(actor !== undefined ? { actor } : {}) });
+    resolveGenerateImage: async (funder, signal, actor): ReturnType<ImageProviderOps["resolveGenerateImage"]> => {
+      const principal = await deps.principalOf(funder);
+      const { resolved } = await deps.resolve({ task: "generateImage", principal, signal, reach: "full", ...(actor !== undefined ? { actor } : {}) });
       return { connection: resolved, capability: generationOf(resolved) };
     },
     generateImage: async (req): ReturnType<ImageProviderOps["generateImage"]> => {

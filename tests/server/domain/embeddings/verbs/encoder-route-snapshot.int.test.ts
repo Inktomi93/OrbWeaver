@@ -31,7 +31,7 @@ import {
 test("runtime operation capabilities retain stateful chat and concrete embedding route behavior", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
   const { app, services } = root;
-  const ownerPrincipal = await root.principalFor(root.ownerId);
+  const ownerPrincipal = await root.requestPrincipalFor(root.ownerId);
   const credential = await services.credentials.add({ principal: ownerPrincipal, provider: "claude-sub", key: "ownership-sdk-token" });
   const stateful = await services.connection.create({
     principal: ownerPrincipal,
@@ -127,7 +127,7 @@ test("a shipped avatar stored on the local-light image encoder takes its package
     loadFailed: () => false,
   };
   await using root = await createServerHarness({ localLightCache });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const local = await root.services.connection.create({
     principal: owner,
     providerId: "local-light",
@@ -181,7 +181,7 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
     images: [],
   });
   await using root = await createServerHarness({ providerFetch: physical.execute, localLightCache: unscriptedLocalLight() });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const local = await root.services.connection.create({
     principal: owner,
     providerId: "local-light",
@@ -237,7 +237,7 @@ test("an endpoint encoder in the packaged vectors' own space embeds a shipped av
 
 test("an explicit connection id that no longer resolves answers null, while the binding form refuses with no connection", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const resolveConnection = createResolveEmbeddingConnection(root.app.runtime, async () => owner);
   const encoder = await root.services.connection.create({
     principal: owner,
@@ -261,7 +261,7 @@ test("an explicit connection id that no longer resolves answers null, while the 
 
 test("an explicit connection id whose lookup fails for any reason but an unresolvable binding rethrows instead of answering null", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const resolveConnection = createResolveEmbeddingConnection(root.app.runtime, async () => owner);
   const encoder = await root.services.connection.create({
     principal: owner,

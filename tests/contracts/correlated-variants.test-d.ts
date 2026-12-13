@@ -11,7 +11,7 @@ import type { CachePolicy, ConnectionBinding, TaskDef } from "@orb/contracts/inf
 import type { InboxView } from "@orb/contracts/notifications";
 import type { CorpusSourceOutcome } from "@orb/contracts/search";
 import type { StatsFreshness } from "@orb/contracts/stats";
-import type { ChatId, EmbedGenerationId, MessageId } from "@orb/kit/ids";
+import type { AdmittedFunder, ChatId, EmbedGenerationId, MessageId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 
 test("auth capabilities, privacy and relay state are correlated", () => {
@@ -69,7 +69,9 @@ test("freshness and free imagery close impossible states", () => {
   expectTypeOf<Args & { mode: "free"; prompt: string }>().toExtend<GenerateImageActionArgs>();
   type Picture = Pick<GeneratePictureParams, Exclude<keyof GeneratePictureParams, "mode" | "prompt" | "room" | "chatId">>;
   expectTypeOf<Picture & { mode: "free" }>().not.toExtend<GeneratePictureParams>();
-  expectTypeOf<Picture & { mode: "character_multimodal" }>().toExtend<GeneratePictureParams>();
+  // A picture outside a room names the account that funds it, so its run-as cannot be a resolver Principal.
+  expectTypeOf<Picture & { mode: "character_multimodal" }>().not.toExtend<GeneratePictureParams>();
+  expectTypeOf<Picture & { mode: "character_multimodal"; funder: AdmittedFunder }>().toExtend<GeneratePictureParams>();
   // A room picture names its room, because imagery resolves its run-as principal against that chat.
   expectTypeOf<Picture & { mode: "character"; room: true }>().not.toExtend<GeneratePictureParams>();
   expectTypeOf<Picture & { mode: "character"; room: true; chatId: ChatId }>().toExtend<GeneratePictureParams>();

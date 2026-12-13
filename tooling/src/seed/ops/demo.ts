@@ -20,7 +20,7 @@ import { rmSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import process from "node:process";
 import { characterHandleSchema } from "@orb/contracts/character";
-import { handleSchema } from "@orb/contracts/identity";
+import { admitFunder, handleSchema } from "@orb/contracts/identity";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
 import {
   buddyDatabaseUrl,
@@ -52,7 +52,7 @@ import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import { readSeedAvatar } from "@orb/default-content";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { DEFAULT_CHARACTER_CARDS, WELCOME_ASSISTANT_HANDLE } from "@orb/server/domain/character";
-import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
+import { createResolveUserEnabled, createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import {
   migrateDataLayout,
@@ -266,10 +266,16 @@ export async function seedDemoContent(deps: SeedDemoDeps): Promise<SeedDemoResul
     rosters = await seedDemoRosters({ services, owner, log }, { assistantId, groupCharIds });
   }
 
-  // A databank document (paste-origin) + a synchronous ingest so document_chunks + embeddings exist.
+  // A databank document (paste-origin) + a synchronous ingest so document_chunks + embeddings exist. The seed is no
+  // request, so the owner funds the write's space read only after a fresh enabled read.
+  const funder = await admitFunder(createResolveUserEnabled(built.sessions), ownerId);
+  if (funder === null) {
+    throw new Error("seed demo: the owner account is disabled");
+  }
   const upload = await services.databank.createFromText({
     signal: new AbortController().signal,
     principal: owner,
+    funder,
     name: DEMO_DOCUMENT_NAME,
     text: DEMO_DOCUMENT_TEXT,
   });

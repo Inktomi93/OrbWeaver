@@ -1,6 +1,7 @@
 // A room's chat-attached world books, regex scripts and documents across a host handoff, through the owners' own verbs.
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { PromptConfig } from "@orb/contracts/preset";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { createBookSchema, createEntrySchema } from "@orb/contracts/world-info";
@@ -157,6 +158,7 @@ export async function attachRoomDocument(h: ChatRoot, owner: Person, document: {
     principal: owner,
     name: document.name,
     text: document.text,
+    funder: ownFunderOf(owner),
   });
   await h.root.services.databank.attachToChat({ principal: owner, chatId: h.chatId, documentId: created.document.id });
   await ingest(h, created.document.id);

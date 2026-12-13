@@ -3,10 +3,13 @@
 // A picture asked for at a ratio and a seed through the imagery door: a wire with a channel for each sends both in its
 // body with the values the caller stated, and a wire with none sends neither and names each dropped field and its value.
 // Each case runs `imagery.generatePicture` on the composed root and captures what the provider received.
+
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { ImageAspectRatio } from "@orb/contracts/imagery";
 import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE, WIRE } from "@orb/contracts/inference";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -30,14 +33,15 @@ const nativeBodySchema = z.looseObject({
 });
 const imagesBodySchema = z.looseObject({ prompt: z.string() });
 
-function pictureRequest(caller: Principal): {
+function pictureRequest(caller: RequestPrincipal): {
   readonly automationDepth: 0;
   readonly signal: AbortSignal;
   readonly caller: Principal;
   readonly mode: "free";
   readonly prompt: string;
+  readonly funder: AdmittedFunder;
 } {
-  return { automationDepth: 0, signal: new AbortController().signal, caller, mode: "free", prompt: "The orbital loom." };
+  return { automationDepth: 0, signal: new AbortController().signal, caller, mode: "free", prompt: "The orbital loom.", funder: ownFunderOf(caller) };
 }
 
 /** A native Google image endpoint that answers `scripted` generateContent calls with `pixels`; every request it receives
@@ -114,7 +118,7 @@ test("a Google picture carries the stated ratio and seed in its generation confi
   const pixels: { bytes: Uint8Array } = { bytes: new Uint8Array() };
   await using root = await nativeGoogleHarness({ requests, pixels, scripted: 2 });
   pixels.bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await bindNativeGoogleImage(root, principal, false);
 
   const stated = await root.services.imagery.generatePicture({ ...pictureRequest(principal), aspectRatio: RATIO, seed: SEED });
@@ -189,7 +193,7 @@ test("OpenRouter carries the ratio and seed on both image routes: its images fie
     },
   });
   pixels = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: OPENROUTER_PROVIDER_ID, key: HOST_KEY });
   const connect = async (images: "images-api" | "chat-modalities"): Promise<void> => {
     const connection = await root.services.connection.create({
@@ -247,6 +251,7 @@ test("a portrait asked for at a ratio or a seed is a new picture, never the reus
     caller: room.host,
     mode: CAPTION_MODE,
     subjectCharacterId: room.character.id,
+    funder: ownFunderOf(room.host),
   } as const;
   expect((await root.services.imagery.generatePicture(portrait)).reused).toBe(false);
   expect((await root.services.imagery.generatePicture(portrait)).reused).toBe(true);
@@ -289,7 +294,7 @@ test("an edit asked for a ratio and a seed carries them in a Google generation c
   const pixels: { bytes: Uint8Array } = { bytes: new Uint8Array() };
   await using root = await nativeGoogleHarness({ requests, pixels, scripted: 2 });
   pixels.bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await bindNativeGoogleImage(root, principal, true);
   const edit = { caller: principal, source: { bytes: pixels.bytes }, instruction: EDIT_INSTRUCTION, signal: new AbortController().signal };
 

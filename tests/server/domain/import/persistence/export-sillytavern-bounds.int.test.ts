@@ -13,6 +13,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { crc32 } from "node:zlib";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { chatDocuments, documents, worldBooks } from "@orb/db";
@@ -288,9 +289,17 @@ test("a Data Bank file whose text is past the zip's entry cap is named and left 
   tags: ["slow"],
 }, async () => {
   await using root = await harness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const signal = new AbortController().signal;
-  await root.services.databank.upload({ principal, signal, bytes: overflowingEpub(), mime: EPUB_MIME, name: BIG_DOCUMENT, destination: { kind: "global" } });
+  await root.services.databank.upload({
+    principal,
+    signal,
+    bytes: overflowingEpub(),
+    mime: EPUB_MIME,
+    name: BIG_DOCUMENT,
+    destination: { kind: "global" },
+    funder: ownFunderOf(principal),
+  });
   // The control: the dry run lists the file, so the zip leaving it out is the zip's own refusal.
   const planned = (await exportDryRun(root)).files.filter(({ path }) => path.startsWith(`${ST_EXPORT_PROFILE_DIR}user/files/`));
   expect(planned).toHaveLength(1);
@@ -318,7 +327,7 @@ test("a library past the zip's entry cap names every row it cannot hold, the zip
   timeout: budget(ENTRY_COUNT_CASE_BASE_MS),
 }, async () => {
   await using root = await harness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   // One book through the product, then its row copied under new ids: a library holding more books than one zip may.
   const made = await root.services.worldInfo.createBook({ principal, input: { name: `${BOOK_PREFIX}0` } });
   const [row] = await root.db.select().from(worldBooks).where(eq(worldBooks.id, made.id));
@@ -369,7 +378,7 @@ async function withheldDocumentText(root: ServerTestHarness): Promise<AsyncDispo
 
 test("the dry run reads no document's text: it answers in full when no text can be read, and the zip does not", async () => {
   await using root = await harness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const signal = new AbortController().signal;
   await root.services.databank.upload({
     principal,
@@ -378,6 +387,7 @@ test("the dry run reads no document's text: it answers in full when no text can 
     mime: "text/plain",
     name: "Field notes",
     destination: { kind: "global" },
+    funder: ownFunderOf(principal),
   });
   const planned = await exportDryRun(root);
   expect(planned.files.filter(({ path }) => path.startsWith(`${ST_EXPORT_PROFILE_DIR}user/files/`))).toHaveLength(1);

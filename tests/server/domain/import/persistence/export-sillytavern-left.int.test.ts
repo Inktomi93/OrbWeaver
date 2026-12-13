@@ -6,6 +6,7 @@
 // @subject packages/server/src/entry/http/export.ts
 
 import { Buffer } from "node:buffer";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { nonEmpty, present } from "@orb/testkit/iso";
@@ -63,9 +64,16 @@ test("a Data Bank file attached only to a chat rides that chat's header and its 
 
 test("a Data Bank file nothing lists and a picture no character holds are named with no SillyTavern home and not written", async () => {
   await using root = await harness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const signal = new AbortController().signal;
-  await root.services.databank.upload({ principal, signal, bytes: new TextEncoder().encode("Loose notes."), mime: DOCUMENT_MIME, name: "Loose notes" });
+  await root.services.databank.upload({
+    principal,
+    signal,
+    bytes: new TextEncoder().encode("Loose notes."),
+    mime: DOCUMENT_MIME,
+    name: "Loose notes",
+    funder: ownFunderOf(principal),
+  });
   const picture = await root.services.assets.store({
     automationDepth: 0,
     principal,
@@ -97,7 +105,7 @@ test("a transcript gone by the time the zip writes it is named and never written
     files.set(`chats/${name}/talk.jsonl`, chatOf(`${name} talks.`));
   }
   await finishRun(root, await admit(root, Object.fromEntries(files)));
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const chatPaths = (await exportDryRun(root)).files.filter(({ kind }) => kind === "chats").map(({ path }) => path);
   const [firstPath] = chatPaths;
   const lastPath = present(chatPaths.at(-1));
@@ -130,7 +138,7 @@ test("a transcript gone by the time the zip writes it is named and never written
 
 test("two personas that share a name each carry their own avatar", async () => {
   await using root = await harness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const art = await Promise.all(
     [0, 1].map(
       async () =>

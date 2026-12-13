@@ -16,6 +16,8 @@ const VERB = `${SERVER}/domain/chat/verbs/principal-probe.ts`;
 const ENGINE = `${SERVER}/domain/chat/engine/principal-probe.ts`;
 const MINT = MINT_IMPORTERS.principal.mint;
 const PRINCIPAL_MINT_RULE = "mint-importers-principal" satisfies `mint-importers-${keyof typeof MINT_IMPORTERS}`;
+const REQUEST_MINT = MINT_IMPORTERS["request-principal"].mint;
+const REQUEST_MINT_RULE = "mint-importers-request-principal" satisfies `mint-importers-${keyof typeof MINT_IMPORTERS}`;
 const SEAM = `${SERVER}/entry/auth/seam.ts`;
 const BRIDGE = `${SERVER}/entry/compose/chat.ts`;
 const ASSERTION = "orb/principal-assertion";
@@ -58,6 +60,40 @@ test.for([
   { name: "namespace assertion", rule: ASSERTION, source: "export const mint = (row: unknown) => row as identity.Principal;", count: 1 },
   { name: "inference assertion", rule: ASSERTION, path: "packages/inference/src/principal-probe.ts", source: "export const p = {} as Principal;", count: 1 },
   { name: "the mint home", rule: ASSERTION, path: MINT, source: "export const mintPrincipal = (fields: object) => fields as Principal;", count: 0 },
+  { name: "asserted request Principal", rule: ASSERTION, source: "export const forge = (row: Principal) => row as RequestPrincipal;", count: 1 },
+  {
+    name: "namespace request Principal assertion",
+    rule: ASSERTION,
+    source: "export const forge = (row: unknown) => row as identity.RequestPrincipal;",
+    count: 1,
+  },
+  {
+    name: "request Principal satisfied in a union",
+    rule: ASSERTION,
+    source: "export const forge = (row: any) => row satisfies RequestPrincipal | null;",
+    count: 1,
+  },
+  {
+    name: "request Principal asserted by the plain mint, which reads no enabled gate",
+    rule: ASSERTION,
+    path: MINT,
+    source: "export function mintPrincipal(fields: object) { return fields as RequestPrincipal; }",
+    count: 1,
+  },
+  {
+    name: "the request mint home",
+    rule: ASSERTION,
+    path: REQUEST_MINT,
+    source: "export function mintRequestPrincipal(fields: object) { return fields as RequestPrincipal; }",
+    count: 0,
+  },
+  {
+    name: "a plain Principal asserted in the request mint home",
+    rule: ASSERTION,
+    path: REQUEST_MINT,
+    source: "export function mintRequestPrincipal(fields: object) { return fields as Principal; }",
+    count: 1,
+  },
   {
     name: "a second cast beside the constructor",
     rule: ASSERTION,
@@ -367,13 +403,65 @@ test.for([
     count: 1,
   },
   {
-    name: "mint call in a registered seam function",
+    name: "plain mint call in a request path, which mints request Principals only",
     rule: MINT_SITE,
     path: SEAM,
     source:
       'import { mintPrincipal } from "./principal-mint.ts";\nasync function resolveCookiePrincipal(fields: any) { return { principal: mintPrincipal(fields) }; }',
+    count: 1,
+  },
+  {
+    name: "request mint call in a registered request path",
+    rule: MINT_SITE,
+    path: SEAM,
+    source:
+      'import { mintRequestPrincipal } from "./request-principal-mint.ts";\nasync function resolveCookiePrincipal(fields: any) { return { principal: mintRequestPrincipal(fields) }; }',
     count: 0,
   },
+  {
+    name: "request mint call in the owner fallback's enabled-gated admission",
+    rule: MINT_SITE,
+    path: SEAM,
+    source:
+      'import { mintRequestPrincipal } from "./request-principal-mint.ts";\nconst admitFallbackPrincipal = async (fields: any) => mintRequestPrincipal(fields);',
+    count: 0,
+  },
+  {
+    name: "request mint call in the stored-id row mapper, which reads no enabled gate",
+    rule: MINT_SITE,
+    path: SEAM,
+    source: 'import { mintRequestPrincipal } from "./request-principal-mint.ts";\nfunction principalFromRow(row: any) { return mintRequestPrincipal(row); }',
+    count: 1,
+  },
+  {
+    name: "request mint call in a new seam function",
+    rule: MINT_SITE,
+    path: SEAM,
+    source: 'import { mintRequestPrincipal } from "./request-principal-mint.ts";\nfunction forge(fields: any) { return mintRequestPrincipal(fields); }',
+    count: 1,
+  },
+  {
+    name: "request mint call in the host floor",
+    rule: MINT_SITE,
+    path: BRIDGE,
+    source: "const hostPrincipal = (fields: any) => mintRequestPrincipal(fields);",
+    count: 1,
+  },
+  {
+    name: "aliased request mint import",
+    rule: MINT_SITE,
+    path: SEAM,
+    source: 'import { mintRequestPrincipal as forge } from "./request-principal-mint.ts";\nexport const x = forge;',
+    count: 1,
+  },
+  {
+    name: "request mint republished from its home",
+    rule: MINT_SITE,
+    path: REQUEST_MINT,
+    source: "export function mintRequestPrincipal(fields: any) { return fields; }\nexport { mintRequestPrincipal as forge };",
+    count: 1,
+  },
+  { name: "request mint call in a domain verb", rule: MINT_SITE, source: "export const forge = (fields: any) => mintRequestPrincipal(fields);", count: 1 },
   {
     name: "mint call in a callback nested inside a registered site",
     rule: MINT_SITE,
@@ -773,8 +861,10 @@ test.for([
   { site: "principalFromRow", path: SEAM, declaration: "function principalFromRow(", rules: [MINT_SITE, RETURN] },
   { site: "resolveCookiePrincipal", path: SEAM, declaration: "async function resolveCookiePrincipal(", rules: [MINT_SITE] },
   { site: "resolveHeaderOrFallbackPrincipal", path: SEAM, declaration: "async function resolveHeaderOrFallbackPrincipal(", rules: [MINT_SITE] },
+  { site: "admitFallbackPrincipal", path: SEAM, declaration: "const admitFallbackPrincipal = async (", rules: [MINT_SITE] },
   { site: "hostPrincipal", path: BRIDGE, declaration: "const hostPrincipal = (", rules: [MINT_SITE, RETURN] },
   { site: "mintPrincipal", path: MINT, declaration: "export function mintPrincipal(", rules: [ASSERTION, RETURN] },
+  { site: "mintRequestPrincipal", path: REQUEST_MINT, declaration: "export function mintRequestPrincipal(", rules: [ASSERTION] },
 ] as const)("the registered Principal site is live and earned: $site", async (row) => {
   const live = readFileSync(join(ROOT, row.path), "utf8");
   expect(live.split(row.declaration)).toHaveLength(2);
@@ -807,4 +897,26 @@ test.for([
   const violations = await cruiseRules(root, [row.from], [PRINCIPAL_MINT_RULE]);
   expect(unresolvable(violations)).toEqual([]);
   expect(fires(violations, PRINCIPAL_MINT_RULE, [row.from])).toBe(row.blocked);
+});
+
+test.for([
+  { name: "domain verb", from: VERB, blocked: true },
+  { name: "entry barrel", from: `${SERVER}/entry/auth/index.ts`, blocked: true },
+  { name: "frozen-host bridge, which may mint only plain Principals", from: BRIDGE, blocked: true },
+  { name: "test tree", from: "tests/server/principal-probe.ts", blocked: true },
+  { name: "type-only domain import", from: VERB, typeOnly: true, blocked: true },
+  { name: "request seam", from: SEAM, blocked: false },
+] as const)("the native request Principal mint boundary judges $name", async (row, { plantedTree }) => {
+  const specifier = relative(dirname(row.from), REQUEST_MINT);
+  const source = JSON.stringify(specifier.startsWith(".") ? specifier : `./${specifier}`);
+  const root = await plantedTree({
+    [REQUEST_MINT]: "export const mintRequestPrincipal=(fields:object)=>fields;",
+    [row.from]:
+      "typeOnly" in row
+        ? `import type { mintRequestPrincipal } from ${source}; export type Read=typeof mintRequestPrincipal;`
+        : `import { mintRequestPrincipal } from ${source}; export const read=mintRequestPrincipal;`,
+  });
+  const violations = await cruiseRules(root, [row.from], [REQUEST_MINT_RULE]);
+  expect(unresolvable(violations)).toEqual([]);
+  expect(fires(violations, REQUEST_MINT_RULE, [row.from])).toBe(row.blocked);
 });

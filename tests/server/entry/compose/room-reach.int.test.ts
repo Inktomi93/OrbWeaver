@@ -181,7 +181,7 @@ test("a failed regex reach capture is logged and cannot fault the confirmed dele
       }
     }),
   );
-  const callerPrincipal = await harness.principalFor(harness.ownerId);
+  const callerPrincipal = await harness.requestPrincipalFor(harness.ownerId);
   expect(await services.regex.bulkRemoveScripts({ principal: callerPrincipal, scriptIds: [control.id] })).toEqual({ affected: 1 });
   expect(frames).toEqual([{ seq: null, event: { type: "roomEntityChanged", chatId: room.id, entity: "regex" } }]);
   frames.length = 0;
@@ -224,7 +224,7 @@ test("a failed document reach is logged without rejecting or rolling back its al
       }
     }),
   );
-  const callerPrincipal = await harness.principalFor(harness.ownerId);
+  const callerPrincipal = await harness.requestPrincipalFor(harness.ownerId);
   expect(
     (await services.databank.rename({ signal: new AbortController().signal, principal: callerPrincipal, id: document.document.id, name: "positive" })).name,
   ).toBe("positive");

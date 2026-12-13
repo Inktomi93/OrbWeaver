@@ -79,7 +79,7 @@ test("a member receives the host's tiers in a room whose host never touched shar
   await using h = await textRoom([]);
   const member = await invitePerson(h);
   const other = await invitePerson(h);
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
+  const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
   const regex = h.root.services.regex;
   const chatId = h.chatId;
   await regex.attachToChat({ principal: h.owner, chatId, scriptId: await script(h, h.owner, { name: "host panel", passes: ["display"] }) });

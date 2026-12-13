@@ -22,15 +22,36 @@ const HOST_FLOOR = { path: HOST_BRIDGE, name: "hostPrincipal" };
 
 const PRINCIPAL_RETURN_SITES = [PRINCIPAL_CONSTRUCTOR, ROW_MAPPER, HOST_FLOOR];
 
-const PRINCIPAL_MINT_CALLERS = [
-  PRINCIPAL_CONSTRUCTOR,
+const PRINCIPAL_MINT_CALLERS = [PRINCIPAL_CONSTRUCTOR, ROW_MAPPER, HOST_FLOOR];
+
+const REQUEST_PRINCIPAL_MINT_NAME = "mintRequestPrincipal";
+
+const REQUEST_PRINCIPAL_CONSTRUCTOR = { path: "packages/server/src/entry/auth/request-principal-mint.ts", name: REQUEST_PRINCIPAL_MINT_NAME };
+
+// SECURITY: `ownFunderOf` trusts a RequestPrincipal's enabled read, so only the seam's request paths, each of which
+// refuses a disabled account first, may mint one. The row mapper and the host floor stay on the plain mint.
+const REQUEST_PRINCIPAL_MINT_CALLERS = [
+  REQUEST_PRINCIPAL_CONSTRUCTOR,
   { path: AUTH_SEAM, name: "resolveCookiePrincipal" },
   { path: AUTH_SEAM, name: "resolveHeaderOrFallbackPrincipal" },
-  ROW_MAPPER,
-  HOST_FLOOR,
+  { path: AUTH_SEAM, name: "admitFallbackPrincipal" },
 ];
 
-const PRINCIPAL_TYPE_REFERENCE = "TSTypeReference:matches([typeName.name='Principal'], [typeName.right.name='Principal'])";
+const PRINCIPAL_MINTS = [
+  { name: PRINCIPAL_MINT_NAME, callers: PRINCIPAL_MINT_CALLERS },
+  { name: REQUEST_PRINCIPAL_MINT_NAME, callers: REQUEST_PRINCIPAL_MINT_CALLERS },
+];
+
+const typeReferenceNamed = (name: string): string => `TSTypeReference:matches([typeName.name='${name}'], [typeName.right.name='${name}'])`;
+
+const PRINCIPAL_TYPE_REFERENCE = typeReferenceNamed("Principal");
+
+// Each asserted type and the one constructor that may assert it: a cast to the request witness forges the enabled
+// read `ownFunderOf` trusts, so even the plain mint may not spell it.
+const PRINCIPAL_ASSERTIONS = [
+  { reference: PRINCIPAL_TYPE_REFERENCE, mint: PRINCIPAL_CONSTRUCTOR },
+  { reference: typeReferenceNamed("RequestPrincipal"), mint: REQUEST_PRINCIPAL_CONSTRUCTOR },
+];
 
 const PRINCIPAL_CASTS = new Set(["TSAsExpression", "TSTypeAssertion"]);
 
@@ -84,19 +105,19 @@ function principalLiterals(expression: TSESTree.Node | null | undefined): TSESTr
 const principalAssertionRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
-    return {
+    const visitors: Record<string, (node: TSESTree.Node) => void> = {};
+    for (const { reference, mint } of PRINCIPAL_ASSERTIONS) {
       // Any Principal inside the asserted type counts: `as Principal[]`, `as Principal | null` and `satisfies` launder alike.
-      [`:matches(TSAsExpression, TSTypeAssertion, TSSatisfiesExpression) > .typeAnnotation:matches(${PRINCIPAL_TYPE_REFERENCE}, :has(${PRINCIPAL_TYPE_REFERENCE}))`](
-        node: TSESTree.TypeNode,
-      ): void {
-        if (!inFunctionSite(context, node, [PRINCIPAL_CONSTRUCTOR])) {
+      visitors[`:matches(TSAsExpression, TSTypeAssertion, TSSatisfiesExpression) > .typeAnnotation:matches(${reference}, :has(${reference}))`] = (node) => {
+        if (!inFunctionSite(context, node, [mint])) {
           context.report({
             node,
             message: "D1/D40: an asserted Principal skips the entry mint. Receive the caller's Principal or resolve one with createHostPrincipalResolver.",
           });
         }
-      },
-    };
+      };
+    }
+    return visitors;
   },
 };
 
@@ -123,31 +144,35 @@ const principalReturnSiteRule: OrbRule = {
 const principalMintSiteRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
-    const report = (node: TSESTree.Node) => {
-      if (!inFunctionSite(context, node, PRINCIPAL_MINT_CALLERS)) {
-        context.report({
-          node,
-          message: `D1/D40: only the registered entry mint sites (PRINCIPAL_MINT_CALLERS in @orb/tooling/eslint) name ${PRINCIPAL_MINT_NAME}. Receive the caller's Principal or resolve one with createHostPrincipalResolver.`,
-        });
-      }
-    };
-    return {
-      [`Identifier[name='${PRINCIPAL_MINT_NAME}']`](node: TSESTree.Identifier): void {
+    const visitors: Record<string, (node: TSESTree.Node) => void> = {};
+    for (const { name, callers } of PRINCIPAL_MINTS) {
+      const report = (node: TSESTree.Node) => {
+        if (!inFunctionSite(context, node, callers)) {
+          context.report({
+            node,
+            message: `D1/D40: only the registered entry mint sites (PRINCIPAL_MINTS in @orb/tooling/eslint) name ${name}. Receive the caller's Principal or resolve one with createHostPrincipalResolver.`,
+          });
+        }
+      };
+      visitors[`Identifier[name='${name}']`] = (node) => {
         // A plain import is the edge policy `mint-importers-principal` judges; an alias hides later calls.
+        const { parent } = node;
         const plainImport =
-          node.parent.type === AST_NODE_TYPES.ImportSpecifier &&
-          node.parent.imported.type === AST_NODE_TYPES.Identifier &&
-          node.parent.imported.name === PRINCIPAL_MINT_NAME &&
-          node.parent.local.name === PRINCIPAL_MINT_NAME;
+          parent?.type === AST_NODE_TYPES.ImportSpecifier &&
+          parent.imported.type === AST_NODE_TYPES.Identifier &&
+          parent.imported.name === name &&
+          parent.local.name === name;
         if (!plainImport) {
           report(node);
         }
-      },
+      };
       // A computed member or a string import name spells the constructor without an identifier.
-      [`:matches(MemberExpression[computed=true] > Literal.property, ImportSpecifier > Literal.imported, ExportSpecifier > Literal.local)[value='${PRINCIPAL_MINT_NAME}']`]:
-        report,
-      [`MemberExpression[computed=true] > TemplateLiteral.property[expressions.length=0][quasis.0.value.cooked='${PRINCIPAL_MINT_NAME}']`]: report,
-    };
+      visitors[
+        `:matches(MemberExpression[computed=true] > Literal.property, ImportSpecifier > Literal.imported, ExportSpecifier > Literal.local)[value='${name}']`
+      ] = report;
+      visitors[`MemberExpression[computed=true] > TemplateLiteral.property[expressions.length=0][quasis.0.value.cooked='${name}']`] = report;
+    }
+    return visitors;
   },
 };
 

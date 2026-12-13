@@ -861,6 +861,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   const searchModelReadiness = createSearchModelReadiness(localModelReadiness);
   const ownerWarmupDeps = {
     ...localModelReadiness,
+    isOwnerEnabled: createResolveUserEnabled(sessions),
     detach: (name: string, run: () => Promise<void>): void => background.supervise(`local-light:${newOpaqueId()}`, name, {}, run),
     signal: background.signal,
   };
@@ -1563,6 +1564,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     bulkImportChats,
     bulkImportPersonas,
     resolveOwnerPrincipal,
+    isOwnerEnabled: createResolveUserEnabled(sessions),
     workloads,
     ...(deps.importStagingDir !== undefined ? { importStagingDir: deps.importStagingDir } : {}),
     ...(deps.stProfileDir !== undefined ? { stProfileDir: deps.stProfileDir } : {}),
@@ -1644,7 +1646,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
     readPluginLog: (caller, slug) => automationPlugin.plugin.getLogBySlug({ caller, slug }),
     // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
-    resolveBuddyConnection: async (principal, signal) => (await connection.resolve({ task: BUDDY_TASK, principal, signal, reach: "full" })).resolved,
+    resolveBuddyConnection: async (funder, signal) =>
+      (await connection.resolve({ task: BUDDY_TASK, principal: await resolveFunderPrincipal(funder), signal, reach: "full" })).resolved,
     wordedIntent: runtime.wordedIntent,
     runChatTurn: async (input) => {
       const result = await executor.runChatTurn(toChatRequest(input));

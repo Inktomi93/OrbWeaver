@@ -1,0 +1,5 @@
+a.ts(3,20): error TS2741: Property 'funder' is missing in type '{ name: string; }' but required in type 'P'.
+a.ts(4,20): error TS2741: Property 'funder' is missing in type '{ name: string; }' but required in type 'P'.
+a.ts(5,20): error TS2741: Property 'funder' is missing in type '{ name: string; }' but required in type 'P'.
+a.ts(6,20): error TS2741: Property 'funder' is missing in type '{ name: string; }' but required in type 'P'.
+a.ts(7,20): error TS2741: Property 'funder' is missing in type '{ name: string; }' but required in type 'P'.

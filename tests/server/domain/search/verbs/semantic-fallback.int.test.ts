@@ -76,7 +76,7 @@ async function ownerWithCard(stack: AsyncDisposableStack): Promise<Box> {
     });
   };
   const root = stack.use(await createServerHarness({ providerFetch, startJobs: false, logLevel: "warn" }));
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });
@@ -174,7 +174,7 @@ test("a query embed that fails answers keyword matches as the model unavailable,
   await expect(
     box.root.services.search.search({
       signal: new AbortController().signal,
-      ownerId: ownFunderOf(await box.root.principalFor(box.root.ownerId)),
+      ownerId: ownFunderOf(await box.root.requestPrincipalFor(box.root.ownerId)),
       query: QUERY,
       over: "digests",
       scope: { kind: "owner" },
@@ -202,7 +202,7 @@ test("a search cancelled during its query embed stays cancelled: no keyword answ
   const reached = box.holdEmbeds();
   const answer = box.root.services.search.search({
     signal: cancel.signal,
-    ownerId: ownFunderOf(await box.root.principalFor(box.root.ownerId)),
+    ownerId: ownFunderOf(await box.root.requestPrincipalFor(box.root.ownerId)),
     query: QUERY,
     over: "characters",
     scope: { kind: "owner" },

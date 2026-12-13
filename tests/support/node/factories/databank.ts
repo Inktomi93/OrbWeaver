@@ -1,7 +1,7 @@
 // Databank seeds run the production verbs and return their outcomes; rows-tier twins in `rows/databank.ts` read the rows.
 
 import type { UploadResult } from "@orb/contracts/databank";
-import type { Principal } from "@orb/contracts/identity";
+import type { RequestPrincipal } from "@orb/contracts/identity";
 import type { characterDocuments, chatDocuments, documents, globalDocuments } from "@orb/db";
 import type { ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import type { ServicesResult } from "@orb/server/entry/compose";
@@ -42,7 +42,7 @@ export interface CapturedDatabankViews {
 /** Capture owned bank reads and the independently membership-gated room projection without copying either policy. */
 export async function captureDatabankViews(
   root: ServerProducerRoot,
-  principal: Principal,
+  principal: RequestPrincipal,
   refs: { readonly documentId: DocumentId; readonly chatId: ChatId },
 ): Promise<CapturedDatabankViews> {
   const databank = root.services.databank;

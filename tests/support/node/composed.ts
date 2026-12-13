@@ -163,7 +163,7 @@ export type {
   ServerTestHarness,
   UnclaimedServerTestHarness,
 } from "./server.ts";
-export { configureOidc, createServerHarness, SECRET_BOX_TEST_KEY } from "./server.ts";
+export { configureOidc, createServerHarness, INTERNAL_CALLER_USER_AGENT, SECRET_BOX_TEST_KEY } from "./server.ts";
 export { claimShareOwner, readRelayStarts, relayExecutable, relayProgram, SHARE_OWNER_PASSWORD } from "./share.ts";
 export { requireShowcaseBundle, requireShowcaseManifest } from "./showcase-bundle.ts";
 export { bootShowcase } from "./showcase-guest.ts";

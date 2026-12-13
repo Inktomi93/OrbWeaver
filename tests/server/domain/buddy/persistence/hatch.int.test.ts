@@ -207,10 +207,16 @@ test("a hatch is idempotent for its caller and touches no other user's buddy", a
 test("a disabled caller's hatch is refused and writes nothing, while an enabled caller's lands", async () => {
   await using root = await createServerHarness();
   const enabled = await root.actor();
-  const disabled = await root.actor({ enabled: false });
+  const disabled = await root.actor();
   await setInstanceSwitch(root, true);
+  // A request admitted before the disable lands still reaches the verb, which reads the account again.
+  const admitted = await root.internalCallerFor(disabled.id);
+  const connectionId = await buddyModel(admitted);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  await root.services.admin.setEnabled({ principal: admin, userId: disabled.id, enabled: false });
 
-  await expect(hatch(root, disabled.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(admitted.buddy.hatch({ grants: [], connectionId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(hatch(root, disabled.id)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   expect(await agentRowsOf(root, disabled.id)).toEqual([]);
   await hatch(root, enabled.id);
   expect(await agentRowsOf(root, enabled.id)).toHaveLength(1);

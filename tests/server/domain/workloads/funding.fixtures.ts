@@ -1,5 +1,5 @@
 import { createCharacterSchema } from "@orb/contracts/character";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import { refineryScorePayloadSchema } from "@orb/contracts/refinery";
 import type { StartWorkloadInput, WorkloadRunnableRow } from "@orb/contracts/workloads";
 import type { WorkloadId } from "@orb/kit/ids";
@@ -48,7 +48,7 @@ interface FundingWire extends CorpusExecution {
 }
 export interface HostedFundingRoom {
   readonly chatId: Awaited<ReturnType<typeof seedRecallRoom>>;
-  readonly host: Principal;
+  readonly host: RequestPrincipal;
   readonly connectionId: Awaited<ReturnType<typeof seedCorpusConnections>>["embed"]["id"];
 }
 

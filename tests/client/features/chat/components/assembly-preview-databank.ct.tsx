@@ -2,6 +2,7 @@
 // The host's Preview diagnostics name each document passage the next turn retrieved and the span it covers in the
 // document's text. The trace comes from a real previewAssembly read in a corpus room with a freshly ingested document.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
@@ -28,7 +29,7 @@ test("the diagnostics name the document a retrieved passage came from and the sp
   });
   await using root = await createCorpusHarness(undefined, { startJobs: false, providerFetch: physical.execute });
   const caller = await root.internalCallerFor(root.ownerId);
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const [room] = (await caller.chat.listChats({})).items;
   if (room === undefined) {
     throw new Error("The committed corpus must hold a room the owner hosts");
@@ -38,6 +39,7 @@ test("the diagnostics name the document a retrieved passage came from and the sp
     principal: owner,
     name: DOCUMENT.name,
     text: DOCUMENT.text,
+    funder: ownFunderOf(owner),
   });
   await root.services.databank.attachToChat({ principal: owner, chatId: room.id, documentId: created.document.id });
   const ingested = await root.app.databankIngest.ingestDocument({ documentId: created.document.id, signal: new AbortController().signal });

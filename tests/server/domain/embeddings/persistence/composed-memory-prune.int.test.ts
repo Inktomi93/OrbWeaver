@@ -30,7 +30,7 @@ test("the composed pruner resolves the consenting host's persisted generation an
         hostname === new URL(ENDPOINT).hostname ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error("unscripted prune provider hostname")),
     },
   });
-  const host = await root.principalFor(root.ownerId);
+  const host = await root.requestPrincipalFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal: host,
     providerId: "lm-studio",

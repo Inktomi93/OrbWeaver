@@ -35,7 +35,7 @@ test("an own segment stores; a later foreign row refuses the flood by name; a de
   const provider = corpusProvider();
   await using root = await createServerHarness({ startJobs: false, providerFetch: provider.execute });
   const { owner: ownHost, secondUserId } = await seedCorpusActors(root);
-  const neighborHost = await root.principalFor(secondUserId);
+  const neighborHost = await root.requestPrincipalFor(secondUserId);
   const {
     view: { chat: own },
   } = await seedChat(root, { principal: ownHost, characterIds: [] });
@@ -105,7 +105,7 @@ test("a digest stores for its consenting host and refuses before the store once 
   const provider = corpusProvider();
   await using root = await createServerHarness({ startJobs: false, providerFetch: provider.execute });
   const { owner: admin, secondUserId } = await seedCorpusActors(root);
-  const host = await root.principalFor(secondUserId);
+  const host = await root.requestPrincipalFor(secondUserId);
   const keeper = await root.services.character.create({
     principal: host,
     input: createCharacterSchema.parse({ handle: "digest-guard-keeper", name: "Ledger keeper", description: "The keeper tallies the night's arrivals." }),

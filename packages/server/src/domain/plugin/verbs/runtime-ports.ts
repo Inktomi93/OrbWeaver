@@ -19,7 +19,7 @@ export function createPluginRuntimeOps(input: DbAssemblyInput<PluginRuntimeDeps>
   return {
     ingestDatabank: async ({ installerUserId, name, text, signal }): ReturnType<PluginRuntimeOps["ingestDatabank"]> => {
       const principal = await resolveOwnerPrincipal(installerUserId);
-      const { document } = await deps.databankCreateFromText({ principal, name, text, signal });
+      const { document } = await deps.databankCreateFromText({ principal, funder: installerUserId, name, text, signal });
       return { documentId: document.id };
     },
     requestTurn: async ({ triggeredBy, chatId, automationDepth, speakerCharacterId, guided }): ReturnType<PluginRuntimeOps["requestTurn"]> => {
@@ -39,6 +39,7 @@ export function createPluginRuntimeOps(input: DbAssemblyInput<PluginRuntimeDeps>
       const caller = await resolveOwnerPrincipal(authorUserId);
       const picture = await imagery.generatePicture({
         caller,
+        funder: authorUserId,
         chatId,
         ...(p.mode === "free" ? { mode: p.mode, prompt: p.prompt } : { mode: p.mode, ...(p.prompt !== undefined ? { prompt: p.prompt } : {}) }),
         n: p.n,

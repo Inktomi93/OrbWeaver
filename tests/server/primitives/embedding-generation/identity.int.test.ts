@@ -165,7 +165,7 @@ test("the same OpenRouter embedder mints one generation id cold and warm", async
     providerFetch: host,
     networkExecution: { fetch: host, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const provider = openRouter();
   const credential = await root.services.credentials.add({ principal, provider: provider.id, key: KEY });
   const row = await root.services.connection.create({
@@ -181,7 +181,7 @@ test("the same OpenRouter embedder mints one generation id cold and warm", async
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.setBinding({ task: "embed", connectionId: row.id });
 
-  const cold = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
+  const cold = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "embed");
   const coldCapability = cold.connection.capability.kind === "embedding" ? cold.connection.capability.embedding : null;
   // Positive control: the cold read fell back to the floor's guess, so the pair is not trivially equal.
   expect(coldCapability).toMatchObject({ maxInputTokens: EMBEDDING_FLOOR.maxInputTokens });
@@ -189,7 +189,7 @@ test("the same OpenRouter embedder mints one generation id cold and warm", async
 
   up = true;
   await root.services.connection.refreshCatalog({ providerId: provider.id });
-  const warm = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
+  const warm = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "embed");
   const warmCapability = warm.connection.capability.kind === "embedding" ? warm.connection.capability.embedding : null;
   // Positive control: the catalogue's window won the fold, so this arm really read the warm mirror.
   expect(warmCapability).toMatchObject({ maxInputTokens: CONTEXT_LENGTH });
@@ -341,7 +341,7 @@ async function productionGeneration(
   }
   const { embedding, imageEmbedApi, price, baseUrl, seeded, via = "embed" } = declaration;
   if (seeded === undefined) {
-    const principal = await root.principalFor(root.ownerId);
+    const principal = await root.requestPrincipalFor(root.ownerId);
     const credential = baseUrl === undefined ? await root.services.credentials.add({ principal, provider: providerId, key: KEY }) : null;
     const declared = declaredCapabilitySchema.parse({
       kind: "embedding",
@@ -364,7 +364,7 @@ async function productionGeneration(
       await caller.connection.setBinding({ task: "imageEmbed", connectionId: row.id });
     }
   }
-  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), via);
+  const { connection: resolved, space } = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), via);
   return { resolved, space };
 }
 

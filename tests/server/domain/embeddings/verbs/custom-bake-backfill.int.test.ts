@@ -39,7 +39,7 @@ async function imageEmbedOn(declared: DeclaredCapability): Promise<{ readonly er
     images: [],
   });
   await using root = await createServerHarness({ providerFetch: physical.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal: owner,
     providerId: CUSTOM_OPENAI_PROVIDER_ID,

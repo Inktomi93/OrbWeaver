@@ -7,7 +7,6 @@
 
 import type { RoomRunAs } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import { ownFunderOf } from "@orb/contracts/identity";
 import type { GeneratedPicture, GeneratePictureParams, ImageryWarning, PromptSource, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
 import { isPortraitMode } from "@orb/contracts/imagery";
 import type { GenerationCapability } from "@orb/contracts/inference";
@@ -32,14 +31,14 @@ const DEFAULT_IMAGE_COUNT = 1;
 async function resolveGenerateImageOrThrow(
   ctx: ImageryContext,
   p: GeneratePictureParams,
-  runAs: Principal,
+  funder: RoomRunAs["funder"],
   signal: AbortSignal,
 ): Promise<ResolvedGenerateImage> {
   try {
-    return await (p.actor === undefined ? ctx.resolveGenerateImage(runAs, signal) : ctx.resolveGenerateImage(runAs, signal, p.actor));
+    return await (p.actor === undefined ? ctx.resolveGenerateImage(funder, signal) : ctx.resolveGenerateImage(funder, signal, p.actor));
   } catch (err) {
     // A member cannot fix the host's connection, so the refusal names whose connection is missing.
-    const whose = runAs.userId === p.caller.userId ? "this caller" : "the room host";
+    const whose = funder === p.caller.userId ? "this caller" : "the room host";
     const error = new ImageryNotConfiguredError(`imagery: no generateImage role is configured for ${whose}`);
     error.cause = err;
     throw error;
@@ -212,7 +211,7 @@ async function curate(ctx: ImageryContext, runAs: Principal, target: CharacterId
 async function runAsFor(ctx: ImageryContext, p: GeneratePictureParams): Promise<RoomRunAs> {
   return p.room === true
     ? await ctx.resolveRoomRunAs(p.caller, p.chatId, { mode: p.mode, subjectCharacterId: p.subjectCharacterId })
-    : { principal: p.caller, funder: ownFunderOf(p.caller), reuseFloorAt: null, mayJoinGallery: true };
+    : { principal: p.caller, funder: p.funder, reuseFloorAt: null, mayJoinGallery: true };
 }
 
 /** The one mint of {@link HostOwnedAssetId}. Every image of a room picture was stored or reused under `runAs`, which
@@ -257,7 +256,7 @@ function createGenerate(ctx: ImageryContext, deps: GeneratePictureDeps): (p: Sig
 
     // Step 3: resolve role + capability (one resolution — the B3 gate + the request build read the same model).
     // It precedes the prompt extraction, so a host with no image connection is refused before any paid call.
-    const resolution = await resolveGenerateImageOrThrow(ctx, p, runAs, p.signal);
+    const resolution = await resolveGenerateImageOrThrow(ctx, p, room.funder, p.signal);
     assertSizeOffered(p.size, { model: resolution.connection.model, capability: resolution.capability });
 
     // Step 4: resolve the prompt (user | captioned | extracted).

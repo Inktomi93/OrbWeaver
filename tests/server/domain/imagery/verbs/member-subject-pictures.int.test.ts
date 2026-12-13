@@ -10,6 +10,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { CHAT_NOT_HOST_OP_CODE, MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
@@ -154,7 +155,7 @@ test("a member's subject the room does not seat is refused before any card read 
   const room = await policyRoom(root);
   const hostCaller = await root.internalCallerFor(room.host.userId);
   const memberCaller = await root.internalCallerFor(room.member.userId);
-  const stranger = await root.principalFor((await root.actor()).id);
+  const stranger = await root.requestPrincipalFor((await root.actor()).id);
   const unseated = await ownCharacter(root, room.host, "host-unseated", "Archivist");
   const seatedElsewhere = await ownCharacter(root, room.host, "host-elsewhere", "Ferryman");
   await hostCaller.chat.startChat({ characterIds: [seatedElsewhere], opening: "none" });
@@ -250,7 +251,7 @@ test("a member whose history starts at their join reuses only the room's picture
   const beforeJoin = assetIdsIn((await hostCaller.chat.generateImage(pictureRequest(room.chat.id, room.character.id))).content);
   expect(beforeJoin).toHaveLength(1);
   root.clock.advance(JOIN_GAP_MS);
-  const newcomer = await root.principalFor((await root.actor()).id);
+  const newcomer = await root.requestPrincipalFor((await root.actor()).id);
   const invite = await seedChatInvite(root, { principal: room.host, chatId: room.chat.id, input: { invitedHandle: newcomer.handle } });
   await seedInvitedChatParticipant(root, { principal: newcomer, inviteId: invite.inviteId });
   const newcomerCaller = await root.internalCallerFor(newcomer.userId);
@@ -368,6 +369,7 @@ test("a lane that funds itself names a host character outside the room and its p
       mode: "scenario",
       subjectCharacterId,
       automationDepth: 0,
+      funder: ownFunderOf(room.member),
     });
 
   // The picture itself is not the subject; the prompt request is.

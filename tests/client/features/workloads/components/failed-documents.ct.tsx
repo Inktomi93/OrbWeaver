@@ -3,7 +3,7 @@
 // The run is real: an owner with no embedding model fails every document at the embed, and the list shows what the server stored.
 
 import { ingestRunResultSchema } from "@orb/contracts/databank";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, ownFunderOf } from "@orb/contracts/identity";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -39,12 +39,13 @@ test("a finished databank run names the document it could not index, says why, a
   if (runAdmittedWorkload === undefined) {
     throw new Error("the harness owns its workload execution only with startJobs: false");
   }
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const { document } = await root.services.databank.createFromText({
     principal: owner,
     name: DOCUMENT_NAME,
     text: "The ledger room keeps its lamps lit through the long watch.",
     signal: new AbortController().signal,
+    funder: ownFunderOf(owner),
   });
   const started = await root.services.workloads.start({ caller: owner, ownerId: owner.userId, mode: "singular", input: DOCUMENT_REINDEX });
   await runAdmittedWorkload(started.id, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));

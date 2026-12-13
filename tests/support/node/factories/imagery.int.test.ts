@@ -2,11 +2,13 @@
 // @subject packages/server/src/domain/imagery/persistence/queries.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { GeneratePictureParams } from "@orb/contracts/imagery";
 import { generationProvenanceSchema } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { PortableFile } from "@orb/contracts/portability";
 import { imageryGenerations, imageryImportCalls } from "@orb/db";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { eq, inArray } from "drizzle-orm";
 import { createCorpusProviderExecution } from "../corpus-provider.ts";
@@ -46,8 +48,8 @@ function imageExecution(): ImageExecution {
 
 async function hostedSubject(
   root: Awaited<ReturnType<typeof createServerHarness>>,
-): Promise<Pick<GeneratePictureParams, "caller" | "chatId" | "subjectCharacterId"> & { readonly mode: "character" }> {
-  const principal = await root.principalFor(root.ownerId);
+): Promise<Pick<GeneratePictureParams, "caller" | "chatId" | "subjectCharacterId"> & { readonly mode: "character"; readonly funder: AdmittedFunder }> {
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const character = await root.services.character.create({
     principal,
     input: createCharacterSchema.parse({ handle: "imagery-subject", name: "The traveller", description: "A traveller in a blue coat beside an orbital loom." }),
@@ -73,7 +75,7 @@ async function hostedSubject(
   await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: connection.id });
   await root.services.connection.setBinding({ principal, task: "chat", connectionId: connection.id });
   await root.services.chat.commitMessage({ principal, chatId: chat.id, content: "The traveller stands beside the loom and waits." });
-  return { caller: principal, chatId: chat.id, subjectCharacterId: character.id, mode: "character" as const };
+  return { caller: principal, chatId: chat.id, subjectCharacterId: character.id, mode: "character" as const, funder: ownFunderOf(principal) };
 }
 
 test("equal-clock reuse returns one exact real call cohort without another provider request", async () => {

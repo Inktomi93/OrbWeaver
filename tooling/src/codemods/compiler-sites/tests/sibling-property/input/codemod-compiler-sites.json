@@ -1,0 +1,1 @@
+[{"id":"funder","code":2741,"message":"Property 'funder' is missing","kinds":["object"],"action":"add-property","template":"funder: ownFunderOf($PROP(principal|caller))","imports":[{"name":"ownFunderOf","from":"@orb/contracts/identity"}]}]

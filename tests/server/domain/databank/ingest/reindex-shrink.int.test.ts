@@ -2,6 +2,7 @@
 // @subject packages/server/src/domain/databank/ingest/index.ts
 // @subject packages/server/src/domain/embeddings/verbs/prune-document-chunks.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -27,7 +28,13 @@ test("re-ingesting under a larger chunk size prunes the tail and keeps the survi
   });
   const { owner } = await seedCorpusActors(root);
   const text = Array.from({ length: 12 }, (_, n) => `${PARAGRAPH}${n}`).join("\n\n");
-  const { document } = await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name: "shrink.txt", text });
+  const { document } = await root.services.databank.createFromText({
+    signal: new AbortController().signal,
+    principal: owner,
+    name: "shrink.txt",
+    text,
+    funder: ownFunderOf(owner),
+  });
   const ingest = (): ReturnType<typeof root.app.databankIngest.ingestDocument> =>
     root.app.databankIngest.ingestDocument({ documentId: document.id, signal: new AbortController().signal });
 

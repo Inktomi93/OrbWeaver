@@ -46,7 +46,7 @@ async function characterId(root: ServerTestHarness, name: string): Promise<Chara
 async function documentsByName(
   root: ServerTestHarness,
 ): Promise<Map<string, Awaited<ReturnType<ServerTestHarness["services"]["databank"]["listAttachments"]>>>> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const signal = new AbortController().signal;
   const { items } = await root.services.databank.list({ signal, principal });
   const out = new Map<string, Awaited<ReturnType<ServerTestHarness["services"]["databank"]["listAttachments"]>>>();
@@ -66,7 +66,7 @@ async function galleryAdded(root: ServerTestHarness, before: ReadonlySet<string>
 }
 
 async function galleryIds(root: ServerTestHarness): Promise<ReadonlySet<string>> {
-  const items = await root.services.assets.listGallery({ principal: await root.principalFor(root.ownerId), limit: 100 });
+  const items = await root.services.assets.listGallery({ principal: await root.requestPrincipalFor(root.ownerId), limit: 100 });
   return new Set(items.map((item) => item.galleryItemId));
 }
 
@@ -87,7 +87,7 @@ test("a Data Bank file lands once under the library, card and transcript scopes 
 
   await finishRun(root, await admit(root, files));
 
-  const [chat, ...otherChats] = (await root.services.chat.listChats({ principal: await root.principalFor(root.ownerId) })).items;
+  const [chat, ...otherChats] = (await root.services.chat.listChats({ principal: await root.requestPrincipalFor(root.ownerId) })).items;
   expect(otherChats).toEqual([]);
   const documents = await documentsByName(root);
   expect([...documents.keys()]).toEqual(["Field notes"]);
@@ -202,7 +202,7 @@ test("a second run of the same profile writes no Data Bank file and no gallery r
 
 test("a profile's Data Bank file over the admin's Data Bank limit is named and stores nothing, and one under it lands", async () => {
   await using root = await harness();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal, partial: { maxDatabankBytes: MAX_DATABANK_BYTES_FLOOR } });
   const over = "x".repeat(MAX_DATABANK_BYTES_FLOOR + 1);
   const files: Files = {

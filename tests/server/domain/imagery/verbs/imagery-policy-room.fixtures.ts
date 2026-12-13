@@ -2,7 +2,7 @@
 // image connection, a seated portrait subject and an invited member, over one finite physical reply plan.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_NEGATIVE_SLOT_ID, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
@@ -101,17 +101,17 @@ export async function seedImageBinding(root: ServerTestHarness, host: Principal,
 /** The room over a fresh host, or over `hostPrincipal` when a case needs the box owner to fund it. */
 export async function policyRoom(
   root: ServerTestHarness,
-  hostPrincipal?: Principal,
+  hostPrincipal?: RequestPrincipal,
 ): Promise<{
-  host: Principal;
-  member: Principal;
+  host: RequestPrincipal;
+  member: RequestPrincipal;
   character: Awaited<ReturnType<ServerTestHarness["services"]["character"]["create"]>>;
   chat: Awaited<ReturnType<ServerTestHarness["services"]["chat"]["startChat"]>>["chat"];
   utility: Awaited<ReturnType<ServerTestHarness["services"]["connection"]["create"]>>;
   avatarBytes: Uint8Array;
 }> {
-  const host = hostPrincipal ?? (await root.principalFor((await root.actor()).id));
-  const member = await root.principalFor((await root.actor()).id);
+  const host = hostPrincipal ?? (await root.requestPrincipalFor((await root.actor()).id));
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await allowCorpusEndpoint(root);
   await seedCorpusConnections(root, host);
   const credential = await root.services.credentials.add({ principal: host, provider: CUSTOM_OPENAI_PROVIDER_ID, key: HOST_KEY });

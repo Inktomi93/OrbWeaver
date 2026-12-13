@@ -13,13 +13,13 @@ import type { ServerTestHarness } from "./server.ts";
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
 /** A fresh scenario account never adopts or resets a copied human's handle. */
-export async function seedCorpusAccount(root: ServerTestHarness): ReturnType<ServerTestHarness["principalFor"]> {
+export async function seedCorpusAccount(root: ServerTestHarness): ReturnType<ServerTestHarness["requestPrincipalFor"]> {
   let handle: Handle;
   do {
     handle = brandedId("Handle").parse(`c-${root.ids.next("")}`);
   } while ((await root.app.sessions.resolveHandle(handle)) !== null);
   const userId = await root.app.sessions.ensureUser(handle);
-  return await root.principalFor(userId);
+  return await root.requestPrincipalFor(userId);
 }
 
 export interface CapturedAccountViews {

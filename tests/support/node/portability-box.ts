@@ -1,6 +1,6 @@
 // A local box whose loopback requests act as its owner, and the library export and bundle restore it drives over the
 // product's own HTTP routes and workload runner, so a portability case sets up and restores through the real door.
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, ownFunderOf } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
 import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { PortableBackupFormat, PortableExportReport, PortableKind } from "@orb/contracts/portability";
@@ -122,7 +122,7 @@ export async function restoreBundleRun(root: ServerTestHarness, bundle: Uint8Arr
     throw new Error("the harness owns workload execution only with startJobs: false");
   }
   await run(id, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
-  const row = await root.services.workloads.get({ caller: await root.principalFor(root.ownerId), id });
+  const row = await root.services.workloads.get({ caller: await root.requestPrincipalFor(root.ownerId), id });
   if (row.kind !== "import-bundle" || row.poison) {
     throw new Error("the bundle upload left no typed import-bundle workload");
   }
@@ -161,7 +161,7 @@ export function imageProvider(model: ModelId, pictures: Uint8Array[]): typeof fe
 /** Generate one picture of `model` through the owner's own image binding, so the box holds native imagery history; the
  *  box's provider must answer it, as {@link imageProvider} does. */
 export async function generateOwnerPicture(root: ServerTestHarness, model: ModelId): Promise<AssetId> {
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   const connection = await root.services.connection.create({
     principal: owner,
@@ -188,6 +188,7 @@ export async function generateOwnerPicture(root: ServerTestHarness, model: Model
     mode: "free",
     prompt: "A keeper at the ledger.",
     n: 1,
+    funder: ownFunderOf(owner),
   });
   const [image] = picture.images;
   if (image === undefined) {

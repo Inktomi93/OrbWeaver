@@ -1,13 +1,13 @@
 // @subject packages/contracts/src/identity/index.ts
 // @subject packages/server/src/entry/auth/principal-mint.ts
 // D1/D40: a Principal comes only from the entry mint, so a hand-built, spread or retargeted value is a type error.
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
 import type { AuthSeam, createHostPrincipalResolver } from "@orb/server/entry/auth";
 import { expectTypeOf, test } from "vitest";
 
 type RootPrincipal = Awaited<ReturnType<ReturnType<typeof createHostPrincipalResolver>>>;
-type RequestPrincipal = Awaited<ReturnType<AuthSeam["resolvePrincipal"]>>["principal"];
+type SeamPrincipal = Awaited<ReturnType<AuthSeam["resolvePrincipal"]>>["principal"];
 
 declare const caller: RootPrincipal;
 declare const victim: UserId;
@@ -36,12 +36,14 @@ test("a holder of a real Principal cannot forge another one outside the entry mi
 
 test("the production request seam and row resolver hand out minted Principals", () => {
   expectTypeOf<RootPrincipal>().toEqualTypeOf<Principal>();
-  expectTypeOf<RequestPrincipal>().toEqualTypeOf<Principal | null>();
+  expectTypeOf<SeamPrincipal>().toEqualTypeOf<RequestPrincipal | null>();
   expectTypeOf<Pick<Principal, keyof Principal>>().not.toExtend<Principal>();
 });
 
 test("the public entry doors expose resolvers, never the mint itself", () => {
   expectTypeOf<"mintPrincipal">().not.toExtend<keyof typeof import("@orb/server/entry/auth")>();
   expectTypeOf<"mintPrincipal">().not.toExtend<keyof typeof import("@orb/server/entry/compose")>();
+  expectTypeOf<"mintRequestPrincipal">().not.toExtend<keyof typeof import("@orb/server/entry/auth")>();
+  expectTypeOf<"mintRequestPrincipal">().not.toExtend<keyof typeof import("@orb/server/entry/compose")>();
   expectTypeOf<"mintPrincipal">().not.toExtend<keyof typeof import("@orb/contracts/identity")>();
 });

@@ -43,7 +43,7 @@ test("a public page is fetched once through the composed guard and lands as a do
   const ambient = stubAmbientFetch();
   const { root: prepared, dialed } = await rootWithNetwork();
   await using root = prepared;
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const result = await root.services.databank.scrapeWeb({ signal: new AbortController().signal, principal, url: PUBLIC_URL });
   expect(result).toMatchObject({ outcome: "created", document: { origin: "web", sourceUrl: PUBLIC_URL } });
   expect(dialed).toEqual([PUBLIC_URL]);
@@ -58,7 +58,7 @@ test.for([
   const ambient = stubAmbientFetch();
   const { root: prepared, dialed } = await rootWithNetwork();
   await using root = prepared;
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await expect(root.services.databank.scrapeWeb({ signal: new AbortController().signal, principal, url })).rejects.toMatchObject({
     code: SCRAPE_FAILED_OP_CODE,
     cause: { name: "EgressBlockedError", reason },
@@ -83,7 +83,7 @@ test.for([
       fetch: () => Promise.resolve(new Response(PAGE, { headers: { "content-type": "text/html" } })),
     },
   });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await expect(root.services.databank.scrapeWeb({ signal: new AbortController().signal, principal, url })).rejects.toMatchObject({
     code: SCRAPE_FAILED_OP_CODE,
   });
@@ -107,7 +107,7 @@ test("a fetch that breaks off is refused as a scrape failure and the operator's 
       },
     },
   });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const causes = (): (string | undefined)[] =>
     root.observability
       .logLines(LOG_SCAN_LIMIT)

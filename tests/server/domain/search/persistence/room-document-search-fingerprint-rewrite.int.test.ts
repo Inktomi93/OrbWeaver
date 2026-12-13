@@ -45,7 +45,7 @@ test.for(ORDERS)(
     // The case runs each admitted sweep itself, so it finishes when the sweep does and not when a clock tick finds it done.
     await using root = await createServerHarness({ providerFetch: provider.execute, startJobs: false });
     const { owner: host, secondUserId } = await seedCorpusActors(root);
-    const member = await root.principalFor(secondUserId);
+    const member = await root.requestPrincipalFor(secondUserId);
     const hostCaller = await root.internalCallerFor(host.userId);
     const memberCaller = await root.internalCallerFor(member.userId);
     const chatId = await seedRecallRoom(hostCaller);
@@ -56,12 +56,14 @@ test.for(ORDERS)(
       principal: host,
       name: "host-attached.txt",
       text: "Host attached marker.",
+      funder: ownFunderOf(host),
     });
     const memberDocument = await root.services.databank.createFromText({
       signal: new AbortController().signal,
       principal: member,
       name: "member-global.txt",
       text: "Member global marker.",
+      funder: ownFunderOf(member),
     });
     await root.services.databank.attachToChat({ principal: host, chatId, documentId: hostDocument.document.id });
     await root.services.databank.attachGlobal({ principal: member, documentId: memberDocument.document.id });

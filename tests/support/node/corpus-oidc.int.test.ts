@@ -9,7 +9,7 @@ import { seedOidcCorpus } from "./corpus-seed.ts";
 import { expect, test } from "./fixtures.ts";
 import { createNativeIssuer, ISSUER, NATIVE_OIDC_SETTINGS } from "./oidc-issuer.ts";
 import type { ServerHarnessOptions, UnclaimedServerTestHarness } from "./server.ts";
-import { createServerHarness } from "./server.ts";
+import { createServerHarness, INTERNAL_CALLER_USER_AGENT } from "./server.ts";
 
 function oidcRoot(
   issuer: Awaited<ReturnType<typeof createNativeIssuer>>,
@@ -45,8 +45,10 @@ test.each([false, true])("native corpus captures real consumed OIDC rows and app
   expect(capture.wire.ownerMe).toMatchObject({ authenticated: true, role: "owner" });
   expect(capture.wire.confirmation.signedIn).toBe(!approval);
   expect(capture.wire.joinerMe.authenticated).toBe(!approval);
-  expect(capture.ownerSessions.length).toBe(1);
-  expect(capture.joinerSessions.length).toBe(approval ? 0 : 1);
+  // The harness signs its internal callers in with sessions of its own; only the OIDC logins are counted here.
+  const loggedIn = (rows: typeof capture.ownerSessions): number => rows.filter((row) => row.userAgent !== INTERNAL_CALLER_USER_AGENT).length;
+  expect(loggedIn(capture.ownerSessions)).toBe(1);
+  expect(loggedIn(capture.joinerSessions)).toBe(approval ? 0 : 1);
   const wire = JSON.stringify(capture.wire);
   const secrets = [
     ...issuer.idTokens,

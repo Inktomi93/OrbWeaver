@@ -370,7 +370,8 @@ test("createHostPrincipalResolver degrades an unknown id to role=user (fail-clos
   const principal = await root.principalFor(unknown);
   expect(isOwner(principal)).toBe(false);
   expect(principal).toMatchObject({ userId: unknown, handle: unknown });
-  expect(await (await root.internalCallerFor(unknown)).sessions.me()).toEqual({ userId: unknown, handle: unknown, globalRole: "user" });
+  // A request under that id is a different question: no account means no session, so the request is anonymous.
+  await expect((await root.internalCallerFor(unknown)).sessions.me()).toThrowTRPCError("UNAUTHORIZED");
 });
 
 test("D135: a DISABLED owner row is refused by the fallback arm (parity with cookie + SSO)", async () => {
@@ -386,7 +387,8 @@ test("D135: the frozen-host bridge still resolves a DISABLED row (the gate is th
   await using root = await single();
   await damageOwnerRow(root, { enabled: false });
   expect(isOwner(await root.principalFor(root.ownerId))).toBe(true);
-  expect((await (await root.internalCallerFor(root.ownerId)).sessions.me()).globalRole).toBe("owner");
+  // A request is gated where the bridge is not: the disabled owner's cookie session admits nobody.
+  await expect((await root.internalCallerFor(root.ownerId)).sessions.me()).toThrowTRPCError("UNAUTHORIZED");
 });
 
 test("D135: an ENABLED fallback caller still deep-equals the frozen-host Principal (the agreement holds)", async () => {

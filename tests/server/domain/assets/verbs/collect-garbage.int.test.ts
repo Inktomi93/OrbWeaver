@@ -6,6 +6,7 @@
 import type { AssetListItem } from "@orb/contracts/assets";
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_UI_ASSETS_DIR, pluginManifestSchema } from "@orb/contracts/plugin";
 import { themeBackgroundSchema } from "@orb/contracts/theme";
@@ -100,6 +101,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
     bytes: new TextEncoder().encode("The keeper's ledger survives every sweep."),
     mime: "text/plain",
     name: "ledger.txt",
+    funder: ownFunderOf(principal),
   });
   // The upload is this box's only document-kind asset, so the one the owner's library lists is its source blob.
   const [source, ...extra] = await root.services.assets.listOwned({ principal, kinds: ["document"], limit: 2 });
@@ -181,6 +183,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
     mode: "free",
     prompt: "The orbital ledger at dusk.",
     n: 1,
+    funder: ownFunderOf(principal),
   });
   const generated = picture.images[0];
   if (generated === undefined) {
@@ -286,7 +289,7 @@ describe("the scheduled sweep over every reference kind", () => {
 
 test("a body quoting another owner's asset retains nothing, while the owner's own quote in their own room does", async () => {
   const box = await openBox();
-  const foreign = await box.root.principalFor((await box.root.actor()).id);
+  const foreign = await box.root.requestPrincipalFor((await box.root.actor()).id);
   await seedCorpusConnections(box.root, foreign);
   const quotedByStranger = await store(box, "attachment");
   const quotedByOwner = await store(box, "attachment");
@@ -361,7 +364,7 @@ test("a reference written after the sweep's snapshot still wins the destructive 
 
 test("a co-member's quote keeps nothing once the owner's own attachment message is gone", async () => {
   const box = await openBox();
-  const member = await box.root.principalFor((await box.root.actor()).id);
+  const member = await box.root.requestPrincipalFor((await box.root.actor()).id);
   await seedCorpusConnections(box.root, member);
   const room = await openRoom(box, characterHandleSchema.parse("gc-shared-room"));
   const invite = await seedChatInvite(box.root, {

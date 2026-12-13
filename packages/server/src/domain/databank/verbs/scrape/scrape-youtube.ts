@@ -9,6 +9,7 @@
 // Stamps: origin 'youtube', sourceUrl = the canonical watch URL, name = the video id (timedtext carries no title).
 
 import type { UploadResult } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { decodeXmlText } from "@orb/kit/strings";
 import { getLog } from "#foundation/observability";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
@@ -94,6 +95,7 @@ export function createScrapeYoutube(ctx: DatabankContext, deps: { readonly final
 
     return deps.finalizeScrape({
       principal,
+      funder: ownFunderOf(principal),
       signal,
       destination,
       bytes: new TextEncoder().encode(text),

@@ -1,7 +1,7 @@
 // Preview the prospective encoders through owned, validated rows before reporting the cost of rebuilding.
 import type { VectorScope, WidthProbe } from "@orb/contracts/embeddings";
 import { VECTOR_SCOPES, VECTOR_SCOPES_BY_TASK } from "@orb/contracts/embeddings";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import { ownFunderOf } from "@orb/contracts/identity";
 import type { EmbedSpaceChangePreview, EmbedTargetRefusal, MovedSpaceFact, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { canFund } from "@orb/contracts/inference";
@@ -155,7 +155,7 @@ function mergedMove(moves: readonly SpaceMove[]): SpaceMove {
 
 async function checkTargets(
   ctx: ConnectionContext,
-  principal: Principal,
+  principal: RequestPrincipal,
   targets: readonly Target[],
   signal: AbortSignal,
 ): Promise<{ scopes: VectorScope[]; refusal: EmbedTargetRefusal | null; spaceMove: SpaceMove }> {
