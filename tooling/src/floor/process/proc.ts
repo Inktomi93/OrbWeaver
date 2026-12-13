@@ -406,6 +406,9 @@ export function spawnNicedTranscript(cmd: string, args: readonly string[], opts:
   });
 }
 
+// A spawned child's environment: `env` over the caller's `baseEnv`, or over this process's own.
+const spawnEnv = ({ env, baseEnv }: SpawnNicedOptions): NodeJS.ProcessEnv => (baseEnv === undefined ? inheritedProcessEnv(env) : { ...baseEnv, ...env });
+
 /** Spawn `cmd args…`, priority lowered directly after spawn, collect utf8 output, resolve on exit
  *  (never rejects on a non-zero code — the CALLER judges codes against the exit contract). */
 export function spawnNiced(cmd: string, args: readonly string[], opts: SpawnNicedOptions = {}): Promise<SpawnNicedResult> {
@@ -413,7 +416,7 @@ export function spawnNiced(cmd: string, args: readonly string[], opts: SpawnNice
     const spawned = opts.supervised === true ? launcherCommand(cmd, args) : { command: cmd, args };
     const child = DOORS.spawn(spawned.command, [...spawned.args], {
       cwd: opts.cwd,
-      env: opts.supervised === true ? supervisedEnv(inheritedProcessEnv(opts.env)) : inheritedProcessEnv(opts.env),
+      env: opts.supervised === true ? supervisedEnv(spawnEnv(opts)) : spawnEnv(opts),
       stdio: ["ignore", "pipe", "pipe"],
       // Its own process group, the `spawnNicedChild`/`spawnFullPriorityChild` shape — see the timeout below.
       detached: DETACHED_GROUP_LEADER,

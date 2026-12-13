@@ -259,7 +259,7 @@ export interface SitesReport {
   /** `--coupled`: the graph relations the closure does not follow, with the reason; null without `--coupled`. */
   readonly coupledLeftOut: typeof COUPLED_LEFT_OUT | null;
   /** `--reconcile`: the codemod's keys against the plan; null without `--reconcile`. */
-  readonly reconcile: Reconcile | null;
+  readonly reconcile: Reconcile<ReferenceKind, HidingTag> | null;
   /** `--provenance`: the files blamed, the untracked files skipped, the wall time and the sweeps blame walked past; null
    *  without it. */
   readonly blame: { readonly files: number; readonly untracked: number; readonly wallMs: number; readonly sweeps: readonly Sweep[] } | null;

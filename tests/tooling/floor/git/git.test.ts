@@ -6,8 +6,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { execGit, GIT_READ_PREFIX, repoGitEnvironment, runGit } from "../../../../tooling/src/floor/git/git.ts";
+import { execGit, execGitAsync, GIT_READ_PREFIX, repoGitEnvironment, runGit } from "../../../../tooling/src/floor/git/git.ts";
 import { inheritedProcessEnv, withProcessEnv } from "../../../../tooling/src/floor/process/process-env.ts";
+
+// A ceiling for one quick git command through the async door.
+const ASYNC_GIT_TIMEOUT_MS = 30_000;
 
 /** Env records are built from entries: the keys are git's own SCREAMING names, not object members. */
 function env(entries: readonly (readonly [string, string])[]): NodeJS.ProcessEnv {
@@ -41,6 +44,22 @@ test("repoGitEnvironment drops every GIT_* key and keeps the rest", () => {
       ["HOME", "/h"],
     ]),
   );
+});
+
+test("the async door drops a hook-exported GIT_DIR too, though its spawn starts from this process's environment", async () => {
+  const foreign = mkdtempSync(join(tmpdir(), "orb-git-door-foreign-"));
+  const root = mkdtempSync(join(tmpdir(), "orb-git-door-root-"));
+  try {
+    execGit(foreign, ["init", "-q", "-b", "main"]);
+    execGit(root, ["init", "-q", "-b", "other"]);
+    const branch = await withProcessEnv("GIT_DIR", join(foreign, ".git"), async () =>
+      (await execGitAsync(root, ["symbolic-ref", "--short", "HEAD"], { timeoutMs: ASYNC_GIT_TIMEOUT_MS })).trim(),
+    );
+    expect(branch, "GIT_DIR pointed at the foreign repository; the door must still answer for root").toBe("other");
+  } finally {
+    rmSync(foreign, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("a hook-exported GIT_DIR never reaches the child, so the command reads the root it was given", async () => {
