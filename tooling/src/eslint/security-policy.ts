@@ -707,18 +707,6 @@ const PLUGIN_STRING_CALL_MESSAGE =
 
 export const PLUGIN_STRING_CALL_SELECTORS = PLUGIN_STRING_CALL_SPELLINGS.map((selector) => ({ selector, message: PLUGIN_STRING_CALL_MESSAGE }));
 
-// An element of a host function's guest argument array, coerced to text by a String call or a template.
-const GUEST_ARG_ELEMENT = "MemberExpression[computed=true][object.name='args']";
-const PLUGIN_ARG_COERCION_SPELLINGS = [
-  `CallExpression[callee.name='String'] > ${GUEST_ARG_ELEMENT}.arguments`,
-  `TemplateLiteral > ${GUEST_ARG_ELEMENT}.expressions`,
-];
-
-const PLUGIN_ARG_COERCION_MESSAGE =
-  "Take a guest string argument through the membrane's intake, `stringArg` in `membrane.ts`, which refuses a non-string: a coercion hands the host text the guest never passed (an array's join), and an array crosses by a different path than a top-level string, so one key would reach the host two ways.";
-
-export const PLUGIN_ARG_COERCION_SELECTORS = PLUGIN_ARG_COERCION_SPELLINGS.map((selector) => ({ selector, message: PLUGIN_ARG_COERCION_MESSAGE }));
-
 // A key the guest authors and names itself (an action, a surface, a frame call) is not an entity id.
 const GUEST_AUTHORED_KEYS = alternation(["actionId", "surfaceId", "callId"]);
 const ID_NAMED = "/Ids?$/";

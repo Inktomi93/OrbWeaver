@@ -68,6 +68,13 @@ const CASES: readonly (readonly [name: string, rule: string, path: string, sourc
   ["coercion: String of an argument element in the marshal", COERCION, MARSHAL, HOST_FN("return String(args[0]);"), 1],
   ["coercion: String of the argument count", COERCION, MEMBRANE, HOST_FN("return String(args.length);"), 0],
   ["coercion: the intake helper's typeof read", COERCION, MEMBRANE, HOST_FN('const value = args[0];\n  return typeof value === "string" ? value : null;'), 0],
+  ["coercion: a + operand that is an argument element", COERCION, MEMBRANE, HOST_FN('return "" + args[0];'), 1],
+  ["coercion: a += of an argument element", COERCION, REALM, HOST_FN('let text = "";\n  text += args[1];\n  return text;'), 1],
+  ["coercion: String of an optional argument element", COERCION, REALM, HOST_FN("return String(args?.[0]);"), 1],
+  ["coercion: String of a destructured argument element", COERCION, MEMBRANE, HOST_FN("const [first] = args;\n  return String(first);"), 1],
+  ["coercion: a template over an element alias", COERCION, SANDBOX, HOST_FN(`const first = args[0];\n  return \`name: ${PLACEHOLDER_OPEN}first}\`;`), 1],
+  ["coercion: a sum over the argument count", COERCION, MEMBRANE, HOST_FN("return args.length + 1;"), 0],
+  ["coercion: String of a binding destructured from a host array", COERCION, MEMBRANE, HOST_FN("const [first] = [handle];\n  return String(first);"), 0],
 ];
 
 test.for(CASES)("%s", async ([, rule, path, source, count]) => {

@@ -33,6 +33,7 @@ import { narrowedJsonBrandRule } from "./narrowed-json.ts";
 import { baseUiPortalContainerRule, contextReturnTypeRule, directRowReadRule, directRowWriteRule, nativeTitleRule, testFactoryContractRule } from "./native.ts";
 import { optionalAlternativesRule } from "./optional-alternatives.ts";
 import { ownedTableRule } from "./owned-table.ts";
+import { pluginArgCoercionRule } from "./plugin-arg-coercion.ts";
 import { PRINCIPAL_RULES } from "./principal.ts";
 import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
@@ -46,7 +47,6 @@ import {
   IDENTITY_WRITER_RESTRICTIONS,
   INFRA_AUTH_RESTRICTIONS,
   OWNED_TABLE_RESTRICTIONS,
-  PLUGIN_ARG_COERCION_SELECTORS,
   PLUGIN_DUMP_SELECTORS,
   PLUGIN_STRING_CALL_SELECTORS,
   ROLE_DATA_RESTRICTIONS,
@@ -430,7 +430,7 @@ export function createOrbPlugin(options: {
       "enforcement-claim-cites-checker": enforcementClaimRule,
       "plugin-dump-guard": restrictionRule({ selectors: PLUGIN_DUMP_SELECTORS }),
       "plugin-marshal-strings": restrictionRule({ selectors: PLUGIN_STRING_CALL_SELECTORS }),
-      "plugin-arg-coercion": restrictionRule({ selectors: PLUGIN_ARG_COERCION_SELECTORS }),
+      "plugin-arg-coercion": pluginArgCoercionRule,
       "browser-no-node-globals": browserNoNodeGlobalsRule(options.browserNodeGlobals),
       "browser-support": browserSupportRule({
         unsupported: options.browserUnsupported,
