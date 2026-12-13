@@ -107,7 +107,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     userId: `${MINT_RULING}: \`admitFunder\` mints an \`AdmittedFunder\` only after its own fresh read finds the account enabled, so a disabled account stands as a departed one`,
   },
   "packages/server/src/entry/auth/request-principal-mint.ts": {
-    fields: `${MINT_RULING}: \`mintRequestPrincipal\` is the one mint of a \`RequestPrincipal\`, called only by the request seam's paths after each refused a disabled account (Spine-Identity-and-Auth §1.8)`,
+    admitted: `${MINT_RULING}: \`mintRequestPrincipal\` is the one mint of a \`RequestPrincipal\`, called only by the request seam's paths after each refused a disabled account (Spine-Identity-and-Auth §1.8)`,
   },
   "packages/server/src/domain/chat/substrate/participants-humans.ts": {
     hostUserId: `${MINT_RULING}: \`hostConsentOf\` is the one source of a \`ConsentingHostId\`, minted only on its \`consents\` arm after the host is proven seated, present and enabled (D17)`,

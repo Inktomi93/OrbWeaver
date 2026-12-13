@@ -4,5 +4,6 @@ import type { Principal } from "@orb/contracts/identity";
 
 /** Brand already-resolved identity fields as the caller's Principal. */
 export function mintPrincipal(fields: Pick<Principal, keyof Principal>): Principal {
-  return fields as Principal;
+  // Frozen: TypeScript lets a holder alias the value through a mutable-field type, and a write there would re-point it.
+  return Object.freeze({ ...fields }) as Principal;
 }

@@ -5,5 +5,7 @@ import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 
 /** Brand the identity fields a request path admitted as that request's Principal. */
 export function mintRequestPrincipal(fields: Pick<Principal, keyof Principal>): RequestPrincipal {
-  return fields as RequestPrincipal;
+  // Frozen: a write through a mutable-field alias would otherwise change which account `ownFunderOf` charges.
+  const admitted = Object.freeze({ ...fields });
+  return admitted as RequestPrincipal;
 }

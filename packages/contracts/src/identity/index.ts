@@ -443,6 +443,8 @@ export interface ResolvedIdentity {
 // The brand cannot refuse an assertion, an Object.assign intersection or an `any`-typed value. The ESLint
 // `orb/principal-*` rules refuse the first two, and every rename of this name, in server and inference code.
 // No rule refuses an `any` value bound or passed as a Principal (Spine-Identity-and-Auth.md §3).
+// Nor does any rule refuse holding a Principal through a mutable-field type such as `{ userId: UserId }`; both mints
+// freeze what they return, so a write through that alias throws, as `tests/server/entry/auth/principal-frozen.int.test.ts` shows.
 // The private member is a method because Playwright's Babel transform rejects any field on a `declare class`.
 declare class PrincipalMint {
   private principalMint(): void;
