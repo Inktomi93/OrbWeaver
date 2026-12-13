@@ -48,7 +48,7 @@ test("each rpg door refuses another room's game under this room's claim, writing
   const { owner: host } = await seedCorpusActors(root);
   const start = async (): Promise<ChatId> => (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" })).chat.id;
   const [roomA, roomB] = [await start(), await start()];
-  await seedRpgGameRows(root, { principal: host, chatId: roomA, mode: "lite" });
+  const gameA = await seedRpgGameRows(root, { principal: host, chatId: roomA, mode: "lite" });
   const gameB = await seedRpgGameRows(root, { principal: host, chatId: roomB, mode: "lite" });
   const claimA = await claimFor(root, host, roomA);
   const claimB = await claimFor(root, host, roomB);
@@ -168,6 +168,39 @@ test("each rpg door refuses another room's game under this room's claim, writing
   expect(await committedOf()).toBe(0);
   await commitSnapshotForVariant(root.db, claimB, beat.variant.id);
   expect(await committedOf()).toBe(1);
+
+  // A conflict arm reaches only the claimed game: room B's claim and game with a variant room A already wrote for
+  // must not update room A's rows through the variant's unique key.
+  const aBeat = await seedMessageRows(root, { principal: host, chatId: roomA, content: "A beat in room A." });
+  const aAt = { messageId: aBeat.slot.id, variantId: aBeat.variant.id };
+  const aTarget = { id: root.ids.typeId(ID_PREFIX.rpgSnapshot), gameId: gameA.id, now, ...aAt };
+  await writeStagedSnapshotAndJournal(root.db, claimA, { state: { ...state, location: "Room A" }, target: aTarget, journal: [] });
+  const aRecord = { id: root.ids.typeId(ID_PREFIX.rpgTurnToolCalls), gameId: gameA.id, ...aAt, calls: [], failure: "room A", createdAt: now };
+  await recordTurnToolCalls(root.db, claimA, aRecord);
+  const refusedB = { constructor: DomainNotFoundError, ref: { kind: "chat", id: roomB } };
+  const crossTarget = { id: root.ids.typeId(ID_PREFIX.rpgSnapshot), gameId: gameB.id, now, ...aAt };
+  const crossJournal = [{ ...entry, id: root.ids.typeId(ID_PREFIX.rpgJournal), variantId: aBeat.variant.id, sourceMessageId: aBeat.slot.id }];
+  const journalBeforeCross = await rowsOf(rpgJournal);
+  await expect(
+    writeStagedSnapshotAndJournal(root.db, claimB, { state: { ...state, location: "Forged" }, target: crossTarget, journal: crossJournal }),
+  ).rejects.toMatchObject(refusedB);
+  await expect(
+    recordTurnToolCalls(root.db, claimB, { ...aRecord, id: root.ids.typeId(ID_PREFIX.rpgTurnToolCalls), gameId: gameB.id, failure: "forged" }),
+  ).rejects.toMatchObject(refusedB);
+  expect(
+    await root.db
+      .select({ gameId: rpgSnapshots.gameId, location: rpgSnapshots.location })
+      .from(rpgSnapshots)
+      .where(eq(rpgSnapshots.variantId, aBeat.variant.id)),
+  ).toEqual([{ gameId: gameA.id, location: "Room A" }]);
+  expect(
+    await root.db
+      .select({ gameId: rpgTurnToolCalls.gameId, failure: rpgTurnToolCalls.failure })
+      .from(rpgTurnToolCalls)
+      .where(eq(rpgTurnToolCalls.variantId, aBeat.variant.id)),
+  ).toEqual([{ gameId: gameA.id, failure: "room A" }]);
+  // The journal of a refused turn write lands nowhere: its variant is not a message of the claimed room.
+  expect(await rowsOf(rpgJournal)).toBe(journalBeforeCross);
 });
 
 test("the host's detach of a dangling pointer claims the unclaimed room, and the member and the stranger are refused first", async () => {

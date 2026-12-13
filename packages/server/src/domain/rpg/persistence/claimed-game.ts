@@ -7,19 +7,28 @@
 // TRAP: an INSERT … SELECT names every insertable column in table order, and its select list binds no column default.
 // `claimedInsertStatement` fills an absent column exactly as drizzle's VALUES path does, and binds each value with its
 // own column so the column's encoder runs.
+//
+// TRAP: an upsert's conflict arm updates the row that owns the unique key, whichever game it sits in. A turn write keys
+// on a message's variant, so its select also requires that message in the claim's room, and its conflict arm is limited
+// to the claimed game: a variant from another room inserts nothing and updates nothing.
 
 import type { RoomClaim } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
-import { rpgGames } from "@orb/db";
+import { messages, rpgGames } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
 import { DomainNotFoundError } from "@orb/kit/errors";
-import type { RpgGameId } from "@orb/kit/ids";
+import type { MessageId, RpgGameId } from "@orb/kit/ids";
 import { getTableColumns, is, SQL, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 
 /** The game named by `gameId` (an id, or a row's game column) sits in the claim's room. */
 export function inClaimedRoom(claim: RoomClaim, gameId: RpgGameId | SQLiteColumn): SQL {
   return sql`exists (select 1 from ${rpgGames} where ${rpgGames.id} = ${gameId} and ${rpgGames.chatId} = ${claim.chatId})`;
+}
+
+/** The message sits in the claim's room: the scope a turn write's variant key needs beyond its game. */
+export function messageInClaimedRoom(claim: RoomClaim, messageId: MessageId): SQL {
+  return sql`exists (select 1 from ${messages} where ${messages.id} = ${messageId} and ${messages.chatId} = ${claim.chatId})`;
 }
 
 /** The refusal a door gives for a game outside the claim's room: the same not-found as a chat without a game. */
@@ -49,7 +58,12 @@ function insertable(column: SQLiteColumn): boolean {
 
 /** The select an INSERT … SELECT writes `row` from: one row when its game sits in the claim's room, none otherwise. Its
  *  WHERE also keeps an upsert's ON CONFLICT unambiguous to SQLite's parser. */
-export function claimedRowSelect<T extends SQLiteTable>(claim: RoomClaim, table: T, row: T["$inferInsert"] & { readonly gameId: RpgGameId }): SQL {
+export function claimedRowSelect<T extends SQLiteTable>(
+  claim: RoomClaim,
+  table: T,
+  row: T["$inferInsert"] & { readonly gameId: RpgGameId },
+  also: SQL = sql`1`,
+): SQL {
   const columns: Readonly<Record<string, SQLiteColumn>> = getTableColumns(table);
   const values = Object.entries(columns)
     .filter(([, column]) => insertable(column))
@@ -57,7 +71,7 @@ export function claimedRowSelect<T extends SQLiteTable>(claim: RoomClaim, table:
       const value: unknown = (row as Record<string, unknown>)[key];
       return value === undefined ? absentValue(column) : boundValue(value, column);
     });
-  return sql`select ${sql.join(values, sql`, `)} from ${rpgGames} where ${rpgGames.id} = ${row.gameId} and ${rpgGames.chatId} = ${claim.chatId}`;
+  return sql`select ${sql.join(values, sql`, `)} from ${rpgGames} where ${rpgGames.id} = ${row.gameId} and ${rpgGames.chatId} = ${claim.chatId} and ${also}`;
 }
 
 /** Insert `row` into `table` only when its game sits in the claim's room, unexecuted so a batch can carry it. */

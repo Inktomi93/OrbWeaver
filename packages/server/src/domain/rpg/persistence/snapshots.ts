@@ -64,7 +64,7 @@ import { RpgStateCorruptError } from "../contract/errors.ts";
 import type { SnapshotGameRef, SnapshotWriteBase, TurnSnapshotTarget } from "../contract/params.ts";
 import type { NewRpgJournal, NewRpgSnapshot, ResolvedSnapshotHead, RpgSnapshotRow, WriteStagedSnapshotResult } from "../contract/service.ts";
 import { snapshotRowToState } from "../contract/service.ts";
-import { claimedInsertStatement, claimedRowSelect, gameOutsideClaim, inClaimedRoom, insertIntoClaimedGame } from "./claimed-game.ts";
+import { claimedRowSelect, gameOutsideClaim, inClaimedRoom, insertIntoClaimedGame, messageInClaimedRoom } from "./claimed-game.ts";
 
 const LIMIT_ONE = 1;
 const COMMITTED = 1;
@@ -555,13 +555,16 @@ export async function writeStagedSnapshotAndJournal(
   const next = snapshotInsertFrom(state, { fieldLocks: state.fieldLocks, committed: UNCOMMITTED, arm: turnArmKeys(target) }, target);
   // One write statement covers fresh turn and continuation. The conflict arm preserves the existing row's id
   // and committed bit while replacing only mutable state, eliminating the pre-read/update-zero race.
-  // Both the row and the journal are INSERT … SELECT over the claimed game, so a game outside the room writes neither.
+  // Both the row and the journal are INSERT … SELECT over the claimed game and the turn's message in the claimed room, and
+  // the conflict arm updates only the claimed game's row, so another room's game or variant writes neither.
+  const inRoom = messageInClaimedRoom(claim, target.messageId);
   const snapshotStatement = db
     .insert(rpgSnapshots)
-    .select(claimedRowSelect(claim, rpgSnapshots, next))
+    .select(claimedRowSelect(claim, rpgSnapshots, next, inRoom))
     .onConflictDoUpdate({
       target: rpgSnapshots.variantId,
       targetWhere: TURN_ARM_ROW,
+      setWhere: eq(rpgSnapshots.gameId, target.gameId),
       set: {
         clock: next.clock,
         calendarDate: next.calendarDate,
@@ -578,7 +581,12 @@ export async function writeStagedSnapshotAndJournal(
       },
     });
 
-  await db.batch(batchMany([batchStmt(snapshotStatement), ...journal.map((entry) => claimedInsertStatement(db, claim, rpgJournal, entry))]));
+  await db.batch(
+    batchMany([
+      batchStmt(snapshotStatement),
+      ...journal.map((entry) => batchStmt(db.insert(rpgJournal).select(claimedRowSelect(claim, rpgJournal, entry, inRoom)))),
+    ]),
+  );
   const row = await findClaimedSnapshotByVariant(db, claim, target.variantId);
   if (row === undefined) {
     throw gameOutsideClaim(claim);
