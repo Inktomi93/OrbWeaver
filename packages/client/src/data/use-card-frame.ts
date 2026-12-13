@@ -16,12 +16,12 @@ import { CSRF_HEADER } from "@orb/contracts/identity";
 import { viewerRunsCardScripts } from "@orb/contracts/settings";
 import type { CharacterId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
-import type { FrameFault, FrameFloorFault, FrameKind, FrameMintFault } from "@orb/ui/frame-fault";
-import { isFrameMintUnreachable, reportFrameFault } from "@orb/ui/frame-fault";
+import type { FrameFloorFault, FrameKind, FrameMintFault, RoutedFrameFault } from "@orb/ui/frame-fault";
+import { isFrameMintUnreachable, RETRYABLE_FRAME_FAULTS } from "@orb/ui/frame-fault";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
-import { surfaceDeferredFailure } from "#lib";
+import { logFrameFault, surfaceDeferredFailure } from "#lib";
 import { forgetIfCurrent, rememberBounded } from "./bounded-memo.ts";
 import { roomRosterOptions, useTRPC } from "./trpc.ts";
 import { useGatedQuery } from "./use-gated-query.ts";
@@ -137,16 +137,17 @@ async function postMint(body: string): Promise<MintAnswer | MintRefusal> {
 
 /** Where one mint stands: still answering, answered with a routed URL and its grant, a frame with no room to mint in
  *  (the floor), or a frame its fault stopped (the floor and the fault's error state). The grant is what the frame's
- *  notices read: whether this document runs scripts is its own, never a guess. */
+ *  notices read: whether this document runs scripts is its own, never a guess. A fault the reader can clear carries
+ *  `retry`, which mints the same bytes again. */
 type CardFrameMint =
   | { readonly state: "pending" }
   | { readonly state: "routed"; readonly url: string; readonly granted: CardFrameMintResponse["granted"] }
   | { readonly state: "floor" }
-  | { readonly state: "faulted"; readonly fault: FrameFault };
+  | { readonly state: "faulted"; readonly fault: RoutedFrameFault; readonly retry: (() => void) | undefined };
 
-// The first mint and the one re-mint a miss earns.
-const MINT_ATTEMPTS = 2;
+type MintOutcome = Exclude<CardFrameMint, { readonly state: "faulted" }> | { readonly state: "faulted"; readonly fault: RoutedFrameFault };
 
+// Each attempt mints under its own key: the first, the one re-mint a miss earns, and each retry the reader asks for.
 function mintKey(attempt: number, consents: string, body: string): string {
   return `${String(attempt)}:${consents}:${body}`;
 }
@@ -185,12 +186,12 @@ const remintSpent = new Map<string, true>();
 
 // A miss means the server dropped the handle, so every handle the tab remembers for these bytes goes: a remount mints
 // afresh instead of serving a handle that is gone. Answers whether these bytes may still mint once more.
-function forgetMints(request: CardFrameRequest | undefined, consents: string | undefined): boolean {
+function forgetMints(request: CardFrameRequest | undefined, consents: string | undefined, lastAttempt: number): boolean {
   if (request === undefined || consents === undefined) {
     return false;
   }
   const body = JSON.stringify(cardFrameMintBody(request));
-  for (let attempt = 0; attempt < MINT_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt <= lastAttempt; attempt += 1) {
     minted.delete(mintKey(attempt, consents, body));
   }
   if (remintSpent.has(body)) {
@@ -223,20 +224,26 @@ export interface CardFrame {
  * roster, so there is no trust verdict to widen anything with.
  */
 export function useCardFrame(request: CardFrameRequest | undefined, kind: CardFrameKind): CardFrame {
-  const [attempt, setAttempt] = useState(0);
-  const [stopped, setStopped] = useState<FrameFault | undefined>(undefined);
+  // `reminted` spends the one re-mint a miss earns per attempt round; a retry starts a fresh round.
+  const [{ attempt, reminted }, setTries] = useState({ attempt: 0, reminted: false });
+  const [stopped, setStopped] = useState<RoutedFrameFault | undefined>(undefined);
   const read = useMintConsents(request);
   const consents = request?.forming === true ? FORMING_CONSENTS : read;
   const mint = useCardFrameMint(request, attempt, consents, kind);
-  const stop = (fault: FrameFault): void => {
-    reportFrameFault(kind, fault);
+  const stop = (fault: RoutedFrameFault): void => {
+    logFrameFault(kind, fault);
     setStopped(fault);
   };
+  const retry = (): void => {
+    setStopped(undefined);
+    setTries({ attempt: attempt + 1, reminted: false });
+  };
+  const outcome: MintOutcome = stopped === undefined ? mint : { state: "faulted", fault: stopped };
   return {
-    mint: stopped === undefined ? mint : { state: "faulted", fault: stopped },
+    mint: outcome.state === "faulted" ? { ...outcome, retry: RETRYABLE_FRAME_FAULTS.has(outcome.fault) ? retry : undefined } : outcome,
     onMissing: (): void => {
-      if (forgetMints(request, consents) && attempt < MINT_ATTEMPTS - 1) {
-        setAttempt(1);
+      if (forgetMints(request, consents, attempt) && !reminted) {
+        setTries({ attempt: attempt + 1, reminted: true });
       } else {
         stop("handle-lost");
       }
@@ -246,7 +253,7 @@ export function useCardFrame(request: CardFrameRequest | undefined, kind: CardFr
 }
 
 // A higher `attempt` mints the same bytes again instead of reusing the tab's handle.
-function useCardFrameMint(request: CardFrameRequest | undefined, attempt: number, consents: string | undefined, kind: CardFrameKind): CardFrameMint {
+function useCardFrameMint(request: CardFrameRequest | undefined, attempt: number, consents: string | undefined, kind: CardFrameKind): MintOutcome {
   // The state carries the KEY it resolved for, not a bare URL. That is what lets the stale case be answered
   // during RENDER (`resolved.key !== key ⇒ pending`) instead of by a synchronous `setState` inside the
   // effect — which is a cascading render, and which React's own lint bans. So the only `setState` here is
@@ -277,7 +284,7 @@ function useCardFrameMint(request: CardFrameRequest | undefined, attempt: number
         // neighbours.
         if ("fault" in settled) {
           forgetIfCurrent(minted, key, pending);
-          reportFrameFault(kind, settled.fault);
+          logFrameFault(kind, settled.fault);
         }
         if (live) {
           setResolved({ key, answer: settled });

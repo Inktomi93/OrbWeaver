@@ -3,14 +3,14 @@
 // use, so a transcript that frames nothing never pays for it.
 //
 // A FAULT IS CONTAINED, A DEFECT IS NOT (D375). A renderer that fails to load is a frame fault: the document answers
-// `failed` with its class, it is reported once, and the caller draws the frame's error state. Any other error thrown by
+// `failed` with its class, and the caller logs it and draws the frame's error state. Any other error thrown by
 // `build`, the static render or `finish` is a defect in our own render path: it is held and thrown during the next
 // render, so it reaches the surface's error boundary instead of hiding behind the fault state.
 
 import type { ReactElement } from "react";
 import { createElement, useEffect, useEffectEvent, useState } from "react";
 import type { FrameFault } from "#lib";
-import { FrameRendererUnavailableError, isFrameRendererUnavailable, reportFrameFault } from "#lib";
+import { FrameRendererUnavailableError, isFrameRendererUnavailable } from "#lib";
 import { FrameDocumentContext } from "./frame-document-context.ts";
 
 /** Where one frame document stands: rendering, rendered and finished, or failed with the fault its frame shows. */
@@ -53,7 +53,6 @@ export function useFrameDocument<T>(key: string, build: () => ReactElement, fini
       if (!isFrameRendererUnavailable(error)) {
         return { key: renderKey, defect: error };
       }
-      reportFrameFault("reply", "renderer-unavailable", error);
       return { key: renderKey, document: { state: "failed", fault: "renderer-unavailable" } };
     }
   });

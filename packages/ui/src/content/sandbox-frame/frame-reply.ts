@@ -15,7 +15,8 @@
 // hover colour or a marker rule still travels. A selector the parser refuses is kept rather than guessed at.
 
 import { clampCardFrameRootAttributes, clampCardFrameThemeTokens } from "@orb/kit/card-frame";
-import { LIVE_TOKEN_ROOT_ATTRIBUTE, reportFrameDegrade } from "#lib";
+import type { FrameDegrade } from "#lib";
+import { LIVE_TOKEN_ROOT_ATTRIBUTE } from "#lib";
 
 // The frame's own rules over the app's: the reply sits inside its bubble, so the frame paints no second surface,
 // and the bubble slot keeps only its reading typography; the body's root carries `data-frame-reply`
@@ -44,6 +45,8 @@ interface FrameReplyLook {
   readonly rootAttributes: Readonly<Record<string, string>>;
   /** The app rules the markup can match, then {@link FRAME_REPLY_CSS}. */
   readonly css: string;
+  /** What the read survived and drew without, by class, for the caller to log (D375). */
+  readonly degrades: ReadonlySet<FrameDegrade>;
 }
 
 const APP_LAYER = "orb-app";
@@ -73,42 +76,42 @@ function isAppSheet(sheet: CSSStyleSheet): boolean {
 
 // The sheet's rules, or none when the CSSOM refuses to read them (a cross-origin sheet throws `SecurityError`): a
 // degrade the frame draws without (D375).
-function readableRules(sheet: CSSStyleSheet): readonly CSSRule[] {
+function readableRules(sheet: CSSStyleSheet, degrades: Set<FrameDegrade>): readonly CSSRule[] {
   try {
     return [...sheet.cssRules];
   } catch (error) {
     if (!(error instanceof DOMException && error.name === CSSOM_REFUSAL)) {
       throw error;
     }
-    reportFrameDegrade("stylesheet-unreadable", error);
+    degrades.add("stylesheet-unreadable");
     return [];
   }
 }
 
 // A selector the frame's parser does not take (it throws `SyntaxError`) keeps its rule, since its match cannot be read:
 // a degrade (D375).
-function canMatch(selectorText: string, document: Document): boolean {
+function canMatch(selectorText: string, document: Document, degrades: Set<FrameDegrade>): boolean {
   try {
     return document.querySelector(selectorText.replaceAll(UNMATCHABLE_STATE, "")) !== null;
   } catch (error) {
     if (!(error instanceof DOMException && error.name === SELECTOR_REFUSAL)) {
       throw error;
     }
-    reportFrameDegrade("selector-unparsed", error);
+    degrades.add("selector-unparsed");
     return true;
   }
 }
 
-function keptRule(rule: CSSRule, document: Document): string {
+function keptRule(rule: CSSRule, document: Document, degrades: Set<FrameDegrade>): string {
   if (rule instanceof CSSStyleRule) {
-    return canMatch(rule.selectorText, document) ? rule.cssText : "";
+    return canMatch(rule.selectorText, document, degrades) ? rule.cssText : "";
   }
   // A font the frame could not fetch (the same cross-origin wall) and an import it could not follow.
   if (rule instanceof CSSFontFaceRule || rule instanceof CSSImportRule) {
     return "";
   }
   if (rule instanceof CSSGroupingRule) {
-    const inner = [...rule.cssRules].map((child) => keptRule(child, document)).join("");
+    const inner = [...rule.cssRules].map((child) => keptRule(child, document, degrades)).join("");
     return inner === "" ? "" : `${rule.cssText.slice(0, rule.cssText.indexOf("{"))}{${inner}}`;
   }
   // Layer order, custom-property registrations, keyframes: small, and their use cannot be read off a selector.
@@ -121,13 +124,13 @@ function attributeMarkup(attributes: Readonly<Record<string, string>>): string {
     .join("");
 }
 
-function matchedAppCss(markup: string, rootAttributes: Readonly<Record<string, string>>): string {
+function matchedAppCss(markup: string, rootAttributes: Readonly<Record<string, string>>, degrades: Set<FrameDegrade>): string {
   const parsed = new DOMParser().parseFromString(`<!doctype html><html${attributeMarkup(rootAttributes)}><body>${markup}</body></html>`, "text/html");
   const kept: string[] = [];
   for (const sheet of document.styleSheets) {
     if (isAppSheet(sheet)) {
-      for (const rule of readableRules(sheet)) {
-        kept.push(keptRule(rule, parsed));
+      for (const rule of readableRules(sheet, degrades)) {
+        kept.push(keptRule(rule, parsed, degrades));
       }
     }
   }
@@ -155,6 +158,7 @@ export function resolveFrameReplyLook(host: Element, markup: string): FrameReply
   const rootAttributes = clampCardFrameRootAttributes(rawAttributes);
   // The app's rules sit in one cascade layer, so every unlayered rule outranks them whatever its specificity: the
   // reply's own `<style>` blocks and inline styles, the frame's token and base rules, and FRAME_REPLY_CSS.
-  const css = `@layer ${APP_LAYER}{${matchedAppCss(markup, rootAttributes)}}${FRAME_REPLY_CSS}`;
-  return { themeTokens: clampCardFrameThemeTokens(themeTokens), rootAttributes, css };
+  const degrades = new Set<FrameDegrade>();
+  const css = `@layer ${APP_LAYER}{${matchedAppCss(markup, rootAttributes, degrades)}}${FRAME_REPLY_CSS}`;
+  return { themeTokens: clampCardFrameThemeTokens(themeTokens), rootAttributes, css, degrades };
 }

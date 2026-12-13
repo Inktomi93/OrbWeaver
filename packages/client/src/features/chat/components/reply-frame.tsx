@@ -36,10 +36,11 @@ import { Stack } from "@orb/ui/layout";
 import { FILLS_MEASURE } from "@orb/ui/lib";
 import { holdsExternalMedia, holdsScript, resolveFrameReplyLook, SandboxFrame, useSandboxTheme } from "@orb/ui/sandbox-frame";
 import { ThemeScope } from "@orb/ui/theme-scope";
-import type { ReactElement, ReactNode } from "react";
-import { useRef, useState } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FrameFaultNotice, useFramedLinkConfirm, useReportFrameTrust } from "#components";
 import { readFramePanels, rememberFramePanels, useCardFrame } from "#data";
+import { logFrameDegrades, logFrameFault } from "#lib";
 import { REPLY_FRAME_UNNAMED_TITLE } from "../lib/reply-frame-names.ts";
 import type { FrameReplySegment, ReplyRunStyles } from "../lib/reply-parts.ts";
 import type { CardOrigin } from "./card-block.tsx";
@@ -132,6 +133,40 @@ interface BuiltReply {
   readonly look: ReturnType<typeof resolveFrameReplyLook>;
 }
 
+// A run's frame document, built off the render path. The builder and the look read return what they decided; the
+// client logs the fault and the degrades (D375).
+function useReplyDocument({
+  segments,
+  styles,
+  colorQuotes,
+  sandbox,
+  host,
+}: Pick<ReplyFrameProps, "segments" | "styles" | "colorQuotes"> & {
+  readonly sandbox: ReturnType<typeof useSandboxTheme>;
+  readonly host: RefObject<HTMLDivElement | null>;
+}): ReturnType<typeof useFrameDocument<BuiltReply | undefined>> {
+  // The sandbox theme is in the key, so a theme flip, a custom theme or a text scale reads the page's look again.
+  const framed = useFrameDocument(
+    JSON.stringify([segments, styles, colorQuotes, sandbox]),
+    () => replyBody(segments, styles, colorQuotes),
+    (html): BuiltReply | undefined => {
+      if (host.current === null) {
+        return undefined;
+      }
+      const look = resolveFrameReplyLook(host.current, html);
+      logFrameDegrades(look.degrades);
+      return { html, look };
+    },
+  );
+  const fault = framed.state === "failed" ? framed.fault : undefined;
+  useEffect(() => {
+    if (fault !== undefined) {
+      logFrameFault("reply", fault);
+    }
+  }, [fault]);
+  return framed;
+}
+
 // The other characters whose room sheets the run carries: the speaker's own sheets need no second read of its grant.
 function carriedAuthors(styles: ReplyRunStyles, cardOrigin: CardOrigin | undefined): readonly CharacterId[] {
   return styles.authors.filter((author) => author !== cardOrigin?.characterId);
@@ -173,20 +208,21 @@ export function ReplyFrame({ segments, styles, colorQuotes, cardOrigin, speakerN
   const sandbox = useSandboxTheme();
   const panelsBytes = JSON.stringify([segments, styles]);
   const restoredPanels = useRestoredPanels(cardOrigin, panelsBytes);
-  // The sandbox theme is in the key, so a theme flip, a custom theme or a text scale reads the page's look again.
-  const framed = useFrameDocument(
-    JSON.stringify([segments, styles, colorQuotes, sandbox]),
-    () => replyBody(segments, styles, colorQuotes),
-    (html) => (host.current === null ? undefined : { html, look: resolveFrameReplyLook(host.current, html) }),
-  );
+  const framed = useReplyDocument({ segments, styles, colorQuotes, sandbox, host });
+  const documentFault = framed.state === "failed" ? framed.fault : undefined;
+  const noticeId = useId();
   const built = framed.state === "ready" ? framed.value : undefined;
   const carriedFrom = carriedAuthors(styles, cardOrigin);
   const frame = useCardFrame(frameRequest({ cardOrigin, built, sandbox, restoredPanels, forming, carriedFrom }), "reply");
   const { mint } = frame;
   // The document's own fault comes first: a document that never built never minted.
   const mintFault = mint.state === "faulted" ? mint.fault : undefined;
-  const fault = framed.state === "failed" ? framed.fault : mintFault;
+  const fault = documentFault ?? mintFault;
+  // A document that failed sent no mint, so a mint's retry is the only one.
+  const retry = mint.state === "faulted" ? mint.retry : undefined;
   const delivery = deliveryOf({ routed: mint.state === "routed", framedable: cardOrigin !== undefined, fault });
+  // A run that lost its frame says so; a forming panel does not, because its settled row says it.
+  const faulted = delivery === "fallback" && fault !== undefined && !forming;
   // The held run is the one stand-in: while it shows, the settled row's hand-over waits (`row-handover.tsx`).
   const holding = <HoldsRowDraw>{held}</HoldsRowDraw>;
   const unframed = delivery === "held" ? holding : fallback;
@@ -207,7 +243,7 @@ export function ReplyFrame({ segments, styles, colorQuotes, cardOrigin, speakerN
   );
 
   return (
-    <Stack ref={host} {...FILLS_MEASURE} tabIndex={-1} data-slot="reply-frame" data-delivery={delivery}>
+    <Stack ref={host} {...FILLS_MEASURE} tabIndex={-1} data-slot="reply-frame" data-delivery={delivery} aria-describedby={faulted ? noticeId : undefined}>
       {mint.state === "routed" ? (
         <SandboxFrame
           src={mint.url}
@@ -232,8 +268,7 @@ export function ReplyFrame({ segments, styles, colorQuotes, cardOrigin, speakerN
         unframed
       )}
       {links.confirm}
-      {/* A run that lost its frame says so; a forming panel does not, because its settled row says it. */}
-      {delivery === "fallback" && fault !== undefined && !forming ? <FrameFaultNotice fault={fault} /> : null}
+      {faulted ? <FrameFaultNotice kind="reply" fault={fault} onRetry={retry} id={noticeId} /> : null}
     </Stack>
   );
 }

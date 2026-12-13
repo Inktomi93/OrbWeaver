@@ -77,8 +77,8 @@ function ArchivedCardBody({ card, chatId }: { readonly card: ArchivedCard; reado
         onLink={links.requestLink}
         onMissing={frame.onMissing}
         onFloor={frame.giveUp}
+        {...(frame.mint.state === "faulted" ? { notice: <FrameFaultNotice kind="card" fault={frame.mint.fault} onRetry={frame.mint.retry} /> } : {})}
       />
-      {frame.mint.state === "faulted" ? <FrameFaultNotice fault={frame.mint.fault} /> : null}
       {links.confirm}
       {/* The transcript card's trust notice, from the same facts it reports (`card-block.tsx`). The archive draws only in a
           game whose cards are on, so the held-cards notice never applies here. */}

@@ -147,7 +147,7 @@ export function PluginFrame({
       <>
         {fallback}
         <PluginSurfaceShell anchor={anchor} pluginId={pluginId} surfaceId={surfaceId} {...presentation} pluginName={pluginName} title={title}>
-          <FrameFaultNotice fault={mint.fault} />
+          <FrameFaultNotice kind="plugin" fault={mint.fault} onRetry={mint.retry} />
         </PluginSurfaceShell>
       </>
     );

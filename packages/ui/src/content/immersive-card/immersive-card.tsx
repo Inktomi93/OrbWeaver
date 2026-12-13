@@ -1,6 +1,6 @@
 import type { CardSpanOrigin } from "@orb/kit/content";
 import type { ReactElement, ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FrameFloorFault } from "#lib";
 import { cn } from "#lib";
 import { Button } from "#primitives/button";
@@ -43,6 +43,9 @@ export interface ImmersiveCardProps {
   /** `SandboxFrame.onFloor`: a frame fell to its floor. The caller drops `frameSrc`, so the inline card and the
    *  fullscreen view both draw the floor rather than the address that failed. */
   readonly onFloor?: ((fault: FrameFloorFault) => void) | undefined;
+  /** The card's state line (D375): drawn under the header and above the body, so a reader meets it before the floor
+   *  it explains, and named as the card's description. */
+  readonly notice?: ReactNode;
   readonly heightPx?: number | undefined;
   readonly className?: string | undefined;
 }
@@ -159,9 +162,11 @@ export function ImmersiveCard({
   onLink,
   onMissing,
   onFloor,
+  notice,
   heightPx = DEFAULT_HEIGHT_PX,
   className,
 }: ImmersiveCardProps): ReactElement {
+  const noticeId = useId();
   const [showRaw, setShowRaw] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(true);
@@ -213,6 +218,7 @@ export function ImmersiveCard({
       className={slots.root({ className })}
       data-slot="immersive-card"
       data-origin={origin}
+      aria-describedby={notice === undefined ? undefined : noticeId}
     >
       <div className={slots.header()} data-slot="immersive-card-header">
         <span className={slots.title()} data-slot="immersive-card-title">
@@ -257,6 +263,11 @@ export function ImmersiveCard({
           <TooltipPopup>{open ? IMMERSIVE_CARD_LABELS.collapse : IMMERSIVE_CARD_LABELS.expand}</TooltipPopup>
         </Tooltip>
       </div>
+      {notice === undefined ? null : (
+        <div id={noticeId} className={slots.notice()} data-slot="immersive-card-notice">
+          {notice}
+        </div>
+      )}
       <CollapsiblePanel data-slot="immersive-card-panel">
         <CardBody fill={false} {...bodyProps} onLink={inlineLink} />
       </CollapsiblePanel>

@@ -426,6 +426,7 @@ export const OWNER_CSS_SLOTS = [
   "immersive-card-header",
   "immersive-card-lightbox-body",
   "immersive-card-lightbox-header",
+  "immersive-card-notice",
   "immersive-card-origin",
   "immersive-card-panel",
   "immersive-card-raw",

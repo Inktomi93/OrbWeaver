@@ -20,10 +20,10 @@ import { PLUGIN_FRAME_ROUTE, pluginFrameMintResponseSchema } from "@orb/contract
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { parseJsonText } from "@orb/kit/json";
 import type { FrameMintFault } from "@orb/ui/frame-fault";
-import { isFrameMintUnreachable, reportFrameFault } from "@orb/ui/frame-fault";
+import { isFrameMintUnreachable, RETRYABLE_FRAME_FAULTS } from "@orb/ui/frame-fault";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
-import { surfaceDeferredFailure } from "#lib";
+import { logFrameFault, surfaceDeferredFailure } from "#lib";
 
 export type PluginFrameRequest = Readonly<z.input<typeof pluginFrameMintRequestSchema>> & Pick<PluginFrameMintRequest, "pluginId">;
 
@@ -37,13 +37,14 @@ function pluginFrameMintBody(request: PluginFrameRequest): PluginFrameMintReques
   };
 }
 
-/** Where one plugin frame's mint stands: still answering, a routed URL, or the fault that stopped it. */
+/** Where one plugin frame's mint stands: still answering, a routed URL, or the fault that stopped it. A fault the reader
+ *  can clear carries `retry`, which mints again. */
 export type PluginFrameMint =
   | { readonly state: "pending" }
   | { readonly state: "routed"; readonly url: string }
-  | { readonly state: "faulted"; readonly fault: FrameMintFault };
+  | { readonly state: "faulted"; readonly fault: FrameMintFault; readonly retry: (() => void) | undefined };
 
-type MintAnswer = Exclude<PluginFrameMint, { readonly state: "pending" }>;
+type MintAnswer = { readonly state: "routed"; readonly url: string } | { readonly state: "faulted"; readonly fault: FrameMintFault };
 
 const PENDING: PluginFrameMint = { state: "pending" };
 
@@ -108,12 +109,15 @@ function revokeFrameInBackground(url: string): void {
  */
 export function usePluginFrameMint(request: PluginFrameRequest | undefined): PluginFrameMint {
   const [resolved, setResolved] = useState<
-    { readonly body: string; readonly answer: MintAnswer } | { readonly body: string; readonly defect: unknown } | undefined
+    { readonly key: string; readonly answer: MintAnswer } | { readonly key: string; readonly defect: unknown } | undefined
   >(undefined);
+  // A retry mints the same body again under a fresh round.
+  const [round, setRound] = useState(0);
   const body = request === undefined ? undefined : JSON.stringify(pluginFrameMintBody(request));
+  const key = body === undefined ? undefined : `${String(round)}:${body}`;
 
   useEffect(() => {
-    if (body === undefined) {
+    if (body === undefined || key === undefined) {
       return;
     }
     let live = true;
@@ -125,7 +129,7 @@ export function usePluginFrameMint(request: PluginFrameRequest | undefined): Plu
     pending
       .then((answer) => {
         if (answer.state === "faulted") {
-          reportFrameFault("plugin", answer.fault);
+          logFrameFault("plugin", answer.fault);
         } else {
           handle = answer.url;
           if (!live) {
@@ -133,12 +137,12 @@ export function usePluginFrameMint(request: PluginFrameRequest | undefined): Plu
           }
         }
         if (live) {
-          setResolved({ body, answer });
+          setResolved({ key, answer });
         }
       })
       .catch((error: unknown) => {
         if (live) {
-          setResolved({ body, defect: error });
+          setResolved({ key, defect: error });
         } else {
           surfaceDeferredFailure(error);
         }
@@ -149,15 +153,19 @@ export function usePluginFrameMint(request: PluginFrameRequest | undefined): Plu
         revokeFrameInBackground(handle);
       }
     };
-  }, [body]);
+  }, [body, key]);
 
   // A handle NEVER outlives the bytes it was minted for: a theme flip or a different surface changes `body`,
   // and until the new mint answers the mint is pending.
-  if (body === undefined || resolved?.body !== body) {
+  if (key === undefined || resolved?.key !== key) {
     return PENDING;
   }
   if ("defect" in resolved) {
     throw resolved.defect;
   }
-  return resolved.answer;
+  const settled = resolved.answer;
+  const retry = (): void => {
+    setRound(round + 1);
+  };
+  return settled.state === "faulted" ? { ...settled, retry: RETRYABLE_FRAME_FAULTS.has(settled.fault) ? retry : undefined } : settled;
 }

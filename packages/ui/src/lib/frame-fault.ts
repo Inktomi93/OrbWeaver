@@ -6,6 +6,7 @@
 // evidence, as a typed value: a mint's answer (`FrameMintFault`), a frame's own report (`FrameFloorFault` from
 // `SandboxFrame.onFloor`, a lost handle from its second miss notice), and the carry budget.
 //
+// Logging is the client's: this package cannot log, so each decided fault and degrade reaches the client as a value.
 // This module is its own door (`@orb/ui/frame-fault`) because the client's data hooks compile in the node world too.
 
 import { isFetchFailure } from "@orb/kit/fetch-failure";
@@ -28,43 +29,31 @@ export type FrameFloorFault = Extract<FrameFault, "scripts-stopped" | "no-height
 /** The faults a frame's mint answers with: the server refused it or answered with no mint, or the network dropped it. */
 export type FrameMintFault = Extract<FrameFault, "mint-refused" | "mint-unreachable">;
 
-/** What a frame survives and draws without: a stylesheet the browser refused to read, or a selector it could not parse. */
-const FRAME_DEGRADES = ["stylesheet-unreadable", "selector-unparsed"] as const;
-export type FrameDegrade = (typeof FRAME_DEGRADES)[number];
+/** The faults a routed card frame can reach from its mint, its handle and its own report. A card and a styled reply
+ *  both mint one. */
+export type RoutedFrameFault = FrameMintFault | FrameFloorFault | Extract<FrameFault, "handle-lost">;
 
-/** The surfaces a frame document draws on, which a fault's log names. */
+/** The surfaces a frame document draws on. */
 const FRAME_KINDS = ["card", "reply", "plugin"] as const;
 export type FrameKind = (typeof FRAME_KINDS)[number];
 
-// The log record of one contained fault or degrade: its class and the frame, never the document's bytes.
-class FrameFaultReport extends Error {
-  override readonly name = "FrameFaultReport";
+/**
+ * The faults each surface can reach. A card has no document build and no carry; a plugin surface mints and draws
+ * routed only, with ungated focus and no stand-in, so only its mint can fail. A reply reaches every class, so a new
+ * member of {@link FRAME_FAULTS} lands on it.
+ */
+export interface FrameFaultsBySurface {
+  readonly card: RoutedFrameFault;
+  readonly reply: FrameFault;
+  readonly plugin: FrameMintFault;
 }
 
-// Thrown from its own microtask, so it reaches the page's global error handler and the error ring without unwinding
-// the caller: `reportError` would do the same, but this module also compiles in the node world, which has no DOM lib.
-function log(report: FrameFaultReport): void {
-  queueMicrotask(() => {
-    throw report;
-  });
-}
+/** The faults a reader can clear by asking again: the network dropped the mint, or the handle expired before load. */
+export const RETRYABLE_FRAME_FAULTS: ReadonlySet<FrameFault> = new Set<FrameFault>(["mint-unreachable", "handle-lost"]);
 
-/** Log a contained fault once, at the site that decided it, with its class and frame kind (D375). */
-export function reportFrameFault(kind: FrameKind, fault: FrameFault, cause?: unknown): void {
-  log(new FrameFaultReport(`${kind} frame fault: ${fault}`, cause === undefined ? undefined : { cause }));
-}
-
-// A degrade repeats on every build of every frame that reads the same stylesheet, so each class is logged once a page.
-const loggedDegrades = new Set<FrameDegrade>();
-
-/** Log a degrade a frame survives by its class, once a page (D375). */
-export function reportFrameDegrade(degrade: FrameDegrade, cause: unknown): void {
-  if (loggedDegrades.has(degrade)) {
-    return;
-  }
-  loggedDegrades.add(degrade);
-  log(new FrameFaultReport(`frame degrade: ${degrade}`, { cause }));
-}
+/** What a frame survives and draws without: a stylesheet the browser refused to read, or a selector it could not parse. */
+const FRAME_DEGRADES = ["stylesheet-unreadable", "selector-unparsed"] as const;
+export type FrameDegrade = (typeof FRAME_DEGRADES)[number];
 
 /** The renderer module a frame document is built with failed to load. */
 export class FrameRendererUnavailableError extends Error {

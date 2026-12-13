@@ -11,7 +11,6 @@
 import type { MessageContentBlock } from "@orb/contracts/chat";
 import { scanStyledHold, stripStyleElements } from "@orb/kit/content";
 import type { SpeakerSpan } from "@orb/kit/speaker-label";
-import { reportFrameFault } from "@orb/ui/frame-fault";
 import { Stack } from "@orb/ui/layout";
 import { Markdown } from "@orb/ui/markdown";
 import { holdsExternalMedia, holdsScript } from "@orb/ui/sandbox-frame";
@@ -22,6 +21,7 @@ import { useEffect } from "react";
 import type { ReportedFrame } from "#components";
 import { CharacterTrustNotice, FormingChip, FrameFaultNotice, HeldCardsNotice, RowTrustScope, useRowFrames } from "#components";
 import type { RowRenderPolicy } from "#lib";
+import { logFrameFault } from "#lib";
 import type { DrawnMessage, MessageDrawProps } from "../hooks/use-drawn-message.ts";
 import { drawnLayout, useDrawnMessage } from "../hooks/use-drawn-message.ts";
 import { holdsUnwrappedCard, toContentBlocks } from "../lib/content-blocks.ts";
@@ -245,9 +245,9 @@ function rowHeldCardsNotice(texts: readonly string[], render: RowRenderPolicy, p
 // A reply too heavy to frame is a frame fault decided at render, so it is logged once per row that shows it (D375).
 function CarryOverLimitNotice({ fault }: { readonly fault: PlainReplyFault }): ReactElement {
   useEffect(() => {
-    reportFrameFault("reply", fault);
+    logFrameFault("reply", fault);
   }, [fault]);
-  return <FrameFaultNotice fault={fault} />;
+  return <FrameFaultNotice kind="reply" fault={fault} />;
 }
 
 function rowNotices(

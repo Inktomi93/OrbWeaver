@@ -38,7 +38,7 @@ export interface CardOrigin {
  *  the handle is gone and then gives up to the floor, the shared confirm is the only way a framed link opens, and while
  *  the mint answers and the routed document draws, a forming chip holds the card's body. Two differences are the
  *  card's own. Its floor is its srcdoc render (a card brings its own look and fits the floor, where a reply cannot), so
- *  a frame fault draws the card there instead of an inert copy, with the fault's error state under it (D375); that
+ *  a frame fault draws the card there instead of an inert copy, with the fault's error state under its header (D375); that
  *  floor runs no script, so its links do nothing. A frame that falls to its floor (its scripts stopped, or its document loaded and never reported)
  *  gives the card up as a reply's does, so the fullscreen view draws that floor too instead of the address that failed. */
 function TierBCard({
@@ -94,8 +94,8 @@ function TierBCard({
         {...(block.css === undefined ? {} : { css: block.css })}
         {...(block.title === undefined ? {} : { title: block.title })}
         {...(block.origin === undefined ? {} : { origin: block.origin })}
+        {...(mint.state === "faulted" ? { notice: <FrameFaultNotice kind="card" fault={mint.fault} onRetry={mint.retry} /> } : {})}
       />
-      {mint.state === "faulted" ? <FrameFaultNotice fault={mint.fault} /> : null}
       {links.confirm}
     </>
   );

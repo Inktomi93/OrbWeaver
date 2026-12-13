@@ -3,8 +3,9 @@
 // call whose arguments pass the server's cap is refused before it is sent. A web
 // link in a plugin frame opens nothing and leaves the frame drawn: the pinned frame script hands the click to an embedder
 // that has no link listener for plugins. A frame whose mint the server refuses or the network drops draws its error
-// state for that fault class inside its attribution shell, never nothing (D375).
+// state for that fault class inside its attribution shell, never nothing, and a dropped mint offers Try again (D375).
 import { spawn } from "node:child_process";
+import { RETRY_NAME } from "@orb/client/lib";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { pluginFrameResultMessage } from "@orb/contracts/plugin";
 import {
@@ -24,6 +25,7 @@ import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@o
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { captureCookieAuth, createCorpusHarness, makePluginBundle } from "@orb/testkit/node/composed";
 import type { FrameMintFault } from "@orb/ui/frame-fault";
+import { RETRYABLE_FRAME_FAULTS } from "@orb/ui/frame-fault";
 import type { Page, Route } from "@playwright/test";
 import { strToU8 } from "fflate";
 import type { PluginFrameTextScaleStory } from "./_consent-layout-stories.tsx";
@@ -212,9 +214,9 @@ for (const fault of MINT_FAULT_CLASSES) {
       const notice = page.getByRole("group", { name: FRAME_TITLE, exact: true }).locator(`[data-slot="plain-notice"][data-reason="${fault}"]`);
       await notice.scrollIntoViewIfNeeded();
       await expect(notice).toBeVisible();
-      // The notice names its class in copy and offers no control, since no setting changes a fault.
+      // The notice names its class in copy; only a fault the reader can clear offers a control.
       await expect(notice).not.toHaveText("");
-      await expect(notice.locator('[data-slot="plain-notice-action"]')).toHaveCount(0);
+      await expect(notice.locator('[data-slot="plain-notice-action"]')).toHaveCount(RETRYABLE_FRAME_FAULTS.has(fault) ? 1 : 0);
       // Positive control: the surface tried its mint, and no frame drew in the notice's place.
       expect(mints).toBeGreaterThan(0);
       await expect(page.locator(FRAME)).toHaveCount(0);
@@ -223,3 +225,34 @@ for (const fault of MINT_FAULT_CLASSES) {
     }
   });
 }
+
+test("Try again on a plugin frame whose mint the network dropped mints it again and draws the frame", async ({ page, mount }) => {
+  await using root = await createCorpusHarness(undefined, { pluginSpawn: spawn });
+  await serveFramePlugin(page, root, LINK_FRAME_HTML);
+  // Every mint before the reader's press is dropped; the dev build mounts the surface's effect twice, so there can be
+  // more than one. Mints after the press reach the root.
+  let dropping = true;
+  let dropped = 0;
+  await page.route(`**${PLUGIN_FRAME_ROUTE}`, async (route) => {
+    if (dropping) {
+      dropped += 1;
+      await MINT_FAULTS["mint-unreachable"](route);
+      return;
+    }
+    await route.fallback();
+  });
+  const component = await mount<typeof PluginFrameTextScaleStory>(STORY, { width: STORY_WIDTH, fontScale: 1 });
+  try {
+    const shell = page.getByRole("group", { name: FRAME_TITLE, exact: true });
+    const retry = shell.getByRole("button", { name: RETRY_NAME, exact: true });
+    await retry.scrollIntoViewIfNeeded();
+    dropping = false;
+    await retry.click();
+    await page.locator(FRAME).scrollIntoViewIfNeeded();
+    await expect(page.frameLocator(FRAME).locator("#still-here")).toBeVisible();
+    await expect(shell.locator('[data-slot="plain-notice"]')).toHaveCount(0);
+    expect(dropped).toBeGreaterThan(0);
+  } finally {
+    await component.unmount();
+  }
+});
