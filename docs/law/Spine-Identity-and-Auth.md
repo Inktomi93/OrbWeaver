@@ -248,7 +248,9 @@ A role read answers exactly one of three questions, and each has one home:
 Ask which question a site answers before "fixing" its spelling. The three homes cross-cite each other;
 collapsing any two of them is a defect, not a cleanup.
 
-Model work spends an account only through an `AdmittedFunder` (`packages/kit/src/ids/index.ts`): a `UserId` that a read proved enabled at the time of the spend. Every door that resolves a connection, an encoder or a vector generation to spend on an account, or runs model work, takes the brand and never a plain `UserId`. The spend wrapper `roleClientsFor` in `packages/server/src/entry/compose/services.ts` takes the brand; the un-gated principal resolver stays for reads only.
+Model work spends an account only through an `AdmittedFunder` (`packages/kit/src/ids/index.ts`): a `UserId` that a read proved enabled at the time of the spend. These doors take the brand and never a plain `UserId`: the spend wrapper `roleClientsFor` in `packages/server/src/entry/compose/services.ts`, the encoder resolve and the embeddings owner ops, the summary and quiet extract ops, the workload funder, a room run's funder, and the plugin document and search doors. The un-gated principal resolver stays for reads only.
+
+These spend paths take a `Principal`, which the resolver can build from a stored id: `resolveGenerateImage` in `packages/server/src/domain/imagery/contract/service.ts`, `resolveBuddyConnection` in `packages/server/src/domain/buddy/contract/service.ts`, and the `principalOf` seams that `packages/server/src/entry/compose/services.ts` builds from the resolver. A caller of one of them proves the account enabled before the call.
 
 The brand has three mints:
 
@@ -258,7 +260,7 @@ The brand has three mints:
 
 A stored row keeps a plain `UserId`; only one of those reads brands it. `UNSAFE_CAST_HOMES` in `tooling/src/eslint/unsafe-cast.ts` lists each mint expression with its reason.
 
-`tsc` refuses a raw `UserId` at the spend doors, as `tests/server/entry/compose/spend-funder.test-d.ts` and `tests/server/domain/chat/substrate/participants-humans.test-d.ts` show. `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
+`tsc` refuses a raw `UserId` at the branded doors, as `tests/server/entry/compose/spend-funder.test-d.ts` and `tests/server/domain/chat/substrate/participants-humans.test-d.ts` show. `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
 
 ## 2d. Who owns what — the map is derived, not written here
 

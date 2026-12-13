@@ -1,6 +1,6 @@
 // Model work spends an `AdmittedFunder`, which only a read that proved an enabled account mints: the request
 // Principal's `ownFunderOf`, the enabled read `admitFunder`, and the host consent read as its subtype. A raw `UserId`
-// fails at every spend door, and no other id spelling stands in for the brand.
+// fails at every branded spend door, and no other id spelling stands in for the brand.
 import type { RoomRunAs } from "@orb/contracts/chat";
 import type {
   CardTextStoreInput,
@@ -35,7 +35,7 @@ test("the mints are the only sources of the brand, and a consenting host is one"
   expectTypeOf<UserId>().not.toExtend<AdmittedFunder>();
 });
 
-test("every spend door takes the brand", () => {
+test("every branded spend door takes the brand", () => {
   expectTypeOf<RoleClientsFunder>().toEqualTypeOf<AdmittedFunder>();
   expectTypeOf<Parameters<AdminCardEmbedDeps["roleClientsFor"]>[0]>().toEqualTypeOf<AdmittedFunder>();
   expectTypeOf<SummarizeFunder>().toEqualTypeOf<AdmittedFunder>();
