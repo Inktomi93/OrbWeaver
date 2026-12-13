@@ -147,7 +147,7 @@ export const globalVariableKeySchema = withoutNul(z.string().min(1).max(GLOBAL_V
 
 /** The CEILING on the per-owner rate-cap belt.
  *
- *  A BELT NEEDS A TOP OR IT IS NOT A BELT. The per-RULE cap is 0..240 (`persistence/validate.ts`), and
+ *  A BELT NEEDS A TOP OR IT IS NOT A BELT. The per-RULE cap is 0..240 (`substrate/validate.ts`), and
  *  without an upper bound here the wire's `int().min(0)` and the verb's "take whatever arrived" let an owner
  *  set a nine-digit ceiling, so the loop-safety belt bounds nothing while still reading as configured.
  *  3600 = one fire per second, the rate past which "cap" stops describing anything a runaway
@@ -224,7 +224,7 @@ export type AutomationVariableScope = (typeof AUTOMATION_VARIABLE_SCOPES)[number
 /** WHICH ARMS NEED A ROOM. The exhaustive `Record<AutomationActionType, AutomationArmScope>` the scope
  *  axis is decided by: a new arm fails `tsc` here until it declares, so "can this act happen with no chat?"
  *  can never be answered by omission. The domain's mint validation reads THIS and nothing else for the
- *  per-TYPE half of the question (`domain/automation/persistence/validate.ts`).
+ *  per-TYPE half of the question (`domain/automation/substrate/validate.ts`).
  *
  *  EVERY `chat-required` ROW IS A CODE FACT, not a judgment call — each names the thing that would be
  *  `undefined` without a chat:
@@ -306,7 +306,7 @@ const AUTOBG_INSTRUCTION_MAX = 512;
 /** The `run_tool` arm's tool-NAME cap. LENGTH only, deliberately: the authoritative name contract is the
  *  registry's own charset (`TOOL_NAME_RE`, `domain/tool-use/contract/params.ts` — the OpenAI-function ∩
  *  MCP-tool intersection), and a rule's name is checked against the LIVE REGISTRY at mint by the automation
- *  domain's `persistence/validate.ts`, which is a stronger test than any regex re-spelling here. Re-declaring it
+ *  domain's `substrate/validate.ts`, which is a stronger test than any regex re-spelling here. Re-declaring it
  *  in `contracts` would be a second home for one shape (§5.4) that could drift from the registry it describes;
  *  the cap is here only so an oversized string cannot be stored. 64 = the registry charset's own bound. */
 const TOOL_NAME_MAX = 64;

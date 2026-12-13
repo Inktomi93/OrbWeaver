@@ -10,6 +10,7 @@ import { createArmExecutors } from "./engine/arm-executors.ts";
 import { buildCelEnv } from "./engine/cel-env.ts";
 import { createHandleEvent } from "./engine/handle-event.ts";
 import { dispatchRuleNow, runStashedContinuation } from "./engine/run-now.ts";
+import { hasActiveGame, isBookAttachedToChat, isBookOwnedBy } from "./persistence/canon-reads.ts";
 import { createCheckCondition } from "./verbs/check-condition.ts";
 import { createCheckRule } from "./verbs/check-rule.ts";
 import { createCheckRuleFromPreset } from "./verbs/check-rule-from-preset.ts";
@@ -59,6 +60,11 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
     runAnalysisConfirm,
     dispatchRuleNow: (rule, chatId, manualBy) => dispatchRuleNow(ctx, rule, chatId, manualBy),
     runStashedContinuation: (continuation, frame) => runStashedContinuation(ctx, continuation, frame),
+    ruleConsentReads: {
+      isBookAttachedToChat: (chatId, bookId) => isBookAttachedToChat(deps.db, chatId, bookId),
+      isBookOwnedBy: (bookId, userId) => isBookOwnedBy(deps.db, bookId, userId),
+      hasActiveGame: (chatId) => hasActiveGame(deps.db, chatId),
+    },
     buildCelPlanes: (args) => buildCelEnv({ ops: deps.ops, db: deps.db, ...args }),
   };
   // Built ONCE and injected into BOTH mints: a preset's rule set is validated and shaped by the SAME planner

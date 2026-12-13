@@ -3,7 +3,7 @@
 
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AutomationService } from "../contract/service.ts";
-import { assertPredicateAdmissible } from "../persistence/validate.ts";
+import { assertPredicateAdmissible } from "../substrate/validate.ts";
 
 export function createCheckCondition(): AutomationService["checkCondition"] {
   return ({ global, predicateCel }) => {

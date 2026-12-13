@@ -295,7 +295,7 @@ export interface AutomationOps {
      *  own PL-C invocation ceiling is not sufficient for this question).
      *
      *  TWO callers, one predicate, two meanings for `false` — this is the D146-d hinge:
-     *    • the MINT gate (`persistence/validate.ts`) ⇒ a typed refusal; the rule is never stored.
+     *    • the MINT gate (`substrate/validate.ts`) ⇒ a typed refusal; the rule is never stored.
      *    • the per-fire PAUSE gate (`engine/dispatch.ts::runGates`) ⇒ the rule pauses, spending nothing.
      *  Synchronous because the registry is an in-process Map — a per-fire gate must cost nothing. */
     readonly isToolDrivableBy: IsToolDrivableByOp;
@@ -745,4 +745,12 @@ export interface ArmExecutorDeps {
   readonly suggestions: SuggestionStore;
   /** S4 — the pending ask's claim handle. */
   readonly newSuggestionId: NewSuggestionId;
+}
+
+/** The rows rule validation consults, bound at the composition root so the validation stays pure: a book's
+ *  attachment to a room, a book's owner, and whether a room has an active game. */
+export interface RuleConsentReads {
+  readonly isBookAttachedToChat: (chatId: ChatId, bookId: WorldBookId) => Promise<boolean>;
+  readonly isBookOwnedBy: (bookId: WorldBookId, userId: UserId) => Promise<boolean>;
+  readonly hasActiveGame: (chatId: ChatId) => Promise<boolean>;
 }

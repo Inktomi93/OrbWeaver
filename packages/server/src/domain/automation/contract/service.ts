@@ -49,6 +49,7 @@ import type {
   ListRuleTools,
   PendingSuggestion,
   PromptTransformIndex,
+  RuleConsentReads,
   RuleRow,
   SuggestionStore,
 } from "./ops.ts";
@@ -112,6 +113,8 @@ export interface AutomationContext {
   readonly dispatchRuleNow: (rule: RuleRow, chatId: ChatId | null, manualBy: UserId) => Promise<AutomationRunOutcome | null>;
   /** Run a stashed confirm-first arm's continuation against the frame the confirmed arm ran in (`engine/run-now.ts`). */
   readonly runStashedContinuation: (continuation: readonly AutomationAction[], frame: DispatchFrame) => Promise<ArmsResult>;
+  /** The rows rule validation (`substrate/validate.ts`) reads, bound over this context's database. */
+  readonly ruleConsentReads: RuleConsentReads;
   /** The CEL planes a live dispatch reads (`engine/cel-env.ts`), bound beside {@link runArm} because the dry-run verb may not
    *  import `engine/` and must preview the same variables the live render reads. */
   readonly buildCelPlanes: (args: {
@@ -162,7 +165,7 @@ export interface AutomationContext {
 /** Service inputs exclude the two owner-built runtime operations. */
 export type AutomationServiceDeps = Omit<
   AutomationContext,
-  "runArm" | "runAnalysisConfirm" | "dispatchRuleNow" | "runStashedContinuation" | "buildCelPlanes" | "serialLanes"
+  "runArm" | "runAnalysisConfirm" | "dispatchRuleNow" | "runStashedContinuation" | "ruleConsentReads" | "buildCelPlanes" | "serialLanes"
 >;
 
 /** The automation surface. The global-variable slice is owner-scoped on `principal.userId`; the
