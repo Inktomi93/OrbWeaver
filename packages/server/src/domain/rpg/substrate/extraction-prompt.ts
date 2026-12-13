@@ -14,6 +14,7 @@ import type {
 import {
   isPartyBatched,
   PARTY_PLANE,
+  ROLL_DICE_TOOL_NAME,
   RPG_NO_CHANGES_TOOL,
   RPG_PROSE_SLOTS,
   RPG_WEATHER_TYPES,
@@ -279,7 +280,7 @@ function buildRpgToolDescriptions(ctx: ExtractionPromptContext, partyBatched: bo
     // `roll_dice` carries no extraction-schema plane (zero-state, bake-once — `domain/rpg/tools/index.ts`
     // header) and no per-game token, but rides this SAME map so the registry's static registration
     // (`RPG_BASELINE_TOOL_DESCRIPTIONS`) never diverges from a future per-call render.
-    ["roll_dice", rpgProse(ctx, "rpg.extract.tool.rollDice")],
+    [ROLL_DICE_TOOL_NAME, rpgProse(ctx, "rpg.extract.tool.rollDice")],
   ]);
 }
 

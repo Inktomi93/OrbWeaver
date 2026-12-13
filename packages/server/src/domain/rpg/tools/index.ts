@@ -21,6 +21,7 @@
 import type { RpgSnapshotState, RpgToolName } from "@orb/contracts/rpg";
 import {
   addJournalEntryArgsSchema,
+  ROLL_DICE_TOOL_NAME,
   RPG_LITE_TOOL_NAMES,
   setTrackerArgsSchema,
   updateInventoryArgsSchema,
@@ -215,18 +216,18 @@ export function rpgToolDefinitions(input: RpgAssemblyContext): readonly ToolHand
         return { ok: true, value: { title: args.title } };
       },
     }),
-    ["roll_dice"]: rpgTool({
-      name: "roll_dice",
+    [ROLL_DICE_TOOL_NAME]: rpgTool({
+      name: ROLL_DICE_TOOL_NAME,
       // PROSE-1 slot: `rpg.extract.tool.rollDice`, resolved to its shipped default at module load —
       // the same "no game, no preset in scope" posture as its six siblings (`RPG_BASELINE_TOOL_DESCRIPTIONS`).
-      description: RPG_BASELINE_TOOL_DESCRIPTIONS.get("roll_dice") ?? "",
+      description: RPG_BASELINE_TOOL_DESCRIPTIONS.get(ROLL_DICE_TOOL_NAME) ?? "",
       argsSchema: rollDiceArgsSchema,
       capability: null,
       source: "builtin",
       handler: (args, _exec): Promise<ToolHandlerResult> => {
         const rolled = rollNotation(args.notation, ctx.randomInt);
         if (rolled === null) {
-          return Promise.resolve({ ok: false, error: `roll_dice: could not parse notation "${args.notation}" (expected e.g. 2d6+1)` });
+          return Promise.resolve({ ok: false, error: `${ROLL_DICE_TOOL_NAME}: could not parse notation "${args.notation}" (expected e.g. 2d6+1)` });
         }
         return Promise.resolve({
           ok: true,
