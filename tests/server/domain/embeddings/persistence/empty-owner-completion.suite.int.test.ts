@@ -12,7 +12,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import { characterEmbeddings, chatDigests, chatParticipants, chatSegments, chats, documentChunks, embedGenerationTargets, embedSpaceState } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -171,7 +171,7 @@ test("an enabled owner with indexed cards and ingested documents but no hosted r
     throw new Error("the native document search returned the wrong result arm");
   }
   expect(passages.hits.map(({ documentId }) => documentId)).toEqual([document.document.id]);
-  expect(physical.requests.filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
+  expect(nonEmpty(physical.requests).filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
 });
 
 for (const change of ["start", "handoff", "binding-target", "user-config", "app-config"] as const) {
@@ -251,7 +251,7 @@ for (const change of ["start", "handoff", "binding-target", "user-config", "app-
       );
       expect(result.status).toBe(refused ? "failed" : "succeeded");
       expect(result.error).toBe(refused ? "empty owner memory scope or target changed before completion" : null);
-      expect(physical.requests.filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
+      expect(nonEmpty(physical.requests).filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
       if (change === "start" || change === "handoff") {
         await assertCurrentHostRetry(root, owner, { chatId: ownedChatId, failedJobId: job.id, beforeCalls, physical });
       }
@@ -379,5 +379,5 @@ test("departed host history and a foreign room do not widen an empty owner's com
   });
   expect((await owner.caller.search.spaceStatus()).embed).toBe(false);
   expect(await root.db.select().from(embedSpaceState).where(eq(embedSpaceState.ownerId, foreign.userId)).orderBy(embedSpaceState.scope)).toEqual(otherBefore);
-  expect(physical.requests.filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
+  expect(nonEmpty(physical.requests).filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
 });

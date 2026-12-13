@@ -391,8 +391,8 @@ test("a build offers every buddy tool, and the bash tool teaches every host comm
   const tools = buddy.sent[0]?.tools ?? [];
   expect(tools.map((tool) => tool.function.name)).toStrictEqual([...BUDDY_TOOL_NAMES]);
   const shell = tools.find((tool) => tool.function.name === BUDDY_TOOL_NAMES[0])?.function.description ?? "";
-  expect(BUDDY_HOST_COMMANDS.filter((command) => !new RegExp(`\`${command}[\` ]`, "u").test(shell))).toStrictEqual([]);
-  expect(GIT_SUBCOMMANDS.filter((subcommand) => !shell.includes(`\`git ${subcommand}`))).toStrictEqual([]);
+  expect(nonEmpty(BUDDY_HOST_COMMANDS).filter((command) => !new RegExp(`\`${command}[\` ]`, "u").test(shell))).toStrictEqual([]);
+  expect(nonEmpty(GIT_SUBCOMMANDS).filter((subcommand) => !shell.includes(`\`git ${subcommand}`))).toStrictEqual([]);
   // A window wide enough to hold every command loads them all: the script's own host command runs with no ask first.
   const ran = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).find((entry) => entry.kind === "tool");
   expect(ran?.kind === "tool" ? JSON.parse(ran.result) : null).toMatchObject({ exitCode: 0, stdout: "2\n" });
@@ -423,7 +423,7 @@ test("the system prompt and the tool definitions are byte-identical across a bui
   expect(builtResult(await build.ran).end).toBe("replied");
 
   expect(buddy.sent).toHaveLength(3);
-  expect(buddy.sent.filter((request) => !systemOf(request).startsWith(buddySystemPrompt(false)))).toStrictEqual([]);
+  expect(nonEmpty(buddy.sent).filter((request) => !systemOf(request).startsWith(buddySystemPrompt(false)))).toStrictEqual([]);
   expect(new Set(buddy.sent.map((request) => JSON.stringify(request.tools))).size).toBe(1);
 });
 
@@ -481,7 +481,7 @@ test("compaction keeps the record, records the host's open state over the model'
   expect(compaction?.tools?.map((tool) => tool.function.name)).toStrictEqual([COMPACTION_FORMAT.name]);
   // The instruction follows the flattened result, a user row, so the unmeasured server's fail-closed floor makes them one turn.
   expect(lastPartOf(compaction ?? { messages: [] })).toBe(COMPACTION_INSTRUCTION);
-  expect(compaction?.messages.filter((message) => message.role === "tool" || "tool_calls" in message)).toStrictEqual([]);
+  expect(nonEmpty(present(compaction).messages).filter((message) => message.role === "tool" || "tool_calls" in message)).toStrictEqual([]);
   expect(JSON.stringify(compaction?.messages)).toContain("[called bash");
   expect(restatement?.tools).toBeUndefined();
   expect(lastPartOf(restatement ?? { messages: [] })).toBe(RESTATE_LINE);

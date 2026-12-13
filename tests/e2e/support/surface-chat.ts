@@ -2718,7 +2718,7 @@ export async function walkChatMedia(input: SurfaceFlow): Promise<void> {
         await expect(image).toBeInViewport();
         await expect.poll(() => requested).toBe(true);
         expect(
-          requests.filter((request) => !request.subject),
+          nonEmpty(requests).filter((request) => !request.subject),
           "Ambient reuse cannot establish a subject image hold",
         ).toEqual([]);
         await expect(image).toHaveAttribute("width", String(asset.width));

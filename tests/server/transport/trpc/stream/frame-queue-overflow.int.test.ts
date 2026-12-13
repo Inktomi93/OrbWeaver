@@ -8,7 +8,7 @@
 
 import type { MessageId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { openDevice, openRoom } from "./_held-room.ts";
 
@@ -118,7 +118,7 @@ test("a shed after a cursor-less attach and a live-only frame replays from the a
     await device.waitFor(() => device.lags.length > 0 && later.every((id) => committedIds().includes(id)));
 
     expect(present(device.lags[0]).cursor).toBe(attachSeq);
-    expect(committedIds().filter((id) => held.includes(id))).toEqual([]);
+    expect(nonEmpty(committedIds()).filter((id) => held.includes(id))).toEqual([]);
     expect(committedIds().filter((id) => later.includes(id))).toHaveLength(later.length);
   } finally {
     await device.close();

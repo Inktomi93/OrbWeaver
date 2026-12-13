@@ -47,7 +47,7 @@ test("a continuation token rides only a length cut, which is never a refusal", a
   }
   // The token's only reachable finish is a length cut: the turn says so and carries no refusal event.
   expect(turn.finishReason).toBe("length");
-  expect(turn.events.filter((event) => event.kind === "refusal")).toEqual([]);
+  expect(turn.events).not.toContainEqual(expect.objectContaining({ kind: "refusal" }));
 
   // Control: the SAME harness on a blocked finish does produce the refusal, so the empty list above is the
   // length cut's own shape and not a reader that never fires.

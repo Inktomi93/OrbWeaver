@@ -260,12 +260,14 @@ async function checkpointStability(info: TestInfo, step: TestStepInfo, request: 
     description: `${stability.measure} (not CLS): ${stability.status}; window=${String(stability.windowMs)}ms; frames=${String(stability.frames)}; movements=${String(stability.movements.length)}; unexpected=${String(stability.unexpected)}; ${native}`,
   });
   expect.soft(stability.incomplete, `${request.name}: a witness left the document inside the post-ready settle window`).toBeNull();
+  // A still page records no movement at all, so the control is that the window sampled frames.
+  expect.soft(stability.frames, `${request.name}: the settle window sampled no frame`).toBeGreaterThan(0);
   expect
     .soft(
-      stability.movements.filter(({ animated }) => !animated),
+      stability.unexpected,
       `${request.name}: checkpoint witnesses moved after readiness with no running animation; inspect the layout-stability attachment`,
     )
-    .toEqual([]);
+    .toBe(0);
 }
 
 async function assertCheckpointReady(info: TestInfo, request: SurfaceAuditRequest): Promise<void> {

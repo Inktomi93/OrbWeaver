@@ -10,6 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { basename, dirname, extname, join, posix } from "node:path";
 import { execPath } from "node:process";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import extractDepcruiseConfig from "dependency-cruiser/config-utl/extract-depcruise-config";
 import type { Rule } from "stylelint";
@@ -803,9 +804,9 @@ describe("the real tree", () => {
     const files = await lineCitingFiles(trackedFiles());
     // A read that missed a kind of citer would pass every line cite in it.
     expect(
-      [...PROSE_HOMES, ...CITE_ROOTS.map((root) => new RegExp(`^${root}`, "u"))].filter((kind) => !files.some(({ path }) => kind.test(path))),
+      nonEmpty([...PROSE_HOMES, ...CITE_ROOTS.map((root) => new RegExp(`^${root}`, "u"))]).filter((kind) => !files.some(({ path }) => kind.test(path))),
     ).toStrictEqual([]);
-    expect([".ts", ".tsx", CSS_EXT, MARKDOWN, ".yaml", ".json"].filter((ext) => !files.some(({ path }) => path.endsWith(ext)))).toStrictEqual([]);
+    expect(nonEmpty([".ts", ".tsx", CSS_EXT, MARKDOWN, ".yaml", ".json"]).filter((ext) => !files.some(({ path }) => path.endsWith(ext)))).toStrictEqual([]);
     expect(codeLineCites(files)).toStrictEqual([]);
   });
 
@@ -819,14 +820,16 @@ describe("the real tree", () => {
     const tracked = trackedFiles();
     const sources = candidateSources(tracked);
     // A read that missed a root or a language would pass every citation in it.
-    expect(SCANNED_ROOTS.filter((root) => !sources.some((source) => source.path.startsWith(`${root}/`)))).toStrictEqual([]);
+    expect(nonEmpty(SCANNED_ROOTS).filter((root) => !sources.some((source) => source.path.startsWith(`${root}/`)))).toStrictEqual([]);
     expect(sources.filter((source) => ROOT_CONFIG.test(source.path)).map((source) => extname(source.path))).toEqual(
       expect.arrayContaining([".ts", ".yaml", JSONC_EXT]),
     );
-    expect([".ts", ".tsx", CSS_EXT, MARKDOWN].filter((ext) => !sources.some((source) => source.path.endsWith(ext)))).toStrictEqual([]);
+    expect(nonEmpty([".ts", ".tsx", CSS_EXT, MARKDOWN]).filter((ext) => !sources.some((source) => source.path.endsWith(ext)))).toStrictEqual([]);
     const evidence = evidenceSources(tracked);
     // A reader that missed the rows' cites would pass every one: both tiers are read, and they cite repo files.
-    expect(EVIDENCE_ROOTS.filter((root) => !evidence.some((source) => source.path.startsWith(root) && source.text.match(ROOTED) !== null))).toStrictEqual([]);
+    expect(
+      nonEmpty(EVIDENCE_ROOTS).filter((root) => !evidence.some((source) => source.path.startsWith(root) && source.text.match(ROOTED) !== null)),
+    ).toStrictEqual([]);
     expect(await staleCitations([...sources, ...evidence, reasonSource(LEDGER_CITES)], tracked)).toStrictEqual([]);
   });
 });

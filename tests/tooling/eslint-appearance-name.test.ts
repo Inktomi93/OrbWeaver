@@ -29,7 +29,7 @@ async function findings(source: string, path = CLIENT): Promise<readonly string[
     },
     { filename: join(ROOT, path) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE).map(({ message }) => message);
 }
 

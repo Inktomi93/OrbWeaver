@@ -4,6 +4,7 @@
 // root. Each grant is a package's exact install link or the directory it resolves to, never a directory that holds a
 // link pointing up, and a set that cannot be built refuses instead of widening.
 import path from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ModuleLayout } from "#workbench/sandbox-grants.ts";
 import { buildLaunch, SandboxGrantError } from "#workbench/sandbox-grants.ts";
@@ -70,7 +71,7 @@ test("a Windows pnpm install grants the bash child each exact link and real dire
   const launch = buildLaunch("bash", `${WIN}\\packages\\workbench\\src`, windowsPnpm);
   expect(launch.entry).toBe(`${WIN}\\packages\\workbench\\src\\bash-child.ts`);
   expect(launch.execArgv).toEqual(expect.arrayContaining(["--permission", "--no-experimental-sqlite", "--disallow-code-generation-from-strings"]));
-  expect(launch.execArgv.filter((flag) => /^--allow-(?!fs-read=)/u.test(flag))).toEqual([]);
+  expect(nonEmpty(launch.execArgv).filter((flag) => /^--allow-(?!fs-read=)/u.test(flag))).toEqual([]);
   // `--import` reads a URL, so a bare drive path would fail every start on Windows.
   expect(launch.execArgv).toContain("--import=file:///C:/orb/packages/workbench/src/sandbox-preload.ts");
   // `run` is declared but not installed, and `typescript` is declared, dropped by the overrides and still hoisted at
@@ -100,7 +101,7 @@ test("a workspace package is granted its src and manifest, never the directory w
     ]),
   );
   // A type-declaration package a workspace lists for development holds no code the child loads.
-  expect(grants.filter((grant) => grant.includes("@types"))).toEqual([]);
+  expect(nonEmpty(grants).filter((grant) => grant.includes("@types"))).toEqual([]);
   for (const refused of [WIN, `${WIN}\\packages`, `${WIN}\\node_modules`, `${WIN}\\node_modules\\@orb`, `${WIN}\\packages\\plugin-toolchain`]) {
     expect(grants).not.toContain(refused);
   }

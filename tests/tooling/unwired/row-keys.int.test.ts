@@ -1,6 +1,8 @@
 // Every scan's row key names its row without a line, an offset or an ordinal: inserted lines, reordered declarations,
 // members and union options, and an added sibling leave each scan's keys as they were, so a review verdict stays on
 // its row. The added sibling's own rows are the positive control that the second tree was scanned.
+
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { BUCKETS, paramsGraph, scanGraph, shapesGraph, unionsGraph } from "../../../tooling/src/unwired/index.ts";
 import { graphTree } from "./_planted.ts";
@@ -69,7 +71,7 @@ test("inserted lines, reordered declarations, members and options, and an added 
   const before = await rowKeys(await plantedTree(graphTree(BEFORE)));
   const after = await rowKeys(await plantedTree(graphTree(AFTER)));
   // every scan reports a row in the first tree, so an empty key set cannot pass as unchanged
-  expect(Object.entries(before).filter(([, keys]) => keys.length === 0)).toEqual([]);
+  expect(nonEmpty(Object.entries(before)).filter(([, keys]) => keys.length === 0)).toEqual([]);
   expect(before["members"]).toEqual(expect.arrayContaining([`${MODEL}:Outcome[kind=b].at`, `${MODEL}:Note.spare`]));
   const kept = Object.fromEntries(Object.entries(after).map(([scan, keys]) => [scan, keys.filter((key) => !ADDED.test(key))]));
   expect(kept).toEqual(before);
@@ -98,6 +100,6 @@ test.for(Object.entries(SIBLINGS))("%s leaves the existing options' keys", { tim
   const first = await keysOf(before);
   expect(first.length).toBeGreaterThan(0);
   const second = await keysOf(after);
-  expect(first.filter((key) => !second.includes(key))).toEqual([]);
+  expect(nonEmpty(first).filter((key) => !second.includes(key))).toEqual([]);
   expect(second.length).toBeGreaterThan(first.length);
 });

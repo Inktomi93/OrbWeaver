@@ -10,6 +10,7 @@ import type { ChatApi, OwnServerFeature, ProviderId, Wire } from "@orb/contracts
 import { ANTISLOP_FIELDS, CHAT_APIS, OWN_SERVER_FEATURES, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf } from "@orb/testkit/node/helpers";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
@@ -135,7 +136,7 @@ test("Anthropic's own Messages service is metered, so the envelope is refused by
     providerId: providerIdSchema.parse("anthropic"),
   });
   expect(captured.length).toBeGreaterThan(0);
-  expect(captured.map((body) => body[ENVELOPE_KEY]).filter((value) => value !== undefined)).toEqual([]);
+  expect(nonEmpty(captured.map((body) => body[ENVELOPE_KEY])).filter((value) => value !== undefined)).toEqual([]);
   expect(ignoredFeatures(events)).toEqual([["samplerEnvelope"]]);
 });
 

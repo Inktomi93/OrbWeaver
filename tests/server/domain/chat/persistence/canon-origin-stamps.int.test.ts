@@ -5,6 +5,7 @@
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { createBookSchema, createEntrySchema, updateEntrySchema } from "@orb/contracts/world-info";
 import { messages } from "@orb/db";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
@@ -64,6 +65,6 @@ test("human and real chained automation turns retain their origin and publish th
     { chatId: h.chatId, entryIds: [entry.id], automationDepth: 1 },
     { chatId: h.chatId, entryIds: [entry.id], automationDepth: 2 },
   ]);
-  expect(events.filter((event) => event.type === "turnAborted")).toEqual([]);
+  expect(nonEmpty(events).filter((event) => event.type === "turnAborted")).toEqual([]);
   expect(h.requests.filter((request) => request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions"))).toHaveLength(3);
 });

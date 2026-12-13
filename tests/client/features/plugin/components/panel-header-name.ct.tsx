@@ -75,7 +75,7 @@ test("a long plugin name is not clipped in its panel header", async ({ corpus, p
   // The header's name is `<plugin>: <title>`; axe reads the visible name and title as two words, not one welded token.
   const result = await accessibilityScan(page);
   const mismatched = result.violations.find(({ id }) => id === "label-content-name-mismatch")?.nodes ?? [];
-  expect(mismatched.filter(({ html }) => html.includes('data-slot="collapsible-trigger"'))).toEqual([]);
+  expect(mismatched).not.toContainEqual(expect.objectContaining({ html: expect.stringContaining('data-slot="collapsible-trigger"') }));
 });
 
 for (const scale of [1, TEXT_200]) {

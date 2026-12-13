@@ -3,7 +3,7 @@
 // provider-moving update and a draft catalog read that pair a key with another provider are refused at the door with
 // their own code, before anything is stored or dialed; the same key on its own provider is admitted.
 import { CONNECTION_OP_CODES, declaredCapabilitySchema } from "@orb/contracts/inference";
-import { builtinAgentSdkRow } from "@orb/testkit/iso";
+import { builtinAgentSdkRow, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 
@@ -30,7 +30,7 @@ test("a key saved for one agent-sdk sign-in is refused on the other at create, u
     declared: DECLARED,
   });
   await expect(crossed).rejects.toMatchObject(MISMATCH);
-  expect((await root.services.connection.list({ principal })).filter((row) => row.credentialId === key.id)).toEqual([]);
+  expect(nonEmpty(await root.services.connection.list({ principal })).filter((row) => row.credentialId === key.id)).toEqual([]);
 
   await expect(root.services.connection.draftCatalogModels({ principal, signal, providerId: subscriptionRow.id, credentialId: key.id })).rejects.toMatchObject(
     MISMATCH,

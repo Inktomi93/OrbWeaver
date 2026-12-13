@@ -1,6 +1,7 @@
 // D336 step 3: every control at one step of the scale is one height, the step's token, at both pointer classes.
 
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { ControlSize } from "@orb/ui/lib";
 import { CONTROL_SIZES } from "@orb/ui/lib";
 import { MEDIA_QUERIES, TOKENS } from "@orb/ui/tokens";
@@ -63,7 +64,7 @@ for (const coarse of [false, true]) {
         await expect(row).toBeVisible();
         const { heights, distinct, token } = await readRow(row, TOKENS[STEP_TOKEN[step]].cssVar);
         expect(
-          heights.filter((reading) => reading.startsWith("empty ")),
+          nonEmpty(heights).filter((reading) => reading.startsWith("empty ")),
           `${step}: every cell renders its control`,
         ).toEqual([]);
         expect(heights.length, `${step}: the row holds controls`).toBeGreaterThan(1);

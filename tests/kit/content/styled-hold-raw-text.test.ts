@@ -14,6 +14,7 @@ import {
   stripUnreadElements,
   tokenizeContent,
 } from "@orb/kit/content";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { readLinearTime } from "@orb/testkit/node/helpers";
 
@@ -67,7 +68,7 @@ test.each<readonly [string, string, readonly StyledHoldSegment[]]>([
 ])("the hold reads %s as one unit", (_name, content, expected) => {
   const segments = scanStyledHold(content);
   expect(segments).toEqual(expected);
-  expect(SOURCE_MARKERS.filter((marker) => proseOf(segments).includes(marker))).toEqual([]);
+  expect(nonEmpty(SOURCE_MARKERS).filter((marker) => proseOf(segments).includes(marker))).toEqual([]);
 });
 
 test("the panel's prose before and after it still streams, and the panel is one held block", () => {

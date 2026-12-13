@@ -9,6 +9,7 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { CardFrameServing, CardFrameTraffic } from "@orb/testkit/ct";
 import { ROOM_PROCEDURES, routeAuthConfig, routeCardFrames, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -111,7 +112,7 @@ async function expectFramed(row: Locator, index: number): Promise<void> {
   await expect(shown).toHaveText(GREETING_TEXTS[index] ?? "");
   expect(await shown.evaluate((node) => getComputedStyle(node).color)).toBe(PANEL_COLOR);
   const text = (await row.textContent()) ?? "";
-  expect(STYLE_SOURCE.filter((source) => text.includes(source))).toEqual([]);
+  expect(nonEmpty(STYLE_SOURCE).filter((source) => text.includes(source))).toEqual([]);
 }
 
 /** Step the greeting forward and deliver the edit the step emits. */
@@ -223,7 +224,7 @@ test("with the character's HTML trust off the greeting reads plain with the noti
   await expect(row.locator(REPLY_FRAME)).toHaveCount(0);
   await expect(row.locator(PLAIN_NOTICE)).toHaveCount(1);
   const text = (await row.textContent()) ?? "";
-  expect(STYLE_SOURCE.filter((source) => text.includes(source))).toEqual([]);
+  expect(nonEmpty(STYLE_SOURCE).filter((source) => text.includes(source))).toEqual([]);
 });
 
 test("tide: a greeting's panel is one framed bubble", async ({ corpus, mount, page }) => {

@@ -55,7 +55,7 @@ test("a domain event's bus dispatch and automation watcher name their supervised
     const counters = startedCounters(harness, before, prefix);
     expect(counters.length, prefix).toBeGreaterThan(0);
     expect(
-      counters.filter((counter) => !inWindow(counter)),
+      nonEmpty(counters).filter((counter) => !inWindow(counter)),
       prefix,
     ).toEqual([]);
   }

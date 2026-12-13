@@ -7,6 +7,7 @@ import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { LAYOUT_SUBPIXEL_PX, PLATFORM_TEXT_SCALES, resolvedLength, seedShellState, setPlatformTextSize, toggleStripLayout } from "@orb/testkit/browser/spec";
 import { routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
 import { CORPUS_INSIGHTS_LIST_DOOR_NAME, CORPUS_MODE_NAME } from "#client/features/discovery/lib/corpus-control-names.ts";
@@ -52,7 +53,7 @@ for (const scale of PLATFORM_TEXT_SCALES) {
     const layout = await toggleStripLayout(sort);
     // The control: the strip has several cells to judge, so a strip that lost its cells fails here instead of passing on none.
     expect(layout.cutWords.length).toBeGreaterThan(1);
-    expect(layout.cutWords.filter((cut) => cut > 0)).toEqual([]);
+    expect(nonEmpty(layout.cutWords).filter((cut) => cut > 0)).toEqual([]);
     expect(layout.pastStrip).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
   });
 }

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { promisify } from "node:util";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 
 const ROUTER_CONFIG = "packages/server/tsconfig.router.json";
@@ -89,7 +90,7 @@ test("the native client program resolves the router declaration without server i
     { cwd: repoRoot, encoding: "utf8", maxBuffer: FILE_LIST_BUFFER_BYTES },
   ).split(/\r?\n/u);
   expect(files).toContain(join(repoRoot, "packages/server/dist/router-types/packages/server/src/index.d.ts"));
-  expect(files.filter((file) => file.startsWith(join(repoRoot, "packages/server/src/")))).toEqual([]);
+  expect(nonEmpty(files).filter((file) => file.startsWith(join(repoRoot, "packages/server/src/")))).toEqual([]);
 });
 
 test("every procedure output that would inline past the limit is emitted as a named type", { tags: ["slow"] }, async ({ repoRoot, scratch }) => {

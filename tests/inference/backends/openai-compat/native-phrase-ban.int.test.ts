@@ -13,7 +13,7 @@ import type { ChatEvent, ChatResult, ChatToolDefinition } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import type { JsonValue } from "@orb/kit/json";
 import { projectToolInput } from "@orb/kit/json-schema";
-import { createFrozenClock } from "@orb/testkit/iso";
+import { createFrozenClock, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer, recordRequest, toyIds, toyPieces, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -226,7 +226,7 @@ test("a slop list pushes its phrase down once at its own effect, and keeps it wh
   // The slop list rides no proxy field on a server without one.
   expect(chats[0]?.["slop_list"]).toBeUndefined();
   expect(result.reply).toBe("He spoke barely above a whisper.");
-  expect(warningsOf(result.events).filter((warning) => warning.knob === "logitBias")).toStrictEqual([]);
+  expect(warningsOf(result.events)).not.toContainEqual(expect.objectContaining({ knob: "logitBias" }));
 });
 
 test("a turn that states no names sends no slop list, and names that drop with the readout's no-names cause", async () => {
@@ -295,7 +295,7 @@ test("a slop list that holds a name in the room leaves it alone and says nothing
   // The positive control for the silence: the slop list ran and cut its other phrase, and the name rode free.
   expect(chats).toHaveLength(3);
   expect(result.reply).toBe("Mary Jane spoke softly.");
-  expect(warningsOf(result.events).filter((warning) => warning.cause === "name-in-room")).toStrictEqual([]);
+  expect(warningsOf(result.events)).not.toContainEqual(expect.objectContaining({ cause: "name-in-room" }));
 });
 
 test("a metered row never retries: its lists are a named drop, and the preset's own ban goes to the service or is named", async () => {
@@ -318,7 +318,7 @@ test("a metered row never retries: its lists are a named drop, and the preset's 
   expect(JSON.stringify(chats[0])).not.toContain("testament");
   // The service's own ban takes the extra whole, so it rides and no drop names it.
   expect(JSON.stringify(chats[0])).toContain("shivers");
-  expect(warnings.filter((warning) => warning.knob === "bannedStrings")).toStrictEqual([]);
+  expect(nonEmpty(warnings).filter((warning) => warning.knob === "bannedStrings")).toStrictEqual([]);
 });
 
 test("a row that does not opt in sends its phrases to the server's own ban and never retries", async () => {

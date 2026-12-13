@@ -27,7 +27,8 @@ test("a draft consumer's return closes its actual native request without leaving
       expect(peer.requests).toHaveLength(1);
       await expect(h.root.services.chat.abort({ principal: h.owner, chatId: h.chatId })).resolves.toBeUndefined();
       expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
-      expect(events.filter(({ type }) => type === "messageCommitted" || type === "turnCompleted")).toEqual([]);
+      // A draft fans no chat event at all.
+      expect(events).toEqual([]);
     } finally {
       await finish(undefined);
       await h.root.services.chat.abort({ principal: h.owner, chatId: h.chatId });

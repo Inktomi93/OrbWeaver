@@ -1,4 +1,6 @@
 // @subject packages/server/src/domain/chat/verbs/turn.ts
+
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -36,5 +38,5 @@ test("an established-room commit does not reload the full selected transcript to
     .filter((statement) => statement.includes('"message_variants"."content"') && statement.includes('"message_variants"."reasoning"'));
   expect(committed.messages[0]?.role).toBe("user");
   expect(fullTranscriptReads).toHaveLength(1);
-  expect(physical.requests.filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
+  expect(nonEmpty(physical.requests).filter((request) => request === "POST /v1/chat/completions")).toEqual([]);
 });

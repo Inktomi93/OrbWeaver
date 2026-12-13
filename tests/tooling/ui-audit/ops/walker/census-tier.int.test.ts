@@ -84,7 +84,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `${CARD_TIER_CSS}<div data-surface-tier="instrument"><div data-slot="card-root" data-elevated style="width:100px;height:60px;background:#222"></div></div>`;
     const { report } = await auditFixture({ scratch, runSnap, name: "tier-drift-elevated", body });
-    expect(report.findings.filter(({ rule }) => rule === "tier-drift")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["tier-drift"]).toMatchObject({
       candidates: 5,
       judged: 5,
@@ -115,7 +115,7 @@ auditRuleTest(
     // lets the run reach the verdict this test reads.
     const body = `${CARD_TIER_CSS}<div data-slot="card-root" style="padding:99px;border-radius:99px;width:100px;height:60px;background:#222">Card</div>`;
     const { report } = await auditFixture({ scratch, runSnap, name: "tier-drift-untiered", body });
-    expect(report.findings.filter(({ rule }) => rule === "tier-drift")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["tier-drift"]).toMatchObject({
       candidates: 5,
       judged: 0,
@@ -145,7 +145,7 @@ auditRuleTest(
     // chain is WITHHELD before it is sampled, so nothing at all is censused without it.
     const body = `${CARD_TIER_CSS}<div data-surface-tier="broken"><div data-slot="card-root" style="width:100px;height:60px;background:#222">Card</div></div>`;
     const { report, code } = await auditFixture({ scratch, runSnap, name: "tier-drift-broken", body });
-    expect(report.findings.filter(({ rule }) => rule === "tier-drift")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["tier-drift"]).toMatchObject({
       candidates: 5,
       judged: 0,
@@ -172,7 +172,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `${CARD_TIER_CSS}<div data-surface-tier="instrument"><div data-slot="card-root" style="width:100px;height:60px;background:#222"></div></div>`;
     const { report, code } = await auditFixture({ scratch, runSnap, name: "tier-drift-clean", body });
-    expect(report.findings.filter(({ rule }) => rule === "tier-drift")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["tier-drift"]).toMatchObject({ candidates: 5, judged: 5, affected: 0 });
     expect(code).toBe(0);
     return report;
@@ -215,7 +215,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `${LEADING_TIER_CSS}<div data-surface-tier="instrument"><span data-slot="list-row-title" style="display:block;width:160px;height:20px;background:#222"></span></div>`;
     const { report, code } = await auditFixture({ scratch, runSnap, name: "tier-leading-clean", body });
-    expect(report.findings.filter(({ rule }) => rule === "tier-drift")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["tier-drift"]).toMatchObject({ candidates: 3, judged: 3, affected: 0, withheld: {} });
     expect(code).toBe(0);
     return report;

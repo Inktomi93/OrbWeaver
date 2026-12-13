@@ -123,7 +123,7 @@ test("a tool-recursion request on a route that refuses a mid-history system row 
   expect(nonEmpty(second).slice(0, nonEmpty(first).length - 1)).toEqual(nonEmpty(first).slice(0, -1));
   const events = await h.root.services.chat.replayChatEvents({ principal: owner, chatId });
   expect(
-    events.filter(
+    nonEmpty(events).filter(
       ({ event }) => event.type === "warning" && event.code === SETTINGS_ADJUSTED_CODE && event.adjustment === WARNING_CODE.historyReshapedForRoleFloor,
     ),
   ).toHaveLength(0);

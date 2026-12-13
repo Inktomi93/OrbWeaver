@@ -20,7 +20,7 @@ import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { writeCardChunk } from "@orb/kit/png-card-chunk";
 import { ZIP_WRITE_LIMITS } from "@orb/server/infra/storage/zip";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeAssetBytes, withheldTable } from "@orb/testkit/node/composed";
@@ -248,10 +248,10 @@ test("a stored file gone by the time the zip writes it is named in the zip's rep
   // The owner's default content seeds galleries of its own; these are the library's.
   const pictures = report.files.filter(({ path }) => SMALL_NAMES.some((name) => path.startsWith(`${ST_EXPORT_PROFILE_DIR}user/images/${name.toLowerCase()}/`)));
   expect(pictures).toHaveLength(SMALL_NAMES.length);
-  expect(pictures.filter(({ path }) => written[path] !== undefined)).toEqual([]);
+  expect(nonEmpty(pictures).filter(({ path }) => written[path] !== undefined)).toEqual([]);
   const zipReport = stExportReportSchema.parse(JSON.parse(strFromU8(present(written[ST_EXPORT_REPORT_FILE]))));
   expect(zipReport.left.filter(({ kind, reason }) => kind === "gallery" && reason === "unreadable").length).toBeGreaterThanOrEqual(SMALL_NAMES.length);
-  expect(report.left.filter(({ reason }) => reason === "unreadable")).toEqual([]);
+  expect(report.left).not.toContainEqual(expect.objectContaining({ reason: "unreadable" }));
   // Cards whose art is gone still write, on the stand-in picture the card export uses.
   for (const name of SMALL_NAMES) {
     expect(written[`${ST_EXPORT_PROFILE_DIR}characters/${name.toLowerCase()}.png`], name).toBeDefined();

@@ -16,6 +16,7 @@ import { z } from "zod";
 import { createFrozenClock } from "../iso/clock.ts";
 import { hydrateCorpusWire, parseCorpusWire, serializeCorpusWire } from "../iso/corpus.ts";
 import { createSeededIds } from "../iso/ids.ts";
+import { nonEmpty } from "../iso/non-empty.ts";
 import { seedCorpusActors } from "./corpus-actors.ts";
 import { captureCorpusCookieIdentity } from "./corpus-auth.ts";
 import { seedCorpusLibraryViews } from "./corpus-library-views.ts";
@@ -107,7 +108,7 @@ test("portable preset and live-rule captures equal fresh native reads in a scrub
   );
   const fresh = await captureCookieAuth(clone, owner, "private-fresh-clone-library-password");
   expect(fresh.identity).toEqual(produced.authentication.identity);
-  expect(fresh.secrets.filter((secret) => produced.authentication.secrets.includes(secret))).toEqual([]);
+  expect(nonEmpty(fresh.secrets).filter((secret) => produced.authentication.secrets.includes(secret))).toEqual([]);
   const { reads } = relations;
   const address = await clone.listen();
   const origin = `http://${address.address}:${String(address.port)}`;

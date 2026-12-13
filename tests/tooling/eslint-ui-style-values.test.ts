@@ -27,7 +27,7 @@ async function findings(rule: string, source: string, path = UI): Promise<readon
     },
     { filename: join(ROOT, path) },
   );
-  expect(messages.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(messages).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return messages.filter(({ ruleId }) => ruleId === rule).map(({ message }) => message);
 }
 

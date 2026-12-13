@@ -52,7 +52,7 @@ test("a system frame with a subtype this build does not name, or none, is witnes
   // The control: a subtype the table names as ignored passes without a word.
   const ignored = { type: "system", subtype: "hook_started", ["session_id"]: INIT["session_id"] };
   const quiet = await runTurn({ frames: [INIT, ignored, assistantFrame([{ type: "text", text: REPLY }]), resultFrame()] });
-  expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
+  expect(quiet.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.unmodelledWireField }));
 });
 
 test("a top-level frame type outside the SDK union is witnessed as a warning and the turn goes on, and a declared unread type passes in silence", {
@@ -66,7 +66,7 @@ test("a top-level frame type outside the SDK union is witnessed as a warning and
   // The control: a declared type the dispatch names as unread leaves no witness.
   const declared = { type: "tool_progress", ["session_id"]: INIT["session_id"] };
   const quiet = await runTurn({ frames: [INIT, declared, assistantFrame([{ type: "text", text: REPLY }]), resultFrame()] });
-  expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
+  expect(quiet.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.unmodelledWireField }));
 });
 
 test("an assistant tool block the wire reader cannot read refuses the turn whole, and the block with its fields runs", { tags: "slow" }, async () => {

@@ -46,7 +46,7 @@ async function judge(path: string, rule: string, source: string): Promise<number
     },
     { filename: path },
   );
-  expect(messages.filter(({ fatal }) => fatal)).toEqual([]);
+  expect(messages).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return messages.filter(({ ruleId }) => ruleId === rule).length;
 }
 

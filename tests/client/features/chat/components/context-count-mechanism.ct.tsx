@@ -18,7 +18,7 @@ import {
   trpcError,
 } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -140,7 +140,7 @@ for (const { label, viewport, touch } of WIDTHS) {
         const segments = divider.locator("span");
         expect(await segments.count()).toBeGreaterThan(1);
         const linesOfEach = await segments.evaluateAll((runs) => runs.map((run) => run.getClientRects().length));
-        expect(linesOfEach.filter((lines) => lines !== 1)).toEqual([]);
+        expect(nonEmpty(linesOfEach).filter((lines) => lines !== 1)).toEqual([]);
       });
     }
   });

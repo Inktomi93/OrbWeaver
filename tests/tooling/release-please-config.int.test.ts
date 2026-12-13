@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { releaseTagRef } from "@orb/kit/version-identity";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, fixturePath, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { parse } from "yaml";
@@ -109,7 +110,7 @@ test("a workbench-only commit reaches no plugin authoring release, and an SDK co
     .filter((entry) => entry.isFile())
     .map((entry) => `packages/workbench/src/${relative(workbenchRoot, join(entry.parentPath, entry.name))}`);
   expect(workbenchFiles.length, "packages/workbench/src holds no file to judge").toBeGreaterThan(0);
-  expect(workbenchFiles.filter((path) => inPluginAuthoringRelease(config, path))).toEqual([]);
+  expect(nonEmpty(workbenchFiles).filter((path) => inPluginAuthoringRelease(config, path))).toEqual([]);
   // The positive control: the same rule must still take the packages this release exists to version.
   expect(AUTHORING_PACKAGES.map((name) => inPluginAuthoringRelease(config, `packages/${name}/src/index.ts`))).toEqual([true, true]);
 });

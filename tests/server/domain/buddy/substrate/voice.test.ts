@@ -3,6 +3,7 @@
 // change to one field changes that field's line and no other. The form line follows the strongest stat alone.
 import type { BuddyStat, BuddyStats } from "@orb/contracts/buddy";
 import { BUDDY_BOND_TIERS, BUDDY_MOODS, BUDDY_STATS, BUDDY_TEMPERAMENT_STATS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { CompanionVoice } from "#server/domain/buddy/substrate/companion.ts";
 import { VOICE_FORM_OPENING, VOICE_SHOW_NOT_TELL, voiceText } from "#server/domain/buddy/substrate/companion.ts";
@@ -141,7 +142,7 @@ test("every line of the voice block is non-empty for every member of every field
     const lines = linesOf(voice);
     expect(lines, JSON.stringify(voice)).toHaveLength(13);
     expect(
-      lines.filter((line) => line === ""),
+      nonEmpty(lines).filter((line) => line === ""),
       JSON.stringify(voice),
     ).toStrictEqual([]);
   }

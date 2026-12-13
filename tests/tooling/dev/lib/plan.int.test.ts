@@ -5,6 +5,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { listProcesses, pnpmInvocation } from "@orb/tooling/floor/host/platform";
 import { killPidGroup } from "@orb/tooling/floor/process/proc";
@@ -92,7 +93,7 @@ setInterval(() => {}, 1000);`,
 // server's source-less dependency: its declarations and skill set sit at the package top, and the buddy mounts read them.
 test("every root the server watches exists in this checkout, a source-less dependency included", ({ repoRoot }) => {
   const roots = serverWatchRoots(readWorkspacePackages());
-  expect(roots.filter((root) => !existsSync(root))).toEqual([]);
+  expect(nonEmpty(roots).filter((root) => !existsSync(root))).toEqual([]);
   expect(roots).toContain(join(repoRoot, "packages", "plugin-sdk"));
 });
 

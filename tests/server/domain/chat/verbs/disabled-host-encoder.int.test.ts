@@ -8,6 +8,7 @@ import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -93,7 +94,7 @@ async function disabledHostRoom(): Promise<DisabledHostRoom> {
     .poll(async () => {
       root.timers.advance(SWEEP_STEP_MS);
       const jobs = (await adminCaller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
-      expect(jobs.filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
+      expect(nonEmpty(jobs).filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
       return jobs.length === sweeps.length && jobs.every((job) => job.status === "succeeded");
     })
     .toBe(true);

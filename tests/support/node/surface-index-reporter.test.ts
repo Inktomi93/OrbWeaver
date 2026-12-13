@@ -1,5 +1,6 @@
 import type { TestResult } from "@playwright/test/reporter";
 import { expect, test } from "vitest";
+import { nonEmpty } from "../iso/non-empty.ts";
 import { auditSurfaceInventory } from "../iso/surface-coverage.ts";
 import { surfaceCaseEnds, surfaceSkipLines, surfaceUnendedLines } from "./surface-index-reporter.ts";
 
@@ -65,7 +66,7 @@ test("the walk report names the case a stop caught in progress apart from the ca
   );
   expect(ends.completed).toEqual([finished]);
   const lines = surfaceUnendedLines(ends.inProgress, ends.unstarted);
-  expect(lines.filter((line) => line.includes("Characters independent library"))).toEqual([]);
+  expect(nonEmpty(lines).filter((line) => line.includes("Characters independent library"))).toEqual([]);
   const [inProgress, unstarted] = lines;
   expect(lines).toHaveLength(2);
   expect(inProgress).toContain(caught.titlePath.join(" / "));

@@ -2,6 +2,7 @@
 // a WCAG 2.5.8 target. The Base UI focus-guard excusal that `accessibilityScan` applies must not swallow an authored aria-hidden control.
 import { accessibilityScan } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import type { ScrollAndHintStory } from "./_structure-stories.tsx";
 
@@ -17,7 +18,7 @@ test("a scrolling Text is reachable by keyboard and the hint trigger is at least
   const box = await hint.boundingBox();
   expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(MINIMUM_TARGET);
   const { violations } = await accessibilityScan(page);
-  expect(violations.filter(({ id }) => id === "scrollable-region-focusable" || id === "target-size")).toEqual([]);
+  expect(nonEmpty(violations).filter(({ id }) => id === "scrollable-region-focusable" || id === "target-size")).toEqual([]);
 });
 
 // axe treats a popup's guards as "needs review" whenever its modal-open heuristic fires, which a mounted popup does not reliably trigger, so

@@ -22,7 +22,7 @@ import {
 } from "@orb/testkit/browser/spec";
 import { channelName, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
+import { ENLARGED_APPEARANCE_SETTINGS, nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { defaultChoiceName, editActionName, moreActionsName, removeActionName } from "@orb/ui/lib";
 import { TOKENS } from "@orb/ui/tokens";
@@ -386,7 +386,7 @@ test.describe("rule editor field rows", () => {
           .filter({ hasText: /\S/u })
           .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right));
         expect(badges.length).toBeGreaterThan(0);
-        expect(badges.filter((right) => right > panelBox.x + panelBox.width + SUBPIXEL)).toEqual([]);
+        expect(nonEmpty(badges).filter((right) => right > panelBox.x + panelBox.width + SUBPIXEL)).toEqual([]);
         // The picker takes a line of its own: it spans the slot to the held nested step, and its chrome is the tokens' width, so the value takes every
         // other pixel.
         const picker = slot.getByRole("combobox", { name: connectionRolePickerName(role.label), exact: true });

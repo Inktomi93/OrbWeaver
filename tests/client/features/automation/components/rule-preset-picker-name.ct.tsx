@@ -53,5 +53,5 @@ test("a rule preset row's name contains its title and its sentence", async ({ mo
   await expect(page.getByRole("dialog").getByRole("button", { name: first.summary })).toBeVisible();
   const result = await accessibilityScan(page);
   const mismatched = result.violations.find(({ id }) => id === LABEL_MISMATCH)?.nodes ?? [];
-  expect(mismatched.filter(({ html }) => html.includes(`aria-label="${first.title}"`))).toEqual([]);
+  expect(mismatched).not.toContainEqual(expect.objectContaining({ html: expect.stringContaining(`aria-label="${first.title}"`) }));
 });

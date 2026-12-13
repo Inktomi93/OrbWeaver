@@ -351,7 +351,7 @@ test("Claude's raw reasoning frames on OpenRouter's Responses route fold onto re
   const folded = await send(OPENROUTER_CLAUDE, { fetch: frameTape([...(created === undefined ? [] : [created]), debug, ...rest]) });
   expect(folded.turn.reasoning).toBe("Thinking hard.");
   expect(folded.turn.reply).toBe("391");
-  expect(folded.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
+  expect(folded.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.unmodelledWireField }));
 });
 
 test("the structured plan's strict flag rides explicitly — strict on default-on, off when the row declines to force it", async () => {

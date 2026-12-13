@@ -261,7 +261,7 @@ test("the param-key trace names the function whose table a caller reads whole", 
   expect(lines.filter((line) => line.includes(`${FILE}:7`) && line.includes("label"))).toHaveLength(1);
   const untraced: string[] = [];
   await scanGraph(root, (line) => untraced.push(line));
-  expect(untraced.filter((line) => line.includes(`${FILE}:7`))).toEqual([]);
+  expect(untraced).toEqual([]);
 });
 
 // A recipe whose size axis takes a literal and a call's wide value, which names no value of the axis.

@@ -88,11 +88,7 @@ test("a depth in the prompt's own user run marks the committed line as its own b
     { type: "text", text: `${AGENT_PROMPT_TAIL_JOINER}${FIRST_CUE}` },
   ]);
   // The seed carries no marker of its own: the one this turn places is on the prompt.
-  expect(
-    markers(mira?.frames ?? [])
-      .flat()
-      .filter((marker) => marker !== undefined),
-  ).toEqual([]);
+  expect(nonEmpty(markers(mira?.frames ?? []).flat()).filter((marker) => marker !== undefined)).toEqual([]);
 });
 
 test("the next speaker forks from the shared prefix without the first speaker's cue, and the pinned frame matches the first call byte for byte", {
@@ -123,11 +119,7 @@ test("a turn that carries no depth places no breakpoint on its prompt or its see
   const [plain] = await spawnsOf([{ history: WREN_TURN }]);
   expect(plain?.prompt.content).toEqual([{ type: "text", text: SECOND_CUE }]);
   expect(plain?.frames.length).toBeGreaterThan(0);
-  expect(
-    markers(plain?.frames ?? [])
-      .flat()
-      .filter((marker) => marker !== undefined),
-  ).toEqual([]);
+  expect(nonEmpty(markers(plain?.frames ?? []).flat()).filter((marker) => marker !== undefined)).toEqual([]);
 });
 
 // Every breakpoint a spawn was given, on its seed frames and its prompt blocks.

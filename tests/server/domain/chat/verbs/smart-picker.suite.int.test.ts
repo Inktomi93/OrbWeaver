@@ -7,6 +7,7 @@ import { createPersonaSchema } from "@orb/contracts/persona";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
 import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { readRoomCanon } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -45,7 +46,7 @@ test("Utility opt-in routes a real structured pick instead of reranking", async 
   const result = await send(room);
   expect(result.messages.filter((m) => m.role === "assistant").map((m) => m.characterId)).toEqual([room.h.characters[1]?.id]);
   expect(await speakerInputs(room.peer.requests, B_UTILITY_MODEL)).toHaveLength(1);
-  expect(room.peer.requests.filter((request) => new URL(request.url).pathname === "/v1/rerank")).toEqual([]);
+  expect(nonEmpty(room.peer.requests).filter((request) => new URL(request.url).pathname === "/v1/rerank")).toEqual([]);
   expect(warnings(room)).toEqual([]);
 });
 
@@ -249,7 +250,7 @@ test("public Stop closes held native arbitration without fallback or foreground 
     const outcome = await sending;
     expect(outcome).toMatchObject({ aborted: true, abortReason: "user" });
     await room.peer.closed;
-    expect(outcome.messages.filter((m) => m.role === "assistant")).toEqual([]);
+    expect(nonEmpty(outcome.messages).filter((m) => m.role === "assistant")).toEqual([]);
     expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toEqual([]);
     expect(warnings(room)).toEqual([]);
     const canon = await readRoomCanon(room.h.root, room.h.owner, room.h.chatId);

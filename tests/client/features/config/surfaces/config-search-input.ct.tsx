@@ -1,7 +1,7 @@
 import { accessibilityScan } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures, trpcHold } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { createCorpusReadResponder } from "@orb/testkit/iso";
+import { createCorpusReadResponder, nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { makePluginRow } from "@orb/testkit/node/helpers";
 import { CONFIG_SEARCH_NAME } from "#client/features/config/lib/config-control-names.ts";
@@ -64,5 +64,5 @@ test("a search with no match is announced through a status live region beside th
   const status = page.getByRole("status").filter({ hasText: "qqzzxxnomatch" });
   await expect(status).toHaveCount(1);
   const { violations } = await accessibilityScan(page);
-  expect(violations.filter(({ id }) => id === "aria-required-children")).toEqual([]);
+  expect(nonEmpty(violations).filter(({ id }) => id === "aria-required-children")).toEqual([]);
 });

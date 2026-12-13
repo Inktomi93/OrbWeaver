@@ -9,6 +9,7 @@ import type { CreateEntryInput, UpdateEntryInput } from "@orb/contracts/world-in
 import { createBookSchema, createEntrySchema, updateEntrySchema } from "@orb/contracts/world-info";
 import type { PersonaId, WorldBookId, WorldEntryId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { connectDevice } from "@orb/testkit/node/composed";
@@ -253,7 +254,7 @@ test("a held pin keeps the card identity while the voice and people rows leave w
   const { budget } = await h.root.services.chat.previewAssembly({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId });
   const rows = budget.sections.find((section) => section.sectionId === "persona")?.rows.map((row) => row.label) ?? [];
   expect(rows[0]).toContain("Host voice");
-  expect(rows.filter((label) => label.includes("Ledgerkeeper"))).toEqual([]);
+  expect(nonEmpty(rows).filter((label) => label.includes("Ledgerkeeper"))).toEqual([]);
 });
 
 test("group rounds, a forced turn and an automation turn carry the held pin's book", async () => {
@@ -266,7 +267,7 @@ test("group rounds, a forced turn and an automation turn carry the held pin's bo
 
   const { bodies: groupRounds } = await wireOf(h, () => send(h));
   expect(groupRounds.length).toBeGreaterThan(1);
-  expect(groupRounds.filter((body) => !wireText(body).includes(PINNED_RENDERED))).toEqual([]);
+  expect(nonEmpty(groupRounds).filter((body) => !wireText(body).includes(PINNED_RENDERED))).toEqual([]);
 
   const [aria] = await h.root.services.chat
     .getChat({ principal: h.owner, chatId: h.chatId })

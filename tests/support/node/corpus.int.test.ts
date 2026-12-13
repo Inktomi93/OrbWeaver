@@ -23,6 +23,7 @@ import { secretRedactionLiterals } from "@orb/kit/secret-redaction";
 import { createCas } from "@orb/server/infra/storage/cas";
 import { eq, isNotNull, sql } from "drizzle-orm";
 import { parseCorpusWire } from "../iso/corpus.ts";
+import { nonEmpty } from "../iso/non-empty.ts";
 import { createCorpusCapsule, loadCorpusFixture, prepareCorpusFixture } from "./corpus.ts";
 import { createCorpusRecipe, CORPUS_OWNER_PASSWORD as OWNER_PASSWORD, CORPUS_PROVIDER_KEY as PROVIDER_KEY } from "./corpus-recipe.ts";
 import type { OwnedDb } from "./db.ts";
@@ -136,7 +137,7 @@ test("a completed migrated capsule closes its real producers before cloning scru
     ...[...oidc.ownerSessions, ...oidc.joinerSessions].map((row) => row.tokenHash),
     ...[chatLifecycle.held, chatLifecycle.aborted, chatLifecycle.handoff].map(({ invite }) => invite.tokenHash),
   ].filter((value) => value !== null);
-  expect(privateValues.filter((value) => published.includes(value))).toEqual([]);
+  expect(nonEmpty(privateValues).filter((value) => published.includes(value))).toEqual([]);
   {
     using opened = ownDb(await createDb(fixture.layout.databaseUrl));
     const clone = opened.db;

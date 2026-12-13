@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import ts from "typescript";
 
@@ -70,6 +71,6 @@ function staticReach(entry: string): { readonly files: ReadonlySet<string>; read
 test("the unwired CLI statically reaches no TypeScript 6 package; the ports census does", () => {
   const cli = staticReach(CLI);
   expect(cli.files.has("tooling/src/unwired/graph/scan.ts")).toBe(true);
-  expect([...cli.packages].filter((name) => TYPESCRIPT_6.includes(name))).toEqual([]);
+  expect(nonEmpty([...cli.packages]).filter((name) => TYPESCRIPT_6.includes(name))).toEqual([]);
   expect([...staticReach(CENSUS).packages].filter((name) => TYPESCRIPT_6.includes(name))).toContain("typescript");
 });

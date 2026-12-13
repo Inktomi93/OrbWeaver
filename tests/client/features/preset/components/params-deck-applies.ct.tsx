@@ -307,5 +307,5 @@ test("picking a value in a select the preset has not set raises no controlled-st
   await summarizing.click();
   await page.getByRole("option").first().click();
   await expect.poll(async () => (await caller.preset.get({ id: preset.id })).config.params).toHaveProperty("compaction.mode");
-  expect(errors.filter((text) => text.includes("changing the uncontrolled value state"))).toEqual([]);
+  expect(errors).not.toContainEqual(expect.stringContaining("changing the uncontrolled value state"));
 });

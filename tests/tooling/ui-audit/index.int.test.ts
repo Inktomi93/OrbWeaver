@@ -1100,7 +1100,7 @@ test("custom light and dark requests prove catalog source, inline carrier, and e
       const fontRows = artifact.findings.filter(({ rule }) => rule === "off-theme-font");
       expect(fontRows.map(({ value }) => value)).toEqual(["geist (token face, not paintable)"]);
       expect(
-        artifact.findings.filter(({ rule }) => rule !== "off-theme-font"),
+        nonEmpty(artifact.findings).filter(({ rule }) => rule !== "off-theme-font"),
         `the custom ${polarity} carrier must not introduce audit findings`,
       ).toEqual([]);
       await expect(res).toExitWith(0);
@@ -2094,7 +2094,7 @@ auditRuleTest(
     expect(hover[0]?.value).toContain("hovered");
     // The REST state is clean — this defect is reachable only with the pointer on the control, which is
     // exactly the mechanism the rest-state contrast family is blind to.
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "contrast")).toHaveLength(0);
     expect(report.hoverPass?.outcome.kind).toBe("ran");
     expect(report.hoverPass?.forceFailures).toEqual([]);
     expect(Number(hoverRow(res.stdout, "subjects-forced"))).toBeGreaterThan(0);
@@ -2124,7 +2124,7 @@ auditRuleTest(
     const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverPopulationReport;
     const row = report.populationAccounting?.["hover-contrast"];
 
-    expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
     // JUDGED, not skipped: the CTA's hover pair really was forced and measured. A silent rule whose
     // denominator is zero is a rule that never ran.
     expect(row?.judged).toBeGreaterThan(0);
@@ -2178,7 +2178,7 @@ test("a coarse-pointer run REFUSES the hover question instead of reporting a cle
 
   expect(hoverRow(res.stdout, "pass")).toBe("no-hover-media");
   expect(report.populationAccounting?.["hover-contrast"]).toBeUndefined();
-  expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
+  expect(nonEmpty(report.findings).filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
 });
 
 test("a control whose color transition covers the forced read is a NAMED exclusion, not a plain noHoverChange", async ({ runSnap, scratch }) => {
@@ -2206,7 +2206,7 @@ test("a control whose color transition covers the forced read is a NAMED exclusi
 
   // Not published as judged (the forced read cannot tell "no paint" from "paint not visible yet"), and NOT
   // merged into the plain "genuinely no hover paint" bucket either — its own named reason.
-  expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
+  expect(nonEmpty(report.findings).filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
   expect(row?.excluded["noHoverChangeButTransitioned"]).toBe(1);
   expect(row?.excluded["noHoverChange"]).toBeUndefined();
   // The release genuinely worked — this is the transition blind spot, not the poisoned-release case.
@@ -2246,7 +2246,7 @@ test("a candidate whose rest state does NOT read back is WITHHELD, never publish
   // The number the RESULT line prints and the number the DENOMINATOR withholds are the same number.
   expect(row?.withheld["notRestored"]).toBe(Number(hoverRow(res.stdout, "not-restored")));
   // Withheld, therefore un-judged, therefore incapable of filing a finding from a poisoned reading.
-  expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
+  expect(nonEmpty(report.findings).filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
   // A withheld candidate is a NO VERDICT run, not a quieter clean one.
   expect(res.stdout).toContain("notRestored=");
   // and the RESULT line NAMES the withheld rule and its reason. `population-verdict=NO-VERDICT`

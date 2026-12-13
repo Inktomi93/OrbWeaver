@@ -224,7 +224,7 @@ test("a value past the server's hard range rides at its end, and the turn says w
   // Control: a value inside the range rides unchanged and raises no clamp.
   const inside = await send(LLAMA_CPP, { temperature: 1.2 });
   expect(inside.body["temperature"]).toBe(1.2);
-  expect(inside.warnings.filter((warning) => warning.code === WARNING_CODE.samplingKnobClamped)).toEqual([]);
+  expect(inside.warnings).not.toContainEqual(expect.objectContaining({ code: WARNING_CODE.samplingKnobClamped }));
 });
 
 test("an Ollama turn sends each off and a whole-context window in Ollama's own spelling, where its defaults run top-k 40 and top-p 0.9", async () => {

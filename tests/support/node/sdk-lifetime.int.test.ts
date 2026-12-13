@@ -817,7 +817,7 @@ test.each(["chat", "verify"] as const)("default native startup diagnostics use s
   // so the leak check reads a known population on both paths.
   const lines = harness.observability.logLines(100);
   expect(lines.length > 0).toBe(operation === "chat");
-  expect(lines.filter((line) => line.includes("N".repeat(32)))).toEqual([]);
+  expect(lines).not.toContainEqual(expect.stringContaining("N".repeat(32)));
 });
 
 test("default native catalog refusal uses safe owned exit diagnostics", async () => {

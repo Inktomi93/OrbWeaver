@@ -129,7 +129,7 @@ test("--files lists only files under its prefix and hands the Node suite globs t
     .parse(JSON.parse(readFileSync(join(root, "argv.json"), "utf8")))
     .flatMap((arg) => (arg.startsWith("--coverage.include=") ? [arg.slice("--coverage.include=".length)] : []));
   const admitted = (rel: string): boolean => includes.some((glob) => matchesGlob(rel, glob));
-  expect([SOURCE, "packages/demo/src/main.ts", "packages/demo/src/deep/nested/file.tsx"].filter((rel) => !admitted(rel))).toEqual([]);
+  expect(nonEmpty([SOURCE, "packages/demo/src/main.ts", "packages/demo/src/deep/nested/file.tsx"]).filter((rel) => !admitted(rel))).toEqual([]);
   // Control: a file of another package is outside the globs, so the Node suite does not cover the whole tree.
   expect(admitted(OTHER)).toBe(false);
 
@@ -151,7 +151,7 @@ test("--files takes the graph verbs' comma list: each prefix is listed and hande
     .array(z.string())
     .parse(JSON.parse(readFileSync(join(root, "argv.json"), "utf8")))
     .flatMap((arg) => (arg.startsWith("--coverage.include=") ? [arg.slice("--coverage.include=".length)] : []));
-  expect([SOURCE, OTHER].filter((rel) => !includes.some((glob) => matchesGlob(rel, glob)))).toEqual([]);
+  expect(nonEmpty([SOURCE, OTHER]).filter((rel) => !includes.some((glob) => matchesGlob(rel, glob)))).toEqual([]);
   // Control: a file under neither prefix stays outside the globs.
   expect(nonEmpty(includes).some((glob) => matchesGlob("packages/third/src/x.ts", glob))).toBe(false);
 

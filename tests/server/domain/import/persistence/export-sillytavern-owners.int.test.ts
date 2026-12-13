@@ -7,7 +7,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema } from "@orb/contracts/import";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
@@ -65,15 +65,15 @@ test("the owner's SillyTavern export carries none of another account's cards, pe
 
   // The control: the owner's own card is carried, so an empty export would fail here.
   expect(zip[`${ST_EXPORT_PROFILE_DIR}characters/lantern.png`]).toBeDefined();
-  expect(Object.keys(zip).filter((path) => path.toLowerCase().includes(OTHER_HANDLE))).toEqual([]);
+  expect(nonEmpty(Object.keys(zip)).filter((path) => path.toLowerCase().includes(OTHER_HANDLE))).toEqual([]);
   const text = Object.values(zip).map((bytes) => strFromU8(bytes, true));
-  expect(text.filter((body) => body.includes(OTHER) || body.includes(NOTES_TEXT))).toEqual([]);
+  expect(nonEmpty(text).filter((body) => body.includes(OTHER) || body.includes(NOTES_TEXT))).toEqual([]);
   // Neither report names another account's row, not even as one it could not read.
   const report = stExportReportSchema.parse(JSON.parse(strFromU8(present(zip[ST_EXPORT_REPORT_FILE]))));
   const dryRunReport = await exportDryRun(root);
   for (const { files, left } of [report, dryRunReport]) {
-    expect(files.filter(({ path }) => path.toLowerCase().includes(OTHER_HANDLE))).toEqual([]);
-    expect(left.filter(({ item }) => item.toLowerCase().includes(OTHER_HANDLE))).toEqual([]);
+    expect(nonEmpty(files).filter(({ path }) => path.toLowerCase().includes(OTHER_HANDLE))).toEqual([]);
+    expect(left.map(({ item }) => item.toLowerCase())).not.toContainEqual(expect.stringContaining(OTHER_HANDLE));
   }
 });
 

@@ -462,7 +462,7 @@ test("THE INVERSE: a load-suspect arm annotates the same clean run — one uncou
   expect(index.resultPairs.find(([key]) => key === "load")?.[1]).toBe("96.0/24(planted)");
   expect(index.resultPairs.find(([key]) => key === "app-snapshot")?.[1]).toBe("load-suspect");
   // The label is the ONLY difference: nothing failed, nothing refused.
-  expect(index.findings.filter((finding) => finding.severity !== "annotation")).toEqual([]);
+  expect(nonEmpty(index.findings).filter((finding) => finding.severity !== "annotation")).toEqual([]);
   const report = await runCli("snap", ["--report", path, "--problems"]);
   await expect(report).toExitWith(EXIT.clean);
   expect(report.stdout).toContain("FINDING      annotation | load-suspect: planted loaded-box reading");

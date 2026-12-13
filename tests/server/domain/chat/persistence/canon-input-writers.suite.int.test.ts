@@ -9,7 +9,7 @@ import { createPersonaSchema } from "@orb/contracts/persona";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { chatLocks, messages, messageVariants, statsCanonVersions } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { createFrozenClock } from "@orb/testkit/iso";
+import { createFrozenClock, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { freshHeldDb } from "@orb/testkit/node/composed";
 import { seedPeerLeaseRows } from "@orb/testkit/node/rows";
@@ -69,7 +69,7 @@ test("commitMessage persists exactly the owned user row and publishes its commit
       { role: "user", author: h.owner.userId, content: "hello" },
     ]);
     expect(events.map(({ type }) => type)).toEqual(["messageCommitted"]);
-    expect(h.requests.filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
+    expect(nonEmpty(h.requests).filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
   } finally {
     unsubscribe();
   }
@@ -150,7 +150,7 @@ test("the actual first-user greeting freeze fences one canon-version transition 
     expect(outcome.messages[0]?.content).toBe("hello");
     expect((await h.root.db.select().from(messageVariants).where(eq(messageVariants.id, greeting.selectedVariantId)).get())?.content).toBe("A 1 appears");
     expect((await h.root.db.select().from(statsCanonVersions).where(eq(statsCanonVersions.ownerId, h.owner.userId)).get())?.version).toBe(atGate.version + 1);
-    expect(h.requests.filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
+    expect(nonEmpty(h.requests).filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
   } finally {
     gate.release();
     await settlement;
@@ -259,7 +259,7 @@ test("commitMessage freezes an actual deterministic roll but retains per-view id
   const stored = await h.root.db.select().from(messageVariants).where(eq(messageVariants.messageId, user.id));
   expect(stored).toHaveLength(1);
   expect(stored[0]?.content).toBe("I roll 1 and {{user}} smiles");
-  expect(h.requests.filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
+  expect(nonEmpty(h.requests).filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
 });
 
 test("literal identity text remains byte-identical on both sides of a real send with no volatile freeze record", async () => {

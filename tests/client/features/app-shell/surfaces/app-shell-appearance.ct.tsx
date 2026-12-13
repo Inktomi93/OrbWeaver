@@ -25,7 +25,7 @@ import {
 import { channelName, createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_LABELS, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
-import { nameShape } from "@orb/testkit/iso";
+import { nameShape, nonEmpty } from "@orb/testkit/iso";
 import { captureCookieAuth, createCorpusHarness } from "@orb/testkit/node/composed";
 import { SEED_THEME_VALUE_SETS, TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page } from "@playwright/test";
@@ -612,7 +612,7 @@ test("the panel tracks resolve to whole CSS pixels where the raw panel token doe
     raw.push(await resolvedLength(page, `var(${TOKENS["dimension.panel"].cssVar})`));
   }
   expect(raw.some((length) => !Number.isInteger(length))).toBe(true);
-  expect(tracks.filter((length) => !Number.isInteger(length))).toStrictEqual([]);
+  expect(nonEmpty(tracks).filter((length) => !Number.isInteger(length))).toStrictEqual([]);
 });
 
 test.describe("reduced transparency", () => {
@@ -1241,12 +1241,14 @@ test.describe("the light arm's plate over a wallpaper", () => {
       const painted = arm.name === "light" ? await paintedArt(page.locator(ART_LAYER), { dark: false }) : null;
       const ratios =
         painted === null ? [] : await Promise.all(surfaces.map((surface, index) => landedMutedContrast(surface, painted, `light ${String(index)}`)));
-      expect(ratios.filter((ratio) => ratio < AA_NORMAL_RATIO)).toStrictEqual([]);
+      // Only the light arm reads contrast over the art, so a dark arm holds no ratio by design.
+      expect(ratios).toHaveLength(painted === null ? 0 : surfaces.length);
+      expect(Math.min(...ratios), `light ratios ${ratios.join(", ")}`).toBeGreaterThanOrEqual(AA_NORMAL_RATIO);
       await mounted.unmount();
     }
     expect(fills["darkArt"]).toStrictEqual(fills["darkPlain"]);
     // The light arm's glass mixes over the derived plate, so no light surface is thinner than the plate itself.
-    expect((fills["light"] ?? []).map(alphaOf).filter((alpha) => alpha < lightPlateFloor())).toStrictEqual([]);
+    expect(nonEmpty((fills["light"] ?? []).map(alphaOf)).filter((alpha) => alpha < lightPlateFloor())).toStrictEqual([]);
   });
 });
 
@@ -1408,7 +1410,7 @@ test.describe("the light arm over the darkest wallpaper a viewer can save", () =
         ),
       )),
     ];
-    expect(ratios.filter((ratio) => ratio < AA_NORMAL_RATIO)).toStrictEqual([]);
+    expect(nonEmpty(ratios).filter((ratio) => ratio < AA_NORMAL_RATIO)).toStrictEqual([]);
   });
 });
 

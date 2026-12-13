@@ -1,5 +1,6 @@
 // The effective native configuration seals the few modules allowed to decode role data.
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
@@ -47,10 +48,7 @@ test.for([
       },
       { filename: path },
     );
-    expect(
-      messages.filter(({ fatal }) => fatal),
-      source,
-    ).toEqual([]);
+    expect(messages, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
     return messages.map(({ message }) => message);
   };
   for (const source of [
@@ -81,5 +79,5 @@ test.for([
 
 test("foreign modules keep their own exported role vocabulary", async () => {
   const config = await resolvedConfig(eslint, join(ROOT, "packages/server/src/domain/chat/contract/foreign-role.ts"));
-  expect(Object.keys(config.rules).filter((id) => id.startsWith("orb/role-data-export-surface-"))).toEqual([]);
+  expect(nonEmpty(Object.keys(config.rules)).filter((id) => id.startsWith("orb/role-data-export-surface-"))).toEqual([]);
 });

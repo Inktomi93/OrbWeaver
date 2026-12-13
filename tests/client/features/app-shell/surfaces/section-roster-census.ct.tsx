@@ -3,6 +3,7 @@
 
 import { SECTION_LABELS } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import type { AppShellStory } from "./_app-shell-stories.tsx";
@@ -78,5 +79,5 @@ test("every section roster and every Corpus mode roster has a titled band, one i
   }
   test.info().annotations.push({ type: "rosters", description: JSON.stringify(shapes) });
   expect(Object.keys(shapes).length).toBeGreaterThan(3);
-  expect(Object.entries(shapes).filter(([, shape]) => shape.title === "" || shape.identities !== 1 || !shape.search)).toStrictEqual([]);
+  expect(nonEmpty(Object.entries(shapes)).filter(([, shape]) => shape.title === "" || shape.identities !== 1 || !shape.search)).toStrictEqual([]);
 });

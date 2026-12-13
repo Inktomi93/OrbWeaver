@@ -39,6 +39,7 @@ import { spawnNicedTranscript } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { asc, count, eq } from "drizzle-orm";
 import { createFrozenClock } from "../iso/clock.ts";
+import { nonEmpty } from "../iso/non-empty.ts";
 import { parseSurfaceProviderEvidence } from "../iso/surface-data.ts";
 import { createControlledTimers } from "../iso/timers.ts";
 import { AUTH_MODE_CAPABILITIES } from "./auth-mode-options.ts";
@@ -714,7 +715,7 @@ test("a prior physical cancellation cannot satisfy the next held provider reques
     const current = (await events()).find(({ event, requestId }) => event === "held" && requestId > cursor);
     assert(current !== undefined);
     expect((await events()).some(({ requestId, event }) => requestId === firstId && event === "aborted")).toBe(true);
-    expect((await events()).filter(({ requestId, event }) => requestId === current.requestId && event !== "request" && event !== "held")).toEqual([]);
+    expect(nonEmpty(await events()).filter(({ requestId, event }) => requestId === current.requestId && event !== "request" && event !== "held")).toEqual([]);
     second.abort();
     await expect(secondReader.read()).rejects.toMatchObject({ name: "AbortError" });
     await expect.poll(events).toContainEqual({ requestId: current.requestId, event: "aborted", request: "POST /v1/chat/completions" });

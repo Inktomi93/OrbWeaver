@@ -6,6 +6,7 @@ import { createBookSchema } from "@orb/contracts/world-info";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { EntryPosition } from "@orb/kit/world-info";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, readRoomCanon } from "@orb/testkit/node/composed";
@@ -24,7 +25,7 @@ portraitTest("contentChanged admits a real content write but not a flag-only cha
     actions: [{ type: "generate_image", mode: "character_multimodal", n: 1, useAvatarReference: false, reuse: "prefer", quiet: true }],
   });
   await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: false, automationDepth: 0 });
-  expect(physical.requests.filter((request) => request.startsWith("POST "))).toEqual([]);
+  expect(nonEmpty(physical.requests).filter((request) => request.startsWith("POST "))).toEqual([]);
   expect(await portraits(root)).toEqual([]);
   expect(await root.services.automation.listFires({ principal, ruleId: rule.id })).toEqual([]);
   await root.services.automation.handleEvent({ type: "character.updated", characterId: character.id, contentChanged: true, automationDepth: 0 });
@@ -110,7 +111,7 @@ portraitTest("a dry run renders an image rule's negative and reports the macro e
   };
   expect((await preview("crowds {{expr::1 + 1}}")).arms).toEqual([{ type: "generate_image", renderedPreview: "a lighthouse" }]);
   expect((await preview("{{bad hands}}")).arms).toEqual([{ type: "generate_image", error: expect.stringMatching(/unknown macro/iu) }]);
-  expect(physical.requests.filter((request) => request.startsWith("POST "))).toEqual([]);
+  expect(nonEmpty(physical.requests).filter((request) => request.startsWith("POST "))).toEqual([]);
 });
 
 async function prepareChain(

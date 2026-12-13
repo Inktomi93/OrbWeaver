@@ -1,3 +1,4 @@
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { CannedResponse } from "@orb/testkit/node/composed";
 import { bootAtlas, bootAtlasDates, lastAtlasState } from "@orb/testkit/node/composed";
@@ -84,7 +85,7 @@ describe("card atlas under the realm's ambient denial", () => {
     expect(tileTitles(state)).toEqual(["Newer", "Older", "Undated"]);
     expect(String(state["status"])).toContain("3 from Chub");
 
-    expect(drive.logs.filter((line) => line.includes("search failed"))).toEqual([]);
+    expect(nonEmpty(drive.logs).filter((line) => line.includes("search failed"))).toEqual([]);
   });
 
   test("the detail sheet renders Created/Updated as YYYY-MM-DD through the real STAT_ROWS path (fmtDate)", async () => {
@@ -103,7 +104,7 @@ describe("card atlas under the realm's ambient denial", () => {
         { key: "Updated", value: "2025-06-02" },
       ]),
     });
-    expect(drive.logs.filter((line) => line.includes("open failed"))).toEqual([]);
+    expect(nonEmpty(drive.logs).filter((line) => line.includes("open failed"))).toEqual([]);
   });
 
   test.each([
@@ -118,7 +119,7 @@ describe("card atlas under the realm's ambient denial", () => {
       (publication) => publication["stage"] === "browse" && publication["loading"] === false,
     );
     expect(tileTitles(lastAtlasState(drive))).toEqual([title]);
-    expect(drive.logs.filter((line) => line.includes("search failed"))).toEqual([]);
+    expect(nonEmpty(drive.logs).filter((line) => line.includes("search failed"))).toEqual([]);
   });
 });
 

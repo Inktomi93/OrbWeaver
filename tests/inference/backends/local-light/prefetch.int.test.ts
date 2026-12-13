@@ -6,6 +6,7 @@
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
 import { LOCAL_LIGHT_LOAD_PRIORITY } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -56,17 +57,15 @@ test("a slot that fails to warm is a warning naming it, and the walk goes on to 
   await expect.poll(() => warning.mock.calls.map(([fields]) => fields)).toContainEqual({ slot: "embed", modelId: ENCODER, err: REFUSAL });
   // The control: the refusal belongs to the slot that failed, and the slot that warmed carries none of it.
   expect(
-    warning.mock.calls
-      .map(([fields]) => fields)
-      .filter(
-        (fields) =>
-          typeof fields === "object" &&
-          fields !== null &&
-          "slot" in fields &&
-          fields.slot === "rerank" &&
-          "err" in fields &&
-          String(fields.err).includes(REFUSAL),
-      ),
+    nonEmpty(warning.mock.calls.map(([fields]) => fields)).filter(
+      (fields) =>
+        typeof fields === "object" &&
+        fields !== null &&
+        "slot" in fields &&
+        fields.slot === "rerank" &&
+        "err" in fields &&
+        String(fields.err).includes(REFUSAL),
+    ),
   ).toEqual([]);
 });
 

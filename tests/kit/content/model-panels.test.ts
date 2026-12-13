@@ -6,6 +6,7 @@
 
 import { heldBlockRanges, holdBlocksWhole, markupUnitRanges, modelPanels, paragraphBreaks, stripStyleElements } from "@orb/kit/content";
 import { parseSpeakerSpans } from "@orb/kit/speaker-label";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { readLinearTime } from "@orb/testkit/node/helpers";
 
@@ -171,7 +172,7 @@ test("the reader, the strip, the split and the hold agree on a panel: one unit, 
   expect(found).toEqual(held);
   // No paragraph break falls inside the panel's stylesheet, and the strip takes all of it.
   const stylesheet = { start: text.indexOf("<style>"), end: text.indexOf("</style>") + "</style>".length };
-  expect(paragraphBreaks(text).filter((cut) => cut.start > stylesheet.start && cut.start < stylesheet.end)).toEqual([]);
+  expect(nonEmpty(paragraphBreaks(text)).filter((cut) => cut.start > stylesheet.start && cut.start < stylesheet.end)).toEqual([]);
   expect(stripStyleElements(text)).not.toContain("margin");
 });
 

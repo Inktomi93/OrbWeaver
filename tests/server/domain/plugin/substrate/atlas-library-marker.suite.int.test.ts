@@ -9,6 +9,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { PLUGIN_CARD_DATA_FIND_MAX, pluginCardStateKey } from "@orb/contracts/plugin";
 import type { CharacterId, PluginId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, guestRunner, installGuest, requireShowcaseBundle, seedCorpusActors } from "@orb/testkit/node/composed";
@@ -243,7 +244,7 @@ test("a forged non-object stamp on an imported card reads as no stamp, and the l
 
   expect(await atlasDriver(enabled).tiles(WYVERN)).toEqual(["Bramble"]);
   const log = await enabled.caller.plugin.getLog({ pluginId: enabled.pluginId });
-  expect(log.filter(({ message }) => message.includes("library lookup failed"))).toEqual([]);
+  expect(nonEmpty(log).filter(({ message }) => message.includes("library lookup failed"))).toEqual([]);
 });
 
 test("a card too deep for the JSON functions stays readable and costs no other card its badge", { tags: ["slow"] }, async () => {
