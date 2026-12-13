@@ -33,6 +33,8 @@ import { distinctPairs, splitRows } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { aliasTarget, declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
 import { isProduction } from "../worlds.ts";
+import type { ScopeCensus } from "./back-edges.ts";
+import { backEdgesPass } from "./back-edges.ts";
 import type { ComposeEdges } from "./compose-edges.ts";
 import { composeEdgesPass } from "./compose-edges.ts";
 import type { FunctionsCensus } from "./functions.ts";
@@ -93,6 +95,8 @@ export interface ShapesReport {
   readonly portPlan: PortsCensus["plan"];
   /** The contracts types D367 credits as an injected op's one params home, which the ports tier retires (5183). */
   readonly opParamsCredits: number;
+  /** Each ruled folder scope's import edges up its order and the plan that moves what they carry (./back-edges.ts). */
+  readonly backEdges: readonly ScopeCensus[];
   readonly limits: readonly string[];
 }
 
@@ -615,6 +619,7 @@ export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesRe
     ports: ports.rows,
     portPlan: ports.plan,
     opParamsCredits: credited.size,
+    backEdges: backEdgesPass(world),
     limits: SHAPE_LIMITS,
   };
 }
