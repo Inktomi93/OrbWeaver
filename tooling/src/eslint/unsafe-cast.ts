@@ -30,8 +30,6 @@ const PAGE_REALM = "runs in the page as a Playwright evaluate callback, where th
 // reads are checked, and a deeper re-spelling of the contract would be a second copy that drifts.
 const PAGE_SEAM = "a page read checked at the page→Node seam on its container and every field the Node side reads, then named as its contract";
 
-const RPG_PATCH_MERGE =
-  "a merge of a tool or hand patch over a snapshot state names the base's type before any check: every durable write parses the merged state with `rpgSnapshotStateSchema` first (`writeStagedSnapshotAndJournal`, `writeResyncedSnapshot` and the hand edit in `snapshot-edit.ts`)";
 const SHAPE_KEEPING_WALK =
   "a shape-keeping walk: every string leaf is replaced by a string and every array and plain object is rebuilt with the same members, so the caller's type holds for the copy";
 
@@ -198,10 +196,6 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     "Object.fromEntries(entries)": SHAPE_KEEPING_WALK,
     "stripHiddenSpans(value).content": SHAPE_KEEPING_WALK,
     "value.map((entry: unknown) => stripHiddenDeep(entry))": SHAPE_KEEPING_WALK,
-  },
-  "packages/server/src/domain/rpg/substrate/merge.ts": {
-    'mergeAt(base as Record<string, unknown>, patch, { locks: fieldLocks, sink: null }, "")': RPG_PATCH_MERGE,
-    'mergeAt(base as Record<string, unknown>, patch, { locks: fieldLocks, sink: suppressed }, "")': RPG_PATCH_MERGE,
   },
   "packages/client/src/data/use-gated-query.ts": {
     // biome-ignore lint/style/useNamingConvention: a home key is the cast operand's source text, here a module constant.
