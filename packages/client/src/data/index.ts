@@ -91,7 +91,6 @@ export { useOfferedSizePresets } from "./use-offered-size-presets.ts";
 export { useOpenRefinery } from "./use-open-refinery.ts";
 export type { PluginDisplayRow } from "./use-plugin-display-text.ts";
 export { usePluginDisplayText } from "./use-plugin-display-text.ts";
-export type { PluginFrameMint } from "./use-plugin-frame.ts";
 export { usePluginFrameMint } from "./use-plugin-frame.ts";
 export { usePluginMacroPlanes } from "./use-plugin-macro-planes.ts";
 export { usePromptMacroSuggestions } from "./use-prompt-macro-suggestions.ts";

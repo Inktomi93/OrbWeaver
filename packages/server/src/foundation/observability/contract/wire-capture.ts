@@ -10,8 +10,6 @@ export interface WireCaptureFilter {
   readonly limit?: number | undefined;
 }
 
-export type WireToolCall = WireOutcomeRow["toolCalls"][number];
-
 export type WireWarning = WireOutcomeRow["warnings"][number];
 
 /** The outcome ring's row: the wire row of `@orb/contracts/debug`, with the runner events still typed as the runner's. */
