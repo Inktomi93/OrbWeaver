@@ -13,6 +13,7 @@ import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
+import { ANY_TIER_ENFORCED, DOMAIN_ROWS, PLACED_FOLDERS, ranksBelow, rowsInside, tierEnforced } from "./tooling/src/floor/shared-facts/domain-tiers.ts";
 import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/floor/shared-facts/inference-tiers.ts";
 import { GROUPING_DIRS } from "./tooling/src/floor/shared-facts/module-shapes.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -2749,6 +2750,35 @@ const DOMAIN_AUTHORITY = [
   },
 ] satisfies IForbiddenRuleType[];
 
+// The domain tier rules, generated from DOMAIN_TIERS: one per row, so a file a row places imports a use port
+// (`ports/<folder>.ts`) only of its own folder or of a folder ranked strictly below the row. A `.needs.ts` port is
+// filled by an implement edge, lawful at any rank, so no rule reads it. A row's rule skips the longer rows inside it,
+// which carry their own rank. A tier's rules warn until its `enforced` flag is set.
+const PORTS = `${SRV}ports/`;
+const USE_PORT = `${PORTS}[^/.]+\\.ts$`;
+const rowPattern = (row: string): string => {
+  const file = row.endsWith(".ts");
+  const path = file || row.endsWith("/") ? row : `${row}/`;
+  return `${SRV}domain/${path.replaceAll(".", "\\.")}${file ? "$" : ""}`;
+};
+const DOMAIN_TIER_RULES = DOMAIN_ROWS.map((rank): IForbiddenRuleType => {
+  const lawful = [rank.folder, ...PLACED_FOLDERS.filter((below) => ranksBelow(below, rank)).map(({ folder }) => folder)];
+  const inside = rowsInside(rank.row);
+  return {
+    name: `domain-tier-${rank.tier}-${rank.row.replace(/\/$/u, "").replaceAll(/[/.]/gu, "-")}`,
+    severity: tierEnforced(rank) ? "error" : "warn",
+    from: { path: rowPattern(rank.row), ...(inside.length > 0 ? { pathNot: inside.map(rowPattern) } : {}) },
+    to: { path: USE_PORT, pathNot: `${PORTS}(?:${lawful.join("|")})\\.ts$` },
+  };
+});
+const DOMAIN_PLACEMENT: IForbiddenRuleType = {
+  name: "domain-tier-placement",
+  comment: "Every server domain folder has a DOMAIN_TIERS row: an unplaced folder has no rank to judge its server edges by.",
+  severity: ANY_TIER_ENFORCED ? "error" : "warn",
+  from: { path: `${SRV}domain/(?!(?:${PLACED_FOLDERS.map(({ folder }) => folder).join("|")})/)([^/]+)/` },
+  to: { path: SRV, pathNot: `${SRV}domain/$1/` },
+};
+
 // A script that reads an inference internal the public door does not export: per script, each file it reaches and why.
 const SCRIPT_INFERENCE_REACHES = {
   "scripts/measure-local-light-query.ts": {
@@ -3131,6 +3161,8 @@ const config = {
     UI_FRAME_MARKDOWN_FRAME_ONLY,
     ...SERVER_AUTHORITY,
     ...DOMAIN_AUTHORITY,
+    ...DOMAIN_TIER_RULES,
+    DOMAIN_PLACEMENT,
     ...EXECUTOR_BOUNDARIES,
     ...TOOLING_BOUNDARIES,
     ...HYGIENE,

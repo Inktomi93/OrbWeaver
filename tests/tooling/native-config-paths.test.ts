@@ -23,6 +23,9 @@ const BACKREFERENCE = /\$\d/u;
 const MODULE_SPECIFIER = /node_modules|node:|^\^(?:codemod:|@jitl\/)/u;
 // Rules whose subject file does not exist yet; native-package-test-mirror.test.ts plants one to prove the rule judges it.
 const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set(["tests-client-type-contracts-tier-doors", "tests-server-type-contracts-tier-doors"]);
+// The server ports tier does not exist yet; native-domain-tiers.test.ts plants it to prove the tier rules judge it. Only
+// a rule's `to` side is skipped: its `from` side names the tracked domain rows.
+const PLANTED_TIER = "^packages/server/src/ports/";
 
 // A dead pattern or alternative the config keeps on purpose, each with the reason, keyed `<rule> <path|pathNot>: <text>`.
 const KEPT_DEAD: ReadonlyMap<string, string> = new Map(
@@ -193,7 +196,8 @@ function deadBranches(pattern: string): readonly string[] {
 // whose subject a planting test creates all name nothing the tree can show.
 function judgedAgainstTree(rule: IForbiddenRuleType, sideKey: "from" | "to", pattern: string): boolean {
   const moduleSpecifier = sideKey === "to" && MODULE_SPECIFIER.test(pattern);
-  return !(PLANTED_ONLY.has(rule.name) || pattern.includes(BUILD_OUTPUT) || BACKREFERENCE.test(pattern) || moduleSpecifier);
+  const plantedTier = sideKey === "to" && pattern.startsWith(PLANTED_TIER);
+  return !(PLANTED_ONLY.has(rule.name) || plantedTier || pattern.includes(BUILD_OUTPUT) || BACKREFERENCE.test(pattern) || moduleSpecifier);
 }
 
 // What of a pattern names no tracked file: the whole pattern, or each alternative of an alternation that names none alone.

@@ -8,9 +8,11 @@
 // - The entities tier is banded: regex and world-info sit below character and preset, so codec edges inside the tier
 //   are judged.
 // - `enforced` turns a tier's dependency-cruiser rules from report-only into errors. Set it only when the compose census
-//   (`tooling/src/unwired/graph/tiers.ts`) reads zero refused edges for the tier; never list a known violation.
+//   (`tooling/src/unwired/graph/compose-edges.ts`) reads zero refused edges for the tier; never list a known violation.
+// - The rules read the server ports tier: `ports/<folder>.ts` holds the ops a folder provides, which only a higher rank
+//   may import; `ports/<folder>.needs.ts` holds the ports a folder declares for others to fill, which any rank may.
 // - A domain folder no row places is `unplaced`: the census reports its edges, and once any tier is enforced the
-//   placement rule in `.dependency-cruiser.ts` refuses the folder.
+//   placement rule, policy `domain-tier-placement`, refuses the folder.
 
 const DOMAIN_TIER_NAMES = ["base", "entities", "rooms", "features", "turns", "host", "aggregators"] as const;
 type DomainTierName = (typeof DOMAIN_TIER_NAMES)[number];
@@ -84,9 +86,19 @@ export interface DomainRank {
 
 const DOMAIN_ROOT = "packages/server/src/domain/";
 
-const ROWS: readonly Omit<DomainRank, "folder">[] = DOMAIN_TIERS.flatMap(({ tier, bands }, tierIndex) =>
-  bands.flatMap((rows, band) => rows.map((row) => ({ tier, tierIndex, band, row }))),
+/** Every row of {@link DOMAIN_TIERS} with its rank and folder, in tier order. */
+export const DOMAIN_ROWS: readonly DomainRank[] = DOMAIN_TIERS.flatMap(({ tier, bands }, tierIndex) =>
+  bands.flatMap((rows, band) => rows.map((row) => ({ tier, tierIndex, band, row, folder: row.split("/")[0] ?? row }))),
 );
+
+// Widened: every tier is `enforced: false` today, so the literal types would make each read a constant.
+const TIERS: readonly DomainTier[] = DOMAIN_TIERS;
+
+/** Whether any tier's rules are errors, which also turns the placement rule on. */
+export const ANY_TIER_ENFORCED = TIERS.some(({ enforced }) => enforced);
+
+/** Whether the tier of `rank` has its rules on. */
+export const tierEnforced = (rank: DomainRank): boolean => TIERS[rank.tierIndex]?.enforced === true;
 
 // A bare folder row matches the folder and everything in it; a sub-path row matches itself and, ending in `/`, below it.
 const covers = (row: string, path: string): boolean => path === row || path.startsWith(row.endsWith("/") || row.endsWith(".ts") ? row : `${row}/`);
@@ -109,12 +121,14 @@ export function domainRankOf(path: string): DomainRank | null {
     return null;
   }
   const inside = path.slice(DOMAIN_ROOT.length);
-  const found = ROWS.filter(({ row }) => covers(row, inside)).toSorted((a, b) => b.row.length - a.row.length)[0];
-  return found === undefined ? null : { ...found, folder };
+  return DOMAIN_ROWS.filter(({ row }) => covers(row, inside)).toSorted((a, b) => b.row.length - a.row.length)[0] ?? null;
 }
+
+/** The rows a row covers besides itself: the sub-paths a longer row takes from a bare folder or a split prefix. */
+export const rowsInside = (outer: string): readonly string[] => DOMAIN_ROWS.flatMap(({ row }) => (row !== outer && covers(outer, row) ? [row] : []));
 
 /** Whether rank `a` sits strictly below rank `b`. */
 export const ranksBelow = (a: DomainRank, b: DomainRank): boolean => a.tierIndex < b.tierIndex || (a.tierIndex === b.tierIndex && a.band < b.band);
 
-/** Every domain folder a bare row places, in tier order, with its rank. The ports-tier rules are built per folder. */
-export const PLACED_FOLDERS: readonly Omit<DomainRank, "folder">[] = ROWS.filter(({ row }) => !row.includes("/"));
+/** Every domain folder a bare row places, in tier order, with its rank. The ports files are one per placed folder. */
+export const PLACED_FOLDERS: readonly DomainRank[] = DOMAIN_ROWS.filter(({ row }) => !row.includes("/"));
