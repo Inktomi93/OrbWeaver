@@ -3,7 +3,7 @@
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GenerationProvenance } from "@orb/contracts/imagery";
-import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { test } from "@orb/testkit/node";
@@ -63,8 +63,8 @@ export const portraitTest = test.extend<{ portrait: PortraitFixture }>({
         generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
         server: { detectServer: false },
         routes: [
-          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-          { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+          { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+          { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
         ],
       },
     });

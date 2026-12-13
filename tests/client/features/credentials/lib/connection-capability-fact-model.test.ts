@@ -15,6 +15,7 @@ import {
   providerIdSchema,
   STRUCTURED_SHAPES,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
@@ -33,7 +34,7 @@ import {
 const WINDOW_ROW = factRowId(CONNECTION_EDITOR_FACT_KEYS["context-window"]);
 const ROUTE: RouteKey = {
   provider: providerIdSchema.parse(OPENROUTER_PROVIDER_ID),
-  wire: "openai-compat",
+  wire: WIRE.openaiCompat,
   api: null,
   path: null,
   nativeChat: null,

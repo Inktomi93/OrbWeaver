@@ -3,7 +3,7 @@
 // unchanged, each route's edit keyed by that route's identity.
 // @subject packages/client/src/features/user-admin/lib/admin-provider-model.ts
 
-import { adminRouteMatchOf, providerDefSchema, providerIdSchema } from "@orb/contracts/inference";
+import { adminRouteMatchOf, providerDefSchema, providerIdSchema, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { featureDraftsOf } from "#client/features/user-admin/lib/admin-provider-features.ts";
 import type { AdminProviderFormValues } from "#client/features/user-admin/lib/admin-provider-model.ts";
@@ -84,7 +84,7 @@ test("a task picked under another wire is dropped from the row, not refused", ()
   const [route] = HOSTED.routes;
   const draft = adminProviderDraft({
     ...HOSTED,
-    routes: [{ ...route, wire: "anthropic-messages", dialect: "", apis: ["anthropic-messages"], serves: ["chat", "embed"] }],
+    routes: [{ ...route, wire: WIRE.anthropicMessages, dialect: "", apis: ["anthropic-messages"], serves: ["chat", "embed"] }],
   });
   expect(draft).toMatchObject({ ok: true, row: { routes: [{ serves: ["chat"] }] } });
 });

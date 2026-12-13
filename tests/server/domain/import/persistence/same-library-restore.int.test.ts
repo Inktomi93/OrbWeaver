@@ -10,7 +10,7 @@
 // is found again too.
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PortableImportOutcome } from "@orb/contracts/portability";
 import { exportCharacterPath } from "@orb/contracts/portability";
@@ -212,8 +212,8 @@ async function generatePicture(root: ServerTestHarness, owner: Principal, pictur
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
       ],
     },
   });

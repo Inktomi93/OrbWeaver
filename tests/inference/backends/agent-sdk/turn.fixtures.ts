@@ -3,13 +3,14 @@
 // state the outcome of each rule the runner applies to a request; this file only builds the turn and reads the edge.
 import type { WireCapture } from "@orb/contracts/debug";
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { WIRE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { physicalSdkScenario, seedRecallRoom } from "@orb/testkit/node/composed";
 import { conformanceRoot, modelForWire } from "../../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
 
-export const MODEL = modelForWire("agent-sdk");
+export const MODEL = modelForWire(WIRE.agentSdk);
 const SESSION_ID = "7c1a0a8e-0f3b-4f55-9d0e-1c2b3a4d5e6f";
 const USAGE = { ["input_tokens"]: 4, ["output_tokens"]: 2, ["cache_read_input_tokens"]: 0, ["cache_creation_input_tokens"]: 0 };
 

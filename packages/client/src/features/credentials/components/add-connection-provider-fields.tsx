@@ -42,6 +42,7 @@ import {
   API_KEY_OPTIONAL_FIELD_NAME,
   CONNECTION_HEADERS_FIELD_NAME,
   CONNECTION_LABEL_FIELD_NAME,
+  CONNECTION_SERVER_URL_FIELD_NAME,
   keyRefusedNotice,
   keyUncheckedNotice,
   OWN_SERVER_COPY,
@@ -162,7 +163,7 @@ export function ProviderFields({
         <form.AppField name="baseUrl" listeners={{ onChange: onUrlEdited }}>
           {(field): ReactElement => (
             <field.TextField
-              label="Server URL"
+              label={CONNECTION_SERVER_URL_FIELD_NAME}
               description={SERVER_URL_HELP}
               placeholder={exampleBaseUrl(provider.id) ?? "http://host:port"}
               autoComplete="off"

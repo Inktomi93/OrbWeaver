@@ -128,6 +128,7 @@ test.for([
   ["an inline Keep step", "<Row><Button>Keep</Button><Button>Remove</Button></Row>"],
   ["an inline Cancel step", "<Row><Button>Cancel</Button><Button>Delete</Button></Row>"],
   ["an inline Cancel step by shared verb", "<Row><Button>{DIALOG_VERBS.cancel}</Button><Button>Delete</Button></Row>"],
+  ["an inline Keep step by shared verb", "<Row><Button>{DIALOG_VERBS.keep}</Button><Button>Delete</Button></Row>"],
   ["an inline Cancel step in a dialog close", "<Row><DialogClose render={<Button>Cancel</Button>} /><Button>Delete</Button></Row>"],
   ["an inline verb step in a dialog close", "<Row><AlertDialogClose render={<Button>{DIALOG_VERBS.cancel}</Button>} /><Button>Delete</Button></Row>"],
   ["an editing dialog", "<FormDialog submit={save}><Button>Remove</Button></FormDialog>"],

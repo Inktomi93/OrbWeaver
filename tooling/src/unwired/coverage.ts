@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { z } from "zod";
 import { EXIT } from "../floor/cli/exit-contract.ts";
 import { UsageError } from "../floor/cli/run-tool.ts";
@@ -34,7 +35,6 @@ export const INCOMPLETE_RUN = {
   noMap: "no-map",
 } as const;
 const NODE_ISTANBUL = "node-istanbul";
-const MS_PER_SECOND = 1000;
 const SECONDS_PER_HOUR = 3600;
 const SAMPLE_MS = MS_PER_SECOND;
 // A whole e2e or CT suite runs for hours on modest hardware; this ceiling only ends a hung run.

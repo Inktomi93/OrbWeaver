@@ -6,7 +6,7 @@
 // goes out as written, and a session key the user names replaces the chat's. The routing is the route's stated fact: a
 // vLLM Messages route, which states none, sends no session key for the same turn.
 import type { ChatApi, Wire } from "@orb/contracts/inference";
-import { builtinProvider, declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { builtinProvider, declaredCapabilitySchema, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
@@ -86,7 +86,7 @@ test.for(openRouterRoutes())("an OpenRouter $api turn whose connection excludes 
 test("a Messages route that states no upstream routing sends no session key for the same turn", async () => {
   const vllm = providerIdSchema.parse(VLLM_PROVIDER_ID);
   const { captured } = await driveChat(
-    { wire: "anthropic-messages", api: "anthropic-messages" },
+    { wire: WIRE.anthropicMessages, api: "anthropic-messages" },
     {
       script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
       providerId: vllm,

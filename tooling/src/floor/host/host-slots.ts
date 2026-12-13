@@ -45,6 +45,7 @@
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { refuseDirectInvocation } from "../cli/entrypoint.ts";
 import { processEnvValue } from "../process/process-env.ts";
 import { runTempBase } from "../process/run-temp-root.ts";
@@ -170,7 +171,6 @@ function defaultSleep(ms: number): Promise<void> {
 /** How often a blocked caller re-checks. Long enough to cost nothing (a whole verify run is minutes), short
  *  enough that a freed slot is picked up promptly. */
 const POLL_MS = 2000;
-const MS_PER_SECOND = 1000;
 /** A waiter rewrites its ticket on every poll, so a ticket this old belongs to a killed or frozen waiter
  *  (or a recycled pid) and is pruned. A pruned live waiter rewrites the same name and keeps its place. */
 const TICKET_STALE_MS = 30_000;

@@ -241,3 +241,9 @@ export function characterBookRestoredEntries(entryCount: number): string {
 
 /** The restore notice's door to the book it just wrote. */
 export const CHARACTER_OPEN_RESTORED_BOOK_NAME = "Open the book";
+
+/** The look tab's Surface colour field for the card's background. */
+export const CHARACTER_SURFACE_BACKGROUND_NAME = "Background";
+
+/** The library toolbar's toggle into bulk selection. */
+export const CHARACTER_SELECT_NAME = "Select";

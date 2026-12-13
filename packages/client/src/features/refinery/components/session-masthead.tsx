@@ -11,7 +11,7 @@ import type { ReactElement } from "react";
 import { DetailHeader } from "#components";
 import { testId, timeLib } from "#lib";
 import { selectCharacter, setActiveSection } from "#state";
-import { REFINERY_SCOPE_NAME, REFINERY_SESSION_STATE_NAME, refineryOpenCardName } from "../lib/refinery-names.ts";
+import { REFINERY_EDIT_SCOPE_NAME, REFINERY_SCOPE_NAME, REFINERY_SESSION_STATE_NAME, refineryOpenCardName } from "../lib/refinery-names.ts";
 import { scopeChipLabelOf } from "../lib/render-plan.ts";
 import { SESSION_STATUS_CHIP } from "../lib/verdict.ts";
 import { RefineryChip, RefinerySentenceChip } from "./refinery-chip.tsx";
@@ -63,7 +63,7 @@ export function SessionMasthead({
               Open card
             </Button>
             <Button variant="outline" onClick={onEditScope} size="sm">
-              Edit scope
+              {REFINERY_EDIT_SCOPE_NAME}
             </Button>
           </>
         }

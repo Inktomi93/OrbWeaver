@@ -11,6 +11,7 @@ import type { Capability, EmbeddingImageItem, EndpointFeatures } from "@orb/cont
 import {
   BUILTIN_PROVIDERS,
   CUSTOM_OPENAI_PROVIDER_ID,
+  DIALECT,
   declaredCapabilitySchema,
   declaredRouteKeysOf,
   EMBEDDING_FLOOR,
@@ -102,7 +103,7 @@ test("a fact that changes the vector space moves the generation id", () => {
   }
 });
 
-const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
+const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === DIALECT.openrouter);
 const EMBEDDING_MODEL = "vendor/embedding-model";
 const CONTEXT_LENGTH = 32_768;
 const KEY = "synthetic-openrouter-key";

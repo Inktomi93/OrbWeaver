@@ -19,11 +19,13 @@ import {
   homes,
   inlineUnionPairs,
   lazy,
+  libClusters,
   listSlotSurfacePaths,
   memberNamed,
   OWNED_ROOT_ACQUISITIONS,
   posixPath,
   productionModules,
+  sharedConstants,
   shellOwnedSlots,
 } from "@orb/tooling/eslint";
 import { TEST_WORLDS, worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
@@ -62,6 +64,7 @@ import {
   DB_SCHEMA_SOURCES,
   DOMAIN_CONTRACT_SOURCES,
   NODE_TOOL_SOURCE,
+  PACKAGE_SOURCE,
   REACT_SOURCE,
   SERVER_SOURCE_ROOT,
   SOURCE,
@@ -2025,6 +2028,8 @@ const localPlugin = createOrbPlugin({
     tokens: new Map(Object.entries(TOKENS).map(([key, { cssVar }]) => [cssVar, key])),
     media: new Map(Object.entries(MEDIA_QUERIES).map(([key, condition]) => [condition, key])),
   },
+  libClusters: lazy(() => libClusters(ROOT)),
+  sharedConstants: lazy(() => sharedConstants(ROOT)),
 });
 const APPEARANCE_LITERAL_FIXTURES = homes(
   "tests/tooling/eslint-appearance-name.test.ts",
@@ -2152,6 +2157,8 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       files: CLIENT_JSX_SOURCE,
       rules: { "orb/feature-classname-layout-only": "error", "orb/no-built-class-string": "error" },
     },
+    // A class run a shared @orb/ui lib constant owns is written as that constant (tooling/src/eslint/class-clusters.ts).
+    { files: REACT_SOURCE, rules: { "orb/no-hand-spelled-cluster": "error" } },
     {
       files: ["packages/client/src/**/*.{ts,tsx}"],
       ignores: homes("packages/client/src/state/entity-draft-store-implementation.ts", "packages/client/src/state/persisted-store-implementation.ts"),
@@ -2553,8 +2560,10 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       rules: { "orb/no-route-identity-branch": ["error", { scope: "inference" }] },
     },
     // A closed inference vocabulary's member is spelled once, at its home; every other site imports it (Spine-TypeScript-and-Patterns §3).
+    // The rule's own suite feeds its fixtures to a Linter as text, so it holds the spellings it probes.
     {
-      files: ["packages/inference/src/**/*.ts", "packages/contracts/src/inference/**/*.ts"],
+      files: [PACKAGE_SOURCE, ...TEST_TYPED_SOURCE],
+      ignores: ["tests/tooling/eslint-vocabulary-literal.test.ts", "playwright/**/*.d.{ts,mts,cts}"],
       rules: { "orb/vocabulary-literal": "error" },
     },
     // A chain that dispatches on a closed inference union ends in a never sink, so a new member fails `tsc` there
@@ -3000,7 +3009,15 @@ export default [
     plugins: { orb: localPlugin },
     rules: { "orb/no-hand-copied-label": ["error", { scope: "all" }] },
   },
+  // A package's copy text equal to a label its file may import is written as the label (tooling/src/eslint/test-labels.ts).
+  { files: [PACKAGE_SOURCE], plugins: { orb: localPlugin }, rules: { "orb/no-hand-copied-label": ["error", { scope: "source" }] } },
   { files: ["tests/**/*.{ts,tsx}"], plugins: { orb: localPlugin }, rules: { "orb/no-restated-roster": "error" } },
+  // A file-local copy of a constant a shared package's door exports imports it (tooling/src/eslint/shared-constants.ts).
+  {
+    files: [...SOURCE, ...NODE_TOOL_SOURCE, "tests/**/*.{ts,tsx}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-local-shared-constant": "error" },
+  },
   { files: ["tests/ui/**/*-stories.tsx", "tests/client/**/*-stories.tsx"], plugins: { orb: localPlugin }, rules: { "orb/ct-story-root-composition": "error" } },
   {
     files: ["tests/**/*-stories.tsx", "tests/**/*.stories.tsx"],

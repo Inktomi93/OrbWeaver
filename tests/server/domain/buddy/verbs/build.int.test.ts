@@ -18,7 +18,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { BuddyStepRecord } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME, buddyBashResultSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, EFFORT_SPELLING, OPENROUTER_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
@@ -159,8 +159,8 @@ const reasoningModel: Bind = async (root, principal) =>
       },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { effort: "reasoning_effort" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { effort: "reasoning_effort" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { effort: EFFORT_SPELLING.reasoningEffort } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { effort: EFFORT_SPELLING.reasoningEffort } },
       ],
     },
   });

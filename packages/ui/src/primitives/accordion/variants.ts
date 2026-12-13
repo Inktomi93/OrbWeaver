@@ -1,4 +1,4 @@
-import { DISABLED_STATE, FOCUS_RING, tv } from "#lib";
+import { DISABLED_STATE, FOCUS_RING, OPEN_TURN, tv } from "#lib";
 
 /**
  * Slot classes for the accordion (ui-package-design §5). Items are separated by `border-border`
@@ -14,7 +14,7 @@ export const accordionVariants = tv({
     trigger: `group flex flex-1 cursor-pointer items-center justify-between gap-block py-block text-title leading-title font-medium text-foreground outline-none ${DISABLED_STATE}
       ${FOCUS_RING}
     `,
-    chevron: "shrink-0 text-muted-foreground transition-transform duration-(--motion-base) ease-out-expo group-data-panel-open:rotate-180",
+    chevron: `shrink-0 text-muted-foreground ${OPEN_TURN}`,
     // `transition-all` was catching inherited non-compositor properties too (`scrollbarColor` —
     // the app's `[anim]` flagger convicted this panel OVER BUDGET on every fold). The panel only
     // ever animates `height` (the ratified lifecycle allowance, guide §4.2 item 3)

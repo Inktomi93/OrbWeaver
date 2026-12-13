@@ -21,11 +21,11 @@ import {
   freshDb,
   seedCorpusConnections,
   seedEmbeddingConnection,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
 
 const REBUILD_KINDS = ["index", "databank-reindex", "memory-backfill"] as const;
-const WORKLOAD_DEADLINE_MS = 60_000;
 const WORKLOAD_INSERT = 'insert into "workloads"';
 const REINDEX_SPAN = "embeddings.modelChangeReindex";
 const WORKLOADS_CHANGED = "workloadsChanged" satisfies UserBusEvent["type"];

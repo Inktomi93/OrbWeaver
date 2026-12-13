@@ -5,6 +5,7 @@ import {
   CONTROL_INLINE,
   DISABLED_FIELD_INK_NATIVE,
   DISABLED_FIELD_WITHIN,
+  FIELD_CONTROL_BOX,
   FIELD_STACK,
   FOCUS_RING_BARE,
   FOCUS_RING_WITHIN,
@@ -21,12 +22,7 @@ import {
 // bg-accent. --available-height/--anchor-width are Base UI Positioner-provided vars, not raw values.
 export const autocompleteVariants = tv({
   slots: {
-    inputGroup: [
-      "relative flex items-stretch rounded-control border border-input-border bg-field-fill text-foreground inline-full min-inline-0",
-      COLOR_MOTION,
-      FOCUS_RING_WITHIN,
-      DISABLED_FIELD_WITHIN,
-    ],
+    inputGroup: [`relative flex items-stretch ${FIELD_CONTROL_BOX}`, COLOR_MOTION, FOCUS_RING_WITHIN, DISABLED_FIELD_WITHIN],
     input: [
       // The transparent input spans the group's 1px edge itself (the NumberField input's own trick), so the box a finger lands on is the step's
       // whole height and not the box inside the border, two pixels short of the touch floor.

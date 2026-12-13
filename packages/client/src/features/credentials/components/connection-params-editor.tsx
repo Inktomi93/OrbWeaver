@@ -152,7 +152,13 @@ function ParamsBlock({ stored, busy, onPatch, focusForm }: ParamsBlockProps): Re
       ))}
       <Row align="end" gap="field" stackBelow="cq-32" alignBelow="stretch-cq-32">
         <Field className="min-inline-0" grow="fill" label={SERVER_PARAM_FIELD_NAMES.label}>
-          <Input autoComplete="off" onValueChange={(next): void => patch({ label: next })} placeholder="Mirostat tau" ref={labelInput} value={draft.label} />
+          <Input
+            autoComplete="off"
+            onValueChange={(next): void => patch({ label: next })}
+            placeholder={ADJUSTED_KNOB_NAMES.mirostatTau.label}
+            ref={labelInput}
+            value={draft.label}
+          />
         </Field>
         <Field className="min-inline-0" grow="fill" label={SERVER_PARAM_FIELD_NAMES.key}>
           <Input autoComplete="off" onValueChange={(next): void => patch({ key: next })} placeholder="mirostat_tau" value={draft.key} />

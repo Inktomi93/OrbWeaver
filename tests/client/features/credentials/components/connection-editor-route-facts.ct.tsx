@@ -6,7 +6,7 @@
 
 import { declaredRouteLabel, factRowId } from "@orb/client/lib";
 import type { DeclaredCapability, DeclaredRouteKey } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -41,7 +41,7 @@ const READS = [
   "connection.embedSpaceChangePreview",
 ] as const;
 const LABEL = "Own box";
-const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const satisfies DeclaredRouteKey;
+const CHAT_ROUTE = { wire: WIRE.openaiCompat, api: "chat-completions", path: null } as const satisfies DeclaredRouteKey;
 const SHARED_WINDOW = 32_000;
 const ROUTE_WINDOW = { typed: "64000", stored: 64_000 } as const;
 const WINDOW_KEYS = ["generation", "context", "window"] as const;

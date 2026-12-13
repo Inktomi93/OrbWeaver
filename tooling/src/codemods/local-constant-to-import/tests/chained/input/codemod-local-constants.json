@@ -1,0 +1,6 @@
+{
+  "moves": [
+    { "name": "SECOND", "expression": "MS_PER_SECOND", "binding": "MS_PER_SECOND", "from": "@orb/kit/time", "files": ["a.ts"] },
+    { "name": "MINUTE", "expression": "MS_PER_MINUTE", "binding": "MS_PER_MINUTE", "from": "@orb/kit/time", "files": ["a.ts"] }
+  ]
+}

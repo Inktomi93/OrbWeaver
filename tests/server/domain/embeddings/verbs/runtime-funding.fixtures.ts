@@ -1,6 +1,6 @@
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { FactsReach, ProviderId, Task, TokenPricing } from "@orb/contracts/inference";
-import { builtinProvider, declaredCapabilitySchema, RERANK_REQUEST, TASKS, taskDef } from "@orb/contracts/inference";
+import { builtinProvider, declaredCapabilitySchema, RERANK_REQUEST, TASKS, taskDef, WIRE } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import type { DbClient } from "@orb/db";
 import type { InferenceDeps, InferenceRuntime, ProviderExecutor, Resolved } from "@orb/inference";
@@ -349,7 +349,7 @@ export const test = baseTest.extend<
 });
 
 function speaksOpenAiCompat(providerId: LookupText<ProviderId>): boolean {
-  return builtinProvider(providerId)?.routes.some((route) => route.wire === "openai-compat" && route.path === undefined) === true;
+  return builtinProvider(providerId)?.routes.some((route) => route.wire === WIRE.openaiCompat && route.path === undefined) === true;
 }
 
 export async function fundingConnection<T extends Task>(args: {

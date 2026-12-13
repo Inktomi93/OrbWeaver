@@ -2,7 +2,7 @@
 // inspection shows no declared credential, even from an endpoint that echoes the request back.
 // @subject packages/inference/src/backends/openai-compat/diagnostics.ts
 
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OUTPUT_CAP_FIELD } from "@orb/contracts/inference";
 import { toError } from "@orb/kit/error-message";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -71,7 +71,7 @@ test("a Custom row's test request takes /chat/completions with the row's own bod
     model: "m",
     capability: generationCapability({ reasoning: { mode: "none", enabled: false } }),
     extras: { ["mirostat_tau"]: 5 },
-    declaredFeatures: { outputCapField: "max_completion_tokens" },
+    declaredFeatures: { outputCapField: OUTPUT_CAP_FIELD.maxCompletionTokens },
   });
 
   await root.app.runtime.executor.runChatTurn({

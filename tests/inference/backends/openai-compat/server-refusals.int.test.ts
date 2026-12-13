@@ -16,6 +16,7 @@ import {
   PARALLEL_TOOL_CALLS_FIELD,
   VLLM_PROVIDER_ID,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { ChatTool, SentIntent } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -75,7 +76,7 @@ test.for(CASES)(
   async ({ providerId, api, words, status, tools, asksSleep, fix }) => {
     const refusal = (): Response => Response.json({ error: { message: words, type: "invalid_request_error" } }, { status });
     const { error } = await driveRefusedChat(
-      { wire: "openai-compat", api },
+      { wire: WIRE.openaiCompat, api },
       { providerId, refusal, ...(asksSleep === true ? { asksSleep } : {}), ...(tools ? { tools: [TOOL] } : {}) },
     );
     if (error === null) {
@@ -88,7 +89,7 @@ test.for(CASES)(
 // The refusal's words state the server's fact; the control that fixes it is the client's to name, so no UI label rides here.
 test("a llama.cpp refusal of tools without --jinja states the tools-off fact and names no control of the client", async () => {
   const refusal = (): Response => Response.json({ error: { message: JINJA_WORDS, type: "invalid_request_error" } }, { status: HTTP_STATUS.badRequest });
-  const { error } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "llama-cpp", refusal, tools: [TOOL] });
+  const { error } = await driveRefusedChat({ wire: WIRE.openaiCompat, api: "chat-completions" }, { providerId: "llama-cpp", refusal, tools: [TOOL] });
   if (error === null) {
     throw new Error("the refused turn settled with a reply");
   }
@@ -99,7 +100,7 @@ test("a llama.cpp refusal of tools without --jinja states the tools-off fact and
 
 test("a template's role refusal names no control of the client, only the roles it refused", async () => {
   const refusal = (): Response => Response.json({ error: { message: TEMPLATE_WORDS, type: "invalid_request_error" } }, { status: HTTP_STATUS.badRequest });
-  const { error } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "llama-cpp", refusal });
+  const { error } = await driveRefusedChat({ wire: WIRE.openaiCompat, api: "chat-completions" }, { providerId: "llama-cpp", refusal });
   if (error === null) {
     throw new Error("the refused turn settled with a reply");
   }
@@ -115,7 +116,7 @@ const REASONING_CAP_WORDS =
 test("a LiteRouter 502 that says reasoning used up the output cap is one max_output refusal, never retried", async () => {
   const spelling: ErrorSpelling = "literouter-reasoning-cap";
   const refusal = (): Response => Response.json({ error: { message: REASONING_CAP_WORDS } }, { status: HTTP_STATUS.badGateway });
-  const { error, sent } = await driveRefusedChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: LITEROUTER_PROVIDER_ID, refusal });
+  const { error, sent } = await driveRefusedChat({ wire: WIRE.openaiCompat, api: "chat-completions" }, { providerId: LITEROUTER_PROVIDER_ID, refusal });
   if (error === null) {
     throw new Error("the refused turn settled with a reply");
   }
@@ -137,7 +138,7 @@ test("a LiteRouter 502 with other words is still retried and the turn answers", 
   const timer = observeRuntimeTimers();
   const cancel = new AbortController();
   const outcome = driveChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     {
       script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
       providerId: LITEROUTER_PROVIDER_ID,
@@ -171,11 +172,11 @@ test.for([
   { providerId: VLLM_PROVIDER_ID, api: "responses", warned: true },
 ] as const)("a $providerId $api turn that states an own-server feature warns that it was ignored: $warned", async ({ providerId, api, warned }) => {
   const { events } = await driveChat(
-    { wire: "openai-compat", api },
+    { wire: WIRE.openaiCompat, api },
     {
       script: { deltas: ["Hi"], stop: "stop", tokensIn: 3, tokensOut: 1 },
       providerId,
-      declared: { kind: "generation", routes: [{ route: { wire: "openai-compat", api, path: null }, features: { antislop: true } }] },
+      declared: { kind: "generation", routes: [{ route: { wire: WIRE.openaiCompat, api, path: null }, features: { antislop: true } }] },
       ...(providerId === VLLM_PROVIDER_ID ? { refusals: [(): Response => Response.json({ ["is_sleeping"]: false })] } : {}),
     },
   );
@@ -217,7 +218,7 @@ const FIELD_CASES: readonly FieldCase[] = [
 
 test.for(FIELD_CASES)("a 400 whose body names $name states its server fact: $fact", async ({ param, params, tools, sent: carried, fact }) => {
   const { error, sent } = await driveRefusedChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     { providerId: CUSTOM_OPENAI_PROVIDER_ID, capability: TOP_K_SERVER, params, refusal: refusedField(param), ...(tools === true ? { tools: [TOOL] } : {}) },
   );
   if (error === null) {
@@ -232,7 +233,7 @@ test("a 5xx whose body names a sampler the turn sent is a server fault the turn 
   const timer = observeRuntimeTimers();
   const cancel = new AbortController();
   const outcome = driveRefusedChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     {
       providerId: CUSTOM_OPENAI_PROVIDER_ID,
       capability: TOP_K_SERVER,
@@ -265,7 +266,7 @@ test.for([
 ] as const)("a template's role refusal on a turn run at $floor offers $fact", async ({ floor, fact }) => {
   const turns = { assistantPrefill: false, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: floor, explicitPromptCache: false };
   const { error } = await driveRefusedChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     {
       providerId: "llama-cpp",
       capability: chatCapability({ turns }),

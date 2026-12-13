@@ -44,6 +44,9 @@ import { useReactionsEnabled, useReactionsForVariant, useViewerSeatId } from "..
 import { useReattributeTarget } from "../hooks/use-reattribute-target.ts";
 import {
   MESSAGE_COPY_NAME,
+  MESSAGE_EDIT_NAME,
+  MESSAGE_FORK_NAME,
+  MESSAGE_REACTION_ADD_NAME,
   MESSAGE_REAPPLY_CONTINUATION_NAME,
   MESSAGE_UNDO_CONTINUATION_NAME,
   MESSAGE_VIEW_WIRE_TRACE_NAME,
@@ -274,13 +277,13 @@ export function MessageActionsRow({
             {editable ? (
               <MenuItem onClick={onEdit}>
                 <Icon icon={Pencil} size="sm" />
-                Edit message
+                {MESSAGE_EDIT_NAME}
               </MenuItem>
             ) : null}
             {editable ? (
               <MenuItem onClick={(): void => void onFork().catch(globalThis.reportError)}>
                 <Icon icon={GitFork} size="sm" />
-                Fork chat here
+                {MESSAGE_FORK_NAME}
               </MenuItem>
             ) : null}
             {editable ? <MessageDuplicateItem message={message} /> : null}
@@ -297,7 +300,7 @@ export function MessageActionsRow({
             {reactionsEnabled ? (
               <MenuItem onClick={(): void => setPickerOpen(true)}>
                 <Icon icon={FaceSlightlySmilingPlus} size="sm" />
-                Add a reaction
+                {MESSAGE_REACTION_ADD_NAME}
               </MenuItem>
             ) : null}
             <SavedRepliesItem message={message} greetingBound={greetingBound} onSelect={(): void => setSavedRepliesOpen(true)} />

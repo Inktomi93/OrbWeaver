@@ -7,7 +7,7 @@
 // completions route sends them. A route that cannot carry a feature, or a metered service, sends none of it and raises
 // `own_server_features_ignored` naming the feature. Each case reads the body the root's wire capture recorded.
 import type { ChatApi, OwnServerFeature, ProviderId, Wire } from "@orb/contracts/inference";
-import { ANTISLOP_FIELDS, CHAT_APIS, OWN_SERVER_FEATURES, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { ANTISLOP_FIELDS, CHAT_APIS, OWN_SERVER_FEATURES, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -34,18 +34,22 @@ interface Case {
 
 // One case per chat api, so an api added to the union fails `tsc` until it states its carriage here.
 const CASES: Readonly<Record<ChatApi, Case>> = {
-  "chat-completions": { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: true, phraseBan: true } },
+  "chat-completions": { wire: WIRE.openaiCompat, providerId: VLLM, carries: { samplerEnvelope: true, antislop: true, phraseBan: true } },
   // Both runners write the sampler body, but through the SDK's options, so the antislop fields have no body to ride.
-  responses: { wire: "openai-compat", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false, phraseBan: false } },
-  "anthropic-messages": { wire: "anthropic-messages", providerId: VLLM, carries: { samplerEnvelope: true, antislop: false, phraseBan: false } },
+  responses: { wire: WIRE.openaiCompat, providerId: VLLM, carries: { samplerEnvelope: true, antislop: false, phraseBan: false } },
+  "anthropic-messages": { wire: WIRE.anthropicMessages, providerId: VLLM, carries: { samplerEnvelope: true, antislop: false, phraseBan: false } },
   // A metered service drops every own-server feature.
   "google-generative-ai": {
-    wire: "google-generative-ai",
+    wire: WIRE.googleGenerativeAi,
     providerId: providerIdSchema.parse("google"),
     carries: { samplerEnvelope: false, antislop: false, phraseBan: false },
   },
   // The subscription is not metered, but its runner writes no sampler body.
-  "agent-sdk": { wire: "agent-sdk", providerId: providerIdSchema.parse("claude-sub"), carries: { samplerEnvelope: false, antislop: false, phraseBan: false } },
+  "agent-sdk": {
+    wire: WIRE.agentSdk,
+    providerId: providerIdSchema.parse("claude-sub"),
+    carries: { samplerEnvelope: false, antislop: false, phraseBan: false },
+  },
 };
 
 /** What each feature's turn states, and how its carriage reads off a captured body. */
@@ -102,7 +106,7 @@ async function featureTurn(
       params: turn.params,
       declared: { kind: "generation", routes: [{ route: { wire, api, path: null }, features: turn.declared }] },
       // The openai-compat runners ask a vLLM row's sleep probe before the turn; the Messages runner asks none.
-      ...(providerId === VLLM && wire === "openai-compat" ? { refusals: [(): Response => Response.json({ ["is_sleeping"]: false })] } : {}),
+      ...(providerId === VLLM && wire === WIRE.openaiCompat ? { refusals: [(): Response => Response.json({ ["is_sleeping"]: false })] } : {}),
     },
   );
 }
@@ -132,7 +136,7 @@ test.for(
 
 test("Anthropic's own Messages service is metered, so the envelope is refused by name there", async () => {
   const { captured, events } = await featureTurn("anthropic-messages", "samplerEnvelope", {
-    wire: "anthropic-messages",
+    wire: WIRE.anthropicMessages,
     providerId: providerIdSchema.parse("anthropic"),
   });
   expect(captured.length).toBeGreaterThan(0);

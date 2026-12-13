@@ -18,6 +18,7 @@ import {
   storedGenerationUsageSchema,
   tokenPricingSchema,
   unpricedCost,
+  WIRE,
 } from "@orb/contracts/inference";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -257,10 +258,10 @@ const PRICED = { costUsd: 0.01, costDetails: { totalUsd: 0.01 }, costProvenance:
 
 test("a call's cost is notional on a route that runs as a child process, from its route or a stored leg's historic wire", () => {
   expect(isNotionalLeg(legOf("agent-sdk"))).toBe(true);
-  expect(isNotionalLeg(legOf({ historic: "agent-sdk" }))).toBe(true);
+  expect(isNotionalLeg(legOf({ historic: WIRE.agentSdk }))).toBe(true);
   // The control: a hosted route and a hosted historic wire are metered.
   expect(isNotionalLeg(legOf("openai-compat"))).toBe(false);
-  expect(isNotionalLeg(legOf({ historic: "openai-compat" }))).toBe(false);
+  expect(isNotionalLeg(legOf({ historic: WIRE.openaiCompat }))).toBe(false);
 });
 
 test("a turn's cost sums its calls, unless one call has no cost, which gives its reason, or the calls mix cost bases", () => {

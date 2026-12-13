@@ -2,7 +2,7 @@
 // it, with that route's offer, and refused with the addressed route's cause where none does.
 // @subject packages/inference/src/plan/preset-carriage.ts
 import type { ProviderDefInput } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, DIALECT, providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { cachePolicyContextOf, presetCarriageOf, resolveChat } from "@orb/inference";
 import { makeGenerationRead, makeOutputRoute } from "@orb/testkit/iso";
@@ -77,9 +77,9 @@ const SEED_LAST: ProviderDefInput = {
   catalog: "url",
   metered: false,
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { prefill: "uncarried" } },
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], path: "/beta", features: { prefill: "prefix-flag" } },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"], features: { prefill: "uncarried" } },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"], path: "/beta", features: { prefill: "prefix-flag" } },
   ],
 };
 

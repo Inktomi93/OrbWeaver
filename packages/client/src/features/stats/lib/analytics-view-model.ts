@@ -26,7 +26,7 @@ import type { HistogramBucket } from "@orb/ui/histogram";
 import { qualifiedTitleName } from "@orb/ui/list-row";
 import { characterRowQualifier, ESTIMATE_MARK, estimateLabel, markEstimate, PROVIDER_WIRE_LABELS } from "#lib";
 import { approxDateLabel } from "./analytics-copy.ts";
-import { ANALYTICS_COST_LABEL_LEAD, ANALYTICS_COST_SHARE_UNKNOWN } from "./analytics-names.ts";
+import { ANALYTICS_COST_LABEL_LEAD, ANALYTICS_COST_SHARE_UNKNOWN, ANALYTICS_SORT_TIME_LABEL } from "./analytics-names.ts";
 
 /** Sun..Sat, index 0 = Sunday — matches the server's `dayOfWeek` / heatmap row ordering.
  *
@@ -38,7 +38,7 @@ export const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] 
  * client-facing names. One home for both the LIST surface's toggle and the header's shared-cache count key. */
 export const ANALYTICS_SORT_OPTIONS = [
   { id: "assistantTurns", label: "Replies" },
-  { id: "totalGenTimeMs", label: "Time" },
+  { id: "totalGenTimeMs", label: ANALYTICS_SORT_TIME_LABEL },
   { id: "swipes", label: "Swipes" },
   { id: "lastActivityAt", label: "Recent" },
 ] as const;

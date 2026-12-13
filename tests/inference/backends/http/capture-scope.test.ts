@@ -4,7 +4,7 @@
 // are the ones a capability cell matches by (`identity/route-key.ts`).
 
 import type { RouteKey } from "@orb/contracts/inference";
-import { declaredPathSchema, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { declaredPathSchema, OPENAI_PROVIDER_ID, providerIdSchema, WIRE } from "@orb/contracts/inference";
 import type { InferenceTurnId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
@@ -23,7 +23,7 @@ const TURN_4 = ids.typeId(ID_PREFIX.inferenceTurn);
 
 const ANTHROPIC: RouteKey = {
   provider: providerIdSchema.parse("anthropic"),
-  wire: "anthropic-messages",
+  wire: WIRE.anthropicMessages,
   api: "anthropic-messages",
   path: null,
   nativeChat: null,
@@ -31,7 +31,7 @@ const ANTHROPIC: RouteKey = {
 };
 const OPENAI: RouteKey = {
   provider: providerIdSchema.parse(OPENAI_PROVIDER_ID),
-  wire: "openai-compat",
+  wire: WIRE.openaiCompat,
   api: "chat-completions",
   path: null,
   nativeChat: null,
@@ -46,13 +46,13 @@ test("a scope with nothing armed admits no send", () => {
   const scope = createWireCaptureScope();
   expect(scope.admits(send(ANTHROPIC, TURN_1))).toBe(false);
   // The control: the same scope, armed for that route, admits the same send.
-  scope.arm({ route: { wire: "anthropic-messages" } }, 1);
+  scope.arm({ route: { wire: WIRE.anthropicMessages } }, 1);
   expect(scope.admits(send(ANTHROPIC, TURN_2))).toBe(true);
 });
 
 test("a route target admits its route for the armed number of turns and no other route", () => {
   const scope = createWireCaptureScope();
-  scope.arm({ route: { wire: "anthropic-messages" } }, 2);
+  scope.arm({ route: { wire: WIRE.anthropicMessages } }, 2);
   expect(scope.admits(send(ANTHROPIC, TURN_1)), "the first turn").toBe(true);
   expect(scope.admits(send(OPENAI, TURN_2)), "another route's turn").toBe(false);
   expect(scope.admits(send(ANTHROPIC, TURN_3)), "the second turn").toBe(true);
@@ -74,7 +74,7 @@ test("a route target that names a path admits that path of its api and not the s
 
 test("a second send of a counted turn rides free past the budget, while the spent target leaves the armed list", () => {
   const scope = createWireCaptureScope();
-  scope.arm({ route: { wire: "anthropic-messages" } }, 1);
+  scope.arm({ route: { wire: WIRE.anthropicMessages } }, 1);
   expect(scope.admits(send(ANTHROPIC, TURN_1))).toBe(true);
   expect(scope.armed()).toEqual([]);
   expect(scope.admits(send(ANTHROPIC, TURN_1)), "the retry of the counted turn").toBe(true);
@@ -83,18 +83,18 @@ test("a second send of a counted turn rides free past the budget, while the spen
 
 test("the next arm drops a spent target, so its last turn no longer rides", () => {
   const scope = createWireCaptureScope();
-  scope.arm({ route: { wire: "anthropic-messages" } }, 1);
+  scope.arm({ route: { wire: WIRE.anthropicMessages } }, 1);
   expect(scope.admits(send(ANTHROPIC, TURN_1))).toBe(true);
   // The control: before the next arm, the spent target still takes its own turn's retry.
   expect(scope.admits(send(ANTHROPIC, TURN_1))).toBe(true);
-  scope.arm({ route: { wire: "openai-compat" } }, 1);
+  scope.arm({ route: { wire: WIRE.openaiCompat } }, 1);
   expect(scope.admits(send(ANTHROPIC, TURN_1)), "the spent target is gone").toBe(false);
   expect(scope.armed()).toEqual([{ target: { route: { wire: "openai-compat" } }, remaining: 1 }]);
 });
 
 test("a call with no turn id of its own spends one turn each", () => {
   const scope = createWireCaptureScope();
-  scope.arm({ route: { wire: "openai-compat" } }, 2);
+  scope.arm({ route: { wire: WIRE.openaiCompat } }, 2);
   expect(scope.admits(send(OPENAI, undefined))).toBe(true);
   expect(scope.admits(send(OPENAI, undefined))).toBe(true);
   expect(scope.admits(send(OPENAI, undefined))).toBe(false);
@@ -110,7 +110,7 @@ test("a connection target admits that connection's sends on every route and no o
 
 test("disarming stops every target", () => {
   const scope = createWireCaptureScope();
-  scope.arm({ route: { wire: "openai-compat" } }, 3);
+  scope.arm({ route: { wire: WIRE.openaiCompat } }, 3);
   expect(scope.admits(send(OPENAI, TURN_1)), "armed").toBe(true);
   scope.disarm();
   expect(scope.admits(send(OPENAI, TURN_2))).toBe(false);
@@ -118,5 +118,5 @@ test("disarming stops every target", () => {
 });
 
 test.each([0, -1, 1.5, Number.NaN])("arming for %s turns is refused", (turns) => {
-  expect(() => createWireCaptureScope().arm({ route: { wire: "openai-compat" } }, turns)).toThrow(/whole number of turns of at least 1/u);
+  expect(() => createWireCaptureScope().arm({ route: { wire: WIRE.openaiCompat } }, turns)).toThrow(/whole number of turns of at least 1/u);
 });

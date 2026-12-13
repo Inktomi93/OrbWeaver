@@ -195,7 +195,7 @@ export function ImpersonateStopButton({ onStop }: { readonly onStop: () => void 
           </GlyphButton>
         }
       />
-      <TooltipPopup side="top">Stop drafting your line</TooltipPopup>
+      <TooltipPopup side="top">{IMPERSONATE_STOP_LABEL}</TooltipPopup>
     </Tooltip>
   );
 }

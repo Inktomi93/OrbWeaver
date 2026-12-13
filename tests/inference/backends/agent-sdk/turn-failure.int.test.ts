@@ -5,6 +5,8 @@
 // fail-fast on a futile runtime retry, and the finish reason a finished turn records. The scripted child writes the
 // protocol frames and the real runner reduces them through `runChatTurn`. The vendor's unions live in a package no test
 // world imports, so each table states its values by name; `verify.ts` keeps the switch itself exhaustive.
+
+import { WIRE } from "@orb/contracts/inference";
 import type { ChatResult, ProviderErrorKind } from "@orb/inference";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -16,7 +18,7 @@ import { conformanceRoot, modelForWire } from "../../conformance/runtime.fixture
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const SESSION_ID = "7c1a0a8e-0f3b-4f55-9d0e-1c2b3a4d5e6f";
-const MODEL = modelForWire("agent-sdk");
+const MODEL = modelForWire(WIRE.agentSdk);
 const NOTICE = "API Error: the runtime's own failure notice";
 const USAGE = { ["input_tokens"]: 4, ["output_tokens"]: 2, ["cache_read_input_tokens"]: 0, ["cache_creation_input_tokens"]: 0 };
 // An absolute epoch second the rate-limit event names; the error carries it as milliseconds.

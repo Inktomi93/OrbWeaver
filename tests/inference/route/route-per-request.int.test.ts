@@ -9,11 +9,14 @@
 import type { ChatApi, ConflictRowId, DeclaredCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
+  DIALECT,
   declaredCapabilitySchema,
+  EFFORT_SPELLING,
   OPENAI_PROVIDER_ID,
   providerIdSchema,
   VLLM_PROVIDER_ID,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved, SentIntent } from "@orb/inference";
@@ -428,8 +431,8 @@ const PLAIN_THEN_PREFIX: ProviderDefInput = {
   catalog: "url",
   metered: false,
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { prefill: "none" } },
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], path: "/beta", features: { prefill: "prefix-flag" } },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"], features: { prefill: "none" } },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"], path: "/beta", features: { prefill: "prefix-flag" } },
   ],
 };
 const SEED = "AUTHORED-SEED";
@@ -472,8 +475,8 @@ const DISPLAY_SPLIT: ProviderDefInput = {
   catalog: "url",
   metered: false,
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { effort: "reasoning_effort" } },
-    { wire: "anthropic-messages", apis: ["anthropic-messages"], path: "/anthropic" },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"], features: { effort: EFFORT_SPELLING.reasoningEffort } },
+    { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"], path: "/anthropic" },
   ],
 };
 
@@ -515,8 +518,8 @@ const NO_EFFORT_FIELD: ProviderDefInput = {
   catalog: "url",
   metered: false,
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-    { wire: "anthropic-messages", apis: ["anthropic-messages"], path: "/anthropic" },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+    { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"], path: "/anthropic" },
   ],
 };
 
@@ -590,7 +593,7 @@ test("every Google chat id on auto stays on the native route at no effort, off a
         systemPrompt: { static: "You are a fixture.", dynamic: "" },
         history: [USER_LINE],
       });
-      if (routed.connection.api !== "google-generative-ai") {
+      if (routed.connection.api !== WIRE.googleGenerativeAi) {
         moved.push(`${model} ${intent.effort ?? "unset"} -> ${routed.connection.api}`);
       }
     }

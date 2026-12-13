@@ -5,7 +5,7 @@
 // window unknown. A pinned model states its window, and a preset's Max context states one for the chat; both are the
 // controls, so the refusal and the flag are about the guess and not about the route. The connection's own override is
 // the remedy the refusal names: it states the window, so the familiar hatches.
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, WIRE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -75,8 +75,8 @@ async function nativeRoom(pin: number | undefined, maxContextTokens: number | un
       generation: { tools: { parallel: false }, ...(window === undefined ? {} : { context: { window } }) },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { nativeChat: "ollama" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { nativeChat: "ollama" } },
       ],
     },
   });

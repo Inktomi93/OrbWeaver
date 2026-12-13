@@ -5,6 +5,7 @@ import type { CreateCharacterInput } from "@orb/contracts/character";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { GroupConfigInput } from "@orb/contracts/chat";
 import type { DeclaredCapability, EndpointFeatures } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { CreatePersonaInput } from "@orb/contracts/persona";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
@@ -31,8 +32,8 @@ export function declared(features: EndpointFeatures, sampling?: Sampling): Decla
     generation: { input: ["text", "image"], context: { window: 32_000 }, output: { structured: ["schema"] }, ...(sampling === undefined ? {} : { sampling }) },
     server: { detectServer: false },
     routes: [
-      { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { structuredMode: "guided-decoding", ...features } },
-      { route: { wire: "openai-compat", api: null, path: null }, features: { structuredMode: "guided-decoding", ...features } },
+      { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { structuredMode: "guided-decoding", ...features } },
+      { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { structuredMode: "guided-decoding", ...features } },
     ],
   };
 }

@@ -13,6 +13,7 @@ import {
   primaryRoute,
   providerDefSchema,
   VLLM_PROVIDER_ID,
+  WIRE,
 } from "@orb/contracts/inference";
 import { makeProviderRow } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -47,7 +48,7 @@ test("an entry for a route the row lacks, or a second entry for one route, is re
   expect(row.declared?.routes).toEqual([PRICED]);
 
   // The entries carry the features a draft may carry, so the draft check reaches the route rule rather than the draft shape.
-  const foreign: DeclaredRoute = { route: { wire: "anthropic-messages", api: "anthropic-messages", path: null }, features: PRICED.features };
+  const foreign: DeclaredRoute = { route: { wire: WIRE.anthropicMessages, api: "anthropic-messages", path: null }, features: PRICED.features };
   const strayPath: DeclaredRoute = { route: declaredRouteKeySchema.parse({ ...CHAT_ROUTE, path: "/beta" }), features: PRICED.features };
   for (const routes of [[foreign], [strayPath], [PRICED, PRICED]]) {
     const created = await refusalOf(root.services.connection.create({ ...fields, declared: declaring(routes) }));
@@ -75,11 +76,11 @@ test("a route as a whole is refused where every task it carries is addressed by 
   const principal = await root.principalFor(root.ownerId);
   const fields = { principal, providerId: VLLM_PROVIDER_ID, credentialId: null, baseUrl: LOCAL_BASE, model: "owned-model" } as const;
   // vLLM's Messages route carries chat tasks only, so nothing resolves on it with no api.
-  const whole: DeclaredRoute = { route: { wire: "anthropic-messages", api: null, path: null }, extras: { seed: 1 } };
+  const whole: DeclaredRoute = { route: { wire: WIRE.anthropicMessages, api: null, path: null }, extras: { seed: 1 } };
   await expect(root.services.connection.create({ ...fields, declared: declaring([whole]) })).rejects.toMatchObject(refusal);
   // The control: the same route under its api, and the chat route as a whole, which an embedding resolves on.
   const named: DeclaredRoute = { ...whole, route: { ...whole.route, api: "anthropic-messages" } };
-  const embedding: DeclaredRoute = { route: { wire: "openai-compat", api: null, path: null }, extras: { seed: 2 } };
+  const embedding: DeclaredRoute = { route: { wire: WIRE.openaiCompat, api: null, path: null }, extras: { seed: 2 } };
   const row = await root.services.connection.create({ ...fields, declared: declaring([named, embedding]) });
   expect(row.declared?.routes).toEqual([named, embedding]);
 });

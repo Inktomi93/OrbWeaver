@@ -53,3 +53,6 @@ export function libraryScopeNotice(reason: string): string {
 
 /** Why the Models tab reads the whole library. */
 export const ANALYTICS_MODELS_SCOPE_REASON = "Model usage is rolled up per model, with no per-character breakdown to narrow to.";
+
+/** The leaderboard's sort by total generation time. */
+export const ANALYTICS_SORT_TIME_LABEL = "Time";

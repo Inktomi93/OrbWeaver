@@ -4,6 +4,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { DeclaredCapability } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { jsonValueSchema } from "@orb/kit/json";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
@@ -29,8 +30,8 @@ const ANTISLOP: DeclaredCapability = {
   generation: { input: ["text"], context: { window: 32_000 } },
   server: { detectServer: false },
   routes: [
-    { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
-    { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+    { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { antislop: true } },
+    { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { antislop: true } },
   ],
 };
 

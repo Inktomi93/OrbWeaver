@@ -4,7 +4,7 @@
 
 import type { BUDDY_HATCH_MIRRORS } from "@orb/contracts/buddy";
 import { BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT } from "@orb/testkit/node/composed";
@@ -37,8 +37,8 @@ export async function drawer(
       generation: { image: { edit: true }, context: { window: 32_000 }, output: { modalities: ["image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
       ],
     },
   });

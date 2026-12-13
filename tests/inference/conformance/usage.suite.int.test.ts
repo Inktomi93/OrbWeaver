@@ -3,7 +3,7 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";
 import type { ChatApi, UnpricedReason, Wire } from "@orb/contracts/inference";
-import { unpricedReasonOf } from "@orb/contracts/inference";
+import { unpricedReasonOf, WIRE } from "@orb/contracts/inference";
 
 import { expect, test } from "@orb/testkit/node";
 
@@ -14,7 +14,7 @@ import { CONFORMANCE_CHAT_ROUTES, CONTEXT_WINDOW, cellTest, driveChat, MAX_OUTPU
 const COST_BEARING: ChatScript = { deltas: ["ok"], stop: "stop", tokensIn: 1000, tokensOut: 500, costUsd: 0.0042 };
 
 function scriptFor(wire: Wire): ChatScript {
-  return wire === "anthropic-messages" ? { ...COST_BEARING, stop: "end_turn" } : COST_BEARING;
+  return wire === WIRE.anthropicMessages ? { ...COST_BEARING, stop: "end_turn" } : COST_BEARING;
 }
 
 for (const route of CONFORMANCE_CHAT_ROUTES) {
@@ -48,7 +48,7 @@ const CACHED = { deltas: ["ok"], stop: "stop", tokensIn: 18_580, tokensOut: 20, 
 
 for (const route of CONFORMANCE_CHAT_ROUTES) {
   cellTest(route, "chat", "tokensIn is the whole prompt, so the cache read is a part of it", async () => {
-    const script = route.wire === "anthropic-messages" ? { ...CACHED, stop: "end_turn" } : CACHED;
+    const script = route.wire === WIRE.anthropicMessages ? { ...CACHED, stop: "end_turn" } : CACHED;
     const { turn } = await driveChat(route, { script });
     expect(turn.usage.tokensIn).toBe(CACHED.tokensIn);
     expect(turn.usage.cacheReadTokens).toBe(CACHED.cacheRead);

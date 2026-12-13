@@ -264,3 +264,6 @@ export const WIRE_WORD_CUTS_GLOSS =
   "Each listed phrase the phrase ban cut from this reply, in order. The model was asked again from just before it. Only you see the phrases; the room sees how many.";
 /** What the cut list holds, for its copy and search controls. */
 export const WIRE_WORD_CUTS_WHAT = "cut phrases";
+
+/** The gallery picker's sort order toggle group. */
+export const GALLERY_ORDER_NAME = "Order";

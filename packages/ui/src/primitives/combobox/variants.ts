@@ -16,6 +16,7 @@ import {
   OVERLAY_MOTION,
   POPUP_SURFACE,
   TITLE_FLOOR,
+  TONE_TINT,
   tv,
 } from "#lib";
 
@@ -91,8 +92,8 @@ export const comboboxVariants = tv({
     // (the chip stamps `data-tone`). Colour is never the whole signal: such a chip carries its description too.
     chipTone: {
       neutral: {},
-      destructive: { chip: "bg-tone-tint text-tone-text-on-tint" },
-      warning: { chip: "bg-tone-tint text-tone-text-on-tint" },
+      destructive: { chip: TONE_TINT },
+      warning: { chip: TONE_TINT },
     },
   },
   defaultVariants: { size: "sm", chipTone: "neutral" },

@@ -6,7 +6,7 @@
 // still saves with the statement carried is `tests/server/domain/connection/verbs/declared-routes.int.test.ts`.
 
 import type { DeclaredRoute } from "@orb/contracts/inference";
-import { adminRouteMatchOf, declaredRouteKeySchema, providerDefSchema } from "@orb/contracts/inference";
+import { adminRouteMatchOf, declaredRouteKeySchema, providerDefSchema, WIRE } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { noticeToast, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -42,9 +42,9 @@ const READS = [
 ] as const;
 const LABEL = "Own two-api box";
 const BETA = "/beta";
-const CHAT_ENTRY: DeclaredRoute = { route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { seed: 1 } };
+const CHAT_ENTRY: DeclaredRoute = { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, extras: { seed: 1 } };
 const RESPONSES_ENTRY: DeclaredRoute = {
-  route: { wire: "openai-compat", api: "responses", path: null },
+  route: { wire: WIRE.openaiCompat, api: "responses", path: null },
   capability: { generation: { context: { window: 32_000 } } },
   extras: { seed: 2 },
 };

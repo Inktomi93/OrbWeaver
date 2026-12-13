@@ -17,6 +17,7 @@ import {
   createCorpusHarness,
   createCorpusProviderExecution,
   plantFactlessEmbedGenerations,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Locator, PlaywrightTestArgs } from "@playwright/test";
 import { VECTOR_WIDTH_FACT_NAME } from "#client/features/credentials/lib/credentials-names.ts";
@@ -145,8 +146,6 @@ async function refusedWidthPick({ mount, page }: Pick<PlaywrightTestArgs, "mount
   expect(await caller.connection.get({ connectionId: boundId })).toEqual(stored);
   return { before: shape, after: pickerAfter, line };
 }
-
-const WORKLOAD_DEADLINE_MS = 60_000;
 
 type CorpusRoot = Awaited<ReturnType<typeof createCorpusHarness>>;
 

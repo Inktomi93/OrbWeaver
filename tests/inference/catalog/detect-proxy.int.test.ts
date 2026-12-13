@@ -5,7 +5,7 @@
 // @subject packages/inference/src/catalog/detect.ts
 // @subject packages/inference/src/resolve/behave-as.ts
 import type { Capability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, contextLimitSource, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, contextLimitSource, requireGenerationRead, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
@@ -358,8 +358,8 @@ test("a connection's declared sampler envelope and antislop survive detection be
     declared: {
       kind: "generation",
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
       ],
     },
   });

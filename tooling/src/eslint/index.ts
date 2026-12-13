@@ -4,6 +4,8 @@ import { browserNoNodeGlobalsRule, rawEgressRule, rawHttpClientRule, sessionChan
 import { blindCatchRule, detachedWorkRule } from "./async.ts";
 import { browserSupportRule } from "./browser-support.ts";
 import { noHandCauseWalkRule } from "./cause-walk.ts";
+import type { LibCluster } from "./class-clusters.ts";
+import { noHandSpelledClusterRule } from "./class-clusters.ts";
 import { CLIENT_DATA_RESTRICTIONS, effectOnSharedSelectionRule } from "./client-data-policy.ts";
 import { closedModelIdsRule } from "./closed-model-ids.ts";
 import { closedUnionDispatchRule } from "./closed-union-dispatch.ts";
@@ -54,6 +56,8 @@ import {
   TABLE_IMPORT_RESTRICTIONS,
   TURN_IDENTITY_RESTRICTIONS,
 } from "./security-policy.ts";
+import type { SharedConstant } from "./shared-constants.ts";
+import { noLocalSharedConstantRule } from "./shared-constants.ts";
 import type { OrbRule } from "./syntax.ts";
 import { restrictionRule } from "./syntax.ts";
 import { ctNegativeOnlyCaseRule } from "./test-absence.ts";
@@ -157,6 +161,8 @@ export { kebab } from "../floor/shared-facts/kebab.ts";
 export { packageNameOf } from "../floor/shared-facts/package-names.ts";
 export { placementOf, tierRank } from "../floor/shared-facts/placement.ts";
 export { SEALED_NAME } from "../floor/shared-facts/sealed-names.ts";
+export type { LibCluster } from "./class-clusters.ts";
+export { libClusters } from "./class-clusters.ts";
 export { intentColorRecipe } from "./css/intent-color-recipe.ts";
 export { authorClassIgnores } from "./css-classes.ts";
 export { inlineUnionPairs } from "./inline-union.ts";
@@ -198,6 +204,8 @@ export {
 } from "./port-ownership/restated-port.ts";
 export { JOINT_BATCH_RULINGS, jointBatchRulingOf } from "./port-ownership/ruled-ops.ts";
 export { lazy, productionModules } from "./production-modules.ts";
+export type { SharedConstant } from "./shared-constants.ts";
+export { sharedConstants } from "./shared-constants.ts";
 export { shellOwnedSlots } from "./shell-slots.ts";
 export { homeReasons, homes, memberNamed, posixPath } from "./syntax.ts";
 export { exportedLabels, exportedProductionValues } from "./test-labels.ts";
@@ -314,6 +322,10 @@ export function createOrbPlugin(options: {
   intentColors: readonly string[];
   /** The `TOKENS` and `MEDIA_QUERIES` spellings a test reads instead of typing. */
   cssVocabulary: CssVocabulary;
+  /** The shared `@orb/ui` lib class clusters, read on the rule's first file; `no-hand-spelled-cluster` reads them. */
+  libClusters: () => readonly LibCluster[];
+  /** The literals the shared packages' doors export, by value; `no-local-shared-constant` reads them. */
+  sharedConstants: () => ReadonlyMap<string, readonly SharedConstant[]>;
 }): {
   rules: Record<string, OrbRule>;
   processors: Record<string, Linter.Processor>;
@@ -334,6 +346,8 @@ export function createOrbPlugin(options: {
       "custom-property-declared": customPropertyDeclaredRule(options.customProperties),
       "feature-classname-layout-only": featureClassNameLayoutOnlyRule(options.classifyClass, options.propOwners),
       "no-built-class-string": noBuiltClassStringRule,
+      "no-hand-spelled-cluster": noHandSpelledClusterRule(options.libClusters),
+      "no-local-shared-constant": noLocalSharedConstantRule(options.sharedConstants),
       "text-voice-only": textVoiceOnlyRule,
       ...Object.fromEntries(PRINCIPAL_RULES.map(({ id, rule }) => [id, rule] as const)),
       "ui-ct-no-color-literal": uiCtColorRule,

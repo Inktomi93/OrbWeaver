@@ -8,7 +8,7 @@
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
 import type { EchoSpelling } from "@orb/contracts/inference";
-import { ECHO_SPELLINGS } from "@orb/contracts/inference";
+import { ECHO_SPELLINGS, WIRE } from "@orb/contracts/inference";
 import type { InferenceDeps } from "@orb/inference";
 import { ownText } from "@orb/inference";
 import { createFrozenClock, present, testModelId, testProviderId } from "@orb/testkit/iso";
@@ -77,7 +77,7 @@ function scripted(
       chatId: undefined,
       buddyStep: undefined,
       api: "chat-completions",
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       providerId: PROVIDER,
       model: MODEL,
       reply,

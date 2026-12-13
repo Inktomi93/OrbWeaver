@@ -3,12 +3,11 @@
 // duration relative to now, and `retry-after` (seconds or a date) rides either. The snapshot names the tightest axis,
 // reads `allowed_warning` from 0.8 utilization up, and is null when no known family is present.
 
+import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import { rateLimitCanaryEvent, rateLimitFromHeaders, retryAfterResetsAt } from "#inference/backends/http/rate-limit-headers.ts";
 
 const NOW = Date.parse("2026-12-07T10:00:00Z");
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
 
 test("the OpenAI family names its tightest axis, reads the Go duration relative to now, and warns from 0.8", () => {
   const snapshot = rateLimitFromHeaders(
@@ -28,7 +27,7 @@ test("the OpenAI family names its tightest axis, reads the Go duration relative 
     rateLimitType: "requests",
     utilization: 0.9,
     surpassedThreshold: 0.8,
-    resetsAt: NOW + 6 * MINUTE,
+    resetsAt: NOW + 6 * MS_PER_MINUTE,
   });
 });
 
@@ -55,7 +54,13 @@ test("the Anthropic family reads its RFC 3339 reset, and a header name in any le
     NOW,
   );
 
-  expect(snapshot).toMatchObject({ status: "allowed", rateLimitType: "tokens", utilization: 0.25, surpassedThreshold: undefined, resetsAt: NOW + 5 * MINUTE });
+  expect(snapshot).toMatchObject({
+    status: "allowed",
+    rateLimitType: "tokens",
+    utilization: 0.25,
+    surpassedThreshold: undefined,
+    resetsAt: NOW + 5 * MS_PER_MINUTE,
+  });
 });
 
 test("the warning starts at exactly 0.8 and the canary event is raised only from there", () => {
@@ -70,7 +75,7 @@ test("the warning starts at exactly 0.8 and the canary event is raised only from
     at: NOW,
     status: "allowed_warning",
     rateLimitType: "requests",
-    resetsAt: NOW + SECOND,
+    resetsAt: NOW + MS_PER_SECOND,
     utilization: 0.8,
     isUsingOverage: undefined,
   });
@@ -100,17 +105,17 @@ test("retry-after alone is a reset with no axis to size it, in seconds or as an 
     status: "allowed",
     rateLimitType: undefined,
     utilization: undefined,
-    resetsAt: NOW + 30 * SECOND,
+    resetsAt: NOW + 30 * MS_PER_SECOND,
   });
-  expect(rateLimitFromHeaders({ "retry-after": "Mon, 07 Dec 2026 10:01:00 GMT" }, NOW)?.resetsAt).toBe(NOW + MINUTE);
+  expect(rateLimitFromHeaders({ "retry-after": "Mon, 07 Dec 2026 10:01:00 GMT" }, NOW)?.resetsAt).toBe(NOW + MS_PER_MINUTE);
   expect(rateLimitFromHeaders({ "retry-after": "tomorrow" }, NOW)).toBeNull();
 
   const axisWithoutReset = rateLimitFromHeaders({ "x-ratelimit-limit-requests": "10", "x-ratelimit-remaining-requests": "9", "retry-after": "5" }, NOW);
-  expect(axisWithoutReset).toMatchObject({ rateLimitType: "requests", resetsAt: NOW + 5 * SECOND });
+  expect(axisWithoutReset).toMatchObject({ rateLimitType: "requests", resetsAt: NOW + 5 * MS_PER_SECOND });
 });
 
 test("the retry-after of a failed response is read in any letter case, and a family nobody observed gives no snapshot", () => {
-  expect(retryAfterResetsAt({ "Retry-After": "7" }, NOW)).toBe(NOW + 7 * SECOND);
+  expect(retryAfterResetsAt({ "Retry-After": "7" }, NOW)).toBe(NOW + 7 * MS_PER_SECOND);
   expect(retryAfterResetsAt({ "x-other": "7" }, NOW)).toBeUndefined();
   expect(rateLimitFromHeaders({ "x-ratelimit-limit": "100", "x-ratelimit-remaining": "1" }, NOW)).toBeNull();
   expect(rateLimitFromHeaders(undefined, NOW)).toBeNull();

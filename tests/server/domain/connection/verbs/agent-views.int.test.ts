@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import type { AgentConnectionCatalog } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DomainOperationError } from "@orb/kit/errors";
 import { makePluginProviderRow, makeProviderRow, PUBLIC_PEER_ADDRESS, pluginProviderId } from "@orb/testkit/iso";
@@ -116,7 +116,7 @@ test("the catalog holds the caller's own rows only, and no key, header, body fie
     credentialId: credential.id,
     baseUrl: `${endpoint.protocol}//user:${secrets.userinfo}@${endpoint.host}/${secrets.path}/v1`,
     model: "member-model",
-    declared: { ...DECLARED, routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { ["api_key"]: secrets.extra } }] },
+    declared: { ...DECLARED, routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, extras: { ["api_key"]: secrets.extra } }] },
     transport: { headers: { ["x-api-key"]: secrets.header } },
   });
   await root.services.connection.create({

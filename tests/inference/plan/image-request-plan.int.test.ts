@@ -5,7 +5,7 @@
 
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { ResolvedWarning } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -46,7 +46,7 @@ const listing: typeof fetch = () => Promise.resolve(Response.json({ object: "lis
 /** The plan the backend that serves the connection's wire sends. */
 function plan(connection: Resolved<"generateImage">, ask: ImageAsk): ReturnType<typeof planImageRequest> {
   const req = { ...ask, connection, signal: new AbortController().signal };
-  return connection.wire === "google-generative-ai" ? planImageRequest(req, GOOGLE_IMAGES) : planImageRequest(req, OPENAI_COMPAT_IMAGES);
+  return connection.wire === WIRE.googleGenerativeAi ? planImageRequest(req, GOOGLE_IMAGES) : planImageRequest(req, OPENAI_COMPAT_IMAGES);
 }
 
 function compatibleImages(

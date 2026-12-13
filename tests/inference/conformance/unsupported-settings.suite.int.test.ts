@@ -2,7 +2,7 @@
 // @subject packages/inference/src/backends/agent-sdk/translate.ts
 
 import type { ChatApi, Wire } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
@@ -29,7 +29,7 @@ const TEMPERATURE_OUTCOME: Readonly<Record<ChatApi, { readonly sent: boolean; re
 };
 
 function scriptFor(wire: Wire): ChatScript {
-  return { deltas: ["ok"], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 3, tokensOut: 2 };
+  return { deltas: ["ok"], stop: wire === WIRE.anthropicMessages ? "end_turn" : "stop", tokensIn: 3, tokensOut: 2 };
 }
 
 /** A value inside each range below for every sampler an SDK call option carries but `temperature`, which its own cell
@@ -39,7 +39,7 @@ const SDK_SAMPLERS = Object.values(SDK_SETTING_KNOB).filter((knob) => knob !== n
 
 for (const route of CONFORMANCE_CHAT_ROUTES) {
   const { wire } = route;
-  if (wire !== "agent-sdk") {
+  if (wire !== WIRE.agentSdk) {
     cellTest(
       route,
       "chat",
@@ -71,7 +71,7 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     );
   }
 
-  if (wire === "anthropic-messages") {
+  if (wire === WIRE.anthropicMessages) {
     cellTest(route, "chat", "topP stated beside temperature is withheld by the plan and named, not left for the SDK to drop", async () => {
       // `@ai-sdk/anthropic` ignores `topP` when `temperature` is set. Reasoning is off so no thinking interlock
       // withholds `temperature` first, and the capability states both samplers so only the route's carriage can withhold.
@@ -169,7 +169,7 @@ test("an undeclared saved subscription resolves with no sampler range on the pro
 
 test("a user-widened sampler axis on the agent-sdk wire is ANNOUNCED, never silently discarded (D41)", async () => {
   const { events, captured } = await driveChat("agent-sdk", {
-    script: scriptFor("agent-sdk"),
+    script: scriptFor(WIRE.agentSdk),
     capability: chatCapability({ sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 } } }),
     params: { temperature: 0.9, topP: 0.5 },
   });
@@ -190,7 +190,7 @@ const SCENE_TOOL: ChatTool = {
 
 test("a preset's parallelToolCalls is ANNOUNCED as dropped on an agent-sdk turn that carries tools", async () => {
   const { events } = await driveChat("agent-sdk", {
-    script: scriptFor("agent-sdk"),
+    script: scriptFor(WIRE.agentSdk),
     params: { advanced: { parallelToolCalls: true } },
     terminalTools: [SCENE_TOOL],
   });
@@ -199,7 +199,7 @@ test("a preset's parallelToolCalls is ANNOUNCED as dropped on an agent-sdk turn 
 });
 
 test("with no tools on the turn, parallelToolCalls is not announced on the agent-sdk wire", async () => {
-  const { events } = await driveChat("agent-sdk", { script: scriptFor("agent-sdk"), params: { advanced: { parallelToolCalls: true } } });
+  const { events } = await driveChat("agent-sdk", { script: scriptFor(WIRE.agentSdk), params: { advanced: { parallelToolCalls: true } } });
   const dropped = events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
   expect(dropped).not.toContain("parallelToolCalls");
 });
@@ -220,7 +220,7 @@ function lastReceipt(lines: readonly string[], event: string): JsonObject {
 // silently regresses to capability-only — an operator reading claude-sub turns would see no knob story.
 test("an agent-sdk turn emits the same receipt pair as the hosted wires, with its second-gate drops on the sampling line", async () => {
   const { receipts } = await driveChat("agent-sdk", {
-    script: scriptFor("agent-sdk"),
+    script: scriptFor(WIRE.agentSdk),
     capability: chatCapability({ sampling: { temperature: { min: 0, max: 2 } } }),
     params: { temperature: 0.9 },
   });

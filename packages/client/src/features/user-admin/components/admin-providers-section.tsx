@@ -15,7 +15,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { QueryBoundary, RowActionsMenu } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
-import { createdStamp, timeLib } from "#lib";
+import { createdStamp, DIALOG_VERBS, timeLib } from "#lib";
 import { useRemoveAdminProvider } from "../hooks/use-admin-mutations.ts";
 import { ADMIN_PROVIDERS_SUBCATEGORY } from "../lib/admin-providers-nav.ts";
 import {
@@ -100,7 +100,7 @@ function AdminProvidersBody({ anchorId }: { readonly anchorId: string }): ReactE
                     destructive={{
                       confirmLabel: "Remove",
                       description: adminProviderRemoveText(row.provider.label, row.connectionCount),
-                      label: "Remove",
+                      label: DIALOG_VERBS.remove,
                       onConfirm: (): void => remove.mutate({ providerId: row.provider.id }),
                       title: adminProviderRemoveTitle(row.provider.label),
                     }}

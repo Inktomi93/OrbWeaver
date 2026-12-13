@@ -6,7 +6,7 @@
 // lines sit on that tier's value edge.
 
 import { connectionSummary, factRowId, tokens, UNMEASURED_CAUSE_WORDS } from "@orb/client/lib";
-import { builtinProvider, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { builtinProvider, GENERATION_FLOOR, OPENROUTER_PROVIDER_ID, providerIdSchema, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -138,7 +138,7 @@ test("the block names the task and each fact's source, and a declared window rea
   await expect(declaredBlock.locator('[data-slot="connection-explain-row"]')).toHaveCount(EXPLAIN_ROWS.length + 3);
   await expect(declaredBlock.locator('[data-fact="resolvedModel"]')).toContainText(LOCAL_MODEL);
   await expect(declaredBlock.locator('[data-fact="resolvedRoute"]')).toContainText(
-    declaredRouteLabel({ wire: "openai-compat", api: "chat-completions", path: null }),
+    declaredRouteLabel({ wire: WIRE.openaiCompat, api: "chat-completions", path: null }),
   );
   // Tools, structured output and thinking are the Advanced fact rows' to show, so the block does not repeat them.
   await expect(declaredBlock.locator('[data-fact="tools"]')).toHaveCount(0);

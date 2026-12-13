@@ -1,6 +1,6 @@
 // Native connection writers and routed reads own every projection; only physical vendor recipes are scripted.
 import { createCharacterSchema } from "@orb/contracts/character";
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { auditLogs, connectionBindings, settings, userConnections, userCredentials } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { seedCorpusActors } from "./corpus-actors.ts";
@@ -164,8 +164,8 @@ async function ownedEndpoint(root: ServerTestHarness, ownerId: ServerTestHarness
       generation: { input: ["text"], context: { window: 32_768 }, output: { structured: ["schema"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "vllm" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { tokenizeApi: "vllm" } },
       ],
     },
   });

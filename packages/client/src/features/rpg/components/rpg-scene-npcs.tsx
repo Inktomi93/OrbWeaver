@@ -248,7 +248,7 @@ function KnownCharacterDoorways({ actor, edit }: { readonly actor: RpgActorView;
           {npcDismissQuestionLabel(actor.name)}
         </Text>
         <Button variant="ghost" size="sm" aria-label={`Keep ${actor.name}`} onClick={(): void => cancel("dismiss")}>
-          Keep
+          {DIALOG_VERBS.keep}
         </Button>
         <Button tone="destructive" size="sm" aria-label={npcConfirmDismissName(actor.name)} onClick={(): void => edit.onDismiss(ref)}>
           Dismiss

@@ -4,7 +4,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { parseVariantMetadata } from "@orb/contracts/chat";
-import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { characterStatsViewSchema, latencyStatsSchema, modelStatRowSchema, ownerStatsViewSchema } from "@orb/contracts/stats";
 import { createFrozenClock } from "../iso/clock.ts";
 import { present } from "../iso/non-empty.ts";
@@ -67,8 +67,8 @@ test("native selected latency and economics separate model populations, retained
       generation: { input: ["text"], context: { window: 32_000 } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 2, outputPerMTok: 4 } } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 2, outputPerMTok: 4 } } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 2, outputPerMTok: 4 } } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing: { inputPerMTok: 2, outputPerMTok: 4 } } },
       ],
     },
   });

@@ -1,4 +1,4 @@
-import { CAP, COLOR_MOTION, FOCUS_RING, HEIGHT, TONE_ARMS, TONE_TINT, TONE_TINT_HOVER, tv, WIDTH } from "#lib";
+import { CAP, COLOR_MOTION, FOCUS_RING, HEIGHT, TONE_ARMS, TONE_TINT, TONE_TINT_HOVER, TONE_TINT_PRESS, tv, WIDTH } from "#lib";
 import { ART_DECORATION } from "#src/lib/art-decoration.ts";
 
 // Card is a generic SURFACE, not a domain card — features (character cards, config panels)
@@ -105,7 +105,7 @@ export const cardVariants = tv({
         cursor-pointer ${COLOR_MOTION}
         ${TONE_TINT_HOVER}
         focus-visible:outline-none
-        active:bg-tone-tint-active active:text-tone-text-on-tint
+        ${TONE_TINT_PRESS}
         ${FOCUS_RING}
       `,
       false: "",

@@ -15,9 +15,8 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   seedCorpusConnections,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
-
-const WORKLOAD_DEADLINE_MS = 60_000;
 
 test("a real embedder model change still asks before rebuilding an index that holds cards", async () => {
   const physical = createCorpusProviderExecution({

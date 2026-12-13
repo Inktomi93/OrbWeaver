@@ -32,8 +32,9 @@ import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTR
 import { CAPPED_FIELD_MAX_ROWS } from "#forms";
 import type { AutosaveSession } from "#forms/editor";
 import { CappedFieldCounter, createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
+import { KEEP_MINE_NAME } from "#lib";
 import { useUpdateProse } from "../hooks/use-chat-settings-mutations.ts";
-import { PROSE_KEEP_MINE_NAME, PROSE_RESET_NAME, PROSE_USE_NEW_WORDING_NAME } from "../lib/chat-settings-names.ts";
+import { PROSE_RESET_NAME, PROSE_USE_NEW_WORDING_NAME } from "../lib/chat-settings-names.ts";
 import {
   keepProsePatch,
   PROSE_SETTINGS_SUBCATEGORY,
@@ -275,7 +276,7 @@ function ProseCardFooter({ footer, length, onUseDefault, onKeepMine }: ProseCard
             {PROSE_USE_NEW_WORDING_NAME}
           </Button>
           <Button variant="ghost" size="sm" wrap={true} onClick={onKeepMine}>
-            {PROSE_KEEP_MINE_NAME}
+            {KEEP_MINE_NAME}
           </Button>
         </Row>
       ) : null}

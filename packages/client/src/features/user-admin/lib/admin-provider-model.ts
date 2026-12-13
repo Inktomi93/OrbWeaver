@@ -25,11 +25,13 @@ import {
   BUDDY_TASK,
   CATALOG_STRATEGIES,
   CONNECTION_OP_CODES,
+  DIALECT,
   DIALECTS,
   PROVIDER_AUTHS,
   primaryRoute,
   providerDefSchema,
   splitEndpointFeatures,
+  WIRE,
   WIRE_DEFS,
   WIRES,
 } from "@orb/contracts/inference";
@@ -89,7 +91,7 @@ export const ADMIN_PROVIDER_DEFAULTS: AdminProviderFormValues = {
   docsUrl: "",
   featureDrafts: featureDraftsOf(undefined),
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", path: "", apis: ["chat-completions"], serves: [], featureDrafts: featureDraftsOf(undefined) },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, path: "", apis: ["chat-completions"], serves: [], featureDrafts: featureDraftsOf(undefined) },
   ],
 };
 

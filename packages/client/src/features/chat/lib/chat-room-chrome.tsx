@@ -9,6 +9,7 @@ import type { ChromeEntry } from "#state";
 import { useActiveSection, useRecallState } from "#state";
 import { RoomRecallChip, RoomRosterChip } from "../components/chat-header.tsx";
 import { useRoomRoster } from "../hooks/use-room-roster.ts";
+import { CHAT_CONTEXT_TAB_LABELS } from "./chat-context-tab-labels.ts";
 import { chatMembersEntryName } from "./chat-surface-names.ts";
 import { openMembersTab } from "./open-members-tab.ts";
 import { recallLabel } from "./recall-label.ts";
@@ -33,7 +34,7 @@ function useMemoryMenuForms(): readonly OverflowMenuForm[] {
 
 export const chatMembersChrome: ChromeEntry = {
   id: "chat-members",
-  label: "Members",
+  label: CHAT_CONTEXT_TAB_LABELS.members,
   zone: "topbar.trail",
   order: 100,
   useVisible: useRoomOpen,
@@ -42,7 +43,7 @@ export const chatMembersChrome: ChromeEntry = {
 
 export const chatMemoryChrome: ChromeEntry = {
   id: "chat-memory",
-  label: "Memory",
+  label: CHAT_CONTEXT_TAB_LABELS.memory,
   zone: "topbar.trail",
   order: 110,
   useVisible: useRoomOpen,

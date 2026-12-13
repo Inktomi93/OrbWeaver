@@ -17,6 +17,7 @@ import {
   OPENAI_PROVIDER_ID,
   SHIPPED_PROMPT_CACHE,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { PromptConfig, PromptSection } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
@@ -452,7 +453,7 @@ const MARKER_CONNECTIONS: readonly { readonly name: string; readonly row: Row; r
       kind: "generation",
       generation: { context: { window: 32_000 }, turns: MARKER_TURNS },
       server: { detectServer: false },
-      ownRoutes: [{ wire: "anthropic-messages", apis: ["anthropic-messages"] }],
+      ownRoutes: [{ wire: WIRE.anthropicMessages, apis: ["anthropic-messages"] }],
     },
   },
   {

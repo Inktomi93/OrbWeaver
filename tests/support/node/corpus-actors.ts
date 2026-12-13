@@ -3,7 +3,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
@@ -188,8 +188,8 @@ export async function seedCorpusConnections(root: ServerHarness, principal: Prin
       generation: { input: ["text", "image"], context: { window: 32_000 }, output: { structured: ["schema"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { structuredMode: "guided-decoding" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { structuredMode: "guided-decoding" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { structuredMode: "guided-decoding" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { structuredMode: "guided-decoding" } },
       ],
     },
   });

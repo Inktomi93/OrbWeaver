@@ -10,10 +10,9 @@
 
 import { useGatedQuery, useTRPC } from "#data";
 import type { ScreenTitle } from "#lib";
-import { censusTitle } from "#lib";
+import { censusTitle, DATABANK_SECTION_LABEL } from "#lib";
 import { useSelectedDocumentId } from "#state";
 import { useDatabankListCensus } from "../hooks/use-databank-census.ts";
-import { DATABANK_SECTION_LABEL } from "./databank-section-label.ts";
 
 export function useDatabankSelectionTitle(): ScreenTitle | null {
   const trpc = useTRPC();

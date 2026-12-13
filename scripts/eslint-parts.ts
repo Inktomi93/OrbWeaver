@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { TEST_WORLDS, worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
 import type { Linter } from "eslint";
 import { ESLint } from "eslint";
@@ -36,7 +37,6 @@ export const ESLINT_PART_FILES_PER_PROCESS = 400;
 export const ESLINT_CONFIG_FLAG = "unstable_native_nodejs_ts_config";
 
 const KIB_PER_MIB = 1024;
-const MS_PER_SECOND = 1000;
 
 /** The package script whose flags every part lints with. */
 export const ESLINT_LINT_SCRIPT = "lint:eslint";

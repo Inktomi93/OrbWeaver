@@ -3,7 +3,7 @@
 // control the model does not state stays off the room (D68); a drop of one it states is announced.
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { CapabilityOverride } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -190,8 +190,8 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
       generation: { input: ["text"], context: { window: 32_000 }, sampling: { bannedStrings: true } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
       ],
     },
   });

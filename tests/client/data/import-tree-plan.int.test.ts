@@ -23,7 +23,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FIXTURE_ID_CURSOR, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { planTreeImport } from "#client/data/import-tree-plan.ts";
@@ -33,7 +33,6 @@ import { PERSONA_COLLISION_CHOICES } from "#contracts/import/persona-collision.t
 const ids = createSeededIds(FIXTURE_ID_CURSOR);
 
 const WRAPPER = "backup";
-const WORKLOAD_DEADLINE_MS = 60_000;
 const UNIT = 400;
 // Each upload holds two units, so the native tree below splits into one upload per plane group.
 const SPLIT_CAPS: TreeImportCaps = { totalBytes: UNIT * 2, fileBytes: UNIT * 2, files: DEFAULT_UPLOAD_CAPS.importTreeFiles };

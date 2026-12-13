@@ -20,6 +20,7 @@
 
 import { OIDC_BACKCHANNEL_LOGOUT_EVENT } from "@orb/contracts/identity";
 import type { Clock } from "@orb/kit/time";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import type { JWTPayload } from "jose";
 import { errors, jwtVerify } from "jose";
 import { z } from "zod";
@@ -30,7 +31,6 @@ import type { BackchannelLogoutVerifier, BackchannelVerifyArgs, JwksReader, Logo
 // The same asymmetric alg pin jwks.ts uses for forward-header verify: jose already blocks alg:none and
 // key/alg-class confusion; pinning stops a future JWKS quirk widening what we accept (no RS256→HS256 downgrade).
 const PINNED_ALGS = ["RS256", "ES256"] as const;
-const MS_PER_SECOND = 1000;
 const REJECTED_EVENT = "oidc_backchannel_logout_rejected";
 
 const backchannelEventsSchema = z.object({ [OIDC_BACKCHANNEL_LOGOUT_EVENT]: z.looseObject({}) }).strip();

@@ -2,7 +2,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_NEGATIVE_SLOT_ID, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
-import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import { resolveImageryCaption, resolveImageryTemplate } from "@orb/contracts/settings";
@@ -323,8 +323,8 @@ test("a chat-completions image wire warns of the count and size it dropped, a de
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "chat-modalities" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "chat-modalities" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "chat-modalities" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "chat-modalities" } },
       ],
     },
   });

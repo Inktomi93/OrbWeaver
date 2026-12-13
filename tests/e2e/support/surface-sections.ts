@@ -63,7 +63,6 @@ import {
   databankOpenSectionName,
   databankSweepConfirmTitle,
 } from "#client/features/databank/lib/databank-names.ts";
-import { DATABANK_SECTION_LABEL } from "#client/features/databank/lib/databank-section-label.ts";
 import {
   CORPUS_DISTILLED_CATALOG_NAME,
   CORPUS_MODE_NAME,
@@ -153,7 +152,7 @@ import { CORPUS_MODE_LABELS, CORPUS_MODES } from "#client/lib/corpus-modes.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { BAND_NEW_LABEL } from "#client/lib/list-band-names.ts";
 import { BAND_OVERFLOW_LABEL } from "#client/lib/overflow-names.ts";
-import { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
+import { DATABANK_SECTION_LABEL, PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import { deleteConfirmTitle, ROW_DELETE_NAME, ROW_DUPLICATE_NAME, ROW_EXPORT_NAME, ROW_RENAME_NAME } from "#client/lib/row-menu-names.ts";
 import { rowActionsName } from "#client/lib/row-qualifiers.ts";
 import { NO_MATCHES_TITLE } from "#client/lib/search-empty-names.ts";

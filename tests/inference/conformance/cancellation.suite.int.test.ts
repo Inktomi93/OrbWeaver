@@ -1,8 +1,9 @@
 // @subject packages/inference/src/backends/dispatch.ts
 // @subject packages/inference/src/backends/http/abort-flatten.ts
+
+import { WIRE } from "@orb/contracts/inference";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-
 import {
   CONFORMANCE_CHAT_ROUTES,
   CONFORMANCE_WIRES,
@@ -42,7 +43,7 @@ for (const wire of CONFORMANCE_WIRES) {
 // the fetch's rejection, which the classifier would read as a retryable fault if the abort were not flattened. The retry
 // backoff's own abort check is a second layer, so this case goes red only when both give way.
 forEachNonEmpty(
-  CONFORMANCE_CHAT_ROUTES.filter(({ wire }) => wire !== "agent-sdk"),
+  CONFORMANCE_CHAT_ROUTES.filter(({ wire }) => wire !== WIRE.agentSdk),
   "hosted chat routes",
   (route) => {
     test(`${route.wire}/${route.api} — an abort while the request is in flight is the flattened abort outcome, sent once`, async () => {

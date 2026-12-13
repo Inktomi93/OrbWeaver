@@ -1,0 +1,7 @@
+{
+  "from": "#lib",
+  "clusters": [
+    { "name": "STACK", "classes": ["flex", "flex-col", "gap-field"], "file": "state.ts" },
+    { "name": "WRAP_ROW", "classes": ["flex-wrap", "gap-row"], "file": "state.ts" }
+  ]
+}

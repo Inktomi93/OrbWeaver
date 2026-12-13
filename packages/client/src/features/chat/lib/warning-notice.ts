@@ -37,7 +37,7 @@ import type {
   PlainChatWarningCode,
 } from "@orb/contracts/chat";
 import type { ImageDropField, OwnServerFeature } from "@orb/contracts/inference";
-import { IMAGE_DROP_FIELDS, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
+import { IMAGE_DROP_FIELDS, OWN_SERVER_FEATURES, WARNING_CODE } from "@orb/contracts/inference";
 import type { NoticeReader, NotifyNotice } from "#lib";
 import {
   ANTISLOP_NAME,
@@ -71,10 +71,10 @@ export function warningNotice(warning: ChatWarning, reader: NoticeReader = HOST_
   if (warning.code === "settings_adjusted") {
     return settingsAdjustedNotice(warning, reader);
   }
-  if (warning.code === "image_feature_dropped") {
+  if (warning.code === WARNING_CODE.imageFeatureDropped) {
     return imageFeatureDroppedNotice(warning);
   }
-  if (warning.code === "own_server_features_ignored") {
+  if (warning.code === WARNING_CODE.ownServerFeaturesIgnored) {
     return ownServerFeaturesNotice(warning);
   }
   if (warning.code === "regex_not_applied_overflow") {
@@ -248,7 +248,7 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
         description: "This connection can't carry a picture or recording back inside an earlier reply, so the model read that reply as text only.",
         title: "An earlier reply's media wasn't sent",
       };
-    case "document_needs_key":
+    case WARNING_CODE.documentNeedsKey:
       return {
         description: "This model reads a document only after uploading it, and an upload needs a saved key. Add a key to this connection and send it again.",
         title: "Your document was left out",
@@ -278,11 +278,11 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
       };
     case "prompt_transform_skipped":
       return { description: "It errored or ran too long, so your message was sent unchanged.", title: "A prompt rule was skipped" };
-    case "image_edit_dropped":
+    case WARNING_CODE.imageEditDropped:
       return { description: "This model can't edit images, so the picture was generated without your reference.", title: "Your reference image was ignored" };
-    case "image_count_dropped":
+    case WARNING_CODE.imageCountDropped:
       return { description: "This connection makes one image per request, so only one was made.", title: "Fewer images were made than asked for" };
-    case "image_size_dropped":
+    case WARNING_CODE.imageSizeDropped:
       return { description: "This connection chooses its own image size, so the requested size wasn't used.", title: "The image size was ignored" };
     case "compaction_failed":
       return { description: "Your reply is unaffected. Only the running summary missed this turn.", title: "The conversation summary couldn't update" };
@@ -295,7 +295,7 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
         description: "The conversation got too long to summarize, so the oldest messages were dropped from context to keep going.",
         title: "Older messages were dropped from context",
       };
-    case "background_task_degraded":
+    case WARNING_CODE.backgroundTaskDegraded:
       return {
         description: "Your connection doesn't allow background work, so summaries, captions and memory skipped this turn. Your reply is unaffected.",
         title: "Background tasks were skipped",
@@ -315,7 +315,7 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
         description: "This preset has no Guided instruction marker to place it in, so your steering was added as an inline instruction.",
         title: "Your steering was added inline",
       };
-    case "custom_parameters_ignored":
+    case WARNING_CODE.customParametersIgnored:
       return {
         description: "OpenRouter ignores them. They apply only on a Custom OpenAI-compatible connection.",
         title: "Your preset's custom parameters weren't sent",
@@ -344,7 +344,7 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
         description: "The provider reports this account at its plan limit, yet this reply came through. The next turns may be refused until the limit resets.",
         title: "The plan limit was reached",
       };
-    case "service_tier_priced_standard":
+    case WARNING_CODE.serviceTierPricedStandard:
       return {
         description: "The provider served this reply on a faster or cheaper tier. Its cost is shown at the standard price, so it may be off.",
         title: "This reply's cost is an estimate",

@@ -34,7 +34,7 @@ import { CorpusComputedStamp } from "../components/corpus-computed-stamp.tsx";
 import { CorpusRunJobEmptyState } from "../components/corpus-run-job-empty-state.tsx";
 import { characterFacetLine } from "../lib/character-facet.ts";
 import { toBarItems } from "../lib/corpus-charts.ts";
-import { CORPUS_READ_LABELS } from "../lib/corpus-control-names.ts";
+import { CORPUS_READ_LABELS, CORPUS_STAGE_LABELS } from "../lib/corpus-control-names.ts";
 import { matchWord, percent } from "../lib/corpus-vocabulary.ts";
 
 /** The refinery rubric is a weighted average, so one decimal is the honest resolution (the character
@@ -191,7 +191,7 @@ function DossierBody({ characterId, onBack }: { readonly characterId: CharacterI
           this pass), so a heading plus that line here is the same true nothing printed twice, one drill
           deeper. A dossier with keywords shows them; a dossier without them says nothing at all. */}
       {keywords.length === 0 ? null : (
-        <Section heading="Keywords">
+        <Section heading={CORPUS_STAGE_LABELS.keywords}>
           <CorpusComputedStamp rows={keywords} />
           <BarList
             label="Keyword profile"

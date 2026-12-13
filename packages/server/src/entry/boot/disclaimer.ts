@@ -6,6 +6,7 @@ import type { AuthFallback, AuthMode } from "@orb/contracts/identity";
 import { isCookieAuthMode, SESSION_COOKIE_NAMES } from "@orb/contracts/identity";
 import type { BindPosture, OwnerFallbackPeerPosture } from "#foundation/env/record";
 import type { EgressAllowlistWarning } from "#infra/network";
+import { CREDENTIALS_KEY_ENV, SESSION_SECRET_ENV } from "../../foundation/data-layout/contract.ts";
 
 /** The disclaimer's closed topic set; `exposure` is the only one that can carry a security line. */
 export const BOOT_DISCLAIMER_TOPICS = ["mode", "listen", "owner", "cookie", "secrets", "caveat", "exposure"] as const;
@@ -96,7 +97,7 @@ function secretText(name: string, provenance: BootSecretProvenance): string {
 }
 
 function secretsLine(secrets: BootDisclaimerOptions["secrets"]): string {
-  return `secrets: ${secretText("SESSION_SECRET", secrets.sessionSecret)}; ${secretText("CREDENTIALS_KEY", secrets.credentialsKey)}. Back up generated keyfiles with the database.`;
+  return `secrets: ${secretText(SESSION_SECRET_ENV, secrets.sessionSecret)}; ${secretText(CREDENTIALS_KEY_ENV, secrets.credentialsKey)}. Back up generated keyfiles with the database.`;
 }
 
 function info(topic: BootDisclaimerLine["topic"], text: string): BootDisclaimerLine {

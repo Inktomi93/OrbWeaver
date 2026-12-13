@@ -126,7 +126,7 @@ export function CharacterFilterChips({
   // "1 filter" over a library nothing is filtering (the surface's own `filtersActive` draws the same line).
   const activeCount = tagFilter.length + (favoritesOnly ? 1 : 0);
   return (
-    <Section aria-label={CHARACTER_FILTERS_NAME} kicker="Filters" kickerLayout="inline" role="group">
+    <Section aria-label={CHARACTER_FILTERS_NAME} kicker={CHARACTER_FILTERS_NAME} kickerLayout="inline" role="group">
       {/* SCOPE and TAG share one register on purpose — Favorites and Archived ARE filters, they perform the
           same act — and are told apart by a leading glyph rather than by a second box or a colour.
           THEY COLLAPSE ONLY WHILE OFF (#491). A PRESSED scope pill is a filter that is currently narrowing
