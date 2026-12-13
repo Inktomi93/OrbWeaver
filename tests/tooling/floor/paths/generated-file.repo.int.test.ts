@@ -5,6 +5,7 @@
 import { Buffer } from "node:buffer";
 import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import { extname, join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { execGit } from "@orb/tooling/floor/git/git";
 import { GENERATED_HEAD_CHARS, isGeneratedFile } from "../../../../tooling/src/floor/paths/generated-file.ts";
@@ -49,7 +50,7 @@ test("the header after each comment opener and the .gen. infix mark a file; a lo
 test("every code file a generated-files row writes in the tree reads as generated", ({ repoRoot }) => {
   const written = matching(trackedCode(repoRoot), OUTPUT_GLOBS);
   expect(written).toContain("packages/ui/src/tokens/themes.gen.ts");
-  const authored = written.filter((path) => !isGeneratedFile(path, () => readFileSync(join(repoRoot, path), "utf8")));
+  const authored = nonEmpty(written).filter((path) => !isGeneratedFile(path, () => readFileSync(join(repoRoot, path), "utf8")));
   expect(authored).toEqual([]);
   // The control: an authored source beside them stays authored.
   expect(isGeneratedFile("packages/kit/src/ids/index.ts", () => readFileSync(join(repoRoot, "packages/kit/src/ids/index.ts"), "utf8"))).toBe(false);
@@ -58,6 +59,6 @@ test("every code file a generated-files row writes in the tree reads as generate
 test("every tracked file the marker reads as generated is a generated-files row's output", ({ repoRoot }) => {
   const marked = trackedCode(repoRoot).filter((path) => isGeneratedFile(path, () => readOpening(join(repoRoot, path))));
   expect(marked).toContain("packages/client/owner-css-surface.ts");
-  const rowless = marked.filter((path) => matching([path], OUTPUT_GLOBS).length === 0);
+  const rowless = nonEmpty(marked).filter((path) => matching([path], OUTPUT_GLOBS).length === 0);
   expect(rowless).toEqual([]);
 });

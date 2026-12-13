@@ -1,5 +1,6 @@
 import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { UsageError } from "@orb/tooling/floor/cli/run-tool";
 import { planMutationRun } from "@orb/tooling/mutation-run";
@@ -125,7 +126,7 @@ test("every worker thread a server or inference module starts is either measured
   );
   // The control: the walk finds the worker entries the tables name, so an empty answer is a broken walk.
   expect(entries).toContain(join(dirname(MODEL_CACHE), "model-worker.ts"));
-  const unnamed = entries.filter((entry) => {
+  const unnamed = nonEmpty(entries).filter((entry) => {
     try {
       return !planMutationRun([entry, "--tests", KERNEL_TEST], repoRoot).workerThread;
     } catch (error) {

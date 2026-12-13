@@ -56,6 +56,6 @@ test("a served surface and its paired ink or edge are both re-derived by a carri
     ["foreground", "border"].flatMap((suffix) => (colors.has(`${surface}-${suffix}`) ? [[surface, `${surface}-${suffix}`]] : [])),
   );
   expect(pairs.length).toBeGreaterThan(0);
-  const split = pairs.filter(([surface = "", paired = ""]) => ROSTER.has(surface) !== ROSTER.has(paired));
+  const split = nonEmpty(pairs).filter(([surface = "", paired = ""]) => ROSTER.has(surface) !== ROSTER.has(paired));
   expect(split).toEqual([]);
 });

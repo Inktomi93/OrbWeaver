@@ -54,7 +54,7 @@ test("the parts lint every file a whole-tree run lints, and no file twice", { ti
   const whole = await enumeratedFiles(repoRoot, { targets: ["."], ignorePatterns: [] });
   const byPart = await Promise.all(ESLINT_PARTS.map((part) => enumeratedFiles(repoRoot, part)));
   const linted = byPart.flat();
-  const twice = linted.filter((file, index) => linted.indexOf(file) !== index);
+  const twice = nonEmpty(linted).filter((file, index) => linted.indexOf(file) !== index);
   expect(whole.length).toBeGreaterThan(0);
   expect(twice).toEqual([]);
   expect(linted.toSorted()).toEqual(whole.toSorted());

@@ -97,8 +97,8 @@ async function expectPillIsChromeOverActions(page: Page, scroller: Locator): Pro
   });
   expect(seat?.pillTakesThePoint, "the pill lies over the action's centre").toBe(true);
   await page.mouse.move(seat?.point.x ?? 0, seat?.point.y ?? 0);
-  const covered = (await enlargedTextFindings(scroller)).filter((finding) => finding.includes("is covered at its centre"));
-  expect(covered).toEqual([]);
+  // A clean scope reports nothing, so the seat above is the control: the pill does cover the action's centre.
+  expect(await enlargedTextFindings(scroller)).not.toContainEqual(expect.stringContaining("is covered at its centre"));
   await scroller.locator('[data-slot="message-actions-row"]').first().getByRole("button").first().click({ trial: true });
 }
 

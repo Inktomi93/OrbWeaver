@@ -45,11 +45,11 @@ test.for(GENERATED_FILES.map((row) => [row.name, row] as const))("%s: its import
 
 test("every output and read glob names a tracked file, and every freshness entry a tracked test or a declared script", ({ repoRoot }) => {
   const tracked = execGit(repoRoot, ["ls-files", "-z"]).split("\0");
-  const outputless = GENERATED_FILES.flatMap((row) => row.outputs).filter((glob) => matching(tracked, [glob]).length === 0);
+  const outputless = nonEmpty(GENERATED_FILES.flatMap((row) => row.outputs)).filter((glob) => matching(tracked, [glob]).length === 0);
   expect(outputless).toEqual([]);
   expect(nonEmpty(GENERATED_FILES.flatMap((row) => row.reads)).filter((glob) => matching(tracked, [glob]).length === 0)).toEqual([]);
   // The hook stages outputs through git pathspecs, so git must read each output glob as the matcher does.
-  const disagreeing = GENERATED_FILES.flatMap((row) => row.outputs).filter((glob) => {
+  const disagreeing = nonEmpty(GENERATED_FILES.flatMap((row) => row.outputs)).filter((glob) => {
     const listed = execGit(repoRoot, ["ls-files", "-z", "--", ...pathspecs([glob])])
       .split("\0")
       .filter((path) => path !== "");

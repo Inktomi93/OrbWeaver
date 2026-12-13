@@ -6,6 +6,7 @@
 // value loudly at run time — so this suite is what stops a typo in the committed JSON from reaching a live
 // run as a nav error nobody expected.
 
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { PanelPresetAction } from "@orb/tooling/floor/instrument/panel-flags";
 import {
@@ -42,7 +43,7 @@ test("every committed profile expands into targets the app's nav bridge can actu
 
   const rows = names.flatMap((name) => actionsOf(name).map((action) => ({ name, ...action })));
   expect(rows.length).toBeGreaterThan(0);
-  const illegal = rows.filter((row) => {
+  const illegal = nonEmpty(rows).filter((row) => {
     const [panel, mode] = row.target.split("=");
     return row.method !== "panel" || !PANEL_NAMES.includes(panel ?? "") || !PANEL_WRITABLE_MODES.includes(mode ?? "");
   });
