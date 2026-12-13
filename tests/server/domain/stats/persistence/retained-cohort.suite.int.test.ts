@@ -3,7 +3,7 @@
 // @subject packages/server/src/domain/stats/persistence/messages-economics.ts
 // @subject packages/server/src/domain/chat/persistence/retained-canon.ts
 // @subject packages/server/src/domain/chat/verbs/participants.ts
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { TURN_ABORTED_OP_CODE, TURN_LOCKED_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import {
@@ -19,7 +19,6 @@ import {
 } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { CharacterHandle, ChatId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -93,7 +92,7 @@ for (const change of ["seat", "canon", "copy-plan"] as const) {
     const host = await root.principalFor(root.ownerId);
     const nominee = await root.principalFor((await root.actor()).id);
     const other = await root.principalFor((await root.actor()).id);
-    const source = await card(root, host, castId<CharacterHandle>("offered-ledger"));
+    const source = await card(root, host, characterHandleSchema.parse("offered-ledger"));
     const room = await root.services.chat.startChat({ principal: host, characterIds: [source.id], opening: "none" });
     await root.app.chatRpgOps.postNarratorMessage(room.chat.id, "The original canon witness.");
     const post = (await root.services.chat.listMessages({ principal: host, chatId: room.chat.id })).messages.find(
@@ -148,10 +147,10 @@ test("retained owners and owner-room inverse projections include departed charac
   const host = await root.principalFor(root.ownerId);
   const member = await root.principalFor((await root.actor()).id);
   const outsider = await root.principalFor((await root.actor()).id);
-  const original = await card(root, host, castId<CharacterHandle>("retained-original"));
-  const duplicate = await card(root, host, castId<CharacterHandle>("retained-duplicate"));
-  const incoming = await card(root, member, castId<CharacterHandle>("retained-incoming"));
-  const foreign = await card(root, outsider, castId<CharacterHandle>("unrelated-library"));
+  const original = await card(root, host, characterHandleSchema.parse("retained-original"));
+  const duplicate = await card(root, host, characterHandleSchema.parse("retained-duplicate"));
+  const incoming = await card(root, member, characterHandleSchema.parse("retained-incoming"));
+  const foreign = await card(root, outsider, characterHandleSchema.parse("unrelated-library"));
   const room = await root.services.chat.startChat({ principal: host, characterIds: [original.id, duplicate.id], opening: "none" });
   await root.app.chatRpgOps.postNarratorMessage(room.chat.id, "The retained witnesses counted the ledger.");
   await invite(root, host, member, room.chat.id);
@@ -268,13 +267,13 @@ test("a stale voice owner refuses canon even when accepted copying preserves the
   if (source?.characterId === null || source?.characterId === undefined) {
     throw new Error("the retained voice control has no native seated speaker");
   }
-  const retainedA = await card(root, actors.owner, castId<CharacterHandle>("departed-a"));
+  const retainedA = await card(root, actors.owner, characterHandleSchema.parse("departed-a"));
   await root.services.chat.addCharacterToChat({ principal: actors.owner, chatId, characterId: retainedA.id });
   await root.services.chat.removeCharacterFromChat({ principal: actors.owner, chatId, characterId: retainedA.id });
   await invite(root, actors.owner, nominee, chatId);
   await root.services.chat.nominateHostHandoff({ principal: actors.owner, chatId, userId: nominee.userId });
   await root.services.chat.acceptHostHandoff({ principal: nominee, chatId });
-  const retainedB = await card(root, nominee, castId<CharacterHandle>("departed-b"));
+  const retainedB = await card(root, nominee, characterHandleSchema.parse("departed-b"));
   await root.services.chat.addCharacterToChat({ principal: nominee, chatId, characterId: retainedB.id });
   await root.services.chat.removeCharacterFromChat({ principal: nominee, chatId, characterId: retainedB.id });
   await root.services.chat.nominateHostHandoff({ principal: nominee, chatId, userId: actors.owner.userId });

@@ -7,11 +7,11 @@
 // @subject packages/server/src/domain/export/verbs/export-chat-bundle.ts
 // @subject packages/server/src/domain/rpg/persistence/portability-write.ts
 
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
-import type { CharacterHandle, ChatId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { ChatId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
 import { createSeededIds, FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -20,7 +20,7 @@ import { exportLibrary, makeAssetBytes, restoreBundle, seedRpgCheckpoint, seedRp
 import { failOnExportNote, makePortableChat, makePortableGame, makePortableMessage, makePortableTurnSnapshot } from "@orb/testkit/node/helpers";
 
 const SOURCE_ID_CURSOR = 2 ** 29;
-const HANDLE = castId<CharacterHandle>("bridge-warden");
+const HANDLE = characterHandleSchema.parse("bridge-warden");
 const TITLE = "The bridge fell";
 const INJECTION = "Keep the tone wry and the stakes personal.";
 const TAG = "campaign";
@@ -96,7 +96,7 @@ test("a room's injections, tags and rpg campaign restore into a fresh box, re-an
   await target.services.rpg.restoreCheckpoint({
     principal: await target.principalFor(target.ownerId),
     chatId: restoredRoom,
-    checkpointId: castId(checkpoint?.id ?? ""),
+    checkpointId: present(checkpoint).id,
   });
 
   expect(await restoreBundle(target, bundle)).toEqual({ status: "succeeded", skipped: 0, failed: 0 });
@@ -208,7 +208,7 @@ async function locationsAroundRestore(
   if (checkpoint === undefined) {
     throw new Error("the checkpoint did not restore");
   }
-  await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: castId(checkpoint.id) });
+  await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
   return [current, (await root.services.rpg.getTrackerView(params)).ambient?.location];
 }
 
@@ -277,7 +277,7 @@ test("deleting the turn a restored checkpoint was exported under succeeds, and t
   if (checkpoint === undefined) {
     throw new Error("the checkpoint was lost with its turn");
   }
-  await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: castId(checkpoint.id) });
+  await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
   expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: ANCHORED_LOCATION });
 });
 
@@ -305,7 +305,7 @@ test("a restored checkpoint pinned to a swiped-away variant leaves the selected 
   if (checkpoint === undefined) {
     throw new Error("the checkpoint did not restore");
   }
-  await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: castId(checkpoint.id) });
+  await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
   expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: ANCHORED_LOCATION });
 });
 

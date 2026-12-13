@@ -8,8 +8,8 @@
 // each end that child's run with a named stop, and the host keeps serving the next run.
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentVerdict } from "@orb/contracts/identity";
-import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { userIdSchema } from "@orb/contracts/identity";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { WorkbenchRefusal, WorkbenchRunResult } from "@orb/workbench";
@@ -21,7 +21,7 @@ import { buildLaunch, HOST_LAYOUT } from "#workbench/sandbox-grants.ts";
 
 const WORKBENCH_SOURCES = fileURLToPath(new URL("../../packages/workbench/src/", import.meta.url));
 const FRAMES = pathToFileURL(fileURLToPath(new URL("../../packages/workbench/src/frames.ts", import.meta.url))).href;
-const AGENT = castId<UserId>(createSeededIds().uuid());
+const AGENT = userIdSchema.parse(createSeededIds().uuid());
 const DEADLINE_MS = 20_000;
 
 type Seed = Parameters<typeof superviseBashChild>[1];
@@ -61,7 +61,7 @@ function hostileHost(granted: string[]): Host {
     runGuestScript: () => Promise.reject(new Error("this case runs no guest script")),
     git: { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory },
     // The session's output log is the server's; an honest run records its output and reads no earlier one.
-    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(castId<BuddyBuildLogId>("log")), read: noHistory },
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(createSeededIds().typeId(ID_PREFIX.buddyBuildLog)), read: noHistory },
     plugin: { trial: noHistory, log: noHistory },
     mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
     // A hostile child's refused frames are no host fault; nothing here reaches one.

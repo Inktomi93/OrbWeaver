@@ -11,11 +11,10 @@ import {
   AUTH_MODES,
   CSRF_HEADER,
   FORWARD_AUTH_TRUSTED_PROXIES_KEY,
+  handleSchema,
   OIDC_ADMIN_GROUPS_KEY,
 } from "@orb/contracts/identity";
 import { isPlainObject } from "@orb/kit/guards";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { authConfigFromEnv, createAuthSeam } from "@orb/server/entry/auth";
 import { expect, test } from "@orb/testkit/node";
 import { isOwner } from "@orb/testkit/node/auth";
@@ -203,7 +202,7 @@ describe("the two real credentials still open the gate", () => {
 
   test("a plain USER session cookie is still refused (the role gate denies below owner)", async () => {
     await using root = await rootFor("local");
-    expect(await outcomes(root, { cookie: (await signedInMember(root, castId<Handle>("debug-gate-user"))).cookie })).toEqual(ALL_REFUSED_TOKENLESS);
+    expect(await outcomes(root, { cookie: (await signedInMember(root, handleSchema.parse("debug-gate-user"))).cookie })).toEqual(ALL_REFUSED_TOKENLESS);
   });
 
   test("an UNSIGNED forward-header OWNER from a trusted proxy is refused (only a verified JWT is a credential)", async () => {
@@ -256,7 +255,7 @@ describe("the bug-report WRITE route is behind the same gate", () => {
 
   test("a plain USER session cookie is refused on the WRITE too", async () => {
     await using root = await rootFor("local");
-    const refused = await bugReport(root, { cookie: (await signedInMember(root, castId<Handle>("debug-gate-writer"))).cookie, [CSRF_HEADER]: "1" });
+    const refused = await bugReport(root, { cookie: (await signedInMember(root, handleSchema.parse("debug-gate-writer"))).cookie, [CSRF_HEADER]: "1" });
     expect(refused.status).toBe(404);
     await refused.arrayBuffer();
   });
@@ -291,7 +290,7 @@ describe("the bug-report WRITE route is behind the same gate", () => {
 describe("D17: a DELEGATED admin is not the box operator", () => {
   test("the narrowing is the GATE, not one route — a delegated admin is refused on every probe", async () => {
     await using root = await rootFor("local");
-    const admin = await signedInMember(root, castId<Handle>("debug-gate-admin"));
+    const admin = await signedInMember(root, handleSchema.parse("debug-gate-admin"));
     await root.services.admin.setRole({ principal: await root.principalFor(root.ownerId), userId: admin.id, role: "admin" });
     expect((await authMe(root, { cookie: admin.cookie })).role).toBe("admin");
     expect(await outcomes(root, { cookie: admin.cookie })).toEqual(ALL_REFUSED_TOKENLESS);

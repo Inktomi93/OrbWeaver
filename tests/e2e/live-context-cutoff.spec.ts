@@ -18,8 +18,7 @@
 //
 // @live: seeds via three real API turns (~10-18s warm). Skipped unless E2E_LIVE=1. Fully self-seeding.
 
-import type { CharacterId, MessageId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import { CHAT_LIST_NAME, CHAT_MESSAGE_INPUT_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { gotoChatsList, messageRow } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -53,7 +52,7 @@ test("the context-boundary divider is present-tense: preview-driven, knob-respon
   test.setTimeout(CASE_LIVE_FOLLOW_UP_MS);
 
   // ── Seed a throwaway chat with history; the FINAL turn's tiny per-send ceiling stamps a canon boundary. ──
-  const characterId = (await listCharacters())[0]?.id ?? castId<CharacterId>("");
+  const characterId = present((await listCharacters())[0]).id;
   expect(characterId).not.toBe("");
   const chatId = await startChat([characterId]);
   try {
@@ -111,8 +110,7 @@ test("the context-boundary divider is present-tense: preview-driven, knob-respon
       // locator (#10 — the intended debut over the prior manual `data-message-id` read); the divider is its
       // immediately-preceding sibling.
       await expect(page.locator('[data-slot="context-boundary-divider"]')).toHaveCount(1, { timeout: WAIT_SURFACE_MS });
-      expect(apiBoundary).not.toBeNull();
-      const boundaryRow = messageRow(page, castId<MessageId>(apiBoundary ?? ""));
+      const boundaryRow = messageRow(page, present(apiBoundary));
       await expect(boundaryRow).toHaveCount(1);
       const dividerIsPrecedingSibling = await boundaryRow.evaluate(
         (row) => row.previousElementSibling?.getAttribute("data-slot") === "context-boundary-divider",

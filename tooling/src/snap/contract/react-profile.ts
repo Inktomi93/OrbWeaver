@@ -160,7 +160,7 @@ export interface ReactProfileSummaryArtifact {
 const finite = z.number();
 const nonnegativeInteger = z.number().int().nonnegative();
 const positiveInteger = z.number().int().positive();
-const reactProfileLimitsSchema: z.ZodType<ReactProfileLimits> = z.object({
+const reactProfileLimitsSchema: z.ZodType<ReactProfileLimits> = z.strictObject({
   maxCommits: positiveInteger,
   maxEventsPerKind: positiveInteger,
   maxFibersPerCommit: positiveInteger,
@@ -173,7 +173,7 @@ const reactProfileLimitsSchema: z.ZodType<ReactProfileLimits> = z.object({
   maxChangedKeys: positiveInteger,
   boundaryChunkRecords: positiveInteger,
 });
-const reactRendererEvidenceSchema: z.ZodType<ReactRendererEvidence> = z.object({
+const reactRendererEvidenceSchema: z.ZodType<ReactRendererEvidence> = z.strictObject({
   id: nonnegativeInteger,
   packageName: z.string(),
   version: z.string(),
@@ -182,7 +182,7 @@ const reactRendererEvidenceSchema: z.ZodType<ReactRendererEvidence> = z.object({
   incompatibilities: z.array(z.string()),
   injectedAtEpochMs: finite,
 });
-const reactFiberPayloadSchema: z.ZodType<ReactFiberPayload> = z.object({
+const reactFiberPayloadSchema: z.ZodType<ReactFiberPayload> = z.strictObject({
   id: nonnegativeInteger,
   parentId: z.number().int().nullable(),
   childIds: z.array(nonnegativeInteger),
@@ -200,7 +200,7 @@ const reactFiberPayloadSchema: z.ZodType<ReactFiberPayload> = z.object({
   selfTimeMs: finite,
   subtreeTimeMs: finite,
   treeBaseDurationMs: finite,
-  reason: z.object({
+  reason: z.strictObject({
     kind: z.string(),
     props: z.array(z.string()),
     state: z.boolean(),
@@ -214,7 +214,7 @@ const reactFiberPayloadSchema: z.ZodType<ReactFiberPayload> = z.object({
   boundary: z.unknown(),
   debugInfo: z.unknown(),
 });
-const reactCommitPayloadSchema: z.ZodType<ReactCommitPayload> = z.object({
+const reactCommitPayloadSchema: z.ZodType<ReactCommitPayload> = z.strictObject({
   id: nonnegativeInteger,
   rendererId: nonnegativeInteger,
   epochMs: finite,
@@ -222,29 +222,32 @@ const reactCommitPayloadSchema: z.ZodType<ReactCommitPayload> = z.object({
   priority: z.number().int().nullable(),
   didError: z.boolean(),
   rootId: nonnegativeInteger,
-  updaters: z.array(z.object({ id: nonnegativeInteger })),
+  updaters: z.array(z.strictObject({ id: nonnegativeInteger })),
   componentCount: nonnegativeInteger,
   truncated: z.boolean(),
   rootFiberId: nonnegativeInteger,
   fibers: z.array(reactFiberPayloadSchema),
 });
 
-export const reactProfilePagePayloadSchema: z.ZodType<ReactProfilePagePayload> = z.object({
-  hookInstalled: z.boolean(),
-  installError: z.string().nullable(),
-  collectorErrors: z.array(z.string()),
-  windowId: evidenceWindowIdSchema,
-  timeOriginEpochMs: finite,
-  limits: reactProfileLimitsSchema,
-  renderers: z.array(reactRendererEvidenceSchema),
-  commits: z.array(reactCommitPayloadSchema),
-  schedules: z.array(z.unknown()),
-  unmounts: z.array(z.unknown()),
-  postCommits: z.array(z.unknown()),
-  measures: z.array(z.unknown()),
-});
+// The collector's page read also carries `commitCount`, which the arm spends paging the commits in, so the envelope strips.
+export const reactProfilePagePayloadSchema: z.ZodType<ReactProfilePagePayload> = z
+  .object({
+    hookInstalled: z.boolean(),
+    installError: z.string().nullable(),
+    collectorErrors: z.array(z.string()),
+    windowId: evidenceWindowIdSchema,
+    timeOriginEpochMs: finite,
+    limits: reactProfileLimitsSchema,
+    renderers: z.array(reactRendererEvidenceSchema),
+    commits: z.array(reactCommitPayloadSchema),
+    schedules: z.array(z.unknown()),
+    unmounts: z.array(z.unknown()),
+    postCommits: z.array(z.unknown()),
+    measures: z.array(z.unknown()),
+  })
+  .strip();
 
-const rankedReactComponentSchema: z.ZodType<RankedReactComponent> = z.object({
+const rankedReactComponentSchema: z.ZodType<RankedReactComponent> = z.strictObject({
   contextIndex: nonnegativeInteger,
   pageIndex: nonnegativeInteger,
   rendererId: nonnegativeInteger,
@@ -260,11 +263,11 @@ const rankedReactComponentSchema: z.ZodType<RankedReactComponent> = z.object({
   maxTreeBaseDurationMs: finite,
 });
 
-export const reactProfileSummaryArtifactSchema: z.ZodType<ReactProfileSummaryArtifact> = z.object({
+export const reactProfileSummaryArtifactSchema: z.ZodType<ReactProfileSummaryArtifact> = z.strictObject({
   version: z.literal(1),
   contract: z.literal("snap-react-development-renderer-profile-summary"),
   generatedAt: z.string(),
-  summary: z.object({
+  summary: z.strictObject({
     rendererCount: nonnegativeInteger,
     commitCount: nonnegativeInteger,
     componentCount: nonnegativeInteger,
@@ -274,7 +277,7 @@ export const reactProfileSummaryArtifactSchema: z.ZodType<ReactProfileSummaryArt
     retainedHiddenCompositeRenderCount: nonnegativeInteger,
   }),
   limits: reactProfileLimitsSchema,
-  limitations: z.object({
+  limitations: z.strictObject({
     activity: z.string(),
     compiler: z.string(),
     hooks: z.string(),
@@ -283,7 +286,7 @@ export const reactProfileSummaryArtifactSchema: z.ZodType<ReactProfileSummaryArt
     source: z.string(),
     topology: z.string(),
   }),
-  gaps: z.array(z.object({ evidence: z.string(), detail: z.string() })),
+  gaps: z.array(z.strictObject({ evidence: z.string(), detail: z.string() })),
   hottest: z.array(rankedReactComponentSchema).max(REACT_PROFILE_SUMMARY_COMPONENT_LIMIT),
-  artifacts: z.object({ rawFiber: z.string(), trace: z.string() }),
+  artifacts: z.strictObject({ rawFiber: z.string(), trace: z.string() }),
 });

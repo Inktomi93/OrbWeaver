@@ -19,6 +19,8 @@
 import { rmSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import process from "node:process";
+import { characterHandleSchema } from "@orb/contracts/character";
+import { handleSchema } from "@orb/contracts/identity";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
 import {
   buddyDatabaseUrl,
@@ -48,8 +50,7 @@ import {
 import { bootDatabaseHandle } from "@orb/db/wiring-boot";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import { readSeedAvatar } from "@orb/default-content";
-import type { CharacterHandle, CharacterId, Handle, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { CharacterId, UserId } from "@orb/kit/ids";
 import { DEFAULT_CHARACTER_CARDS, WELCOME_ASSISTANT_HANDLE } from "@orb/server/domain/character";
 import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
@@ -94,7 +95,7 @@ refuseDirectInvocation(import.meta.url, "pnpm seed:demo (node tooling/src/seed/c
 const FIRST_SEAT_TALKATIVENESS = 0.8;
 
 async function validateRequiredDemoAssets(): Promise<void> {
-  const handles = [...DEFAULT_CHARACTER_CARDS.map((card) => card.input.handle), castId<CharacterHandle>("persona-you")];
+  const handles = [...DEFAULT_CHARACTER_CARDS.map((card) => card.input.handle), characterHandleSchema.parse("persona-you")];
   const missing: string[] = [];
   for (const handle of handles) {
     if ((await readSeedAvatar(handle)) === null) {
@@ -169,7 +170,7 @@ export async function seedDemoContent(deps: SeedDemoDeps): Promise<SeedDemoResul
 
   // A second human (idempotent: ensureUser upserts by handle). Passwordless — a demo participant, not a
   // login; sidesteps the AUTH_MODE=local password-hash SESSION_SECRET requirement.
-  const secondId = deps.secondUserId ?? (await built.sessions.ensureUser(castId<Handle>(SECOND_HUMAN_HANDLE)));
+  const secondId = deps.secondUserId ?? (await built.sessions.ensureUser(handleSchema.parse(SECOND_HUMAN_HANDLE)));
   const second = await principalFor(secondId);
   log(`second human ready: ${SECOND_HUMAN_HANDLE}`);
 
@@ -383,7 +384,7 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
   log("boot seeds applied (characters + avatars, default persona, preset, themes)");
 
   // Sentinel: the second human. Present ⇒ the demo content is already seeded; skip unless forced.
-  const existingSecond = await built.sessions.resolveHandle(castId<Handle>(SECOND_HUMAN_HANDLE));
+  const existingSecond = await built.sessions.resolveHandle(handleSchema.parse(SECOND_HUMAN_HANDLE));
   if (existingSecond !== null && !deps.force) {
     log(`demo content already present (${SECOND_HUMAN_HANDLE} exists) — re-run with --fresh to rebuild. Skipping augmentation.`);
     return { built, ownerId, augmented: false };

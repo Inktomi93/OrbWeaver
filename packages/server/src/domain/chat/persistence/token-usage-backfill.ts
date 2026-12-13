@@ -4,6 +4,7 @@
 // writer changes the predicate and wins.
 
 import type { CompareAndSetImportedTokenUsage, ImportedTokenUsageCandidate, ListImportedTokenUsageCandidates } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import { chatParticipants, chats, messages, messageVariants } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -12,7 +13,7 @@ import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, asc, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 const MAX_PAGE = 1000;
@@ -38,7 +39,15 @@ export function createListImportedTokenUsageCandidates(input: DatabaseHandle): L
     const canonicalHostSeat = db
       .select({ id: hostSeat.id })
       .from(hostSeat)
-      .where(and(eq(hostSeat.chatId, chats.id), eq(hostSeat.role, "host"), eq(hostSeat.kind, "human"), isNotNull(hostSeat.userId), isNull(hostSeat.leftSeq)))
+      .where(
+        and(
+          eq(hostSeat.chatId, chats.id),
+          inArray(hostSeat.role, HOST_ROLES),
+          eq(hostSeat.kind, "human"),
+          isNotNull(hostSeat.userId),
+          isNull(hostSeat.leftSeq),
+        ),
+      )
       .orderBy(asc(hostSeat.joinSeq), asc(hostSeat.id))
       .limit(1);
     // Scope is CHAT-was-imported, deliberately (owner-ruled accept-as-designed): live

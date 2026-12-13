@@ -1,9 +1,8 @@
 // @subject tests/support/node/factories/rows/admin-user.ts
 // @subject tests/support/node/factories/rows/sessions.ts
 
+import { handleSchema } from "@orb/contracts/identity";
 import { DomainForbiddenError } from "@orb/kit/errors";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { expect, test } from "../fixtures.ts";
 import { createServerHarness } from "../server.ts";
 import { seedCreatedAdminUserRows } from "./rows/admin-user.ts";
@@ -17,7 +16,7 @@ test("admin output captures retain native identities and clocks while excluding 
   const owner = await root.principalFor(root.ownerId);
   const caller = await root.internalCallerFor(owner.userId);
   const created = await seedCreatedAdminUserRows(root, owner.userId, {
-    handle: castId<Handle>("admin-output-member"),
+    handle: handleSchema.parse("admin-output-member"),
     password: PASSWORD,
   });
   expect(created.view).toMatchObject({
@@ -47,7 +46,7 @@ test("admin output captures retain native identities and clocks while excluding 
   const usersBefore = await caller.admin.listUsers();
   await expect(
     seedCreatedAdminUserRows(root, foreign.id, {
-      handle: castId<Handle>("refused-admin-output-member"),
+      handle: handleSchema.parse("refused-admin-output-member"),
       password: PASSWORD,
     }),
   ).rejects.toMatchObject({ code: "FORBIDDEN" });

@@ -17,13 +17,14 @@
 // to that live connection, so a seed run WHILE the stack is up may land in the file yet stay invisible until
 // the stack RESTARTS. Either restart after seeding, or point a fresh DATABASE_URL at a scratch file.
 
+import { characterHandleSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
 import { buddyDatabaseUrl, chatParticipants, chats, createBuddyDb, createDb, preCloseHousekeeping } from "@orb/db";
 import { bootDatabaseHandle } from "@orb/db/wiring-boot";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
-import type { CharacterHandle, CharacterId, ChatId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { CharacterId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import {
@@ -56,7 +57,7 @@ refuseDirectInvocation(import.meta.url, "pnpm seed:demo (node tooling/src/seed/c
 async function ensureCharacters(services: Services, owner: Principal, ownerId: UserId, count: number): Promise<{ id: CharacterId; name: string }[]> {
   const characters: { id: CharacterId; name: string }[] = [];
   for (let i = 0; i < count; i += 1) {
-    const handle = castId<CharacterHandle>(`${SEED_HANDLE_PREFIX}-${i + 1}`);
+    const handle = characterHandleSchema.parse(`${SEED_HANDLE_PREFIX}-${i + 1}`);
     const name = `Character ${i + 1}`;
     const existing = await services.character.findByHandle({ ownerId, handle });
     if (existing !== null) {
@@ -185,7 +186,7 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
 
   const chatId = await findSeededChatId(db, ownerId, filename);
   if (chatId !== null && outcome.created === true) {
-    await built.services.chat.updateTitle({ principal: owner, chatId: castId<ChatId>(chatId), title: args.title });
+    await built.services.chat.updateTitle({ principal: owner, chatId: typeIdSchema(ID_PREFIX.chat).parse(chatId), title: args.title });
   }
   log(outcome.created === true ? "imported a fresh chat" : "chat already present (idempotent skip — same bytes)");
   print(

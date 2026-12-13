@@ -16,8 +16,8 @@
 // viewer, member-side). The assertions are the real check — a PNG proves nothing on its own — but the
 // screenshots are the deliverable a human reviews.
 
-import type { CharacterId, Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { handleSchema } from "@orb/contracts/identity";
+import type { CharacterId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { STORY_SHOT_DIR } from "@orb/testkit/node/helpers";
 import { memberCharacterRowName } from "#client/features/chat/lib/members-names.ts";
@@ -91,14 +91,14 @@ test("MEMBERS TAB: the same two-human room rendered as HOST and as MEMBER (host 
     // The real UI has no chat-by-id door, so each browser opens the room by a unique list-row title.
     const title = runName("e2e-members");
     await api.trpc.chat.updateTitle.mutate({ chatId, title });
-    const memberApi = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const memberApi = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
     await addMemberToChat(api, memberApi, chatId, LOCAL_MEMBER.handle);
     // A committed room (the Members tab's `phase === "committed"` arm) — the greeting alone leaves the chat
     // in its founding state on some paths, so plant one durable user row.
     await api.trpc.chat.commitMessage.mutate({ chatId, timeZone: UTC_TIME_ZONE, content: "Both of you, on me." });
 
-    const hostView = await openBrowserActor(browser, origin, castId<Handle>(LOCAL_OWNER.handle), LOCAL_OWNER.password);
-    const memberView = await openBrowserActor(browser, origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const hostView = await openBrowserActor(browser, origin, handleSchema.parse(LOCAL_OWNER.handle), LOCAL_OWNER.password);
+    const memberView = await openBrowserActor(browser, origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
 
     try {
       await openMembersTab(hostView.page, title);

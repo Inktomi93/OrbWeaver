@@ -3,10 +3,8 @@
 
 import process from "node:process";
 import { authConfigSchema } from "@orb/contracts/auth-config";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
 import { DEFAULT_UPLOAD_CAPS } from "@orb/contracts/uploads";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { forEachAuthMode } from "@orb/testkit/node/auth";
@@ -32,7 +30,7 @@ function localRoot(options: Parameters<typeof createServerHarness>[0] = {}): Pro
 describe("GET /api/auth/config", () => {
   test("serves the injected single-user mode and complete deployment flags without checkout defaults", async () => {
     const maxImageBytes = 5_000_000;
-    const defaultHandle = castId<Handle>("bootstrap-owner");
+    const defaultHandle = handleSchema.parse("bootstrap-owner");
     await using root = await createServerHarness({
       physicalPeer: () => "127.0.0.1",
       authConfig: { mode: "single-user", fallback: "deny", defaultHandle },
@@ -93,7 +91,7 @@ describe("GET /api/auth/config", () => {
 describe("GET /api/auth/me", () => {
   test("projects the middleware-resolved principal", async () => {
     await using root = await localRoot();
-    const { cookie } = await signedInMember(root, castId<Handle>("alice"));
+    const { cookie } = await signedInMember(root, handleSchema.parse("alice"));
     const response = await root.http.request("/api/auth/me", { headers: { cookie } });
     expect(await response.json()).toEqual({ authenticated: true, handle: "alice", role: "user" });
   });

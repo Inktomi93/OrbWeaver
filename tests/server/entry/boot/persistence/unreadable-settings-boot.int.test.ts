@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, CSRF_HEADER, OWNER_ROLES } from "@orb/contracts/identity";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import { createDb, userSettings, users } from "@orb/db";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
@@ -17,7 +17,7 @@ import { expect, test } from "@orb/testkit/node";
 import { ownFileDb } from "@orb/testkit/node/composed";
 import { freeLoopbackPort } from "@orb/testkit/node/helpers";
 import { processEnvValue } from "@orb/tooling/floor/process/process-env";
-import { eq, sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DATABASE_URL_KEY } from "#server/foundation/data-layout/contract.ts";
 
@@ -88,7 +88,7 @@ test("a settings row holding text that is not JSON passes every boot step untouc
   }
   {
     await using owned = ownFileDb(await createDb(databaseUrl));
-    const [owner] = await owned.db.select({ id: users.id }).from(users).where(eq(users.role, "owner"));
+    const [owner] = await owned.db.select({ id: users.id }).from(users).where(inArray(users.role, OWNER_ROLES));
     expect(owner).toBeDefined();
     await owned.db.run(
       sql`insert into user_settings (user_id, config) values (${owner?.id}, ${NOT_JSON}) on conflict(user_id) do update set config = excluded.config`,

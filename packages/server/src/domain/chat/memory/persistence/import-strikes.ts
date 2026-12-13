@@ -18,6 +18,7 @@
 // since is matched by its current export and runs no overlay.
 
 import type { ImportedMemoryStrike, ImportMemoryStrikesOp } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { chatMemoryStrikes, chatParticipants, messages } from "@orb/db";
 import { chunkBoundValues, chunkInsertRows } from "@orb/db/query";
@@ -38,7 +39,7 @@ async function holdsHostSeat(db: Db, chatId: ChatId, userId: UserId): Promise<bo
       and(
         eq(chatParticipants.chatId, chatId),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, userId),
         isNull(chatParticipants.leftSeq),
       ),

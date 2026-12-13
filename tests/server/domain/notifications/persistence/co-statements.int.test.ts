@@ -1,9 +1,11 @@
 // @subject packages/server/src/domain/notifications/persistence/queries.ts
 // @subject packages/server/src/domain/notifications/verbs/record.ts
 // A producer's co-statements are raw unexecuted statements by contract, so the batch atomicity suite builds them here.
+
+import { handleSchema } from "@orb/contracts/identity";
 import { chatParticipants, users } from "@orb/db";
 import { statementToken } from "@orb/db/wiring-owner";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { eq } from "drizzle-orm";
 import { describe } from "vitest";
 import { expect, test } from "../_fixtures.ts";
@@ -13,7 +15,7 @@ describe("record — coStatements ride the SAME batch (tx-atomicity)", () => {
     const svc = harness.services.notifications;
     const transition = harness.db
       .update(users)
-      .set({ handle: castId("alice2") })
+      .set({ handle: handleSchema.parse("alice2") })
       .where(eq(users.id, actors.alice.userId));
     const view = await svc.record({ event: actors.aliceInvite, coStatements: [statementToken(transition)] });
 
@@ -38,7 +40,7 @@ describe("record — coStatements ride the SAME batch (tx-atomicity)", () => {
     });
     const good = harness.db
       .update(users)
-      .set({ handle: castId("alice3") })
+      .set({ handle: handleSchema.parse("alice3") })
       .where(eq(users.id, actors.alice.userId));
 
     await expect(svc.record({ event: actors.aliceInvite, coStatements: [statementToken(good), statementToken(bad)] })).rejects.toMatchObject({

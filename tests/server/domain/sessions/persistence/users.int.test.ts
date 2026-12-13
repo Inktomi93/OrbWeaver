@@ -9,6 +9,7 @@ import {
   FORWARD_AUTH_TRUSTED_PROXIES_KEY,
   OIDC_ALLOWED_GROUPS_KEY,
   OWNER_GROUP_KEY,
+  OWNER_ROLES,
 } from "@orb/contracts/identity";
 import { users } from "@orb/db";
 import { errorMessage } from "@orb/kit/error-message";
@@ -20,7 +21,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, createTestEnv } from "@orb/testkit/node/composed";
 import type { SQL } from "drizzle-orm";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { vi } from "vitest";
 import { ADMIN_OP_CODES } from "#server/domain/admin/contract/errors.ts";
 
@@ -129,7 +130,7 @@ test("concurrent owner-policy logins with different subjects adopt the unbound o
   const owners = callers.filter((_, index) => identities[index]?.authenticated === true && identities[index].role === "owner");
   expect(owners).toHaveLength(1);
   expect(await storedSubject(root, eq(users.id, root.ownerId))).toEqual(owners.map(({ subject: bound }) => bound));
-  expect(await root.db.select({ id: users.id }).from(users).where(eq(users.role, "owner"))).toEqual([{ id: root.ownerId }]);
+  expect(await root.db.select({ id: users.id }).from(users).where(inArray(users.role, OWNER_ROLES))).toEqual([{ id: root.ownerId }]);
 });
 
 test("an IdP rename stores the new handle's key, so a look-alike of the new handle cannot take it", async () => {

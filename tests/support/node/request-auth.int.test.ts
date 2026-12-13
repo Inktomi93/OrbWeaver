@@ -1,14 +1,12 @@
 import { authConfigSchema } from "@orb/contracts/auth-config";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, authMeSchema, CSRF_HEADER } from "@orb/contracts/identity";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, authMeSchema, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { vi } from "vitest";
 import { PUBLIC_PEER_ADDRESS } from "../iso/network.ts";
 import { expect, test } from "./fixtures.ts";
 import { createServerHarness } from "./server.ts";
 
 const PASSWORD = "a-real-test-password-not-an-auth-bypass";
-const HANDLE = castId<Handle>("local-member");
+const HANDLE = handleSchema.parse("local-member");
 
 test.each([
   { peer: "127.0.0.1", firstRun: true, scope: "loopback" },

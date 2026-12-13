@@ -9,13 +9,13 @@ import { dirname, join } from "node:path";
 import { execPath } from "node:process";
 import { setTimeout as delay, setImmediate } from "node:timers/promises";
 import type { AuthMode, UserRole } from "@orb/contracts/identity";
-import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE, handleSchema } from "@orb/contracts/identity";
 import type { BuddyDb, Db } from "@orb/db";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, LocalLightModelCache } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { ExternalId, Handle, UserId, WorkloadId } from "@orb/kit/ids";
-import { castId, createIdSource } from "@orb/kit/ids";
+import { createIdSource } from "@orb/kit/ids";
 import { isAdmin } from "@orb/server/domain/admin";
 import { stagedOwnerRoot } from "@orb/server/domain/import";
 import type { SessionsRolePolicy } from "@orb/server/domain/sessions";
@@ -526,7 +526,7 @@ const ACTOR_HANDLE_PREFIX = "actor";
 
 // Both mint verbs resolve an existing handle to its account, so an actor refuses a held handle instead of adopting it.
 async function unheldHandle(app: ServicesResult, idSource: ServicesDeps["idSource"], requested: Handle | undefined): Promise<Handle> {
-  const handle = requested ?? castId<Handle>(`${ACTOR_HANDLE_PREFIX}_${idSource.unprefixed()}`);
+  const handle = requested ?? handleSchema.parse(`${ACTOR_HANDLE_PREFIX}_${idSource.unprefixed()}`);
   const held = await app.sessions.resolveHandle(handle);
   if (held !== null) {
     throw new Error(`server harness: actor handle "${handle}" is already held by ${held}`);

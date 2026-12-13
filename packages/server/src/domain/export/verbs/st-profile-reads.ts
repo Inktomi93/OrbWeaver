@@ -4,6 +4,7 @@
 // attachments are read only for a chat the caller hosts.
 
 import { portableCharacterHandle } from "@orb/contracts/character";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import { assets, characterDocuments, characters, characterTags, chatDocuments, chatParticipants, documents, globalDocuments, tags } from "@orb/db";
 import { isMissingFile } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
@@ -86,7 +87,7 @@ export function createListChatDocumentHashes(ctx: ExportContext): ExportService[
       .innerJoin(documents, and(eq(documents.id, chatDocuments.documentId), eq(documents.ownerId, principal.userId)))
       .innerJoin(
         hostSeat,
-        and(eq(hostSeat.chatId, chatDocuments.chatId), eq(hostSeat.role, "host"), eq(hostSeat.userId, principal.userId), isNull(hostSeat.leftSeq)),
+        and(eq(hostSeat.chatId, chatDocuments.chatId), inArray(hostSeat.role, HOST_ROLES), eq(hostSeat.userId, principal.userId), isNull(hostSeat.leftSeq)),
       );
     const out = new Map<ChatId, string[]>();
     for (const row of rows) {

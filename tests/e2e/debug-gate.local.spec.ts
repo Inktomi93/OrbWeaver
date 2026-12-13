@@ -3,8 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { handleSchema } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { makePromptConfig } from "@orb/testkit/iso";
 import type { ActorClient } from "./support/actors.ts";
@@ -24,7 +23,7 @@ function marker(label: string): string {
 
 /** A delegated admin: a real account the owner promoted, signed in with its own password. */
 async function delegatedAdmin(origin: string): Promise<ActorClient> {
-  const handle = castId<Handle>(marker("debug-gate-admin"));
+  const handle = handleSchema.parse(marker("debug-gate-admin"));
   await ownerActor(origin).trpc.admin.createUser.mutate({ handle, password: ADMIN_PASSWORD, role: "admin" });
   const admin = await loginLocal(origin, handle, ADMIN_PASSWORD);
   expect((await admin.whoami()).role).toBe("admin");
@@ -34,17 +33,17 @@ async function delegatedAdmin(origin: string): Promise<ActorClient> {
 describeDebugTokenStates("local");
 
 test("an OWNER session cookie authorizes", async ({ baseURL }) => {
-  const owner = await loginLocal(baseURL ?? "", castId<Handle>(LOCAL_OWNER.handle), LOCAL_OWNER.password);
+  const owner = await loginLocal(baseURL ?? "", handleSchema.parse(LOCAL_OWNER.handle), LOCAL_OWNER.password);
   expect(await debugOutcomes(baseURL ?? "", { ...RELAYED, cookie: owner.headers["cookie"] ?? "" })).toEqual(ALL_ADMITTED);
 });
 
 test("a plain USER session cookie is still refused (the role gate denies below owner)", async ({ baseURL }) => {
-  const user = await loginLocal(baseURL ?? "", castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  const user = await loginLocal(baseURL ?? "", handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
   expect(await gateRefusalReason(baseURL ?? "", { ...RELAYED, ...user.headers })).toEqual(expect.any(String));
 });
 
 test("a plain USER session cookie is refused on the WRITE too", async ({ baseURL }) => {
-  const user = await loginLocal(baseURL ?? "", castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  const user = await loginLocal(baseURL ?? "", handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
   expect(await bugReportStatus(baseURL ?? "", { ...RELAYED, ...user.headers })).toBe(401);
 });
 
@@ -89,7 +88,7 @@ test.describe("D17: a DELEGATED admin is not the box operator — the wire ring 
       const refused = await read(admin.headers);
       expect(refused.text).not.toContain(promptMarker);
       expect(refused.status).toBe(401);
-      const ownerSession = await loginLocal(origin, castId<Handle>(LOCAL_OWNER.handle), LOCAL_OWNER.password);
+      const ownerSession = await loginLocal(origin, handleSchema.parse(LOCAL_OWNER.handle), LOCAL_OWNER.password);
       const ownerRead = await read({ cookie: ownerSession.headers["cookie"] ?? "" });
       expect(ownerRead.status).toBe(200);
       expect(ownerRead.text).toContain(promptMarker);

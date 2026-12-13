@@ -53,6 +53,7 @@ import {
   variantWordCutsOf,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
 import { costDetailsSchema, costUsageOf, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
 import type { UserMacroValues } from "@orb/contracts/preset";
@@ -367,20 +368,19 @@ export async function loadMemberChat(
  *  so nothing outside this module needs the name and §7.4 keeps its one home. */
 type MemberChatFilter = Readonly<ChatLibraryLens>;
 
-/** Every `(role, joinHistoryVisibility)` seat that {@link historyFloorFollowsJoin} floors at its join, enumerated
- *  from the two closed tuples so the SQL below carries the clamp's own verdict rather than a second spelling. */
-const JOIN_FLOORED_SEATS = PARTICIPANT_ROLES.flatMap((role) =>
-  JOIN_HISTORY_VISIBILITIES.filter((visibility) => historyFloorFollowsJoin({ role: captureParticipantRole(role), joinHistoryVisibility: visibility })).map(
-    (visibility) => ({ role, visibility }),
-  ),
-);
+/** Per join-history visibility, the roles {@link historyFloorFollowsJoin} floors at their join, enumerated from the two
+ *  closed tuples so the SQL below carries the clamp's own verdict rather than a second spelling. */
+const JOIN_FLOORED_SEATS = JOIN_HISTORY_VISIBILITIES.map((visibility) => ({
+  visibility,
+  roles: PARTICIPANT_ROLES.filter((role) => historyFloorFollowsJoin({ role: captureParticipantRole(role), joinHistoryVisibility: visibility })),
+})).filter(({ roles }) => roles.length > 0);
 
 /** The caller's own canon read floor, in SQL, off the participant row this list already joins: the value
  *  {@link resolveHistoryFloorSeq} resolves for that seat. Without it a member floored at their join could
  *  search for a phrase and learn it appears in pre-join canon they may not read (D16). */
 function callerHistoryFloorSql(): SQL<number> {
   const followsJoin = or(
-    ...JOIN_FLOORED_SEATS.map(({ role, visibility }) => and(eq(chatParticipants.role, role), eq(chatParticipants.joinHistoryVisibility, visibility))),
+    ...JOIN_FLOORED_SEATS.map(({ roles, visibility }) => and(inArray(chatParticipants.role, roles), eq(chatParticipants.joinHistoryVisibility, visibility))),
   );
   return followsJoin === undefined
     ? sql<number>`${NO_HISTORY_FLOOR}`
@@ -407,7 +407,7 @@ function callerHistoryFloorSql(): SQL<number> {
  *  a search result, under-suppression costs the secret. An empty registry ⇒ `and()` is undefined ⇒ members get
  *  no body arm at all, which is the right way for this to fail. */
 function memberHiddenBodyGuard(): SQL | undefined {
-  return or(eq(chatParticipants.role, "host"), and(...HIDDEN_TAGS.map((def) => sql`lower(${messageVariants.content}) not like ${`%<${def.tag}%`}`)));
+  return or(inArray(chatParticipants.role, HOST_ROLES), and(...HIDDEN_TAGS.map((def) => sql`lower(${messageVariants.content}) not like ${`%<${def.tag}%`}`)));
 }
 
 /** The library-list SEARCH predicate: matches the chat TITLE, a participant NAME, or the newest message's

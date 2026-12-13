@@ -11,8 +11,8 @@
 // row renders, and each row is read by its canon id. The name has more than one word so a speaker who merely shares
 // a first word still fails the exact match. The user row shows the default persona, whose name kit owns.
 
-import type { CharacterHandle, MessageId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
+import type { MessageId } from "@orb/kit/ids";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import type { Locator, Page } from "@playwright/test";
 import { messageRow, openNewestChat, renameOpenChat, reopenFirstChat, sendAndAwaitReply, waitForStreamOpen } from "./support/chat-room.ts";
@@ -23,7 +23,7 @@ import { CASE_LIVE_FOLLOW_UP_MS, WAIT_SHORT_MS, WAIT_SURFACE_MS } from "./suppor
 import { canonMessage, deleteChat, listCanon, mintFreshCharacter, removeCharacter, startChat } from "./support/trpc.ts";
 
 const CHARACTER_NAME = "Namesake Alpha Probe";
-const HANDLE = castId<CharacterHandle>("e2e-live-names");
+const HANDLE = characterHandleSchema.parse("e2e-live-names");
 
 interface SpeakerRows {
   readonly greetingId: MessageId;

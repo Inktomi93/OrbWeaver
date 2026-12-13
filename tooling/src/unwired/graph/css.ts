@@ -61,10 +61,12 @@ const COMPILE_PAGE = 2000;
 const RANGE = /^(?:max|min)-/u;
 
 // The design system, from the analysed tree's own tailwindcss: the module is validated at the import boundary.
-const tailwindSchema = z.object({
-  // biome-ignore lint/style/useNamingConvention: tailwindcss exports this name; the schema must spell it to read it
-  __unstable__loadDesignSystem: z.custom<(css: string) => Promise<{ readonly candidatesToCss: CandidatesToCss }>>((value) => typeof value === "function"),
-});
+const tailwindSchema = z
+  .object({
+    // biome-ignore lint/style/useNamingConvention: tailwindcss exports this name; the schema must spell it to read it
+    __unstable__loadDesignSystem: z.custom<(css: string) => Promise<{ readonly candidatesToCss: CandidatesToCss }>>((value) => typeof value === "function"),
+  })
+  .strip();
 
 /** Every custom property the sheets of `root` declare that nothing reads, with `graph` deciding registry members. */
 export async function cssPass(root: string, graph: Graph): Promise<CssReport> {

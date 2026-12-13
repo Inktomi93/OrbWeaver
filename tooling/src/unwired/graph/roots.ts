@@ -37,34 +37,40 @@ const MANIFEST = "package.json";
 const INDEX_HTML = "index.html";
 
 const patterns = z.union([z.string(), z.array(z.string())]).optional();
-const workspaceSchema = z.object({
-  entry: patterns,
-  project: patterns,
-  ignore: patterns,
-  ignoreIssues: z.record(z.string(), z.array(z.string())).optional(),
-  includeEntryExports: z.boolean().optional(),
-});
-const knipSchema = z.object({ tags: z.array(z.string()).optional(), workspaces: z.record(z.string(), workspaceSchema) });
+const workspaceSchema = z
+  .object({
+    entry: patterns,
+    project: patterns,
+    ignore: patterns,
+    ignoreIssues: z.record(z.string(), z.array(z.string())).optional(),
+    includeEntryExports: z.boolean().optional(),
+  })
+  .strip();
+const knipSchema = z.object({ tags: z.array(z.string()).optional(), workspaces: z.record(z.string(), workspaceSchema) }).strip();
 type KnipView = z.infer<typeof knipSchema>;
 type Workspace = z.infer<typeof workspaceSchema>;
-const knipModuleSchema = z.object({
-  default: z.custom<(flags: { readonly production: boolean }) => unknown>((value) => typeof value === "function"),
-  config: knipSchema,
-  /** Per workspace, the globs of the files an operator runs: knip ignores them as consumers, the graph roots them operator. */
-  operators: z.record(z.string(), z.array(z.string())),
-});
+const knipModuleSchema = z
+  .object({
+    default: z.custom<(flags: { readonly production: boolean }) => unknown>((value) => typeof value === "function"),
+    config: knipSchema,
+    /** Per workspace, the globs of the files an operator runs: knip ignores them as consumers, the graph roots them operator. */
+    operators: z.record(z.string(), z.array(z.string())),
+  })
+  .strip();
 // A package.json exports target: a path, a null exclusion, a fallback list, or a conditions map nesting any of them.
 type ExportTarget = string | null | readonly ExportTarget[] | { readonly [condition: string]: ExportTarget };
 const exportTargetSchema: z.ZodType<ExportTarget> = z.lazy(() =>
   z.union([z.string(), z.null(), z.array(exportTargetSchema), z.record(z.string(), exportTargetSchema)]),
 );
-const manifestSchema = z.object({
-  name: z.string().optional(),
-  private: z.boolean().optional(),
-  exports: exportTargetSchema.optional(),
-  bin: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
-  scripts: z.record(z.string(), z.string()).optional(),
-});
+const manifestSchema = z
+  .object({
+    name: z.string().optional(),
+    private: z.boolean().optional(),
+    exports: exportTargetSchema.optional(),
+    bin: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
+    scripts: z.record(z.string(), z.string()).optional(),
+  })
+  .strip();
 
 type Manifest = z.infer<typeof manifestSchema>;
 const NONE: ReadonlySet<string> = new Set();

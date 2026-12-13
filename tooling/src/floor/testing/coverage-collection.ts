@@ -29,12 +29,13 @@ export function coverageDirectory(env: NodeJS.ProcessEnv = inheritedProcessEnv()
 }
 
 /** One V8 block range, as the inspector protocol and `NODE_V8_COVERAGE` report it. */
-export const coverageRangeSchema = z.object({ startOffset: z.number(), endOffset: z.number(), count: z.number() }).readonly();
+export const coverageRangeSchema = z.object({ startOffset: z.number(), endOffset: z.number(), count: z.number() }).strip().readonly();
 export type CoverageRange = z.infer<typeof coverageRangeSchema>;
 
 /** One V8 function entry: its first range is the function, the rest are blocks inside it. */
 export const functionCoverageSchema = z
   .object({ functionName: z.string(), ranges: z.array(coverageRangeSchema).readonly(), isBlockCoverage: z.boolean() })
+  .strip()
   .readonly();
 export type FunctionCoverage = z.infer<typeof functionCoverageSchema>;
 
@@ -118,11 +119,11 @@ export function addHits(a: HitSegments, b: HitSegments): HitSegments {
 
 /** One worker's browser hits file: the spec files that ran with collection on, and each script's summed hits. */
 export const browserHitsFileSchema = z
-  .object({
+  .strictObject({
     specs: z.array(z.string()).readonly(),
     /** One line per page whose coverage could not be started or taken, so a lost page is counted, never silent. */
     lost: z.array(z.string()).readonly(),
-    scripts: z.array(z.object({ url: z.string(), source: z.string(), segments: z.array(coverageRangeSchema).readonly() }).readonly()).readonly(),
+    scripts: z.array(z.strictObject({ url: z.string(), source: z.string(), segments: z.array(coverageRangeSchema).readonly() }).readonly()).readonly(),
   })
   .readonly();
 type BrowserHitsFile = z.infer<typeof browserHitsFileSchema>;

@@ -125,6 +125,14 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/kit/src/strings/index.ts": {
     plain: `${MINT_RULING}: \`nonBlankLiteral\` is the one mint of a \`NonBlankText\`, over a literal whose every member \`tsc\` read as not blank, never a widened \`string\``,
   },
+  "tooling/src/snap/lib/disk-safe-argv.ts": {
+    masked: `${MINT_RULING}: \`diskSafeUrl\` is the one mint of a \`DiskSafeUrl\`, over a URL whose userinfo and sensitive query values it masked`,
+    kept: `${MINT_RULING}: \`diskSafeArgv\` is the one mint of a \`DiskSafeArgv\`, over arguments whose every private value it masked`,
+    op: `${MINT_RULING}: \`diskSafeOp\` is the one mint of a \`DiskSafeOp\`, joined from a \`DiskSafeArgv\` or the caller's fixed fallback`,
+  },
+  "tooling/src/snap/lib/private-values.ts": {
+    scrubbed: `${MINT_RULING}: \`scrubPrivateText\` is the one mint of a \`DiskSafeText\`, over page text it replaced every revealed private value in, or the mask itself`,
+  },
   "packages/kit/src/content/index.ts": {
     "target.slice(ASSET_SCHEME.length)": `${MINT_RULING}: an \`asset:\` ref in prose is a lookup key; every resolver reads it by owner and treats an unknown id as a miss`,
   },
