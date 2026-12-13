@@ -1,5 +1,6 @@
 // Discovery rows a production pass left, read behind the rows door for persistence-tier and corpus captures.
 
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import {
   characterKeywordProfiles,
@@ -90,7 +91,7 @@ export async function captureDuplicateChatPairs(db: Db, ownerId: OwnerNarrow): P
                 and(
                   eq(chatParticipants.userId, ownerId),
                   eq(chatParticipants.kind, "human"),
-                  eq(chatParticipants.role, "host"),
+                  inArray(chatParticipants.role, HOST_ROLES),
                   isNull(chatParticipants.leftSeq),
                 ),
               ),

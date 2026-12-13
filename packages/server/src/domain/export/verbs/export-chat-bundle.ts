@@ -19,6 +19,7 @@
 
 import { portableCharacterHandle } from "@orb/contracts/character";
 import type { PendingGenerationObservationInput } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import {
   costDetailsSchema,
   responseCacheSchema,
@@ -416,7 +417,7 @@ async function loadHostedChat(ctx: ExportContext, params: ExportChatBundleParams
       and(
         eq(chatParticipants.chatId, chats.id),
         eq(chatParticipants.kind, "human"),
-        eq(chatParticipants.role, "host"),
+        inArray(chatParticipants.role, HOST_ROLES),
         eq(chatParticipants.userId, params.principal.userId),
         isNull(chatParticipants.leftSeq),
       ),

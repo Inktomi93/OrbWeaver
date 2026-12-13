@@ -34,6 +34,7 @@
 
 import type { ChatInjectionView, ClaimChatOp, LiveOnlyChatBusEvent, ReapResult, RoomClaim, UserMacroPicksView, VariablePicksView } from "@orb/contracts/chat";
 import { NEW_CHAT_INJECTION_PLACEMENT } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
 import { userMacroValuesSchema } from "@orb/contracts/preset";
 import { CANON_RETIREMENT_ATTEMPTS } from "@orb/contracts/stats";
@@ -45,7 +46,7 @@ import type { MacroSourceRef, OffVocabularyPick } from "@orb/kit/macro";
 import { findOffVocabularyPicks } from "@orb/kit/macro";
 import { MS_PER_HOUR } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
-import { and, eq, exists, isNotNull, isNull, lt, ne, not, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, lt, ne, not, or, sql } from "drizzle-orm";
 import { getLog } from "#foundation/observability";
 import type { ActiveTurns } from "../contract/active-turns.ts";
 import type { ChatContext, ChatServiceDeps } from "../contract/context.ts";
@@ -71,7 +72,6 @@ import type {
   StarChatParams,
   UpdateTitleParams,
 } from "../contract/params.ts";
-
 import type { ChatService } from "../contract/service.ts";
 import { requireHost, requireParticipant } from "../guard.ts";
 import {
@@ -335,7 +335,12 @@ function callerHostsChat(ctx: ChatContext, userId: UserId): SQL | undefined {
       .select({ id: chatParticipants.id })
       .from(chatParticipants)
       .where(
-        and(eq(chatParticipants.chatId, chats.id), eq(chatParticipants.userId, userId), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)),
+        and(
+          eq(chatParticipants.chatId, chats.id),
+          eq(chatParticipants.userId, userId),
+          inArray(chatParticipants.role, HOST_ROLES),
+          isNull(chatParticipants.leftSeq),
+        ),
       ),
   );
 }
