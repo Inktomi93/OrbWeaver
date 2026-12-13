@@ -41,14 +41,16 @@ import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { FRAMED_LINK_CONFIRM_LABEL } from "#client/components/framed-link-names.ts";
 import { FRAMED_LINK_FIRST_WAIT_MS, FRAMED_LINK_FREE_CANCELS } from "#client/components/framed-link-pace.ts";
 import { REPLY_CARRY_BUDGET_CHARS } from "#client/features/chat/lib/reply-parts.ts";
-import type { RoutedCardTextScaleStory, RoutedReplyBesideFieldStory } from "./_routed-card-text-scale-stories.tsx";
+import type { RoutedCardTextScaleStory, RoutedReplyAboveFieldStory, RoutedReplyBesideFieldStory } from "./_routed-card-text-scale-stories.tsx";
 import type { StyledReplyStreamStory } from "./_styled-reply-stream-stories.tsx";
 
 type Root = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<Root["internalCallerFor"]>>;
 
 const STORY = "tests/client/features/chat/components/_routed-card-text-scale-stories/RoutedCardTextScaleStory";
+const FIELD_BELOW_STORY = "tests/client/features/chat/components/_routed-card-text-scale-stories/RoutedReplyAboveFieldStory";
 const REPLY_FRAME = '[data-slot="reply-frame"]';
+const LIST_ROW = '[data-slot="message-list-row"]';
 const SANDBOX = '[data-slot="sandbox-frame"]';
 const VIEWER_PASSWORD = "styled-reply-viewer-password";
 const BANNER_COLOR = "rgb(244, 162, 97)";
@@ -1082,7 +1084,8 @@ test("focus moves through the frame and out again in both directions, never trap
   const room = await openStyledRoom(STYLED_BODY);
   await using root = room.root;
   await using _routes = await serveRoom(page, root, corpus);
-  await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
+  await mount<typeof RoutedReplyAboveFieldStory>(FIELD_BELOW_STORY, { chatId: room.chatId });
+  const frame = page.locator(`${REPLY_FRAME} ${SANDBOX}`);
   const link = page.frameLocator(`${REPLY_FRAME} ${SANDBOX}`).locator("#w6p-link");
   await expect(link).toBeVisible();
   // The frame holds four stops (the notes summary and three links): a few presses either way must leave it.
@@ -1101,10 +1104,12 @@ test("focus moves through the frame and out again in both directions, never trap
     }
     return Number.POSITIVE_INFINITY;
   };
+  // Forward, focus lands on the app control after the transcript, as a room's composer follows it.
   expect(await pressesToLeave("Tab")).toBeLessThanOrEqual(FOCUS_PRESS_BUDGET);
+  await expect(page.getByRole("textbox", OUTSIDE_FIELD)).toBeFocused();
   expect(await pressesToLeave("Shift+Tab")).toBeLessThanOrEqual(FOCUS_PRESS_BUDGET);
+  await expect(page.locator(LIST_ROW).filter({ has: frame })).toBeFocused();
   // Out by Shift+Tab, focus is on the row; Tab from there, through the row's own actions, enters the frame and keeps it.
-  const frame = page.locator(`${REPLY_FRAME} ${SANDBOX}`);
   for (let presses = 1; presses <= ROW_STOPS_BUDGET && !(await frame.evaluate((node) => node === document.activeElement)); presses += 1) {
     await page.keyboard.press("Tab");
   }

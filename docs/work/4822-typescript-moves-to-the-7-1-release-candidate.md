@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-12
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,2,2,2,2
@@ -12,7 +12,7 @@ area: plugins
 
 ## What
 
-Three TypeScript pins differ. `@typescript/native` (`pnpm-workspace.yaml`) is `npm:typescript@7.1.0-beta`, the compiler `pnpm typecheck` and the checker tooling run, and the dependency-cruiser override points at the same beta; npm's `rc` tag is now `7.1.1-rc`, and dependency-cruiser 18.8 and later support the 7.1 native compiler in a stable release. `@orb/plugin-toolchain` depends on `typescript` `^6.0.3` as the runtime compiler that builds and checks every plugin, the buddy's `check` command included. The workspace `typescript` stays `npm:@typescript/typescript6@6.0.2`, the compatibility build typescript-eslint needs. Move the native compiler and the dependency-cruiser override to the 7.1 release candidate, then to 7.1 final when it ships, and move the plugin toolchain onto 7.1 with its compiler host, overlay file source and author templates. typescript-eslint 8.73 added `projectService.EXPERIMENTAL_backend`, which runs the 7.1 native parser over IPC: trial it on the type-aware lint once the native compiler sits on the candidate, and record whether it can replace the TS6 compatibility build and what it costs in lint time and memory.
+Three TypeScript pins differ. `@typescript/native` (`pnpm-workspace.yaml`) is `npm:typescript@7.1.0-beta`, the compiler `pnpm typecheck` and the checker tooling run, and the dependency-cruiser override points at the same beta; npm's `rc` tag is now `7.1.1-rc`, and dependency-cruiser 18.8 and later support the 7.1 native compiler in a stable release. `@orb/plugin-toolchain` depends on `typescript` `^6.0.3` as the runtime compiler that builds and checks every plugin, the buddy's `check` command included. The workspace `typescript` stays `npm:@typescript/typescript6@6.0.2`, the compatibility build typescript-eslint needs. Move the native compiler and the dependency-cruiser override to the 7.1 release candidate, then to 7.1 final when it ships, and move the plugin toolchain onto 7.1 with its compiler host, overlay file source and author templates. The tooling already runs the 7.1 API shape (`sync`, `ast`, `createSnapshot`, batched requests), so the port is what the candidate breaks against the beta, measured by bumping the pin and running `pnpm typecheck` and the API-reading tooling suites, plus a diff of the package's `dist/api` between the two. Fix each new `tsc` error at its type, never by suppression. Pin `lib` and `target` to the stable `es2026` instead of `esnext` where the program allows it, and replace hand-rolled get-or-set on a `Map` with `getOrInsert` or `getOrInsertComputed` where every runtime target supports it. typescript-eslint 8.73 added `projectService.EXPERIMENTAL_backend`, which runs the 7.1 native parser over IPC: trial it on the type-aware lint once the native compiler sits on the candidate, and record whether it can replace the TS6 compatibility build and what it costs in lint time and memory. Owner: the move to 7.1 is agreed; it is not a question.
 
 ## Why
 
@@ -24,4 +24,10 @@ The checker tooling uses the 7.1 API, so a beta pin past its candidate drifts fr
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+IPC backend trial, typescript-eslint 8.75 with `TYPESCRIPT_ESLINT_EXPERIMENTAL_BACKEND=tsgo` on the `7.1.0-beta` native compiler, run on main `e2863b5a2f`:
+
+- The scope manager has no `es2026.*` lib table, and tsgo reports our `esnext.collection` as `es2026.collection`, so every file fails to parse until `parserOptions.lib` names the libs as `tsconfig.base.json` spells them.
+- With that, `packages/server/src/domain/connection` lints clean on both backends; classic took 101 s at 2.39 GB peak, tsgo 129 s at 1.27 GB peak, single process, under box load.
+- A planted file reports the same findings on both backends, including `orb/prefer-to-sorted` and the typescript-eslint type rules.
+- All of `packages/server` on tsgo stops on `TypeChecker#getRootSymbols is not available on the tsgo API` from `tooling/src/eslint/raw-id.ts`, at 1.41 GB peak.
+- External: auvred's bridging study (github.com/auvred/hybrid-type-aware-linting-performance) measures synchronous IPC, the transport this backend uses, as too slow to be practical and FFI sync as the workable bridge; oxlint's native type-aware engines (tsgolint, tsrs) are far faster but give JS plugins no type information, so the house type-aware rules cannot run there.

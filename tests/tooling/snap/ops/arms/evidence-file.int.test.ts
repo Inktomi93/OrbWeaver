@@ -20,6 +20,8 @@ import { dirname, join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
+import type { SnapRunIndex } from "../../../../../tooling/src/snap/contract/run-index.ts";
+import { readSnapRunIndex } from "../../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../../_load-budget.ts";
 
 const BROWSER_TIMEOUT_MS = scaledBudget(60_000);
@@ -31,13 +33,6 @@ const FIXTURE = `<!doctype html><html data-app-ready="settled"><head><title>${PL
   p { color: #111111; font-size: 16px; }
 </style></head><body><p id="line">${PLANTED}</p></body></html>`;
 
-interface RunIndex {
-  readonly results?: {
-    readonly batches: readonly { readonly arms: readonly { readonly arm: string; readonly artifacts: readonly string[] }[] }[];
-  };
-  readonly artifacts: readonly { readonly relativePath: string; readonly producerArm: string | null; readonly records: number | null }[];
-}
-
 /** The slot the run itself named on its RESULT line — never a guess at "the newest directory". */
 function slotOf(stdout: string): string {
   const index = /RESULT snap exit=\d+ index=(\S+)/u.exec(stdout)?.[1];
@@ -47,7 +42,7 @@ function slotOf(stdout: string): string {
   return dirname(index);
 }
 
-function factArtifacts(index: RunIndex, arm: string): readonly string[] {
+function factArtifacts(index: SnapRunIndex, arm: string): readonly string[] {
   return (index.results?.batches ?? []).flatMap((batch) => batch.arms.filter((fact) => fact.arm === arm).flatMap((fact) => fact.artifacts));
 }
 
@@ -65,7 +60,7 @@ test("a planted --eval value is recoverable from the run slot with no browser, a
 
   const slot = slotOf(run.stdout);
   const evidence = readdirSync(join(slot, "evidence"));
-  const index = JSON.parse(readFileSync(join(slot, "run.json"), "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(join(slot, "run.json"));
 
   // 1. THE VALUE IS ON DISK — the exact string a review would quote, in the slot the review cites.
   const evals = readFileSync(join(slot, "evidence", "evals.json"), "utf8");
@@ -89,7 +84,7 @@ test("a planted --eval value is recoverable from the run slot with no browser, a
   expect(evidence).not.toContain("map.json");
   expect(evidence).not.toContain("dead-css.json");
   // …and every filed row is inventoried with a real record count, which is what makes it citable.
-  const filed = index.artifacts.filter((artifact) => artifact.relativePath.startsWith("evidence/") && artifact.producerArm !== null);
+  const filed = index.artifacts.filter((artifact) => artifact.relativePath.startsWith("evidence/") && (artifact.producerArm ?? null) !== null);
   expect(filed.length).toBeGreaterThanOrEqual(4);
   expect(nonEmpty(filed).every((artifact) => (artifact.records ?? 0) > 0)).toBe(true);
 });

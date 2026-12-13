@@ -6,14 +6,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { pid } from "node:process";
-import { nonEmpty } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { DEDICATED_BOX_ENV } from "@orb/tooling/floor/host/concurrency-profile";
 import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
 import { unzipSync, zipSync } from "fflate";
 import { vi } from "vitest";
+import { z } from "zod";
 import { PRIVATE_MASK } from "../../../../tooling/src/snap/contract/disk-safe-argv.ts";
+import type { SessionRow } from "../../../../tooling/src/snap/contract/session.ts";
+import { readSessionRow } from "../../../../tooling/src/snap/lib/session-wire.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -76,6 +80,9 @@ async function go(){
   document.querySelector("#send").dataset["sent"]="yes";
 }
 </script></body></html>`;
+const coreCaptureSchema = z.object({
+  captures: z.array(z.object({ driveFailures: z.array(z.object({ flag: z.string(), reason: z.string() })) })),
+});
 const SENT_SELECTOR = "#send[data-sent=yes]";
 const REFLECT_ARMS = ["--aria", "--map", "--requests", "--request-body", "/json", "--eval", "document.title", "--eval", "location.href", "--json"] as const;
 const ASSERT_FAILS = "#m=a string the page never shows";
@@ -229,7 +236,7 @@ test("a red one-shot run types its value and seeds its token, and no file it kee
   expect(run.stdout).not.toContain(PLANTS.fill);
   expect(run.stdout).not.toContain(PLANTS.token);
 
-  const index = JSON.parse(readFileSync(join(slot, "run.json"), "utf8")) as { readonly process: { readonly argv: readonly string[] } };
+  const index = await readSnapRunIndex(join(slot, "run.json"));
   expect(index.process.argv).toEqual(
     expect.arrayContaining(["--fill", "#field=<private>", "--debug-token", "<private>", "--local-storage", "orb:plant=<private>"]),
   );
@@ -262,9 +269,7 @@ test.for([
   expect(run.stdout).toContain(`fill("<private>")`);
   expect(run.stdout).not.toContain(PLANTS.fill);
   expect(disclosures([slotOf(run.stdout)])).toEqual([]);
-  const capture = JSON.parse(readFileSync(join(slotOf(run.stdout), "evidence", "core-capture.json"), "utf8")) as {
-    readonly captures: readonly { readonly driveFailures: readonly { readonly flag: string; readonly reason: string }[] }[];
-  };
+  const capture = coreCaptureSchema.parse(JSON.parse(readFileSync(join(slotOf(run.stdout), "evidence", "core-capture.json"), "utf8")));
   expect(capture.captures[0]?.driveFailures[0]?.flag).toBe("--fill");
   expect(capture.captures[0]?.driveFailures[0]?.reason).toContain("Cannot type text into input[type=number]");
 });
@@ -383,7 +388,7 @@ test("a value read from the environment reaches the field and no argument or fil
   expect(EVAL_RE.exec(run.stdout)?.[1]).toBe(String(PLANTS.fill.length));
   const slot = slotOf(run.stdout);
   expect(disclosures([slot])).toEqual([]);
-  const index = JSON.parse(readFileSync(join(slot, "run.json"), "utf8")) as { readonly process: { readonly argv: readonly string[] } };
+  const index = await readSnapRunIndex(join(slot, "run.json"));
   expect(index.process.argv).toEqual(expect.arrayContaining(["--fill-env", `#field=${FILL_ENV}`]));
   expect(keptTrace(slot)).toContain("<private>");
 
@@ -526,7 +531,7 @@ test("credentials read from the environment open the gate, and no file, log or l
   expect(linesHolding(run)).toEqual([]);
   const slot = slotOf(run.stdout);
   expect(baseDisclosures([slot])).toEqual([]);
-  const index = JSON.parse(readFileSync(join(slot, "run.json"), "utf8")) as { readonly process: { readonly argv: readonly string[] } };
+  const index = await readSnapRunIndex(join(slot, "run.json"));
   expect(index.process.argv).toEqual(expect.arrayContaining(["--base-credentials-env", BASE_CREDENTIALS_ENV, `${peer.origin}/?token=${PRIVATE_MASK}`]));
   expect(keptTrace(slot)).toContain(PRIVATE_MASK);
 });
@@ -592,8 +597,7 @@ test("a session keeps boot and call values out of its row, log, slots and export
   const env = { [SESSION_HOME_KEY]: home, [HOST_POOL_ROOT_ENV]: join(scratch, "host-slots"), [DEDICATED_BOX_ENV]: "0" };
   const snap = (args: readonly string[]): ReturnType<typeof runCli> => runCli("snap", args, { env, timeoutMs: CLI_BUDGET_MS });
   const name = `typed-secret-${pid}`;
-  const row = (): { readonly slotDir: string; readonly lastOp: string; readonly bootArgv: readonly string[] } =>
-    JSON.parse(readFileSync(join(home, `${name}.json`), "utf8")) as { readonly slotDir: string; readonly lastOp: string; readonly bootArgv: readonly string[] };
+  const row = (): SessionRow => present(readSessionRow(readFileSync(join(home, `${name}.json`), "utf8")));
   try {
     const boot = await snap(["--session", name, "--file", fixture, "--debug-token", PLANTS.token, "--fill", `#field=${PLANTS.fill}`, "--no-shot"]);
     expect(boot.code).toBe(0);

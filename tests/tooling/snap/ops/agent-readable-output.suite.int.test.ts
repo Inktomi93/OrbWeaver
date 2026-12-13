@@ -4,7 +4,7 @@
 // token among ~40 on the RESULT line, and ten run slots that could not be mapped back to the ten commands
 // that made them. They assert through STDOUT — the surface the reader actually has — never through a
 // printer's internals.
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
@@ -19,6 +19,7 @@ import { snapArmFact } from "../../../../tooling/src/snap/contract/run-facts.ts"
 import { diskSafeArgv } from "../../../../tooling/src/snap/lib/disk-safe-argv.ts";
 import { parseSnapArgs } from "../../../../tooling/src/snap/ops/parse.ts";
 import { completeSnapRun, registerSnapFactBatch, registerSnapResultPairs } from "../../../../tooling/src/snap/ops/run-bundle.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(180_000);
@@ -136,9 +137,7 @@ test("a FINDING row cites the run by id, not by twice the absolute index path", 
     expect(row).toContain(`next=pnpm snap --report ${String(runId)} --problems`);
   }
   // The PERSISTED shape is untouched — run.json keeps the absolute path its own validator requires.
-  const index = JSON.parse(await readFile(/^INDEX {8}(\S+)$/mu.exec(reader.stdout)?.[1] ?? "", "utf8")) as {
-    readonly findings?: readonly { readonly next: string }[];
-  };
+  const index = await readSnapRunIndex(/^INDEX {8}(\S+)$/mu.exec(reader.stdout)?.[1] ?? "");
   for (const finding of index.findings ?? []) {
     expect(finding.next).toMatch(/^pnpm snap --report \/\S+\/run\.json --problems/u);
   }
