@@ -57,7 +57,7 @@ rg --count-matches '<regex>' --type ts <paths>
 - Add the missing owner by hand first: the recipe value, token, primitive or helper. A codemod moves a site only to an owner that exists.
 - Treat a site as mechanical only when the owner writes exactly what it replaces. Send any other site to the hand-edit list.
 - Write the plan as a JSON file in the target directory, and read it with `files.read` from `codemod/files`. Keep it out of the commit.
-- Give each planned site a key from its position, such as `<path>:<line>:<ordinal>`, never its text alone.
+- Key each planned site by where it sits, never by its line: `<path>#<enclosing declaration names>#<ordinal>`, the ordinal counting the shape's matches in that scope. An edit above a site moves its line and leaves this key alone. `tooling/src/codemods/thread-parameter/scripts/codemod.ts` builds the key. Never key a site by its text alone.
 - List every excluded site under a skip key with its reason. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` refuses a plan that lists one type as both a site and a skip.
 - Build an index the whole target needs in an earlier step, and pass the part each file needs as params. Never read or parse other files from every file's run.
 
@@ -191,6 +191,10 @@ A rewrite that changes a type proves the new type is not wider. A wider type com
 4. Run the rewrite. It rewrites only proved sites, prints a reason for any other, and deletes the appended check lines in the same pass.
 
 `types(lang).typeOf` from `codemod/semantic` prints a type but proves no relation. Use it to plan sites; keep assert mode as the proof.
+
+### Threading a parameter
+
+Hand calls a value read from their nearest enclosing parameter with `tooling/src/codemods/thread-parameter`. Its plan names the callee, the file that declares it (`declaredIn`), the specifier to accept when the module does not resolve, the argument position, the binder names, the field to read, fillers for skipped positions and optional site keys. Run it with the repository root as the target, so each import resolves to its declaration through any specifier or barrel. A call with no binder in scope is refused; a call whose position already holds a value counts as present.
 
 ### Compiler-named sites
 
