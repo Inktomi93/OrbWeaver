@@ -390,6 +390,38 @@ function unplannedWhy({ home, target }: Placed, consumers: Consumers, domainName
   return `planned later: no folder rule places a ${home} module yet`;
 }
 
+// What physically leaves this round: a planned row and the private nodes in its closure, so long as each contracts
+// reader of it leaves too and nothing fixed keeps it. A row whose home leaves but which stays this round holds what it
+// reads in place; each node that stays is given the reason. A test reader holds nothing: its suite travels with the move.
+function movingThisRound(
+  declared: readonly Declared[],
+  readers: ReadonlyMap<string, Readers>,
+  planned: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  const held = new Map<string, string>();
+  const moving = new Set(declared.filter(({ row, exported }) => !exported || planned.has(row)).map(({ row }) => row));
+  const stayReason = ({ row, exported }: Declared): string | null => {
+    const read = readers.get(row) ?? emptyReaders();
+    const staying = [...read.callers].find((caller) => !moving.has(caller)) ?? [...read.fixed][0];
+    if (staying !== undefined) {
+      return `planned later: ${staying} stays this round and reads it`;
+    }
+    return !(exported || [...read.callers].some((caller) => moving.has(caller))) ? "no leaving reader" : null;
+  };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const node of declared.filter(({ row }) => moving.has(row))) {
+      const reason = stayReason(node);
+      if (reason !== null) {
+        moving.delete(node.row);
+        held.set(node.row, reason);
+        changed = true;
+      }
+    }
+  }
+  return held;
+}
+
 /** Census every exported contracts function and value over the session's merged program. */
 export function functionsPass(world: NativeWorld): FunctionsCensus {
   const production = world.files.filter((source) => isProduction(world.siteOf(source).file));
@@ -397,27 +429,37 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
   const declared = production.filter((source) => world.siteOf(source).file.startsWith(CONTRACTS)).flatMap((source) => declaredIn(world, source));
   const census = { readers: readersOf(world, declared), vocabulary: vocabularyOf(world, declared, domainNames), domainNames };
   const homes = settle(declared, census);
-  const functions = declared
-    .filter(({ exported }) => exported)
-    .map(({ row, file, name, kind }): FunctionRow => {
-      const read = census.readers.get(row) ?? emptyReaders();
-      const home = homes.get(row) ?? { home: "unread", target: [] };
-      const consumers = consumersOf(read, homes, domainNames);
-      const to = destinationOf(file, home, consumers, domainNames);
-      return {
+  const placedRows = declared.map(({ row, file }) => {
+    const home = homes.get(row) ?? { home: "unread" as const, target: [] };
+    const consumers = consumersOf(census.readers.get(row) ?? emptyReaders(), homes, domainNames);
+    return { row, home, consumers, to: destinationOf(file, home, consumers, domainNames) };
+  });
+  const planned = new Map(placedRows.flatMap(({ row, to }) => (to === null ? [] : [[row, to] as const])));
+  const held = movingThisRound(declared, census.readers, planned);
+  const functions = declared.flatMap(({ row, file, name, kind, exported }, index): FunctionRow[] => {
+    const placedRow = placedRows[index];
+    if (!exported || placedRow === undefined) {
+      return [];
+    }
+    const { home, consumers } = placedRow;
+    const to = held.has(row) ? null : placedRow.to;
+    const leaves = home.home !== "contracts" && home.home !== "unread";
+    return [
+      {
         row,
         file,
         line: lineOf(name),
         name: name.text,
         kind,
         ...consumers,
-        tests: [...read.tests].toSorted(),
+        tests: [...(census.readers.get(row)?.tests ?? [])].toSorted(),
         vocabulary: census.vocabulary.get(row) ?? [],
         ...home,
         to,
-        unplanned: to !== null || home.home === "contracts" || home.home === "unread" ? null : unplannedWhy(home, consumers, domainNames),
-      };
-    });
+        unplanned: to !== null || !leaves ? null : (held.get(row) ?? unplannedWhy(home, consumers, domainNames)),
+      },
+    ];
+  });
   return {
     scope: `whole merged program: ${String(production.length)} production files of ${String(world.files.length)}`,
     functions,

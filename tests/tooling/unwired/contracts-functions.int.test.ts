@@ -47,7 +47,9 @@ const TREE = {
     "export const typedHp = (hp: number): number => hp;",
     "export type TypedHp = ReturnType<typeof typedHp>;",
     // the rpg domain and the server transport read it: rpg's, reached through rpg's door, so no planned file
-    "export const sheetKey = (sheet: RpgSheet): string => String(sheet.hp);",
+    "export const sheetKey = (sheet: RpgSheet): string => keyPart(sheet);",
+    // its home is rpg's through its one reader, but that reader stays this round, so it stays with it
+    "export const keyPart = (sheet: RpgSheet): string => String(sheet.hp);",
     // the server transport alone reads it, and it sits in rpg's area: rpg owns it
     "export const sheetRoute = (sheet: RpgSheet): string => '/' + String(sheet.hp);",
     // two server domains read it, and it sits in rpg's area: rpg owns the injected op, though chat ranks lower
@@ -55,7 +57,7 @@ const TREE = {
     "export function unreadHelper(): number {\n  return 1;\n}",
   ].join("\n"),
   [`${RPG}/index.ts`]:
-    'export { absHp, buildPrompt, capHp, clampHp, floorHp, HP_LIMIT, healSheet, promptHp, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, typedHp, unreadHelper, viewSheet } from "./engine.ts";',
+    'export { absHp, buildPrompt, keyPart, capHp, clampHp, floorHp, HP_LIMIT, healSheet, promptHp, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, typedHp, unreadHelper, viewSheet } from "./engine.ts";',
   [`${TEXT}/trim.ts`]: [
     // two packages and no domain's vocabulary: kit
     "export const squeeze = (value: string): string => value.trim();",
@@ -125,6 +127,7 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function clientOnly client|||| package:client",
     "function floorHp |||engine.ts:viewSheet|rpg contracts:",
     "function healSheet server|rpg|||rpg package:rpg",
+    "function keyPart server|rpg|||rpg package:rpg",
     "function lower server|chat,rpg||| primitives:",
     "function pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
     "function promptHp server|rpg|||rpg package:rpg",
@@ -144,6 +147,7 @@ test("each contracts function gets its home from its whole-program consumers, an
   // a declaration that leaves with no planned file says why, so the plan's gaps stay visible
   expect(report.functions.flatMap(({ name, unplanned }) => (unplanned === null ? [] : [`${name}: ${unplanned}`])).toSorted()).toEqual([
     "clientOnly: planned later: no folder rule places a client module yet",
+    "keyPart: planned later: packages/contracts/src/rpg/engine.ts:sheetKey stays this round and reads it",
     "lower: planned later: no folder rule places a primitives module yet",
     "pair: planned later: a ruling picks the owner among chat, rpg",
     "sheetKey: planned later: transport reads it, which reaches the domain only through its door",
