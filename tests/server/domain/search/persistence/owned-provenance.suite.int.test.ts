@@ -3,6 +3,7 @@
 // @subject packages/server/src/domain/search/persistence/digest-rows.ts
 // @subject packages/server/src/domain/discovery/persistence/embed-store-reads.ts
 import { readFile } from "node:fs/promises";
+import { AUTOMATION_REORDER_REFUSAL_CODE } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { CorpusSource } from "@orb/contracts/search";
 import { automationRules, chatDigests, chatSegments, embedGenerations, embedGenerationTargets, embedSpaceState } from "@orb/db";
@@ -60,14 +61,14 @@ test("real global reorders remain owner-local and a room host orders every autho
   const foreign = await automation.createRule({ ...body, principal: member, name: "First foreign rule" });
   await automation.createRule({ ...body, principal: member, name: "Second foreign rule" });
   const before = await harness.db.select().from(automationRules);
-  for (const [orderedIds, kind] of [
-    [[a.id, a.id], "duplicate"],
-    [[a.id], "incomplete"],
-    [[a.id, foreign.id], "foreign"],
+  for (const [orderedIds, code] of [
+    [[a.id, a.id], AUTOMATION_REORDER_REFUSAL_CODE.duplicate],
+    [[a.id], AUTOMATION_REORDER_REFUSAL_CODE.incomplete],
+    [[a.id, foreign.id], AUTOMATION_REORDER_REFUSAL_CODE.foreign],
   ] as const) {
     await expect(automation.reorderRules({ principal: owner, chatId: null, orderedIds: [...orderedIds] })).rejects.toMatchObject({
       name: "RuleReorderError",
-      code: `automation_reorder_${kind}`,
+      code,
     });
     expect(await harness.db.select().from(automationRules)).toEqual(before);
   }

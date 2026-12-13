@@ -12,7 +12,7 @@ area: server
 
 ## What
 
-SuggestionRefusedError builds its code as automation_suggestion\_<code> in packages/server/src/domain/automation/contract/errors.ts from file-local constants such as ACT_FAILED in verbs/confirm-suggestion.ts. Tests spell the composed literal: dispatch.int.test.ts (two sites), plugin-ask-confirm.int.test.ts (two sites), analysis-confirm.int.test.ts (one site).
+SuggestionRefusedError builds its code as automation_suggestion\_<code> in packages/server/src/domain/automation/contract/errors.ts from file-local constants in `packages/server/src/domain/automation/verbs/confirm-suggestion.ts`. Tests spell the composed literal: dispatch.int.test.ts (two sites), plugin-ask-confirm.int.test.ts (two sites), analysis-confirm.int.test.ts (one site).
 
 ## Why
 
@@ -24,4 +24,4 @@ The suggestion refusal codes live in one exported \*\_CODES object read by produ
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+`AUTOMATION_SUGGESTION_REFUSAL_CODE` and `AUTOMATION_REORDER_REFUSAL_CODE` in `packages/contracts/src/automation/index.ts` hold the full codes. `SuggestionRefusedError` and `RuleReorderError` take a typed member, and `orb/refusal-code-literal` refuses a spelled code at their slots. The five test sites in dispatch, plugin-ask-confirm and analysis-confirm, plus the reorder case in `tests/server/domain/search/persistence/owned-provenance.suite.int.test.ts`, read the same maps.
