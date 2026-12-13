@@ -311,6 +311,7 @@ export {
   PROMPT_CACHE_REQUEST_SETTING,
   PROMPT_CACHE_SYSTEM_SETTING,
 } from "./item-switch-names.ts";
+export { KEEP_MINE_NAME } from "./keep-mine-name.ts";
 export { BAND_NEW_LABEL } from "./list-band-names.ts";
 export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header-view.ts";
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
