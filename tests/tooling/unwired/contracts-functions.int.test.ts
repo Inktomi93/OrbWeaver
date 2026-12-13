@@ -145,16 +145,16 @@ test("each contracts function gets its home from its whole-program consumers, an
     "value START_HP client,server|rpg|||rpg contracts:",
   ]);
   // a declaration that leaves with no planned file says why, so the plan's gaps stay visible
-  expect(report.functions.flatMap(({ name, unplanned }) => (unplanned === null ? [] : [`${name}: ${unplanned}`])).toSorted()).toEqual([
-    "clientOnly: planned later: no folder rule places a client module yet",
-    "keyPart: planned later: packages/contracts/src/rpg/engine.ts:sheetKey stays this round and reads it",
-    "lower: planned later: no folder rule places a primitives module yet",
-    "pair: planned later: a ruling picks the owner among chat, rpg",
-    "sheetKey: planned later: transport reads it, which reaches the domain only through its door",
-    "sheetLabel: planned later: the owner implements it as an op the composition root wires",
-    "sheetRoute: planned later: transport reads it, which reaches the domain only through its door",
-    "spendOf: planned later: the owner implements it as an op the composition root wires",
-    "squeeze: planned later: no folder rule places a kit module yet",
+  expect(report.functions.flatMap(({ name, blockedBy }) => (blockedBy === null ? [] : [`${name}: ${blockedBy}`])).toSorted()).toEqual([
+    "clientOnly: placement-rule:client",
+    "keyPart: reader-moves-first:packages/contracts/src/rpg/engine.ts:sheetKey",
+    "lower: placement-rule:primitives",
+    "pair: needs-ruling",
+    "sheetKey: door-export",
+    "sheetLabel: ports-tier",
+    "sheetRoute: door-export",
+    "spendOf: ports-tier",
+    "squeeze: placement-rule:kit",
   ]);
   expect(report.functionPlan.moves).toEqual(
     ["repairSheet", "healSheet", "truncHp", "capHp", "HP_LIMIT", "promptHp", "buildPrompt"].map((name) => ({

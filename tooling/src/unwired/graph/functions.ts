@@ -71,9 +71,29 @@ export interface FunctionRow {
   readonly target: readonly string[];
   /** The file the keyed plan moves it to, or null when the census alone names no file. */
   readonly to: string | null;
-  /** Why a declaration that leaves contracts has no planned file yet; null when it is planned or stays. */
-  readonly unplanned: string | null;
+  /** What a declaration that leaves contracts waits on before the plan can name its file; null when it is planned or
+   *  stays. A tooling or ordering step inside the plan, never a schedule. */
+  readonly blockedBy: BlockedBy | null;
 }
+
+/** The kinds of step a leaving declaration waits on, each the prefix of its {@link BlockedBy} value. */
+export const BLOCKERS = ["placement-rule", "door-export", "ports-tier", "reader-moves-first", "needs-ruling"] as const;
+
+/**
+ * What unblocks a leaving declaration: a folder rule that places a module of that package, a door re-export for the
+ * server areas that read it, the ports tier its owner implements it through, a contracts reader that must leave
+ * first, or an owner ruling between the domains its text names.
+ */
+export type BlockedBy = `placement-rule:${string}` | "door-export" | "ports-tier" | `reader-moves-first:${string}` | "needs-ruling";
+
+/** The kind of a {@link BlockedBy} value, without the package or reader it names. */
+export const blockerOf = (blocked: BlockedBy): (typeof BLOCKERS)[number] => {
+  const kind = BLOCKERS.find((each) => blocked === each || blocked.startsWith(`${each}:`));
+  if (kind === undefined) {
+    throw new Error(`${blocked} names no blocker kind`);
+  }
+  return kind;
+};
 
 /** The census and the keyed plan `move-declarations` reads. */
 export interface FunctionsCensus {
@@ -372,22 +392,22 @@ function destinationOf(file: string, { home, target }: Placed, consumers: Consum
     : null;
 }
 
-// Why a leaving declaration has no planned file: the planner writes files for one-domain server homes only.
-function unplannedWhy({ home, target }: Placed, consumers: Consumers, domainNames: ReadonlySet<string>): string {
+// What a leaving declaration with no planned file waits on: the planner writes files for one-domain server homes only.
+function blockerFor({ home, target }: Placed, consumers: Consumers, domainNames: ReadonlySet<string>): BlockedBy {
   const [one] = target;
   if (home === "package" && one !== undefined && !domainNames.has(one)) {
-    return `planned later: no folder rule places a ${one} module yet`;
+    return `placement-rule:${one}`;
   }
   if (home === "package" && consumers.areas.length > 0) {
-    return `planned later: ${consumers.areas.join(", ")} reads it, which reaches the domain only through its door`;
+    return "door-export";
   }
   if (home === "needs-ruling") {
-    return `planned later: a ruling picks the owner among ${target.join(", ")}`;
+    return "needs-ruling";
   }
   if (home === "owner-injected") {
-    return "planned later: the owner implements it as an op the composition root wires";
+    return "ports-tier";
   }
-  return `planned later: no folder rule places a ${home} module yet`;
+  return `placement-rule:${home}`;
 }
 
 // What physically leaves this round: a planned row and the private nodes in its closure, so long as each contracts
@@ -397,16 +417,17 @@ function movingThisRound(
   declared: readonly Declared[],
   readers: ReadonlyMap<string, Readers>,
   planned: ReadonlyMap<string, string>,
-): ReadonlyMap<string, string> {
-  const held = new Map<string, string>();
+): ReadonlyMap<string, BlockedBy> {
+  const held = new Map<string, BlockedBy>();
   const moving = new Set(declared.filter(({ row, exported }) => !exported || planned.has(row)).map(({ row }) => row));
-  const stayReason = ({ row, exported }: Declared): string | null => {
+  const stayReason = ({ row, exported }: Declared): BlockedBy | null => {
     const read = readers.get(row) ?? emptyReaders();
     const staying = [...read.callers].find((caller) => !moving.has(caller)) ?? [...read.fixed][0];
     if (staying !== undefined) {
-      return `planned later: ${staying} stays this round and reads it`;
+      return `reader-moves-first:${staying}`;
     }
-    return !(exported || [...read.callers].some((caller) => moving.has(caller))) ? "no leaving reader" : null;
+    // A private node no leaving declaration reads stays where it is; the census reports no private row.
+    return !(exported || [...read.callers].some((caller) => moving.has(caller))) ? "reader-moves-first:none" : null;
   };
   for (let changed = true; changed; ) {
     changed = false;
@@ -456,7 +477,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
         vocabulary: census.vocabulary.get(row) ?? [],
         ...home,
         to,
-        unplanned: to !== null || !leaves ? null : (held.get(row) ?? unplannedWhy(home, consumers, domainNames)),
+        blockedBy: to !== null || !leaves ? null : (held.get(row) ?? blockerFor(home, consumers, domainNames)),
       },
     ];
   });

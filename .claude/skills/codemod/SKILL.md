@@ -212,6 +212,15 @@ Run from the repository root.
 
    Fix or skip every `trial-error` row before the apply. A `trial-refused` row means the diff no longer fits its file: rerun the dry run.
 
+   The codemod CLI cuts a long `run_diff` short and keeps its hunk header, so the trial refuses that file as `diff-truncated`. When a run creates or rewrites a large file, trial the real output instead:
+
+   1. Add a throwaway checkout: `git worktree add --detach <scratch>/apply HEAD`, then `pnpm worktree:bootstrap` inside it.
+   2. Run the workflow for real with `-t <scratch>/apply`, from the repository root, so the codemod source is yours.
+   3. Run `pnpm typecheck` inside the checkout. It is the apply's verdict.
+   4. Trial and reconcile from the repository root with `--trial=<scratch>/apply`. A directory makes the trial read the checkout's whole changes from git, created files included.
+   5. Fix each defect in the codemod with a fixture, then remove the checkout and add a fresh one. Never hand-edit the checkout's codemod output.
+   6. Remove the checkout with `git worktree remove --force <scratch>/apply` and `git worktree prune` before you hand back.
+
 ### 6. Assert mode
 
 A rewrite that changes a type proves the new type is not wider. A wider type compiles at every call site, so a green typecheck proves nothing. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` shows the shape.

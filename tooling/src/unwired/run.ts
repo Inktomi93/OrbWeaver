@@ -42,6 +42,8 @@ import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
 import type { DryRunEdit } from "./graph/edit-trial.ts";
 import { readAppliedTree, readDryRun } from "./graph/edit-trial.ts";
+import type { BlockedBy } from "./graph/functions.ts";
+import { BLOCKERS, blockerOf } from "./graph/functions.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
@@ -249,6 +251,20 @@ const bucketCounts = (report: object): string =>
     .flatMap(([name, value]: [string, unknown]) => (Array.isArray(value) && !NOT_A_BUCKET.has(name) ? [`${name}=${String(value.length)}`] : []))
     .join(" ");
 
+// The function census's leaving rows per blocker: every kind named so a zero shows, a placement rule per package, and
+// the readers that must move first counted as one kind.
+const blockerCounts = (functions: readonly { readonly blockedBy: BlockedBy | null }[]): string => {
+  const keys = functions.flatMap(({ blockedBy }) => {
+    if (blockedBy === null) {
+      return [];
+    }
+    const kind = blockerOf(blockedBy);
+    return [kind === "placement-rule" ? blockedBy : kind];
+  });
+  const named = [...new Set([...BLOCKERS.filter((kind) => kind !== "placement-rule"), ...keys])].toSorted();
+  return named.map((key) => `${key}=${String(keys.filter((each) => each === key).length)}`).join(" ");
+};
+
 // The compose-edge census's count per verdict, every verdict named so a zero shows.
 const composeVerdicts = (edges: readonly { readonly verdict: EdgeVerdict }[]): string =>
   EDGE_VERDICTS.map((verdict) => `${verdict}=${String(edges.filter((edge) => edge.verdict === verdict).length)}`).join(" ");
@@ -273,7 +289,8 @@ const SCANS: Readonly<Record<ScanVerb, Scan>> = {
   params: scan({ out: "reports/unwired/params.json", family: "params" }, ({ root, ledger, log: report }) => paramsGraph({ root, ledger }, report)),
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ root, ledger, log: report }) => unionsGraph(root, { ledger }, report)),
   shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report), {
-    counts: (report) => `\nfunctions: ${report.functionsScope}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}`,
+    counts: (report) =>
+      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}`,
     sidecars: (report) => ({ [FUNCTION_PLAN_OUT]: report.functionPlan }),
   }),
   procedures: scan({ out: "reports/unwired/procedures.json", family: "procedures" }, (options) => proceduresGraph(options, options.log), {
