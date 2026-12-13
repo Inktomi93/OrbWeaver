@@ -2,12 +2,11 @@
 // Wire cards are the JSON text a user drops in (the wire spells its keys in snake_case); canonical values come from production.
 
 import type { CharacterCard, CharacterCardV3 } from "@orb/contracts/character";
-import { characterCardV3Schema } from "@orb/contracts/character";
+import { characterCardV3Schema, characterHandleSchema } from "@orb/contracts/character";
 import { regexScriptCardSchema } from "@orb/contracts/regex";
 import { narrowEntryMetadata } from "@orb/contracts/world-info";
 import { isPlainObject } from "@orb/kit/guards";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { messageRoleToSt } from "@orb/kit/message-role";
 import { matchEntryKeys } from "@orb/kit/world-info";
@@ -50,7 +49,7 @@ const SCRIPT = regexScriptCardSchema.parse({ id: "st-client-id", name: "trim", f
 /** Fully populated emitter input; tests override the fields they are about. */
 function exportFields(over: Partial<ExportCardFields> = {}): ExportCardFields {
   return {
-    handle: castId<CharacterHandle>("aria"),
+    handle: characterHandleSchema.parse("aria"),
     name: "Aria",
     description: "A brave knight",
     personality: "bold",

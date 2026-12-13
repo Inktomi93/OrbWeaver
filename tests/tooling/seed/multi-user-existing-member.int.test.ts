@@ -2,9 +2,8 @@
 // the member's password is reset to the fixture password, so the fixture login works instead of staying locked out.
 
 import { createServer } from "node:http";
-import { SESSION_COOKIE_NAMES } from "@orb/contracts/identity";
+import { handleSchema, SESSION_COOKIE_NAMES } from "@orb/contracts/identity";
 import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
@@ -70,15 +69,15 @@ async function seedAgainst(users: readonly { readonly id: string; readonly handl
 
 test("a member handle that already exists gets the fixture password instead of staying locked out", async () => {
   const calls = await seedAgainst([
-    { id: "user_owner", handle: castId<Handle>("owner") },
-    { id: "user_existing_member", handle: castId<Handle>("Member") },
+    { id: "user_owner", handle: handleSchema.parse("owner") },
+    { id: "user_existing_member", handle: handleSchema.parse("Member") },
   ]);
   expect(calls).toContainEqual({ proc: "admin.resetPassword", body: { userId: "user_existing_member", password: MEMBER_PASSWORD } });
   expect(nonEmpty(calls).some((call) => call.proc === "admin.createUser")).toBe(false);
 });
 
 test("a missing member is created, and nobody else's password is touched", async () => {
-  const calls = await seedAgainst([{ id: "user_owner", handle: castId<Handle>("owner") }]);
+  const calls = await seedAgainst([{ id: "user_owner", handle: handleSchema.parse("owner") }]);
   expect(calls).toContainEqual({ proc: "admin.createUser", body: { handle: "member", password: MEMBER_PASSWORD, role: "user" } });
   expect(calls.filter((call) => call.proc === "admin.resetPassword").map((call) => call.body)).toEqual([expect.objectContaining({ userId: "user_owner" })]);
 });

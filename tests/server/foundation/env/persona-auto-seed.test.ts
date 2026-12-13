@@ -1,7 +1,7 @@
 // @subject packages/server/src/foundation/env/record/index.ts
 
+import { handleSchema } from "@orb/contracts/identity";
 import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import type { EnvSwitch } from "@orb/server/foundation/env/record";
 import { personaAutoSeedAdmits } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
@@ -17,7 +17,7 @@ const stamps = (harness: Stamp, devSeed: Stamp, list?: string): Parameters<typeo
   [DEV_SEED]: devSeed,
   [ASK_LIST]: list,
 });
-const handle = (text: string): Handle => castId<Handle>(text);
+const handle = (text: string): Handle => handleSchema.parse(text);
 
 describe("the persona auto-create policy", () => {
   test("an automation stack auto-seeds an account its opt-out list does not name", () => {

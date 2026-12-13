@@ -11,14 +11,13 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
 import { importStartedSchema, ST_SETTINGS_FILE, STAGED_MANIFEST_FILE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { WorkloadMode, wireStartWorkloadEnvelope } from "@orb/contracts/workloads";
 import { OPERATOR_TREE_WORKLOAD_KIND, WORKLOAD_RUN_ACCOUNT_NOT_OWNER, WORKLOAD_RUN_ACCOUNT_REFUSAL } from "@orb/contracts/workloads";
 import { workloadSchedules, workloads } from "@orb/db";
-import type { Handle, UserId, WorkloadId, WorkloadScheduleId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { UserId, WorkloadId, WorkloadScheduleId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
@@ -385,7 +384,7 @@ test("a member's own folder upload still runs through the route, with the operat
     env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" },
   });
   await plantOperatorTree(root);
-  const { id, cookie } = await signedInMember(root, castId<Handle>("upload-member"));
+  const { id, cookie } = await signedInMember(root, handleSchema.parse("upload-member"));
 
   const response = await post(root, profile(root, ORIGINAL), [], { headers: { ...CSRF_HEADERS, cookie } });
 

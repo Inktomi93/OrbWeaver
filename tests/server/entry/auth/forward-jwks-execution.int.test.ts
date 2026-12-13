@@ -2,9 +2,8 @@
 // @subject packages/server/src/entry/http/app.ts
 // @subject packages/server/src/infra/auth/jwks.ts
 
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, authMeSchema } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, authMeSchema, handleSchema } from "@orb/contracts/identity";
 import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -53,7 +52,7 @@ function verifierOf(root: ServerTestHarness): NonNullable<ServerTestHarness["app
 
 test("actual signed-header verification uses the owning graph network execution", async () => {
   const issuer = await createNativeIssuer();
-  const jwt = await signedToken(issuer, castId<Handle>("scoped-header-member"));
+  const jwt = await signedToken(issuer, handleSchema.parse("scoped-header-member"));
   const execution = vi.fn<typeof fetch>((input, init) => {
     const request = new Request(input, init);
     expect(request.url).toBe(KEY_URL);
@@ -82,8 +81,8 @@ test("actual graphs isolate same-URL signing keys and revoke held cached and lit
   const secondExecution = vi.fn<typeof fetch>((input, init) => secondIssuer.fetch(input, init));
   await using first = await rootFor(firstExecution);
   await using second = await rootFor(secondExecution);
-  const firstToken = await signedToken(firstIssuer, castId<Handle>("first-graph"));
-  const secondToken = await signedToken(secondIssuer, castId<Handle>("second-graph"));
+  const firstToken = await signedToken(firstIssuer, handleSchema.parse("first-graph"));
+  const secondToken = await signedToken(secondIssuer, handleSchema.parse("second-graph"));
   await using literal = await rootFor(firstExecution, await (await firstIssuer.fetch(KEY_URL)).text());
   const heldRemote = verifierOf(first);
   const heldLiteral = verifierOf(literal);
@@ -148,7 +147,7 @@ test("graph disposal cancels and physically joins a key retrieval held by native
     );
   await using root = await rootFor(execution);
   const pending = verifierOf(root).verify({
-    jwt: await signedToken(issuer, castId<Handle>("held-key-request")),
+    jwt: await signedToken(issuer, handleSchema.parse("held-key-request")),
     issuer: ISSUER,
     audience: CLIENT_ID,
   });

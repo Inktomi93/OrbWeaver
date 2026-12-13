@@ -26,8 +26,7 @@
 // strip stay exhaustively DOMAIN-proven (`packages/server/src/domain/chat/substrate/member-visibility.ts`), not faked at E2E. This spec proves the security-critical
 // BODY strip end-to-end with a real member + the deception-active GATE — the layer the capstone could not reach.
 
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { handleSchema } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { addMemberToChat, loginLocal, ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -70,7 +69,7 @@ test("P3 member-strip: a MEMBER's wire payload is byte-clean of the planted lie;
     await host.trpc.chat.editMessage.mutate({ chatId, timeZone: UTC_TIME_ZONE, messageId: greetingId, content: `"Just a traveller," he says. ${LIE_TAG}` });
 
     // MEMBER: log in + join the chat (createInvite → redeemInvite).
-    const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
     await addMemberToChat(host, member, chatId, LOCAL_MEMBER.handle);
 
     // ── ASSERTION 1 (MEMBER-STRIP): the member's serialized listMessages payload carries ZERO hidden bytes.

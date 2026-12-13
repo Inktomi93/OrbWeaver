@@ -30,8 +30,9 @@
 // `opening: "none"` — an empty canon means round 1 has NO last speaker, which is what makes the
 // "everyone speaks" arms deterministic. Characters (and with them their chats) are removed in a finally.
 
-import type { CharacterHandle, CharacterId, ChatId, MessageId, UserConnectionId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
+import type { CharacterId, ChatId, UserConnectionId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "./support/corpus-test.ts";
 import { runName } from "./support/run-names.ts";
 import type { GroupConfigInput, TrpcClientOutput } from "./support/trpc.ts";
@@ -60,9 +61,9 @@ type RosterSeat = TrpcClientOutput<"chat.getChat">["participants"][number];
 /** The spec-owned cast: unique handles (idempotent re-mint) + unique display names (so `@mention`
  *  resolution can only match the intended member). */
 const CAST = [
-  { handle: castId<CharacterHandle>("e2e-modes-alpha"), name: "Modespec Alpha" },
-  { handle: castId<CharacterHandle>("e2e-modes-bravo"), name: "Modespec Bravo" },
-  { handle: castId<CharacterHandle>("e2e-modes-cirrus"), name: "Modespec Cirrus" },
+  { handle: characterHandleSchema.parse("e2e-modes-alpha"), name: "Modespec Alpha" },
+  { handle: characterHandleSchema.parse("e2e-modes-bravo"), name: "Modespec Bravo" },
+  { handle: characterHandleSchema.parse("e2e-modes-cirrus"), name: "Modespec Cirrus" },
 ] as const;
 
 /** Long enough for a 3-character round plus an auto-mode chain on a warm local 8B. */
@@ -150,9 +151,9 @@ test.describe("group modes on the live local stack", () => {
       const second = turns[1];
       expect(first).toBeDefined();
       expect(second).toBeDefined();
-      await swipeMessage(room.chatId, first?.id ?? castId<MessageId>(""));
-      expect(await countMessageVariants(room.chatId, first?.id ?? castId<MessageId>(""))).toBe(2);
-      expect(await countMessageVariants(room.chatId, second?.id ?? castId<MessageId>(""))).toBe(1);
+      await swipeMessage(room.chatId, present(first).id);
+      expect(await countMessageVariants(room.chatId, present(first).id)).toBe(2);
+      expect(await countMessageVariants(room.chatId, present(second).id)).toBe(1);
     } finally {
       await teardown(room);
     }
@@ -229,7 +230,7 @@ test.describe("group modes on the live local stack", () => {
 
       // The host's explicit summons is the ONLY thing that drives a manual room — and it targets exactly
       // the named member.
-      const target = room.characterIds[1] ?? castId<CharacterId>("");
+      const target = present(room.characterIds[1]);
       await forceCharacterTurn(room.chatId, target);
       expect(await speakerSequence(room.chatId)).toEqual([target]);
     } finally {

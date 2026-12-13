@@ -1,7 +1,7 @@
 // Composed smoke: browser sends, external provider streams, native SSE settles and canon survives reload.
 // Only synthetic prompts leave the app; the held endpoint is not a provider-quality certification.
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+
+import { characterHandleSchema } from "@orb/contracts/character";
 import { nonEmpty } from "@orb/testkit/iso";
 import { budget } from "@orb/tooling/floor/host/load-budget";
 import type { Page } from "@playwright/test";
@@ -100,7 +100,7 @@ for (const stopped of [false, true]) {
     // Declared first so it runs last: a held stream closes before its room's rows go.
     await using teardown = new AsyncDisposableStack();
     await using fixture = await startFixtureProvider(0, stopped ? [STOP] : [FIRST, SECOND]);
-    const characterId = await mintFreshCharacter(castId<CharacterHandle>("e2e-smoke-wire"), CHARACTER, GREETING);
+    const characterId = await mintFreshCharacter(characterHandleSchema.parse("e2e-smoke-wire"), CHARACTER, GREETING);
     teardown.defer(async () => {
       await removeCharacter(characterId);
     });
@@ -179,7 +179,7 @@ test("Enter sends while enterSends is on; with it off Enter is a newline and Con
   const host = ownerActor(baseURL ?? "");
   await using teardown = new AsyncDisposableStack();
   await using fixture = await startFixtureProvider(0, [ENTER_SENDS, CHORD_SENDS]);
-  const characterId = await mintFreshCharacter(castId<CharacterHandle>("e2e-enter-keys"), CHARACTER, GREETING);
+  const characterId = await mintFreshCharacter(characterHandleSchema.parse("e2e-enter-keys"), CHARACTER, GREETING);
   teardown.defer(async () => {
     await removeCharacter(characterId);
   });

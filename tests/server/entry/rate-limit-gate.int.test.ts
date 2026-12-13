@@ -2,10 +2,8 @@
 // the refusal belongs to the axis under test. A case spending a whole bucket lowers that bucket's floor in its record.
 // @subject packages/server/src/entry/rate-limit-gate.ts
 // @subject packages/server/src/entry/http/auth-routes.ts
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -88,7 +86,7 @@ test("an anonymous caller is refused past the per-IP tRPC cap and told when to r
 
 test("a signed-in member is refused past the per-user request cap", async () => {
   await using root = await localRoot({ env: { ["RATE_LIMIT_AUTHED"]: LOWERED_FLOOR } });
-  const { cookie } = await signedInMember(root, castId<Handle>("general-bucket-member"));
+  const { cookie } = await signedInMember(root, handleSchema.parse("general-bucket-member"));
   const cap = root.services.settings.getEffectiveConfig().rateLimits.authed;
   expect(await spend(cap + 1, () => statusOf(root, "/api/trpc/sessions.me", { headers: { cookie, ...CSRF } }))).toEqual(
     admittedThenRefused(cap, HTTP_STATUS.ok),
@@ -97,7 +95,7 @@ test("a signed-in member is refused past the per-user request cap", async () => 
 
 test("an AI turn verb is refused past its stricter cap while the general bucket still has room", async () => {
   await using root = await localRoot({ env: { ["RATE_LIMIT_AI_TURN"]: LOWERED_FLOOR } });
-  const { cookie } = await signedInMember(root, castId<Handle>("ai-turn-member"));
+  const { cookie } = await signedInMember(root, handleSchema.parse("ai-turn-member"));
   const { aiTurn: cap, authed } = root.services.settings.getEffectiveConfig().rateLimits;
   expect(cap).toBeLessThan(authed);
   const turn = (): Promise<number> =>

@@ -15,8 +15,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
-import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { userIdSchema } from "@orb/contracts/identity";
+import type { UserId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { GitAnswer, WorkbenchGit, WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
@@ -27,7 +28,7 @@ import { OUTPUT_CHARS_MAX } from "#workbench/limits.ts";
 type WorkbenchRunInput = Parameters<typeof runWorkbench>[0];
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const AGENT = castId<UserId>(createSeededIds().uuid());
+const AGENT = userIdSchema.parse(createSeededIds().uuid());
 const PRIVATE_FILE_MODE = 0o600;
 const COMMAND_NOT_FOUND_EXIT = 127;
 const MANIFEST_PROBE_CHARS = 64;
@@ -49,7 +50,7 @@ async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): 
     reach: () => Promise.resolve(new Set()),
     runGuestScript: () => Promise.reject(new Error("this case runs no guest script")),
     git: refusingGit,
-    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(castId<BuddyBuildLogId>("log")), read: noHistory },
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(createSeededIds().typeId(ID_PREFIX.buddyBuildLog)), read: noHistory },
     plugin: { trial: noHistory, log: noHistory },
     logFault: () => undefined,
     work: new Map([["notes.txt", encoder.encode("seed\n")]]),

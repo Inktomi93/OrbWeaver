@@ -10,13 +10,13 @@
 
 import { spawn } from "node:child_process";
 import { BUDDY_PLUGIN_ITEM, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
+import { characterHandleSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import type { BuddyBranchId, CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { BuddyBranchId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -457,7 +457,7 @@ test("the approval doors refuse the owner, an admin, a room host and a co-member
   const roomOf = async (opener: Member, handle: string): Promise<Awaited<ReturnType<typeof root.services.chat.startChat>>["chat"]["id"]> => {
     const character = await root.services.character.create({
       principal: opener.principal,
-      input: { handle: castId<CharacterHandle>(handle), name: handle, description: `${handle} description` },
+      input: { handle: characterHandleSchema.parse(handle), name: handle, description: `${handle} description` },
     });
     return (await root.services.chat.startChat({ principal: opener.principal, characterIds: [character.id], opening: "none" })).chat.id;
   };

@@ -11,8 +11,8 @@
 // crash code, never its reason text.
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
-import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { userIdSchema } from "@orb/contracts/identity";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { GitAnswer, WorkbenchRunResult } from "@orb/workbench";
@@ -26,7 +26,7 @@ import { buildLaunch, HOST_LAYOUT } from "#workbench/sandbox-grants.ts";
 const WORKBENCH_SOURCES = fileURLToPath(new URL("../../packages/workbench/src/", import.meta.url));
 const FRAMES = pathToFileURL(fileURLToPath(new URL("../../packages/workbench/src/frames.ts", import.meta.url))).href;
 const IDS = createSeededIds();
-const AGENT = castId<UserId>(IDS.uuid());
+const AGENT = userIdSchema.parse(IDS.uuid());
 // Another user's id, which a forged request names to act for someone other than the run's agent.
 const OTHER_PRINCIPAL = IDS.uuid();
 const DEADLINE_MS = 20_000;
@@ -67,7 +67,7 @@ function recordingHost(reached: Reached): Host {
     reach: () => Promise.resolve(new Set()),
     runGuestScript: ran("guest"),
     git: { commit: ran("commit"), log: ran("log"), branch: ran("branch"), checkout: ran("checkout") },
-    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(castId<BuddyBuildLogId>("log")), read: ran("output") },
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(IDS.typeId(ID_PREFIX.buddyBuildLog)), read: ran("output") },
     plugin: { trial: ran("trial"), log: ran("plugin-log") },
     mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
     logFault: () => undefined,

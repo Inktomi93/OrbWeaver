@@ -7,9 +7,9 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { JoinHistoryVisibility } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import type { AssetId, ChatId, Handle, MessageId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
+import type { AssetId, ChatId, MessageId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, seedChatInvite, seedCorpusActors, seedInvitedChatParticipant } from "@orb/testkit/node/composed";
@@ -39,7 +39,7 @@ async function openRoom(): Promise<Room> {
 }
 
 async function admit(room: Room, handle: string, visibility: JoinHistoryVisibility): Promise<Principal> {
-  const guest = await room.root.principalFor((await signedInMember(room.root, castId<Handle>(handle))).id);
+  const guest = await room.root.principalFor((await signedInMember(room.root, handleSchema.parse(handle))).id);
   const invite = await seedChatInvite(room.root, { principal: room.host, chatId: room.chatId, input: { invitedHandle: guest.handle } });
   await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.inviteId });
   await room.root.services.chat.setMemberHistoryVisibility({ principal: room.host, chatId: room.chatId, userId: guest.userId, visibility });
