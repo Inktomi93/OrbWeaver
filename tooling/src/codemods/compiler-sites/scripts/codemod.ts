@@ -233,9 +233,9 @@ function handle(diagnostic: Diagnostic, fixes: FileFixes): void {
   }
   let insertedText = fix.edit.insertedText;
   for (const each of fix.imports) {
-    const importKey = `${each.from} ${each.name}`;
-    const imported = fixes.imports.get(importKey) ?? asImported(ensureImport(rootNode, { from: each.from, name: each.name }));
-    fixes.imports.set(importKey, imported);
+    const imported = fixes.imports.getOrInsertComputed(`${each.from} ${each.name}`, () =>
+      asImported(ensureImport(rootNode, { from: each.from, name: each.name })),
+    );
     // A name the file already uses for something else gets a fresh local name, and the new text must use it.
     const { local } = imported;
     if (local !== each.name) {
