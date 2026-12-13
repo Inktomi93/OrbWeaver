@@ -1,0 +1,1 @@
+[{"id":"wrap-call","code":2554,"kinds":["call_expression"],"action":"replace","template":"wrap($NODE)"},{"id":"wrap-argument","code":2345,"kinds":["call_expression"],"action":"replace","template":"h($NODE)"}]

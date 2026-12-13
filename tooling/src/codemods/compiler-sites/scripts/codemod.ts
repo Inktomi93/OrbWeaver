@@ -190,8 +190,8 @@ interface FileFixes {
   readonly file: string;
   readonly rules: readonly Rule[];
   readonly rootNode: SgNode;
-  readonly edits: Edit[];
-  readonly removed: SgNode[];
+  /** The fixes to apply, in log order, before nested ones are dropped. */
+  readonly planned: Planned[];
   /** Each import the file needs, keyed by module and name: the local name it got, and its edit when it is new. */
   readonly imports: Map<string, { readonly local: string; readonly edit: Edit | null }>;
   readonly done: Set<string>;
@@ -202,7 +202,16 @@ const asImported = ({ name, edit }: { readonly name: string; readonly edit: Edit
   edit,
 });
 
-/** Fix one diagnostic into `fixes`, or report why it stays. */
+/** One site's fix, held until every diagnostic is read so a site inside another can give way. */
+interface Planned {
+  readonly at: string;
+  readonly line: number;
+  readonly ruleId: string;
+  readonly site: SgNode;
+  readonly fix: Exclude<Fix, { readonly skip: string }>;
+}
+
+/** Plan one diagnostic's fix into `fixes`, or report why it stays. */
 function handle(diagnostic: Diagnostic, fixes: FileFixes): void {
   const { file, rules, rootNode } = fixes;
   const at = `${file}:${diagnostic.line}:${diagnostic.column} TS${diagnostic.code}`;
@@ -226,11 +235,51 @@ function handle(diagnostic: Diagnostic, fixes: FileFixes): void {
     warn(`skipped ${at} under ${matched.rule.id}: ${fix.skip}`, { file, line: diagnostic.line, rule: matched.rule.id });
     return;
   }
-  count("rewritten", matched.rule.id);
-  if ("remove" in fix) {
-    fixes.removed.push(fix.remove);
-    return;
+  fixes.planned.push({ at, line: diagnostic.line, ruleId: matched.rule.id, site: matched.site, fix });
+}
+
+const within = (inner: SgNode, outer: SgNode): boolean =>
+  outer.range().start.index <= inner.range().start.index && inner.range().end.index <= outer.range().end.index;
+
+// A site inside another planned site is dropped: the outer edit rewrites or removes its text, so the two cannot both
+// apply, and a rerun against a fresh log reaches the inner site if it still errs. The earlier of two equal sites stays.
+function outermost(fixes: FileFixes): readonly Planned[] {
+  return fixes.planned.filter((each, index) => {
+    const outer = fixes.planned.find(
+      (other, otherIndex) => otherIndex !== index && within(each.site, other.site) && (!within(other.site, each.site) || otherIndex < index),
+    );
+    if (outer === undefined) {
+      return true;
+    }
+    count("nested", each.ruleId);
+    warn(`skipped ${each.at} under ${each.ruleId}: it sits inside the site ${outer.at} rewrites; rerun on a fresh log`, {
+      file: fixes.file,
+      line: each.line,
+      rule: each.ruleId,
+    });
+    return false;
+  });
+}
+
+/** The edits of the kept fixes, with the imports their text needs. */
+function applied(fixes: FileFixes, kept: readonly Planned[]): readonly Edit[] {
+  const edits: Edit[] = [];
+  const removed: SgNode[] = [];
+  for (const { ruleId, fix } of kept) {
+    count("rewritten", ruleId);
+    if ("remove" in fix) {
+      removed.push(fix.remove);
+    } else {
+      edits.push(withImports(fixes, fix));
+    }
   }
+  const imports = [...fixes.imports.values()].flatMap(({ edit }) => (edit === null ? [] : [edit]));
+  return [...edits, ...deleteMembers(removed), ...imports];
+}
+
+// The fix's edit, its text using the local name each import it needs got in this file.
+function withImports(fixes: FileFixes, fix: { readonly edit: Edit; readonly imports: readonly NamedImport[] }): Edit {
+  const { rootNode } = fixes;
   let insertedText = fix.edit.insertedText;
   for (const each of fix.imports) {
     const imported = fixes.imports.getOrInsertComputed(`${each.from} ${each.name}`, () =>
@@ -242,7 +291,7 @@ function handle(diagnostic: Diagnostic, fixes: FileFixes): void {
       insertedText = insertedText.replaceAll(new RegExp(`\\b${each.name}\\b`, "gu"), local);
     }
   }
-  fixes.edits.push({ ...fix.edit, insertedText });
+  return { ...fix.edit, insertedText };
 }
 
 const codemod: Codemod<TypesMap> = withCounts((root, options) => {
@@ -253,13 +302,12 @@ const codemod: Codemod<TypesMap> = withCounts((root, options) => {
   }
   const rules = readPlan(options.params["rules"] ?? DEFAULT_RULES, planList(readRule));
   const rootNode = root.root();
-  const fixes: FileFixes = { file, rules, rootNode, edits: [], removed: [], imports: new Map(), done: new Set() };
+  const fixes: FileFixes = { file, rules, rootNode, planned: [], imports: new Map(), done: new Set() };
   for (const diagnostic of diagnostics) {
     handle(diagnostic, fixes);
   }
-  const imports = [...fixes.imports.values()].flatMap(({ edit }) => (edit === null ? [] : [edit]));
-  const edits = [...fixes.edits, ...deleteMembers(fixes.removed), ...imports];
-  return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
+  const edits = applied(fixes, outermost(fixes));
+  return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits([...edits]));
 });
 
 export default codemod;
