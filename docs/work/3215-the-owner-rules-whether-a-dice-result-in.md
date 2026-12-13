@@ -26,4 +26,12 @@ A decision record states whether a roll is verifiable and, if so, a test shows a
 
 ## Evidence
 
-Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): roll at send. The server rolls when the message is sent and stores the result in the message's variant metadata, so no DDL migration is needed. Dice chips render only from that record. A typed or model-written stamp renders as plain text. Research: `reports/research/dice-verifiability.md`.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): roll at send. The server rolls when the message is sent and stores the result in the message's variant metadata (no DDL migration). Build it from parts the app already has:
+
+- the `kit/dice` notation parser and bounds;
+- a dice block kind in the chat content blocks, beside `choices`, rendered only from the stored record, so a typed or model-written stamp stays plain text, as a typed lie span does;
+- CEL for a check's outcome against its target.
+
+The roll uses a secure RNG, not the per-turn deterministic macro PRNG, whose seed inputs the model can see. A regenerate or swipe reuses the stored roll, so a reroll cannot fish for a better number.
+
+Research: `reports/research/dice-verifiability.md`.
