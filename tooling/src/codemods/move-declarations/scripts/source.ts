@@ -260,6 +260,8 @@ export interface Departure {
   readonly imports: readonly NeededImport[];
   /** Exported helpers that stay and that the destination imports from the source, a type-only one as a type. */
   readonly kept: readonly { readonly name: string; readonly typeOnly: boolean }[];
+  /** Helpers both sides read, which stay: each gains `export`, since a kept helper's signature may name it. */
+  readonly shared: readonly string[];
   /** The local names whose import the source drops, because only leaving text read them. */
   readonly droppedImports: readonly string[];
 }
@@ -293,23 +295,26 @@ const isExported = (source: SourceFile, statement: TopStatement): boolean =>
 // An `export { a }` list or an `export ... from` re-export: the survey drops a moved name's specifier, so it is no reader.
 const isExportList = (statement: TopStatement): boolean => statement.node.children().some((child) => child.kind() === "export_clause");
 
-// The helpers `moving` reads, followed to a fixed point: a private one joins it, an exported one stays and is kept.
+// The helpers `moving` reads, followed to a fixed point: a private one joins it with every statement that declares it,
+// so an overloaded helper keeps its signatures; an exported or shared one stays, and only a name moving text reads is
+// kept for the destination to import.
 function withHelpers(source: SourceFile, moving: Set<TopStatement>, shared: ReadonlySet<string>): ReadonlySet<string> {
-  const kept = new Set(shared);
-  const declaring = new Map(source.statements.flatMap((statement) => statement.declared.map((name) => [name, statement] as const)));
+  const kept = new Set<string>();
   for (let pending = [...moving]; pending.length > 0; ) {
     const names = pending.flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]);
     pending = [];
     for (const name of names) {
-      const helper = declaring.get(name);
-      if (helper === undefined || moving.has(helper)) {
+      const helpers = statementsOf(source, name).filter((statement) => !moving.has(statement));
+      if (helpers.length === 0) {
         continue;
       }
-      if (shared.has(name) || isExported(source, helper)) {
+      if (shared.has(name) || helpers.some((helper) => isExported(source, helper))) {
         kept.add(name);
       } else {
-        moving.add(helper);
-        pending.push(helper);
+        for (const helper of helpers) {
+          moving.add(helper);
+          pending.push(helper);
+        }
       }
     }
   }
@@ -333,7 +338,10 @@ function stayingReaders(source: SourceFile, rows: readonly PlannedName[], moving
 
 // The helpers both sides need: a helper the move would take that a staying statement still reads stays, shared, and the
 // destination imports it. The closure is redrawn around each until no staying statement reads a leaving helper.
-function sharedHelpers(source: SourceFile, planned: readonly TopStatement[]): { readonly moving: Set<TopStatement>; readonly kept: ReadonlySet<string> } {
+function sharedHelpers(
+  source: SourceFile,
+  planned: readonly TopStatement[],
+): { readonly moving: Set<TopStatement>; readonly kept: ReadonlySet<string>; readonly shared: ReadonlySet<string> } {
   const plannedNames = new Set(planned.flatMap(({ declared }) => declared));
   const shared = new Set<string>();
   while (true) {
@@ -344,7 +352,7 @@ function sharedHelpers(source: SourceFile, planned: readonly TopStatement[]): { 
       .filter((statement) => !(moving.has(statement) || isExportList(statement)))
       .flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])].filter((name) => leaving.has(name)));
     if (read.length === 0) {
-      return { moving, kept };
+      return { moving, kept, shared };
     }
     for (const name of read) {
       shared.add(name);
@@ -384,7 +392,7 @@ function joinedText(source: SourceFile, ordered: readonly TopStatement[], export
 export function departureOf(source: SourceFile, rows: readonly PlannedName[]): Departure {
   const planned = new Set(rows.map((row) => row.name));
   const shaped = rows.flatMap((row) => shapeRefusal(source, row, planned) ?? []);
-  const { moving, kept } = sharedHelpers(source, shaped.length > 0 ? [] : rows.flatMap((row) => statementsOf(source, row.name)));
+  const { moving, kept, shared } = sharedHelpers(source, shaped.length > 0 ? [] : rows.flatMap((row) => statementsOf(source, row.name)));
   const refusals = shaped.length > 0 ? shaped : stayingReaders(source, rows, moving);
   if (refusals.length > 0) {
     const first = new Map(refusals.map((each) => [each.row, each] as const));
@@ -395,6 +403,7 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
       text: "",
       imports: [],
       kept: [],
+      shared: [],
       droppedImports: [],
     };
   }
@@ -412,6 +421,7 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
     text: joinedText(source, ordered, exported),
     imports,
     kept: [...kept].map((name) => ({ name, typeOnly: statementsOf(source, name).every((statement) => statement.typeOnly) })),
+    shared: [...shared],
     droppedImports: imports.filter(({ local }) => !stillReadBy(source, moving).has(local)).map(({ local }) => local),
   };
 }
@@ -459,8 +469,9 @@ export function departureEdits(source: SourceFile, departure: Departure): readon
   const whole = [...new Set(unread.filter(({ node }) => node.kind() !== "import_specifier").map(({ statement }) => statement))].filter((statement) =>
     [...source.imports.values()].filter((binding) => binding.statement.id() === statement.id()).every((binding) => unread.includes(binding)),
   );
-  // A kept helper the destination imports must be exported; a private one gains the keyword where it stands.
-  const kept = new Set(departure.kept.map(({ name }) => name));
+  // A kept helper the destination imports must be exported, and so must a shared one its signature may name; a private
+  // one gains the keyword where it stands.
+  const kept = new Set([...departure.kept.map(({ name }) => name), ...departure.shared]);
   const exporting = staying
     .filter((statement) => statement.declared.some((name) => kept.has(name)) && !isExported(source, statement))
     .map(({ node }) => ({ startPos: node.range().start.index, endPos: node.range().start.index, insertedText: "export " }));

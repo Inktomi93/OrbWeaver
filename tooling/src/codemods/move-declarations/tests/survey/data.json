@@ -33,6 +33,7 @@
                 "row": "packages/a/src/engine.ts:Parsed"
               }
             ],
+            "shared": [],
             "text": "const helper = (value: string): string => shared(value).trim();\n\nexport type Parsed = { readonly text: string };\n\nexport function parse(value: string): Parsed {\n  return { text: helper(value) };\n}"
           },
           "file": "packages/a/src/engine.ts",
