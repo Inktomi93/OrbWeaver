@@ -17,7 +17,7 @@ import type { ProviderId, ProviderRoute, RoutableTask, ServerFeatures } from "@o
 import { BINDING_ACTOR_KINDS, CATALOG_STRATEGIES, PLUGIN_PROVIDER_ID_PREFIX, PROVIDER_AUTHS, ROUTABLE_TASKS } from "@orb/contracts/inference";
 import type { AutomationRuleId, ConnectionBindingId, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, ForeignKeyBuilder, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
 import { automationRules } from "./automation.ts";
@@ -169,11 +169,16 @@ export const pluginProviderClaims = sqliteTable(
     index("plugin_provider_claims_plugin_idx").on(t.pluginId),
     // The RESTRICT parent scan when reconciliation reaps an unclaimed definition.
     index("plugin_provider_claims_definition_idx").on(t.providerId, t.definitionHash),
-    foreignKey({
-      columns: [t.providerId, t.definitionHash],
-      foreignColumns: [providerRows.id, providerRows.definitionHash],
-      name: "plugin_provider_claims_definition_fk",
-    }).onDelete("restrict"),
+    // Not `foreignKey({...}).onDelete(...)`: type-aware lint meets that call before the table call has typed `t` and
+    // resolves its deprecated callback overload.
+    new ForeignKeyBuilder(
+      () => ({
+        columns: [t.providerId, t.definitionHash],
+        foreignColumns: [providerRows.id, providerRows.definitionHash],
+        name: "plugin_provider_claims_definition_fk",
+      }),
+      { onDelete: "restrict" },
+    ),
     check("plugin_provider_claims_namespace_check", sql.raw(`substr(provider_id, 1, ${PLUGIN_PROVIDER_ID_PREFIX.length}) = '${PLUGIN_PROVIDER_ID_PREFIX}'`)),
   ],
 );

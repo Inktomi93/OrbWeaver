@@ -54,7 +54,7 @@ import type {
 } from "@orb/kit/ids";
 import type { UnreadableJsonText } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, ForeignKeyBuilder, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn, storedJsonText } from "../custom-types/index.ts";
 import { checkList } from "../query/check-list.ts";
 import { characters } from "./character.ts";
@@ -430,11 +430,16 @@ export const rpgCheckpoints = sqliteTable(
     // The snapshot FK is RESTRICT: every snapshot delete must PROBE this table to decide whether to refuse,
     // and without an index over its child key that probe is a full scan (FK-index test).
     index("rpg_checkpoints_snapshot_idx").on(t.snapshotId, t.snapshotKind),
-    foreignKey({
-      columns: [t.snapshotId, t.snapshotKind],
-      foreignColumns: [rpgSnapshots.id, rpgSnapshots.kind],
-      name: "rpg_checkpoints_snapshot_fk",
-    }).onDelete("restrict"),
+    // Not `foreignKey({...}).onDelete(...)`: type-aware lint meets that call before the table call has typed `t` and
+    // resolves its deprecated callback overload.
+    new ForeignKeyBuilder(
+      () => ({
+        columns: [t.snapshotId, t.snapshotKind],
+        foreignColumns: [rpgSnapshots.id, rpgSnapshots.kind],
+        name: "rpg_checkpoints_snapshot_fk",
+      }),
+      { onDelete: "restrict" },
+    ),
     check("rpg_checkpoints_snapshot_kind_check", sql.raw(`snapshot_kind = '${RPG_SNAPSHOT_KIND.bookmark}'`)),
     check("rpg_checkpoints_trigger_check", sql.raw(`trigger in (${checkList(RPG_CHECKPOINT_TRIGGERS)})`)),
   ],
