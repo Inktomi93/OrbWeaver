@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import type { ProviderId } from "@orb/contracts/inference";
 import { NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
-import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createChatRoot, makePluginBundle, SECRET_BOX_TEST_KEY, seedInstalledPlugin, seedPluginGrant } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -302,5 +302,5 @@ test("a turn that streamed no thinking sends turn two no thinking field", { tags
   const body = await turnTwoBody(route, { provider: NANOGPT, reply: () => routerSse([{ role: "assistant", content: ANSWER }]) });
   const row = routerBody.parse(body).messages.find((candidate) => candidate.role === "assistant");
   expect(row?.content).toBe(ANSWER);
-  expect(Object.keys(row ?? {}).filter((key) => THINKING_FIELDS.includes(key))).toEqual([]);
+  expect(nonEmpty(Object.keys(row ?? {})).filter((key) => THINKING_FIELDS.includes(key))).toEqual([]);
 });

@@ -7,6 +7,7 @@ import { mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ST_SECRETS_FILE, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
 import { personas } from "@orb/db";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
@@ -148,6 +149,6 @@ test.for(["Secrets.json", "SECRETS.JSON", "chats/Aria/sEcReTs.JsOn"])("a credent
 
   const staged = await readdir(await stagedTree(root), { recursive: true });
 
-  expect(staged.filter((entry) => entry.toLowerCase().endsWith(ST_SECRETS_FILE))).toEqual([]);
+  expect(nonEmpty(staged).filter((entry) => entry.toLowerCase().endsWith(ST_SECRETS_FILE))).toEqual([]);
   expect(JSON.stringify(await finish(root, id))).not.toContain("planted-credential");
 });

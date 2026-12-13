@@ -7,7 +7,7 @@ import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { themeOverrideSchema } from "@orb/contracts/theme";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { appRouter } from "@orb/server/transport/trpc";
-import { stripObjectPaths } from "@orb/testkit/iso";
+import { nonEmpty, stripObjectPaths } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
@@ -90,7 +90,7 @@ test("the connection doors refuse a declaration in a shape the read does not tak
   // A flat top-level `features` block, which the stored read would drop: its server and route statements would go nowhere.
   const flat = { kind: "generation", features: { detectServer: false, toolCarriage: "none" } } as const;
   await expect(caller.connection.create({ ...fields, declared: flat })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  expect((await caller.connection.list()).filter((listed) => listed.model === fields.model)).toEqual([]);
+  expect(nonEmpty(await caller.connection.list()).filter((listed) => listed.model === fields.model)).toEqual([]);
   // The control: the same statements in the shape the read takes are stored and read back.
   const scoped: DeclaredCapability = {
     kind: "generation",

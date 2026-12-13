@@ -229,7 +229,7 @@ test("a skip's reason is one short line per kind of skip, carrying no field name
   expect(reasonOf("world_info_settings")).toBe(reasonOf("extension_settings"));
   expect(reasonOf("user/workflows/")).toBe(reasonOf("reasoning/"));
   const reasons = nonEmpty(preview.skipped.items.map((item) => item.reason));
-  expect(reasons.filter((reason) => reason.includes("`") || /[a-z]_[a-z]/u.test(reason))).toEqual([]);
+  expect(nonEmpty(reasons).filter((reason) => reason.includes("`") || /[a-z]_[a-z]/u.test(reason))).toEqual([]);
   expect(Math.max(...reasons.map((reason) => reason.length))).toBeLessThan(IMPORT_PREVIEW_TEXT_MAX);
 });
 

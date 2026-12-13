@@ -157,8 +157,9 @@ test.for(WIRE_VERBS)("$verb refuses every server-owned param from any caller and
       await expect(call(caller, input)).toThrowTRPCError("BAD_REQUEST");
     }
     expect(await call(caller, PLAIN_RUN)).toBeDefined();
-    expect((await caller.workloads.list()).filter((row) => row.kind.startsWith("import"))).toEqual([]);
-    expect((await caller.workloads.listSchedules()).filter((row) => row.kind.startsWith("import"))).toEqual([]);
+    // A verb stores a run, a schedule or nothing, so either list may be empty; the plain run's answer above is the control.
+    const stored = [...(await caller.workloads.list()), ...(await caller.workloads.listSchedules())];
+    expect(stored).not.toContainEqual(expect.objectContaining({ kind: expect.stringMatching(/^import/u) }));
   }
 });
 
@@ -261,7 +262,7 @@ test.for(WIRE_VERBS)("$verb of the operator's tree answers the box owner alone",
   await expect(call(admin, input)).toThrowTRPCError("FORBIDDEN");
 
   expect(await call(await root.internalCallerFor(root.ownerId), input)).toBeDefined();
-  expect((await trpc.workloads.listSchedules()).filter((row) => row.kind === input.kind)).toEqual([]);
+  expect(await trpc.workloads.listSchedules()).not.toContainEqual(expect.objectContaining({ kind: input.kind }));
 });
 
 test("a member's retry of a stored bare row is refused, and the owner's retry of its own is not", SLOW, async () => {

@@ -41,7 +41,8 @@ test("the public Stop operation reaches an active user draft and closes its actu
       await expect(h.root.services.chat.abort(params)).resolves.toBeUndefined();
       expect(peer.requests).toHaveLength(1);
       expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
-      expect(events.filter(({ type }) => type === "messageCommitted" || type === "turnCompleted")).toEqual([]);
+      // A draft fans no chat event at all.
+      expect(events).toEqual([]);
     } finally {
       await finish(undefined);
       await h.root.services.chat.abort(params);

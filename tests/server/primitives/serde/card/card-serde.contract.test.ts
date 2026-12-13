@@ -23,7 +23,7 @@ import {
   selectBestCharacterBook,
   UNTITLED_LORE_ENTRY_TITLE,
 } from "@orb/server/primitives/serde/card";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { exportCardFields } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
@@ -295,7 +295,7 @@ describe("buildCardV3 emits the strict V3 wire", () => {
   test("a card with no promotions and no group-only greetings omits those keys", () => {
     const keys = ["nickname", "source", "creation_date", "modification_date", "group_only_greetings"] as const;
     const bare = buildCardV3(exportFields({ nickname: null, source: null, creationDate: null, modificationDate: null }), []);
-    expect(keys.filter((key) => key in bare.data)).toEqual([]);
+    expect(nonEmpty(keys).filter((key) => key in bare.data)).toEqual([]);
     // Positive control: the same emitter writes the promotions when the fields are set.
     const full = buildCardV3(exportFields({ greetings: [{ text: "a" }, { text: "b", groupOnly: true }] }), []);
     expect(keys.filter((key) => key in full.data)).toEqual([...keys]);

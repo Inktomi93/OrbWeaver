@@ -80,7 +80,7 @@ test("an admin row is created once, replaced in place, dropped once, and never t
 
   await registry.drop(acme.id);
   expect(registry.get(acme.id, root.ownerId)).toBeUndefined();
-  expect((await root.db.select().from(providerRows)).filter((row) => row.id === acme.id)).toEqual([]);
+  expect(await root.db.select().from(providerRows)).not.toContainEqual(expect.objectContaining({ id: acme.id }));
   await expect(registry.drop(acme.id)).rejects.toBeInstanceOf(ProviderError);
 });
 

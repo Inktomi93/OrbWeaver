@@ -6,7 +6,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_COMPACT_INSTRUCTIONS, DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { makePromptConfig, present } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, SDK_ROOM_MARKER, SDK_ROOM_MODEL, SDK_ROOM_REPLY, sdkRoom } from "@orb/testkit/node/composed";
 
@@ -72,7 +72,7 @@ test("an active preset under its own threshold leaves both marker and physical m
   });
   expect((await fixture.turn({})).aborted).toBe(false);
   await fixture.h.root.settleBackground();
-  expect(fixture.receipts.filter(({ marker }) => marker)).toEqual([]);
+  expect(nonEmpty(fixture.receipts).filter(({ marker }) => marker)).toEqual([]);
   expect((await fixture.marker()).compactSummary).toBeNull();
 });
 
@@ -124,7 +124,7 @@ test("SDK auto mode never runs the app's marker generation even when the fit dro
   await using fixture = await sdkRoom({ history: 8 });
   expect((await fixture.turn({ ...SMALL_INTENT, compaction: { mode: "auto" } })).aborted).toBe(false);
   await fixture.h.root.settleBackground();
-  expect(fixture.receipts.filter(({ marker }) => marker)).toEqual([]);
+  expect(nonEmpty(fixture.receipts).filter(({ marker }) => marker)).toEqual([]);
   expect((await fixture.marker()).compactSummary).toBeNull();
 });
 
@@ -132,7 +132,7 @@ test("no fit drop and usage below threshold leave managed compaction idle", asyn
   await using fixture = await sdkRoom({ history: 4 });
   expect((await fixture.turn({ compaction: { mode: "managed" }, maxOutputTokens: 64 })).aborted).toBe(false);
   await fixture.h.root.settleBackground();
-  expect(fixture.receipts.filter(({ marker }) => marker)).toEqual([]);
+  expect(nonEmpty(fixture.receipts).filter(({ marker }) => marker)).toEqual([]);
   expect((await fixture.marker()).compactSummary).toBeNull();
 });
 
@@ -198,7 +198,7 @@ test("owner cancellation stops the held physical pre-turn marker and never dispa
     await fixture.h.root.services.chat.abort({ principal: fixture.h.owner, chatId: fixture.h.chatId });
     expect(await running).toMatchObject({ aborted: true, abortReason: "user" });
     await fixture.whenHeld(0);
-    expect(fixture.receipts.filter(({ marker }) => !marker)).toEqual([]);
+    expect(nonEmpty(fixture.receipts).filter(({ marker }) => !marker)).toEqual([]);
     expect((await fixture.marker()).compactSummary).toBeNull();
   } finally {
     fixture.release();

@@ -137,7 +137,7 @@ test.for(RETRIEVAL_ROWS)("$label retain their real recall scope and warn once pe
     expect(nonEmpty(recalls).every((recall) => recall.trace.poolSize > 0 && recall.trace.candidateCount > 0 && recall.trace.surfaced > 0)).toBe(true);
     const events = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).slice(beforeWarning);
     expect(events.filter(({ event }) => event.type === "warning" && event.code === "memory_rerank_unavailable")).toHaveLength(1);
-    expect(events.filter(({ event }) => event.type === "warning" && event.code === "retrieval_index_unavailable")).toEqual([]);
+    expect(nonEmpty(events).filter(({ event }) => event.type === "warning" && event.code === "retrieval_index_unavailable")).toEqual([]);
   }
 });
 
@@ -197,7 +197,7 @@ test("one actual turn independently warns once for a degraded shared rerank and 
     expect(retrievalWarnings).toHaveLength(2);
     expect(events.filter(({ event }) => event.type === "warning" && event.code === "memory_build_failed")).toHaveLength(2);
     expect(events.filter(({ event }) => event.type === "turnCompleted")).toHaveLength(2);
-    expect(events.filter(({ event }) => event.type === "turnAborted")).toEqual([]);
+    expect(nonEmpty(events).filter(({ event }) => event.type === "turnAborted")).toEqual([]);
   } finally {
     boundary?.release();
     await settled;
@@ -241,7 +241,7 @@ test("a retrieval failure that is not a space refusal fails the actual turn with
   }
   expect(faultLogs() - logsBefore).toBe(1);
   const events = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).slice(beforeEvent);
-  expect(events.filter(({ event }) => event.type === "warning" && event.code === "retrieval_index_unavailable")).toEqual([]);
+  expect(nonEmpty(events).filter(({ event }) => event.type === "warning" && event.code === "retrieval_index_unavailable")).toEqual([]);
 });
 
 test("an unbound encoder lets the actual turn complete without retrieval and warns once that the index is unavailable", async () => {

@@ -18,7 +18,7 @@ import {
   serverTypeRowOf,
   VLLM_PROVIDER_ID,
 } from "@orb/contracts/inference";
-import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makeProviderRow, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -208,7 +208,7 @@ test("a Messages-first server's kind read warms the Anthropic list its resolve r
   expect(viewed.route).toMatchObject({ wire: "anthropic-messages", api: "anthropic-messages" });
   // The positive control: the read dialed a list. Every dial is the Anthropic one; the row's OpenAI list is never read.
   expect(dials.length).toBeGreaterThan(0);
-  expect(dials.filter((dial) => dial.anthropicVersion === null)).toEqual([]);
+  expect(nonEmpty(dials).filter((dial) => dial.anthropicVersion === null)).toEqual([]);
 });
 
 /** A server row whose one route answers Messages, so its catalog reader is none and it detects no server. */
@@ -300,7 +300,7 @@ test("a draft that states Messages first lists through the Anthropic list, and a
   // The control: with no statement the draft lists as the row does, through the OpenAI list.
   const plain = await caller.connection.draftCatalogModels(draft);
   expect(plain.listed ? plain.models.map((entry) => entry.id) : plain).toEqual([MODEL]);
-  expect(dials.filter((dial) => dial.anthropicVersion !== null)).toEqual([]);
+  expect(nonEmpty(dials).filter((dial) => dial.anthropicVersion !== null)).toEqual([]);
 
   const own = await caller.connection.draftCatalogModels({ ...draft, declared: { ownRoutes: [MESSAGES] } });
   expect(own.listed ? own.models.map((entry) => entry.id) : own).toEqual([MODEL]);

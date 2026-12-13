@@ -12,7 +12,7 @@ import {
 } from "@orb/contracts/identity";
 import type { ExternalId, Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { isAdmin, isOwner } from "@orb/testkit/node/auth";
 import { createServerHarness, damageOwnerRow, readAccounts } from "@orb/testkit/node/composed";
@@ -92,7 +92,7 @@ test("fallback and frozen-host identities read the same live owner row instead o
   expect(typeof owner.role).toBe("object");
   expect(Object.isFrozen(owner.role)).toBe(true);
   expect(Object.keys(owner.role)).toEqual([]);
-  expect((await root.services.admin.listUsers({ principal: owner })).filter(({ handle }) => handle === placeholder)).toEqual([]);
+  expect(nonEmpty(await root.services.admin.listUsers({ principal: owner })).filter(({ handle }) => handle === placeholder)).toEqual([]);
 
   // A damaged stored role must fail closed consistently, not become a second in-memory owner verdict.
   await damageOwnerRow(root, { role: "admin" });

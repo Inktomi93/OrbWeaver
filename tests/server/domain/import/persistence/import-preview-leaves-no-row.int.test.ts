@@ -9,7 +9,7 @@ import type { PersonaCollisionChoices } from "@orb/contracts/import";
 import { importStartedSchema, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { WorkloadId } from "@orb/kit/ids";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { SignedIn } from "@orb/testkit/node/auth";
 import { createAuthModeRoot, mintMember, ownerSubject, signIn } from "@orb/testkit/node/auth";
@@ -76,7 +76,7 @@ test("a review's dry runs across several answer changes leave only the last one'
     await expect(root.services.workloads.get({ caller, id: gone })).rejects.toThrow(DomainNotFoundError);
   }
   const listed = await listedIds(root);
-  expect([first, ...changes].filter((id) => listed.has(id))).toEqual([]);
+  expect(nonEmpty([first, ...changes]).filter((id) => listed.has(id))).toEqual([]);
   // The control: the real run the owner keeps is in every list.
   expect(listed.has(kept)).toBe(true);
 });

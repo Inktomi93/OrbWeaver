@@ -154,7 +154,7 @@ describe("portability routes — GET /api/export/library + POST /api/import/bund
     const stolen = await root.services.workloads.get({ id: theft.id, caller: await root.principalFor(root.ownerId) });
     expect(stolen.status).toBe("failed");
     expect(stolen.error ?? "").toMatch(/staging root/u);
-    expect((await root.services.preset.list({ userId: root.ownerId })).filter(({ isSystemDefault }) => !isSystemDefault)).toEqual([]);
+    expect(await root.services.preset.list({ userId: root.ownerId })).not.toContainEqual(expect.objectContaining({ isSystemDefault: false }));
     await session.run(uploaderRun);
     const done = await root.services.workloads.get({ id: uploaderRun, caller: await root.principalFor(member.id) });
     expect(done).toMatchObject({ status: "succeeded" });
@@ -207,6 +207,6 @@ describe("registerImportBundle — owner scoping + the server-minted staging tok
     expect(response.status).toBe(500);
     await response.arrayBuffer();
     expect(start).toHaveBeenCalledOnce();
-    expect((await readdir(root.importStagingDir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())).toEqual([]);
+    expect(nonEmpty(await readdir(root.importStagingDir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())).toEqual([]);
   });
 });

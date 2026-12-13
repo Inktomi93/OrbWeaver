@@ -5,6 +5,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
 import { characters, chats, messages } from "@orb/db";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { and, eq, sql } from "drizzle-orm";
 import { textRoom } from "../scenario-physical.ts";
@@ -66,5 +67,5 @@ test("an actual stored narrator and Smart combination heals to Natural without c
       .where(and(eq(messages.chatId, h.chatId), eq(messages.role, "assistant"))),
   ).toEqual([{ characterId: group.id }]);
   expect(h.requests.filter((request) => request.method === "POST").map((request) => new URL(request.url).pathname)).toEqual(["/v1/chat/completions"]);
-  expect(events.filter(({ type }) => type === "warning")).toEqual([]);
+  expect(nonEmpty(events).filter(({ type }) => type === "warning")).toEqual([]);
 });

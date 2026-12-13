@@ -19,6 +19,7 @@ import { assetIdsInContent } from "@orb/kit/content";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
@@ -182,7 +183,7 @@ test("a turn offers the image tool only while the host's model-pictures toggle i
   const quiet = await hostCaller.chat.send({ chatId: room.chat.id, content: "Show me the traveller.", timeZone: UTC_TIME_ZONE });
   expect(quiet.aborted).toBe(false);
   expect(wire.bodies.length).toBeGreaterThan(0);
-  expect(wire.bodies.filter(offeredImageTool)).toEqual([]);
+  expect(nonEmpty(wire.bodies).filter(offeredImageTool)).toEqual([]);
 
   expect(await hostCaller.chat.setModelPictures({ chatId: room.chat.id, enabled: true })).toBe(true);
   expect((await hostCaller.chat.getChat({ chatId: room.chat.id })).modelPictures).toBe(true);
@@ -261,7 +262,7 @@ test("a member's composer fill is not offered the image tool, which the room's r
   expect(fill.length).toBeGreaterThan(0);
   const fillBodies = wire.bodies.slice(before);
   expect(fillBodies.length).toBeGreaterThan(0);
-  expect(fillBodies.filter(offeredImageTool)).toEqual([]);
+  expect(nonEmpty(fillBodies).filter(offeredImageTool)).toEqual([]);
 });
 
 test("the toggle is the funder's consent, so a host handoff and a fork each start it off for the new funder", async () => {

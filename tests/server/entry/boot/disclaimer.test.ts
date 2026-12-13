@@ -13,6 +13,7 @@ import {
 } from "@orb/contracts/identity";
 import { composeBootDisclaimer } from "@orb/server/entry/boot";
 import { bindPostureInput, ownerFallbackPeerInput, resolveBindPosture, resolveOwnerFallbackPeers } from "@orb/server/foundation/env/record";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createTestEnv } from "@orb/testkit/node/helpers";
 import { BOOT_DISCLAIMER_TOPICS } from "#server/entry/boot/disclaimer.ts";
@@ -122,6 +123,6 @@ test.for<keyof Pick<Options, "forwardHeaderUnsignedClosed" | "forwardHeaderSigne
     expect(closed.filter((line) => line.level === "warn")).toHaveLength(1);
     expect(securityLines(closed)).toHaveLength(0);
     const open = composeBootDisclaimer(options({ [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" }));
-    expect(open.filter((line) => line.level === "warn")).toHaveLength(0);
+    expect(nonEmpty(open).filter((line) => line.level === "warn")).toHaveLength(0);
   },
 );

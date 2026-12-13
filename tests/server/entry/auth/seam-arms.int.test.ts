@@ -16,6 +16,7 @@ import type { Handle, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import type { SessionsRolePolicyConfig } from "@orb/server/domain/sessions";
 import { authConfigFromEnv, createAuthSeam } from "@orb/server/entry/auth";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { isOwner } from "@orb/testkit/node/auth";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -236,7 +237,7 @@ test("B1 anti-spoof: an SSO header from an UNTRUSTED peer is rejected even with 
   const provision = vi.spyOn(root.app.sessions, "provisionIdentity");
   expect(await authMe(root, { [FORWARD_USER_HEADER]: "spoofed-owner", "x-forwarded-for": PROXY_PEER })).toEqual(ANONYMOUS);
   expect(provision).not.toHaveBeenCalled();
-  expect((await readAccounts(root)).filter(({ handle }) => handle === castId<Handle>("spoofed-owner"))).toEqual([]);
+  expect(nonEmpty(await readAccounts(root)).filter(({ handle }) => handle === castId<Handle>("spoofed-owner"))).toEqual([]);
 });
 
 // A relay cannot start in forward-header mode, so its registry is bound here exactly as the root binds it at boot.

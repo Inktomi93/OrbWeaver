@@ -6,6 +6,7 @@
 
 import type { Handle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { vi } from "vitest";
 import { z } from "zod";
@@ -110,7 +111,7 @@ test("a seat that holds no chair in the room gets no frame of the turn, and read
     await chaired.waitFor((frames) => frames.some(({ event }) => event.type === "messageCommitted" && event.view?.content === content));
     // `drained` orders the socket's queue, and the chat pump can lag the user room behind it. This frame came down that
     // same pump, which is first in first out, so every event before it has now been judged: a late leak is in this list.
-    expect(typesOf(chaired.frames).filter((type) => TURN_FRAME_TYPES.has(type))).toEqual([]);
+    expect(nonEmpty(typesOf(chaired.frames)).filter((type) => TURN_FRAME_TYPES.has(type))).toEqual([]);
     expect(chaired.frames.flatMap(({ event }) => (event.type === "messageCommitted" ? [event.view?.content] : []))).toEqual([content]);
   } finally {
     await stranger.close();
@@ -165,7 +166,7 @@ test("a turn that aborts mid-replay closes the joiner's ghost, and a device arri
     await late.waitFor((frames) => frames.length > 0);
     await room.root.services.chat.commitMessage({ principal: room.host, chatId: room.chatId, content: "the barrier row" });
     await late.waitFor((frames) => typesOf(frames).includes("messageCommitted"));
-    expect(typesOf(late.frames).filter((type) => type === "delta" || type === "turnStarted" || type === "turnAccepted")).toEqual([]);
+    expect(nonEmpty(typesOf(late.frames)).filter((type) => type === "delta" || type === "turnStarted" || type === "turnAccepted")).toEqual([]);
   } finally {
     await device.close();
     await late.close();

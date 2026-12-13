@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/refinery/verbs/run-stage.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -51,5 +52,5 @@ test("a refused background connection is not reported as an unbound one, in pref
 
   expect(refusedPreflight).not.toBe(unboundPreflight);
   expect(refusedRun).not.toBe(unboundRun);
-  expect(physical.requests.filter((request) => !request.startsWith("GET "))).toEqual([]);
+  expect(nonEmpty(physical.requests).filter((request) => !request.startsWith("GET "))).toEqual([]);
 });

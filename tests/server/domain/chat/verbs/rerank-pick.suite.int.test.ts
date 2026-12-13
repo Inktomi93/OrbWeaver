@@ -4,6 +4,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { send, smartRoom, warnings } from "./smart-picker.fixtures.ts";
@@ -122,7 +123,7 @@ test("public Stop during a rerank that never answers ends the call and cancels t
     const outcome = await sending;
     await room.peer.closed;
     expect(outcome).toMatchObject({ aborted: true, abortReason: "user" });
-    expect(outcome.messages.filter((m) => m.role === "assistant")).toEqual([]);
+    expect(nonEmpty(outcome.messages).filter((m) => m.role === "assistant")).toEqual([]);
     expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toEqual([]);
     expect(warnings(room)).toEqual([]);
   } finally {
