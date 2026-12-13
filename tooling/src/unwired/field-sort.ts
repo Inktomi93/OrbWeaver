@@ -154,8 +154,7 @@ function blobRequests(
   for (const field of fields.filter(({ onlyHome }) => !onlyHome)) {
     const home = wordOf(homeNames(field.home, aliases));
     for (const removal of reads.get(field.member) ?? []) {
-      const at = indexOf.get(blobId(removal)) ?? removals.push(removal) - 1;
-      indexOf.set(blobId(removal), at);
+      const at = indexOf.getOrInsertComputed(blobId(removal), () => removals.push(removal) - 1);
       const list = asking.get(at) ?? [];
       list.push({ key: field.key, home });
       asking.set(at, list);

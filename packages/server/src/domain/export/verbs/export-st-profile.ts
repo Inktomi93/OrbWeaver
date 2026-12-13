@@ -307,8 +307,7 @@ async function* planChats(source: StProfileSource, plan: PlanBuilder, chatHashes
     }
     const handle = portableCharacterHandle(room.handle);
     const dir = stemOf(plan.cards.get(handle) ?? `${stExportFilename(handle) || `${CARD_FALLBACK_PREFIX}${handle}`}${PNG_EXT}`);
-    const name = namers.get(dir) ?? namer();
-    namers.set(dir, name);
+    const name = namers.getOrInsertComputed(dir, () => namer());
     yield plan.entry("chats", `chats/${dir}/${name(room.chatId, FALLBACK_NAMES.chat, JSONL_EXT)}`, item, transcript);
   }
 }

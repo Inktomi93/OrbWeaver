@@ -104,10 +104,7 @@ function plantedHost(options: ts.CompilerOptions, planted: ReadonlyMap<string, s
     if (text !== undefined) {
       return ts.createSourceFile(name, text, version, true);
     }
-    if (!onDisk.has(name)) {
-      onDisk.set(name, read(name, version, onError, create));
-    }
-    return onDisk.get(name);
+    return onDisk.getOrInsertComputed(name, () => read(name, version, onError, create));
   };
   const exists = host.fileExists.bind(host);
   host.fileExists = (name): boolean => planted.has(name) || exists(name);

@@ -310,8 +310,7 @@ function soloErasures(recipes: readonly ComponentRecipe[]): ReadonlyMap<string, 
   const solo = new Map<string, Set<string>>();
   for (const recipe of recipes.filter(({ applied }) => applied.length === 1)) {
     const key = recipe.applied.map(tableKey).join("+");
-    const held = solo.get(key) ?? new Set<string>();
-    solo.set(key, held);
+    const held = solo.getOrInsertComputed(key, () => new Set<string>());
     for (const [pair, arm] of recipeErasures(recipe)) {
       held.add(armKey(pair, arm));
     }

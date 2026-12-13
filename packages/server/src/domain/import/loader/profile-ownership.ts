@@ -61,8 +61,7 @@ async function judgeChats(
   chats: readonly CollectedChat[],
 ): Promise<void> {
   const held = await heldChats(deps, row.characterId, chats);
-  const claimed = judge.claims.get(row.key) ?? new Set<string>();
-  judge.claims.set(row.key, claimed);
+  const claimed = judge.claims.getOrInsertComputed(row.key, () => new Set<string>());
   for (const chat of chats) {
     const keys = [chatKey(row.key, chat)];
     if (held.has(chat)) {
