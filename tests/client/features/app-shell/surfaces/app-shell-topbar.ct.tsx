@@ -622,7 +622,17 @@ test.describe("an open named group room", () => {
       const field = page.getByRole("textbox", { name: CHAT_NAME_FIELD_NAME, exact: true });
       await expect(field).toBeFocused();
       await page.keyboard.type("The harbour job");
-      await expect.poll(() => field.evaluate((element) => element.clientWidth >= Number.parseFloat(getComputedStyle(element).minWidth) - 1)).toBe(true);
+      // The field's padding box clears its floor: a field pinned at its floor, its border inside, reads short. Measured from the
+      // border box because Blink now reports an input's clientWidth as its inline content box (CSSWG resolution, as Gecko).
+      await expect
+        .poll(() =>
+          field.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const borders = Number.parseFloat(style.borderInlineStartWidth) + Number.parseFloat(style.borderInlineEndWidth);
+            return element.getBoundingClientRect().width - borders >= Number.parseFloat(style.minWidth) - 1;
+          }),
+        )
+        .toBe(true);
       const group = page.locator(".shell-topbar-title-group").filter({ has: field });
       await expect
         .poll(async () => {

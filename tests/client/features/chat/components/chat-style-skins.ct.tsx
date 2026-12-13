@@ -185,7 +185,9 @@ async function expectedArt(page: Page, skin: RowSkin, kind: string | null, role:
   return null;
 }
 
-const ALIGN: Record<"start" | "center" | "end", string> = { start: "flex-start", center: "center", end: "flex-end" };
+// The row declares `flex-start`/`flex-end`; css-align-3 made those legacy aliases of `flow-start`/`flow-end`, the spelling
+// Chromium computes them to.
+const ALIGN: Record<"start" | "center" | "end", string> = { start: "flow-start", center: "center", end: "flow-end" };
 
 function expectedAlign(skin: RowSkin, role: Role): string {
   if (skin.rowAlign === "role") {

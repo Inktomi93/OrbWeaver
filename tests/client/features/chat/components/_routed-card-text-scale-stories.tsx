@@ -28,6 +28,21 @@ export function RoutedReplyBesideFieldStory({ chatId }: { readonly chatId: ChatI
   );
 }
 
+/** The real transcript above an app text field, as a room's composer follows its transcript, so a Tab past the last
+ *  reply lands on an app control rather than leaving the page. */
+export function RoutedReplyAboveFieldStory({ chatId }: { readonly chatId: ChatId }): ReactElement {
+  return (
+    <CtClientProviders>
+      <CtAppearanceChannels settings={{ fontScale: 1 }}>
+        <Stack className="h-screen">
+          <Transcript chatId={chatId} />
+          <input aria-label="Outside the frame" />
+        </Stack>
+      </CtAppearanceChannels>
+    </CtClientProviders>
+  );
+}
+
 /** The real transcript under the production appearance writer, so a card in it mints through the routed frame path. */
 export function RoutedCardTextScaleStory({ chatId, fontScale }: { readonly chatId: ChatId; readonly fontScale: number }): ReactElement {
   return (
