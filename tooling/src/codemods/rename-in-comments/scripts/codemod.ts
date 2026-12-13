@@ -3,9 +3,8 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import { planEntries, planMember, planString, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_MAP_FILE = "codemod-comment-map.json";
 
@@ -14,28 +13,12 @@ const COMMENT: RuleConfig<TS> = { rule: { kind: "comment" } };
 
 export const getSelector: GetSelector<TS> = () => COMMENT;
 
-function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  const names = isRecord(parsed) ? parsed["names"] : undefined;
-  if (!isRecord(names)) {
-    throw new Error(`${mapFile}: expected { "names": { "old": "new" } }`);
-  }
-  return new Map(
-    Object.entries(names).map(([from, to]) => {
-      if (typeof to !== "string") {
-        throw new Error(`${mapFile}: names.${from} maps to a non-string`);
-      }
-      return [from, to] as const;
-    }),
-  );
-}
-
 function escapeRegExp(name: string): string {
   return name.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
+  const map = readPlan(join(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE), planMember("names", planEntries(planString)));
   // A name matches whole: not inside a longer name on either side.
   const patterns = [...map].map(([from, to]) => [new RegExp(`(?<![\\w-])${escapeRegExp(from)}(?![\\w-])`, "gu"), to] as const);
   const rootNode = root.root();

@@ -7,6 +7,19 @@
         "outer.send -> a.ts:outer.send",
         "missing -> none"
       ],
+      "matched": [
+        "import_statement import",
+        "import_specifier import",
+        "export_statement export",
+        "export_specifier export",
+        "call_expression call",
+        "call_expression call",
+        "call_expression call",
+        "call_expression call",
+        "call_expression call",
+        "call_expression call",
+        "call_expression call"
+      ],
       "sites": [
         "a.ts#module#import#0 import",
         "a.ts#module#export#0 export",

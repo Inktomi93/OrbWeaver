@@ -1,0 +1,14 @@
+schema_version: "1.0"
+engine: "2.2"
+name: "apply-export-dispositions"
+version: "0.1.0"
+description: "Apply a reviewed table of delete, unexport and keep rows for top-level exports, every barrel re-export with them, and refuse a row whose symbol moved or gained a reader since the review."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.ts

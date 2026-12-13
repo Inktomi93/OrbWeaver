@@ -61,7 +61,7 @@ rg --count-matches '<regex>' --type ts <paths>
 - Write the plan as a JSON file in the target directory, and read it with `readPlan` from `tooling/src/codemods/lib/plan.ts`. Keep it out of the commit.
 - Key each planned use site by where it sits, never by its line: `<path>#<enclosing names>#<reference kind>#<ordinal>`, the ordinal counting the target's sites of that kind in that scope. A codemod that keys its own shape's matches gives each match the kind the checker gives its name (`matchKind` in `tooling/src/codemods/lib/site-key.ts`), so its keys meet the `pnpm unwired graph-sites` keys. Key a planned declaration by its row key, `<path>:Home.member`. `SiteKeys` and `rowKey` in `tooling/src/codemods/lib/site-key.ts` build both, as `pnpm unwired graph-sites` does, and "The site key" in `reference/hiding-shapes.md` states the rule. Never key a stored plan by its line or its text alone.
 - Make `pnpm unwired graph-sites` the producer when the target is a symbol or a type. It emits site keys directly.
-- When a producer prints lines, give the codemod a keying mode. Its `positions` param names the producer's file. The transform keys its own matches with `keyPositions` from `tooling/src/codemods/lib/positions.ts` and rewrites nothing. The workflow writes the keyed plan with `keyedPlan` from `tooling/src/codemods/keyed-plan.ts`, and refuses the run when a position keys no match. `tooling/src/codemods/drop-proven-cast-id` shows the pattern.
+- When a producer prints lines, give the codemod a keying mode. Its `positions` param names the producer's file. The transform keys its own matches with `keyPositions` from `tooling/src/codemods/lib/positions.ts` and rewrites nothing. The workflow computes the plan text with `keyedPlanText` from `tooling/src/codemods/keyed-plan.ts`, which refuses the run when a position keys no match. It then clears the old plan with `clearedFiles` and writes the new one with `createFile`, in separate steps: `commitChanges` refuses a delete and a create of one path in one commit. `tooling/src/codemods/drop-proven-cast-id` shows the pattern.
 - A plan the same run produces from the same tree may keep lines, since nothing moves between the two steps. `tooling/src/codemods/compiler-sites` and `tooling/src/codemods/class-token-to-prop` do this.
 - List every excluded site under a skip key with its reason. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` refuses a plan that lists one type as both a site and a skip.
 - Name a plan's import target by its repository path, and write the specifier with `planSpecifier` from `tooling/src/codemods/lib/specifier.ts`. One specifier copied into every file climbs or crosses a module boundary the import policy refuses.
@@ -239,6 +239,21 @@ After a type change, rewrite the sites the compiler names with `tooling/src/code
 6. Dry-run the workflow. Rewritten, duplicate, skipped and unhandled counts must add up to the log's diagnostics; `duplicate` counts a second diagnostic on a site one rule already fixed. A site no rule handles is reported and left alone.
 7. After the apply, rerun `tsc` into a fresh log. The rerun reports what is left.
 
+### Export dispositions
+
+Apply a reviewed table of delete, unexport and keep rows for top-level exports with `tooling/src/codemods/apply-export-dispositions`. Do not hand-edit an export cleanup.
+
+1. Write `codemod-export-dispositions.json`: a list of `{ key, disposition }` rows. `key` is the ledger row key `<path>:<Name>`, as `pnpm unwired review --json` prints it; a knip export is `<file>:<name>`.
+2. Run the workflow with `--param mode=targets`. It writes `codemod-export-targets.txt`, one `<path>#<Name>` per row its declaring file still declares.
+3. Plan the sites over the whole tree: `xargs -a codemod-export-targets.txt pnpm unwired graph-sites --out=codemod-export-sites.json`. A report scoped with `--files` is refused.
+4. Run the workflow with `--param mode=explain`. It edits nothing and writes `codemod-export-outcomes.json` and `codemod-export-explained.txt`: one `<site key> <outcome>: <detail>` line per planned site no edit keys.
+5. Read the refusals in the outcomes. `moved` means the file no longer declares the name. `gained-reader` lists each site the review did not see. A delete allows only its declaration and export sites; an unexport also allows sites in its own file.
+6. Dry-run the workflow with `--format jsonl > dry.jsonl`.
+7. Reconcile: `xargs -a codemod-export-targets.txt pnpm unwired graph-sites --reconcile=dry.jsonl --explained=codemod-export-explained.txt --out=reconcile.json`. An unexplained key is a site no outcome accounts for; stop and read it.
+8. Apply: run the workflow without `--dry-run`. It writes both files again. Use `--trial` before a large delete.
+
+An unexport also removes every barrel specifier that re-exports the name. A default export, a value and a type that share a name, and one declarator of a shared statement are refused by shape.
+
 ### 7. Apply
 
 1. Run the dry-run command without `--dry-run`.
@@ -281,11 +296,11 @@ A migration that a census can list runs as one workflow: a `shell` plan step, on
 | - | - |
 | `binding.ts` | `bindsPlanned`, `importOf`, `importBinding`: whether a name is the planned declaration, and which import it reads |
 | `scope.ts` | `bindingNames`, `namesInScope`, `nearestBinder`, `scopesOf`: what each scope around a site binds |
-| `members.ts` | `deleteMember`, `mergeEdits`: delete a list member, its statement when it was the only one |
+| `members.ts` | `deleteMember`, `deleteMembers`: delete a list member, its statement when it was the only one; `leadingComments`: the comments directly above a node, never a comment that trails the token before it |
 | `syntax.ts` | `unwrap`, `outerOf`, `stringText`, `keyText`, `memberName`: see through wrappers and read keys |
-| `plan.ts` | `readPlan`, `planSites` and the `plan*` readers: one error shape for a bad plan |
+| `plan.ts` | `readPlan`, `parsePlan`, `planSites`, `planMember` and the `plan*` readers: one error shape for a bad plan, map or config. Read every JSON input through them; a free-form config gets its own `PlanReader` |
 | `site-key.ts` | `SiteKeys`, `referenceKind`, `enclosingNames`, `rowKey`, `declarationAt`: plan keys |
-| `specifier.ts` | `importSpecifier`, `planSpecifier`: the import specifier a file writes for a module, in the form the import policy wants |
+| `specifier.ts` | `importSpecifier`, `planSpecifier`: the import specifier a file writes for a module, in the form the import policy wants; `planImports`: a `package.json` `imports` map |
 | `positions.ts` | `keyPositions`, `shapeKeys`, `parsePosition`, `parseLineOrdinal`: a keying run's producer positions to site keys |
 
 ## Run, test and debug

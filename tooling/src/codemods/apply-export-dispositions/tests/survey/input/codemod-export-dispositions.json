@@ -1,0 +1,11 @@
+[
+  { "key": "a.ts:gone", "disposition": "delete" },
+  { "key": "a.ts:kept", "disposition": "keep" },
+  { "key": "a.ts:first", "disposition": "unexport" },
+  { "key": "a.ts:local", "disposition": "unexport" },
+  { "key": "a.ts:Shape (type)", "disposition": "delete" },
+  { "key": "a.ts:main", "disposition": "delete" },
+  { "key": "a.ts:missing", "disposition": "delete" },
+  { "key": "a.ts:Shape.a", "disposition": "delete" },
+  { "key": "b.ts:held", "disposition": "unexport", "reason": "only b reads it" }
+]

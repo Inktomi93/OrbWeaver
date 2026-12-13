@@ -1,0 +1,7 @@
+[
+  {
+    "key": "src/a.ts:gone",
+    "outcome": "deleted",
+    "detail": ""
+  }
+]

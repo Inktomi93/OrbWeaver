@@ -3,9 +3,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type CSS from "codemod/ast-grep/langs/css";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { optionalField, planEntries, planField, planMember, planObject, planString, readPlan } from "../../lib/plan.ts";
 
 // The map lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_MAP_FILE = "codemod-css-property-map.json";
@@ -25,23 +25,12 @@ const VAR_CALL: RuleConfig<CSS> = {
 
 export const getSelector: GetSelector<CSS> = () => VAR_CALL;
 
-function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, PropertyTarget> {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  const properties = isRecord(parsed) ? parsed["properties"] : undefined;
-  if (!isRecord(properties)) {
-    throw new Error(`${mapFile}: expected { "properties": { "--old": { "name": "--new", "unit"?: "px" } } }`);
-  }
-  return new Map(
-    Object.entries(properties).map(([from, to]) => {
-      const name = isRecord(to) ? to["name"] : undefined;
-      const unit = isRecord(to) ? to["unit"] : undefined;
-      if (typeof name !== "string" || (unit !== undefined && typeof unit !== "string")) {
-        throw new Error(`${mapFile}: properties.${from} needs a string name and an optional string unit`);
-      }
-      return [from, unit === undefined ? { name } : { name, unit }] as const;
-    }),
-  );
-}
+const readTarget: PlanReader<PropertyTarget> = (value, at) => {
+  const target = planObject(value, at);
+  const name = planField(target, at, "name", planString);
+  const unit = optionalField(target, at, "unit", planString);
+  return unit === undefined ? { name } : { name, unit };
+};
 
 /** The first argument of a `var()` call: the custom property it reads. */
 function readName(call: SgNode<CSS>): string | undefined {
@@ -78,7 +67,7 @@ function replacement(call: SgNode<CSS>, target: PropertyTarget): string {
 }
 
 const codemod: Codemod<CSS> = (root, options) => {
-  const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
+  const map = readPlan(join(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE), planMember("properties", planEntries(readTarget)));
   const rootNode = root.root();
   const calls = options.matches ?? rootNode.findAll(VAR_CALL);
   const edits: Edit[] = [];

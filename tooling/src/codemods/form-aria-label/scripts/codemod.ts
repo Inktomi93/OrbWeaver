@@ -2,9 +2,8 @@
 // are a file-keyed map read from the target directory; a form in an unmapped file is left for a hand edit.
 import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import { planEntries, planString, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_LABELS_FILE = "codemod-form-labels.json";
 
@@ -21,22 +20,8 @@ const NAMING_ATTRIBUTE: RuleConfig<TSX> = { rule: { kind: "jsx_attribute", regex
 
 export const getSelector: GetSelector<TSX> = () => FORM_OPENING;
 
-function readLabels(targetDir: string, labelsFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, labelsFile)));
-  if (!isRecord(parsed)) {
-    throw new Error(`${labelsFile}: expected an object of file path to label`);
-  }
-  const entries = Object.entries(parsed).map(([file, label]) => {
-    if (typeof label !== "string") {
-      throw new Error(`${labelsFile}: ${file} maps to a non-string`);
-    }
-    return [file, label] as const;
-  });
-  return new Map(entries);
-}
-
 const codemod: Codemod<TSX> = (root, options) => {
-  const labels = readLabels(options.targetDir, options.params["labels"] ?? DEFAULT_LABELS_FILE);
+  const labels = readPlan(join(options.targetDir, options.params["labels"] ?? DEFAULT_LABELS_FILE), planEntries(planString));
   const label = labels.get(root.relativeFilename());
   if (label === undefined) {
     return Promise.resolve(null);

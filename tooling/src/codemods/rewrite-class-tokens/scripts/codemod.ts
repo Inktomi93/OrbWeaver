@@ -3,9 +3,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { optionalField, planEntries, planObject, planString, readPlan } from "../../lib/plan.ts";
 
 // The map lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_MAP_FILE = "codemod-class-map.json";
@@ -24,35 +24,12 @@ const STRING_FRAGMENT: RuleConfig<TS> = { rule: { kind: "string_fragment" } };
 /** Every string literal body and template chunk; the map decides which ones change. */
 export const getSelector: GetSelector<TS> = () => STRING_FRAGMENT;
 
-function stringRecord(value: unknown, mapFile: string, key: string): ReadonlyMap<string, string> {
-  if (value === undefined) {
-    return new Map();
-  }
-  if (!isRecord(value)) {
-    throw new Error(`${mapFile}: ${key} must be an object of old to new`);
-  }
-  return new Map(
-    Object.entries(value).map(([from, to]) => {
-      if (typeof to !== "string") {
-        throw new Error(`${mapFile}: ${key}.${from} maps to a non-string`);
-      }
-      return [from, to] as const;
-    }),
-  );
-}
-
-function readMap(targetDir: string, mapFile: string): ClassMap {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  if (!isRecord(parsed)) {
-    throw new Error(`${mapFile}: expected an object with classes and variables`);
-  }
-  const record = parsed;
-  return {
-    classes: stringRecord(record["classes"], mapFile, "classes"),
-    variants: stringRecord(record["variants"], mapFile, "variants"),
-    variables: stringRecord(record["variables"], mapFile, "variables"),
-  };
-}
+// Each table may be left out: a map that renames only classes names no variables.
+const readMap: PlanReader<ClassMap> = (value, at) => {
+  const map = planObject(value, at);
+  const table = (key: string): ReadonlyMap<string, string> => optionalField(map, at, key, planEntries(planString)) ?? new Map<string, string>();
+  return { classes: table("classes"), variants: table("variants"), variables: table("variables") };
+};
 
 /** The index of the last `:` (variant separator) or `/` (modifier) outside brackets and parentheses, or -1. */
 function lastTopLevel(candidate: string, separator: ":" | "/"): number {
@@ -128,7 +105,7 @@ function rewriteText(text: string, map: ClassMap): string {
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
+  const map = readPlan(join(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE), readMap);
   const rootNode = root.root();
   const fragments = options.matches ?? rootNode.findAll(STRING_FRAGMENT);
   const edits: Edit[] = [];

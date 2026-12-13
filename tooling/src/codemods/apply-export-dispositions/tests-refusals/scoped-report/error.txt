@@ -1,0 +1,1 @@
+scope must be null: a whole-tree report

@@ -5,7 +5,7 @@
 
 import type { TransformData } from "codemod/ast-grep";
 import type { FileChange } from "codemod/files";
-import { createFile, deleteFile, files } from "codemod/files";
+import { deleteFile, files } from "codemod/files";
 import { isRecord } from "./lib/plan.ts";
 import { KEYED, UNKEYED } from "./lib/positions.ts";
 
@@ -15,19 +15,18 @@ const listed = (data: TransformData | undefined, key: string): readonly unknown[
 };
 
 /**
- * The file changes that write the keyed plan to `planPath`, or a thrown refusal naming every position that keyed no
- * match, when `given` positions went in and fewer came back keyed.
+ * The keyed plan's text, or a thrown refusal naming every position that keyed no match, when `given` positions went in
+ * and fewer came back keyed. Compute it in a step before {@link clearedFiles} clears the old plan, so a refusal keeps it.
  */
-export function keyedPlan(planPath: string, given: number, outputs: readonly (TransformData | undefined)[]): readonly FileChange[] {
-  const entries = keyedEntries(given, outputs);
-  return replaceFile(planPath, `${JSON.stringify(entries, null, 2)}\n`);
+export function keyedPlanText(given: number, outputs: readonly (TransformData | undefined)[]): string {
+  return `${JSON.stringify(keyedEntries(given, outputs), null, 2)}\n`;
 }
 
-/** The file changes that write `text` to `path`, over the file already there. */
-export function replaceFile(path: string, text: string): readonly FileChange[] {
-  const created = createFile(path, text);
-  return files.exists(path) ? [deleteFile(path), created] : [created];
-}
+/**
+ * The file changes that delete each of `paths` that exists. `commitChanges` refuses a delete and a create of one path in
+ * one commit, so a step that rewrites a file commits these first and its `createFile` in the next step.
+ */
+export const clearedFiles = (paths: readonly string[]): FileChange[] => paths.filter((path) => files.exists(path)).map((path) => deleteFile(path));
 
 /** Every entry a keying run's files reported, and a refusal when fewer than `given` came back keyed. */
 export function keyedEntries(given: number, outputs: readonly (TransformData | undefined)[]): readonly unknown[] {

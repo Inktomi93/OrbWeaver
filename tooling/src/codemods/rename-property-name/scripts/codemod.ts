@@ -8,9 +8,9 @@
 
 import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { planField, planObject, planString, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_CONFIG_FILE = "codemod-rename-name.json";
 const NAME_SHAPE = /^[A-Za-z_$][\w$]*$/u;
@@ -30,13 +30,16 @@ function checked(from: unknown, to: unknown): RenameConfig {
   return { from, to };
 }
 
+const readNames: PlanReader<RenameConfig> = (value, at) => {
+  const config = planObject(value, at);
+  return checked(planField(config, at, "from", planString), planField(config, at, "to", planString));
+};
+
 function readConfig(targetDir: string, params: Record<string, string>): RenameConfig {
   if (params["from"] !== undefined || params["to"] !== undefined) {
     return checked(params["from"], params["to"]);
   }
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, DEFAULT_CONFIG_FILE)));
-  const candidate = isRecord(parsed) ? parsed : undefined;
-  return checked(candidate?.["from"], candidate?.["to"]);
+  return readPlan(join(targetDir, DEFAULT_CONFIG_FILE), readNames);
 }
 
 const ANY_NAME: RuleConfig<TS> = { rule: { any: NAME_KINDS.map((kind) => ({ kind })) } };

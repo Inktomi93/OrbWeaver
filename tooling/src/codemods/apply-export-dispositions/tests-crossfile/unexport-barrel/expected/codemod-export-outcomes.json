@@ -1,0 +1,7 @@
+[
+  {
+    "key": "src/a.ts:inner",
+    "outcome": "unexported",
+    "detail": ""
+  }
+]

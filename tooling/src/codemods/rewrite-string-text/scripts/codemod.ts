@@ -6,9 +6,9 @@
 
 import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { PlanError, planList, planMember, planPair, readPlan } from "../../lib/plan.ts";
 
 const CONFIG_FILE = "codemod-rewrite-text.json";
 const UNSAFE = /["'`\\$]/u;
@@ -17,24 +17,19 @@ const FRAGMENT: RuleConfig<TS> = { rule: { kind: "string_fragment" } };
 
 export const getSelector: GetSelector<TS> = () => FRAGMENT;
 
-function readRewrites(targetDir: string): readonly (readonly [string, string])[] {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, CONFIG_FILE)));
-  const list = isRecord(parsed) ? parsed["rewrites"] : undefined;
-  if (!Array.isArray(list)) {
-    throw new Error(`${CONFIG_FILE}: expected { "rewrites": [["from", "to"]] }`);
+const planRewrite: PlanReader<readonly [string, string]> = (value, at) => {
+  const [from, to] = planPair(value, at);
+  if (from === "") {
+    throw new PlanError(`${at}[0]`, "a non-empty string");
   }
-  return list.map((entry: unknown) => {
-    const pair: readonly unknown[] = Array.isArray(entry) ? entry : [];
-    const [from, to] = pair;
-    if (!Array.isArray(entry) || entry.length !== 2 || typeof from !== "string" || typeof to !== "string" || from === "") {
-      throw new Error(`${CONFIG_FILE}: each rewrite is a non-empty ["from", "to"] pair of strings`);
-    }
-    if (UNSAFE.test(from) || UNSAFE.test(to)) {
-      throw new Error(`${CONFIG_FILE}: a rewrite may not hold a quote, a backslash or a dollar sign: ${from}`);
-    }
-    return [from, to] as const;
-  });
-}
+  if (UNSAFE.test(from) || UNSAFE.test(to)) {
+    throw new PlanError(at, `a pair without a quote, a backslash or a dollar sign (${from})`);
+  }
+  return [from, to];
+};
+
+const readRewrites = (targetDir: string): readonly (readonly [string, string])[] =>
+  readPlan(join(targetDir, CONFIG_FILE), planMember("rewrites", planList(planRewrite)));
 
 function rewritten(text: string, rewrites: readonly (readonly [string, string])[]): string {
   let out = "";

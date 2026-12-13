@@ -1,0 +1,18 @@
+[
+  {
+    "key": "src/a.ts:gone",
+    "disposition": "delete"
+  },
+  {
+    "key": "src/b.ts:lonely",
+    "disposition": "delete"
+  },
+  {
+    "key": "src/c.ts:far",
+    "disposition": "delete"
+  },
+  {
+    "key": "src/d.ts:inner",
+    "disposition": "unexport"
+  }
+]

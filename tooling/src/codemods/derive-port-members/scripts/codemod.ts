@@ -8,7 +8,6 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 import type { PlanReader } from "../../lib/plan.ts";
 import { isRecord, optionalField, planField, planList, planNumber, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
@@ -137,18 +136,18 @@ export function editedCount(producerFile: string): number {
 
 /** The plan text a keying run writes: the producer's targets, each keyed one carrying its row in place of its line. */
 export function keyedTargetsText(producerFile: string, keyed: readonly unknown[]): string {
-  const parsed: unknown = JSON.parse(targetFiles.read(producerFile));
-  const targets = isRecord(parsed) && Array.isArray(parsed["targets"]) ? parsed["targets"] : [];
+  const parsed = readPlan(producerFile, planObject);
+  const targets = planField(parsed, "", "targets", planList(planObject));
   const rows = new Map(keyed.flatMap((entry) => (isRecord(entry) && typeof entry["target"] === "number" ? [[entry["target"], entry["row"]]] : [])));
-  const rekeyed = targets.map((entry: unknown, index) => {
+  const rekeyed = targets.map((entry, index) => {
     const row = rows.get(index);
-    if (!isRecord(entry) || row === undefined) {
+    if (row === undefined) {
       return entry;
     }
     const { line: _line, ...rest } = entry;
     return { ...rest, row };
   });
-  return `${JSON.stringify({ ...(isRecord(parsed) ? parsed : {}), targets: rekeyed }, null, 2)}\n`;
+  return `${JSON.stringify({ ...parsed, targets: rekeyed }, null, 2)}\n`;
 }
 
 // `readonly a?: (x) => y` keeps its modifiers and swaps the annotation; a method becomes a property.

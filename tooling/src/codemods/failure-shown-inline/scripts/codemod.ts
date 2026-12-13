@@ -3,9 +3,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { planEntries, planField, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-failure-map.json";
@@ -23,27 +23,10 @@ const CALL: RuleConfig<TS> = { rule: { kind: "call_expression", has: { field: "f
 
 export const getSelector: GetSelector<TS> = () => CALL;
 
-function stringMap(value: unknown, field: string): ReadonlyMap<string, string> {
-  if (!isRecord(value)) {
-    throw new Error(`${field}: expected an object of name to surface`);
-  }
-  return new Map(
-    Object.entries(value).map(([name, surface]) => {
-      if (typeof surface !== "string" || surface === "") {
-        throw new Error(`${field}.${name}: expected a surface name`);
-      }
-      return [name, surface] as const;
-    }),
-  );
-}
-
-function readMap(targetDir: string, mapFile: string): FailureMap {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  if (!isRecord(parsed)) {
-    throw new Error(`${mapFile}: expected { factories, calls }`);
-  }
-  return { factories: stringMap(Reflect.get(parsed, "factories"), "factories"), calls: stringMap(Reflect.get(parsed, "calls"), "calls") };
-}
+const readMap: PlanReader<FailureMap> = (value, at) => {
+  const map = planObject(value, at);
+  return { factories: planField(map, at, "factories", planEntries(planText)), calls: planField(map, at, "calls", planEntries(planText)) };
+};
 
 function firstObjectArgument(call: SgNode<TS>): SgNode<TS> | null {
   const argument = call
@@ -95,7 +78,7 @@ function editFor(call: SgNode<TS>, file: string, map: FailureMap): { readonly ed
 }
 
 const codemod: Codemod<TS> = withCounts((root, options) => {
-  const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
+  const map = readPlan(join(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE), readMap);
   const file = root.relativeFilename();
   const rootNode = root.root();
   const edits: Edit[] = [];

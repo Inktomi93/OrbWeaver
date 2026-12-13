@@ -207,20 +207,33 @@ const CALLEE_FIELDS: ReadonlyMap<string, string> = new Map([
   ["new_expression", "constructor"],
 ]);
 
-// The name a checker keys a matched node by: a call's or `new`'s callee, through one property access, and an element's
-// tag name. Any other node is its own name.
+const SPECIFIERS: ReadonlySet<string> = new Set(["import_specifier", "export_specifier"]);
+
+// The name a checker keys a matched node by: a call's or `new`'s callee, through one property access, an element's
+// tag name, and a specifier's name. Any other node is its own name.
 function siteNameOf<N extends Syntax<N>>(node: N): N {
-  const field = CALLEE_FIELDS.get(node.kind()) ?? (JSX_TAGS.has(node.kind()) ? "name" : undefined);
+  const field = CALLEE_FIELDS.get(node.kind()) ?? (JSX_TAGS.has(node.kind()) || SPECIFIERS.has(node.kind()) ? "name" : undefined);
   const named = (field === undefined ? null : node.field(field)) ?? node;
   return named.kind() === "member_expression" ? (named.field("property") ?? named) : named;
 }
 
+// A whole statement stands for each name it imports, exports or declares, which the checker keys by that role.
+function statementKind<N extends Syntax<N>>(match: N): ReferenceKind | undefined {
+  if (match.kind() === "import_statement") {
+    return "import";
+  }
+  if (match.kind() !== "export_statement") {
+    return undefined;
+  }
+  return match.field("declaration") === null ? "export" : "declaration";
+}
+
 /**
  * The reference kind of a node a codemod matched whole, as site-plan.ts `referenceKind` reads the name the checker keys
- * for it: `castId(x)` is a call, `<Row>` a jsx site, `"text"` a literal. A codemod's key then meets the checker's key
- * for the same site.
+ * for it: `castId(x)` is a call, `<Row>` a jsx site, `"text"` a literal, an import statement or specifier an import. A
+ * codemod's key then meets the checker's key for the same site.
  */
-export const matchKind = <N extends Syntax<N>>(match: N): ReferenceKind => referenceKind(siteNameOf(match));
+export const matchKind = <N extends Syntax<N>>(match: N): ReferenceKind => statementKind(match) ?? referenceKind(siteNameOf(match));
 
 /**
  * The use-site keys of one target in one file. Hand it the target's sites in source order: each key's ordinal counts the

@@ -1,0 +1,4 @@
+src/a.ts#gone#declaration#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0
+src/index.ts#module#export#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0
+src/use.ts#module#import#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0
+src/use.ts#module#call#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0

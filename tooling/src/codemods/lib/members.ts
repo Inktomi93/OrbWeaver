@@ -13,6 +13,7 @@ import type { Syntax } from "./syntax.ts";
 
 const COMMENT = "comment";
 const COMMA = ",";
+const DOC_OPEN = "/**";
 const VARIABLE_STATEMENTS: ReadonlySet<string> = new Set(["lexical_declaration", "variable_declaration"]);
 
 const deletion = (startPos: number, endPos: number): Edit => ({ startPos, endPos, insertedText: "" });
@@ -22,16 +23,30 @@ const isMember = <N extends Syntax<N>>(node: N): boolean => node.isNamed() && no
 const startLine = <N extends Syntax<N>>(node: N): number => node.range().start.line;
 const endLine = <N extends Syntax<N>>(node: N): number => node.range().end.line;
 
-// The comments directly above `node`, each on the line before the next, nearest last; none when a blank line parts them.
-function leadingComments<N extends Syntax<N>>(node: N): readonly N[] {
+// A comment that starts on the line its previous token ends on trails that token: `a: 1, // about a`.
+function trailsToken<N extends Syntax<N>>(comment: N): boolean {
+  const before = comment.prev();
+  return before !== null && before.kind() !== COMMENT && endLine(before) === startLine(comment);
+}
+
+/**
+ * The comments directly above `node`, each on the line before the next or on its own line, nearest last. None when a
+ * blank line parts them, and never a comment that trails the token before it on that token's line.
+ */
+export function leadingComments<N extends Syntax<N>>(node: N): readonly N[] {
   const comments: N[] = [];
   let first = node;
-  for (let above = node.prev(); above?.kind() === COMMENT && endLine(above) + 1 >= startLine(first); above = above.prev()) {
+  for (let above = node.prev(); above?.kind() === COMMENT && endLine(above) + 1 >= startLine(first) && !trailsToken(above); above = above.prev()) {
     comments.unshift(above);
     first = above;
   }
   return comments;
 }
+
+// A statement that declares: a doc block above it documents it. An import or an export list declares nothing, so a doc
+// block above one at the file's start is the file's header.
+const isDeclaration = <N extends Syntax<N>>(statement: N): boolean =>
+  statement.kind() !== "import_statement" && !(statement.kind() === "export_statement" && statement.field("declaration") === null);
 
 // The token before `node`, past the comments directly above it.
 function tokenBefore<N extends Syntax<N>>(node: N): N | null {
@@ -40,14 +55,17 @@ function tokenBefore<N extends Syntax<N>>(node: N): N | null {
 
 /**
  * The span that removes a whole statement with its own lines and the comments directly above it. Comments that open
- * the block are its header, not the statement's, so they stay.
+ * the block are its header, not the statement's, so they stay; at the file's start only a declaration's doc block goes.
  */
-function statementDeletion<N extends Syntax<N>>(statement: N): Edit {
+export function statementDeletion<N extends Syntax<N>>(statement: N): Edit {
   const before = tokenBefore(statement);
   if (before !== null) {
     return deletion(before.range().end.index, statement.range().end.index);
   }
-  return deletion(statement.range().start.index, statement.next()?.range().start.index ?? statement.range().end.index);
+  // At the file's start a comment above the statement is the file's header, except a doc block on a declaration.
+  const comments = isDeclaration(statement) ? leadingComments(statement) : [];
+  const first = comments.at(comments.findLastIndex((comment) => !comment.text().startsWith(DOC_OPEN)) + 1) ?? statement;
+  return deletion(first.range().start.index, statement.next()?.range().start.index ?? statement.range().end.index);
 }
 
 // The statement a list's removal empties: a declaration, an export list, or a named import list beside no default or

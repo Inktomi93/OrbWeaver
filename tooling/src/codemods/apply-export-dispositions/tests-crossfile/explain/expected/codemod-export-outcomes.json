@@ -1,0 +1,22 @@
+[
+  {
+    "key": "src/a.ts:gone",
+    "outcome": "gained-reader",
+    "detail": "src/use.ts#module#import#0, src/use.ts#module#call#0"
+  },
+  {
+    "key": "src/b.ts:lonely",
+    "outcome": "unproven",
+    "detail": "the sites report's control is declaration-missing"
+  },
+  {
+    "key": "src/c.ts:far",
+    "outcome": "unplaced-reference",
+    "detail": "1 reference(s) the checker could not place"
+  },
+  {
+    "key": "src/d.ts:inner",
+    "outcome": "unexported",
+    "detail": ""
+  }
+]

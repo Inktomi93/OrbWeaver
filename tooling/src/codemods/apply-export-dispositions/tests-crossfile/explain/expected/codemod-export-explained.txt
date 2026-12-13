@@ -1,0 +1,7 @@
+src/a.ts#gone#declaration#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0
+src/index.ts#module#export#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0
+src/use.ts#module#import#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0
+src/use.ts#module#call#0 gained-reader: src/use.ts#module#import#0, src/use.ts#module#call#0
+src/b.ts#lonely#declaration#0 unproven: the sites report's control is declaration-missing
+src/c.ts#far#declaration#0 unplaced-reference: 1 reference(s) the checker could not place
+src/d.ts#outer#value#0 unexported: a read in its own file stays

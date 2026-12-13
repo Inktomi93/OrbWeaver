@@ -1,0 +1,46 @@
+[
+  {
+    "data": {
+      "survey": [
+        {
+          "detail": "",
+          "key": "a.ts:gone",
+          "refusal": null
+        },
+        {
+          "detail": "export const first = 1, second = 2; declares more than first",
+          "key": "a.ts:first",
+          "refusal": "shared-statement"
+        },
+        {
+          "detail": "nothing exports it",
+          "key": "a.ts:local",
+          "refusal": "not-exported"
+        },
+        {
+          "detail": "a value and a type share the name, and graph-sites plans the first declaration only",
+          "key": "a.ts:Shape (type)",
+          "refusal": "shares-name"
+        },
+        {
+          "detail": "the file's default export is it, and an importer names a default by any name",
+          "key": "a.ts:main",
+          "refusal": "default-export"
+        }
+      ]
+    },
+    "file": "a.ts"
+  },
+  {
+    "data": {
+      "survey": [
+        {
+          "detail": "the file's default export is it, and an importer names a default by any name",
+          "key": "b.ts:held",
+          "refusal": "default-export"
+        }
+      ]
+    },
+    "file": "b.ts"
+  }
+]

@@ -1,1 +1,1 @@
-lists an also entry without binding and from
+rewrites[0].also[0].from must be a string

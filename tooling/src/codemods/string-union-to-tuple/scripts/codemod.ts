@@ -9,6 +9,7 @@ import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
 // The TSX grammar is a superset; the TypeScript step's nodes carry the same kinds.
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { failStep, warn } from "codemod/runtime";
+import { leadingComments } from "../../lib/members.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import { optionalField, planField, planList, planObject, planString, readPlan } from "../../lib/plan.ts";
 import { declarationAt, splitRowKey } from "../../lib/site-key.ts";
@@ -59,16 +60,8 @@ function tupleNameFor(typeName: string): string | undefined {
   return screaming.endsWith("S") ? undefined : `${screaming}S`;
 }
 
-/** Walk back over comments that sit directly above the statement so the tuple lands above them, not between them and the type. */
-function insertionStart(statement: SgNode<TSX>): number {
-  let first = statement;
-  let previous = statement.prev();
-  while (previous !== null && previous.kind() === "comment" && previous.range().end.line + 1 >= first.range().start.line) {
-    first = previous;
-    previous = previous.prev();
-  }
-  return first.range().start.index;
-}
+/** The tuple lands above the comments that sit directly above the statement, not between them and the type. */
+const insertionStart = (statement: SgNode<TSX>): number => (leadingComments(statement)[0] ?? statement).range().start.index;
 
 // A union's leaves. A union that opens with `|` parses as a nested union, so nested unions flatten into their parent.
 const leavesOf = (union: SgNode<TSX>): readonly SgNode<TSX>[] =>

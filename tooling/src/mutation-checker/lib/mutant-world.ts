@@ -208,7 +208,8 @@ export class MutantWorld implements Disposable {
     }
     const base = this.#original(file);
     const edit = { file, splice: spliceOf(base, location, replacement) };
-    // A mutant's snapshot and program each hold a compiler-side handle; both go when the judgement ends, program first.
+    // The snapshot holds the compiler-side handle and goes when the judgement ends. A project's program owns no snapshot,
+    // so its dispose releases nothing.
     using snapshot = this.#snapshot({ [file]: spliced(base.text, [edit.splice]) });
     using program = this.#programOf(snapshot);
     const own = this.#errorsIn(program, [file], edit);
@@ -231,9 +232,15 @@ export class MutantWorld implements Disposable {
     return formatDiagnostics(errors, this.#api);
   }
 
+  // A dead compiler fails each release with EBADF; the API still closes, last, and the first failure is rethrown.
   [Symbol.dispose](): void {
-    this.#baseProgram[Symbol.dispose]();
-    this.#base.dispose();
-    this.#api.close();
+    using closing = new DisposableStack();
+    closing.defer(() => {
+      this.#api.close();
+    });
+    closing.defer(() => {
+      this.#base.dispose();
+    });
+    closing.use(this.#baseProgram);
   }
 }

@@ -39,3 +39,11 @@ enum Mode {
   dropMember,
   dropAssigned = 2,
 }
+
+const keptBefore = 1; // the note trails keptBefore
+const dropAfterNote = 2;
+
+const noted = {
+  keepNoted: 1, // the note trails keepNoted
+  dropAfterTrail: 2,
+};
