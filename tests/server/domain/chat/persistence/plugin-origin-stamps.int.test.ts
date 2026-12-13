@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_REFUSAL_CODE, pluginManifestSchema } from "@orb/contracts/plugin";
 import { messages, messageVariants } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -114,7 +114,7 @@ test("a plugin request naming a non-roster speaker is refused before it claims t
   const listed = async (): Promise<boolean> => (await h.root.services.chat.listChats({ principal: h.owner })).items.some(({ id }) => id === h.chatId);
   const command = await enableWitness(h, requestingGuest({ speakerCharacterId: h.root.ids.typeId(ID_PREFIX.character) }));
 
-  await expect(h.root.services.plugin.invokeUiCommand({ ...command, chatId: h.chatId })).rejects.toMatchObject({ code: "plugin_action_failed" });
+  await expect(h.root.services.plugin.invokeUiCommand({ ...command, chatId: h.chatId })).rejects.toMatchObject({ code: PLUGIN_REFUSAL_CODE.actionFailed });
   await h.root.settleBackground();
 
   expect((await h.root.services.plugin.getLog({ caller: h.owner, pluginId: command.pluginId })).filter(({ message }) => message === ENTERED)).toHaveLength(1);

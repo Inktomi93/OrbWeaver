@@ -5,7 +5,7 @@
 // model can never reach a plugin tool its user installed. Each direction carries a control on its own side.
 
 import { spawn } from "node:child_process";
-import { ruleRefusalReason } from "@orb/contracts/automation";
+import { AUTOMATION_RULE_REFUSAL_CODE, ruleRefusalReason } from "@orb/contracts/automation";
 import { BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
@@ -118,7 +118,9 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
   });
   await expect(root.services.automation.createRule(ruleNaming(PLUGIN_TOOL))).resolves.toMatchObject({ name: `Partition ${PLUGIN_TOOL}` });
   for (const name of BUDDY_TOOL_NAMES) {
-    await expect(root.services.automation.createRule(ruleNaming(name))).rejects.toMatchObject({ code: ruleRefusalReason("unknown_tool") });
+    await expect(root.services.automation.createRule(ruleNaming(name))).rejects.toMatchObject({
+      code: ruleRefusalReason(AUTOMATION_RULE_REFUSAL_CODE.unknownTool),
+    });
   }
 
   // The buddy is offered only its own tools while the plugin tool is live on its user's shelf, and a call that names

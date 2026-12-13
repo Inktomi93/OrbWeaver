@@ -529,7 +529,7 @@ test("a parameter default the carrier's code receives is thrown, and a Set anoth
 const HANDLERS = {
   ...BASE,
   "packages/contracts/src/codes.ts": [
-    'export const RULE_CODES = ["bad_name", "bad_cel", "bad_cron"] as const;',
+    'export const RULE_CODES = ["bad_name", "bad_expr", "bad_cron"] as const;',
     "export type RuleCode = (typeof RULE_CODES)[number];",
     "export const CONN_CODES = {",
     '  urlInvalid: "conn_url_invalid",',
@@ -577,7 +577,7 @@ const HANDLERS = {
     '    throw new RuleError("bad_name");',
     "  }",
     "  if (step === 1) {",
-    '    throw new RuleError("bad_cel");',
+    '    throw new RuleError("bad_expr");',
     "  }",
     "  if (step === 2) {",
     '    throw new RuleError("bad_cron");',
@@ -609,7 +609,7 @@ const HANDLERS = {
     "// A computed literal key and a plain key both name their code; `bad_cron` has no row.",
     "export const RULE_COPY: Partial<Record<RuleCode, string>> = {",
     '  ["bad_name"]: "Name the rule.",',
-    '  bad_cel: "Fix the condition.",',
+    '  bad_expr: "Fix the condition.",',
     "};",
     "const URL_CODES: ReadonlySet<string> = new Set([CONN_CODES.urlInvalid]);",
     "export const urlField = (reason: string): boolean => URL_CODES.has(reason);",
@@ -636,7 +636,7 @@ test("a client branch is a computed or plain key, a tested Set element, a compar
     { member: "conn_url_invalid", handlers: ["packages/client/src/notice.ts:8"] },
     { member: "conn_url_refused", handlers: ["packages/client/src/notice.ts:10"] },
     { member: "bad_name", handlers: ["packages/client/src/notice.ts:5"] },
-    { member: "bad_cel", handlers: ["packages/client/src/notice.ts:6"] },
+    { member: "bad_expr", handlers: ["packages/client/src/notice.ts:6"] },
     { member: "run_not_owner", handlers: ["packages/client/src/notice.ts:13"] },
     { member: "run_disabled", handlers: ["packages/client/src/notice.ts:13"] },
   ]);

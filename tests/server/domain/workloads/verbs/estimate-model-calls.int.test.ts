@@ -7,7 +7,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { THEME_LEVELS } from "@orb/contracts/discovery";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
-import { WORKLOAD_NOT_ADMISSIBLE } from "@orb/contracts/workloads";
+import { WORKLOAD_NOT_ADMISSIBLE, WORKLOAD_REFUSAL_CODE } from "@orb/contracts/workloads";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -49,7 +49,7 @@ test("a mode the kind does not run is refused, the same kind's supported mode is
   await expect(
     root.services.workloads.estimateModelCalls({ signal: new AbortController().signal, caller: owner, mode: "singular", input: CATALOG }),
   ).rejects.toMatchObject({
-    code: "unsupported_mode",
+    code: WORKLOAD_REFUSAL_CODE.unsupportedMode,
   });
   expect(await root.services.workloads.estimateModelCalls({ signal: new AbortController().signal, caller: owner, mode: "bulk", input: CATALOG })).toEqual({
     calls: null,
@@ -173,7 +173,7 @@ test("a chained estimate refuses a bulk run and a stage the caller could not sta
       after: [CATALOG],
     }),
   ).rejects.toMatchObject({
-    code: "unsupported_mode",
+    code: WORKLOAD_REFUSAL_CODE.unsupportedMode,
   });
   expect(await room.caller.workloads.estimateModelCalls({ input: THEMES, mode: "singular", after: [MEMORY] })).toMatchObject({ bound: "ceiling" });
   expect(await rows()).toBe(listed);
