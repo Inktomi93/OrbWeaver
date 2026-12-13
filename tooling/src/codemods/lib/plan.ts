@@ -50,13 +50,27 @@ export function planList<T>(entry: PlanReader<T>): PlanReader<readonly T[]> {
 
 export const planStrings: PlanReader<readonly string[]> = planList(planString);
 
+/** Whether a parsed value is a JSON object: neither null nor a list. */
+export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** Whether a parsed value is a list of strings. */
+export const isStringList = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
+
 /** An object, whose members a reader takes with {@link planField}. */
-export const planObject: PlanReader<object> = (value, at) => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+export const planObject: PlanReader<Readonly<Record<string, unknown>>> = (value, at) => {
+  if (!isRecord(value)) {
     throw new PlanError(at, "an object");
   }
   return value;
 };
+
+/** An object of any keys whose every value passes `entry`, as a map in the object's order. */
+export function planEntries<T>(entry: PlanReader<T>): PlanReader<ReadonlyMap<string, T>> {
+  return (value, at) => {
+    const record = planObject(value, at);
+    return new Map(Object.keys(record).map((key) => [key, entry(record[key], memberAt(at, key))]));
+  };
+}
 
 /** The member `key` of a plan object, read by `reader`. */
 export function planField<T>(record: object, at: string, key: string, reader: PlanReader<T>): T {

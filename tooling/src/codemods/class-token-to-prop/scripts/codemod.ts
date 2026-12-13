@@ -12,7 +12,7 @@ import { failStep, warn } from "codemod/runtime";
 import { importOf } from "../../lib/binding.ts";
 import { deleteMembers } from "../../lib/members.ts";
 import type { PlanReader } from "../../lib/plan.ts";
-import { planField, planList, planNumber, planObject, planString, readPlan } from "../../lib/plan.ts";
+import { isRecord, planField, planList, planNumber, planObject, planString, readPlan } from "../../lib/plan.ts";
 import { attach, count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-class-prop-map.json";
@@ -328,15 +328,12 @@ function recordSkips(skips: readonly Skip[]): void {
 }
 
 const isSkip = (value: unknown): value is Skip =>
-  typeof value === "object" &&
-  value !== null &&
-  ["path", "token", "reason"].every((key) => typeof (value as Record<string, unknown>)[key] === "string") &&
-  typeof (value as Record<string, unknown>)["line"] === "number";
+  isRecord(value) && ["path", "token", "reason"].every((key) => typeof value[key] === "string") && typeof value["line"] === "number";
 
 /** The skip sidecars of one run, one per source file it skipped a site in, from the data the transform reported per file. */
 export function skipSidecars(mapFile: string, outputs: readonly (TransformData | undefined)[]): readonly FileChange[] {
   return outputs.flatMap((data) => {
-    const skips = data !== null && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>)[SKIPS_KEY] : undefined;
+    const skips = isRecord(data) ? data[SKIPS_KEY] : undefined;
     if (!(Array.isArray(skips) && skips.every(isSkip)) || skips[0] === undefined) {
       return [];
     }

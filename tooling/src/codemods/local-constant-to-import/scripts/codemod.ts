@@ -6,6 +6,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_PLAN_FILE = "codemod-local-constants.json";
@@ -32,20 +33,20 @@ const IMPORT_SPECIFIER: RuleConfig<TS> = { rule: { kind: "import_specifier" } };
 /** Every top-level declaration and import specifier; the plan decides which files and names change. */
 export const getSelector: GetSelector<TS> = () => ({ rule: { any: [TOP_LEVEL_CONST.rule, IMPORT_SPECIFIER.rule] } });
 
-function stringField(entry: object, key: string): string | undefined {
-  const value: unknown = (entry as Record<string, unknown>)[key];
+function stringField(entry: Readonly<Record<string, unknown>>, key: string): string | undefined {
+  const value: unknown = entry[key];
   return typeof value === "string" ? value : undefined;
 }
 
 function parseMove(entry: unknown, planFile: string, index: number): ConstantMove {
-  if (entry === null || typeof entry !== "object") {
+  if (!isRecord(entry)) {
     throw new Error(`${planFile}: move ${index} is not an object`);
   }
   const name = stringField(entry, "name");
   const expression = stringField(entry, "expression");
   const binding = stringField(entry, "binding");
   const from = stringField(entry, "from");
-  const files: unknown = (entry as Record<string, unknown>)["files"];
+  const files: unknown = entry["files"];
   if (name === undefined || expression === undefined || binding === undefined || from === undefined || !Array.isArray(files)) {
     throw new Error(`${planFile}: move ${index} needs name, expression, binding, from and files`);
   }

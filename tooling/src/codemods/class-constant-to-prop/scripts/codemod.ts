@@ -7,6 +7,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord, isStringList } from "../../lib/plan.ts";
 
 const DEFAULT_MAP_FILE = "codemod-class-constant-map.json";
 const CLASS_HELPER = "cn";
@@ -24,16 +25,18 @@ export const getSelector: GetSelector<TSX> = () => JSX_ATTRIBUTE;
 
 function readRules(targetDir: string, mapFile: string): ReadonlyMap<string, ConstantRule> {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  if (parsed === null || typeof parsed !== "object" || !Array.isArray((parsed as { rules?: unknown }).rules)) {
+  const list = isRecord(parsed) ? parsed["rules"] : undefined;
+  if (!Array.isArray(list)) {
     throw new Error(`${mapFile}: expected { rules: [...] }`);
   }
   const rules = new Map<string, ConstantRule>();
-  for (const entry of (parsed as { rules: unknown[] }).rules) {
-    const rule = entry as Partial<ConstantRule> | null;
-    if (rule === null || typeof rule.constant !== "string" || !Array.isArray(rule.props) || rule.props.some((prop) => typeof prop !== "string")) {
+  for (const entry of list) {
+    const constant = isRecord(entry) ? entry["constant"] : undefined;
+    const props = isRecord(entry) ? entry["props"] : undefined;
+    if (typeof constant !== "string" || !isStringList(props)) {
       throw new Error(`${mapFile}: a rule needs a string constant and a props list of strings`);
     }
-    rules.set(rule.constant, rule as ConstantRule);
+    rules.set(constant, { constant, props });
   }
   return rules;
 }

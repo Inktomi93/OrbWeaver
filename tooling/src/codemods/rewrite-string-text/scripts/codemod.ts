@@ -8,6 +8,7 @@ import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 const CONFIG_FILE = "codemod-rewrite-text.json";
 const UNSAFE = /["'`\\$]/u;
@@ -18,15 +19,16 @@ export const getSelector: GetSelector<TS> = () => FRAGMENT;
 
 function readRewrites(targetDir: string): readonly (readonly [string, string])[] {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, CONFIG_FILE)));
-  const list = parsed !== null && typeof parsed === "object" ? (parsed as { rewrites?: unknown }).rewrites : undefined;
+  const list = isRecord(parsed) ? parsed["rewrites"] : undefined;
   if (!Array.isArray(list)) {
     throw new Error(`${CONFIG_FILE}: expected { "rewrites": [["from", "to"]] }`);
   }
   return list.map((entry: unknown) => {
-    if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" || typeof entry[1] !== "string" || entry[0] === "") {
+    const pair: readonly unknown[] = Array.isArray(entry) ? entry : [];
+    const [from, to] = pair;
+    if (!Array.isArray(entry) || entry.length !== 2 || typeof from !== "string" || typeof to !== "string" || from === "") {
       throw new Error(`${CONFIG_FILE}: each rewrite is a non-empty ["from", "to"] pair of strings`);
     }
-    const [from, to] = entry as [string, string];
     if (UNSAFE.test(from) || UNSAFE.test(to)) {
       throw new Error(`${CONFIG_FILE}: a rewrite may not hold a quote, a backslash or a dollar sign: ${from}`);
     }

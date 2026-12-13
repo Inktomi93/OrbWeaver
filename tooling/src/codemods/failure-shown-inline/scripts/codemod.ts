@@ -5,6 +5,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-failure-map.json";
@@ -23,7 +24,7 @@ const CALL: RuleConfig<TS> = { rule: { kind: "call_expression", has: { field: "f
 export const getSelector: GetSelector<TS> = () => CALL;
 
 function stringMap(value: unknown, field: string): ReadonlyMap<string, string> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new Error(`${field}: expected an object of name to surface`);
   }
   return new Map(
@@ -38,7 +39,7 @@ function stringMap(value: unknown, field: string): ReadonlyMap<string, string> {
 
 function readMap(targetDir: string, mapFile: string): FailureMap {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  if (parsed === null || typeof parsed !== "object") {
+  if (!isRecord(parsed)) {
     throw new Error(`${mapFile}: expected { factories, calls }`);
   }
   return { factories: stringMap(Reflect.get(parsed, "factories"), "factories"), calls: stringMap(Reflect.get(parsed, "calls"), "calls") };

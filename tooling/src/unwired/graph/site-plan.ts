@@ -2,7 +2,7 @@
 // checker's type at each name, call and string literal; written as the site plan a codemod reads.
 //
 // - A site key is `<path>#<enclosing names>#<ordinal>`. The enclosing names follow the codemod side's rule
-//   (`scopeNames` in `tooling/src/codemods/thread-parameter/scripts/codemod.ts`): a function, generator, method or class
+//   (`enclosingNames` in `tooling/src/codemods/lib/site-key.ts`): a function, generator, method or class
 //   declaration names itself, and a variable declarator or object literal member whose value is a function expression or
 //   an arrow takes its own name. A declaration with no body, an abstract class, a class field and a generator
 //   expression name nothing, since the tree-sitter grammar gives them other node kinds. `module` stands for no name.

@@ -7,6 +7,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/tsx";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_PLAN_FILE = "codemod-literal-bindings.json";
@@ -49,13 +50,13 @@ const JSX_TEXT: RuleConfig<TS> = { rule: { kind: "jsx_text" } };
 export const getSelector: GetSelector<TS> = () => ({ rule: { any: [STRING_VALUE.rule, JSX_TEXT.rule] } });
 
 /** The string under `key`, or undefined when the entry holds none. */
-function stringField(entry: object, key: string): string | undefined {
-  const value: unknown = (entry as Record<string, unknown>)[key];
+function stringField(entry: Readonly<Record<string, unknown>>, key: string): string | undefined {
+  const value: unknown = entry[key];
   return typeof value === "string" ? value : undefined;
 }
 
 function parseRewrite(entry: unknown, planFile: string, index: number): LiteralRewrite {
-  if (entry === null || typeof entry !== "object") {
+  if (!isRecord(entry)) {
     throw new Error(`${planFile}: rewrite ${index} is not an object`);
   }
   const literal = stringField(entry, "literal");
@@ -63,7 +64,7 @@ function parseRewrite(entry: unknown, planFile: string, index: number): LiteralR
   const expression = stringField(entry, "expression");
   const binding = stringField(entry, "binding");
   const from = stringField(entry, "from");
-  const files: unknown = (entry as Record<string, unknown>)["files"];
+  const files: unknown = entry["files"];
   if ((literal === undefined && pattern === undefined) || expression === undefined || binding === undefined || from === undefined || !Array.isArray(files)) {
     throw new Error(`${planFile}: rewrite ${index} needs literal or pattern, expression, binding, from and files`);
   }
@@ -80,8 +81,8 @@ function parseRewrite(entry: unknown, planFile: string, index: number): LiteralR
     binding,
     from,
     files: listed,
-    also: parseAlso((entry as Record<string, unknown>)["also"], planFile, index),
-    ...parseAt((entry as Record<string, unknown>)["at"], planFile, index),
+    also: parseAlso(entry["also"], planFile, index),
+    ...parseAt(entry["at"], planFile, index),
   };
 }
 
@@ -109,7 +110,7 @@ function parseAlso(also: unknown, planFile: string, index: number): readonly Ext
     throw new Error(`${planFile}: rewrite ${index} has an also that is not a list`);
   }
   return also.map((extra: unknown) => {
-    if (extra === null || typeof extra !== "object") {
+    if (!isRecord(extra)) {
       throw new Error(`${planFile}: rewrite ${index} lists an also entry that is not an object`);
     }
     const binding = stringField(extra, "binding");

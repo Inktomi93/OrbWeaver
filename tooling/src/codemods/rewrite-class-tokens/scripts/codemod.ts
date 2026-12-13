@@ -5,6 +5,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 // The map lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_MAP_FILE = "codemod-class-map.json";
@@ -27,7 +28,7 @@ function stringRecord(value: unknown, mapFile: string, key: string): ReadonlyMap
   if (value === undefined) {
     return new Map();
   }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new Error(`${mapFile}: ${key} must be an object of old to new`);
   }
   return new Map(
@@ -42,10 +43,10 @@ function stringRecord(value: unknown, mapFile: string, key: string): ReadonlyMap
 
 function readMap(targetDir: string, mapFile: string): ClassMap {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error(`${mapFile}: expected an object with classes and variables`);
   }
-  const record = parsed as Record<string, unknown>;
+  const record = parsed;
   return {
     classes: stringRecord(record["classes"], mapFile, "classes"),
     variants: stringRecord(record["variants"], mapFile, "variants"),

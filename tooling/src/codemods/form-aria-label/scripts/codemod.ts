@@ -4,6 +4,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 const DEFAULT_LABELS_FILE = "codemod-form-labels.json";
 
@@ -22,7 +23,7 @@ export const getSelector: GetSelector<TSX> = () => FORM_OPENING;
 
 function readLabels(targetDir: string, labelsFile: string): ReadonlyMap<string, string> {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, labelsFile)));
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error(`${labelsFile}: expected an object of file path to label`);
   }
   const entries = Object.entries(parsed).map(([file, label]) => {

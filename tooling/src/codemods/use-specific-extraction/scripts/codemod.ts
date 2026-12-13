@@ -7,6 +7,7 @@ import type TSX from "codemod/ast-grep/langs/tsx";
 import { files as targetFiles } from "codemod/files";
 import { warn } from "codemod/runtime";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 const DEFAULT_MAP_FILE = "codemod-extractions.json";
 
@@ -35,15 +36,13 @@ function isPair(value: unknown): value is readonly [string, string] {
 
 const STRING_FIELDS = ["element", "door", "to", "toDoor"] as const;
 
-function readMatch(entry: object, label: string): Readonly<Record<string, MatchValue>> {
-  const raw = "match" in entry ? entry.match : undefined;
-  if (raw === null || typeof raw !== "object") {
+function readMatch(entry: Readonly<Record<string, unknown>>, label: string): Readonly<Record<string, MatchValue>> {
+  const raw = entry["match"];
+  if (!isRecord(raw)) {
     throw new Error(`${label} needs a match object`);
   }
   const match: Record<string, MatchValue> = {};
-  for (const [name, rawValue] of Object.entries(raw)) {
-    // `Object.entries` of a bare `object` types its values `any`; take them as `unknown` so the checks below narrow.
-    const value: unknown = rawValue;
+  for (const [name, value] of Object.entries(raw)) {
     if (typeof value !== "string" && value !== true) {
       throw new Error(`${label} matches ${name} on a value that is neither a string nor true`);
     }
@@ -56,12 +55,12 @@ function readMatch(entry: object, label: string): Readonly<Record<string, MatchV
 }
 
 function readExtraction(entry: unknown, label: string): Extraction {
-  if (entry === null || typeof entry !== "object") {
+  if (!isRecord(entry)) {
     throw new Error(`${label} is not an object`);
   }
-  const fields = Object.fromEntries(STRING_FIELDS.map((field) => [field, field in entry ? (entry as Record<string, unknown>)[field] : undefined]));
-  const attributes = "attributes" in entry ? entry.attributes : undefined;
-  const overrides = "overrides" in entry ? entry.overrides : [];
+  const fields = Object.fromEntries(STRING_FIELDS.map((field) => [field, field in entry ? entry[field] : undefined]));
+  const attributes = entry["attributes"];
+  const overrides = entry["overrides"] ?? [];
   if (!(STRING_FIELDS.every((field) => typeof fields[field] === "string") && Array.isArray(attributes) && attributes.every(isPair))) {
     throw new Error(`${label} needs element, door, to, toDoor as strings and attributes as [name, value] pairs`);
   }
@@ -88,15 +87,16 @@ interface ExtractionMap {
 }
 
 function readDefaults(raw: unknown, mapFile: string): Defaults {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     throw new Error(`${mapFile}: expected "defaults": { "<Component>": { "<axis>": "<value>" } }`);
   }
   return new Map(
     Object.entries(raw).map(([component, axes]: [string, unknown]) => {
-      if (axes === null || typeof axes !== "object" || !Object.values(axes).every((value) => typeof value === "string")) {
+      const strings = isRecord(axes) ? Object.entries(axes).flatMap(([axis, value]) => (typeof value === "string" ? [[axis, value] as const] : [])) : [];
+      if (!isRecord(axes) || strings.length !== Object.keys(axes).length) {
         throw new Error(`${mapFile}: defaults.${component} must map each axis to a string`);
       }
-      return [component, axes as Readonly<Record<string, string>>] as const;
+      return [component, Object.fromEntries(strings)] as const;
     }),
   );
 }

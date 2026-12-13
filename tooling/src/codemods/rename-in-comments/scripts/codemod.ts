@@ -5,6 +5,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 const DEFAULT_MAP_FILE = "codemod-comment-map.json";
 
@@ -15,8 +16,8 @@ export const getSelector: GetSelector<TS> = () => COMMENT;
 
 function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, string> {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  const names = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)["names"] : undefined;
-  if (names === null || typeof names !== "object" || Array.isArray(names)) {
+  const names = isRecord(parsed) ? parsed["names"] : undefined;
+  if (!isRecord(names)) {
     throw new Error(`${mapFile}: expected { "names": { "old": "new" } }`);
   }
   return new Map(

@@ -16,9 +16,10 @@
 // - A drizzle `sql` template writes the columns its INSERT column list and SET lists name (raw-sql.ts).
 // - A product reader is a product file or snap (state.ts `productReader`, D357).
 
+import { DB_SCHEMA_HOMES } from "../../eslint/source-globs.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { SendDestination } from "../boundaries.ts";
-import { DB_SCHEMA, schemaTables } from "../drizzle-rows.ts";
+import { schemaTables } from "../drizzle-rows.ts";
 import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { splitScan } from "../ledger.ts";
 import type { NativeWorld, PropertyName } from "../native.ts";
@@ -30,8 +31,8 @@ import { READS } from "./roles.ts";
 import type { MemberRoles, RoleSite } from "./state.ts";
 import { productReader } from "./state.ts";
 
-/** The schema directory, as the session's site-keeping and declaring home. */
-export const COLUMN_HOMES = [DB_SCHEMA] as const;
+/** Every database's schema, as the session's site-keeping and declaring homes. */
+export const COLUMN_HOMES = DB_SCHEMA_HOMES;
 
 const COLUMN_KINDS = ["never-read", "never-written", "unreferenced"] as const;
 /** `never-read`: production writes it and never reads it. `never-written`: production reads it and never writes it, so

@@ -133,7 +133,7 @@ Fixtures are data: Biome, ESLint, dependency-cruiser and knip skip them.
 A rule-shaped codemod, one that moves the shape a lint rule refuses, proves its bindings and declares its scope:
 
 - Prove each name it keys on (see step 8), and skip a site whose binding is another module's or a local's.
-- Visit only the files the rule lints, or the files a plan names. Name the rule or the policy that sets the scope in the header of `scripts/codemod.ts`.
+- Visit only the files the rule lints, or the files a plan names. Take the rule's glob from `tooling/src/eslint/source-globs.ts`, the module `eslint.config.ts` mounts on, never a copy; name the rule or the policy that sets the scope in the workflow's header.
 - Never write an import a dependency-cruiser policy forbids; refuse the file instead.
 - Leave a deliberate site that only looks like the shape. Give each such false positive a fixture, red first.
 

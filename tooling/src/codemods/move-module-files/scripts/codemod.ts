@@ -11,6 +11,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own.
 const DEFAULT_PLAN_FILE = "codemod-module-moves.json";
@@ -63,8 +64,8 @@ export const getSelector: GetSelector<TS> = () => MODULE_SPECIFIER;
 
 function readPlan(planFile: string): ReadonlyMap<string, string> {
   const parsed: unknown = JSON.parse(files.read(planFile));
-  const moves = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)["moves"] : undefined;
-  if (moves === null || typeof moves !== "object" || Array.isArray(moves)) {
+  const moves = isRecord(parsed) ? parsed["moves"] : undefined;
+  if (!isRecord(moves)) {
     throw new Error(`${planFile}: expected { "moves": { "old/path.ts": "new/path.ts" } }`);
   }
   return new Map(
@@ -135,8 +136,8 @@ interface Scope {
 }
 
 function entriesOf(dir: string, manifest: unknown): readonly AliasEntry[] {
-  const imports = manifest !== null && typeof manifest === "object" ? (manifest as Record<string, unknown>)["imports"] : undefined;
-  if (imports === null || typeof imports !== "object") {
+  const imports = isRecord(manifest) ? manifest["imports"] : undefined;
+  if (!isRecord(imports)) {
     return [];
   }
   const entries = Object.entries(imports).flatMap(([key, value]): AliasEntry[] => {
