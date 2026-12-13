@@ -33,7 +33,7 @@ import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { ConfirmDialog, DestructiveAction, FormDialog } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { testId, timeLib } from "#lib";
+import { DIALOG_VERBS, testId, timeLib } from "#lib";
 import { useClearRevokedCredential, useMarkRevokedByUser, useRemoveCredential, useReplaceCredential } from "../hooks/use-connections-mutations.ts";
 import { keyRowSubtitle, reuseSentence } from "../lib/credential-key-model.ts";
 import {
@@ -137,7 +137,7 @@ export function CredentialKeyRow({ credential, usedBy, providerLabel, trpc, inva
                 }
               />
               <Button variant="ghost" size="sm" aria-label={removeKeyName(subject)} onClick={(): void => setDeleteOpen(true)}>
-                Remove
+                {DIALOG_VERBS.remove}
               </Button>
             </>
           ) : (

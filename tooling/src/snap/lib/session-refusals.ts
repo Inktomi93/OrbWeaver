@@ -1,9 +1,10 @@
 // Printable session refusal contracts: ownership, capacity, liveness, stage death, and boot-only argv.
+
+import { MS_PER_SECOND } from "@orb/kit/time";
 import type { DiskSafeOp } from "../contract/disk-safe-argv.ts";
 import type { SessionRow, SessionStageState } from "../contract/session.ts";
 import { describeStageAgePhrase } from "./stage-plan.ts";
 
-const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60_000;
 
 export function foreignSessionRefusal(row: SessionRow, nowMs: number): string {

@@ -45,6 +45,7 @@ import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
+import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
@@ -669,7 +670,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   };
   const settingsDeps: SettingsServiceDeps = {
     // The root's auth snapshot decides the mode floor, so the floor and the auth seam agree on the mode.
-    effectiveConfig: createEffectiveConfigCache(db, { ...deps.env, ["AUTH_MODE"]: authMode }, deps.logger),
+    effectiveConfig: createEffectiveConfigCache(db, { ...deps.env, [AUTH_MODE_KEY]: authMode }, deps.logger),
     onEffectiveConfigChanged: () => refreshAutoindex(),
     db,
     now,

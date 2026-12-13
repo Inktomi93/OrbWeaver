@@ -407,7 +407,7 @@ function OutputRows({ form, controls }: { readonly form: AppForm; readonly contr
         <SettingTrackRow>
           <form.Subscribe selector={(state): boolean => state.values.params.replyMedia === "text+image"}>
             {(on): ReactElement => (
-              <Field hint="Lets the model answer with pictures in the chat as well as text." label="Reply pictures">
+              <Field hint="Lets the model answer with pictures in the chat as well as text." label={ADJUSTED_KNOB_NAMES.replyMedia.label}>
                 <Switch checked={on} onCheckedChange={(next): void => form.setFieldValue("params.replyMedia", next ? "text+image" : undefined)} />
               </Field>
             )}
@@ -685,7 +685,10 @@ function AdvancedCluster({ form, controls }: { readonly form: AppForm; readonly 
                   the switch reads on until the preset stores `false`. Off writes `false`; on clears the field. */}
               <form.Subscribe selector={(state): boolean => state.values.params.advanced?.parallelToolCalls !== false}>
                 {(on): ReactElement => (
-                  <Field hint="Let the model emit several tool calls in one turn. Turn it off to ask for one call at a time." label="Parallel tool calls">
+                  <Field
+                    hint="Let the model emit several tool calls in one turn. Turn it off to ask for one call at a time."
+                    label={ADJUSTED_KNOB_NAMES.parallelToolCalls.label}
+                  >
                     <Switch checked={on} onCheckedChange={(next): void => form.setFieldValue("params.advanced.parallelToolCalls", next ? undefined : false)} />
                   </Field>
                 )}

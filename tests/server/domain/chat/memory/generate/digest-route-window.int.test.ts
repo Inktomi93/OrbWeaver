@@ -6,6 +6,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { DeclaredCapability } from "@orb/contracts/inference";
+import { DIALECT, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import type { JsonValue } from "@orb/kit/json";
@@ -47,8 +48,8 @@ const SPLIT_ROW: DeclaredCapability = {
   },
   server: { detectServer: false },
   ownRoutes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
   ],
   routes: [
     { route: CHAT_ROUTE, capability: { generation: { reasoning: { mode: "none", enabled: false }, context: { window: CHAT_WINDOW } } } },

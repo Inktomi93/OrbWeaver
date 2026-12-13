@@ -30,7 +30,7 @@ import { DIALOG_VERBS, useOpenRequests } from "#lib";
 import type { RecallState } from "#state";
 import { revealContextPanel, useRecallState } from "#state";
 import { useSetMemoryEnabled, useStartMemoryBackfill } from "../hooks/use-memory-mutations.ts";
-import { MEMORY_OPEN_VIEW_LABEL } from "../lib/memory-view-copy.ts";
+import { MEMORY_OPEN_VIEW_LABEL, MEMORY_TURN_ON_LABEL } from "../lib/memory-view-copy.ts";
 import { recallLabel } from "../lib/recall-label.ts";
 import { recallRequests } from "../lib/recall-requests.ts";
 import { MemoryOnConfirm } from "./memory-on-confirm.tsx";
@@ -187,7 +187,7 @@ function MemoryOffSummary({ onTurnOn }: { readonly onTurnOn: () => void }): Reac
     <Stack gap="field">
       <Text voice="gloss">Chat memory is off.</Text>
       <Button self="start" variant="outline" onClick={onTurnOn} size="sm" type="button">
-        Turn on
+        {MEMORY_TURN_ON_LABEL}
       </Button>
     </Stack>
   );

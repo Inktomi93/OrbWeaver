@@ -5,6 +5,7 @@ import type { CreateRegexScriptInput } from "@orb/contracts/regex";
 import type { RegexTarget } from "@orb/kit/regex";
 import { SubstituteFindRegex } from "@orb/kit/regex";
 import { createAutosaveEntityForm } from "#forms/editor";
+import { REGEX_NEW_SCRIPT_NAME } from "../lib/regex-names.ts";
 import { regexWhenPasses } from "../lib/regex-when.ts";
 
 /** A new script changes the two conversational texts on screen and in the prompt: a default that rewrites stored
@@ -14,7 +15,7 @@ const DEFAULT_TARGETS: readonly RegexTarget[] = ["USER_INPUT", "AI_OUTPUT"];
 /** A fresh script seeded with the schema defaults. */
 export function makeRegexScriptDefaults(): CreateRegexScriptInput {
   return {
-    name: "New script",
+    name: REGEX_NEW_SCRIPT_NAME,
     findRegex: "",
     replaceString: "",
     targets: [...DEFAULT_TARGETS],

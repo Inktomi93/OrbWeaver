@@ -2,6 +2,7 @@ import type { ApiKeySource, SDKAssistantMessageError, SdkPluginConfig } from "@a
 import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { AgentSdkAuth, AgentSdkModel } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
+import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { everyMember } from "@orb/kit/guards";
 import type { ChatId, InferenceTurnId, ModelId } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -223,7 +224,7 @@ export type SeededSessionDecision =
 
 /** Every key source the init frame names (the sub-vs-key canary), and the one an unnamed source reads as. */
 const AGENT_SDK_API_KEY_SOURCES = everyMember<ApiKeySource | typeof UNRECOGNIZED_SDK_VALUE>()([
-  "ANTHROPIC_API_KEY",
+  ANTHROPIC_API_KEY_ENV,
   "apiKeyHelper",
   "/login managed key",
   "none",

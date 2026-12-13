@@ -10,7 +10,7 @@ import type { HomeTileContribution } from "#state";
 import { openModal, ROSTERS_TILE_ID, rememberHomeTileSettledHidden, useHomeTileSettledHidden } from "#state";
 import { HomeRostersTileBody } from "../components/home-rosters-tile-body.tsx";
 import { homeRostersVisible } from "./home-rosters-visibility.ts";
-import { ROSTER_ALL_NAME } from "./roster-names.ts";
+import { ROSTER_ALL_NAME, ROSTER_GROUP_LABEL } from "./roster-names.ts";
 
 // Between the character faces and temp chat: all three start a chat, and a roster is the group one.
 const ROSTERS_TILE_ORDER = 25;
@@ -20,7 +20,7 @@ const ROSTERS_SKELETON_ROWS = 3;
 
 export const rosterPresetHomeTile: HomeTileContribution = {
   id: ROSTERS_TILE_ID,
-  title: "Rosters",
+  title: ROSTER_GROUP_LABEL,
   icon: Users,
   order: ROSTERS_TILE_ORDER,
   region: "shelf",

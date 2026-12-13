@@ -5,7 +5,7 @@
 // its own cases in turn-offer-choices.suite.int.test.ts.
 import type { ChatWarningCode } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
-import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { PROSE_SLOTS, resolveProseText } from "@orb/contracts/prose";
@@ -382,8 +382,8 @@ async function bindPrefillRefusedBesideTools(h: ChatRoot): Promise<void> {
       },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { prefill: "prefix-flag" } },
       ],
     },
   });
@@ -414,8 +414,8 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
       },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { prefill: "prefix-flag" } },
       ],
     },
   });
@@ -479,8 +479,8 @@ test("a folded turn that carries tools stands the tail prefill down and says so"
       },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { prefill: "prefix-flag" } },
       ],
     },
   });
@@ -600,7 +600,7 @@ test("a folded turn on a route that declares a prefill honored beside tools keep
         turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
       },
       server: { detectServer: false },
-      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag", prefillWithTools: "honored" } }],
+      routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { prefill: "prefix-flag", prefillWithTools: "honored" } }],
     },
   });
   await game.caller.connection.setBinding({ task: "chat", connectionId: honoredRow.id });
@@ -649,7 +649,7 @@ async function bindUncarriedToolsRow(h: ChatRoot): Promise<void> {
         turns: { assistantPrefill: true, midConversationSystem: true, historySystemRows: true },
       },
       server: { detectServer: false },
-      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
+      routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: row.id });

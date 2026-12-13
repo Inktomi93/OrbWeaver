@@ -11,6 +11,7 @@ import { valueAt, withValueAt } from "@orb/kit/objects";
 import type { SelectOption } from "@orb/ui/select";
 import type { QuirkLeaf } from "#lib";
 import { ENDPOINT_FEATURE_LEAVES_BY_FIELD } from "#lib";
+import { ADMIN_FEATURE_UNSET } from "./user-admin-names.ts";
 
 /** The value a closed-choice leaf holds while the row states nothing for it. A text leaf holds `""`. */
 const FEATURE_UNSET = "unset";
@@ -68,7 +69,7 @@ export const ROUTE_FEATURE_LEAVES: readonly FeatureLeaf[] = FEATURE_LEAVES.filte
 /** The options a closed-choice leaf offers: unset first, then each value. A boolean offers yes and no in the schema's own spelling. */
 export function featureChoiceItems(control: Extract<FeatureControl, { readonly kind: "enum" | "boolean" | "switch" }>): readonly SelectOption[] {
   const labelOf = control.kind === "enum" ? control.labelOf : undefined;
-  return [{ value: FEATURE_UNSET, label: "Not set" }, ...choiceValues(control).map((value) => ({ value, label: labelOf?.(value) ?? value }))];
+  return [{ value: FEATURE_UNSET, label: ADMIN_FEATURE_UNSET }, ...choiceValues(control).map((value) => ({ value, label: labelOf?.(value) ?? value }))];
 }
 
 function choiceValues(control: Extract<FeatureControl, { readonly kind: "enum" | "boolean" | "switch" }>): readonly string[] {

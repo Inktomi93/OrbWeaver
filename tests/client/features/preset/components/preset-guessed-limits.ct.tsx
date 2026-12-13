@@ -16,6 +16,7 @@ import {
   SETTABLE_WINDOW_FLOOR,
   settableWindowMax,
   VLLM_PROVIDER_ID,
+  WIRE,
 } from "@orb/contracts/inference";
 import { DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_PROMPT_CONFIG, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
@@ -713,8 +714,8 @@ async function vllmConnection(caller: Caller, antislop: boolean): Promise<Genera
       ...(antislop
         ? {
             routes: [
-              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
-              { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+              { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { antislop: true } },
+              { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { antislop: true } },
             ],
           }
         : {}),

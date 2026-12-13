@@ -7,7 +7,15 @@ import { pathToFileURL } from "node:url";
 import { isBackupFileName } from "@orb/db/backup-names";
 import { readOwnKey } from "@orb/kit/objects";
 import type { DataLayout, DataLayoutInput, DataLayoutKeeperKey, LegacyEntry } from "./contract.ts";
-import { DATA_LAYOUT_SLOT_KEYS, SECRET_ENV_KEYS } from "./contract.ts";
+import {
+  CREDENTIALS_KEY_ENV,
+  DATA_LAYOUT_SLOT_KEYS,
+  DATABASE_URL_KEY,
+  IMPORT_STAGING_DIR_KEY,
+  LOCAL_LIGHT_CACHE_DIR_KEY,
+  SECRET_ENV_KEYS,
+  SESSION_SECRET_ENV,
+} from "./contract.ts";
 
 export type { DataLayout, DataLayoutInput, DataLayoutKeeperKey, LegacyEntry } from "./contract.ts";
 export { CREDENTIALS_KEY_ENV, DATABASE_URL_KEY, SESSION_SECRET_ENV } from "./contract.ts";
@@ -55,19 +63,19 @@ export const DATA_LAYOUT_DIRS = {
 export const LEGACY_ENTRIES = {
   [LEGACY_SECRET_FILE_NAMES.credentialsKey]: {
     to: join(DATA_LAYOUT_DIRS.secrets, SECRET_FILE_NAMES.credentialsKey),
-    keptBy: "CREDENTIALS_KEY",
+    keptBy: CREDENTIALS_KEY_ENV,
     requireBytes: true,
   },
   [LEGACY_SECRET_FILE_NAMES.sessionSecret]: {
     to: join(DATA_LAYOUT_DIRS.secrets, SECRET_FILE_NAMES.sessionSecret),
-    keptBy: "SESSION_SECRET",
+    keptBy: SESSION_SECRET_ENV,
     requireBytes: true,
   },
   variants: { to: DATA_LAYOUT_DIRS.variants, keptBy: null, requireBytes: false },
-  models: { to: dirname(DATA_LAYOUT_DIRS.models), keptBy: "LOCAL_LIGHT_CACHE_DIR", requireBytes: false },
-  "import-staging": { to: DATA_LAYOUT_DIRS.importStaging, keptBy: "IMPORT_STAGING_DIR", requireBytes: false },
+  models: { to: dirname(DATA_LAYOUT_DIRS.models), keptBy: LOCAL_LIGHT_CACHE_DIR_KEY, requireBytes: false },
+  "import-staging": { to: DATA_LAYOUT_DIRS.importStaging, keptBy: IMPORT_STAGING_DIR_KEY, requireBytes: false },
   "import-reports": { to: DATA_LAYOUT_DIRS.reports, keptBy: null, requireBytes: false },
-  [DB_FILE_NAME]: { to: join(DATA_LAYOUT_DIRS.db, DB_FILE_NAME), keptBy: "DATABASE_URL", requireBytes: true },
+  [DB_FILE_NAME]: { to: join(DATA_LAYOUT_DIRS.db, DB_FILE_NAME), keptBy: DATABASE_URL_KEY, requireBytes: true },
 } as const satisfies Readonly<Record<string, LegacyEntry>>;
 
 /** The encoded absolute `DATABASE_URL` for a filesystem path, resolved against the process cwd. */
@@ -81,7 +89,7 @@ export function keeperRemedy(key: DataLayoutKeeperKey, from: string): string {
   if ((SECRET_ENV_KEYS as readonly string[]).includes(key)) {
     return `set ${key} to the value in ${from}, which keeps the file where it is`;
   }
-  if (key === "DATABASE_URL") {
+  if (key === DATABASE_URL_KEY) {
     return `set ${key}=${fileDatabaseUrl(from)} to keep ${from} where it is`;
   }
   return `set ${key} to keep ${from} where it is`;

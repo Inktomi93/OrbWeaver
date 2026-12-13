@@ -7,7 +7,7 @@
 
 import { spawn } from "node:child_process";
 import type { Task } from "@orb/contracts/inference";
-import { PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema, RETIRED_TASKS } from "@orb/contracts/inference";
+import { DIALECT, EFFORT_SPELLING, PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema, RETIRED_TASKS, WIRE } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { Db } from "@orb/db";
@@ -98,8 +98,8 @@ test("a tombstone stored before its task retired still refuses a changed definit
 const ROUTES_MIGRATION = "0046_routes-on-provider-rows";
 const LLAMA_PLUGIN = "llama-plugin";
 const ENDPOINT = {
-  wire: "openai-compat",
-  dialect: "openai-compatible",
+  wire: WIRE.openaiCompat,
+  dialect: DIALECT.openaiCompatible,
   auth: "endpoint",
   apis: ["chat-completions"],
   catalog: "url",
@@ -122,7 +122,7 @@ const ADMIN_BOTH_LEVELS = {
   ...ENDPOINT,
   id: "lab-llama",
   label: "Lab llama",
-  features: { modelInfoApi: "llama-cpp", tokenizeApi: "llama-cpp", effort: "none" },
+  features: { modelInfoApi: "llama-cpp", tokenizeApi: "llama-cpp", effort: EFFORT_SPELLING.none },
 } satisfies ProviderDefFlatInput;
 const ADMIN_SERVER_ONLY = { ...ENDPOINT, id: "lab-ollama", label: "Lab ollama", features: { modelInfoApi: "ollama" } } satisfies ProviderDefFlatInput;
 

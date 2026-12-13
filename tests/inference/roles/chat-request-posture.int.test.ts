@@ -3,7 +3,7 @@
 // reasoning side generation's output cap grows to hold the reasoning beside the stated answer, where a chat turn sends
 // the stated cap as-is. Each case projects one `ChatTurnInput` through `toChatRequest` and reads the cap the route sent.
 import type { ChatApi, Wire } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ChatTurnInput } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -23,8 +23,8 @@ interface PostureRoute {
 }
 
 const ROUTES: readonly PostureRoute[] = [
-  { wire: "openai-compat", api: "chat-completions", providerId: CUSTOM_OPENAI_PROVIDER_ID, capKey: "max_tokens" },
-  { wire: "agent-sdk", api: "agent-sdk", providerId: "claude-sub", capKey: "maxTokens" },
+  { wire: WIRE.openaiCompat, api: "chat-completions", providerId: CUSTOM_OPENAI_PROVIDER_ID, capKey: "max_tokens" },
+  { wire: WIRE.agentSdk, api: "agent-sdk", providerId: "claude-sub", capKey: "maxTokens" },
 ];
 
 async function sentCap(route: PostureRoute, posture: ChatPosture): Promise<unknown> {
@@ -45,7 +45,7 @@ async function sentCap(route: PostureRoute, posture: ChatPosture): Promise<unkno
       signal: new AbortController().signal,
     }),
   );
-  const [body] = route.wire === "agent-sdk" ? turn.captured : turn.sent.map((request) => request.body);
+  const [body] = route.wire === WIRE.agentSdk ? turn.captured : turn.sent.map((request) => request.body);
   return body?.[route.capKey];
 }
 

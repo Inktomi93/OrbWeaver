@@ -3,7 +3,7 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 
 import type { ChatApi, Wire } from "@orb/contracts/inference";
-import { builtinProvider, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, coherentApis, providerIdSchema } from "@orb/contracts/inference";
+import { builtinProvider, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, coherentApis, providerIdSchema, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts";
 
@@ -11,9 +11,9 @@ import { createRuntimeRoot, wireConnection } from "../roles/runtime.fixtures.ts"
 const LOCAL_ROWS = ["vllm", "lm-studio", "ollama", "llama-cpp", "koboldcpp"] as const;
 const LOCAL_APIS = ["chat-completions", "responses", "anthropic-messages"] as const satisfies readonly ChatApi[];
 const WIRE_OF: Readonly<Record<(typeof LOCAL_APIS)[number], Wire>> = {
-  "chat-completions": "openai-compat",
-  responses: "openai-compat",
-  "anthropic-messages": "anthropic-messages",
+  "chat-completions": WIRE.openaiCompat,
+  responses: WIRE.openaiCompat,
+  "anthropic-messages": WIRE.anthropicMessages,
 };
 
 test.for(LOCAL_ROWS)("%s lists the chat, Responses and Messages apis, and a connection pinned to each resolves on that api's route", async (id) => {

@@ -11,12 +11,12 @@ import {
   CORPUS_TEXT_MODEL,
   createChatRoot,
   createCorpusProviderExecution,
+  MEMORY_BACKFILL_BLOCK_SIZE,
   memoryBackfillLines,
   SUMMARIZE_TRANSCRIPT_MARKER,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
-const BLOCK_SIZE = 2;
 const LOG_SCAN_LIMIT = 2000;
 const ISOLATED_FAULT = "memory digest: block summarize FAILED";
 const logRecordSchema = z.looseObject({ level: z.string(), msg: z.string().optional() });
@@ -44,7 +44,7 @@ test("a cancel during the digest batch logs no per-block summarizer fault", asyn
       return await physical.execute(request);
     },
     memoryEnabled: true,
-    memoryDefaults: { mode: "mixC", blockSize: BLOCK_SIZE, verbatimWindow: 0, maxTier: 0 },
+    memoryDefaults: { mode: "mixC", blockSize: MEMORY_BACKFILL_BLOCK_SIZE, verbatimWindow: 0, maxTier: 0 },
     characters: [createCharacterSchema.parse({ handle: "iris", name: "iris", description: "iris keeps the ledger." })],
     transcript: memoryBackfillLines(8, "Earlier"),
   });

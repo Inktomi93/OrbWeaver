@@ -20,6 +20,7 @@ export { makeCapability, makeCapabilityFacts, makeGenerationCapability, makeGene
 export { DEFAULT_EMBED_MODEL, testModelId, testProviderId } from "./inference-identities.ts";
 export type { InvalidationReading } from "./invalidation-probe.ts";
 export { INVALIDATION_PROBE_KEY } from "./invalidation-probe.ts";
+export { LAYOUT_SUBPIXEL_PX } from "./layout.ts";
 export { nameShape } from "./name-shape.ts";
 export { PUBLIC_PEER_ADDRESS } from "./network.ts";
 export { appendedBy, forEachNonEmpty, nonEmpty, present } from "./non-empty.ts";

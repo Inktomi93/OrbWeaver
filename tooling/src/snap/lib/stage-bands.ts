@@ -26,6 +26,7 @@
 //   5. exhaustion — exit 2 NAMING EVERY ROW with its idle age. A refusal that says which lane holds what
 //      is an operator's next action; a bare "no bands free" is a mystery.
 import { resolve } from "node:path";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import type {
   StageAllocation,
   StageAuthMode,
@@ -42,7 +43,6 @@ import type {
 import { rowOwner, stageRowAuth } from "../contract/stage.ts";
 import { bandAccess, describeStageAgePhrase, shortSha, stageIdleMs } from "./stage-plan.ts";
 
-const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_HOUR = 60;
 

@@ -367,7 +367,7 @@ export {
   PROVIDER_WIRE_LABELS,
   samplerKnobWords,
 } from "./provider-labels.ts";
-export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
+export { DATABANK_SECTION_LABEL, PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {
   REGEX_PASS_GLYPHS,
   REGEX_PASS_LABELS,

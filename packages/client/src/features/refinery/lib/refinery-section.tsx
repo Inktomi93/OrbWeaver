@@ -87,7 +87,7 @@ export const refinerySection: SectionDefinition = {
   // D62's content-first hub: both side panels default collapsed; the persisted override wins thereafter.
   panelDefaults: { list: "collapsed", context: "collapsed" },
   placeholder: {
-    title: "Refinery",
+    title: REFINERY_SECTION_LABEL,
     description: "Score → rewrite → analyze a character card without drifting from your original.",
   },
   list: (): ReactElement => (
@@ -111,7 +111,7 @@ export const refinerySection: SectionDefinition = {
     ),
     tabs: refineryContextTabs,
     empty: {
-      title: "Refinery",
+      title: REFINERY_SECTION_LABEL,
       description: "Open a session to see its run ledger, setup and the card's versions here.",
     },
   }),

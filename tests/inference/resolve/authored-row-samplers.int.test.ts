@@ -3,7 +3,7 @@
 // the Custom endpoint's sampler set through the `origin` match member. A Messages-wire authored row is not an
 // OpenAI-compatible server and takes none.
 import type { ProviderId, RouteKey, SamplerKnob } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, leafAt, modelIdSchema, providerIdSchema, SAMPLER_KNOBS, winnerOf } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, leafAt, modelIdSchema, providerIdSchema, SAMPLER_KNOBS, WIRE, winnerOf } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { makeProviderRowInput, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -36,7 +36,7 @@ function samplingSource(resolved: Resolved<"chat">): string | undefined {
 
 /** The cite the curated tier states for a plain model on `provider`'s chat-completions route. */
 function curatedCite(provider: ProviderId): string | undefined {
-  const route: RouteKey = { provider, wire: "openai-compat", api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null };
+  const route: RouteKey = { provider, wire: WIRE.openaiCompat, api: "chat-completions", path: null, nativeChat: null, samplerEnvelope: null };
   return curatedRows({ model: modelIdSchema.parse(PLAIN_MODEL), route }).findLast((row) => row.generation?.sampling !== undefined)?.evidence?.cite;
 }
 

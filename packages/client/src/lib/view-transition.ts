@@ -23,6 +23,7 @@
 // the root tsconfig deliberately has no `dom` lib — browser reality is unchanged, the types are
 // simply carried locally.
 
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { prefersReducedMotionNow } from "@orb/ui/lib";
 import { TOKENS } from "@orb/ui/tokens";
 import { surfaceDeferredFailure } from "./deferred-failure.ts";
@@ -108,7 +109,6 @@ export function runAfterViewTransition(effect: () => void): void {
  *  so its loading state is not part of what the user sees arrive. */
 const DESTINATION_PENDING =
   '.shell-content [data-slot="skeleton"], .shell-content [data-ready="false"], .shell-panel[data-panel-side="list"]:not([data-panel-mode="collapsed"]) [data-slot="skeleton"], .shell-panel[data-panel-side="list"]:not([data-panel-mode="collapsed"]) [data-ready="false"]';
-const MS_PER_SECOND = 1000;
 const DESTINATION_POLL_MS = 16;
 /** With no DOM change at all in this long, the swap committed nothing new and there is nothing to wait for. */
 const DESTINATION_QUIET_MS = 48;

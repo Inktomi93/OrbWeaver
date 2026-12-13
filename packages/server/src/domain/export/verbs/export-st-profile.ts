@@ -32,6 +32,7 @@ import type { CharacterHandle } from "@orb/kit/ids";
 import { IMAGE_EXTENSION_BY_MIME } from "@orb/kit/image-sniff";
 import { parseJsonText } from "@orb/kit/json";
 import { readOwnKey } from "@orb/kit/objects";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import type { ZipEntry, ZipLimits } from "#infra/storage";
 import type { StAttachedFile } from "#primitives/serde/databank";
 import { stAttachmentEntry } from "#primitives/serde/databank";
@@ -75,7 +76,6 @@ const ST_DEFAULT_GROUP_AVATAR = "img/ai4.png";
 const ST_GROUP_ACTIVATION = { natural: 0, list: 1, manual: 2, pooled: 3 } as const;
 const ST_GENERATION_SWAP = 0;
 const ST_GENERATION_APPEND = 1;
-const MS_PER_SECOND = 1000;
 // ST's background setting has no `classic` here; orb's four fits are ST's by the same names.
 const BACKGROUND_FROM_ASSET = "asset";
 

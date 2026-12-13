@@ -5,7 +5,7 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import type { ModelDelta } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import type { ChatId, Handle, UserId } from "@orb/kit/ids";
 import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -361,8 +361,8 @@ export async function openRoom(): Promise<Room> {
       generation: { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "adaptive", enabled: true } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
       ],
     },
   });

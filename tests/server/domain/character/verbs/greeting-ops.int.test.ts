@@ -3,7 +3,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, providerIdSchema, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_GUIDED_ACTIONS, DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { presets } from "@orb/db";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -56,8 +56,8 @@ async function bindUtility(
         : {
             server: { detectServer: false },
             routes: [
-              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing } },
-              { route: { wire: "openai-compat", api: null, path: null }, features: { pricing } },
+              { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing } },
+              { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing } },
             ],
           }),
     },

@@ -6,7 +6,7 @@
 // @subject packages/client/src/features/user-admin/components/admin-provider-dialog.tsx
 
 import type { ModelInfoApi, ProviderDefInput } from "@orb/contracts/inference";
-import { PREFILL_MODES } from "@orb/contracts/inference";
+import { DIALECT, PREFILL_MODES, WIRE } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makeProviderRowInput, nonEmpty } from "@orb/testkit/iso";
@@ -156,8 +156,8 @@ test("a row with two routes draws each inside its own boundary under a plain-wor
     catalog: SEEDED.catalog,
     metered: SEEDED.metered,
     routes: [
-      { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-      { wire: "anthropic-messages", apis: ["anthropic-messages"], path: anthropicPath },
+      { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+      { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"], path: anthropicPath },
     ],
   };
   await caller.connection.createAdminProvider({ provider: twoRoutes });
@@ -168,8 +168,8 @@ test("a row with two routes draws each inside its own boundary under a plain-wor
   const dialog = page.getByRole("dialog");
 
   const legends = [
-    adminProviderRouteLegend(0, PROVIDER_WIRE_LABELS["openai-compat"], ""),
-    adminProviderRouteLegend(1, PROVIDER_WIRE_LABELS["anthropic-messages"], anthropicPath),
+    adminProviderRouteLegend(0, PROVIDER_WIRE_LABELS[WIRE.openaiCompat], ""),
+    adminProviderRouteLegend(1, PROVIDER_WIRE_LABELS[WIRE.anthropicMessages], anthropicPath),
   ];
   for (const [at, legend] of legends.entries()) {
     const route = dialog.getByRole("group", { name: legend, exact: true });

@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { TokenPricing } from "@orb/contracts/inference";
-import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -124,8 +124,8 @@ async function limitUser(root: ServerTestHarness, hosted?: Hosted, pricing?: Tok
         ? {}
         : {
             routes: [
-              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing } },
-              { route: { wire: "openai-compat", api: null, path: null }, features: { pricing } },
+              { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing } },
+              { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing } },
             ],
           }),
     },

@@ -1,6 +1,7 @@
 // Native logout verification is assembled by the real OIDC composition owner, not a private infra import.
 // @subject packages/server/src/infra/auth/backchannel.ts
 import { OIDC_BACKCHANNEL_LOGOUT_EVENT as BACKCHANNEL_EVENT } from "@orb/contracts/identity";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { test as base, expect } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -44,7 +45,6 @@ function token(issuer: Issuer, claims: Claims = {}, omittedClaims: readonly stri
 
 const TOKEN_ID = "logout-token-id";
 const EXPIRES_AT_SECONDS = 4_102_444_800;
-const MS_PER_SECOND = 1000;
 
 test("a valid logout token returns the actual sub, token id and expiry", async ({ issuer, verifier }) => {
   const logoutToken = await token(issuer, { jti: TOKEN_ID, exp: EXPIRES_AT_SECONDS });

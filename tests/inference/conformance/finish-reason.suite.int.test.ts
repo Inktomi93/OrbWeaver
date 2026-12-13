@@ -1,7 +1,7 @@
 // @subject packages/inference/src/contract/chat.ts
 import type { NormalizedFinishReason, Wire } from "@orb/contracts/inference";
 
-import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
+import { NORMALIZED_FINISH_REASONS, WIRE } from "@orb/contracts/inference";
 
 import { expect } from "@orb/testkit/node";
 
@@ -13,10 +13,10 @@ import { CONFORMANCE_CHAT_ROUTES, cellTest, driveChat } from "./runtime.fixtures
 const BASE: Omit<ChatScript, "stop"> = { deltas: ["done"], tokensIn: 9, tokensOut: 4 };
 
 function mappedStopFor(wire: Wire): string {
-  if (wire === "google-generative-ai") {
+  if (wire === WIRE.googleGenerativeAi) {
     return "STOP";
   }
-  return wire === "openai-compat" ? "stop" : "end_turn";
+  return wire === WIRE.openaiCompat ? "stop" : "end_turn";
 }
 
 const UNRECOGNISED_STOP = "orb_unrecognised_stop_word";
@@ -63,7 +63,7 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     expect(turn.usage.tokensOut, "a real termination still reports its tokens").toBe(BASE.tokensOut);
   });
 
-  if (wire === "openai-compat") {
+  if (wire === WIRE.openaiCompat) {
     for (const [raw, finish] of Object.entries(PASSED_THROUGH_STOPS)) {
       cellTest(route, "chat", `an Anthropic stop word ${raw} a router passes through folds to ${finish}, as the Anthropic wires fold it`, async () => {
         const { turn } = await driveChat(route, { script: { ...BASE, stop: raw } });

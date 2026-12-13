@@ -1,9 +1,9 @@
 // The literal values a CSS value holds, read from the css-tree AST: what each one is, so a token can be asked whether it holds it.
 import type { CssNode, FunctionNode, ListItem } from "@eslint/css-tree";
 import { generate, parse, walk } from "@eslint/css-tree";
+import { MS_PER_SECOND } from "@orb/kit/time";
 
 const REM_PX = 16;
-const MS_PER_SECOND = 1000;
 const PRECISION = 4;
 const PERCENT = 100;
 

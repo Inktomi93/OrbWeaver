@@ -10,7 +10,7 @@ import type { Principal } from "@orb/contracts/identity";
 import type { GeneratedPicture, GeneratePictureParams, ImageryWarning, PromptSource, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
 import { isPortraitMode } from "@orb/contracts/imagery";
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { acceptsImageEdit } from "@orb/contracts/inference";
+import { acceptsImageEdit, WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageGenerateRequest } from "@orb/inference";
 import type { CharacterId, HostOwnedAssetId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
@@ -73,7 +73,7 @@ async function avatarReferenceGate(
   if (!acceptsImageEdit(resolution.capability)) {
     return {
       edit: undefined,
-      warnings: [{ code: "image_edit_dropped", detail: `${resolution.model} lacks image-edit; generated without the avatar reference` }],
+      warnings: [{ code: WARNING_CODE.imageEditDropped, detail: `${resolution.model} lacks image-edit; generated without the avatar reference` }],
     };
   }
   const { bytes } = await ctx.readAsset(runAs, card.avatarAssetId);
@@ -301,7 +301,7 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
       reused: false,
       // B3's drop warning + any runner edit-strip belt warning that flowed up (doc 03 §2).
       // Every request carries a size, so a dropped size matters only when the caller chose it.
-      warnings: [...reference.warnings, ...outcome.warnings.filter((warning) => p.size !== undefined || warning.code !== "image_size_dropped")],
+      warnings: [...reference.warnings, ...outcome.warnings.filter((warning) => p.size !== undefined || warning.code !== WARNING_CODE.imageSizeDropped)],
     });
   };
 }

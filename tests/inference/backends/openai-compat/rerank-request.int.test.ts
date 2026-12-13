@@ -4,7 +4,7 @@
 // takes a string query, a document with an image as `{ text, image }`, and no instruction field, and refuses an image
 // query before any dial. A server the user describes takes whichever body its row states.
 import type { Capability, RerankRequestShape } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, RERANK_REQUEST, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { RerankQuery } from "@orb/contracts/role-clients";
 import type { ProviderErrorKind } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -95,11 +95,11 @@ test("an OpenRouter rerank with an image query is refused before any dial; vLLM 
 // The body follows the row's statement, not the provider: the user's own server stating OpenRouter's body is sent it, and
 // stating the score body is sent that.
 test("the user's own server is sent the rerank body its row states", async () => {
-  const routerShaped = await rerankBody({ states: "text-query-image-documents" }, "where is the lake");
+  const routerShaped = await rerankBody({ states: RERANK_REQUEST.textQueryImageDocuments }, "where is the lake");
   expect(routerShaped).toEqual({
     bodies: [{ model: "vendor/reranker", query: "where is the lake", documents: ["A lake at dusk.", { text: "The same lake.", image: IMAGE_URL }] }],
     refusal: null,
   });
-  const scoreShaped = await rerankBody({ states: "score-params" }, "where is the lake");
+  const scoreShaped = await rerankBody({ states: RERANK_REQUEST.scoreParams }, "where is the lake");
   expect(scoreShaped.bodies).toEqual([expect.objectContaining({ instruction: "Find the lake." })]);
 });

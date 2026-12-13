@@ -4,7 +4,7 @@
 // model's own lowest level rides, whatever order its list reports the levels in.
 // @subject packages/inference/src/plan/reasoning.ts
 import type { EffortLevel } from "@orb/contracts/inference";
-import { OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoute } from "../../conformance/runtime.fixtures.ts";
@@ -23,7 +23,7 @@ interface Arm {
 }
 
 const MESSAGES: Arm = {
-  route: { wire: "anthropic-messages", api: "anthropic-messages" },
+  route: { wire: WIRE.anthropicMessages, api: "anthropic-messages" },
   providerId: "anthropic",
   effortOf: (body) => {
     const outputConfig: unknown = body["output_config"];
@@ -32,7 +32,7 @@ const MESSAGES: Arm = {
 };
 
 const CHAT_COMPLETIONS: Arm = {
-  route: { wire: "openai-compat", api: "chat-completions" },
+  route: { wire: WIRE.openaiCompat, api: "chat-completions" },
   providerId: OPENAI_PROVIDER_ID,
   effortOf: (body) => body["reasoning_effort"],
 };
@@ -44,7 +44,7 @@ async function sideGenTurn(
   readonly effortSent: unknown;
   readonly clamps: readonly { readonly message: string; readonly appliedEffort: unknown }[];
 }> {
-  const script = { deltas: ["ok"], stop: arm.route.wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 5, tokensOut: 1 };
+  const script = { deltas: ["ok"], stop: arm.route.wire === WIRE.anthropicMessages ? "end_turn" : "stop", tokensIn: 5, tokensOut: 1 };
   const observed = await driveRouteTurn(arm.route, script, async (root, chatId) => {
     const connection = await wireConnection(root, {
       task: "chat",

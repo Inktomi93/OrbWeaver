@@ -206,3 +206,6 @@ export function upstreamHeadLabel(remote: Upstream, formatDate: (epochMs: number
   const committed = remote.committedAt === null ? "" : `, committed ${formatDate(Date.parse(remote.committedAt))}`;
   return `main is on ${remote.short}${committed}.`;
 }
+
+/** A provider feature select's option that leaves the feature to the route's default. */
+export const ADMIN_FEATURE_UNSET = "Not set";

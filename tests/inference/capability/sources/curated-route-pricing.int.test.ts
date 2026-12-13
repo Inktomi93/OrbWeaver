@@ -7,7 +7,7 @@
 // A route the vendor prices flat carries one set of rates at every prompt length, read from the same pages on the same date,
 // and a turn on it records an estimated cost from them.
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
-import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, ratesFor } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, ratesFor, WIRE } from "@orb/contracts/inference";
 import { createFrozenClock, FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { driveChat } from "../../conformance/runtime.fixtures.ts";
@@ -240,7 +240,7 @@ const CACHED_TURN = { deltas: ["ok"], tokensIn: 1000, tokensOut: 500, cacheRead:
 test("an OpenAI turn on a flat route records its cost from the curated price", async () => {
   // gpt-5-mini: 600 x 0.25 + 400 x 0.025 + 500 x 2 = 1,160 micro-dollars.
   const { turn } = await driveChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     { providerId: OPENAI_PROVIDER_ID, model: "gpt-5-mini", script: { ...CACHED_TURN, stop: "stop" } },
   );
   expect(turn.usage.costUsd).toBeCloseTo(0.001_16, 9);
@@ -249,7 +249,7 @@ test("an OpenAI turn on a flat route records its cost from the curated price", a
 
 test("an OpenAI turn on a route no curated row prices records no cost", async () => {
   const { turn } = await driveChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     { providerId: OPENAI_PROVIDER_ID, model: "gpt-4.1-nano", script: { ...CACHED_TURN, stop: "stop" } },
   );
   expect(turn.usage).toMatchObject({ costUsd: null, costProvenance: "unrecorded", costDetails: { unpricedReason: "no-price" } });
@@ -258,7 +258,7 @@ test("an OpenAI turn on a route no curated row prices records no cost", async ()
 test("a Claude turn on a flat route records its cost from the curated price, a dated snapshot included", async () => {
   // claude-sonnet-5-5: 600 x 2 + 400 x 0.1 + 500 x 10 = 6,240 micro-dollars.
   const { turn } = await driveChat(
-    { wire: "anthropic-messages", api: "anthropic-messages" },
+    { wire: WIRE.anthropicMessages, api: "anthropic-messages" },
     { providerId: "anthropic", model: "claude-sonnet-5-5-20261101", script: { ...CACHED_TURN, stop: "end_turn" } },
   );
   expect(turn.usage.costUsd).toBeCloseTo(0.006_24, 9);
@@ -268,7 +268,7 @@ test("a Claude turn on a flat route records its cost from the curated price, a d
 test("a Gemini turn on a flat route records its cost from the curated price", async () => {
   // gemini-4-neon: 600 x 3 + 400 x 0.15 + 500 x 15 = 9,360 micro-dollars.
   const { turn } = await driveChat(
-    { wire: "google-generative-ai", api: "google-generative-ai" },
+    { wire: WIRE.googleGenerativeAi, api: "google-generative-ai" },
     { providerId: "google", model: "gemini-4-neon", script: { ...CACHED_TURN, stop: "stop" } },
   );
   expect(turn.usage.costUsd).toBeCloseTo(0.009_36, 9);

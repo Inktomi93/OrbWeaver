@@ -6,7 +6,7 @@ import type { Rgb } from "@orb/kit/theme-derivation";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { z } from "zod";
-import { LAYOUT_SUBPIXEL_PX } from "./enlarged-text-geometry.ts";
+import { LAYOUT_SUBPIXEL_PX } from "../iso/layout.ts";
 
 interface ShortcutInit {
   readonly altKey?: boolean;

@@ -21,6 +21,7 @@ import { useSignInCheckAfterSave } from "../hooks/use-sign-in-check.ts";
 import type { AddConnectionFormValues } from "../lib/add-connection-form-model.ts";
 import {
   ADD_CONNECTION_DEFAULTS,
+  ADD_DIALOG_COPY,
   acceptsKey,
   CONNECTION_FORM_COPY,
   detectedServerPreselect,
@@ -313,7 +314,7 @@ export function AddConnectionFormBody({
   return (
     <form.AppForm>
       <form
-        aria-label="Add a connection"
+        aria-label={ADD_DIALOG_COPY.add.title}
         id={formId}
         onSubmit={(event): void => {
           event.preventDefault();

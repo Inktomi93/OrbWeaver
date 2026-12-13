@@ -3,7 +3,7 @@
 // route cannot carry them: OpenRouter's chat route compresses the chat on its side, and a prefix-flag continue (DeepSeek's
 // /beta route) carries a seeded chain of thought. A route that does neither states neither.
 import type { ApiFeatures, Capability, GenerationCapability } from "@orb/contracts/inference";
-import { NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { statesKnob } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -62,7 +62,7 @@ async function resolvedOf(providerId: string, model: string, features?: ApiFeatu
           declared: {
             kind: "generation",
             generation: THINKING_CONTINUER,
-            routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features }],
+            routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features }],
           },
         }),
   });

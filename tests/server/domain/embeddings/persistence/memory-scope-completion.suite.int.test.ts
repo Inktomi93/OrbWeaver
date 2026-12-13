@@ -20,10 +20,10 @@ import {
   createServerHarness,
   seedCorpusConnections,
   seedEmbeddingConnection,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import { and, eq } from "drizzle-orm";
 
-const WORKLOAD_DEADLINE_MS = 60_000;
 const AGED_MESSAGES = DEFAULT_MEMORY_DEFAULTS.blockSize + DEFAULT_MEMORY_DEFAULTS.verbatimWindow + 1;
 
 interface Owner {

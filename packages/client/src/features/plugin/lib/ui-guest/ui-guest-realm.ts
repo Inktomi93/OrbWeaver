@@ -298,7 +298,7 @@ function buildHostProxy(deps: RealmDeps): QuickJSHandle {
         // stops a runaway guest before it floods the network at all, which is cheaper for everyone and is the
         // difference between a contained bug and a visible one.
         if (state.inFlight >= UI_GUEST_BUDGETS.hostCallsInFlightMax) {
-          using err = newHostError(state, { name: "Error", message: `too many concurrent host calls (>${UI_GUEST_BUDGETS.hostCallsInFlightMax})` });
+          using err = newHostError(state, { name: Error.name, message: `too many concurrent host calls (>${UI_GUEST_BUDGETS.hostCallsInFlightMax})` });
           deferred.reject(err);
           // both settle arms run the SAME pump(ctx) —
           // this is the manual job-queue pump the guest realm requires on any settle, not error swallowing; the
@@ -318,7 +318,7 @@ function buildHostProxy(deps: RealmDeps): QuickJSHandle {
           // The code is defined only when the host forwarded one, so a guest reads `code === undefined` on every
           // other failure (the SDK's `PluginUiHostCallError`).
           reject: ({ message, code }: GuestHostRefusal): void => {
-            using err = newHostError(state, code === undefined ? { name: "Error", message } : { name: "Error", message, code });
+            using err = newHostError(state, code === undefined ? { name: Error.name, message } : { name: Error.name, message, code });
             deferred.reject(err);
           },
         });

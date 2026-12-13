@@ -2820,63 +2820,63 @@ function assertNeverRunnerEvent(event: never): never {
 function toChatWarning(warning: NoticeWarning): ChatWarning {
   const code = warning.code;
   switch (code) {
-    case "custom_parameters_ignored":
-      return { code: "custom_parameters_ignored" };
+    case WARNING_CODE.customParametersIgnored:
+      return { code: WARNING_CODE.customParametersIgnored };
     // Not producible on the chat-turn path (it is the IMAGE runner's belt, which reaches the bus through
     // `verbs/generate-image.ts`) — mapped rather than carried because the two vocabularies agree on it.
-    case "image_edit_dropped":
-      return { code: "image_edit_dropped" };
-    case "image_count_dropped":
-      return { code: "image_count_dropped" };
-    case "image_size_dropped":
-      return { code: "image_size_dropped" };
-    case "image_feature_dropped":
+    case WARNING_CODE.imageEditDropped:
+      return { code: WARNING_CODE.imageEditDropped };
+    case WARNING_CODE.imageCountDropped:
+      return { code: WARNING_CODE.imageCountDropped };
+    case WARNING_CODE.imageSizeDropped:
+      return { code: WARNING_CODE.imageSizeDropped };
+    case WARNING_CODE.imageFeatureDropped:
       return { code: "image_feature_dropped" };
     // The SDK refused a TOOL (an unknown provider-defined tool, or `strict` on a provider with no strict
     // mode): the turn ran tool-less, which is exactly what the existing chat code already means.
-    case "sdk_unsupported_tool":
+    case WARNING_CODE.sdkUnsupportedTool:
       return { code: "tools_unsupported" };
-    case "background_task_degraded":
-      return { code: "background_task_degraded" };
-    case "own_server_features_ignored":
+    case WARNING_CODE.backgroundTaskDegraded:
+      return { code: WARNING_CODE.backgroundTaskDegraded };
+    case WARNING_CODE.ownServerFeaturesIgnored:
       return { code: "own_server_features_ignored", features: [...warning.features] };
-    case "service_tier_priced_standard":
-      return { code: "service_tier_priced_standard" };
+    case WARNING_CODE.serviceTierPricedStandard:
+      return { code: WARNING_CODE.serviceTierPricedStandard };
     // An attachment the chosen route had no part for: the same notice the pipeline's own drop raises.
-    case "image_withheld":
-    case "video_withheld":
-    case "audio_withheld":
-    case "file_withheld":
+    case WARNING_CODE.imageWithheld:
+    case WARNING_CODE.videoWithheld:
+    case WARNING_CODE.audioWithheld:
+    case WARNING_CODE.fileWithheld:
       return { code: ROUTE_WITHHELD_CODE[code] };
-    case "prior_reply_media_withheld":
+    case WARNING_CODE.priorReplyMediaWithheld:
       return { code: "prior_reply_media_dropped" };
-    case "document_needs_key":
-      return { code: "document_needs_key" };
-    case "sampling_knob_dropped":
-    case "sampling_knob_conflict":
-    case "effort_dropped":
-    case "effort_clamped":
-    case "adaptive_budget_dropped":
-    case "display_dropped":
-    case "verbosity_dropped":
-    case "reasoning_mode_dropped":
-    case "dynamic_context_demoted":
-    case "reasoning_mandatory_clamp":
-    case "reasoning_budget_clamped":
-    case "effort_may_fill_output_cap":
-    case "context_window_clamped":
-    case "tool_result_error_dropped":
-    case "reasoning_dropped_for_prefill":
-    case "prefill_reasoning_dropped":
-    case "prefill_suppressed_by_tools":
-    case "tail_prefill_suppressed_by_tools":
-    case "prefill_continuation_lost":
-    case "tool_choice_downgraded":
-    case "carry_reasoning_downgraded":
-    case "cache_control_adjusted":
-    case "tool_call_cut_by_output_cap":
-    case "row_reattach_skipped":
-    case "history_reshaped_for_role_floor":
+    case WARNING_CODE.documentNeedsKey:
+      return { code: WARNING_CODE.documentNeedsKey };
+    case WARNING_CODE.samplingKnobDropped:
+    case WARNING_CODE.samplingKnobConflict:
+    case WARNING_CODE.effortDropped:
+    case WARNING_CODE.effortClamped:
+    case WARNING_CODE.adaptiveBudgetDropped:
+    case WARNING_CODE.displayDropped:
+    case WARNING_CODE.verbosityDropped:
+    case WARNING_CODE.reasoningModeDropped:
+    case WARNING_CODE.dynamicContextDemoted:
+    case WARNING_CODE.reasoningMandatoryClamp:
+    case WARNING_CODE.reasoningBudgetClamped:
+    case WARNING_CODE.effortMayFillOutputCap:
+    case WARNING_CODE.contextWindowClamped:
+    case WARNING_CODE.toolResultErrorDropped:
+    case WARNING_CODE.reasoningDroppedForPrefill:
+    case WARNING_CODE.prefillReasoningDropped:
+    case WARNING_CODE.prefillSuppressedByTools:
+    case WARNING_CODE.tailPrefillSuppressedByTools:
+    case WARNING_CODE.prefillContinuationLost:
+    case WARNING_CODE.toolChoiceDowngraded:
+    case WARNING_CODE.carryReasoningDowngraded:
+    case WARNING_CODE.cacheControlAdjusted:
+    case WARNING_CODE.toolCallCutByOutputCap:
+    case WARNING_CODE.rowReattachSkipped:
+    case WARNING_CODE.historyReshapedForRoleFloor:
       // `adjustment: code` IS the MATCH: `PROVIDER_ADJUSTMENT_KINDS` is built from these `WARNING_CODE` members,
       // so a code dropped from that tuple fails `tsc` right here.
       return settingsAdjustedOf(code, warning);
@@ -2884,17 +2884,17 @@ function toChatWarning(warning: NoticeWarning): ChatWarning {
     // it. The ONE pair of arms where the two spellings deliberately differ — the infra code records WHO
     // dropped it (the SDK's gate, not our capability fold), while the user sentence is identical to the
     // funnel's own drop, so it carries the chat vocabulary's existing class with `knob` riding through.
-    case "sdk_unsupported_setting":
+    case WARNING_CODE.sdkUnsupportedSetting:
       return { adjustment: "sampling_knob_dropped", code: "settings_adjusted", knob: warning.knob };
     // The value rode at the server's range end: the room names the knob and the number that rode.
-    case "sampling_knob_clamped":
+    case WARNING_CODE.samplingKnobClamped:
       return settingsAdjustedOf(code, warning);
     // The compatibility half: the provider SUBSTITUTED a value rather than dropping one, which is a
     // different sentence ("it ran, but not as asked") and therefore its own chat kind.
-    case "sdk_compatibility":
+    case WARNING_CODE.sdkCompatibility:
       return { adjustment: "provider_compatibility_mode", code: "settings_adjusted", knob: warning.knob };
     // The route `auto` would have sent the pinned turn on rides through as the enum the client names it by.
-    case "pinned_route_fell_back":
+    case WARNING_CODE.pinnedRouteFellBack:
       return settingsAdjustedOf(code, warning);
     default:
       return assertNeverWarningCode(code);

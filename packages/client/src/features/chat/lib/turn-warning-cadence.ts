@@ -5,6 +5,7 @@
 // on one provider and model are one connection here.
 
 import type { ChatWarning, ChatWarningCode } from "@orb/contracts/chat";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 
@@ -22,20 +23,20 @@ function cadenceOf(code: ChatWarningCode): Cadence {
     case "audio_dropped":
     case "file_dropped":
     case "prior_reply_media_dropped":
-    case "document_needs_key":
+    case WARNING_CODE.documentNeedsKey:
     case "attachment_too_large":
     case "tools_unsupported":
     case "guided_placed_as_injection":
-    case "custom_parameters_ignored":
-    case "own_server_features_ignored":
+    case WARNING_CODE.customParametersIgnored:
+    case WARNING_CODE.ownServerFeaturesIgnored:
     // The tier comes from the connection, so it is said once per pair like the connection's other drops.
-    case "service_tier_priced_standard":
+    case WARNING_CODE.serviceTierPricedStandard:
     // A plan limit downgrades every turn until it resets, so the room hears it when it starts or changes.
     case "model_downgraded":
     // The same plan limit holds every turn until it resets.
     case "rate_limit_rejected":
       return "turn-grouped";
-    case "background_task_degraded":
+    case WARNING_CODE.backgroundTaskDegraded:
     case "smart_arbitration_degraded":
     case "speaker_rerank_unavailable":
     case "global_variables_held":
@@ -48,10 +49,10 @@ function cadenceOf(code: ChatWarningCode): Cadence {
     case "databank_rerank_unavailable":
     case "retrieval_index_unavailable":
     case "prompt_transform_skipped":
-    case "image_edit_dropped":
-    case "image_count_dropped":
-    case "image_size_dropped":
-    case "image_feature_dropped":
+    case WARNING_CODE.imageEditDropped:
+    case WARNING_CODE.imageCountDropped:
+    case WARNING_CODE.imageSizeDropped:
+    case WARNING_CODE.imageFeatureDropped:
     case "compaction_failed":
     case "context_tokenizer_trimmed":
     case "context_tokenizer_unavailable":

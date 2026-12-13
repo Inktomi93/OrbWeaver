@@ -11,6 +11,7 @@ import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
+import { JOURNAL_TYPE_LABELS } from "#src/features/rpg/lib/journal-labels.ts";
 import { RPG_AMBIENT_TEMPERATURE_LABEL, RPG_AMBIENT_VISIBILITY_LABEL } from "#src/features/rpg/lib/rpg-names.ts";
 import { trackerValueName } from "#src/features/rpg/lib/tracker-names.ts";
 import { TrackerValue } from "./tracker-value.tsx";
@@ -35,7 +36,7 @@ export interface AmbientStripProps {
 }
 
 const AMBIENT_FIELDS = [
-  { key: "location", label: "Location" },
+  { key: "location", label: JOURNAL_TYPE_LABELS.location },
   { key: "date", label: "Date" },
   { key: "timeOfDay", label: "Time" },
   { key: "weather", label: "Weather" },

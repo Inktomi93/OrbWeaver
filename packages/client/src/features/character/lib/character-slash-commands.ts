@@ -8,11 +8,12 @@
 import { Users } from "@orb/ui/icons";
 import type { SlashCommandContribution } from "#lib";
 import { SlashNewCharacterMount } from "../components/slash-new-character-mount.tsx";
+import { CHARACTER_NEW_NAME } from "./character-names.ts";
 
 /** `/new-character` — opens the Characters section's new-character form (the palette's former hardcoded "New character" row). */
 const newCharacterCommand: SlashCommandContribution = {
   id: "new-character",
-  label: "New character",
+  label: CHARACTER_NEW_NAME,
   describe: "Create a character",
   keywords: ["new", "character"],
   icon: Users,

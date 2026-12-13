@@ -6,7 +6,7 @@
 // whole loop runs on a composed server at the narrowest phone width and at a desktop width.
 
 import { connectionSummary, factRowId, ROLE_ROWS_ORDERED, SET_CONTEXT_WINDOW_NAME } from "@orb/client/lib";
-import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import {
@@ -101,8 +101,8 @@ for (const { label, viewport, touch } of WIDTHS) {
           generation: { tools: { parallel: false } },
           server: { detectServer: false },
           routes: [
-            { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
-            { route: { wire: "openai-compat", api: null, path: null }, features: { nativeChat: "ollama" } },
+            { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
+            { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { nativeChat: "ollama" } },
           ],
         },
       });

@@ -35,6 +35,7 @@ import {
   OPENAI_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
   turnsOf,
+  WIRE,
   WIRE_ADDS_THINKING_BUDGET,
   WIRE_DEFS,
   WIRES,
@@ -582,15 +583,15 @@ function replayResponse(request: Request): Response {
     return recorded === undefined ? Response.json({ error: { message: "the replay scripts no read" } }, { status: 404 }) : Response.json(recorded);
   }
   if (path.endsWith("/responses")) {
-    return eventResponse(hostedScript({ wire: "openai-compat", api: "responses" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+    return eventResponse(hostedScript({ wire: WIRE.openaiCompat, api: "responses" }, { ...REPLAY_SCRIPT, stop: "stop" }));
   }
   if (path.endsWith("/messages")) {
-    return eventResponse(hostedScript({ wire: "anthropic-messages", api: "anthropic-messages" }, { ...REPLAY_SCRIPT, stop: "end_turn" }));
+    return eventResponse(hostedScript({ wire: WIRE.anthropicMessages, api: "anthropic-messages" }, { ...REPLAY_SCRIPT, stop: "end_turn" }));
   }
   if (path.includes(":streamGenerateContent")) {
-    return eventResponse(hostedScript({ wire: "google-generative-ai", api: "google-generative-ai" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+    return eventResponse(hostedScript({ wire: WIRE.googleGenerativeAi, api: "google-generative-ai" }, { ...REPLAY_SCRIPT, stop: "stop" }));
   }
-  return eventResponse(hostedScript({ wire: "openai-compat", api: "chat-completions" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+  return eventResponse(hostedScript({ wire: WIRE.openaiCompat, api: "chat-completions" }, { ...REPLAY_SCRIPT, stop: "stop" }));
 }
 
 /** The composed root with the wire-capture ring on and the vendor scripted, for the offline replay. */
@@ -1044,7 +1045,7 @@ function statedFacts(stated: Exclude<StatedTurn, { readonly refused: true }>): P
 }
 
 function cacheFacts(turn: CrossRouteTurn, connection: Resolved<"chat">, generation: GenerationCapability): object {
-  if (turn !== "cache-write-then-read" || connection.api === "agent-sdk") {
+  if (turn !== "cache-write-then-read" || connection.api === WIRE.agentSdk) {
     return {};
   }
   const turns = turnsOf(generation);

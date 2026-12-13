@@ -2,7 +2,7 @@
 // product's own HTTP routes and workload runner, so a portability case sets up and restores through the real door.
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { PortableBackupFormat, PortableExportReport, PortableKind } from "@orb/contracts/portability";
 import {
   PORTABILITY_ROUTES,
@@ -175,8 +175,8 @@ export async function generateOwnerPicture(root: ServerTestHarness, model: Model
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
       ],
     },
   });

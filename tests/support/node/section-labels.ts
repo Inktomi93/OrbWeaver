@@ -4,12 +4,12 @@ import { DEN_SECTION_LABEL } from "../../../packages/client/src/features/buddy/l
 import { CHARACTERS_SECTION_LABEL } from "../../../packages/client/src/features/character/lib/characters-section-label.ts";
 import { CHATS_SECTION_LABEL } from "../../../packages/client/src/features/chat/lib/chats-section-label.ts";
 import { CONFIG_SECTION_LABEL } from "../../../packages/client/src/features/config/lib/config-copy.ts";
-import { DATABANK_SECTION_LABEL } from "../../../packages/client/src/features/databank/lib/databank-section-label.ts";
 import { CORPUS_SECTION_LABEL } from "../../../packages/client/src/features/discovery/lib/corpus-section-label.ts";
 import { HOME_SECTION_LABEL } from "../../../packages/client/src/features/home/lib/home-section-label.ts";
 import { EXTENSIONS_SECTION_LABEL } from "../../../packages/client/src/features/plugin/lib/extensions-section-label.ts";
 import { PRESETS_SECTION_LABEL } from "../../../packages/client/src/features/preset/lib/presets-section-label.ts";
 import { REFINERY_SECTION_LABEL } from "../../../packages/client/src/features/refinery/lib/refinery-section-label.ts";
+import { DATABANK_SECTION_LABEL } from "../../../packages/client/src/lib/rail-names.ts";
 
 export const SECTION_LABELS = {
   characters: CHARACTERS_SECTION_LABEL,

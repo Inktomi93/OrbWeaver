@@ -14,6 +14,7 @@ import {
   NANOGPT_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
   VLLM_PROVIDER_ID,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { ProviderErrorKind, Resolved } from "@orb/inference";
 import { mediaPart } from "@orb/inference";
@@ -230,10 +231,10 @@ test.for(UPLOAD_CASES)(
 // openai-compat or Messages runner re-voices it first. The Google route's own wire reads a 403 that names no key as a
 // refusal before the executor does (`classifyHttpAnswer`), so its row holds whichever reading runs.
 const RULED_CHAT_ROUTES: Readonly<Record<ChatApi, { readonly wire: Wire; readonly providerId: string } | null>> = {
-  "chat-completions": { wire: "openai-compat", providerId: OPENROUTER_PROVIDER_ID },
-  responses: { wire: "openai-compat", providerId: OPENROUTER_PROVIDER_ID },
-  "anthropic-messages": { wire: "anthropic-messages", providerId: OPENROUTER_PROVIDER_ID },
-  "google-generative-ai": { wire: "google-generative-ai", providerId: LITEROUTER_PROVIDER_ID },
+  "chat-completions": { wire: WIRE.openaiCompat, providerId: OPENROUTER_PROVIDER_ID },
+  responses: { wire: WIRE.openaiCompat, providerId: OPENROUTER_PROVIDER_ID },
+  "anthropic-messages": { wire: WIRE.anthropicMessages, providerId: OPENROUTER_PROVIDER_ID },
+  "google-generative-ai": { wire: WIRE.googleGenerativeAi, providerId: LITEROUTER_PROVIDER_ID },
   // No row on the SDK route states the 403 rule; its 401 and 403 reach the same executor decision.
   "agent-sdk": null,
 };

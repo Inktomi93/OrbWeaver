@@ -58,6 +58,7 @@ import type { UseGuidedActionsResult, useGuidedActions } from "../hooks/use-guid
 import {
   COMPOSER_CLEAR_INPUT_NAME,
   COMPOSER_CORRECTIONS_NAME,
+  COMPOSER_DRAFT_LINE_NAME,
   COMPOSER_REGENERATE_NAME,
   COMPOSER_SIMPLE_SEND_NAME,
   SIMPLE_SEND_HELPER,
@@ -128,7 +129,7 @@ function MovedDraftSubmenu({ draft }: { readonly draft: ComposerDraftAction }): 
           "Draft your line"
         ) : (
           <Stack gap="tight">
-            <span>Draft your line</span>
+            <span>{COMPOSER_DRAFT_LINE_NAME}</span>
             <Text voice="gloss">{draft.disabledReason}</Text>
           </Stack>
         )}

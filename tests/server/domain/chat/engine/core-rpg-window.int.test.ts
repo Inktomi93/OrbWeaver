@@ -1,6 +1,7 @@
 // @subject packages/server/src/domain/chat/engine/engine.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/tool-round.ts
 
+import { WIRE } from "@orb/contracts/inference";
 import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -97,8 +98,8 @@ test("the real post-commit state round sends the character turn's resolved nativ
       },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { nativeChat: "ollama" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { nativeChat: "ollama" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { nativeChat: "ollama" } },
       ],
     },
   });

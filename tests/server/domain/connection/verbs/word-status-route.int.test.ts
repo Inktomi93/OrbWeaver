@@ -4,7 +4,7 @@
 // @subject packages/inference/src/roles/runtime-reads.ts
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DIALECT, WIRE } from "@orb/contracts/inference";
 import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -24,8 +24,8 @@ async function bindChatRow(caller: Caller, chatBias: boolean): Promise<void> {
     server: { detectServer: false },
     generation: { input: ["text"], context: { window: 32_000 }, sampling: { ...sampling, logitBias: false } },
     ownRoutes: [
-      { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
-      { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+      { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
+      { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
     ],
     routes: [{ route: route("chat-completions"), capability: { generation: { sampling: { ...sampling, logitBias: chatBias } } } }],
   };

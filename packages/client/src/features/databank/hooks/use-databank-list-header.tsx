@@ -39,6 +39,7 @@ import { Icon, Info, Plus, RefreshCw } from "@orb/ui/icons";
 import { MenuGroup, MenuGroupLabel, MenuItem } from "@orb/ui/menu";
 import { RowActionsMenu } from "#components";
 import type { ListPaneHeaderView } from "#lib";
+import { DATABANK_SECTION_LABEL } from "#lib";
 import { openModal } from "#state";
 import { useDatabankBankHealth, useDatabankCensus, useDatabankListCensus } from "../hooks/use-databank-census.ts";
 import { DATABANK_SWEEPS_CHECK_FAILED, DATABANK_SWEEPS_NEED_DOCUMENT } from "../lib/databank-copy.ts";
@@ -50,7 +51,6 @@ import {
   DATABANK_REBUILD_ALL_NAME,
   DATABANK_REREAD_ALL_NAME,
 } from "../lib/databank-names.ts";
-import { DATABANK_SECTION_LABEL } from "../lib/databank-section-label.ts";
 import { useOwnerSweep } from "./use-owner-sweep.tsx";
 
 const MAINTENANCE_LABEL = DATABANK_MAINTENANCE_NAME;

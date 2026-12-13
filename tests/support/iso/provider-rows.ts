@@ -1,5 +1,5 @@
 import type { AgentSdkAuth, ProviderDef, ProviderDefInput } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema, providerWire } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, DIALECT, PLUGIN_PROVIDER_ID_PREFIX, providerDefSchema, providerWire, WIRE } from "@orb/contracts/inference";
 
 /** The authored flat spelling of a row: the arm of {@link ProviderDefInput} that names one wire. */
 export type ProviderDefFlatInput = Extract<ProviderDefInput, { readonly wire: unknown }>;
@@ -13,8 +13,8 @@ export function makeProviderRowInput(id: string, over: Partial<ProviderDefFlatIn
   return {
     id,
     label: id,
-    wire: "openai-compat",
-    dialect: "openai-compatible",
+    wire: WIRE.openaiCompat,
+    dialect: DIALECT.openaiCompatible,
     auth: "endpoint",
     apis: ["chat-completions"],
     catalog: "url",
@@ -31,7 +31,7 @@ export function makeProviderRow(id: string, over: Partial<ProviderDefInput> = {}
 
 /** The built-in agent-sdk row whose sign-in is `auth`, read from the shipped registry so a case never spells its id. */
 export function builtinAgentSdkRow(auth: AgentSdkAuth): ProviderDef {
-  const row = BUILTIN_PROVIDERS.find((provider) => providerWire(provider) === "agent-sdk" && provider.auth === auth);
+  const row = BUILTIN_PROVIDERS.find((provider) => providerWire(provider) === WIRE.agentSdk && provider.auth === auth);
   if (row === undefined) {
     throw new Error(`no built-in agent-sdk row signs in with ${auth}`);
   }

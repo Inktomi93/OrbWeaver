@@ -28,7 +28,7 @@ export function makeHomeSection(tiles: ContributorRegistry<HomeTileContribution>
     useSelectionTitle: NO_SELECTION_TITLE,
     panelDefaults: { list: "collapsed", context: "collapsed" },
     placeholder: {
-      title: "Home",
+      title: HOME_SECTION_LABEL,
       description: "Your landing: recent threads, quick jumps, and whatever you keep here.",
     },
     content: () => <HomeSurface onNewChat={openNewChatPicker} tiles={tiles} />,

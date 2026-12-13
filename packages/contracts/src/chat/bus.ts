@@ -55,7 +55,7 @@ const PLAIN_CHAT_WARNING_CODES = [
   // such input; it is the reply's own output the wire cannot carry, so this is not the `<kind>_dropped` sentence.
   "prior_reply_media_dropped",
   // A document was left out because the model reads one only by upload, and the connection has no saved key to upload under.
-  "document_needs_key",
+  WARNING_CODE.documentNeedsKey,
   // An attachment was stripped because it alone costs more than the history the model's window can hold.
   "attachment_too_large",
   // Tools were attached but the route the turn is sent on carries no offered tools → dropped; the turn proceeds
@@ -90,10 +90,10 @@ const PLAIN_CHAT_WARNING_CODES = [
   // `image.edit` (the domain gate drops-with-warning, or the runner belt strips
   // a stale-capability edit). Emitted from `chat.generateImage`, mapping `GeneratedPicture.warnings` onto the
   // one chat `warning` surface so the user sees "generated without the avatar reference (model can't edit)".
-  "image_edit_dropped",
+  WARNING_CODE.imageEditDropped,
   // The resolved image wire cannot carry the requested picture count or size, so the picture posted without it.
-  "image_count_dropped",
-  "image_size_dropped",
+  WARNING_CODE.imageCountDropped,
+  WARNING_CODE.imageSizeDropped,
   // Managed compaction (the post-turn LINEAR-marker refresh) FAILED — the quiet marker generation threw or
   // returned empty, so the EXISTING marker is untouched (never a half-written marker). Emitted from the engine's
   // compaction-trigger catch (the mirror of memory_build_failed) so the silent-failure black hole is observable;
@@ -119,7 +119,7 @@ const PLAIN_CHAT_WARNING_CODES = [
   // A BACKGROUND task (summaries, captions, digests) could not run for this turn's funder — no binding, or the
   // bound row has `allowBackground` off (the background tasks share ONE degrade
   // notice so "nothing ran" is never the whole signal). The turn itself is unaffected.
-  "background_task_degraded",
+  WARNING_CODE.backgroundTaskDegraded,
   // A `system`-placement guided steer FELL BACK to a depth-0 injection because the active preset's template
   // lacks (or disabled) the `{{guided_instruction}}` marker. The steer still lands — via
   // the ChatInjection channel — instead of vanishing behind the config-editor's marker chip. Degraded-and-loud
@@ -131,7 +131,7 @@ const PLAIN_CHAT_WARNING_CODES = [
   // this chat vocabulary — the same infra→chat hop the IMAGE role uses for `image_edit_dropped`
   // (`entry/compose/imagery.ts` narrows, `chat/verbs/generate-image.ts` re-maps). Spelled IDENTICALLY in both
   // tuples so the map is a MATCH, never a re-spell. Dropped-and-loud (D41), never silently swallowed.
-  "custom_parameters_ignored",
+  WARNING_CODE.customParametersIgnored,
   // THE PROVIDER DECLINED THIS REPLY — the wire came back with a content-filter finish rather than prose
   // (Anthropic's `stop_details` refusal, the agent-sdk's own refusal channel). Degraded-and-loud (D41):
   // without it a refusal reads to the author as an empty or truncated reply with no reason given.
@@ -153,7 +153,7 @@ const PLAIN_CHAT_WARNING_CODES = [
   "rate_limit_rejected",
   // A service tier other than the standard one served the turn, so its recorded cost is the standard rate. Spelled
   // like the infra `WARNING_CODE` member, so the map is a match; the tier name stays on the outcome record.
-  "service_tier_priced_standard",
+  WARNING_CODE.serviceTierPricedStandard,
   // The runtime denied a tool call on a turn that offered the model no such tool, so a tool reached the model past
   // the tool-less discipline. Never silent; the tool names stay on the outcome record.
   "tool_permission_denied",

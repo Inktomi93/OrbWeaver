@@ -30,7 +30,7 @@ export const presetsSection: SectionDefinition = {
   // unbuilt. The persisted per-panel override still wins thereafter.
   panelDefaults: { list: "docked", context: "docked" },
   placeholder: {
-    title: "Presets",
+    title: PRESETS_SECTION_LABEL,
     description: "Your generation presets live here. Pick one to tune sampling, reasoning, and prompts.",
   },
   list: () => (

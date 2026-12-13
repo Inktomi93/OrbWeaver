@@ -7,13 +7,16 @@
 // Model ids: the Chat-only list (gpt-5-search-api, gpt-4o-search-preview, the audio ids) is the set OpenAI serves on Chat alone, so those ids stay.
 import type { ChatApi, GenerationCapability, ProviderDefInput, ProviderId } from "@orb/contracts/inference";
 import {
+  DIALECT,
   declaredCapabilitySchema,
+  EFFORT_SPELLING,
   LITEROUTER_PROVIDER_ID,
   OPENAI_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
   providerIdSchema,
   VLLM_PROVIDER_ID,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatRequest, Resolved, SentIntent } from "@orb/inference";
 import { ownText, statedOnConnection } from "@orb/inference";
@@ -241,8 +244,8 @@ const CHAT_DROPS_EFFORT: ProviderDefInput = {
   catalog: "url",
   metered: false,
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
   ],
 };
 
@@ -334,9 +337,9 @@ const EFFORT_ON_LATER_ROUTES: ProviderDefInput = {
   catalog: "url",
   metered: false,
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"], features: { effort: "reasoning_effort" } },
-    { wire: "anthropic-messages", apis: ["anthropic-messages"], path: "/anthropic" },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"], features: { effort: EFFORT_SPELLING.reasoningEffort } },
+    { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"], path: "/anthropic" },
   ],
 };
 

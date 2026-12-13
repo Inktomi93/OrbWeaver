@@ -1,4 +1,6 @@
 // Hand-written values in TS and TSX: whole-string CSS values, media conditions, and the timing and measurement constants that name them.
+
+import { MS_PER_SECOND } from "@orb/kit/time";
 import ts from "typescript";
 import type { Hit, Judgement, Lit, Place, Source, ValueTokens } from "../eslint/index.ts";
 import { conditionStringLits, hitOf, judgeLit, keepJudgement, lineOf, lit, QUERY_PROPERTY, tokensHolding, unwrap, valueStringLits } from "../eslint/index.ts";
@@ -6,7 +8,6 @@ import { numberOf, staticTemplate } from "./syntax.ts";
 
 const MAX_STRING = 120;
 const REM_PX = 16;
-const MS_PER_SECOND = 1000;
 const MIN_REPEATS = 2;
 const MIN_REPEAT_FILES = 2;
 // A class attribute and a style prop are read by their own passes; a module specifier is not a value.

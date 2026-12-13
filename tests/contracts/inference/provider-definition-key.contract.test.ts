@@ -4,7 +4,7 @@
 // @subject packages/contracts/src/inference/providers.ts
 
 import type { ChatApi, ProviderDefInput, SamplerKnob } from "@orb/contracts/inference";
-import { providerDefinitionKey, providerDefSchema } from "@orb/contracts/inference";
+import { DIALECT, providerDefinitionKey, providerDefSchema, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
 function routedWith(samplerKeys: Partial<Record<SamplerKnob, string>>, apis: ChatApi[] = ["chat-completions", "responses"]): ProviderDefInput {
@@ -14,7 +14,7 @@ function routedWith(samplerKeys: Partial<Record<SamplerKnob, string>>, apis: Cha
     auth: "endpoint",
     catalog: "url",
     metered: false,
-    routes: [{ wire: "openai-compat", dialect: "openai-compatible", apis, features: { samplerKeys } }],
+    routes: [{ wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis, features: { samplerKeys } }],
   };
 }
 

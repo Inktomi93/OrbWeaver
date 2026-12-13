@@ -181,7 +181,7 @@ export function CharacterLandingDoors(): ReactElement {
         trigger={
           <Button ref={newCharacterDoorRef} size="sm">
             <Icon icon={Plus} size="sm" />
-            New character
+            {CHARACTER_NEW_NAME}
           </Button>
         }
       />

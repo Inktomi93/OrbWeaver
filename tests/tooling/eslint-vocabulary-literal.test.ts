@@ -118,6 +118,30 @@ test.for([
     "WARNING_CODE.effortDropped",
     WARNING_CODE.effortDropped,
   ],
+  [
+    "a code in a switch over a constant read off a property typed by a subset tuple",
+    `const DROPS = [WARNING_CODE.effortDropped, WARNING_CODE.effortClamped] as const;\ninterface Drop {\n  readonly kind: (typeof DROPS)[number];\n}\ndeclare const drop: Drop;\nexport function f(): number {\n  const kind = drop.kind;\n  switch (kind) {\n    case "${WARNING_CODE.effortClamped}":\n      return 1;\n    default:\n      return 0;\n  }\n}`,
+    "WARNING_CODE.effortClamped",
+    WARNING_CODE.effortClamped,
+  ],
+  [
+    "a code in a subset tuple that adds a sentinel of its own",
+    `const KINDS = [WARNING_CODE.effortDropped, WARNING_CODE.effortClamped, "own_mode"] as const;\nexport const k: (typeof KINDS)[number] = "${WARNING_CODE.effortDropped}";`,
+    "WARNING_CODE.effortDropped",
+    WARNING_CODE.effortDropped,
+  ],
+  [
+    "a code in a tuple another tuple spreads",
+    `const DROPS = [WARNING_CODE.effortDropped, WARNING_CODE.effortClamped] as const;\nconst ALL = [...DROPS, "own_mode"] as const;\nexport const k: (typeof ALL)[number] = "${WARNING_CODE.effortDropped}";`,
+    "WARNING_CODE.effortDropped",
+    WARNING_CODE.effortDropped,
+  ],
+  [
+    "a code in a slot read off a property by an indexed access",
+    `const DROPS = [WARNING_CODE.effortDropped, WARNING_CODE.effortClamped] as const;\ninterface Drop {\n  readonly kind: (typeof DROPS)[number];\n}\nexport const k: Drop["kind"] = "${WARNING_CODE.effortClamped}";`,
+    "WARNING_CODE.effortClamped",
+    WARNING_CODE.effortClamped,
+  ],
   ["a wire body key in its key slot", 'export const k: ChatWireKey = "reasoning_content";', "CHAT_WIRE_KEY.reasoningContent", "reasoning_content"],
   ["a planned body key in a planned key slot", 'export const k: PlannedBodyKey = "tool_choice";', "PLANNED_BODY_KEY.toolChoice", "tool_choice"],
   [
@@ -175,6 +199,14 @@ test.for([
     'type ApiOf<W extends Wire> = W extends "agent-sdk" ? "agent-sdk" : ChatApi;\ndeclare function address<W extends Wire>(wire: W, api: ApiOf<W>): void;\ndeclare const sdk: "agent-sdk";\naddress(sdk, "agent-sdk");',
   ],
   ["a slot spelled as the one literal in place", 'export const n: "agent-sdk" = "agent-sdk";'],
+  [
+    "a code in a tuple of one member beside a sentinel",
+    `const ONE = [WARNING_CODE.effortDropped, "own_mode"] as const;\nexport const k: (typeof ONE)[number] = "${WARNING_CODE.effortDropped}";`,
+  ],
+  [
+    "a code compared with a constant whose source spells its subset in place",
+    `declare const raw: "${WARNING_CODE.effortDropped}" | "${WARNING_CODE.effortClamped}";\nconst kind = raw;\nexport const b = kind === "${WARNING_CODE.effortDropped}";`,
+  ],
   [
     "a key of a total table",
     'export const t: Readonly<Record<Wire, number>> = { "openai-compat": 1, "anthropic-messages": 2, "google-generative-ai": 3, "agent-sdk": 4, "local-light": 5 };',

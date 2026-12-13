@@ -2,7 +2,7 @@
 // @subject packages/kit/src/zod-schema/index.ts
 // @subject packages/server/src/transport/trpc/routers/connection.ts
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { themeOverrideSchema } from "@orb/contracts/theme";
 import { strictTwin } from "@orb/kit/zod-schema";
@@ -95,7 +95,7 @@ test("the connection doors refuse a declaration in a shape the read does not tak
   const scoped: DeclaredCapability = {
     kind: "generation",
     server: { detectServer: false },
-    routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
+    routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { toolCarriage: "none" } }],
   };
   const row = await caller.connection.create({ ...fields, declared: scoped });
   expect(row.declared).toEqual(scoped);

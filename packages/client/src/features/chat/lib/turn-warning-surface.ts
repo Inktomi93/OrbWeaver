@@ -240,35 +240,35 @@ function namesParamsSetting(warning: ChatWarning): boolean {
  *  tool, cache and prompt-shape facts of the connection or the turn. */
 function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["adjustment"]): boolean {
   switch (adjustment) {
-    case "sampling_knob_dropped":
-    case "sampling_knob_conflict":
-    case "sampling_knob_clamped":
-    case "effort_dropped":
-    case "effort_clamped":
-    case "adaptive_budget_dropped":
-    case "display_dropped":
-    case "verbosity_dropped":
-    case "reasoning_mode_dropped":
-    case "reasoning_mandatory_clamp":
-    case "reasoning_budget_clamped":
-    case "effort_may_fill_output_cap":
-    case "context_window_clamped":
-    case "carry_reasoning_downgraded":
+    case WARNING_CODE.samplingKnobDropped:
+    case WARNING_CODE.samplingKnobConflict:
+    case WARNING_CODE.samplingKnobClamped:
+    case WARNING_CODE.effortDropped:
+    case WARNING_CODE.effortClamped:
+    case WARNING_CODE.adaptiveBudgetDropped:
+    case WARNING_CODE.displayDropped:
+    case WARNING_CODE.verbosityDropped:
+    case WARNING_CODE.reasoningModeDropped:
+    case WARNING_CODE.reasoningMandatoryClamp:
+    case WARNING_CODE.reasoningBudgetClamped:
+    case WARNING_CODE.effortMayFillOutputCap:
+    case WARNING_CODE.contextWindowClamped:
+    case WARNING_CODE.carryReasoningDowngraded:
     case "provider_compatibility_mode":
-    case "tool_call_cut_by_output_cap":
+    case WARNING_CODE.toolCallCutByOutputCap:
       return true;
-    case "dynamic_context_demoted":
-    case "tool_result_error_dropped":
-    case "reasoning_dropped_for_prefill":
-    case "prefill_reasoning_dropped":
-    case "prefill_suppressed_by_tools":
-    case "tail_prefill_suppressed_by_tools":
-    case "prefill_continuation_lost":
-    case "tool_choice_downgraded":
-    case "cache_control_adjusted":
-    case "pinned_route_fell_back":
-    case "row_reattach_skipped":
-    case "history_reshaped_for_role_floor":
+    case WARNING_CODE.dynamicContextDemoted:
+    case WARNING_CODE.toolResultErrorDropped:
+    case WARNING_CODE.reasoningDroppedForPrefill:
+    case WARNING_CODE.prefillReasoningDropped:
+    case WARNING_CODE.prefillSuppressedByTools:
+    case WARNING_CODE.tailPrefillSuppressedByTools:
+    case WARNING_CODE.prefillContinuationLost:
+    case WARNING_CODE.toolChoiceDowngraded:
+    case WARNING_CODE.cacheControlAdjusted:
+    case WARNING_CODE.pinnedRouteFellBack:
+    case WARNING_CODE.rowReattachSkipped:
+    case WARNING_CODE.historyReshapedForRoleFloor:
       return false;
     default:
       return assertNeverAdjustment(adjustment);

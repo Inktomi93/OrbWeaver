@@ -4,7 +4,7 @@
 // never listed, the read leaves no footprint, and it refuses while the instance switch is off.
 // @subject packages/server/src/domain/buddy/verbs/hatch.ts
 
-import { BUDDY_TASK, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -31,7 +31,7 @@ async function generationRow(
       generation: { input: ["text"], context: { window: 32_000 }, ...(options.tools ? { tools: { parallel: false } } : {}) },
       server: { detectServer: false },
       ...(options.uncarried === true
-        ? { routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { toolCarriage: "none" } }] }
+        ? { routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { toolCarriage: "none" } }] }
         : {}),
     },
   });

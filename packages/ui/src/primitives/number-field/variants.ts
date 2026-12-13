@@ -9,6 +9,7 @@ import {
   DISABLED_POINTER,
   FIELD_STACK,
   FOCUS_RING_INSET,
+  TONE_TINT_PRESS,
   TOUCH_TARGET_PSEUDO,
   tv,
 } from "#lib";
@@ -56,7 +57,7 @@ export const numberFieldVariants = tv({
       `
         ${COLOR_MOTION}
         hover:bg-tone-tint hover:text-tone-text-on-tint
-        active:bg-tone-tint-active active:text-tone-text-on-tint
+        ${TONE_TINT_PRESS}
       `,
       `outline-none ${FOCUS_RING_INSET}`,
       "data-readonly:cursor-default",
@@ -77,7 +78,7 @@ export const numberFieldVariants = tv({
       `
         ${COLOR_MOTION}
         hover:bg-tone-tint hover:text-tone-text-on-tint
-        active:bg-tone-tint-active active:text-tone-text-on-tint
+        ${TONE_TINT_PRESS}
       `,
       `outline-none ${FOCUS_RING_INSET}`,
       "data-readonly:cursor-default",

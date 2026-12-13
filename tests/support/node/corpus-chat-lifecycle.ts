@@ -2,7 +2,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { chatInjectionInputSchema } from "@orb/contracts/chat";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { chatImportClaims, chats, messageReactions } from "@orb/db";
 import { contentSpanRaw } from "@orb/kit/content";
 import type { CharacterHandle } from "@orb/kit/ids";
@@ -385,8 +385,8 @@ export async function seedCorpusChatLifecycle(
       generation: { input: ["text", "image"], context: { window: 32_000 } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
       ],
     },
   });

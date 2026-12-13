@@ -11,6 +11,7 @@ import {
   providerIdSchema,
   VLLM_PROVIDER_ID,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
@@ -228,7 +229,7 @@ test("the refusal carries every route's structured violations for the client", a
     detail: SCHEMA_REJECTED_DETAIL,
   });
   // vLLM's chat and /responses routes carry a schema by guided decoding, and its Messages route by the Anthropic format.
-  const modeOn = (route: Route): string => (route.wire === "anthropic-messages" ? "anthropic-format" : "guided-decoding");
+  const modeOn = (route: Route): string => (route.wire === WIRE.anthropicMessages ? "anthropic-format" : "guided-decoding");
   expect(error.violations).toEqual(routes.map((route) => ({ kind: "no-vehicle", mode: modeOn(route), cause: "tools-with-reasoning" })));
 });
 

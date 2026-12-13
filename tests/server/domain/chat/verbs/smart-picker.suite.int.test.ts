@@ -3,6 +3,7 @@
 // Native vendor inputs and committed canon prove the public Smart policy, not a substituted arbiter.
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
+import { DIALECT, WIRE } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
 import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
@@ -287,17 +288,17 @@ const SPLIT_UTILITY: DeclaredCapability = {
   },
   server: { detectServer: false },
   ownRoutes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
   ],
   routes: [
     {
-      route: { wire: "openai-compat", api: "chat-completions", path: null },
+      route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null },
       features: { structuredMode: "guided-decoding" },
       capability: { generation: { reasoning: { mode: "none", enabled: false }, context: { window: UTILITY_CHAT_WINDOW } } },
     },
     {
-      route: { wire: "openai-compat", api: "responses", path: null },
+      route: { wire: WIRE.openaiCompat, api: "responses", path: null },
       features: { structuredMode: "guided-decoding" },
       capability: { generation: { sampling: { ...BIAS_SAMPLING, logitBias: false } } },
     },
