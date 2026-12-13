@@ -1,0 +1,160 @@
+// `pnpm unwired graph-sites` (tooling/src/unwired/graph/site-plan.ts header): every site of a symbol or a type over the
+// merged program, keyed `<path>#<enclosing names>#<ordinal>` by the codemod side's scope rule, the ordinal counted per
+// reference kind. A site a text census misses (an alias, a barrel, a value typed with no annotation, a literal its
+// context types) is planned; a same-named local and a string the target type does not ask for are not.
+import { expect, test } from "@orb/testkit/tooling";
+import { sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
+import type { PlannedSite, SitesAsk, SitesReport } from "../../../tooling/src/unwired/graph/site-plan.ts";
+import { GRAPH_SOURCE, graphTree } from "./_planted.ts";
+
+const TIMEOUT = { timeout: 120_000 };
+const LOG = `${GRAPH_SOURCE}/log.ts`;
+const USE = `${GRAPH_SOURCE}/use.ts`;
+const BARREL = `${GRAPH_SOURCE}/index.ts`;
+const VIA_BARREL = `${GRAPH_SOURCE}/via-barrel.ts`;
+const RENAMED = `${GRAPH_SOURCE}/renamed.ts`;
+const LOCAL = `${GRAPH_SOURCE}/local.ts`;
+const ROLE = `${GRAPH_SOURCE}/role.ts`;
+const ROLE_USE = `${GRAPH_SOURCE}/role-use.ts`;
+
+const NO_ASK: SitesAsk = { symbols: [], types: [], files: null, inScope: [], check: null };
+
+async function plan(
+  plantedTree: (tree: Record<string, string>) => Promise<string>,
+  files: Readonly<Record<string, string>>,
+  ask: Partial<SitesAsk>,
+): Promise<SitesReport> {
+  const root = await plantedTree(graphTree(files));
+  return await sitesGraph(root, { ...NO_ASK, ...ask }, () => undefined);
+}
+
+const SYMBOL_TREE = {
+  [LOG]: ["export interface Logger { readonly name: string }", "export function getLog(base: Logger): Logger {", "  return base;", "}"].join("\n"),
+  [BARREL]: 'export { getLog } from "./log.ts";',
+  [USE]: [
+    'import { getLog, type Logger } from "./log.ts";',
+    "declare const base: Logger;",
+    "const wrap = (make: (base: Logger) => Logger): Logger => make(base);",
+    "export const top = getLog(base);",
+    "export function run(): void {",
+    "  getLog(base);",
+    "  getLog(base);",
+    "}",
+    "export class Worker {",
+    "  start(): void {",
+    "    getLog(base);",
+    "  }",
+    "  field = (): Logger => getLog(base);",
+    "}",
+    "export const send = (): Logger => getLog(base);",
+    "export const api = { handle: (): Logger => getLog(base) };",
+    "export const handed = wrap(getLog);",
+    "export type Made = ReturnType<typeof getLog>;",
+  ].join("\n"),
+  [VIA_BARREL]: [
+    'import { getLog } from "./index.ts";',
+    'import type { Logger } from "./log.ts";',
+    "export const viaBarrel = (base: Logger): Logger => getLog(base);",
+  ].join("\n"),
+  [RENAMED]: [
+    'import { getLog as log } from "./log.ts";',
+    'import type { Logger } from "./log.ts";',
+    "export const renamed = (base: Logger): Logger => log(base);",
+  ].join("\n"),
+  // A same-named function of its own: a text census counts its call, the plan does not.
+  [LOCAL]: ["export function getLog(): string {", '  return "local";', "}", "export const local = getLog();"].join("\n"),
+};
+
+const keysOf = (sites: readonly PlannedSite[], path: string): readonly string[] =>
+  sites.filter((site) => site.path === path).map(({ key, kind }) => `${key} ${kind}`);
+
+test("a symbol's sites are keyed by enclosing names, counted per kind, across a barrel and an alias", TIMEOUT, async ({ plantedTree }) => {
+  const report = await plan(plantedTree, SYMBOL_TREE, { symbols: [`${LOG}#getLog`] });
+  const [target] = report.targets;
+  const sites = target?.sites ?? [];
+  expect(keysOf(sites, USE)).toEqual([
+    `${USE}#module#0 import`,
+    `${USE}#module#0 call`,
+    `${USE}#run#0 call`,
+    `${USE}#run#1 call`,
+    `${USE}#Worker.start#0 call`,
+    // A class field names nothing on the codemod side, so its arrow's call keys under the class alone.
+    `${USE}#Worker#0 call`,
+    `${USE}#send#0 call`,
+    `${USE}#handle#0 call`,
+    `${USE}#module#0 value`,
+    `${USE}#module#0 type`,
+  ]);
+  expect(keysOf(sites, VIA_BARREL)).toEqual([`${VIA_BARREL}#module#0 import`, `${VIA_BARREL}#viaBarrel#0 call`]);
+  expect(keysOf(sites, BARREL)).toEqual([`${BARREL}#module#0 export`]);
+  expect(keysOf(sites, LOCAL)).toEqual([]);
+  expect(sites.find(({ path, kind }) => path === USE && kind === "value")?.hides).toEqual(["hand-off"]);
+  const renamed = sites.filter(({ path }) => path === RENAMED);
+  expect(renamed.map(({ key, kind, hides }) => `${key} ${kind} ${hides.join(",")}`)).toEqual([
+    `${RENAMED}#module#0 import alias`,
+    `${RENAMED}#module#1 import alias`,
+    `${RENAMED}#renamed#0 call alias`,
+  ]);
+  expect(target?.rowKey).toBe(`${LOG}:getLog`);
+  expect(sites.find(({ path, kind }) => path === LOG && kind === "declaration")?.rowKey).toBe(`${LOG}:getLog`);
+});
+
+test("a module-level call beside its import specifier keys as the scope's first call", TIMEOUT, async ({ plantedTree }) => {
+  const report = await plan(
+    plantedTree,
+    {
+      [LOG]: "export function getLog(): number {\n  return 1;\n}",
+      [USE]: 'import { getLog } from "./log.ts";\nexport const first = getLog();',
+    },
+    { symbols: [`${LOG}#getLog`] },
+  );
+  expect(keysOf(report.targets[0]?.sites ?? [], USE)).toEqual([`${USE}#module#0 import`, `${USE}#module#0 call`]);
+});
+
+const TYPE_TREE = {
+  [ROLE]: ['export type Role = "host" | "member";', "export declare function pick(): Role;", "export declare function only(role: Role): void;"].join("\n"),
+  [ROLE_USE]: [
+    'import { only, pick, type Role } from "./role.ts";',
+    "export function judge(given: Role | undefined): void {",
+    "  const picked = pick();",
+    "  const copy = picked;",
+    '  only("host");',
+    '  const plain: string = "host";',
+    "  void [given, copy, plain];",
+    "}",
+  ].join("\n"),
+};
+
+test("a type's sites include values typed with no annotation and literals their context types", TIMEOUT, async ({ plantedTree }) => {
+  const report = await plan(plantedTree, TYPE_TREE, { types: [`${ROLE}#Role`], files: [ROLE_USE] });
+  const sites = report.targets[0]?.sites ?? [];
+  const rows = sites.map(({ key, kind, match, line }) => `${String(line)} ${key} ${kind} ${match ?? ""}`);
+  expect(rows).toEqual([
+    `1 ${ROLE_USE}#module#0 import `,
+    `2 ${ROLE_USE}#judge#0 declaration within`,
+    `2 ${ROLE_USE}#judge#0 type `,
+    `3 ${ROLE_USE}#judge#1 declaration exact`,
+    `3 ${ROLE_USE}#judge#0 value exact`,
+    `4 ${ROLE_USE}#judge#2 declaration exact`,
+    `4 ${ROLE_USE}#judge#1 value exact`,
+    `5 ${ROLE_USE}#judge#0 literal exact`,
+    `7 ${ROLE_USE}#judge#2 value within`,
+    `7 ${ROLE_USE}#judge#3 value exact`,
+  ]);
+  expect(report.targets[0]?.scanned).toBe(1);
+});
+
+test("a check confirms planned keys, refutes others and names the planned sites it left out", TIMEOUT, async ({ plantedTree }) => {
+  const touched = [`${USE}#module#0`, `${USE}#nowhere#0`];
+  const report = await plan(
+    plantedTree,
+    {
+      [LOG]: "export function getLog(): number {\n  return 1;\n}",
+      [USE]: 'import { getLog } from "./log.ts";\nexport function run(ctx: number): number {\n  return getLog() + ctx;\n}',
+    },
+    { symbols: [`${LOG}#getLog`], files: [USE], check: touched, inScope: ["ctx", "deps"] },
+  );
+  expect(report.check).toEqual({ confirmed: [`${USE}#module#0`], refuted: [`${USE}#nowhere#0`], unresolved: [`${USE}#run#0`] });
+  expect(report.targets[0]?.sites.map(({ key, inScope }) => `${key} ${(inScope ?? []).join(",")}`)).toEqual([`${USE}#module#0 `, `${USE}#run#0 ctx`]);
+  expect(report.targets[0]?.unplaced).toEqual({ "outside-scope": 1, "outside-program": 0, "unresolved-node": 0 });
+});
