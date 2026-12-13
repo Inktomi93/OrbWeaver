@@ -4,6 +4,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
+import { z } from "zod";
 
 const HOOK_REL = ".claude/hooks/codegraph-project.mjs";
 const INDEX_SCRIPT_REL = "scripts/worktree-codegraph-index.sh";
@@ -43,15 +44,20 @@ function runHook(hook: string, cwd: string, toolInput: object = {}, toolName = "
   return run.stdout;
 }
 
+const allowedSchema = z.object({
+  hookSpecificOutput: z.object({ hookEventName: z.string(), permissionDecision: z.string(), updatedInput: z.object({ projectPath: z.string() }) }),
+});
+const deniedSchema = z.object({ hookSpecificOutput: z.object({ permissionDecision: z.string(), permissionDecisionReason: z.string() }) });
+
 function updatedPath(output: string): string {
-  const result = JSON.parse(output) as { hookSpecificOutput: { hookEventName: string; permissionDecision: string; updatedInput: { projectPath: string } } };
+  const result = allowedSchema.parse(JSON.parse(output));
   expect(result.hookSpecificOutput.hookEventName).toBe("PreToolUse");
   expect(result.hookSpecificOutput.permissionDecision).toBe("allow");
   return result.hookSpecificOutput.updatedInput.projectPath;
 }
 
 function deniedReason(output: string): string {
-  const result = JSON.parse(output) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+  const result = deniedSchema.parse(JSON.parse(output));
   expect(result.hookSpecificOutput.permissionDecision).toBe("deny");
   return result.hookSpecificOutput.permissionDecisionReason;
 }

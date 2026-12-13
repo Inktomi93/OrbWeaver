@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { expect, test } from "@orb/testkit/tooling";
+import { readHolder } from "@orb/tooling/floor/host/host-slot-records";
 import type { HostSlotHolder, HostSlotLease, HostSlotPool } from "@orb/tooling/floor/host/host-slots";
 import {
   acquireHostSlot,
@@ -390,8 +391,7 @@ test("a holder that keeps beating is never stolen, and its beat rides the inject
     expect(held.slot).toBe(1);
     await clock.sleep(1_000_000);
     (tick as (() => void) | null)?.();
-    const record = JSON.parse(readFileSync(join(hostPoolDir(poolOf(1), env), "1.lock"), "utf8")) as { readonly beatMs: number };
-    expect(record.beatMs, "the beat rewrote the slot file at the clock's now").toBe(clock.now().getTime());
+    expect(readHolder(join(hostPoolDir(poolOf(1), env), "1.lock"))?.beatMs, "the beat rewrote the slot file at the clock's now").toBe(clock.now().getTime());
     const queued: HostSlotHolder[] = [];
     const notices: string[] = [];
     const waiter = acquireHostSlot(poolOf(1, 3_600_000), {

@@ -4,6 +4,7 @@
 import { forged, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { CDPSession, Page } from "@playwright/test";
+import { z } from "zod";
 import { networkRecordsForPages, selectNetworkBodies, wirePageNetwork } from "../../../../tooling/src/floor/browser/browser-network.ts";
 import { buildNetworkHar } from "../../../../tooling/src/snap/lib/network-har.ts";
 import { networkHarReceipt } from "../../../../tooling/src/snap/lib/network-har-receipt.ts";
@@ -33,6 +34,18 @@ class FakeCdp {
   }
 }
 
+// What the cases read off the built HAR; every other key rides along for the toMatchObject assertions.
+const harSchema = z.object({
+  log: z.object({
+    entries: z.array(
+      z.looseObject({
+        request: z.looseObject({ postData: z.looseObject({ omission: z.unknown() }).optional() }),
+        response: z.looseObject({ content: z.unknown() }),
+      }),
+    ),
+  }),
+});
+
 function pageOwner(page: Page): { readonly contexts: readonly { readonly pages: readonly Page[] }[] } {
   return { contexts: [{ pages: [page] }] };
 }
@@ -40,8 +53,8 @@ function pageOwner(page: Page): { readonly contexts: readonly { readonly pages: 
 async function installed(cdp = new FakeCdp(), bodyReadTimeoutMs?: number): Promise<{ readonly cdp: FakeCdp; readonly page: Page }> {
   const page = forged<Page>({});
   await wirePageNetwork(
-    // eslint-disable-next-line orb/no-test-fabrication -- Controlled CDP on/send events preserve malformed, omitted and hung protocol inputs for normalization/refusal assertions. Ends when native protocol injection supplies those cases.
-    cdp as unknown as CDPSession,
+    // Controlled CDP on/send events preserve malformed, omitted and hung protocol inputs for normalization/refusal assertions.
+    forged<CDPSession>(cdp),
     page,
     { contextIndex: 2, pageIndex: 3, window: { value: 4 } },
     bodyReadTimeoutMs === undefined ? {} : { bodyReadTimeoutMs },
@@ -145,8 +158,8 @@ test("typed CDP handlers retain only the normalized request/response/initiator/e
   expect(present(records[0]).request).not.toHaveProperty("rawProtocolOnly");
   expect(present(records[0]).response).not.toHaveProperty("rawProtocolOnly");
 
-  const har = (await buildNetworkHar(pageOwner(page))) as { readonly log: { readonly entries: readonly Record<string, unknown>[] } };
-  expect(har.log.entries).toHaveLength(1);
+  const har = await buildNetworkHar(pageOwner(page));
+  expect(harSchema.parse(har).log.entries).toHaveLength(1);
   expect(JSON.stringify(har)).not.toContain("rawProtocolOnly");
   expect(JSON.stringify(har)).not.toContain("secret");
 });
@@ -182,9 +195,7 @@ test("omitted optional protocol fields normalize to explicit HAR fallbacks", asy
     },
     responseExtra: null,
   });
-  const har = (await buildNetworkHar(pageOwner(page))) as {
-    readonly log: { readonly entries: readonly { readonly request: Record<string, unknown>; readonly response: Record<string, unknown> }[] };
-  };
+  const har = harSchema.parse(await buildNetworkHar(pageOwner(page)));
   expect(har.log.entries[0]).toMatchObject({
     request: { httpVersion: "unknown", headersSize: -1 },
     response: { status: 204, httpVersion: "unknown", headersSize: -1, _securityDetails: null },
@@ -208,15 +219,8 @@ test("hung request and response body reads time out, release retention, and pers
   const [record] = await networkRecordsForPages([page]);
   expect(record?.requestBody).toEqual({ text: null, unavailableReason: "timeout", truncatedAt: null });
   expect(record?.responseBody).toEqual({ text: null, base64Encoded: false, unavailableReason: "timeout", truncatedAt: null });
-  const har = (await buildNetworkHar(pageOwner(page))) as {
-    readonly log: {
-      readonly entries: readonly {
-        readonly request: { readonly postData: { readonly omission: unknown } };
-        readonly response: { readonly content: unknown };
-      }[];
-    };
-  };
-  expect(har.log.entries[0]?.request.postData.omission).toEqual({ reason: "timeout", limitBytes: null });
+  const har = harSchema.parse(await buildNetworkHar(pageOwner(page)));
+  expect(har.log.entries[0]?.request.postData?.omission).toEqual({ reason: "timeout", limitBytes: null });
   expect(har.log.entries[0]?.response.content).toMatchObject({ _orbOmission: { reason: "timeout", limitBytes: null } });
 });
 

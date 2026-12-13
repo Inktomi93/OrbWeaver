@@ -25,7 +25,7 @@ const RULES = [USERS, USERS_REEXPORT, VECTOR, VECTOR_REEXPORT, VECTOR_WRITE, VEC
 type Rule = (typeof RULES)[number];
 type Row = readonly [path: string, source: string, expected: Partial<Record<Rule, number>>];
 
-async function counts(path: string, source: string): Promise<Record<Rule, number>> {
+async function counts(path: string, source: string): Promise<ReadonlyMap<Rule, number>> {
   const config = await resolvedConfig(eslint, join(ROOT, path));
   expect(config, path).toBeDefined();
   const rules = Object.fromEntries(RULES.flatMap((rule) => (config.rules[rule] === undefined ? [] : [[rule, config.rules[rule]]])));
@@ -43,7 +43,7 @@ async function counts(path: string, source: string): Promise<Record<Rule, number
     messages.filter(({ fatal }) => fatal),
     source,
   ).toEqual([]);
-  return Object.fromEntries(RULES.map((rule) => [rule, messages.filter((message) => message.ruleId === rule).length])) as Record<Rule, number>;
+  return new Map(RULES.map((rule) => [rule, messages.filter((message) => message.ruleId === rule).length]));
 }
 
 /** Each row's counts beside its expected counts, over `focus` (every rule unless named), for one assertion. */
@@ -51,7 +51,7 @@ async function verdicts(rows: readonly Row[], focus: readonly Rule[] = RULES): P
   const actual: unknown[] = [];
   for (const [path, source] of rows) {
     const found = await counts(path, source);
-    actual.push({ path, source, counts: Object.fromEntries(focus.map((rule) => [rule, found[rule]])) });
+    actual.push({ path, source, counts: Object.fromEntries(focus.map((rule) => [rule, found.get(rule)])) });
   }
   const expected = rows.map(([path, source, want]) => ({ path, source, counts: Object.fromEntries(focus.map((rule) => [rule, want[rule] ?? 0])) }));
   return { actual, expected };

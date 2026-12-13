@@ -15,6 +15,7 @@ import { runInNewContext } from "node:vm";
 import { relativeLuminance } from "@orb/kit/theme-derivation";
 import { expect, test } from "@orb/testkit/tooling";
 import type { Rgb } from "@orb/tooling/floor/instrument/wcag";
+import { z } from "zod";
 import { WALKER_CENSUS_REGION } from "../../../../../tooling/src/ui-audit/ops/walker/census-region.ts";
 
 const CONSTANTS_START = "var LUM_R = 0.2126;";
@@ -36,7 +37,11 @@ function pageLuminanceSource(): string {
 }
 
 function compile(source: string): (rgb: Rgb) => number {
-  return runInNewContext(source) as (rgb: Rgb) => number;
+  const kernel: unknown = runInNewContext(source);
+  if (typeof kernel !== "function") {
+    throw new Error("the extracted source does not evaluate to the relLum function");
+  }
+  return (rgb) => z.number().parse(Reflect.apply(kernel, undefined, [rgb]));
 }
 
 /** Channel values chosen to exercise BOTH gamma arms and their boundary: the knee sits at a normalized

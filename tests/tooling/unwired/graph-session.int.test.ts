@@ -369,7 +369,7 @@ test("a run that throws still saves its heap profile", { timeout: 120_000 }, asy
     () => null,
     (error: unknown) => error,
   );
-  expect((failed as Error).message).toBe("the run broke");
+  expect(failed instanceof Error ? failed.message : null).toBe("the run broke");
   const saved = lines.find((line) => line.startsWith(SAVED_AT_FAILURE));
   expect(saved).toBeDefined();
   expect(existsSync(saved?.slice(SAVED_AT_FAILURE.length) ?? "")).toBe(true);
@@ -512,7 +512,7 @@ test.for([
     ]);
     // The run's own error is the dead channel the compiler left, not the disposal's. The next write can hit the broken
     // pipe before the read sees end of input, so either is the first observation of the death; nothing else is.
-    expect(DEAD_CHANNEL_MESSAGES.some((prefix) => (failed as Error).message.startsWith(prefix))).toBe(true);
+    expect(failed instanceof Error && DEAD_CHANNEL_MESSAGES.some((prefix) => failed.message.startsWith(prefix))).toBe(true);
   },
 );
 

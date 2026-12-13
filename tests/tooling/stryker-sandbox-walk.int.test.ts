@@ -5,17 +5,24 @@ import fs, { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-
-type FindNodeModulesList = (basePath: string, tempDirName?: string) => Promise<string[]>;
+import { z } from "zod";
 
 const require = createRequire(import.meta.url);
 const STRYKER_CORE_ROOT = dirname(require.resolve("@stryker-mutator/core/package.json"));
 const FILE_UTILS = join(STRYKER_CORE_ROOT, "dist", "src", "utils", "file-utils.js");
 
-const mod = (await import(pathToFileURL(FILE_UTILS).href)) as { readonly fileUtils: { readonly findNodeModulesList: FindNodeModulesList } };
-const { findNodeModulesList } = mod.fileUtils;
+const mod: unknown = await import(pathToFileURL(FILE_UTILS).href);
+const fileUtils = isPlainObject(mod) ? mod["fileUtils"] : undefined;
+const walk = isPlainObject(fileUtils) ? fileUtils["findNodeModulesList"] : undefined;
+if (typeof walk !== "function") {
+  throw new Error(`${FILE_UTILS} no longer exports fileUtils.findNodeModulesList — re-anchor this pin`);
+}
+
+const findNodeModulesList = async (basePath: string, tempDirName: string): Promise<string[]> =>
+  z.array(z.string()).parse(await Reflect.apply(walk, undefined, [basePath, tempDirName]));
 
 function plantWorkspace(root: string): void {
   // The shape the fence exists for: a lane worktree with a full node_modules, inside the repo root.

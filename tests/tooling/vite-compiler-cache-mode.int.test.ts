@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
+import { z } from "zod";
 import { scaledBudget } from "./_load-budget.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -101,7 +102,7 @@ async function compile(
     timeoutMs: RUN_BUDGET_MS,
   });
   expect(result.code, result.stderr || result.stdout).toBe(0);
-  return JSON.parse(result.stdout.trim().split("\n").at(-1) ?? "") as readonly (string | null)[];
+  return z.array(z.string().nullable()).parse(JSON.parse(result.stdout.trim().split("\n").at(-1) ?? ""));
 }
 
 function plant(base: string, name: string): string {
