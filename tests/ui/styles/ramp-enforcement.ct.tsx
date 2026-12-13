@@ -1,6 +1,7 @@
 import { readSurfaceDesignAudit, resolvedLength } from "@orb/testkit/browser/spec";
 import { channelName } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { LENGTH_BASE_PX, MEDIA_QUERIES, TOKENS } from "@orb/ui/tokens";
 import type { Locator } from "@playwright/test";
 import type { RampChartsStory, RampControlsStory, RampTypographyStory } from "./_ramp-enforcement-stories.tsx";
@@ -264,7 +265,7 @@ test("the typography audit uses the scaled local micro step and still detects te
   const gloss = component.getByText("Gloss sample", { exact: true });
   await expect(gloss).toHaveCSS("font-size", `${LENGTH_BASE_PX["text.micro"] * SHRUNK_SCALE}px`);
   const healthy = await readSurfaceDesignAudit(page);
-  expect(healthy.audit.findings.filter(({ rule }) => rule === "text-below-ramp")).toEqual([]);
+  expect(nonEmpty(healthy.audit.findings).filter(({ rule }) => rule === "text-below-ramp")).toEqual([]);
   await page.addStyleTag({ content: `[data-voice="gloss"] { font-size: ${LENGTH_BASE_PX["text.micro"] * SHRUNK_SCALE - 1}px; }` });
   const broken = await readSurfaceDesignAudit(page);
   expect(broken.audit.findings.some(({ rule }) => rule === "text-below-ramp")).toBe(true);

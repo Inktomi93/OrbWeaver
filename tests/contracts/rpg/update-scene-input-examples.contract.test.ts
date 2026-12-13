@@ -1,6 +1,7 @@
 // @subject packages/contracts/src/rpg/extraction-prompt.ts
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, toolCallsToExtraction, withStateToolExamples } from "@orb/contracts/rpg";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 
@@ -18,7 +19,7 @@ test("the plain state tools, which the folded turn mounts, carry no input exampl
     rpgGameConfigSchema.parse({}),
     {},
   );
-  expect(plain.filter((tool) => tool.inputExamples !== undefined)).toEqual([]);
+  expect(nonEmpty(plain).filter((tool) => tool.inputExamples !== undefined)).toEqual([]);
   expect(JSON.stringify(plain)).not.toContain("inputExamples");
   const withExamples = withStateToolExamples(plain);
   expect(withExamples.filter((tool) => tool.inputExamples !== undefined).map((tool) => tool.name)).toEqual(["update_scene"]);
