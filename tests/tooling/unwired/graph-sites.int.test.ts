@@ -258,14 +258,17 @@ test(
   },
 );
 
-test("the text method lists a line outside the program that spells the target, beside the sites", TIMEOUT, async ({ plantedTree }) => {
+test("the text method lists a line outside the program that spells the target, and reads no binary file", TIMEOUT, async ({ plantedTree }) => {
   const script = "packages/a/scripts/boot.ts";
+  // A tracked database that holds the name: git grep reports a binary match with no line, which is no text site.
+  const binary = "tests/data/app.db";
   const report = await plan(
     plantedTree,
     {
       [LOG]: "export function getLog(base: number): number {\n  return base;\n}\n",
       [USE]: 'import { getLog } from "./log.ts";\nexport const top = getLog(1);\n',
       [script]: 'import { getLog } from "../src/log.ts";\n\ngetLog(2);\n',
+      [binary]: "SQLite format 3\u0000getLog\u0000",
     },
     { symbols: [`${LOG}#getLog`] },
     { git: true },

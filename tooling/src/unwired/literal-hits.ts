@@ -161,10 +161,11 @@ export interface GrepLine {
   readonly text: string;
 }
 
-/** `git grep -n` over `paths` at `rev`, or over the working tree's tracked files when `rev` is null. Exit 1 is no match,
- *  an answer; any other failure throws with its arguments and the child's error. */
+/** `git grep -n` over the text files of `paths` at `rev`, or over the working tree's tracked files when `rev` is null.
+ *  Exit 1 is no match, an answer; any other failure throws with its arguments and the child's error. */
 export function gitGrep(root: string, rev: string | null, args: readonly string[], paths: readonly string[] = []): readonly GrepLine[] {
-  const result = runGit(root, ["grep", "-n", ...args, ...(rev === null ? [] : [rev]), "--", ...paths], { maxBuffer: GREP_BUFFER });
+  // `-I`: a binary match prints `Binary file <path> matches`, which names no line and no text.
+  const result = runGit(root, ["grep", "-n", "-I", ...args, ...(rev === null ? [] : [rev]), "--", ...paths], { maxBuffer: GREP_BUFFER });
   if (result.status !== 0 && result.status !== 1) {
     throw new Error(`git grep ${args.join(" ")} failed (${result.errorCode ?? `exit ${String(result.status)}`}): ${result.stderr.trim()}`);
   }
@@ -970,7 +971,7 @@ function grepNames(root: string, names: readonly string[]): ReadonlyMap<string, 
   const byFile = new Map<string, Found[]>();
   for (const part of patternParts(names)) {
     const words = wordsOf(part);
-    for (const line of gitGrep(root, null, ["-I", "-P", "-e", wordPattern(part)])) {
+    for (const line of gitGrep(root, null, ["-P", "-e", wordPattern(part)])) {
       const found = byFile.getOrInsert(line.file, []);
       found.push(...[...line.text.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
     }
