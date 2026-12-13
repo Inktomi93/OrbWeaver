@@ -69,7 +69,8 @@ export function relationalDocument(body: string): string {
 <body style="margin:0;background:#000;color:#fff;font:14px system-ui"><main>${body}</main></body></html>`;
 }
 
-declare const AUDIT_RUN: unique symbol;
+// Unexported, so no other file can build the literal a report needs.
+const AUDIT_RUN = Symbol("auditRun");
 
 /** A filed design-audit report. Only {@link readAuditReport} mints one, so a silent proof cannot read a hand-built report. */
 export interface RelationalPopulationReport {
@@ -85,18 +86,12 @@ export interface RelationalPopulationReport {
   readonly populationAccounting?: PopulationAccounting;
 }
 
-function isAuditReport(value: unknown): value is RelationalPopulationReport {
-  return typeof value === "object" && value !== null && "findings" in value && Array.isArray(value.findings);
-}
-
-/** The filed report behind a run's `report <path>` line. */
+/** The filed report behind a run's `report <path>` line, parsed whole through the design-audit report schema. */
 export async function readAuditReport(stdout: string): Promise<RelationalPopulationReport> {
-  const path = auditReport(stdout);
-  const report = JSON.parse(await readFile(path, "utf8"));
-  if (!isAuditReport(report)) {
-    throw new Error(`${path} holds no findings list`);
-  }
-  return report;
+  // The snap door loads only when a case reads a report, so this testkit entry stays free of its graph at import.
+  const { parseDesignAuditReport } = await import("@orb/tooling/snap");
+  const { findings, obscuredRecentred, obscuredUnaskable, populationAccounting } = parseDesignAuditReport(await readFile(auditReport(stdout), "utf8"));
+  return { [AUDIT_RUN]: true, findings, obscuredRecentred, obscuredUnaskable, populationAccounting };
 }
 
 function countOf(tally: Readonly<Record<string, number>>): number {

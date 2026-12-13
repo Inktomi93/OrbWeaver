@@ -56,6 +56,8 @@ const importsFor = (file: string): string => {
     `import type { ProbeHybrid, ProbeOp, ProbeView } from "${from(CONTRACT)}";`,
     `import { ProbeClass } from "${from(CONTRACT)}";`,
     `import type { ProbeRow } from "${from(ROWS)}";`,
+    `import type { Painted, Seen } from "${from(WITNESS)}";`,
+    `import { paintedOf, tag } from "${from(WITNESS)}";`,
     "declare const raw: string;",
     "declare const loose: unknown;",
     "declare const boundary: unknown;",
@@ -72,6 +74,21 @@ const PHANTOM_BRANDS = [
   "type FloorSeq = number & { readonly [floorMark]: true };",
   "declare const scrubMark: unique symbol;",
   "type ScrubSet = readonly string[] & { readonly [scrubMark]: true };",
+].join("\n");
+
+// Witnesses: object types with a required member keyed by a house mark, one a module symbol and one an ambient mark.
+// Their module mints `Painted` with a literal, as `paintedArt` in tests/support/browser/over-art-contrast.ts does.
+// Outside a contract folder, so only the witness shape, never the contract path, makes a cast to it a finding.
+const WITNESS = "packages/server/src/domain/probe/substrate/probe-witness.ts";
+const WITNESS_SOURCE = [
+  'const painted = Symbol("painted");',
+  'export const tag = Symbol("tag");',
+  "export interface Painted { readonly [painted]: true; readonly bare: number }",
+  "declare const seenMark: unique symbol;",
+  "export interface Seen { readonly [seenMark]: true; readonly bare: number }",
+  "export function paintedOf(bare: number): Painted {",
+  "  return { [painted]: true, bare };",
+  "}",
 ].join("\n");
 
 const PREDICATE_HOME_FILE = "packages/contracts/src/probe-name.ts";
@@ -96,6 +113,7 @@ function lint(root: string, file: string, source: string, library?: { readonly n
     [KIT, KIT_SOURCE],
     [CONTRACT, CONTRACT_SOURCE],
     [ROWS, ROWS_SOURCE],
+    [WITNESS, WITNESS_SOURCE],
     [file, text],
   ] as const) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -107,7 +125,7 @@ function lint(root: string, file: string, source: string, library?: { readonly n
     writeFileSync(join(home, "package.json"), JSON.stringify({ name: library.name, types: "index.d.ts" }));
     writeFileSync(join(home, "index.d.ts"), library.declarations);
   }
-  const program = ts.createProgram({ rootNames: [KIT, CONTRACT, ROWS, file].map((path) => join(root, path)), options });
+  const program = ts.createProgram({ rootNames: [KIT, CONTRACT, ROWS, WITNESS, file].map((path) => join(root, path)), options });
   const found = new Linter({ cwd: root }).verify(
     text,
     {
@@ -438,9 +456,62 @@ test.for([
     source: "export const a = (value: Shape): value is Shape & Disposable => Symbol.dispose in value;",
     found: null,
   },
+  // A module symbol is a mark outside the file that holds its value; that file is the minter of what it keys.
   {
-    name: "a shape cast to itself and a member keyed by a runtime symbol, which values carry",
-    source: 'const tag: unique symbol = Symbol("tag");\nexport const a = (value: Shape) => value as Shape & { readonly [tag]: true };',
+    name: "a shape cast to itself and a member keyed by another module's symbol",
+    source: "export const a = (value: Shape) => value as Shape & { readonly [tag]: true };",
+    found: "plain value named as a brand",
+  },
+  {
+    name: "a shape cast to itself and a member keyed by a symbol this file holds, as its minter",
+    source: 'const own: unique symbol = Symbol("own");\nexport const a = (value: Shape) => value as Shape & { readonly [own]: true };',
+    found: null,
+  },
+  {
+    name: "a witness this file's symbol keys, cast and checked by its minter",
+    source: [
+      'const own = Symbol("own");',
+      "interface Own { readonly [own]: true; readonly bare: number }",
+      "export const a = {} as Own;",
+      'export const b = (value: unknown): value is Own => typeof value === "object" && value !== null && own in value;',
+    ].join("\n"),
+    found: null,
+  },
+  {
+    name: "a witness this file's ambient mark keys, which has no minter by construction",
+    source: "declare const own: unique symbol;\ninterface Own { readonly [own]: true; readonly bare: number }\nexport const a = {} as Own;",
+    found: "plain value named as a brand",
+  },
+  {
+    name: "a shape cast to itself and a member keyed by a registry symbol, which any file can build",
+    source: 'const shared = Symbol.for("tag");\nexport const a = (value: Shape) => value as Shape & { readonly [shared]: true };',
+    found: null,
+  },
+  // A witness is forged by any cast that names it, whatever the operand.
+  ...(["Painted", "Seen"] as const).flatMap((witness) => [
+    { name: `an empty object literal cast to the ${witness} witness`, source: `export const a = {} as ${witness};`, found: "plain value named as a brand" },
+    {
+      name: `a frozen empty object cast to the ${witness} witness`,
+      source: `export const a = Object.freeze({}) as ${witness};`,
+      found: "contract, row or branded",
+    },
+    {
+      name: `a literal without the mark cast to the ${witness} witness`,
+      source: `export const a = { bare: 1 } as ${witness};`,
+      found: "plain value named as a brand",
+    },
+    { name: `an unknown value cast to the ${witness} witness`, source: `export const a = loose as ${witness};`, found: "contract, row or branded" },
+    {
+      name: `a predicate that makes an unknown value the ${witness} witness`,
+      source: `export const a = (value: unknown): value is ${witness} => typeof value === "object";`,
+      found: "type predicate that adds a brand",
+    },
+    { name: `a ${witness} witness cast to itself`, source: `declare const held: ${witness} | null;\nexport const a = held as ${witness};`, found: null },
+  ]),
+  { name: "a witness its minter built", source: "export const a = paintedOf(1);", found: null },
+  {
+    name: "a shape whose module-symbol member is optional, which is no witness",
+    source: 'const tag = Symbol("tag");\ninterface Tagged { readonly [tag]?: true; readonly bare: number }\nexport const a = { bare: 1 } as Tagged;',
     found: null,
   },
   {
@@ -585,6 +656,9 @@ test("a contracts module names a platform constructor it reads off the global ob
 
 test("a home keeps its one boundary cast and no other in that file", ({ scratch }) => {
   expect(lint(scratch, HOME_FILE, "export const a = boundary as ProbeView;")).toEqual([]);
+  expect(lint(scratch, HOME_FILE, "export const a = boundary as Painted;\nexport const b = loose as Painted;")).toEqual([
+    expect.stringContaining("contract, row or branded"),
+  ]);
   expect(lint(scratch, HOME_FILE, "export const a = boundary as ProbeView;\nexport const b = loose as ProbeView;")).toHaveLength(1);
 });
 
