@@ -3,8 +3,9 @@
 // reference kind. A site a text census misses (an alias, a barrel, a value typed with no annotation, a literal its
 // context types) is planned; a same-named local and a string the target type does not ask for are not.
 import { expect, test } from "@orb/testkit/tooling";
+import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { readDryRun } from "../../../tooling/src/unwired/graph/edit-trial.ts";
-import { sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
+import { coupledSitesGraph, sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
 import type { PlannedSite, SitesAsk, SitesReport } from "../../../tooling/src/unwired/graph/site-plan.ts";
 import { GRAPH_SOURCE, graphTree } from "./_planted.ts";
 
@@ -25,9 +26,15 @@ async function plan(
   plantedTree: (tree: Record<string, string>) => Promise<string>,
   files: Readonly<Record<string, string>>,
   ask: Partial<SitesAsk>,
+  { git = false, coupled = false }: { readonly git?: boolean; readonly coupled?: boolean } = {},
 ): Promise<SitesReport> {
   const root = await plantedTree(graphTree(files));
-  return await sitesGraph(root, { ...NO_ASK, root, ...ask }, () => undefined);
+  if (git) {
+    execFixtureGit(root, ["init", "-q"]);
+    execFixtureGit(root, ["add", "-A"]);
+  }
+  const asked = { ...NO_ASK, root, ...ask };
+  return await (coupled ? coupledSitesGraph(root, asked, () => undefined) : sitesGraph(root, asked, () => undefined));
 }
 
 const SYMBOL_TREE = {
@@ -176,6 +183,126 @@ test("a use of a local the target was destructured into is planned one step past
     `${USE}#boot#0 call rebound`,
   ]);
   expect(target?.control).toBe("declaration-found");
+});
+
+test("a local bound from a local bound from the target is followed to its last use", TIMEOUT, async ({ plantedTree }) => {
+  const report = await plan(
+    plantedTree,
+    {
+      [LOG]: "export function getLog(base: number): number {\n  return base;\n}",
+      [USE]: [
+        "export async function boot(): Promise<number> {",
+        '  const { getLog } = await import("./log.ts");',
+        "  const second = getLog;",
+        "  const third = second;",
+        "  return second(1) + third(2);",
+        "}",
+      ].join("\n"),
+    },
+    { symbols: [`${LOG}#getLog`] },
+  );
+  expect(
+    report.targets[0]?.sites.filter(({ path, kind }) => path === USE && kind === "call").map(({ line, hides }) => `${String(line)} ${hides.join(",")}`),
+  ).toEqual(["5 rebound", "5 rebound"]);
+});
+
+const ROW = `${GRAPH_SOURCE}/row.ts`;
+const ROW_USE = `${GRAPH_SOURCE}/row-use.ts`;
+
+test(
+  "a member read through a constant key or a quoted key is planned with the constant's string, and a same-spelled string elsewhere is not",
+  TIMEOUT,
+  async ({ plantedTree }) => {
+    const report = await plan(
+      plantedTree,
+      {
+        [ROW]: [
+          "export interface Row {",
+          "  readonly role: string;",
+          "  readonly name: string;",
+          "}",
+          'export const ROLE_KEY = "role";',
+          "export const field = <K extends keyof Row>(row: Row, key: K): Row[K] => row[key];",
+          "export const note = (row: Row, word: string): string => word;",
+        ].join("\n"),
+        [ROW_USE]: [
+          'import { field, note, ROLE_KEY, type Row } from "./row.ts";',
+          "export function read(row: Row): string {",
+          "  const byConstant = row[ROLE_KEY];",
+          '  const quoted = row["role"];',
+          '  const present = "role" in row;',
+          '  const label = "role";',
+          "  return byConstant + quoted + String(present) + label;",
+          "}",
+          'export type OnlyRole = Pick<Row, "role">;',
+          'export const viaField = (row: Row): string => field(row, "role");',
+          'export const noted = (row: Row): string => note(row, "role");',
+        ].join("\n"),
+      },
+      { symbols: [`${ROW}#Row.role`] },
+      { git: true },
+    );
+    const [target] = report.targets;
+    expect(target?.sites.map(({ path, line, kind, hides }) => `${path === ROW ? "row" : "use"}:${String(line)} ${kind} ${hides.join(",")}`)).toEqual([
+      "use:3 value computed-key",
+      "use:4 literal computed-key,string-key",
+      "use:5 literal string-key",
+      "use:9 literal string-key",
+      "use:10 literal hand-off,string-key",
+      "row:2 declaration ",
+      "row:5 literal string-key",
+    ]);
+    expect(target?.stringKeys).toBe("searched");
+    // A string no key reads and a string a plain `string` parameter takes stay text.
+    expect(target?.textOnly).toEqual([`${ROW_USE}:6`, `${ROW_USE}:11`]);
+  },
+);
+
+test("the text method lists a line outside the program that spells the target, beside the sites", TIMEOUT, async ({ plantedTree }) => {
+  const script = "packages/a/scripts/boot.ts";
+  const report = await plan(
+    plantedTree,
+    {
+      [LOG]: "export function getLog(base: number): number {\n  return base;\n}\n",
+      [USE]: 'import { getLog } from "./log.ts";\nexport const top = getLog(1);\n',
+      [script]: 'import { getLog } from "../src/log.ts";\n\ngetLog(2);\n',
+    },
+    { symbols: [`${LOG}#getLog`] },
+    { git: true },
+  );
+  expect(report.targets[0]?.textOnly).toEqual([`${script}:1`, `${script}:3`]);
+});
+
+const BASE = `${GRAPH_SOURCE}/base.ts`;
+
+test("the coupled closure lists the members a target is tied to by an override, a check and a flow, both ways", TIMEOUT, async ({ plantedTree }) => {
+  const report = await plan(
+    plantedTree,
+    {
+      [BASE]: [
+        "export interface Base {",
+        "  readonly role: string;",
+        "}",
+        "export interface Row extends Base {",
+        "  readonly role: string;",
+        "}",
+        'export const seed = { role: "host" } satisfies Base;',
+        "export interface Copy {",
+        "  readonly role: string;",
+        "}",
+        // A whole value handed into a slot of another type: each member it fills flows.
+        "export const copy = (row: Row): Copy => row;",
+      ].join("\n"),
+    },
+    { symbols: [`${BASE}#Base.role`] },
+    { coupled: true },
+  );
+  expect(report.targets[0]?.coupled?.map(({ rowKey, relation, via }) => `${rowKey} ${relation} ${via}`)).toEqual([
+    `${BASE}:Row.role override ${BASE}:Base.role`,
+    `${BASE}:seed.role check ${BASE}:Base.role`,
+    `${BASE}:Copy.role flow ${BASE}:Row.role`,
+  ]);
+  expect(report.coupledLeftOut?.map(({ relation }) => relation)).toContain("run");
 });
 
 // A codemod dry run's stream, as `pnpm codemod workflow run --format jsonl` writes it: one `run_diff` event per file.

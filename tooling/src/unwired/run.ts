@@ -51,6 +51,7 @@ import {
   censusGraph,
   codesGraph,
   columnsGraph,
+  coupledSitesGraph,
   cssGraph,
   domGraph,
   fieldsGraph,
@@ -135,7 +136,7 @@ const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "wh
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl> [--trial-target=<the dry run's -t>]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl> [--trial-target=<the dry run's -t>]] [--coupled] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -680,10 +681,13 @@ interface GraphArgs {
   /** A codemod dry run's jsonl to trial, and the directory that run targeted. */
   readonly trial: string | null;
   readonly trialTarget: string | null;
+  /** Whether the site plan builds the graph and lists each target's coupled declarations. */
+  readonly coupled: boolean;
   readonly options: GraphOptions;
 }
 
-const GRAPH_FLAG = /^--(root|out|bucket|sample|profile|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check|trial|trial-target)(?:=(.+))?$/u;
+const GRAPH_FLAG =
+  /^--(root|out|bucket|sample|profile|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check|trial|trial-target|coupled)(?:=(.+))?$/u;
 const VERIFY_FLAGS: ReadonlySet<string> = new Set(["bucket", "sample"]);
 // The verify flag the census reads too: an even sample of the members it asks.
 const SAMPLE_FLAG = "sample";
@@ -695,7 +699,9 @@ const CHECK_FLAG = "check";
 // The site plan's edit trial: a codemod dry run's jsonl, and the `-t` directory that run was given.
 const EDIT_TRIAL_FLAG = "trial";
 const EDIT_TRIAL_TARGET_FLAG = "trial-target";
-const SITES_FLAGS: ReadonlySet<string> = new Set([TYPE_FLAG, IN_SCOPE_FLAG, CHECK_FLAG, EDIT_TRIAL_FLAG, EDIT_TRIAL_TARGET_FLAG]);
+// The site plan's coupled closure: it builds the whole graph first.
+const COUPLED_FLAG = "coupled";
+const SITES_FLAGS: ReadonlySet<string> = new Set([TYPE_FLAG, IN_SCOPE_FLAG, CHECK_FLAG, EDIT_TRIAL_FLAG, EDIT_TRIAL_TARGET_FLAG, COUPLED_FLAG]);
 const SOURCE_VERBS: Readonly<Partial<Record<GraphVerb, string>>> = {
   "graph-dom": "reads the program's source, which a dump does not carry",
   "graph-census": "reads the role sites of its own build, which a dump may not hold",
@@ -716,11 +722,13 @@ const PROFILE_DIR_SUFFIX = ".profile";
 // The profiles the compiler writes while it builds the graph: a run from a dump builds none.
 const COMPILER_PROFILES: ReadonlySet<ProfileKind> = new Set<ProfileKind>(["cpu", "heap"]);
 
-// A flag's value when it is given bare: `--profile` profiles wall time, `--explain-lost` takes none.
+// A flag's value when it is given bare: `--profile` profiles wall time, `--explain-lost` and `--coupled` take none.
 const BARE_VALUES: ReadonlyMap<string, string> = new Map([
   [PROFILE_FLAG, PROFILES[0]],
   [EXPLAIN_LOST_FLAG, ""],
+  [COUPLED_FLAG, ""],
 ]);
+const VALUELESS_FLAGS: ReadonlySet<string> = new Set([EXPLAIN_LOST_FLAG, COUPLED_FLAG]);
 
 // One flag's name and value, refused when the verb takes no such flag, it repeats a single flag, or its value is wrong.
 function graphFlag(verb: GraphVerb, arg: string, flags: ReadonlyMap<string, readonly string[]>): { readonly name: string; readonly given: string } {
@@ -730,7 +738,7 @@ function graphFlag(verb: GraphVerb, arg: string, flags: ReadonlyMap<string, read
     (!SITES_FLAGS.has(name) || verb === SITES_VERB) &&
     (verb === "graph-verify" || !VERIFY_FLAGS.has(name) || (verb === "graph-census" && name === SAMPLE_FLAG));
   const given = value ?? BARE_VALUES.get(name);
-  if (!known || given === undefined || (flags.has(name) && !REPEATED_FLAGS.has(name)) || (name === EXPLAIN_LOST_FLAG && value !== undefined)) {
+  if (!known || given === undefined || (flags.has(name) && !REPEATED_FLAGS.has(name)) || (VALUELESS_FLAGS.has(name) && value !== undefined)) {
     throw new UsageError(`${arg}: unknown or repeated argument\n${USAGE}`);
   }
   return { name, given };
@@ -826,6 +834,7 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
     check: single(flags, CHECK_FLAG),
     trial: single(flags, EDIT_TRIAL_FLAG),
     trialTarget: single(flags, EDIT_TRIAL_TARGET_FLAG),
+    coupled: flags.has(COUPLED_FLAG),
     options: graphOptions(flags, `${at.slice(0, at.length - extname(at).length)}${PROFILE_DIR_SUFFIX}`),
   };
 }
@@ -1021,7 +1030,7 @@ async function runGraphSites(args: GraphArgs): Promise<number> {
       : readFileSync(resolve(args.root, args.check), "utf8")
           .split("\n")
           .filter((line) => line !== "");
-  const report = await sitesGraph(
+  const report = await (args.coupled ? coupledSitesGraph : sitesGraph)(
     args.root,
     { root: args.root, symbols: args.names, types: args.types, files: args.options.files, inScope: args.inScope, check, trial: trialEdits(args) },
     log,
@@ -1043,12 +1052,21 @@ function writeSites(report: SitesReport): void {
       process.stdout.write(`${asked}\t${site.key}\t${site.kind}\t${site.path}:${String(site.line)}:${String(site.column)}\t${site.context}\n`);
     }
   }
+  for (const { asked, coupled } of report.targets) {
+    for (const { rowKey, relation, via } of coupled ?? []) {
+      process.stdout.write(`coupled\t${asked}\t${relation}\t${rowKey}\tvia ${via}\n`);
+    }
+  }
   for (const [verdict, keys] of Object.entries(report.check ?? {})) {
     for (const key of keys) {
       process.stdout.write(`check\t${verdict}\t${key}\n`);
     }
   }
-  const { trial } = report;
+  writeTrial(report.trial);
+}
+
+// One stdout line per trial error, syntax error and refused edit.
+function writeTrial(trial: SitesReport["trial"]): void {
   for (const { at, code, kind, cause, site, scope, text } of trial?.errors ?? []) {
     process.stdout.write(`trial-error\t${at}\tTS${String(code)}\t${kind}\t${site ?? scope}\tcaused by ${cause}\t${text}\n`);
   }
@@ -1061,12 +1079,15 @@ function writeSites(report: SitesReport): void {
 }
 
 // Each target's counts, and the trial's.
-function logSites({ targets, trial }: SitesReport): void {
-  for (const { asked, declared, scanned, sites, kinds, census, unplaced, textOnly, control } of targets) {
+function logSites({ targets, trial, coupledLeftOut }: SitesReport): void {
+  for (const { asked, declared, scanned, sites, kinds, census, unplaced, textOnly, control, stringKeys } of targets) {
     const counts = [...Object.entries(kinds), ...Object.entries(unplaced)].map(([name, count]) => `${name}=${String(count)}`);
     log(
-      `${asked} (${declared}) scanned=${String(scanned)} sites=${String(sites.length)} shapes=${String(census.length)} ${counts.join(" ")} text-only=${textOnly === null || textOnly === undefined ? "no git" : String(textOnly.length)} control=${control ?? "none"}`,
+      `${asked} (${declared}) scanned=${String(scanned)} sites=${String(sites.length)} shapes=${String(census.length)} ${counts.join(" ")} text-only=${textOnly === null || textOnly === undefined ? "no git" : String(textOnly.length)} control=${control ?? "none"} string-keys=${stringKeys}`,
     );
+  }
+  for (const { relation, why } of coupledLeftOut ?? []) {
+    log(`coupled closure leaves ${relation}: ${why}`);
   }
   if (trial !== null) {
     log(

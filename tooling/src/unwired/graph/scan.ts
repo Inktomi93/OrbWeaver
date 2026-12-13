@@ -618,6 +618,19 @@ export function sitesGraph(
   return worldSession(root, log, options, ({ world, time }) => time("analyse", () => sitesPass(world(), ask)));
 }
 
+/** Build the graph, then plan the sites of each asked symbol and type with the declarations the graph ties each to
+ *  (./coupled.ts). The closure reads relations across the whole tree, so the build walks all of it. */
+export function coupledSitesGraph(
+  root: string,
+  ask: SitesAsk,
+  log: GraphLog,
+  options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
+): Promise<WithSession<SitesReport>> {
+  return session(root, log, { options: { ...FRESH_BUILD, profile: options.profile }, ...NO_SITES }, ({ graph, world, time }) =>
+    time("analyse", () => sitesPass(world(), ask, graph.facts)),
+  );
+}
+
 /** Build the graph, then judge every product callable's parameters against its calls. The calls come from the merged
  *  program, which a dump does not carry, so it takes no `from`. */
 export function paramsGraph(rows: ParamsLists, log: GraphLog, options: Omit<GraphOptions, "from"> = FRESH_BUILD): Promise<WithSession<ParamsReport>> {

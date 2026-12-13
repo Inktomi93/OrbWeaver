@@ -9,13 +9,15 @@ pnpm unwired graph-sites --files=<prefix> '<path>#<declaration path>' --out=<scr
 pnpm unwired graph-sites --files=<prefix> --type='<path>#<TypeName>' --out=<scratch>/sites.json
 ```
 
-- A symbol target lists every find-references site, then one step more: the uses of a local the target is destructured or assigned into.
+- A symbol target lists every find-references site, then the uses of each local the target is destructured or assigned into, to any depth.
+- A member target also lists its quoted spellings the checker ties to it, and each constant that spells it with the element accesses that constant keys. This pass needs a git checkout; `stringKeys` says whether it ran.
 - A type target lists the type's own references, then every identifier and call the checker types as it, and every string literal its context types as it.
 - Each site carries `key`, `kind`, `context`, `hides`, and a `rowKey` at a declaration, import or export. The JSON header holds the key rule and the kind list.
 - `textOnly` lists each in-scope line that spells the name and holds no site. Explain each one, as you explain an ast-grep difference.
 - `control` must be `declaration-found` when the target's file is in scope. Any other value means the run has no verdict.
 - `--in-scope=ctx,deps` lists, per site, the names the checker resolves at it. Use it to choose a binder or a `$IN_SCOPE` name.
 - `--check=<file>` takes the keys a codemod touched, one per line. It prints `confirmed`, `refuted` or `unresolved` for each, and exits 1 on any refuted or unresolved key.
+- `--coupled` builds the whole graph first, then lists each declaration the graph ties the target to: twins, overrides, `satisfies` checks, derivations, flows and column flows. A codemod that changes the target changes these too. `coupledLeftOut` names each relation the closure does not follow.
 - `--trial=<dry run jsonl> --trial-target=<the dry run's -t>` loads a dry run's edits into a throwaway snapshot. It reports each new error with its kind, the edited file that causes it, and the planned site it sits on.
 
 ### The site key
@@ -35,7 +37,7 @@ A key is `<path>#<enclosing names>#<ordinal>`. `enclosingNames` and `keySites` i
 | Barrel re-export | `export { getLog } from "./logger.ts"`, then `import { getLog } from "#foundation/observability"` | Finds both: `export` and `import` sites in the target's own group |
 | Renaming import or export | `import { getLog as log } from "./logger.ts"` | Finds it; `hides` holds `alias`, and `group` names the alias |
 | Destructured module or object | `const { getLog } = await import("#foundation/observability")` | Finds the binding (`destructure`) and its uses (`rebound`) |
-| Alias by assignment | `const make = getLog; make(base)` | Finds the uses one step on (`rebound`); a second step is not followed |
+| Alias by assignment | `const make = getLog; const run = make; run(base)` | Finds the uses at every step (`rebound`) |
 | Value handed whole | `wrap(getLog)`, `call(...[getLog])` | Finds it; `hides` holds `hand-off` |
 | Type query | `ReturnType<typeof getLog>` | Finds it as kind `type` |
 | Doc link | `{@link getLog}` | Finds it as kind `doc` |
@@ -45,8 +47,10 @@ A key is `<path>#<enclosing names>#<ordinal>`. `enclosingNames` and `keySites` i
 | Union that holds the type | `given: Role \| undefined` | Type mode finds it with `match: within` |
 | Assertion chain | `(row.role as Role)!` | Finds the name; the `context` signature shows `wrap(!,as)` |
 | Shorthand property | `{ getLog }` | Finds it as kind `value`; a rename must expand it to `getLog: log` |
-| Computed key through a constant | `row[ROLE_KEY]` | Misses it: find-references reads a member by name only |
-| String key under `keyof` | `Pick<Row, "role">`, `field(row, "role")` | Misses it; use `pnpm unwired hits` or a string rule |
+| Computed key through a constant | `row[ROLE_KEY]` with `const ROLE_KEY = "role"` | Finds the access (`computed-key`) and the constant's string (`string-key`) |
+| String key under `keyof` | `Pick<Row, "role">`, `field(row, "role")`, `"role" in row` | Finds it (`string-key`) beside a value or type that holds the member |
+| String handed to a plain `string` parameter | `note(row, "role")` | Leaves it out, and `textOnly` lists its line |
+| Constant through a second binding | `const key = ROLE_KEY; row[key]` | Misses it: a constant is followed to its own element accesses only |
 | Spread into a literal | `{ ...row, role: "host" }` | Misses the members the spread carries; use a syntax rule |
 | Opaque slot | `bag[key] = row.role` with `bag: Record<string, unknown>` | Type mode loses the type past the slot; plan the write site by hand |
 | Drizzle column copy | `db.insert(chats).values({ role: input.role })` | Finds the read; the column read-back carries the value on, so follow the column |
