@@ -176,8 +176,7 @@ function appendCensus(
   }
 }
 
-const snapshotMoved = (before: CanonSnapshot, now: CanonSnapshot): boolean =>
-  now.canonVersion !== before.canonVersion || now.characterCount !== before.characterCount;
+const snapshotMoved = (before: CanonSnapshot, now: CanonSnapshot): boolean => now.canonVersion !== before.canonVersion;
 
 async function anyMoved(db: Db, plans: readonly OwnerRetirement[], error: unknown): Promise<boolean> {
   if (plans.length === 0 || isConstraintViolation(error)?.kind !== "not-null") {

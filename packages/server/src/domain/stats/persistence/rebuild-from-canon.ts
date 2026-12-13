@@ -112,8 +112,8 @@ export async function reconcileOwnersMissingTimeline(db: Db, run: Omit<RebuildRu
   return owners.length;
 }
 
-/** Run one owner's rebuild against the canon it read. The replace commits only while the owner's canon version and
- *  character count still equal the snapshot taken before the scan ({@link guardCanonUnchanged}), so a live write
+/** Run one owner's rebuild against the canon it read. The replace commits only while the owner's canon version still
+ *  equals the snapshot taken before the scan ({@link guardCanonUnchanged}), so a live write
  *  that raced the scan is never overwritten by the older fold: the replace rolls back and the fold runs again. A
  *  writer that outpaces every attempt leaves the live rollups as they were and refuses with a retry-later answer,
  *  never a total folded from canon that has since moved. */
@@ -150,29 +150,27 @@ async function untilCanonStable<T>(
 // A character-less agent-only room is un-constructable in v1, so that case is deferred, not built
 // (docs/work/0048).
 
-/** Owner-scoped canon version plus the owned-character count. Every stats-affecting live canon mutator
- *  increments `stats_canon_versions` through `applyStatsDelta` in the same batch as canon + rollups;
+/** Owner-scoped canon version. Every stats-affecting live canon mutator, a character insert or delete included,
+ *  increments `stats_canon_versions` in the same batch as its canon write;
  *  comparing again after the rollup replace closes the scan/write window without holding a transaction
  *  across the streaming reads. A write after the second snapshot is safe: its live stats delta runs after
  *  the rebuild rather than being overwritten by it. */
 export async function ownerCanonSnapshot(db: Db, ownerId: UserId): Promise<CanonSnapshot> {
-  const [row] = await db.all<CanonSnapshot>(sql`SELECT ${canonVersionOf(ownerId)} AS canonVersion, ${characterCountOf(ownerId)} AS characterCount`);
-  return row ?? { canonVersion: 0, characterCount: 0 };
+  const [row] = await db.all<CanonSnapshot>(sql`SELECT ${canonVersionOf(ownerId)} AS canonVersion`);
+  return row ?? { canonVersion: 0 };
 }
 
 export interface CanonSnapshot {
   readonly canonVersion: number;
-  readonly characterCount: number;
 }
 
 const canonVersionOf = (ownerId: UserId): SQL => sql`COALESCE((SELECT version FROM stats_canon_versions WHERE owner_id = ${ownerId}), 0)`;
-const characterCountOf = (ownerId: UserId): SQL => sql`(SELECT COUNT(*) FROM characters WHERE owner_id = ${ownerId})`;
 
 /** The replace batch's first write, which spend builds: it rewrites the owner's version to itself while the snapshot
  *  still holds, and writes NULL into the NOT NULL column (rolling the whole batch back) once a live write has moved
- *  it. The character count is read inside the batch, so a character created after the snapshot rolls it back. */
+ *  it. */
 export function guardCanonUnchanged(write: BoundStatsWrites, ownerId: UserId, before: CanonSnapshot): void {
-  write.guardStatsCanon({ ownerId, canonVersion: before.canonVersion, unchanged: sql`${characterCountOf(ownerId)} = ${before.characterCount}` });
+  write.guardStatsCanon({ ownerId, canonVersion: before.canonVersion });
 }
 
 /** Stream the messages of `rooms` (keyset-paged on m.id), each joined to its SELECTED variant. The rebuild scans an

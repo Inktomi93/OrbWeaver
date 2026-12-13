@@ -238,7 +238,7 @@ export type StatsCharacterColumn = CharacterGrainColumn | RoomCounts;
 
 export interface StatsRollupWrites {
   readonly bumpStatsCanonVersion: BumpStatsCanonVersion<BatchHandle, DatabaseHandle>;
-  readonly guardStatsCanon: GuardStatsCanon<BatchHandle, DatabaseHandle, SQL>;
+  readonly guardStatsCanon: GuardStatsCanon<BatchHandle, DatabaseHandle>;
   readonly replaceOwnerRollups: ReplaceOwnerRollups<BatchHandle, DatabaseHandle, OwnerRollupRows>;
   readonly replaceOwnerTimeline: ReplaceOwnerTimeline<BatchHandle, DatabaseHandle, typeof dailyStats.$inferInsert>;
   readonly shiftStatsRollups: ShiftStatsRollups<BatchHandle, DatabaseHandle, StatsOwnerColumn, StatsCharacterColumn>;

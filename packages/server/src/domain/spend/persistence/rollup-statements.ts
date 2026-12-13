@@ -42,12 +42,12 @@ function emptied<K extends string>(columns: { readonly [P in K]: SQLiteColumn },
   return keys.map((key) => sql`coalesce(${columns[key]}, 0) = 0`);
 }
 
-export const guardStatsCanon: GuardStatsCanon<BatchStmt[], Db, SQL> = (batch, db, { ownerId, canonVersion, unchanged }): void => {
+export const guardStatsCanon: GuardStatsCanon<BatchStmt[], Db> = (batch, db, { ownerId, canonVersion }): void => {
   const current = sql`COALESCE((SELECT version FROM stats_canon_versions WHERE owner_id = ${ownerId}), 0)`;
   batch.push(
     db
       .insert(statsCanonVersions)
-      .values({ ownerId, version: sql`(SELECT ${current} WHERE ${current} = ${canonVersion} AND ${unchanged})` })
+      .values({ ownerId, version: sql`(SELECT ${current} WHERE ${current} = ${canonVersion})` })
       .onConflictDoUpdate({ target: statsCanonVersions.ownerId, set: { version: sql`excluded.version` } }),
   );
 };

@@ -873,48 +873,59 @@ export type CharacterModelEconomicsOp = (ownerId: UserId) => Promise<CharacterMo
 // batch. A value that must be read inside the batch, after its earlier statements, arrives as a stats-built `Operand`
 // (a SQL fragment over the tables stats reads), which spend places without reading it.
 
-/** The additive columns of a timeline row: a row whose every one reads zero is a row a rebuild would not write. */
-export const DAILY_STATS_ADDITIVE_COLUMNS = [
-  "userTurns",
-  "assistantTurns",
-  "systemTurns",
-  "swipes",
-  "userWords",
-  "assistantWords",
-  "tokensIn",
-  "tokensOut",
-  "tokensInMeasuredSamples",
-  "tokensInEstimatedSamples",
-  "tokensOutMeasuredSamples",
-  "tokensOutEstimatedSamples",
-  "genTimeMs",
-  "costUsd",
-  "costSamples",
-  "notionalCostSamples",
-  "estimatedCostUsd",
-  "chatsCreated",
-] as const;
+/** What a canon retirement does with an additive rollup column: "retire" takes it away with the leaving canon, "keep"
+ *  leaves it on the live rollups, because the ledger rows carry that spend. */
+export type RollupDisposition = "retire" | "keep";
 
-/** The additive columns of a model row, under the same emptiness rule as the timeline's. */
-export const MODEL_STATS_ADDITIVE_COLUMNS = [
-  "generations",
-  "tokensIn",
-  "tokensOut",
-  "tokensInMeasuredSamples",
-  "tokensInEstimatedSamples",
-  "tokensOutMeasuredSamples",
-  "tokensOutEstimatedSamples",
-  "genTimeMs",
-  "genSamples",
-  "reasoningGenerations",
-  "reasoningMs",
-  "costUsd",
-  "costSamples",
-  "notionalCostSamples",
-  "estimatedCostUsd",
-  "cacheReadTokens",
-  "cacheWriteTokens",
-] as const;
+/** The additive columns of a timeline row and what a retirement does with each. The stats fold names the same fields,
+ *  so a fold field missing here fails the grain's types. */
+export const DAILY_STATS_GRAIN = {
+  userTurns: "retire",
+  assistantTurns: "retire",
+  systemTurns: "retire",
+  swipes: "retire",
+  userWords: "retire",
+  assistantWords: "retire",
+  tokensIn: "retire",
+  tokensOut: "retire",
+  tokensInMeasuredSamples: "retire",
+  tokensInEstimatedSamples: "retire",
+  tokensOutMeasuredSamples: "retire",
+  tokensOutEstimatedSamples: "retire",
+  genTimeMs: "retire",
+  costUsd: "keep",
+  costSamples: "keep",
+  notionalCostSamples: "keep",
+  estimatedCostUsd: "keep",
+} as const satisfies Readonly<Record<string, RollupDisposition>>;
+
+/** The additive columns of a model row and what a retirement does with each. */
+export const MODEL_STATS_GRAIN = {
+  generations: "retire",
+  tokensIn: "retire",
+  tokensOut: "retire",
+  tokensInMeasuredSamples: "retire",
+  tokensInEstimatedSamples: "retire",
+  tokensOutMeasuredSamples: "retire",
+  tokensOutEstimatedSamples: "retire",
+  genTimeMs: "retire",
+  genSamples: "retire",
+  reasoningGenerations: "retire",
+  reasoningMs: "retire",
+  costUsd: "keep",
+  costSamples: "keep",
+  notionalCostSamples: "keep",
+  estimatedCostUsd: "keep",
+  cacheReadTokens: "retire",
+  cacheWriteTokens: "retire",
+} as const satisfies Readonly<Record<string, RollupDisposition>>;
+
+/** The columns that decide a timeline row is empty: a row whose every one reads zero is a row a rebuild would not
+ *  write. A retirement never moves `chatsCreated` by disposition; it moves it by the rooms leaving. */
+export const DAILY_STATS_ADDITIVE_COLUMNS = [...(Object.keys(DAILY_STATS_GRAIN) as (keyof typeof DAILY_STATS_GRAIN)[]), "chatsCreated"] as const;
+
+/** The columns that decide a model row is empty, under the same rule as the timeline's. */
+export const MODEL_STATS_ADDITIVE_COLUMNS = Object.keys(MODEL_STATS_GRAIN) as readonly (keyof typeof MODEL_STATS_GRAIN)[];
 
 /** Signed moves of a row's additive columns, by column name: a retirement moves down, an admission up. */
 export type RollupMoves<Column extends string> = Readonly<Partial<Record<Column, number>>>;
@@ -944,13 +955,9 @@ export type ShiftStatsRollups<Batch, Db, OwnerColumn extends string, CharacterCo
 export type MoveRetiredSpend<Batch, Db> = (batch: Batch, db: Db, moved: { readonly ownerId: UserId; readonly spends: readonly RetiredSpend[] }) => void;
 
 /** The guard a batch that replaces or moves an owner's rollups opens with: it rewrites the owner's canon version to
- *  itself while the version still equals `canonVersion` and `unchanged` holds, and writes NULL into the NOT NULL column
- *  (rolling the batch back) otherwise. `unchanged` is read inside the batch. */
-export type GuardStatsCanon<Batch, Db, Operand> = (
-  batch: Batch,
-  db: Db,
-  guard: { readonly ownerId: UserId; readonly canonVersion: number; readonly unchanged: Operand },
-) => void;
+ *  itself while the version still equals `canonVersion`, and writes NULL into the NOT NULL column (rolling the batch
+ *  back) once a live write has moved it. */
+export type GuardStatsCanon<Batch, Db> = (batch: Batch, db: Db, guard: { readonly ownerId: UserId; readonly canonVersion: number }) => void;
 
 /** An owner's four rollups replaced whole by a rebuild: the character rows of `characterIds`, then the owner, timeline
  *  and model rows. */

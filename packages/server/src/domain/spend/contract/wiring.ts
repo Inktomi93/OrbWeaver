@@ -40,7 +40,7 @@ export interface SpendBatchWiring {
 /** The statements spend builds for the stats aggregator's rebuild, retirement, admission, census and settle (D337). */
 export interface SpendRollupWiring {
   readonly bumpStatsCanonVersion: BumpStatsCanonVersion<BatchHandle, DatabaseHandle>;
-  readonly guardStatsCanon: GuardStatsCanon<BatchHandle, DatabaseHandle, SQL>;
+  readonly guardStatsCanon: GuardStatsCanon<BatchHandle, DatabaseHandle>;
   readonly replaceOwnerRollups: ReplaceOwnerRollups<BatchHandle, DatabaseHandle, SpendRollupRows>;
   readonly replaceOwnerTimeline: ReplaceOwnerTimeline<BatchHandle, DatabaseHandle, typeof dailyStats.$inferInsert>;
   readonly shiftStatsRollups: ShiftStatsRollups<BatchHandle, DatabaseHandle, OwnerStatsColumn, CharacterStatsColumn>;

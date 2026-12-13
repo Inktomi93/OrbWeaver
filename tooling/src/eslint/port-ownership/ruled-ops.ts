@@ -13,7 +13,6 @@ export const JOINT_BATCH_RULINGS = [
       { owner: "spend", op: "SpendBatchWiring" },
       { owner: "stats", op: "StatsCanonWiring" },
       { owner: "spend", op: "SpendRollupWiring" },
-      { owner: "stats", op: "GuardStatsCanon" },
       { owner: "stats", op: "ShiftCharacterCount" },
       { owner: "stats", op: "RollupExtrema" },
       { owner: "chat", op: "emptyMemoryScope" },
