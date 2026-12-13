@@ -55,7 +55,7 @@ import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { readSeedWordList, SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, OwnSpanAttrs, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
 import { claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { AdmittedFunder, AssetId, IdSource, UserId } from "@orb/kit/ids";
@@ -165,7 +165,7 @@ import { createAttachOwnedBooksByName, createImportStandaloneLorebooks } from "#
 import { APP_NAME, APP_URL } from "#foundation/config";
 import type { Env } from "#foundation/env/record";
 import { allowedHostsInput, installKind, publicAddresses } from "#foundation/env/record";
-import type { AuditWiring, Logger, ObservabilityRings, WireCaptureSpill } from "#foundation/observability";
+import type { AuditWiring, Logger, ObservabilityRings, SpanAttrs, WireCaptureSpill } from "#foundation/observability";
 import {
   addSpanEvent,
   buddyTurnOutcome,
@@ -487,7 +487,8 @@ function turnOutcomeRecorderOf(
 function inferenceSpanOf(deps: ServicesDeps): InferenceDeps["span"] {
   return (
     deps.providerSeams?.span ??
-    (<T>(name: string, fn: () => Promise<T> | T, attrs?: Parameters<InferenceDeps["span"]>[2]): Promise<T> => span(name, () => fn(), attrs))
+    (<T, const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs> = Record<never, never>>(name: string, fn: () => Promise<T> | T, attrs?: Attrs): Promise<T> =>
+      span<T, Attrs>(name, () => fn(), attrs))
   );
 }
 
@@ -783,8 +784,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     scheduleTimeoutUnref: timers.timeoutUnref,
     log: deps.logger,
     span: inferenceSpanOf(deps),
-    superviseDetached: (name, attrs, operation) => background.supervise(`inference:${newOpaqueId()}`, name, attrs, operation),
-    addSpanEvent,
+    superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs, operation: () => unknown): void =>
+      background.supervise<Attrs>(`inference:${newOpaqueId()}`, name, attrs, operation),
+    addSpanEvent: <const Attrs extends Readonly<Record<string, string | number | boolean>> & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs): void =>
+      addSpanEvent<Attrs>(name, attrs),
     securityEvent: (kind, fields) => securityEvent(kind, { ...fields }, undefined, deps.logger),
     env: {
       // The runtime port reads an absent executable as `undefined`; the record states it as `null`.
@@ -1581,7 +1584,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
     setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
     scheduleTimeout: timers.timeout,
-    superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
+    superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs, operation: () => Promise<void>): void =>
+      background.supervise<Attrs>(`buddy:${newOpaqueId()}`, name, attrs, operation),
     generatePicture: imagery.generatePicture,
     editImage: (params) => imagery.editImage(params),
     readOwnedAssetBytes: (principal, assetId) => assets.readOwnedAssetBytes(principal, assetId),

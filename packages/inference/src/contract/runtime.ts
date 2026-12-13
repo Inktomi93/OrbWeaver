@@ -58,17 +58,25 @@ export interface SpanAttrs {
   readonly [key: string]: string | number | boolean | undefined;
 }
 
-export type SpanFn = <T>(name: string, fn: () => Promise<T> | T, attrs?: SpanAttrs) => Promise<T>;
+/**
+ * A span's or span event's attributes as a call names them: every key a name the code spells, every value an own part
+ * ({@link OwnPart}) or absent. Spans and their events reach the trace ring and the debug trace route, so a server's
+ * word, an error's message or a key carrying an endpoint URL goes through the scrubber first, as a log field does.
+ */
+export type OwnSpanAttrs<Attrs> = string extends keyof Attrs
+  ? never
+  : { readonly [Key in keyof Attrs]: OwnPart<Exclude<Attrs[Key], undefined>> | Extract<Attrs[Key], undefined> };
 
-type SuperviseDetached = (name: string, attrs: SpanAttrs, operation: () => unknown) => void;
-
-/** Annotates the active span. Each attribute takes an own value or scrubbed text, as a log field does: span events reach
- *  the trace ring and the debug trace route, so a vendor's word or a key carrying an endpoint URL goes through the
- *  scrubber first. */
-export type AddSpanEvent = <const Attrs extends Readonly<Record<string, string | number | boolean>>>(
+export type SpanFn = <T, const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs> = Record<never, never>>(
   name: string,
-  attrs: Attrs & (string extends keyof Attrs ? never : { readonly [Key in keyof Attrs]: OwnPart<Attrs[Key]> }),
-) => void;
+  fn: () => Promise<T> | T,
+  attrs?: Attrs,
+) => Promise<T>;
+
+type SuperviseDetached = <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs, operation: () => unknown) => void;
+
+/** Annotates the active span with {@link OwnSpanAttrs}. */
+export type AddSpanEvent = <const Attrs extends Readonly<Record<string, string | number | boolean>> & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs) => void;
 
 /** The plugin install a manifest provider row comes from. An admin row names its admin at the store write. */
 export interface PluginRowSource {

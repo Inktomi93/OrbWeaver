@@ -76,7 +76,7 @@ test("settlement does not hide a failure of the canonical rejection report", asy
   const reportFailure = new Error("report attributes failed");
   let reads = 0;
   const attrs = {
-    get operationKind(): string {
+    get operationKind(): typeof OPERATION_KIND {
       reads += 1;
       if (reads === 2) {
         throw reportFailure;

@@ -12,8 +12,11 @@ import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { TracerProvider } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from "@opentelemetry/semantic-conventions";
 import type { DbClient, DbStatement } from "@orb/db/driver-contract";
+import type { OwnSpanAttrs, ScrubbedText } from "@orb/inference";
+import { NO_PROVIDER_SECRETS, quotedText } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
+import { redactSecretShapes } from "@orb/kit/secret-redaction";
 import { versionIdentity } from "#foundation/version";
 import type { Logger } from "./contract/logging.ts";
 import type { DetachedSupervision, RequestTrace, SerializedSpan, SerializedSpanEvent, SpanAttrs, TraceRing } from "./contract/tracing.ts";
@@ -238,9 +241,13 @@ function getTracer(): Tracer {
  * A throw marks the span error, records the message as an event, and re-throws (the caller sees the same
  * shape as without tracing).
  */
-export function span<T>(name: string, fn: (span: Span) => Promise<T> | T, attrs: SpanAttrs = {}): Promise<T> {
+export function span<T, const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs> = Record<never, never>>(
+  name: string,
+  fn: (span: Span) => Promise<T> | T,
+  attrs?: Attrs,
+): Promise<T> {
   const t = getTracer();
-  const opts: SpanOptions = { attributes: cleanAttrs(attrs) };
+  const opts: SpanOptions = { attributes: cleanAttrs(attrs ?? {}) };
   const parent = trace.getActiveSpan();
   if (parent !== undefined) {
     // `attributes` is NOT part of the public OTel `Span` interface — it is the SDK concrete-span property,
@@ -259,9 +266,9 @@ export function span<T>(name: string, fn: (span: Span) => Promise<T> | T, attrs:
       child.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (err) {
-      child.setStatus({ code: SpanStatusCode.ERROR, message: errorMessage(err) });
+      child.setStatus({ code: SpanStatusCode.ERROR, message: shownError(err) });
       child.addEvent("exception", {
-        "exception.message": errorMessage(err),
+        "exception.message": shownError(err),
         "exception.type": err instanceof Error ? err.name : "unknown",
       });
       throw err;
@@ -284,10 +291,10 @@ export function span<T>(name: string, fn: (span: Span) => Promise<T> | T, attrs:
  * parentless span: the whole subtree would sit unsealed until evicted as a leak, i.e. silently invisible.
  * `root: true` is the OTel-native detach, and it makes this function's name true from every call site.
  */
-export function withRequestSpan<T>(
+export function withRequestSpan<T, const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(
   request: { readonly traces: TraceRing | null; readonly requestId: string },
   name: string,
-  attrs: SpanAttrs,
+  attrs: Attrs,
   fn: () => Promise<T> | T,
 ): Promise<T> {
   const t = getTracer();
@@ -308,7 +315,7 @@ export function withRequestSpan<T>(
       }
       return result;
     } catch (err) {
-      root.setStatus({ code: SpanStatusCode.ERROR, message: errorMessage(err) });
+      root.setStatus({ code: SpanStatusCode.ERROR, message: shownError(err) });
       throw err;
     } finally {
       root.end();
@@ -333,15 +340,21 @@ export function createDetachedSupervision(log: Logger, traces: TraceRing | null)
   const report = (requestId: string, name: string, attrs: SpanAttrs, err: unknown): void => {
     getLog(log).error({ ...cleanAttrs(attrs), err, requestId, spanName: name }, "detached operation failed");
   };
+  // The attributes were judged at the caller's own call, so they pass on under the caller's own `Attrs`.
   return {
-    superviseDetached: (requestId, name, attrs, operation): void => {
-      withRequestSpan({ traces, requestId }, name, attrs, operation).then(
+    superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(requestId: string, name: string, attrs: Attrs, operation: () => unknown): void => {
+      withRequestSpan<unknown, Attrs>({ traces, requestId }, name, attrs, operation).then(
         () => undefined,
         (err: unknown) => report(requestId, name, attrs, err),
       );
     },
-    superviseSettled: (requestId, name, attrs, operation): Promise<void> =>
-      withRequestSpan({ traces, requestId }, name, attrs, operation).then(
+    superviseSettled: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(
+      requestId: string,
+      name: string,
+      attrs: Attrs,
+      operation: () => unknown,
+    ): Promise<void> =>
+      withRequestSpan<unknown, Attrs>({ traces, requestId }, name, attrs, operation).then(
         () => undefined,
         (err: unknown) => report(requestId, name, attrs, err),
       ),
@@ -371,22 +384,22 @@ export function recordThrownRequest(err: unknown): void {
   if (active === undefined) {
     return;
   }
-  active.setStatus({ code: SpanStatusCode.ERROR, message: errorMessage(err) });
+  active.setStatus({ code: SpanStatusCode.ERROR, message: shownError(err) });
   active.addEvent("exception", {
-    "exception.message": errorMessage(err),
+    "exception.message": shownError(err),
     "exception.type": err instanceof Error ? err.name : "unknown",
   });
 }
 
 /** Add an event marker to the current span (no-op if there is none) — a point-in-time annotation within a
  *  long-running span (a cache hit, a retry attempt). */
-export function addSpanEvent(name: string, attrs: SpanAttrs = {}): void {
-  trace.getActiveSpan()?.addEvent(name, cleanAttrs(attrs));
+export function addSpanEvent<const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs> = Record<never, never>>(name: string, attrs?: Attrs): void {
+  trace.getActiveSpan()?.addEvent(name, cleanAttrs(attrs ?? {}));
 }
 
 /** Attach attributes to the current span (no-op if there is none) — for info learned mid-span (tokens-out,
  *  the row count a query returned). */
-export function setSpanAttrs(attrs: SpanAttrs): void {
+export function setSpanAttrs<const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(attrs: Attrs): void {
   trace.getActiveSpan()?.setAttributes(cleanAttrs(attrs));
 }
 
@@ -413,7 +426,7 @@ export function wrapDbClient(client: DbClient): DbClient {
           setSpanAttrs({ "db.rows": result.rows.length, "db.rowsAffected": result.rowsAffected });
           return result;
         },
-        { "db.method": "execute", "db.sql": statementSql(statement) },
+        { "db.method": "execute", "db.sql": spanText(statementSql(statement)) },
       ),
     batch: (statements) => span("db.batch", () => client.batch(statements), { "db.method": "batch", "db.batch.size": statements.length }),
     migrate: (statements) => span("db.migrate", () => client.migrate(statements), { "db.method": "migrate", "db.batch.size": statements.length }),
@@ -458,6 +471,18 @@ function truncate(s: string): string {
 
 /** Coerce span attributes to JSON-safe primitives; truncate over-long strings (a defensive bound — no
  *  attribute should carry a long string, but truncating beats hanging the viewer on a 100KB blob). */
+/** A runtime string as a span attribute carries it: a request path, a plugin's name, SQL, an error's message. No
+ *  connection's secret set is at hand here, so every credential shape the kit knows is removed before the mint. */
+export function spanText(raw: string): ScrubbedText {
+  return quotedText(redactSecretShapes(raw), NO_PROVIDER_SECRETS);
+}
+
+// A thrown value's message as a span's status and its `exception` event carry it: any error reaches a span, a
+// provider's or a plugin's among them.
+function shownError(err: unknown): ScrubbedText {
+  return spanText(errorMessage(err));
+}
+
 function cleanAttrs(attrs: SpanAttrs): SerializedSpan["attributes"] {
   const out: SerializedSpan["attributes"] = {};
   for (const [k, v] of Object.entries(attrs)) {

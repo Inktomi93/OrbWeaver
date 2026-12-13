@@ -1,4 +1,5 @@
-import type { Logger, TraceRing } from "#foundation/observability";
+import type { OwnSpanAttrs } from "@orb/inference";
+import type { Logger, SpanAttrs, TraceRing } from "#foundation/observability";
 import { createDetachedSupervision } from "#foundation/observability";
 import type { BackgroundWork } from "./contract/background.ts";
 
@@ -25,11 +26,11 @@ export function createBackgroundWork(log: Logger, traces: TraceRing | null): Bac
     cancel: () => controller.abort(),
     track,
     settle,
-    supervise: (...args): void => {
+    supervise: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(requestId: string, name: string, attrs: Attrs, operation: () => unknown): void => {
       if (closed) {
         throw new Error("cannot start work on a closed background-work lifetime");
       }
-      track(settled(...args));
+      track(settled<Attrs>(requestId, name, attrs, operation));
     },
     async [Symbol.asyncDispose](): Promise<void> {
       controller.abort();

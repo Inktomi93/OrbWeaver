@@ -55,7 +55,16 @@ import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/c
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
-import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, RoleClientsWithSignal, ToolCallInput, WordedIntentOp } from "@orb/inference";
+import type {
+  ChatResult,
+  ChatToolDefinition,
+  ChatTurnInput,
+  OwnSpanAttrs,
+  Resolved,
+  RoleClientsWithSignal,
+  ToolCallInput,
+  WordedIntentOp,
+} from "@orb/inference";
 import type { AdmittedFunder, AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
@@ -162,7 +171,7 @@ export interface BuddyContext {
   readonly scheduleTimeout: ScheduleOp;
   /** Run work the caller does not wait for under the root's background supervision, which logs its failure and holds
    *  shutdown until it settles: a session's fact extraction. */
-  readonly superviseDetached: (name: string, attrs: SpanAttrs, operation: () => Promise<void>) => void;
+  readonly superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(name: string, attrs: Attrs, operation: () => Promise<void>) => void;
   /** The context size the user set for the familiar whose agent principal is `agentUserId`, `null` for the default. */
   readonly readContextTokens: (agentUserId: UserId) => Promise<number | null>;
   /** The user's idle timer, `buddy.idleMinutes`. */

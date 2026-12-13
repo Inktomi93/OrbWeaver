@@ -296,6 +296,25 @@ test("a span event's attributes take own values or scrubbed text, never a widene
   expectTypeOf(events).returns.toEqualTypeOf<void>();
 });
 
+test("an inference span and its detached work take own values or scrubbed text, never a widened string", () => {
+  interface Held {
+    readonly deps: Pick<InferenceDeps, "span" | "superviseDetached">;
+    readonly widened: string;
+    readonly minted: ScrubbedText;
+    readonly model: ModelId;
+  }
+  const spans = async ({ deps, widened, minted, model }: Held): Promise<void> => {
+    await deps.span("provider.chat", () => undefined, { "provider.task": "chat", "provider.model": model, "provider.reason": minted });
+    await deps.span("provider.chat", () => undefined);
+    deps.superviseDetached("document.upload", {}, () => undefined);
+    // @ts-expect-error a served model's word as the server spelled it
+    await deps.span("provider.chat", () => undefined, { "provider.served": widened });
+    // @ts-expect-error a file name is the uploader's word
+    deps.superviseDetached("document.upload", { file: widened }, () => undefined);
+  };
+  expectTypeOf(spans).returns.toEqualTypeOf<Promise<void>>();
+});
+
 type EventOf<K extends ChatEvent["kind"]> = Extract<ChatEvent, { readonly kind: K }>;
 
 test("a runner event's model, tool and refusal words take only scrubbed text", () => {

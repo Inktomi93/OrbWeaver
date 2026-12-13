@@ -28,7 +28,7 @@ import type { RpgInventoryItem, RpgSnapshotState, RpgTrackerDef, RpgTrackerValue
 import { clockTimeOfDay, rpgWeatherText, trackerCeiling, trackerNumber } from "@orb/contracts/rpg";
 import { errorMessage } from "@orb/kit/error-message";
 import { readOwnKey } from "@orb/kit/objects";
-import { addSpanEvent } from "#foundation/observability";
+import { addSpanEvent, spanText } from "#foundation/observability";
 import type { DeltaContext, PlaneDiffRenderer, RegisteredPlaneDiff } from "../contract/delta.ts";
 
 const PLANE_DEGRADED_EVENT = "rpg.delta.plane_degraded";
@@ -523,7 +523,7 @@ function renderPlane(r: RegisteredPlaneDiff, prev: RpgSnapshotState, cur: RpgSna
   try {
     return r.run(prev, cur, ctx);
   } catch (error) {
-    addSpanEvent(PLANE_DEGRADED_EVENT, { error: errorMessage(error) });
+    addSpanEvent(PLANE_DEGRADED_EVENT, { error: spanText(errorMessage(error)) });
     return [];
   }
 }

@@ -6,6 +6,7 @@ import {
   initTracing,
   setSpanAttrs,
   span,
+  spanText,
   withRequestSpan,
 } from "@orb/server/foundation/observability";
 import { present } from "@orb/testkit/iso";
@@ -115,14 +116,37 @@ test("cancellation propagates the original reason and ends both spans as errors"
   ]);
 });
 
+test("a thrown error's credentials reach neither the span's status nor its exception event", async ({ ids }) => {
+  const requestId = `credential-error:${ids.uuid()}`;
+  const token = ids.uuid();
+  const password = ids.uuid();
+  const failure = new Error(`upstream refused Bearer ${token} with password=${password}`);
+  await expect(
+    withRequestSpan({ traces: rings.traces, requestId }, ROOT, {}, () =>
+      span(CHILD, () => {
+        throw failure;
+      }),
+    ),
+  ).rejects.toBe(failure);
+  const recorded = present(rings.traces.get(requestId));
+  const child = present(recorded.spans.find((entry) => entry.name === CHILD));
+  const exception = present(child.events.find((event) => event.name === "exception"));
+  const shown = String(present(exception.attributes)["exception.message"]);
+  expect(shown).toContain("upstream refused Bearer");
+  expect(shown).not.toContain(token);
+  expect(shown).not.toContain(password);
+  expect(JSON.stringify(recorded)).not.toContain(token);
+  expect(JSON.stringify(recorded)).not.toContain(password);
+});
+
 test("the ring keeps bounded scalar metadata, native arrays and event attributes", async ({ ids }) => {
   const requestId = `metadata:${ids.uuid()}`;
   const long = "metadata".repeat(256);
   await withRequestSpan({ traces: rings.traces, requestId }, ROOT, {}, () =>
     span(CHILD, (active) => {
       active.setAttribute("native.array", ["first", "second"]);
-      setSpanAttrs({ detail: long, count: 2, enabled: true, absent: undefined });
-      addSpanEvent("metadata.event", { detail: long, count: 2, enabled: true });
+      setSpanAttrs({ detail: spanText(long), count: 2, enabled: true, absent: undefined });
+      addSpanEvent("metadata.event", { detail: spanText(long), count: 2, enabled: true });
     }),
   );
   const child = rings.traces.get(requestId)?.spans.find((entry) => entry.name === CHILD);

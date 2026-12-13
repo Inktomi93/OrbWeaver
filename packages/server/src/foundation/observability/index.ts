@@ -40,6 +40,7 @@ export {
   initTracing,
   setSpanAttrs,
   span,
+  spanText,
   withRequestSpan,
   wrapDbClient,
 } from "./tracing.ts";

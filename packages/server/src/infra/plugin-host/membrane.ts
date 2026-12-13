@@ -2296,7 +2296,7 @@ function attachAsync(ctx: QuickJSContext, target: QuickJSHandle, spec: AsyncFnSp
     // `h.storage.get(k).then(function () { while (true) {} })` in `main.js` wedged the Node MAIN THREAD
     // permanently. `pumpGuestJobs` runs the pump inside a span and owns the `ctx.alive` guard for the late-settle case
     // (the instance can be torn down before this call lands).
-    superviseDetached(`plugin-host:${name}:${randomUUID()}`, "plugin.host.pending-jobs", { hostFunction: name }, () =>
+    superviseDetached(`plugin-host:${name}:${randomUUID()}`, "plugin.host.pending-jobs", { hostFunction: ref }, () =>
       deferred.settled.then(() => {
         pumpGuestJobs(ctx);
       }),

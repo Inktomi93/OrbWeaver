@@ -1,5 +1,6 @@
 import type { SpanContext } from "@opentelemetry/api";
 import type { ReadableSpan, TimedEvent } from "@opentelemetry/sdk-trace";
+import type { OwnSpanAttrs } from "@orb/inference";
 
 type ScalarAttribute = string | number | boolean;
 
@@ -48,6 +49,16 @@ export interface TraceRing {
 
 /** The two detached-work boundaries one root's logger and trace ring record (`createDetachedSupervision`). */
 export interface DetachedSupervision {
-  readonly superviseDetached: (requestId: string, name: string, attrs: SpanAttrs, operation: () => unknown) => void;
-  readonly superviseSettled: (requestId: string, name: string, attrs: SpanAttrs, operation: () => unknown) => Promise<void>;
+  readonly superviseDetached: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(
+    requestId: string,
+    name: string,
+    attrs: Attrs,
+    operation: () => unknown,
+  ) => void;
+  readonly superviseSettled: <const Attrs extends SpanAttrs & OwnSpanAttrs<Attrs>>(
+    requestId: string,
+    name: string,
+    attrs: Attrs,
+    operation: () => unknown,
+  ) => Promise<void>;
 }

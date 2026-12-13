@@ -16,7 +16,7 @@ import type { Clock } from "@orb/kit/time";
 import type { Context, ErrorHandler, MiddlewareHandler } from "hono";
 import type { Logger, ObservabilityRings } from "./contract/logging.ts";
 import { bindRequestUser, getLog, getRequestUserId, runInRequest } from "./logger.ts";
-import { recordThrownRequest, withRequestSpan } from "./tracing.ts";
+import { recordThrownRequest, spanText, withRequestSpan } from "./tracing.ts";
 
 const DEBUG_PREFIX = "/api/_debug";
 const INTERNAL_ERROR_TEXT = "Internal Server Error";
@@ -98,9 +98,14 @@ function observeRequest(log: Logger, rings: ObservabilityRings, now: Clock): Mid
         bindRequestUser(principal.userId, principal.handle);
       }
 
-      await withRequestSpan({ traces: rings.traces, requestId }, `http ${method} ${path}`, { "http.method": method, "http.path": path }, async () => {
-        await next();
-      });
+      await withRequestSpan(
+        { traces: rings.traces, requestId },
+        `http ${method} ${path}`,
+        { "http.method": spanText(method), "http.path": spanText(path) },
+        async () => {
+          await next();
+        },
+      );
       stampRequestId(c, requestId);
 
       const durationMs = Math.round(performance.now() - start);
@@ -151,9 +156,14 @@ function observeThrowAboveScope(
     // The root span exists only to carry the failure; `recordThrownRequest` marks the span ACTIVE INSIDE
     // this callback as error + adds the `exception` event, and `withRequestSpan`'s OK-set is guarded on
     // exactly that, so the sealed bucket reads status:"error" without this having to throw.
-    await withRequestSpan({ traces: rings.traces, requestId }, `http ${method} ${path}`, { "http.method": method, "http.path": path }, () => {
-      recordThrownRequest(err);
-    });
+    await withRequestSpan(
+      { traces: rings.traces, requestId },
+      `http ${method} ${path}`,
+      { "http.method": spanText(method), "http.path": spanText(path) },
+      () => {
+        recordThrownRequest(err);
+      },
+    );
     rings.requests.push({
       id: requestId,
       method,
