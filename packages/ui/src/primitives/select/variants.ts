@@ -20,6 +20,7 @@ import {
   OVERLAY_ARROW,
   OVERLAY_MOTION,
   POPUP_SURFACE,
+  ROW_STRIP,
   SCRIM,
   TOUCH_TARGET_PSEUDO_STRETCH,
   tv,
@@ -35,7 +36,7 @@ const WRAPPING_TRIGGER = [FIELD_CONTROL, "gap-(--spacing-picker-gap) px-(--spaci
 export const selectVariants = tv({
   slots: {
     label: `${FIELD_LABEL} ${DISABLED_DIM}`,
-    trigger: ["flex cursor-pointer items-center justify-between gap-row select-none", `${COLOR_MOTION} hover:bg-accent`, "outline-none", FOCUS_RING],
+    trigger: [`${ROW_STRIP} cursor-pointer justify-between select-none`, `${COLOR_MOTION} hover:bg-accent`, "outline-none", FOCUS_RING],
     // The selected value is what the reader chose the control for, so it is never cut: a value past the trigger's room wraps between its
     // words and the trigger grows from its step. `min-inline-0` lets the flex child shrink to the trigger's width, so only a word wider
     // than the room breaks inside itself, at one of the word's hyphenation points.
@@ -47,7 +48,7 @@ export const selectVariants = tv({
     // intersect in select.tsx's POPUP_STYLE because two competing max-width utilities would merge to one.
     popup: [POPUP_SURFACE, "min-inline-(--anchor-width)", OVERLAY_MOTION.anchoredPopup],
     group: "flex flex-col",
-    groupLabel: "px-block py-field text-label leading-label font-medium text-muted-foreground select-none",
+    groupLabel: `px-block py-field ${CAPTION} font-medium select-none`,
     // A disabled option dims its LABEL only (`itemLabel`): the description is the one place that says why it
     // is disabled, so the row itself keeps full opacity.
     item: [ITEM_ROW_FRAME, DISABLED_GROUP, DISABLED_POINTER, "justify-between gap-row"],

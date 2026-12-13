@@ -1,5 +1,7 @@
 import {
   CAP,
+  CAPTION,
+  FIELD_LABEL,
   FLOOR,
   GROW,
   HIDDEN_AT,
@@ -66,9 +68,9 @@ export const textVariants = tv({
       // because only here is the tracked label a control's own name in a width-contended flex row (the
       // `kicker` twin sits in a Section heading row and has the identical dead column with no reported
       // symptom — flagged, deliberately not swept here).
-      interactiveKicker: "-me-(--tracking-micro) font-sans text-label leading-label font-semibold tracking-micro text-muted-foreground uppercase",
+      interactiveKicker: `-me-(--tracking-micro) font-sans ${CAPTION} font-semibold tracking-micro uppercase`,
       // The name of ONE datum (the mocks' `.meter .mline` label half).
-      label: "font-sans text-label leading-label font-medium tracking-normal text-foreground",
+      label: `font-sans ${FIELD_LABEL} tracking-normal`,
       // The VALUE — a numeric readout, a count, a timer. Tabular figures in the body face at the gloss step (D5), so
       // columns of numbers align and digits stop jittering as they tick. Its nearest neighbour is `gloss`: the same face
       // and step, but a datum is the value itself, so it keeps the foreground ink and the fixed-width figures.
@@ -117,7 +119,7 @@ export const textVariants = tv({
       // interactive text, and 10.5px interactive text was the review's #15 (seven nodes under the readable
       // floor). Caps + tracking + mono carry the register; the step carries the legibility. Muted because a
       // credit stands behind the title it credits.
-      credit: "font-mono text-label leading-label font-medium tracking-micro text-muted-foreground uppercase",
+      credit: `font-mono ${CAPTION} font-medium tracking-micro uppercase`,
       // THE ONE ITEM PROMOTED ABOVE ITS SIBLINGS (added 2026-08-16, program #102). The headline step —
       // between the masthead and the `title` its siblings run at — for the single entry a surface has
       // decided you came for: home's resume-room hero. It is the type half of the CD3 focal (the other

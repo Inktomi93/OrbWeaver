@@ -22,6 +22,7 @@ import {
   HIDDEN_AT,
   HOVER_REVEAL,
   INKS,
+  INLINE_FIELD_ROW,
   MIN_HEIGHT,
   MIN_WIDTH,
   PLACED,
@@ -50,7 +51,7 @@ import type { BUTTON_BOX_STEPS } from "./box-hit-area.ts";
 
 export const buttonVariants = tv({
   base: [
-    "inline-flex items-center justify-center gap-field font-sans font-medium whitespace-nowrap select-none",
+    `${INLINE_FIELD_ROW} justify-center font-sans font-medium whitespace-nowrap select-none`,
     // Tailwind v4 `scale-*` sets the standalone `scale` CSS property, not the transform matrix, so the
     // transition must name `scale` — `transition-[...transform]` would not animate it.
     "transition-[scale] duration-(--motion-fast) ease-out-expo active:scale-95",

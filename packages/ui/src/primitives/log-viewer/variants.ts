@@ -1,4 +1,4 @@
-import { FOCUS_RING_INSET, MAX_HEIGHT, tv } from "#lib";
+import { FIELD_ROW, FOCUS_RING_INSET, MAX_HEIGHT, SCROLLER_Y, tv } from "#lib";
 
 // The log-viewer skin (ui-package-design §6.1 item 12 — a read-only monospace panel; NOT the
 // code-editor seal). `level` tints a line's text; its glyph inherits the same color via
@@ -13,13 +13,13 @@ import { FOCUS_RING_INSET, MAX_HEIGHT, tv } from "#lib";
 export const logViewerVariants = tv({
   slots: {
     root: "@container/log-viewer flex flex-col overflow-hidden font-mono text-code leading-label-relaxed tone-host-card",
-    toolbar: "flex shrink-0 items-center justify-end gap-field border-be border-border p-field",
+    toolbar: `${FIELD_ROW} shrink-0 justify-end border-be border-border p-field`,
     // The manual-copy field fills the body's place and never outgrows the root's own height.
     // `w-auto` over the field box's `w-full`, so the margin stays inside the root instead of adding to it.
     fallback: "m-field flex-1 basis-0 inline-auto max-inline-none min-block-0",
     // tabIndex=0 (WCAG 2.1.1 keyboard-scrollable) needs a visible focus ring; `ring-inset` keeps it
     // inside the root's own `overflow-hidden` boundary instead of getting clipped.
-    scroll: `relative flex-1 overflow-y-auto overscroll-contain p-block outline-none ${FOCUS_RING_INSET}`,
+    scroll: `${SCROLLER_Y} flex-1 p-block outline-none ${FOCUS_RING_INSET}`,
     line: "flex items-start gap-field wrap-break-word whitespace-pre-wrap text-foreground",
     glyph: "shrink-0",
     // `min-w-0` lets the flex item shrink below its longest word so `break-words` can split an over-long token

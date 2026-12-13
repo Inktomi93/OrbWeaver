@@ -39,7 +39,7 @@ export const compareBlocksVariants = tv({
     block: `${FIELD_STACK} rounded-base border border-transparent p-block`,
     // Wraps: the state chip's words are long ("Undecided · will not apply"), so in a narrow pane at enlarged text the chip drops under the label instead of past the block, and the chip's words wrap inside it (`whitespace="normal"`) when they are wider than the block.
     blockHeader: `${ROW_STRIP} flex-wrap`,
-    blockLabel: "text-label leading-label font-medium text-muted-foreground",
+    blockLabel: `${CAPTION} font-medium`,
     blockSpacer: "flex-1",
     body: FIELD_STACK,
     pair: "grid grid-cols-2 gap-row @max-cq-32:grid-cols-1",
@@ -48,7 +48,7 @@ export const compareBlocksVariants = tv({
     text: "text-body leading-body whitespace-pre-wrap",
     stateNote: CAPTION,
     verbRow: `${ROW_STRIP} flex-wrap`,
-    collapsedRow: "flex cursor-pointer items-center gap-row rounded-control bg-muted px-block py-row text-start inline-full min-block-(--size-touch-target)",
+    collapsedRow: `${ROW_STRIP} cursor-pointer rounded-control bg-muted px-block py-row text-start inline-full min-block-(--size-touch-target)`,
     srOnly: "sr-only",
   },
   variants: {

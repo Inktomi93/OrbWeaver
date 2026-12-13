@@ -1,11 +1,13 @@
 import {
   ACCENT_HOVER,
+  CAPTION,
   COLOR_MOTION,
   CONTROL_MIN_BLOCK,
   DISABLED_DIM,
   DISABLED_FIELD_INK_NATIVE,
   DISABLED_FIELD_WITHIN,
   DISABLED_STATE_NATIVE,
+  FIELD_CONTROL_BOX,
   FIELD_STACK,
   FOCUS_RING,
   FOCUS_RING_BARE,
@@ -26,8 +28,7 @@ export const comboboxVariants = tv({
   slots: {
     inputGroup: [
       `
-        relative flex flex-wrap items-center gap-x-glyph-gap rounded-control border border-input-border bg-field-fill px-field text-foreground inline-full
-        min-inline-0
+        relative flex flex-wrap items-center gap-x-glyph-gap ${FIELD_CONTROL_BOX} px-field
       `,
       COLOR_MOTION,
       FOCUS_RING_WITHIN,
@@ -67,7 +68,7 @@ export const comboboxVariants = tv({
     // Grouped suggestions — same spellings as the autocomplete seal's group/groupLabel, since the two
     // listbox popups must not drift into two different grouped looks.
     group: FIELD_STACK,
-    groupLabel: "px-block py-field text-label leading-label font-semibold text-muted-foreground",
+    groupLabel: `px-block py-field ${CAPTION} font-semibold`,
     item: ITEM_ROW,
     empty: "px-block py-field text-body leading-body text-muted-foreground",
     // Visually collapsed; must stay mounted — never hidden/display:none the Status element.

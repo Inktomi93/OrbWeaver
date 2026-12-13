@@ -1,5 +1,6 @@
 // Replaces a run of class tokens that a shared constant owns, inside a class string, with that constant, by a map read
-// from the target directory: `"flex flex-col gap-field inline-full"` becomes `` `${FIELD_STACK} inline-full` ``. A run is
+// from the target directory: `"flex flex-col gap-field inline-full"` becomes `` `${FIELD_STACK} inline-full` ``, and a
+// scattered run `"flex flex-col items-center gap-field"` becomes `` `${FIELD_STACK} items-center` ``. A run is
 // what `classRuns` (tooling/src/eslint/class-runs.ts) reads, the reader `orb/no-hand-spelled-cluster` refuses with. A
 // string that is exactly one cluster becomes the bare constant. Strings that are not class text (an object key, a
 // comparison, a module specifier, a type) are left alone. The import is added to the lib barrel's own statement;
@@ -58,21 +59,32 @@ function readMap(targetDir: string, mapFile: string): ClusterMap {
   return { clusters, skip: parsed.skip ?? [], from: parsed.from };
 }
 
-/** The text with each run swapped for a template substitution. */
+/**
+ * The text with each run swapped for a template substitution at its first token. A run's other tokens leave; each
+ * class that stays keeps the whitespace that led it, so the site's own classes keep their order and lines.
+ */
 function substitute(text: string, runs: readonly ClassRun<Cluster>[]): string {
+  const firsts = new Map(runs.map((run) => [run.tokens[0]?.start, run.cluster.name]));
+  const dropped = new Set(runs.flatMap((run) => run.tokens.slice(1).map((token) => token.start)));
   let out = "";
   let cursor = 0;
-  for (const run of runs) {
-    out += `${text.slice(cursor, run.start)}\${${run.cluster.name}}`;
-    cursor = run.end;
+  for (const match of text.matchAll(/\S+/gu)) {
+    const lead = text.slice(cursor, match.index);
+    const at = match.index;
+    cursor = at + match[0].length;
+    if (dropped.has(at)) {
+      continue;
+    }
+    const name = firsts.get(at);
+    out += `${lead}${name === undefined ? match[0] : `\${${name}}`}`;
   }
   return out + text.slice(cursor);
 }
 
-/** A run that is the whole text but for the whitespace around it. */
+/** A run that is every class of the text. */
 function wholeRun(text: string, runs: readonly ClassRun<Cluster>[]): ClassRun<Cluster> | undefined {
   const [only] = runs;
-  return runs.length === 1 && only !== undefined && text.slice(0, only.start).trim() === "" && text.slice(only.end).trim() === "" ? only : undefined;
+  return runs.length === 1 && only !== undefined && only.tokens.length === text.split(/\s+/u).filter(Boolean).length ? only : undefined;
 }
 
 const NOT_CLASS_PARENTS: ReadonlySet<string> = new Set([

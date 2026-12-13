@@ -3,11 +3,13 @@ import {
   DISABLED_GROUP,
   DISABLED_INK_WITHIN,
   DISABLED_STATE,
+  FIELD_ROW,
   FOCUS_RING_INSET,
   HOVER_SWAP,
   OPEN_TURN,
   PUSH,
   RECEDED,
+  ROW_STRIP,
   SELECTION_RAIL,
   TITLE_FLOOR,
   TITLE_STEP,
@@ -39,7 +41,7 @@ export const listRowVariants = tv({
     // client-shared HOVER_REVEAL.hover posture and this variant's floated-action hit-test arm use the unnamed
     // `group-hover` / `group-focus-within` selectors. Dropping the unnamed group leaves the action painted
     // but pointer-inert over the clickable body (the body intercepts every attempted press).
-    root: "group group/row @container/list-row relative flex flex-wrap items-center gap-row inline-full min-inline-0",
+    root: `group group/row @container/list-row relative ${ROW_STRIP} flex-wrap inline-full min-inline-0`,
     // The body's `auto` basis is its padding, the leading element and `content`'s fixed-width floor (a long nowrap name
     // adds nothing to it), so the root wraps the actions under the body only where the row cannot seat all of those
     // beside them; the body then grows into the room and the name truncates. `min-w-0` keeps a pane narrower than that
@@ -61,7 +63,7 @@ export const listRowVariants = tv({
     // carrier that is NOT a ListRow — the config band, a `Button`, which cannot inherit it by composition.
     // Three hand-copies of a ratified pair is how a ratified pair drifts.
     body: [
-      "group group/body flex flex-auto items-center gap-row rounded-control px-row py-field outline-none min-block-(--size-control-md) min-inline-0",
+      `group group/body ${ROW_STRIP} flex-auto rounded-control px-row py-field outline-none min-block-(--size-control-md) min-inline-0`,
       `${SELECTION_RAIL} ${DISABLED_STATE} ${DISABLED_GROUP}`,
       // A disclosure header that is open holds the tint-active fill under its on-tint ink (`aria-expanded`, D336).
       "aria-expanded:bg-tone-tint-active aria-expanded:text-tone-text-on-tint",
@@ -90,19 +92,19 @@ export const listRowVariants = tv({
     // half that TELLS TWO ROWS APART, so a squeeze must eat the name (which is identical across them
     // anyway), never the thing that separates them. The default placement keeps that until the qualifier
     // has a line of its own, where it wraps (`subtitlePlacement.block`) so the half that tells the rows apart is never cut.
-    titleQualifier: "shrink-0 font-mono text-label leading-label whitespace-nowrap text-muted-foreground",
+    titleQualifier: `shrink-0 font-mono ${CAPTION} whitespace-nowrap`,
     // The dot between the name and its qualifier, in the qualifier's own face. A line break falls between it and the qualifier, so
     // a wrapped qualifier never opens with it, and the dot left on the name's line hides. The gap after it is the row step, so the dot
     // sits where the space that used to follow it put the qualifier.
     titleSeparator: `me-(--spacing-title-separator) shrink-0 font-mono ${CAPTION} data-wrapped:invisible`,
     // Rest-visible state markers on the title line, before the stamp (the mock's ⚔ / ★ / Archived cluster).
     // `shrink-0`: a glyph slot is already minimal — it must clip the TITLE, never itself.
-    markers: "flex shrink-0 items-center gap-field",
+    markers: `${FIELD_ROW} shrink-0`,
     // Trailing title-line meta (e.g. relative-time): a quiet mono DATUM (tabular so a column of stamps
     // aligns), never shrinks. The tier map takes it to the `gloss` step under an instrument surface.
     // `PUSH.inlineEnd` holds it at the line's end edge on every row, a wrapped line and an inline-placed row included, so
     // a list's data form one column whatever each name's length.
-    meta: `shrink-0 font-mono text-label leading-label whitespace-nowrap text-muted-foreground tabular-nums ${PUSH.inlineEnd}`,
+    meta: `shrink-0 font-mono ${CAPTION} whitespace-nowrap tabular-nums ${PUSH.inlineEnd}`,
     // Truncation is the `subtitleWrap` variant's default arm below (a one-line dense row), never baked in:
     // a GLOSS subtitle (a sentence of teaching copy) has to be allowed to wrap.
     subtitle: `block text-start ${CAPTION}`,
@@ -129,7 +131,7 @@ export const listRowVariants = tv({
     // `max-inline-full` + `flex-wrap`: a cluster wider than its row (rem-sized controls at enlarged text) takes the row's width and wraps its controls onto
     // further lines, instead of ending past the row. The controls are the slot's own children: a wrapper the caller puts around them does not wrap for it.
     // `PUSH.inlineEnd` (`ms-auto`): once the cluster has dropped under the body to a line of its own it sits at the row's end edge, not at the start of the line.
-    actions: `flex shrink-0 flex-wrap items-center justify-end gap-field max-inline-full ${PUSH.inlineEnd}`,
+    actions: `${FIELD_ROW} shrink-0 flex-wrap justify-end max-inline-full ${PUSH.inlineEnd}`,
   },
   variants: {
     // A row whose body runs to several lines keeps its leading mark at the first.

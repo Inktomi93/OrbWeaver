@@ -6,6 +6,7 @@ import {
   DISABLED_STATE_NATIVE,
   FOCUS_RING,
   INKS,
+  INLINE_FIELD_ROW,
   SELECTED_FILL_PRESSED,
   TONE_ARMS,
   TONE_OUTLINE,
@@ -19,7 +20,7 @@ import {
 
 export const toggleVariants = tv({
   base: [
-    "inline-flex items-center justify-center gap-field font-sans font-medium whitespace-nowrap select-none",
+    `${INLINE_FIELD_ROW} justify-center font-sans font-medium whitespace-nowrap select-none`,
     COLOR_MOTION,
     "outline-none",
     FOCUS_RING,

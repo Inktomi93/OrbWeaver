@@ -40,7 +40,7 @@ export const fieldVariants = tv({
     // The measure rides the base slot like the description's: a server sentence in a wide pane otherwise runs the whole row.
     error: "text-label leading-label wrap-anywhere text-destructive max-inline-(--reading-measure-prose) min-inline-0",
     labelBlock: `${FIELD_STACK} min-inline-0`,
-    controlCol: "flex shrink-0 flex-col items-end gap-field",
+    controlCol: `${FIELD_STACK} shrink-0 items-end`,
   },
   variants: {
     grow: { true: { root: GROW.true }, fill: { root: GROW.fill } },

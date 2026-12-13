@@ -1,5 +1,6 @@
 import {
   ACCENT_HOVER,
+  CAPTION,
   COLOR_MOTION,
   CONTROL_BLOCK,
   CONTROL_INLINE,
@@ -53,7 +54,7 @@ export const autocompleteVariants = tv({
       data-empty:hidden
     `,
     group: FIELD_STACK,
-    groupLabel: "px-block py-field text-label leading-label font-semibold text-muted-foreground",
+    groupLabel: `px-block py-field ${CAPTION} font-semibold`,
     item: ITEM_ROW,
     empty: "px-block py-field text-body leading-body text-muted-foreground",
     // The SR live region is visually collapsed (screen-reader only) — it announces the result count
