@@ -93,11 +93,13 @@ import { clearHandoffResumptionStatement, insertHandoffResumptionStatement } fro
 import {
   acceptHostHandoffSwapStatements,
   insertParticipants,
+  markClaimedSeatLeft,
   markParticipantLeftStatement,
   markUserLeft,
   markUserLeftStatement,
   repointCharacterSeatStatement,
   setPendingHostStatement,
+  updateClaimedSeatKnobs,
 } from "../persistence/participant.ts";
 import { captureParticipantRow, characterEverSeatedInChat, characterSeatedInAnotherChat, loadParticipants } from "../persistence/participants-read.ts";
 import { loadHasUserMessage, loadMaxMessageSeq } from "../persistence/queries.ts";
@@ -913,8 +915,8 @@ function createAddCharacterToChat(
 function createRemoveCharacterFromChat(ctx: ChatContext, emit: EmitChatEvent, claimChat: ClaimChatOp): ChatService["removeCharacterFromChat"] {
   return async ({ principal, chatId, characterId }: RemoveCharacterFromChatParams): Promise<void> => {
     const { admission } = await requireHost(ctx, principal, chatId);
-    await claimChat(admission);
-    // Present-only roster (`leftSeq IS NULL`); an already-left / never-present character has no seat → no-op.
+    // Present-only roster (`leftSeq IS NULL`); an already-left / never-present character has no seat → no-op, and a
+    // no-op leaves a husk a husk (D166), so the claim comes after this return.
     const seat = (await loadParticipants(ctx.db, chatId)).find((p) => {
       const actor = classifyParticipant(p);
       return actor?.kind === "character" && actor.characterId === characterId;
@@ -922,8 +924,9 @@ function createRemoveCharacterFromChat(ctx: ChatContext, emit: EmitChatEvent, cl
     if (seat === undefined) {
       return;
     }
+    const claim = await claimChat(admission);
     const leftSeq = await loadMaxMessageSeq(ctx.db, chatId);
-    await markParticipantLeftStatement(ctx.db, seat.id, leftSeq);
+    await markClaimedSeatLeft(ctx.db, claim, seat.id, leftSeq);
     await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
   };
 }
@@ -993,13 +996,7 @@ function createSetSeatKnobs(ctx: ChatContext, emit: EmitChatEvent, claimChat: Cl
     const set = seatKnobsSet(patch);
     let row = seat;
     if (Object.keys(set).length > 0) {
-      await claimChat(admission);
-      const rows = await ctx.db
-        .update(chatParticipants)
-        .set(set)
-        .where(and(eq(chatParticipants.id, participantId), isNull(chatParticipants.leftSeq)))
-        .returning();
-      const stored = rows.at(0);
+      const stored = await updateClaimedSeatKnobs(ctx.db, await claimChat(admission), participantId, set);
       row = stored === undefined ? seat : captureParticipantRow(stored);
     }
     await emit({ type: "chatUpdated", chatId, automationDepth: 0 });

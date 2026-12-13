@@ -70,9 +70,13 @@ interface AdmittedMembership extends ChatMembership {
 /** The caller's PRESENT role in a chat, or `null` (not a present member, or no such chat; one leak-free answer). */
 export type GetMembership = (chatId: ChatId, userId: UserId) => Promise<AdmittedMembership | null>;
 
-/** Merge the healed `metadata.rpg` `{gameId}` pointer into the chat; a `null` pointer deletes the sub-blob. Chat
- *  stores the pointer blind: the truth is the game row. */
-export type SetRpgPointer = (chatId: ChatId, pointer: ChatRpgPointer | null) => Promise<void>;
+/** Merge the healed `metadata.rpg` `{gameId}` pointer into the chat. Chat stores the pointer blind: the truth is the
+ *  game row. A detach is {@link DetachRpgPointer}. */
+export type SetRpgPointer = (chatId: ChatId, pointer: ChatRpgPointer) => Promise<void>;
+
+/** Drop the chat's `metadata.rpg` pointer: the host's heal of a pointer whose game is gone. An explicit host write, so
+ *  it spends the host's admission on the room's claim (D166). */
+export type DetachRpgPointer = (admission: RoomAdmission) => Promise<void>;
 
 /** Resolve a chat's PRESENT participants into rpg actor refs plus display name and avatar. */
 export type ResolveRpgParticipants = (chatId: ChatId) => Promise<readonly RpgParticipantActor[]>;
@@ -224,9 +228,8 @@ export type MarkDicePreRollEligibleOp = (turnId: ChatTurnId) => void;
 /** A committed turn's slot and the captured turn the post-commit flush runs on. `Turn` adds the resolved route,
  *  terminal calls and signal to {@link RpgTurnFacts}. */
 export interface RpgTurnCompletedParams<Turn extends RpgTurnFacts> {
-  readonly chatId: ChatId;
-  /** The room's admission, which a flush fold into a shadowing hand row spends on its claim. */
-  readonly admission: RoomAdmission;
+  /** The claim the turn's verb took on its room: the flush writes the room's game under it. */
+  readonly claim: RoomClaim;
   readonly messageId: MessageId;
   readonly variantId: MessageVariantId;
   readonly turnId: ChatTurnId;

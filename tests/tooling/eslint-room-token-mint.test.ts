@@ -100,6 +100,14 @@ test("the claim and exemption mints are allowed only at their listed sites", ({ 
   expect(lint(scratch, VERB, exemptIn(EXEMPT_SITE.name))).toEqual([RULE]);
 });
 
+test("the engine's turn flush and the pointer detach take their tokens from the turn and the gate, and mint none", ({ scratch }) => {
+  // The engine carries the turn verb's claim and the detach spends the host's admission, so neither site is listed.
+  const exemptIn = (name: string): string =>
+    [`import { mintClaimExempt } from ${MINTS};`, `export function ${name}(id: ChatId): ClaimExempt {`, "  return mintClaimExempt(id);", "}"].join("\n");
+  expect(lint(scratch, "packages/server/src/domain/chat/engine/engine.ts", MINT_IN("fireRpgTurnCompleted"))).toEqual([RULE]);
+  expect(lint(scratch, "packages/server/src/domain/chat/verbs/set-rpg-pointer.ts", exemptIn("setRpgPointer"))).toEqual([RULE]);
+});
+
 test.for([
   { name: "an aliased import", source: [`import { mintRoomClaim as settle } from ${MINTS};`, "export const forged = (id: ChatId): RoomClaim => settle(id);"] },
   {

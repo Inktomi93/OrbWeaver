@@ -21,6 +21,7 @@ import { UnreadableJsonText } from "@orb/kit/json";
 import { and, eq } from "drizzle-orm";
 import { RpgStateCorruptError } from "../contract/errors.ts";
 import type { RpgSheetRow } from "../contract/service.ts";
+import { gameOutsideClaim, inClaimedRoom, insertIntoClaimedGame } from "./claimed-game.ts";
 
 /** Re-validate a sheet row's `sheet` JSON through its contract schema (parse-on-read); stored text that is not JSON
  *  fails it like any other shape and is refused, never defaulted, so no write can replace it. */
@@ -58,10 +59,11 @@ export async function findSheet(
 }
 
 /** Row-on-first-write: create the sheet row if the actor has none, else overwrite its `sheet` blob (the verb
- *  composes the MA-4 patch before calling — persistence writes the resolved sheet). `id`/`now` injected. */
+ *  composes the MA-4 patch before calling — persistence writes the resolved sheet). `id`/`now` injected. Both arms
+ *  write only into a game of the claimed room; a game outside it is refused as not-found. */
 export async function upsertSheet(
   db: Db,
-  _claim: RoomClaim,
+  claim: RoomClaim,
   input: {
     readonly id: RpgSheetId;
     readonly gameId: RpgGameId;
@@ -75,12 +77,18 @@ export async function upsertSheet(
   const actor = input.characterId !== null ? { characterId: input.characterId } : { userId: input.userId as UserId };
   const existing = await findSheet(db, input.gameId, actor);
   if (existing) {
-    await db.update(rpgSheets).set({ sheet: input.sheet, updatedAt: input.now }).where(eq(rpgSheets.id, existing.id));
+    const updated = await db
+      .update(rpgSheets)
+      .set({ sheet: input.sheet, updatedAt: input.now })
+      .where(and(eq(rpgSheets.id, existing.id), inClaimedRoom(claim, rpgSheets.gameId)))
+      .returning({ id: rpgSheets.id });
+    if (updated.length === 0) {
+      throw gameOutsideClaim(claim);
+    }
     return { ...existing, sheet: input.sheet, updatedAt: input.now };
   }
-  const rows = await db
-    .insert(rpgSheets)
-    .values({
+  return parseSheetRow(
+    await insertIntoClaimedGame(db, claim, rpgSheets, {
       id: input.id,
       gameId: input.gameId,
       characterId: input.characterId,
@@ -88,13 +96,8 @@ export async function upsertSheet(
       sheet: input.sheet,
       createdAt: input.now,
       updatedAt: input.now,
-    })
-    .returning();
-  const row = rows[0];
-  if (!row) {
-    throw new Error("upsertSheet: no row returned");
-  }
-  return parseSheetRow(row);
+    }),
+  );
 }
 
 /** Move ONE actor's sheet from a source card onto its host-handoff COPY, UNEXECUTED — chat folds it into the

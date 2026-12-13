@@ -2,7 +2,8 @@
 // chat's `metadata.rpg` pointer can point at a game row that no longer exists: a pre-fix fork (made before
 // W-F cloned the game / the fork stopgap), or any future desync where the game vanished but the pointer
 // stayed. That dangle makes `getGame`/`getTrackerView` 404 and the panel/header crash. This verb nulls the
-// stale pointer via the widened `ctx.setPointer(chatId, null)`, self-healing the chat to a plain chat.
+// stale pointer via `ctx.detachPointer(admission)`, self-healing the chat to a plain chat. The heal is the host's
+// explicit write, so a husk it heals is claimed (D166).
 //
 // WHY IT CANNOT USE THE NORMAL GAME GATE: `resolveMember`/`resolveHost` require `findGameByChat !== undefined`,
 // so on a dangling pointer they collapse to the leak-free NOT_FOUND — the exact state this verb exists to fix.
@@ -37,9 +38,9 @@ export function createDetachDanglingPointer(ctx: RpgContext): Pick<RpgService, "
     if (game !== undefined) {
       throw new DomainOperationError(RPG_OP_CODES.pointerNotDangling, "the chat's game still exists — turn it off with the game toggle, not a detach");
     }
-    // Heal: null the stale pointer (the widened chat op DROPS the `metadata.rpg` sub-blob — the chat is now
-    // byte-identical to a never-a-game chat, so the takeover collapses like any plain chat).
-    await ctx.setPointer(params.chatId, null);
+    // Heal: the chat op DROPS the `metadata.rpg` sub-blob (the chat is now byte-identical to a never-a-game chat, so
+    // the takeover collapses like any plain chat). An explicit host write, so it claims with the host's admission.
+    await ctx.detachPointer(membership.admission);
   }
   return { detachDanglingPointer };
 }

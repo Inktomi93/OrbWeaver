@@ -26,6 +26,7 @@ import { createEdit } from "./verbs/edit.ts";
 import { createExtractQuiet } from "./verbs/extract-quiet.ts";
 import { createFork } from "./verbs/fork.ts";
 import { createGenerateImage } from "./verbs/generate-image.ts";
+import { createGetMembership } from "./verbs/get-membership.ts";
 import { createInvitePreview } from "./verbs/invite-preview.ts";
 import { createInvites } from "./verbs/invites.ts";
 import { createLoadParticipantViews } from "./verbs/load-participant-views.ts";
@@ -161,6 +162,7 @@ export function createChatService(
       deps.resolveConnection({ ...args, signal: ctx.backgroundSignal }),
     resolveForeignInputs: deps.resolveForeignInputs,
     claimChat,
+    getMembership: createGetMembership(input),
     // ASSUMES(single-replica): one claim set per composed service, the turn verbs' only home for it.
     replyClaims: new Set<ChatId>(),
   };

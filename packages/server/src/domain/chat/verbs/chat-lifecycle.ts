@@ -37,7 +37,8 @@ import { NEW_CHAT_INJECTION_PLACEMENT } from "@orb/contracts/chat";
 import type { UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
 import { userMacroValuesSchema } from "@orb/contracts/preset";
 import { CANON_RETIREMENT_ATTEMPTS } from "@orb/contracts/stats";
-import { chatInjections, chatParticipants, chats } from "@orb/db";
+import type { chatInjections } from "@orb/db";
+import { chatParticipants, chats } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
 import type { ChatId, UserId } from "@orb/kit/ids";
@@ -80,7 +81,13 @@ import {
   loadGenerationObservationsForRemoval,
 } from "../persistence/generation-observation.ts";
 import { commitHostFencedWrite } from "../persistence/host-fenced-write.ts";
-import { findKeptInjection, insertChatInjectionIfAbsent } from "../persistence/injection-write.ts";
+import {
+  deleteClaimedChatInjection,
+  findKeptInjection,
+  insertChatInjectionIfAbsent,
+  insertClaimedChatInjection,
+  updateClaimedChatInjection,
+} from "../persistence/injection-write.ts";
 import { loadParticipants } from "../persistence/participants-read.ts";
 import { loadChatInjections, loadRuntimeVariables, loadStoredUserMacroValues, loadStoredVariables } from "../persistence/queries.ts";
 import { prepareRetainedCanonStats } from "../persistence/retained-canon.ts";
@@ -623,35 +630,15 @@ function createGetRuntimeVariables(ctx: ChatContext): ChatService["getRuntimeVar
 function createSetChatInjection(ctx: ChatContext, emit: EmitDurableChatEventOp, claimChat: ClaimChatOp): ChatService["setChatInjection"] {
   return async ({ principal, chatId, id, position, depth, role, content, order }: SetChatInjectionParams): Promise<ChatInjectionView> => {
     const { admission } = await requireHost(ctx, principal, chatId);
-    await claimChat(admission);
-    const at = ctx.now();
-    let injectionId = id;
-    if (id !== undefined) {
-      const rows = await ctx.db
-        .update(chatInjections)
-        .set({ position, depth, role, content, order: order ?? null })
-        .where(and(eq(chatInjections.id, id), eq(chatInjections.chatId, chatId)))
-        .returning({ id: chatInjections.id });
-      if (rows.at(0) === undefined) {
-        throw new ChatNotFoundError(chatId);
-      }
-    } else {
-      injectionId = ctx.newInjectionId();
-      await ctx.db.insert(chatInjections).values({
-        id: injectionId,
-        chatId,
-        position,
-        depth,
-        role,
-        content,
-        order: order ?? null,
-        createdAt: at,
-      });
-    }
-    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
-    if (injectionId === undefined) {
+    const claim = await claimChat(admission);
+    const patch = { position, depth, role, content, order: order ?? null };
+    const injectionId = id ?? ctx.newInjectionId();
+    if (id === undefined) {
+      await insertClaimedChatInjection(ctx.db, claim, { ...patch, id: injectionId, createdAt: ctx.now() });
+    } else if (!(await updateClaimedChatInjection(ctx.db, claim, id, patch))) {
       throw new ChatNotFoundError(chatId);
     }
+    await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     return {
       id: injectionId,
       position,
@@ -670,9 +657,14 @@ function createSetChatInjection(ctx: ChatContext, emit: EmitDurableChatEventOp, 
 function createSaveCorrection(ctx: ChatContext, emit: EmitDurableChatEventOp, claimChat: ClaimChatOp): ChatService["saveCorrection"] {
   return async ({ principal, chatId, content }: SaveCorrectionParams): Promise<ChatInjectionView> => {
     const { admission } = await requireHost(ctx, principal, chatId);
-    await claimChat(admission);
+    const claim = await claimChat(admission);
     const key = { chatId, ...NEW_CHAT_INJECTION_PLACEMENT, content };
-    const inserted = await insertChatInjectionIfAbsent(ctx.db, { ...key, id: ctx.newInjectionId(), createdAt: ctx.now() });
+    const inserted = await insertChatInjectionIfAbsent(ctx.db, claim, {
+      ...NEW_CHAT_INJECTION_PLACEMENT,
+      content,
+      id: ctx.newInjectionId(),
+      createdAt: ctx.now(),
+    });
     if (inserted !== undefined) {
       await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
       return toInjectionView(inserted);
@@ -708,12 +700,7 @@ function createListChatInjections(ctx: ChatContext): ChatService["listChatInject
 function createDeleteChatInjection(ctx: ChatContext, emit: EmitDurableChatEventOp, claimChat: ClaimChatOp): ChatService["deleteChatInjection"] {
   return async ({ principal, chatId, injectionId }: DeleteChatInjectionParams): Promise<void> => {
     const { admission } = await requireHost(ctx, principal, chatId);
-    await claimChat(admission);
-    const dropped = await ctx.db
-      .delete(chatInjections)
-      .where(and(eq(chatInjections.id, injectionId), eq(chatInjections.chatId, chatId)))
-      .returning({ id: chatInjections.id });
-    if (dropped.length > 0) {
+    if (await deleteClaimedChatInjection(ctx.db, await claimChat(admission), injectionId)) {
       await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     }
   };

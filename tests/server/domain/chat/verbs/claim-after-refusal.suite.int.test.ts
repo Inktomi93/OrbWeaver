@@ -132,6 +132,28 @@ test("roster: a re-add of a seated character and an empty knob patch write nothi
   await watch.expectClaimedOnce();
 });
 
+test("roster: removing a character the room never seated writes nothing and claims nothing, and removing a seated one claims", async () => {
+  await using h = await textRoom([]);
+  using stack = new DisposableStack();
+  const watch = watchClaims(h, h.chatId, stack);
+  const [seated] = h.characters;
+  if (seated === undefined) {
+    throw new Error("the room seated no character");
+  }
+  const unseated = await h.caller.character.create({ input: createCharacterSchema.parse({ handle: "bryn", name: "Bryn", description: "A second knight." }) });
+
+  const seatedCharacters = async (): Promise<unknown[]> =>
+    (await h.caller.chat.getChat({ chatId: h.chatId })).participants.flatMap((p) => (p.characterId === null ? [] : [p.characterId]));
+
+  await h.caller.chat.removeCharacterFromChat({ chatId: h.chatId, characterId: unseated.id });
+  expect(await seatedCharacters()).toEqual([seated.id]);
+  await watch.expectUnclaimed();
+
+  await h.caller.chat.removeCharacterFromChat({ chatId: h.chatId, characterId: seated.id });
+  expect(await seatedCharacters()).toEqual([]);
+  await watch.expectClaimedOnce();
+});
+
 test("invite: an unknown target handle is refused before the claim, and a share link then claims", async () => {
   await using h = await textRoom([]);
   using stack = new DisposableStack();

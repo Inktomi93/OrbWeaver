@@ -77,14 +77,6 @@ export interface TurnSnapshotTarget extends SnapshotWriteBase {
   readonly variantId: MessageVariantId;
 }
 
-/** The HAND-arm write target (D124): a MESSAGE-LESS snapshot — the 7 hand doors' clone-forward, resync,
- *  populate, checkpoint restore. It names the CHAT, never a message: the row's `asOfMessageId` order stamp is
- *  the chat's TAIL slot resolved INSIDE the write, so a caller can never hand in a stale tail (and no caller
- *  can post a blank message to carry the row — the leak class is unspellable). */
-export interface HandSnapshotTarget extends SnapshotWriteBase {
-  readonly chatId: ChatId;
-}
-
 /** What the accumulator flushes for a completed turn: the effective composed state (base overlaid by every
  *  staged tool write, locks already honored) plus the staged journal entries to stamp with the committed
  *  variant — AND the raw patches that produced the state, in stage order.

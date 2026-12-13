@@ -61,9 +61,10 @@ import type { SQL } from "drizzle-orm";
 import { and, count, desc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { RpgStateCorruptError } from "../contract/errors.ts";
-import type { HandSnapshotTarget, SnapshotGameRef, SnapshotWriteBase, TurnSnapshotTarget } from "../contract/params.ts";
+import type { SnapshotGameRef, SnapshotWriteBase, TurnSnapshotTarget } from "../contract/params.ts";
 import type { NewRpgJournal, NewRpgSnapshot, ResolvedSnapshotHead, RpgSnapshotRow, WriteStagedSnapshotResult } from "../contract/service.ts";
 import { snapshotRowToState } from "../contract/service.ts";
+import { gameOutsideClaim, inClaimedRoom, insertIntoClaimedGame } from "./claimed-game.ts";
 
 const LIMIT_ONE = 1;
 const COMMITTED = 1;
@@ -473,18 +474,6 @@ export async function resolveTurnSnapshotPair(
   return { cur, prev: prev?.row };
 }
 
-// Insert a snapshot row (a turn flush's forwarded row, or a hand row), returning it parsed. The JSON values
-//  arrive already-typed (from a parsed base or a validated config), so the read-side parse on the returned row
-//  is the corruption belt.
-async function insertSnapshot(db: Db, values: NewRpgSnapshot): Promise<RpgSnapshotRow> {
-  const rows = await db.insert(rpgSnapshots).values(values).returning();
-  const row = rows[0];
-  if (!row) {
-    throw new Error("insertSnapshot: no row returned");
-  }
-  return parseSnapshotRow(row);
-}
-
 /** The row-IDENTITY half of an insert — the D124 kind and its keys, spelled in exactly these three helpers so
  *  no writer can hand-assemble an illegal combination past the CHECK. */
 type SnapshotArmKeys = Pick<NewRpgSnapshot, "messageId" | "variantId" | "asOfMessageId" | "kind">;
@@ -594,17 +583,20 @@ export async function writeStagedSnapshotAndJournal(
 
 /** THE HAND-ARM WRITE (D124) — the ONE home for every message-less snapshot: the 7 hand doors' clone-forward,
  *  the host resync, populate-from-card, and checkpoint restore. Born COMMITTED (a hand write is the truth
- *  immediately, never a swipe-volatile draft), stamped with the chat's tail slot as its as-of position.
- *  NOTHING is posted to the message plane — that is the whole point of the arm. */
+ *  immediately, never a swipe-volatile draft), stamped with the claimed room's tail slot as its as-of position,
+ *  resolved INSIDE the write so a caller can never hand in a stale tail. NOTHING is posted to the message plane — that
+ *  is the whole point of the arm. A game outside the claim's room is refused as not-found. */
 export async function writeHandSnapshot(
   db: Db,
-  _claim: RoomClaim,
+  claim: RoomClaim,
   image: { readonly state: RpgSnapshotState; readonly fieldLocks: RpgSnapshotState["fieldLocks"] },
-  target: HandSnapshotTarget,
+  target: SnapshotWriteBase,
 ): Promise<RpgSnapshotRow> {
   const { state, fieldLocks } = image;
-  const asOfMessageId = await findTailMessageId(db, target.chatId);
-  return insertSnapshot(db, snapshotInsertFrom(state, { fieldLocks, committed: COMMITTED, arm: handArmKeys(asOfMessageId) }, target));
+  // The claim names the room, so the as-of stamp is the claimed room's tail and the row lands only in its game.
+  const asOfMessageId = await findTailMessageId(db, claim.chatId);
+  const values = snapshotInsertFrom(state, { fieldLocks, committed: COMMITTED, arm: handArmKeys(asOfMessageId) }, target);
+  return parseSnapshotRow(await insertIntoClaimedGame(db, claim, rpgSnapshots, values));
 }
 
 /** The host RESYNC / POPULATE write (crunchy-cluster §1.3): the reconciled effective state as a HAND row,
@@ -615,7 +607,7 @@ export async function writeHandSnapshot(
  *  Rides the same write-boundary backstop as `writeStagedSnapshotAndJournal`: validate the state against the full
  *  contract schema BEFORE the durable insert, so a resync can never poison a row (errors-as-data — the verb
  *  drops on `{ok:false}`). */
-export async function writeResyncedSnapshot(db: Db, claim: RoomClaim, state: RpgSnapshotState, target: HandSnapshotTarget): Promise<WriteStagedSnapshotResult> {
+export async function writeResyncedSnapshot(db: Db, claim: RoomClaim, state: RpgSnapshotState, target: SnapshotWriteBase): Promise<WriteStagedSnapshotResult> {
   const parsed = rpgSnapshotStateSchema.safeParse(state);
   if (!parsed.success) {
     return { ok: false, reason: parsed.error.message };
@@ -626,25 +618,16 @@ export async function writeResyncedSnapshot(db: Db, claim: RoomClaim, state: Rpg
 
 /** THE BOOKMARK RULE: a checkpoint saves a committed bookmark copy of the state it labels, turn or hand, created
  *  at the checkpoint's own time (`target.now`). The live verb, the import, the fork and migration 0006 write the
- *  same row; a checkpoint never pins a beat. Unexecuted, so it shares the checkpoint's batch. */
-export function buildBookmarkSnapshotStatement(db: Db, source: RpgSnapshotRow, target: Pick<HandSnapshotTarget, "id" | "gameId" | "now">): BatchStmt {
-  return batchStmt(
-    db
-      .insert(rpgSnapshots)
-      .values(snapshotInsertFrom(snapshotRowToState(source), { fieldLocks: source.fieldLocks, committed: COMMITTED, arm: bookmarkArmKeys() }, target)),
-  );
+ *  same row; a checkpoint never pins a beat. A row, so the checkpoint door writes it in its own claimed batch. */
+export function bookmarkSnapshotRow(source: RpgSnapshotRow, target: SnapshotWriteBase): NewRpgSnapshot {
+  return snapshotInsertFrom(snapshotRowToState(source), { fieldLocks: source.fieldLocks, committed: COMMITTED, arm: bookmarkArmKeys() }, target);
 }
 
 /** Checkpoint restore's UNEXECUTED companion statement: clone a pointed snapshot forward as a HAND row, BORN
  *  COMMITTED with locks preserved, stamped at the visible restore marker. The narrator writer appends this to
  *  its existing pure-write batch, so marker and state have one commit while each domain still builds only its
  *  own row. Every other hand door continues to resolve its tail inside {@link writeHandSnapshot}. */
-export function buildRestoredSnapshotStatement(
-  db: Db,
-  base: RpgSnapshotRow,
-  target: Pick<HandSnapshotTarget, "id" | "gameId" | "now">,
-  asOfMessageId: MessageId,
-): BatchStmt {
+export function buildRestoredSnapshotStatement(db: Db, base: RpgSnapshotRow, target: SnapshotWriteBase, asOfMessageId: MessageId): BatchStmt {
   return batchStmt(
     db
       .insert(rpgSnapshots)
@@ -696,10 +679,11 @@ export async function findLastAssistantSelectedVariant(db: Db, chatId: ChatId, u
 
 /** In-place edit of a snapshot's mutable state columns by `variantId` (the `editSnapshot` hand-edit + the
  *  console direct-commit arms, W1b). Only the provided columns are written; the edit rides the selected
- *  variant. Homed here (the snapshot query surface) so W1b's verb composes it, never re-issues the update. */
+ *  variant. Homed here (the snapshot query surface) so W1b's verb composes it, never re-issues the update. The row's
+ *  game must sit in the claim's room; any other row is refused as not-found. */
 export async function updateSnapshotState(
   db: Db,
-  _claim: RoomClaim,
+  claim: RoomClaim,
   variantId: MessageVariantId,
   patch: Partial<
     Pick<
@@ -718,5 +702,12 @@ export async function updateSnapshotState(
     >
   >,
 ): Promise<void> {
-  await db.update(rpgSnapshots).set(patch).where(eq(rpgSnapshots.variantId, variantId));
+  const rows = await db
+    .update(rpgSnapshots)
+    .set(patch)
+    .where(and(eq(rpgSnapshots.variantId, variantId), inClaimedRoom(claim, rpgSnapshots.gameId)))
+    .returning({ id: rpgSnapshots.id });
+  if (rows.length === 0) {
+    throw gameOutsideClaim(claim);
+  }
 }

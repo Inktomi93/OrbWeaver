@@ -1,4 +1,5 @@
-// The keep-once write for a chat injection whose identity is its text and placement: a player's saved correction.
+// The chat injection writes. Each takes the room's claim and writes only into the claimed room (D166). The keep-once
+// write is for an injection whose identity is its text and placement: a player's saved correction.
 //
 // The dedupe is the INSERT's own guard subquery, never a preceding read, so two saves of one correction that race
 // each other still leave one row. The text stays non-unique in the SCHEMA, because the injections list may hold two
@@ -9,6 +10,7 @@
 // encoder. Each value is bound with its own column (`sql.param`), the path `eq` and `.values()` take, so the column's
 // NUL strip runs and the stored text is the text the guard compares.
 
+import type { RoomClaim } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { chatInjections } from "@orb/db";
 import type { ChatId, ChatInjectionId } from "@orb/kit/ids";
@@ -36,9 +38,40 @@ function sameKeptInjection(key: KeptInjectionKey): SQL | undefined {
   );
 }
 
-/** Insert `row` unless the chat already holds the same text at the same placement. Returns the new row, or
- *  `undefined` when one already exists (read it back with {@link findKeptInjection}). */
-export async function insertChatInjectionIfAbsent(db: Db, row: KeptInjectionInsert): Promise<ChatInjectionRow | undefined> {
+/** A positional injection the host writes by hand: the claimed room supplies its chat. */
+type ClaimedInjectionInsert = Omit<typeof chatInjections.$inferInsert, "chatId">;
+
+/** The host-editable columns of an injection. */
+type InjectionPatch = Pick<ChatInjectionRow, "position" | "depth" | "role" | "content" | "order">;
+
+/** Insert a host-written injection into the claimed room. */
+export async function insertClaimedChatInjection(db: Db, claim: RoomClaim, row: ClaimedInjectionInsert): Promise<void> {
+  await db.insert(chatInjections).values({ ...row, chatId: claim.chatId });
+}
+
+/** Patch one injection of the claimed room. Returns whether it matched: an id from another room matches nothing. */
+export async function updateClaimedChatInjection(db: Db, claim: RoomClaim, id: ChatInjectionId, patch: InjectionPatch): Promise<boolean> {
+  const rows = await db
+    .update(chatInjections)
+    .set(patch)
+    .where(and(eq(chatInjections.id, id), eq(chatInjections.chatId, claim.chatId)))
+    .returning({ id: chatInjections.id });
+  return rows.length > 0;
+}
+
+/** Drop one injection of the claimed room. Returns whether a row went away. */
+export async function deleteClaimedChatInjection(db: Db, claim: RoomClaim, id: ChatInjectionId): Promise<boolean> {
+  const rows = await db
+    .delete(chatInjections)
+    .where(and(eq(chatInjections.id, id), eq(chatInjections.chatId, claim.chatId)))
+    .returning({ id: chatInjections.id });
+  return rows.length > 0;
+}
+
+/** Insert `row` into the claimed room unless it already holds the same text at the same placement. Returns the new
+ *  row, or `undefined` when one already exists (read it back with {@link findKeptInjection}). */
+export async function insertChatInjectionIfAbsent(db: Db, claim: RoomClaim, kept: Omit<KeptInjectionInsert, "chatId">): Promise<ChatInjectionRow | undefined> {
+  const row: KeptInjectionInsert = { ...kept, chatId: claim.chatId };
   const inserted = await db
     .insert(chatInjections)
     .select(

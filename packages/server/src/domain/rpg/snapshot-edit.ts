@@ -41,7 +41,7 @@
 // `snapshotStateBeforeSlot` (the state before a slot: the flush's write base + a regen turn's read base) — so
 // "which snapshot am I reasoning from, and what does a game with no rows read?" is answered in ONE place.
 
-import type { TurnKind } from "@orb/contracts/chat";
+import type { RoomClaim, TurnKind } from "@orb/contracts/chat";
 import type { RpgFieldLocks, RpgSnapshotState } from "@orb/contracts/rpg";
 import { rpgSnapshotStateSchema } from "@orb/contracts/rpg";
 import type { MessageId, MessageVariantId, RpgGameId, RpgSnapshotId } from "@orb/kit/ids";
@@ -72,8 +72,17 @@ import {
 import { defaultSnapshotState } from "./substrate/default-state.ts";
 import { applyLockedPatch, applyLockedPatchTracked, netChange, rebasePatchOntoHead, replacedWritePaths, sameSnapshotState } from "./substrate/merge.ts";
 
-/** The game a hand write lands on and chat's admission of its room, which the write's claim spends. */
-type HandWriteRoom = Pick<RpgAuthorized, "game" | "admission">;
+/** The game a hand write lands on and chat's admission of its room, which the write's claim spends after its refusals. */
+type AdmittedHandWrite = Pick<RpgAuthorized, "game" | "admission">;
+
+/** The game a turn's write lands on and the claim its turn took, which the flush writes under. */
+interface ClaimedTurnWrite {
+  readonly game: RpgGameRow;
+  readonly claim: RoomClaim;
+}
+
+/** Either licence; the write doors scope to the claim's room, so a game from another room writes nothing. */
+type HandWriteRoom = AdmittedHandWrite | ClaimedTurnWrite;
 
 /** The `committed` column's draft value — an UNcommitted TURN row is the only in-place-editable head. */
 const UNCOMMITTED = 0;
@@ -190,7 +199,7 @@ function toColumns(state: RpgSnapshotState): StateColumns {
  *  is the reachable case, and the merge-clear contract is right to write it: it is the CONTRACT, not the merge,
  *  that says which leaves clear. The refusal returns as data (never a wire reject — `inputs.ts`) and nothing is
  *  written, so the caller learns WHY instead of watching a value snap back. */
-export function applyHandEdit(ctx: RpgContext, room: HandWriteRoom, patch: Record<string, unknown>, locks: HandEditLocks = {}): Promise<HandEditResult> {
+export function applyHandEdit(ctx: RpgContext, room: AdmittedHandWrite, patch: Record<string, unknown>, locks: HandEditLocks = {}): Promise<HandEditResult> {
   return writeHandState(ctx, room, (head) => ({
     ok: true,
     state: applyLockedPatch(head.state, patch, null),
@@ -207,14 +216,14 @@ export function applyHandEdit(ctx: RpgContext, room: HandWriteRoom, patch: Recor
  *  a removal gesture can release exactly the pins its element carried (`dismissActor`, the `deleteQuest`
  *  symmetric-lock precedent), and it may REFUSE as data (an op naming a datum the head does not carry) before
  *  anything durable happens — no row, no slot, no locks. */
-export function writeHandState(ctx: RpgContext, room: HandWriteRoom, derive: (head: HandStateHead) => HandStateWrite): Promise<HandEditResult> {
+export function writeHandState(ctx: RpgContext, room: AdmittedHandWrite, derive: (head: HandStateHead) => HandStateWrite): Promise<HandEditResult> {
   return ctx.handWrites.run(room.game.id, () => writeOwnedHandState(ctx, room, derive));
 }
 
 /** The owned body of {@link writeHandState}. Ownership spans head resolution through the durable write: moving
  *  either side outside the callback reopens the same-head race this boundary exists to close. */
 async function writeOwnedHandState(ctx: RpgContext, room: HandWriteRoom, derive: (head: HandStateHead) => HandStateWrite): Promise<HandEditResult> {
-  const { game, admission } = room;
+  const { game } = room;
   const head = await resolveHead(ctx, game);
   const derived = derive({ state: head.state, locks: head.locks });
   if (!derived.ok) {
@@ -236,8 +245,9 @@ async function writeOwnedHandState(ctx: RpgContext, room: HandWriteRoom, derive:
   }
   const nextLocks: RpgFieldLocks = Object.fromEntries(lockedPaths);
   // A hand write is an explicit host write and claims the room (D166): here, after the derive and parse
-  // refusals above and before the durable write, so every hand door claims in the same place.
-  const claim = await ctx.claimChat(admission);
+  // refusals above and before the durable write, so every hand door claims in the same place. A flush's reconcile
+  // writes under the claim its turn took.
+  const claim = "claim" in room ? room.claim : await ctx.claimChat(room.admission);
   if (head.inPlace !== null) {
     // In-place on the live UNcommitted variant (this turn's draft head — swipe-consistent).
     await updateSnapshotState(ctx.db, claim, head.inPlace.variantId, { ...toColumns(nextState), fieldLocks: nextLocks });
@@ -246,12 +256,7 @@ async function writeOwnedHandState(ctx: RpgContext, room: HandWriteRoom, derive:
   // A COMMITTED head, a HAND-row head, or a turnless game must NOT be edited in place — that would corrupt a
   // locked-in past (a checkpoint's frozen state, a past swipe). CLONE FORWARD as a new HAND ROW (D124): no
   // message posted, no variant, ordered by the chat's tail slot. Nothing lands on the message plane at all.
-  await writeHandSnapshot(
-    ctx.db,
-    claim,
-    { state: nextState, fieldLocks: nextLocks },
-    { id: ctx.ids.snapshot(), gameId: game.id, chatId: game.chatId, now: ctx.now() },
-  );
+  await writeHandSnapshot(ctx.db, claim, { state: nextState, fieldLocks: nextLocks }, { id: ctx.ids.snapshot(), gameId: game.id, now: ctx.now() });
   return { ok: true };
 }
 
@@ -290,13 +295,13 @@ const OPENS_TAIL_SLOT: Readonly<Record<TurnKind, boolean>> = {
  *    • a later concurrent beat that already outranks the row gets this turn's state under its own change.
  *  The section awaits only database reads and writes and the claim, never a provider call, so a stuck turn
  *  cannot hold another turn's write behind it. */
-export function commitTurnWrite(ctx: RpgContext, room: HandWriteRoom, input: TurnWriteInput): Promise<TurnWriteOutcome> {
+export function commitTurnWrite(ctx: RpgContext, room: ClaimedTurnWrite, input: TurnWriteInput): Promise<TurnWriteOutcome> {
   return ctx.handWrites.run(room.game.id, () => commitOwnedTurnWrite(ctx, room, input));
 }
 
 /** The owned body of {@link commitTurnWrite}. It calls the un-serialized halves (`writeOwnedHandState`) because
  *  the chain is not re-entrant: a nested `writeHandState` would wait on a tail only this call can settle. */
-async function commitOwnedTurnWrite(ctx: RpgContext, room: HandWriteRoom, input: TurnWriteInput): Promise<TurnWriteOutcome> {
+async function commitOwnedTurnWrite(ctx: RpgContext, room: ClaimedTurnWrite, input: TurnWriteInput): Promise<TurnWriteOutcome> {
   const composed = await composeOnCurrentBase(ctx, room.game, input);
   const written = await writeStagedSnapshotAndJournal(ctx.db, composed.state, input.target, input.journal);
   if (!written.ok) {
@@ -411,7 +416,7 @@ interface WrittenTurnRow {
  *  and every path of this turn the later beat replaced is returned for the turn's tool-call record. */
 async function foldOwnedTurnWrite(
   ctx: RpgContext,
-  room: HandWriteRoom,
+  room: ClaimedTurnWrite,
   written: WrittenTurnRow,
   at: { readonly seq: number; readonly turn: TurnWriteInput["turn"] },
 ): Promise<TurnWriteFoldOutcome> {
@@ -451,7 +456,7 @@ async function foldOwnedTurnWrite(
  *  unwritten, and the section re-read its base before writing it. An element both wrote is the later beat's
  *  whole, so a field only this turn changed on it is replaced too, and recorded as such. Written onto the later
  *  head through the hand door's tail (in place on its uncommitted draft), with no lock added. */
-async function composeUnderLaterBeat(ctx: RpgContext, room: HandWriteRoom, written: WrittenTurnRow): Promise<TurnWriteFoldOutcome> {
+async function composeUnderLaterBeat(ctx: RpgContext, room: ClaimedTurnWrite, written: WrittenTurnRow): Promise<TurnWriteFoldOutcome> {
   let superseded: readonly string[] = [];
   const folded = await writeOwnedHandState(ctx, room, (later) => {
     const state = applyLockedPatch(written.state, rebasePatchOntoHead(netChange(written.seed, later.state), written.seed, written.state), null);

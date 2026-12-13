@@ -7,7 +7,7 @@ import type { CreateCheckpointParams } from "#src/domain/rpg/contract/params.ts"
 import type { RpgContext, RpgService } from "#src/domain/rpg/contract/service.ts";
 import { resolveHost } from "#src/domain/rpg/guard.ts";
 import { insertCheckpoint } from "#src/domain/rpg/persistence/checkpoints.ts";
-import { buildBookmarkSnapshotStatement, resolveSnapshotForTurn } from "#src/domain/rpg/persistence/snapshots.ts";
+import { resolveSnapshotForTurn } from "#src/domain/rpg/persistence/snapshots.ts";
 
 export function createCreateCheckpoint(ctx: RpgContext): Pick<RpgService, "createCheckpoint"> {
   async function createCheckpoint(params: CreateCheckpointParams): Promise<RpgCheckpointId> {
@@ -21,12 +21,7 @@ export function createCreateCheckpoint(ctx: RpgContext): Pick<RpgService, "creat
       const id = ctx.ids.checkpoint();
       const snapshotId = ctx.ids.snapshot();
       const now = ctx.now();
-      await insertCheckpoint(
-        ctx.db,
-        claim,
-        { id, gameId: game.id, snapshotId, label: params.label, trigger: "manual", createdAt: now },
-        buildBookmarkSnapshotStatement(ctx.db, head, { id: snapshotId, gameId: game.id, now }),
-      );
+      await insertCheckpoint(ctx.db, claim, { id, gameId: game.id, snapshotId, label: params.label, trigger: "manual", createdAt: now }, head);
       return id;
     });
   }

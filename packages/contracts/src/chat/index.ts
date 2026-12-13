@@ -506,6 +506,7 @@ export {
 export type {
   ChatRpgGameBirthPlan,
   ClaimChatOp,
+  DetachRpgPointer,
   ForkGameArgs,
   ForkGameOp,
   GameBirthCommittedOp,

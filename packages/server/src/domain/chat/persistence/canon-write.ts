@@ -838,16 +838,21 @@ export function editReasoningStatements(
 }
 
 /** Toggle a slot's `excludedFromPrompt` (`setMessageHidden`; the row survives, held out of assembly). A
- *  pure slot-flag write. */
-export function setMessageHiddenStatement(db: Db, messageId: MessageId, hidden: boolean): BatchStmt {
-  return batchStmt(db.update(messages).set({ excludedFromPrompt: hidden }).where(eq(messages.id, messageId)));
+ *  pure slot-flag write, scoped to the claimed room. */
+export function setMessageHiddenStatement(db: Db, claim: RoomClaim, messageId: MessageId, hidden: boolean): BatchStmt {
+  return batchStmt(
+    db
+      .update(messages)
+      .set({ excludedFromPrompt: hidden })
+      .where(and(eq(messages.id, messageId), eq(messages.chatId, claim.chatId))),
+  );
 }
 
 /** Current membership/selection and the exact read snapshot fence the whole-record replacement. */
 export function editToolCallsCasStatement(
   db: Db,
+  claim: RoomClaim,
   args: {
-    readonly chatId: ChatId;
     readonly userId: UserId;
     readonly hostRoles: readonly ParticipantRole[];
     readonly messageId: MessageId;
@@ -866,7 +871,7 @@ export function editToolCallsCasStatement(
     .where(
       and(
         eq(messages.id, args.messageId),
-        eq(messages.chatId, args.chatId),
+        eq(messages.chatId, claim.chatId),
         eq(messages.selectedVariantId, args.variantId),
         or(eq(messages.authorUserId, args.userId), inArray(chatParticipants.role, args.hostRoles)),
       ),
@@ -887,10 +892,10 @@ export function editToolCallsCasStatement(
     .returning({ id: messageVariants.id });
 }
 
-/** Delete a set of slots (`deleteMessages`; message_variants cascade on the slot delete). Scoped to
- *  `chatId` so a stray foreign id can never delete another room's row. */
-export function deleteMessagesStatement(db: Db, chatId: ChatId, messageIds: readonly MessageId[]): BatchStmt {
-  return batchStmt(db.delete(messages).where(and(eq(messages.chatId, chatId), inArray(messages.id, [...messageIds]))));
+/** Delete a set of slots (`deleteMessages`; message_variants cascade on the slot delete). Scoped to the
+ *  claimed room so a stray foreign id can never delete another room's row. */
+export function deleteMessagesStatement(db: Db, claim: RoomClaim, messageIds: readonly MessageId[]): BatchStmt {
+  return batchStmt(db.delete(messages).where(and(eq(messages.chatId, claim.chatId), inArray(messages.id, [...messageIds]))));
 }
 
 /** The `reattributeMessages` gate as a retained-fence term: `characterId` holds a present character seat of `chatId`
@@ -932,14 +937,14 @@ export function restampChatCharacterStatement(db: Db, chatId: ChatId, fromCharac
 }
 
 /** Re-stamp a set of slots' `personaId` (the authoring-persona / `{{user}}` axis — `reattributePersona`;
- *  author-or-host per row). Scoped to `chatId` AND `role = 'user'` — an assistant/system row is never
+ *  author-or-host per row). Scoped to the claimed room AND `role = 'user'` — an assistant/system row is never
  *  re-stamped even if its id slips into the set. */
-export function reattributePersonaStatement(db: Db, chatId: ChatId, messageIds: readonly MessageId[], personaId: PersonaId): BatchStmt {
+export function reattributePersonaStatement(db: Db, claim: RoomClaim, messageIds: readonly MessageId[], personaId: PersonaId): BatchStmt {
   return batchStmt(
     db
       .update(messages)
       .set({ personaId })
-      .where(and(eq(messages.chatId, chatId), inArray(messages.id, [...messageIds]), eq(messages.role, "user"))),
+      .where(and(eq(messages.chatId, claim.chatId), inArray(messages.id, [...messageIds]), eq(messages.role, "user"))),
   );
 }
 
@@ -948,8 +953,8 @@ export function reattributePersonaStatement(db: Db, chatId: ChatId, messageIds: 
  *  {@link setMessageSeqStatement}), so a contiguous reorder never transiently violates the seq unique. */
 export function shiftSeqRangeStatement(
   db: Db,
+  claim: RoomClaim,
   params: {
-    readonly chatId: ChatId;
     readonly lo: number;
     readonly hi: number;
     readonly by: number;
@@ -959,13 +964,18 @@ export function shiftSeqRangeStatement(
     db
       .update(messages)
       .set({ seq: sql`${messages.seq} + ${params.by}` })
-      .where(and(eq(messages.chatId, params.chatId), gte(messages.seq, params.lo), lte(messages.seq, params.hi))),
+      .where(and(eq(messages.chatId, claim.chatId), gte(messages.seq, params.lo), lte(messages.seq, params.hi))),
   );
 }
 
-/** Stamp one slot's final `seq` by id (the `moveMessage` re-sequence phase 2). */
-export function setMessageSeqStatement(db: Db, messageId: MessageId, seq: number): BatchStmt {
-  return batchStmt(db.update(messages).set({ seq }).where(eq(messages.id, messageId)));
+/** Stamp one slot's final `seq` by id (the `moveMessage` re-sequence phase 2), scoped to the claimed room. */
+export function setMessageSeqStatement(db: Db, claim: RoomClaim, messageId: MessageId, seq: number): BatchStmt {
+  return batchStmt(
+    db
+      .update(messages)
+      .set({ seq })
+      .where(and(eq(messages.id, messageId), eq(messages.chatId, claim.chatId))),
+  );
 }
 
 /**

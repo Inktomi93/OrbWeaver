@@ -75,7 +75,8 @@ export function createRpgChatOps(input: RpgAssemblyContext): RpgChatOps {
   // owns the owner-scoped `cancel` the chat `abort` verb reaches through). One registry, because "which rounds
   // are in flight" is the same question both answer — see `flush-barrier.ts` for why the turn's own signal
   // cannot serve here.
-  function onTurnCompleted({ chatId, messageId, variantId, turnId, turn, admission }: RpgTurnCompletedParams<RpgTurnContext>): Promise<void> {
+  function onTurnCompleted({ claim, messageId, variantId, turnId, turn }: RpgTurnCompletedParams<RpgTurnContext>): Promise<void> {
+    const { chatId } = claim;
     const runFlush = async (signal: AbortSignal): Promise<void> => {
       const game = await findEngagedGame(chatId); // disengaged ⇒ no state round, no snapshot write
       if (game === undefined) {
@@ -84,7 +85,7 @@ export function createRpgChatOps(input: RpgAssemblyContext): RpgChatOps {
       const mode: RpgExtractionMode = game.config.extractionMode;
       // `turn` is the character turn's already-resolved route + consent verdict — the state round rides it
       // (F1: no second `resolveRole`, no force-stamped consent; F2: the readonly gate reads this capability).
-      await flushTurn(ctx, game, mode, { turnId, messageId, variantId, turnConnection: turn, signal, admission });
+      await flushTurn(ctx, game, mode, { turnId, messageId, variantId, turnConnection: turn, signal, claim });
     };
     return ctx.flushBarrier.register({ chatId, ownerUserId: turn.triggeredBy, turnSignal: turn.signal, run: runFlush });
   }

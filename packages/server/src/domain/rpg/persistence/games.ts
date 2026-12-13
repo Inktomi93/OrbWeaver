@@ -14,9 +14,10 @@ import { batchStmt } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId, PresetId, RpgGameId } from "@orb/kit/ids";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { RpgStateCorruptError } from "../contract/errors.ts";
 import type { NewRpgGame, RpgGameRow } from "../contract/service.ts";
+import { gameOutsideClaim } from "./claimed-game.ts";
 
 const LIMIT_ONE = 1;
 
@@ -73,12 +74,20 @@ export function setGmPresetStatement(db: Db, id: RpgGameId, presetId: PresetId, 
 }
 
 /** Patch the game's mutable columns (the config write door + the `gmPresetId` knob — the verb gates, W1b).
- *  `updatedAt` is caller-supplied (injected clock, no ambient `Date.now`). */
+ *  `updatedAt` is caller-supplied (injected clock, no ambient `Date.now`). The row must be the claimed room's game; any
+ *  other game, gone or foreign, is refused as not-found. */
 export async function updateGame(
   db: Db,
-  _claim: RoomClaim,
+  claim: RoomClaim,
   id: RpgGameId,
   patch: Partial<Pick<NewRpgGame, "config" | "gmPresetId" | "status" | "gmUserId" | "sessionNumber" | "updatedAt">>,
 ): Promise<void> {
-  await db.update(rpgGames).set(patch).where(eq(rpgGames.id, id));
+  const rows = await db
+    .update(rpgGames)
+    .set(patch)
+    .where(and(eq(rpgGames.id, id), eq(rpgGames.chatId, claim.chatId)))
+    .returning({ id: rpgGames.id });
+  if (rows.length === 0) {
+    throw gameOutsideClaim(claim);
+  }
 }

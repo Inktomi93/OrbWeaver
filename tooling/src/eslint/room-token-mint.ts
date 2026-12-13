@@ -43,21 +43,9 @@ export const ROOM_TOKEN_MINT_SITES: Readonly<Record<"mintRoomAdmission" | "mintR
     },
     { path: "packages/server/src/domain/chat/verbs/post-narrator-message.ts", name: "postNarratorMessage", reason: CALLER_GATED_REASON },
     { path: "packages/server/src/domain/chat/verbs/set-rpg-pointer.ts", name: "setRpgPointer", reason: CALLER_GATED_REASON },
-    {
-      path: "packages/server/src/domain/chat/engine/engine.ts",
-      name: "fireRpgTurnCompleted",
-      reason:
-        "a stand-in until the engine carries the turn verb's own token: a turn reaches onTurnCompleted only after its verb claimed the room (resolveTurnBase, commitUserTurn, forceCharacterTurn, resolveRequestTurn, and the deferred drain, whose pending row exists only after commitUserTurn claimed); remove this site when the engine takes the token",
-    },
   ],
   mintRoomClaim: [{ path: "packages/server/src/domain/chat/verbs/claim-chat.ts", name: "claim", reason: "the claim op, once the room's claim has settled" }],
   mintClaimExempt: [
-    {
-      path: "packages/server/src/domain/chat/verbs/set-rpg-pointer.ts",
-      name: "setRpgPointer",
-      reason:
-        "the host-pressed detach keeps the behaviour it had before the room tokens, which never claimed; whether it is an explicit host write that D166 (`docs/adr/0166-a-chat-row-exists-from-the-creation-click.md`) says claims is an open decision",
-    },
     {
       path: "packages/server/src/domain/chat/verbs/turn.ts",
       name: "restoreContinue",
