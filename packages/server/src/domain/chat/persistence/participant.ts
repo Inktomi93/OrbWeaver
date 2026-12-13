@@ -193,6 +193,13 @@ export function setPendingHostStatement(
     .where(eq(chats.id, params.chatId));
 }
 
+/** Clear the pending host-handoff nominee and its offer together, unexecuted. The swap clears them when the nominee
+ *  accepts, and a host's self-leave clears them in the batch that stamps the leave: a nomination is the present host's
+ *  offer, so it never outlives that host. */
+export function clearPendingHostStatement(db: Db, params: { readonly chatId: ChatId; readonly now: number }): BatchStmt {
+  return db.update(chats).set({ pendingHostUserId: null, pendingHandoffOffer: null, updatedAt: params.now }).where(eq(chats.id, params.chatId));
+}
+
 /** Re-point ONE present character seat at a different card, unexecuted — the handoff COPY's replacement for
  *  the D64 drop. IN PLACE, deliberately: the seat row keeps its `joinSeq` era, its `talkativeness`/`disabled`
  *  knobs and its identity, so the copied seated character occupies exactly the history the original did. Present-only
@@ -222,14 +229,7 @@ export function acceptHostHandoffSwapStatements(
       .update(chatParticipants)
       .set({ role: "host" })
       .where(and(eq(chatParticipants.chatId, params.chatId), eq(chatParticipants.userId, params.nomineeUserId), isNull(chatParticipants.leftSeq))),
-    db
-      .update(chats)
-      .set({
-        pendingHostUserId: null,
-        pendingHandoffOffer: null,
-        updatedAt: params.now,
-      })
-      .where(eq(chats.id, params.chatId)),
+    clearPendingHostStatement(db, params),
   ];
 }
 

@@ -51,7 +51,7 @@ async function gmPresetStatements(ctx: RpgContext, game: NonNullable<Awaited<Ret
   if (await ctx.resolvePresetOwned(game.gmPresetId, args.newHostUserId)) {
     return [];
   }
-  if (args.copyGmPreset && args.oldHostUserId !== null) {
+  if (args.copyGmPreset) {
     const copy = await ctx.copyPresetToUser({ fromOwnerId: args.oldHostUserId, toUserId: args.newHostUserId, presetId: game.gmPresetId });
     if (copy !== null) {
       return [setGmPresetStatement(ctx.db, game.id, copy, ctx.now())];

@@ -1,0 +1,79 @@
+// A host handoff is the nominating host's offer: once that host leaves, removes their own seat or is disabled, the
+// nominee's accept is refused, and while the host is present and enabled the same nomination is accepted.
+// @subject packages/server/src/domain/chat/guard.ts
+// @subject packages/server/src/domain/chat/verbs/participants.ts
+// @subject packages/server/src/domain/chat/persistence/participant.ts
+
+import type { Principal } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import type { ChatId } from "@orb/kit/ids";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed";
+import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
+
+// Invites are multi-human verbs, so the root runs a multi-human auth mode.
+const MULTI_HUMAN = { env: { [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" } } as const;
+
+interface NominatedRoom {
+  readonly admin: Principal;
+  readonly host: Principal;
+  readonly nominee: Principal;
+  readonly chatId: ChatId;
+}
+
+// The host is not the box owner, so the owner can disable them.
+async function nominatedRoom(root: ServerTestHarness): Promise<NominatedRoom> {
+  const admin = await root.principalFor(root.ownerId);
+  const host = await root.principalFor((await root.actor()).id);
+  const nominee = await root.principalFor((await root.actor()).id);
+  const room = await (await root.internalCallerFor(host.userId)).chat.startChat({ characterIds: [], opening: "none" });
+  const chatId = room.chat.id;
+  const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: nominee.handle } });
+  await (await root.internalCallerFor(nominee.userId)).invites.acceptInvite({ inviteId: invite.inviteId });
+  await root.services.chat.nominateHostHandoff({ principal: host, chatId, userId: nominee.userId, offer: { copyCharacters: true, copyGmPreset: false } });
+  expect((await root.services.chat.getChat({ principal: nominee, chatId })).pendingHostUserId).toBe(nominee.userId);
+  return { admin, host, nominee, chatId };
+}
+
+async function hostOf(root: ServerTestHarness, room: NominatedRoom): Promise<readonly unknown[]> {
+  const { participants } = await (await root.internalCallerFor(room.nominee.userId)).chat.getChat({ chatId: room.chatId });
+  return participants.filter((seat) => seat.role === "host" && seat.leftSeq === null).map((seat) => seat.userId);
+}
+
+test("a host's self-leave clears their nomination, and the nominee's accept is refused", async () => {
+  await using root = await createServerHarness(MULTI_HUMAN);
+  const room = await nominatedRoom(root);
+  await root.services.chat.selfLeave({ principal: room.host, chatId: room.chatId });
+  expect((await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId })).pendingHostUserId).toBeNull();
+  await expect(root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId })).rejects.toMatchObject({
+    code: CHAT_OP_CODES.notTurnOwner,
+  });
+  expect(await hostOf(root, room)).toEqual([]);
+});
+
+test("a host who removed their own seat leaves no offer: the nomination stands, and the accept is refused", async () => {
+  await using root = await createServerHarness(MULTI_HUMAN);
+  const room = await nominatedRoom(root);
+  await root.services.chat.kick({ principal: room.host, chatId: room.chatId, userId: room.host.userId });
+  expect((await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId })).pendingHostUserId).toBe(room.nominee.userId);
+  await expect(root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId })).rejects.toMatchObject({
+    code: CHAT_OP_CODES.handoffHostGone,
+  });
+  expect(await hostOf(root, room)).toEqual([]);
+});
+
+test("a disabled host's nomination is refused, and the same nomination is accepted once the host is enabled again", async () => {
+  await using root = await createServerHarness(MULTI_HUMAN);
+  const room = await nominatedRoom(root);
+  await root.services.admin.setEnabled({ principal: room.admin, userId: room.host.userId, enabled: false });
+  await expect(root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId })).rejects.toMatchObject({
+    code: CHAT_OP_CODES.handoffHostGone,
+  });
+  expect(await hostOf(root, room)).toEqual([room.host.userId]);
+
+  await root.services.admin.setEnabled({ principal: room.admin, userId: room.host.userId, enabled: true });
+  await root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId });
+  expect(await hostOf(root, room)).toEqual([room.nominee.userId]);
+  expect((await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId })).pendingHostUserId).toBeNull();
+});

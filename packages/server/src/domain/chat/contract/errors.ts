@@ -64,6 +64,9 @@ export const CHAT_OP_CODES = {
   /** An abort called by a member who does not own the in-flight turn (`turn-owner` — the
    *  rollback-theft defense; a host aborting a member's turn is refused). */
   notTurnOwner: "not_turn_owner",
+  /** The nominee accepted a host handoff whose nominating host is no longer a present, enabled host: the offer was
+   *  theirs, so it lapses with them. Thrown only to the nominee, a present member who already reads the roster. */
+  handoffHostGone: "handoff_host_gone",
   /** `reattributePersona` targeted a non-USER slot (assistant/system) — only a user message carries an
    *  authoring persona (the `{{user}}` subject). A coded validation refusal on a KNOWN membership (the caller
    *  cleared the per-row author-or-host gate), never a NOT_FOUND collapse. */

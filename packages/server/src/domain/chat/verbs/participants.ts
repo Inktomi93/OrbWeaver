@@ -54,7 +54,7 @@ import { batchLed, batchMany } from "@orb/db/query";
 import type { DatabaseHandle, StatementToken } from "@orb/db/wiring";
 import { databaseForOwner, statementForOwner, statementToken } from "@orb/db/wiring-owner";
 import { DomainNotFoundError } from "@orb/kit/errors";
-import type { CharacterId, ChatId, ChatParticipantId, PersonaId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, ChatParticipantId, ConsentingHostId, PersonaId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { captureParticipantRole } from "#primitives/role-data";
@@ -92,6 +92,7 @@ import { buildGreetingSeed } from "../persistence/greeting-seed.ts";
 import { clearHandoffResumptionStatement, insertHandoffResumptionStatement } from "../persistence/handoff-resume.ts";
 import {
   acceptHostHandoffSwapStatements,
+  clearPendingHostStatement,
   insertParticipants,
   markParticipantLeftStatement,
   markUserLeft,
@@ -106,7 +107,6 @@ import type { SaveGreetingTexts } from "../substrate/greeting-regex.ts";
 import { viewerHoldsHost } from "../substrate/member-visibility.ts";
 import { assertForcedCharacterMember, classifyParticipant } from "../substrate/participant-actor.ts";
 import { REMOVED_CHARACTER_LABEL } from "../substrate/participant-name.ts";
-import { hostUserIdOf } from "../substrate/participants-host.ts";
 import { regexAllowOf } from "../substrate/regex-tier.ts";
 import { appendRetainedChatRebaseDeltas, appendStatsDeltas, canonMessageDelta, seatChatDelta } from "../substrate/stats-delta.ts";
 
@@ -159,8 +159,8 @@ type ParticipantVerbs = Pick<
   | "acceptHostHandoff"
 >;
 
-async function commitStatsFencedChatUpdate(ctx: ChatContext, ownerId: UserId, statement: BatchStmt): Promise<void> {
-  const statements = [statement];
+async function commitStatsFencedChatUpdate(ctx: ChatContext, ownerId: UserId, ...update: BatchStmt[]): Promise<void> {
+  const statements = [...update];
   ctx.bumpStatsCanonVersion(statements, ctx.db, ownerId);
   await ctx.db.batch(batchMany(statements));
 }
@@ -1090,9 +1090,17 @@ function createSelfLeave(ctx: ChatContext, emit: EmitChatEvent, releaseWaiting: 
     const { role } = await requireParticipant(ctx, principal, chatId);
     const at = ctx.now();
     const leftSeq = await loadMaxMessageSeq(ctx.db, chatId);
-    await markUserLeft(ctx.db, chatId, principal.userId, leftSeq);
     if (viewerHoldsHost({ role })) {
-      await commitStatsFencedChatUpdate(ctx, principal.userId, ctx.db.update(chats).set({ archived: true, updatedAt: at }).where(eq(chats.id, chatId)));
+      // The nomination is this host's offer, so it ends with their leave in the same batch.
+      await commitStatsFencedChatUpdate(
+        ctx,
+        principal.userId,
+        markUserLeftStatement(ctx.db, chatId, principal.userId, leftSeq),
+        ctx.db.update(chats).set({ archived: true, updatedAt: at }).where(eq(chats.id, chatId)),
+        clearPendingHostStatement(ctx.db, { chatId, now: at }),
+      );
+    } else {
+      await markUserLeft(ctx.db, chatId, principal.userId, leftSeq);
     }
     await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     releaseWaiting({ chatId, actorUserId: principal.userId });
@@ -1173,29 +1181,21 @@ async function completeHandoffResumption(ctx: ChatContext, emit: EmitChatEvent, 
 async function commitHandoffSwap(
   ctx: ChatContext,
   statements: BatchStmt[],
-  args: { readonly chatId: ChatId; readonly oldHostUserId: UserId | null; readonly newHost: Principal },
+  args: { readonly chatId: ChatId; readonly oldHostUserId: ConsentingHostId; readonly newHost: Principal },
   predicate?: SQL,
 ): Promise<void> {
-  if (args.oldHostUserId !== null) {
-    ctx.bumpStatsCanonVersion(statements, ctx.db, args.oldHostUserId);
-  }
-  if (args.oldHostUserId !== args.newHost.userId) {
-    ctx.bumpStatsCanonVersion(statements, ctx.db, args.newHost.userId);
-  }
+  ctx.bumpStatsCanonVersion(statements, ctx.db, args.oldHostUserId);
+  ctx.bumpStatsCanonVersion(statements, ctx.db, args.newHost.userId);
   try {
-    if (args.oldHostUserId !== null && args.oldHostUserId !== args.newHost.userId) {
-      await ctx.emitNotification(
-        {
-          type: "handoff-accepted",
-          recipientUserId: args.oldHostUserId,
-          chatId: args.chatId,
-          newHostHandle: args.newHost.handle,
-        },
-        statements.map(statementToken),
-      );
-      return;
-    }
-    await ctx.db.batch(batchMany(statements));
+    await ctx.emitNotification(
+      {
+        type: "handoff-accepted",
+        recipientUserId: args.oldHostUserId,
+        chatId: args.chatId,
+        newHostHandle: args.newHost.handle,
+      },
+      statements.map(statementToken),
+    );
   } catch (error) {
     if (
       predicate !== undefined &&
@@ -1282,10 +1282,9 @@ function createAcceptHostHandoff(ctx: ChatContext, emit: EmitChatEvent): ChatSer
       await completeHandoffResumption(ctx, emit, acceptance.resumption, acceptance.admission);
       return;
     }
-    const { offer, admission } = acceptance;
-    // The previous host (for the post-swap notification) may be absent if they left after nominating.
+    // The outgoing host is the present, enabled host the gate proved: the nomination is their offer.
+    const { offer, admission, outgoingHostUserId: oldHostUserId } = acceptance;
     const participants = await loadParticipants(ctx.db, chatId);
-    const oldHostUserId = hostUserIdOf(participants);
     const plan = await resolveHandoffCopyPlan(ctx, { chatId, oldHostUserId, nomineeUserId: principal.userId, offer, participants });
     const repointed = new Set(plan.seats.map((s) => s.participantId));
     // The D64 drop, minus whatever the offer just rescued: a seat now pointing at the nominee's own copy
@@ -1321,7 +1320,6 @@ function createAcceptHostHandoff(ctx: ChatContext, emit: EmitChatEvent): ChatSer
       ...plan.bookRepoint,
       ...plan.regexRepoint,
       // D64: after the re-points, every chat book, script and document the new host does not own leaves the room.
-      // Keyed on the new host, not the old one, so a host who left after nominating takes theirs too.
       statementForOwner(ctx.detachHandoffBooks({ chatId, hostUserId: principal.userId })),
       statementForOwner(ctx.detachHandoffRegexScripts({ chatId, hostUserId: principal.userId })),
       statementForOwner(ctx.detachHandoffDocuments({ chatId, hostUserId: principal.userId })),
@@ -1435,7 +1433,7 @@ const EMPTY_COPY_PLAN: HandoffCopyPlan = { seats: [], cardCopies: [], bookRepoin
  *  seated characters had just been dropped, with nothing to show for the offer they accepted. */
 async function executeHandoffCopy(
   ctx: ChatContext,
-  params: { readonly chatId: ChatId; readonly oldHostUserId: UserId; readonly nomineeUserId: UserId },
+  params: { readonly chatId: ChatId; readonly oldHostUserId: ConsentingHostId; readonly nomineeUserId: UserId },
   seats: readonly PresentCharacterSeat[],
 ): Promise<HandoffCopyPlan> {
   const { chatId, oldHostUserId, nomineeUserId } = params;
@@ -1525,24 +1523,22 @@ async function previewHandoffCopyPlan(
 }
 
 /** The ONE door the accept calls: decide whether the offer applies at all, resolve the candidate seats, and
- *  execute the library half. Returns {@link EMPTY_COPY_PLAN} for every accept that copies nothing.
+ *  execute the library half. Returns {@link EMPTY_COPY_PLAN} for an offer that copies no characters.
  *
- *  The copy needs a DEPARTING HOST to derive ownership from. If they already left the room (a host who
- *  nominated and then walked), there is nobody whose property this is — the offer degrades to the built D64
- *  drop rather than reading cards under a guess. A nominee accepting their OWN nomination as sitting host
- *  (the hostless-room heal) likewise copies nothing: there is no transfer of property to make. */
+ *  The copy reads the outgoing host's property, so it takes the host the accept gate proved present and enabled: a
+ *  host who left or stands as departed has no offer left to execute. */
 async function resolveHandoffCopyPlan(
   ctx: ChatContext,
   params: {
     readonly chatId: ChatId;
-    readonly oldHostUserId: UserId | null;
+    readonly oldHostUserId: ConsentingHostId;
     readonly nomineeUserId: UserId;
     readonly offer: HandoffOffer;
     readonly participants: readonly ParticipantRow[];
   },
 ): Promise<HandoffCopyPlan> {
   const { chatId, oldHostUserId, nomineeUserId, offer, participants } = params;
-  if (!offer.copyCharacters || oldHostUserId === null || oldHostUserId === nomineeUserId) {
+  if (!offer.copyCharacters) {
     return EMPTY_COPY_PLAN;
   }
   const seats = await resolvePresentCharacterSeats(ctx, oldHostUserId, nomineeUserId, participants);

@@ -24,13 +24,16 @@ import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "./contract
 import type { HandoffAcceptance } from "./contract/handoff-barrier.ts";
 import type { ParticipantRow } from "./contract/participant-row.ts";
 import { loadHandoffResumption } from "./persistence/handoff-resume.ts";
+import { loadParticipants } from "./persistence/participants-read.ts";
 import { loadMemberChat, loadPendingHandoff } from "./persistence/queries.ts";
 import { assertAuthorOrHost, assertHost, assertParticipant, resolveHistoryFloorSeq } from "./substrate/auth/index.ts";
 import { hostSeatOf } from "./substrate/participants-host.ts";
+import { hostConsentOf } from "./substrate/participants-humans.ts";
 import { mintRoomAdmission } from "./substrate/room-tokens.ts";
 
 /** The chokepoint's deps: the DB read (`loadMemberChat`) + the injected `can()` decision seam. */
 type GuardCtx = Pick<ChatContext, "db" | "can">;
+type HandoffGuardCtx = GuardCtx & Pick<ChatContext, "resolveUserEnabled">;
 
 /** The loaded present-membership (the `loadMemberChat` hit) — the chat row + the caller's `host|member`
  *  role + their own join horizon. Reuses the persistence query's inferred return (the `provision-identity`
@@ -72,8 +75,10 @@ export async function requireHost(ctx: GuardCtx, principal: Principal, chatId: C
   return membership;
 }
 
-/** The same nominee/resumption authority gates both admission and the actual transfer. */
-export async function requireHandoffAcceptance(ctx: GuardCtx, principal: Principal, chatId: ChatId): Promise<HandoffAcceptance> {
+/** The same nominee/resumption authority gates both admission and the actual transfer. A pending accept also needs the
+ *  nominating host: the present host is the one who nominated, since only the host nominates and the swap clears the
+ *  nomination, and a host who left, was disabled or was deleted stands as departed, so their offer lapses. */
+export async function requireHandoffAcceptance(ctx: HandoffGuardCtx, principal: Principal, chatId: ChatId): Promise<HandoffAcceptance> {
   const { admission } = await requireParticipant(ctx, principal, chatId);
   const resumable = await loadHandoffResumption(ctx.db, chatId);
   if (resumable !== null) {
@@ -82,11 +87,15 @@ export async function requireHandoffAcceptance(ctx: GuardCtx, principal: Princip
     }
     return { kind: "resume", resumption: resumable, admission };
   }
-  const { pendingHostUserId, offer } = await loadPendingHandoff(ctx.db, chatId);
-  if (pendingHostUserId === null || pendingHostUserId !== principal.userId) {
+  const pending = await loadPendingHandoff(ctx.db, chatId);
+  if (pending.kind === "none" || pending.nomineeUserId !== principal.userId) {
     throw new ChatOperationError(CHAT_OP_CODES.notTurnOwner, `chat ${chatId}: only the nominated member may accept the host handoff`);
   }
-  return { kind: "pending", offer, admission };
+  const consent = await hostConsentOf(ctx, await loadParticipants(ctx.db, chatId));
+  if (consent.kind !== "consents") {
+    throw new ChatOperationError(CHAT_OP_CODES.handoffHostGone, `chat ${chatId}: the host who nominated you is no longer hosting, so the handoff lapsed`);
+  }
+  return { kind: "pending", offer: pending.offer, admission, outgoingHostUserId: consent.hostUserId };
 }
 
 /**
