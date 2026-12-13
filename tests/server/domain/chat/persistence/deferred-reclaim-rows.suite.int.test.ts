@@ -12,6 +12,7 @@ import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedChatInvite } from "@orb/testkit/node/composed";
 import { and, eq, isNull } from "drizzle-orm";
+import { ChatNotFoundError } from "#server/domain/chat/contract/errors.ts";
 import { invitePerson, messageText } from "../persona-cache-physical.ts";
 import { B_CHAT_MODEL, B_HOST_KEY, saveSpeakerConnection, speakerInputs, speakerRoom } from "../verbs/speaker-funding-physical.ts";
 
@@ -207,6 +208,17 @@ test("public host self-leave permanently drops the owed row and notifies its act
     { type: "deferred-turn-dropped", recipientUserId: member.userId, chatId: h.chatId, reason: "chat-gone" },
   ]);
   expect((await h.root.services.notifications.list({ principal: h.owner })).items.filter((item) => item.type === "deferred-turn-dropped")).toEqual([]);
+  expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toEqual([]);
+});
+
+test("after the host leaves, a member's press for the owed tail is refused and runs nothing on the departed host's account", async () => {
+  await using room = await speakerRoom({}, { characters: [ARIA], group: LIST });
+  const { h } = room;
+  const member = await invitePerson(h);
+  await queue(room, member);
+  await h.root.services.chat.selfLeave({ principal: h.owner, chatId: h.chatId });
+  await expect(h.root.services.chat.replyToTail({ principal: member, chatId: h.chatId, timeZone: UTC_TIME_ZONE })).rejects.toBeInstanceOf(ChatNotFoundError);
+  expect(await assistants(room)).toEqual([]);
   expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toEqual([]);
 });
 

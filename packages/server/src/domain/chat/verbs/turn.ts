@@ -3006,8 +3006,9 @@ async function runDeferredRound(
   const room = await loadRoom(ctx, row.chatId, chat.anchorPersonaId, row.runAsUserId); // hostless/gone → chat-gone drop; frozen host disabled or left → consent drop
   // The consent read proved the row's frozen host, so the triple funds that same id with its proof attached.
   const identity = { triggeredBy: row.triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
-  // The round runs as the frozen host, so the host's present seat is its gate; the claim is a no-op, because the user
-  // line this round answers claimed the room when it committed.
+  // The round runs as the frozen host, so the host's present seat is its gate. The consent read above already refused a
+  // host who left (D332 settles a handoff's owed rounds before the swap), so this refuses only a leave between the two
+  // reads. The claim is a no-op: the user line this round answers claimed the room when it committed.
   const host = await deps.getMembership(row.chatId, room.hostUserId);
   if (host === null) {
     throw new ChatNotFoundError(row.chatId);
