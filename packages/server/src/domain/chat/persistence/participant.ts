@@ -18,13 +18,14 @@
 // re-read the roster afterwards rather than trusting the id they minted.
 
 import type { HandoffOffer } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { chatInvites, chatParticipants, chats, messages } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
 import type { CharacterId, ChatId, ChatInviteId, ChatParticipantId, PersonaId, UserId } from "@orb/kit/ids";
 import type { AnyColumn, SQL } from "drizzle-orm";
-import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import type { ParticipantInsertRow } from "../contract/participant-row.ts";
 
 /** Bulk-insert participant rows (the initial host+character roster, or a host adding a character). */
@@ -131,7 +132,7 @@ export function markChatSharedAfterSeatStatement(db: Db, params: { readonly invi
         sql`${roomId} = (select ${chatInvites.chatId} from ${chatInvites} where ${chatInvites.id} = ${params.inviteId})`,
         sql`exists (select 1 from ${chatParticipants} where ${chatParticipants.chatId} = ${roomId} and ${and(
           eq(chatParticipants.userId, params.userId),
-          eq(chatParticipants.role, "member"),
+          notInArray(chatParticipants.role, [...HOST_ROLES]),
           isNull(chatParticipants.leftSeq),
         )})`,
       ),
@@ -217,7 +218,7 @@ export function acceptHostHandoffSwapStatements(
     db
       .update(chatParticipants)
       .set({ role: "member" })
-      .where(and(eq(chatParticipants.chatId, params.chatId), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq))),
+      .where(and(eq(chatParticipants.chatId, params.chatId), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq))),
     db
       .update(chatParticipants)
       .set({ role: "host" })
