@@ -13,11 +13,15 @@ pnpm unwired graph-sites --files=<prefix> --type='<path>#<TypeName>' --out=<scra
 - A member target also lists its quoted spellings the checker ties to it, and each constant that spells it with the element accesses that constant keys. This pass needs a git checkout; `stringKeys` says whether it ran.
 - A type target lists the type's own references, then every identifier and call the checker types as it, and every string literal its context types as it.
 - Each site carries `key`, `kind`, `context`, `hides`, and a `rowKey` at a declaration, import or export. The JSON header holds the key rule and the kind list.
-- `textOnly` lists each in-scope line that spells the name and holds no site. Explain each one, as you explain an ast-grep difference.
+- `textOnly` lists each occurrence of the name on a line that holds no site, by the literal search's kinds (`HIT_KINDS` in `tooling/src/unwired/literal-hits.ts`): a string, a template, a comment, a doc comment, a doc, a config key or value, and the rest. TypeScript lines keep to `--files`. Every other file counts across the tracked tree, grouped by extension, since a doc, a style sheet or a config is where a text control finds what the checker cannot. Explain each one; a string is what a rename misses.
+- The text pass prints what it read: the tracked files searched, the files matched, the ignored paths left out and the `git grep` it ran.
 - `control` must be `declaration-found` when the target's file is in scope. Any other value means the run has no verdict.
 - `--in-scope=ctx,deps` lists, per site, the names the checker resolves at it. Use it to choose a binder or a `$IN_SCOPE` name.
 - `--check=<file>` takes the keys a codemod touched, one per line. It prints `confirmed`, `refuted` or `unresolved` for each, and exits 1 on any refuted or unresolved key.
 - `--coupled` builds the whole graph first, then lists each declaration the graph ties the target to: twins, overrides, `satisfies` checks, derivations, flows and column flows. A codemod that changes the target changes these too. `coupledLeftOut` names each relation the closure does not follow.
+- `--coupled` peaks near 31 GB on the whole tree (Node 17.6 GB, compiler 13.6 GB). Only main runs it, and it runs alone.
+- `--reconcile=<dry run jsonl>` joins the codemod's keyed matches with the plan. `--explained=<file>` holds one `<key> <reason>` line for each one-sided key. The codemod skill's dry-run step shows the run.
+- `--provenance` blames each site and text-only line: the commit that last wrote it, its date, its subject and its `Closes:` and `Refs:` ids, with the enclosing symbol path and `--context=<n>` lines on each side. Blame walks past sweeps (a merge, a codemod, a format pass, or a commit over `--sweep-files=<n>` files) unless `--no-ignore-sweeps` is given. The `profile blame` line prints the files blamed, the wall time and the sweeps passed.
 - `--trial=<dry run jsonl> --trial-target=<the dry run's -t>` loads a dry run's edits into a throwaway snapshot. It reports each new error with its kind, the edited file that causes it, and the planned site it sits on.
 
 ### The site key

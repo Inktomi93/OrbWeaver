@@ -154,6 +154,13 @@ const GREP_BUFFER = 268_435_456;
 // `s`: the text runs to the end of the line, a CRLF file's trailing `\r` and a U+2028 inside it included.
 const HIT_LINE = /^([^:]+):(\d+):(.*)$/su;
 
+/** The flags every {@link gitGrep} passes. `-I`: a binary match prints `Binary file <path> matches`, which names no line
+ *  and no text. */
+export const GIT_GREP_FLAGS = ["-n", "-I"] as const;
+/** The flags {@link searchLiterals} adds before each part's word pattern: a PCRE alternation, bounded where a name ends
+ *  in a word character. */
+export const WORD_GREP_FLAGS = ["-P", "-e"] as const;
+
 /** One line `git grep -n` printed. */
 export interface GrepLine {
   readonly file: string;
@@ -164,8 +171,7 @@ export interface GrepLine {
 /** `git grep -n` over the text files of `paths` at `rev`, or over the working tree's tracked files when `rev` is null.
  *  Exit 1 is no match, an answer; any other failure throws with its arguments and the child's error. */
 export function gitGrep(root: string, rev: string | null, args: readonly string[], paths: readonly string[] = []): readonly GrepLine[] {
-  // `-I`: a binary match prints `Binary file <path> matches`, which names no line and no text.
-  const result = runGit(root, ["grep", "-n", "-I", ...args, ...(rev === null ? [] : [rev]), "--", ...paths], { maxBuffer: GREP_BUFFER });
+  const result = runGit(root, ["grep", ...GIT_GREP_FLAGS, ...args, ...(rev === null ? [] : [rev]), "--", ...paths], { maxBuffer: GREP_BUFFER });
   if (result.status !== 0 && result.status !== 1) {
     throw new Error(`git grep ${args.join(" ")} failed (${result.errorCode ?? `exit ${String(result.status)}`}): ${result.stderr.trim()}`);
   }
@@ -215,7 +221,7 @@ export const HIT_SCOPES = ["product", "test", "tooling", "docs"] as const;
 export type HitScope = (typeof HIT_SCOPES)[number];
 
 /** One occurrence of a name. */
-interface LiteralHit {
+export interface LiteralHit {
   readonly name: string;
   readonly file: string;
   readonly line: number;
@@ -263,10 +269,12 @@ const PACKAGES_TREE = "packages/";
 const TESTS_TREE = "tests/";
 const NESTED_TESTS = "/__tests__/";
 
-const FILE_TYPES = ["parsed", "config", "doc", "other"] as const;
-type FileType = (typeof FILE_TYPES)[number];
+/** How a hit's file is read: parsed as TS or JS, a JSON or YAML config, documentation, or any other file. */
+export const FILE_TYPES = ["parsed", "config", "doc", "other"] as const;
+export type FileType = (typeof FILE_TYPES)[number];
 
-function fileType(file: string): FileType {
+/** The {@link FILE_TYPES} member a tracked file is read as, by its extension and tree. */
+export function fileType(file: string): FileType {
   const extension = extname(file);
   if (PARSED.has(extension)) {
     return "parsed";
@@ -971,7 +979,7 @@ function grepNames(root: string, names: readonly string[]): ReadonlyMap<string, 
   const byFile = new Map<string, Found[]>();
   for (const part of patternParts(names)) {
     const words = wordsOf(part);
-    for (const line of gitGrep(root, null, ["-P", "-e", wordPattern(part)])) {
+    for (const line of gitGrep(root, null, [...WORD_GREP_FLAGS, wordPattern(part)])) {
       const found = byFile.getOrInsert(line.file, []);
       found.push(...[...line.text.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
     }

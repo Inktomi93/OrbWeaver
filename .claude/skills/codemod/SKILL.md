@@ -29,7 +29,7 @@ Work in this order. Each step leaves the evidence the next one reads.
 2. Plan. Split the sites into mechanical and hand-judged, and write the plan file.
 3. Fixtures. Write the cases before the transform, near-miss no-ops included.
 4. Transform. Write the rule and the edits until the fixtures pass.
-5. Dry run. Reconcile the changed-file set against the census, read the diff, and trial the edits in a throwaway snapshot.
+5. Dry run. Reconcile the codemod's keys with `graph-sites --reconcile`, read the diff, and trial the edits in a throwaway snapshot.
 6. Assert. Prove each site of a type change with the type checker.
 7. Apply. Run it, rerun it as a no-op, then format, typecheck, lint and test.
 8. Close. Turn on a lint rule at zero, and hand the hand-judged sites to a lane.
@@ -48,8 +48,8 @@ rg --count-matches '<regex>' --type ts <paths>
 - ast-grep exits 1 on no match, and also on a wrong language or path. Prove a zero with the `rg` count.
 - `-l ts` skips `.tsx`, and `-l tsx` scans only `.tsx`. `rg --type ts` covers `.ts`, `.tsx`, `.mts` and `.cts`.
 - Explain every difference between the two counts. A comment, a string or a local function with the same name is a common cause.
-- When the shape depends on a binding or a type, run `pnpm unwired graph-sites` as the second method. It lists sites from the TypeScript 7.1 checker, keyed as the plan keys them. `reference/hiding-shapes.md` holds the command, the shapes a syntax census misses and the shapes the checker misses.
-- Reconcile the two censuses by site key, and explain each key on one side only.
+- When the target is a symbol or a type, run `pnpm unwired graph-sites` as the second method. It lists sites from the TypeScript 7.1 checker, keyed as the plan keys them. Its text pass lists each line that spells the name and holds no site, by kind and file type. `reference/hiding-shapes.md` holds the command, the shapes a syntax census misses and the shapes the checker misses.
+- Use the `rg` count as the second method only for a target `graph-sites` cannot name: a string, a CSS class, or a shape with no declaration.
 - To count inside the engine, with the workflow's own selectors, add a census step: `forEachFile(selector, astGrep(rules, { byFile: true }))`. `reference/workflow.md` shows it under "Census step".
 - Keep the outputs. The dry run reconciles against them.
 
@@ -182,13 +182,15 @@ Run from the repository root.
    pnpm codemod workflow run -w tooling/src/codemods/<name> -t <dir> --dry-run --no-interactive --allow-dirty --format jsonl > <scratch>/dry.jsonl
    ```
 
-3. List the changed files:
+3. Reconcile the codemod's keys against the checker. The dry run must report each matched site under `keyed`, as `keyPositions` in `tooling/src/codemods/lib/positions.ts` does:
 
    ```bash
-   jq -r 'select(.event=="run_diff").path' <scratch>/dry.jsonl
+   pnpm unwired graph-sites --files=<dir> '<target>' --reconcile=<scratch>/dry.jsonl --explained=<scratch>/explained.txt --out=<scratch>/reconcile.json
    ```
 
-4. Compare that set against the census. Explain each difference in either direction, so you prove what the transform skipped. Accept only when no difference stays unexplained.
+   The run prints three buckets: `both`, `checker-only` (a site the codemod's syntax cannot reach, with its hiding shape) and `codemod-only` (a lookalike the codemod must not touch). Write one `<key> <reason>` line in the explained file for each one-sided key. The run exits 1 until every one-sided key has a reason, and exits 2 when the dry run reported no key. Add `--provenance` to see the commit that last wrote each one-sided line.
+
+4. For a target `graph-sites` cannot name, list the changed files with `jq -r 'select(.event=="run_diff").path' <scratch>/dry.jsonl` and compare that set against the `rg` census. Explain each difference in either direction, so you prove what the transform skipped.
 
 5. Check the counts against the plan. Each step's data sits in `run_finished.steps[].result.outputs`.
 

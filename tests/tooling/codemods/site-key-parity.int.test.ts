@@ -15,7 +15,7 @@ const CODEMOD_BIN = join(ROOT, "node_modules/.bin/codemod");
 const THREAD_PARAMETER = join(ROOT, "tooling/src/codemods/thread-parameter");
 const PLAN = "codemod-thread-parameter.json";
 const LOG = `${GRAPH_SOURCE}/log.ts`;
-const NO_ASK: Omit<SitesAsk, "root"> = { symbols: [], types: [], files: null, inScope: [], check: null, trial: null };
+const NO_ASK: Omit<SitesAsk, "root"> = { symbols: [], types: [], files: null, inScope: [], check: null, trial: null, reconcile: null, provenance: null };
 
 // One call in every scope shape the key rule names, two in some, and the shapes the binding proof reaches past a static import.
 const TREE = {
