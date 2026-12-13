@@ -6,6 +6,10 @@
 // The DOM-hook pass, the unions scan, the removed-keys check, the shapes scan and the site plan read the merged program alone, so
 // their session loads no roots and builds no graph; only the profile option applies to them.
 //
+// Each usage verb is a lens (LENSES): the role sites its build keeps and the rows it computes from a session's state. A
+// verb runs its one lens over its own session; `allGraph` builds once with every lens's sites kept and runs each lens
+// over that state. What a build keeps changes no lens's rows, so the two give the same rows.
+//
 // A session watches every compiler process its worlds start (../native.ts COMPILER_CHANNEL). When the run fails and a
 // compiler had ended on its own, never closed by its world, the session logs its exit code or signal, when the run
 // failed and the step it was in, so a compiler death is never only a dead pipe.
@@ -17,6 +21,7 @@ import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Verdict } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
+import type { Ledger } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import type { Analysis, MemberBucket } from "./analyse.ts";
@@ -450,6 +455,137 @@ const scanOf = (root: string, { graph, carried, time, world }: SessionWork, ruli
   };
 };
 
+/** The usage lenses `all` runs over one build; each usage verb runs one of them alone. */
+export const LENSES = ["scan", "fields", "graph", "params", "unions", "shapes", "procedures", "columns", "codes", "css", "dom"] as const;
+export type LensName = (typeof LENSES)[number];
+
+/** What each lens computes. */
+export interface LensReports {
+  readonly scan: MemberScanReport;
+  readonly fields: FieldsReport;
+  readonly graph: GraphScan;
+  readonly params: ParamsReport;
+  readonly unions: UnionsReport;
+  readonly shapes: ShapesReport;
+  readonly procedures: ProceduresReport;
+  readonly columns: ColumnsReport;
+  readonly codes: CodesReport;
+  readonly css: CssReport;
+  readonly dom: DomReport;
+}
+
+/** What every lens is asked with: the tree, its review ledger and the progress log. */
+export interface LensAsk {
+  readonly root: string;
+  readonly ledger: Ledger;
+  readonly log: GraphLog;
+}
+
+// A lens's work over a built graph: the session's, and the analysed scan the member lenses share, made once.
+interface GraphLensWork extends SessionWork {
+  readonly scanned: () => GraphScan;
+}
+
+// A lens over a built graph, with the sites its build keeps; or one over the merged program alone.
+type Lens<T> =
+  | { readonly graph: true; readonly sites: SitePlan; readonly compute: (work: GraphLensWork, ask: LensAsk) => T | Promise<T> }
+  | { readonly graph: false; readonly compute: (work: WorldWork, ask: LensAsk) => T | Promise<T> };
+
+const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
+  scan: { graph: true, sites: MEMBER_SITES, compute: (work) => memberScanOf(work.world(), work.graph.facts, work.scanned().members) },
+  fields: { graph: true, sites: MEMBER_SITES, compute: (work) => fieldsOf(work.graph.facts, work.scanned().members) },
+  graph: { graph: true, sites: MEMBER_SITES, compute: (work) => work.scanned() },
+  params: {
+    graph: true,
+    sites: { ...NO_SITES, siteFiles: PARAMS_HOMES },
+    compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => paramsPass(graph, world(), { root, ledger })),
+  },
+  unions: { graph: false, compute: ({ world, time }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask)) },
+  shapes: { graph: false, compute: ({ world, time }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger })) },
+  procedures: {
+    graph: true,
+    sites: { ...NO_SITES, siteFiles: PROCEDURE_HOMES },
+    compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => proceduresOf(graph, world(), { root, ledger })),
+  },
+  columns: {
+    graph: true,
+    sites: { ...NO_SITES, siteFiles: COLUMN_HOMES, declaringHomes: COLUMN_HOMES },
+    compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => columnsPass(graph, world(), { root, ledger })),
+  },
+  codes: {
+    graph: true,
+    sites: NO_SITES,
+    compute: ({ graph, world, time }, { root, ledger, log }) => time("analyse", () => codesPass(graph, world(), { root, ledger }, log)),
+  },
+  css: { graph: true, sites: NO_SITES, compute: ({ graph, time }, { root }) => time("analyse", () => cssPass(root, graph)) },
+  dom: { graph: false, compute: ({ world, time }, { root }) => time("analyse", () => domPass(root, world())) },
+};
+
+// The session's work with the member scan made on first ask and kept, judged over `scope`.
+const lensWork = (root: string, work: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphLensWork => {
+  let scanned: GraphScan | null = null;
+  return {
+    ...work,
+    scanned: (): GraphScan => {
+      scanned ??= scanOf(root, work, rulings, scope);
+      return scanned;
+    },
+  };
+};
+
+// One lens over its own session: a build that keeps its sites, or the merged program alone.
+function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOptions): Promise<WithSession<LensReports[L]>> {
+  const lens: Lens<LensReports[L]> = LENS[name];
+  if (!lens.graph) {
+    return worldSession(ask.root, ask.log, options, (work) => lens.compute(work, ask));
+  }
+  return session(ask.root, ask.log, { options, ...lens.sites }, (work) => lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), ask));
+}
+
+// The sites every asked lens keeps, together.
+const sitesOf = (lenses: readonly Lens<unknown>[]): SitePlan => {
+  const plans = lenses.flatMap((lens) => (lens.graph ? [lens.sites] : []));
+  return {
+    memberSites: plans.some(({ memberSites }) => memberSites),
+    siteFiles: [...new Set(plans.flatMap(({ siteFiles }) => siteFiles))],
+    declaringHomes: [...new Set(plans.flatMap(({ declaringHomes }) => declaringHomes))],
+  };
+};
+
+/** Every asked lens's rows, and the milliseconds each took, from one build. */
+export interface AllReport {
+  readonly reports: { readonly [L in LensName]?: LensReports[L] };
+  readonly lensTimes: Readonly<Partial<Record<LensName, number>>>;
+}
+
+// One lens over the shared session's state.
+async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: LensAsk): Promise<LensReports[L]> {
+  const lens: Lens<LensReports[L]> = LENS[name];
+  return await (lens.graph ? lens.compute(shared, ask) : lens.compute(shared, ask));
+}
+
+/** Build the graph once with every asked lens's sites kept, then run each lens over that one session's state. */
+export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick<GraphOptions, "profile"> = FRESH_BUILD): Promise<WithSession<AllReport>> {
+  const asked = LENSES.filter((name) => names.includes(name));
+  return session(ask.root, ask.log, { options: { ...FRESH_BUILD, profile: options.profile }, ...sitesOf(asked.map((name) => LENS[name])) }, async (work) => {
+    const shared = lensWork(ask.root, work, { ledger: ask.ledger }, null);
+    const reports: { -readonly [L in LensName]?: LensReports[L] } = {};
+    const lensTimes: Partial<Record<LensName, number>> = {};
+    // each lens's report goes in under its own name, timed apart
+    const into = async <L extends LensName>(name: L): Promise<LensReports[L]> => {
+      const started = performance.now();
+      const report = await runLens(name, shared, ask);
+      reports[name] = report;
+      lensTimes[name] = performance.now() - started;
+      return report;
+    };
+    for (const name of asked) {
+      await into(name);
+    }
+    return { reports, lensTimes };
+  });
+}
+
 /** Build and analyse the graph of the tree at `root`, its member rows split by `rulings`. */
 export function scanGraph(
   root: string,
@@ -462,9 +598,7 @@ export function scanGraph(
 
 /** Build and analyse the graph, then report its judged member rows as the fields report: dead data split by `rulings`. */
 export function fieldsGraph(root: string, rulings: MemberRulings, log: GraphLog): Promise<WithSession<FieldsReport>> {
-  return session(root, log, { options: FRESH_BUILD, ...MEMBER_SITES }, (work) =>
-    fieldsOf(work.graph.facts, scanOf(root, work, rulings, FRESH_BUILD.files).members),
-  );
+  return lensSession("fields", { root, ledger: rulings.ledger, log }, FRESH_BUILD);
 }
 
 /** Build the graph, then read the optional fields production supplies at separate constructions (`pnpm brand-flow`). */
@@ -479,9 +613,7 @@ export function optionalPairsGraph(
 
 /** Build and analyse the graph, then report its judged rows of callable members as the member scan, split by `rulings`. */
 export function memberScanGraph(root: string, rulings: MemberRulings, log: GraphLog): Promise<WithSession<MemberScanReport>> {
-  return session(root, log, { options: FRESH_BUILD, ...MEMBER_SITES }, (work) =>
-    memberScanOf(work.world(), work.graph.facts, scanOf(root, work, rulings, FRESH_BUILD.files).members),
-  );
+  return lensSession("scan", { root, ledger: rulings.ledger, log }, FRESH_BUILD);
 }
 
 /** Build and analyse the graph, then check an even sample of one member bucket against find-references. */
@@ -520,29 +652,27 @@ export function unionsGraph(
   log: GraphLog,
   options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
 ): Promise<WithSession<UnionsReport>> {
-  return worldSession(root, log, options, ({ world, time }) => time("analyse", () => scanUnionsOnGraph(world(), { ...lists, root, log })));
+  return lensSession("unions", { ...lists, root, log }, { ...FRESH_BUILD, profile: options.profile });
 }
 
 /** Build the graph, then report the custom properties nothing reads. */
 export function cssGraph(root: string, log: GraphLog, options: GraphOptions = FRESH_BUILD): Promise<WithSession<CssReport>> {
-  return session(root, log, { options, ...NO_SITES }, ({ graph, time }) => time("analyse", () => cssPass(root, graph)));
+  return lensSession("css", { root, ledger: [], log }, options);
 }
 
 /** Build the graph, then report the tRPC procedures and HTTP routes no production code calls. */
 export function proceduresGraph(options: ProceduresOptions, log: GraphLog): Promise<WithSession<ProceduresReport>> {
-  return session(options.root, log, { options: FRESH_BUILD, ...NO_SITES, siteFiles: PROCEDURE_HOMES }, ({ graph, world, time }) =>
-    time("analyse", () => proceduresOf(graph, world(), options)),
-  );
+  return lensSession("procedures", { ...options, log }, FRESH_BUILD);
 }
 
 /** Build the graph, then report the error and refusal codes nothing throws or no client branch names. */
 export function codesGraph(root: string, judging: CodesJudging, log: GraphLog, options: GraphOptions = FRESH_BUILD): Promise<WithSession<CodesReport>> {
-  return session(root, log, { options, ...NO_SITES }, ({ graph, world, time }) => time("analyse", () => codesPass(graph, world(), judging, log)));
+  return lensSession("codes", { root, ledger: judging.ledger, log }, options);
 }
 
 /** Report the class and data-* hooks with no partner over the merged program's source; no graph is built. */
 export function domGraph(root: string, log: GraphLog, options: Pick<GraphOptions, "profile"> = FRESH_BUILD): Promise<WithSession<DomReport>> {
-  return worldSession(root, log, options, ({ world, time }) => time("analyse", () => domPass(root, world())));
+  return lensSession("dom", { root, ledger: [], log }, { ...FRESH_BUILD, profile: options.profile });
 }
 
 /** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot and run the
@@ -611,7 +741,7 @@ export async function removedKeysGraph(
 
 /** Report the second homes, synonyms and re-export chains of the session's merged program; no graph is built. */
 export function shapesGraph(options: ShapesOptions, log: GraphLog): Promise<WithSession<ShapesReport>> {
-  return worldSession(options.root, log, FRESH_BUILD, ({ world, time }) => time("analyse", () => shapesPass(world(), options)));
+  return lensSession("shapes", { ...options, log }, FRESH_BUILD);
 }
 
 /** Plan the sites of each asked symbol and type over the session's merged program (./site-plan.ts); no graph is built. */
@@ -654,15 +784,11 @@ export function coupledSitesGraph(
 /** Build the graph, then judge every product callable's parameters against its calls. The calls come from the merged
  *  program, which a dump does not carry, so it takes no `from`. */
 export function paramsGraph(rows: ParamsLists, log: GraphLog, options: Omit<GraphOptions, "from"> = FRESH_BUILD): Promise<WithSession<ParamsReport>> {
-  return session(rows.root, log, { options: { ...options, from: null }, ...NO_SITES, siteFiles: PARAMS_HOMES }, ({ graph, world, time }) =>
-    time("analyse", () => paramsPass(graph, world(), rows)),
-  );
+  return lensSession("params", { ...rows, log }, { ...options, from: null });
 }
 
 /** Build the graph with the schema files as the declaring home, then report the columns production never reads or
  *  writes. */
 export function columnsGraph(options: ColumnsOptions, log: GraphLog): Promise<WithSession<ColumnsReport>> {
-  return session(options.root, log, { options: FRESH_BUILD, ...NO_SITES, siteFiles: COLUMN_HOMES, declaringHomes: COLUMN_HOMES }, ({ graph, world, time }) =>
-    time("analyse", () => columnsPass(graph, world(), options)),
-  );
+  return lensSession("columns", { ...options, log }, FRESH_BUILD);
 }

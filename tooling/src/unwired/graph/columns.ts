@@ -145,14 +145,17 @@ function lineAt(world: NativeWorld, file: string, at: number): number {
 
 /** The column query over a built graph and its world. */
 export function columnsPass(graph: Graph, world: NativeWorld, options: ColumnsOptions): ColumnsReport {
-  const roles = settleRoles(graph);
+  const roles = settleRoles(graph, undefined, undefined, true);
   const located = ({ file, at }: RoleSite): string => `${file}:${String(lineAt(world, file, at))}`;
   const counts: ColumnCount[] = [];
   const findings: UnwiredColumn[] = [];
   const primaryKeys: UnwiredColumn[] = [];
   const columns = columnsOf(world);
   for (const column of columns) {
-    const sites = graph.facts.roleSites.get(column.decl) ?? [];
+    // the schema file's own sites declare the column (BuildSession.declaringHomes), and tally nothing for it here
+    const sites = (graph.facts.roleSites.get(column.decl) ?? []).filter(
+      ({ file }) => !COLUMN_HOMES.some((home) => file.startsWith(home) && column.decl.startsWith(home)),
+    );
     const product = sites.filter((site) => (site.role === "write" ? isProduction(site.file) : readsAt(site) && productReader(site.file)));
     const reads = product.filter(readsAt);
     const writes = product.filter(({ role }) => role === "write");

@@ -7,10 +7,10 @@ import { z } from "zod";
 import { runGit } from "../../floor/git/git.ts";
 import type { Graph } from "./build.ts";
 import { NO_ROLES, withRoles } from "./roles.ts";
-import type { GraphFacts } from "./state.ts";
+import type { GraphFacts, MemberRoles } from "./state.ts";
 
 /** The dump format this build writes and reads. Raise it with any change to {@link Graph} or {@link GraphFacts}. */
-export const GRAPH_DUMP_FORMAT = 22;
+export const GRAPH_DUMP_FORMAT = 23;
 
 /** When and from which commit a dump was built; `head` is null outside a git checkout. */
 export interface DumpStamp {
@@ -33,6 +33,8 @@ const plainFacts = (facts: GraphFacts): GraphFacts => ({
   typ: facts.typ,
   doc: facts.doc,
   roles: facts.roles,
+  homeFreeRoles: facts.homeFreeRoles,
+  buildReads: facts.buildReads,
   roleSites: facts.roleSites,
   parameterHomes: facts.parameterHomes,
   memberKeyNames: facts.memberKeyNames,
@@ -95,5 +97,12 @@ export function readDump(path: string): { readonly graph: Graph; readonly stamp:
         [key, { product: withRoles(NO_ROLES, product), other: withRoles(NO_ROLES, other), write, outsideRead }] as const,
     ),
   );
-  return { graph: { ...graph, facts: { ...graph.facts, roles } }, stamp: { builtAt, head } };
+  const interned = ({ product, other, write, outsideRead }: MemberRoles): MemberRoles => ({
+    product: withRoles(NO_ROLES, product),
+    other: withRoles(NO_ROLES, other),
+    write,
+    outsideRead,
+  });
+  const homeFreeRoles = new Map([...graph.facts.homeFreeRoles].map(([key, value]) => [key, value === null ? null : interned(value)] as const));
+  return { graph: { ...graph, facts: { ...graph.facts, roles, homeFreeRoles } }, stamp: { builtAt, head } };
 }
