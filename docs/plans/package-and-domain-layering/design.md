@@ -1,7 +1,7 @@
 ---
 kind: plan
 status: active
-updated: 2026-12-09
+updated: 2026-12-13
 rank: 23
 ---
 
@@ -15,7 +15,7 @@ Owner: "i try my best to prevent incestuous spaghetti or uber dependent on other
 
 - The ruled tier table (owner ruling on the draft corrected by the scout reports), lowest first: base (sessions, credentials, admin guards, workloads, notifications, tool-use, tag through its `readAttachedEntity` port, assets core, settings, stats ledger); entities (character, persona, preset, connection, regex, embeddings, search, world-info, assets gallery); rooms (chat membership, invites, messages, `requireParticipant`); features generating through inference (buddy, refinery, discovery, imagery, rpg, databank, automation, roster-preset); room turns (chat assembly, memory, compaction); host (plugin); aggregators (import, export, share, admin user management, stats reads and rebuild). Evidence: `reports/scout/2026-12-09-domain-wiring-census.md`, `reports/scout/2026-12-09-domain-placement.md`, `reports/scout/2026-12-09-chat-rooms-turns-seam.md`.
 - Two lawful edges between domains. Use: a domain calls ops that a lower domain provides. Implement: a domain fills a port a domain declares (a lower domain's port, or a higher consumer's port such as plugin's reads and the workload contribution registry). An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types.
-- An op or port type passed between server domains lives in a server ports tier, one file per lower domain; `@orb/contracts` keeps only the wire (5183).
+- An op or port type passed between server domains lives in a server ports tier, one file per lower domain; `@orb/contracts` keeps only the wire (5183). A lower domain's use ports live in `packages/server/src/ports/<domain>.ts`; the ports a domain declares for others to fill live in `packages/server/src/ports/<domain>.needs.ts`.
 - Today nearly every domain sits in one strongly connected set at the composition root, so each tier rule turns on only when its domains reach zero refused edges, never with a list of known violations.
 
 Order of operations. It changes who owns what first, moves each type once, enforces from the bottom, and orders contracts last, so no step moves the same code twice.
@@ -47,7 +47,7 @@ Order of operations. It changes who owns what first, moves each type once, enfor
 ## Test plan
 
 - Order: the steps in Shape; each item's blocker points at the step before it.
-- Each dependency-cruiser rule refuses a planted edge: a use edge upward, an implement edge downward, an op or port type outside its lower domain's ports file.
+- Each dependency-cruiser rule refuses a planted edge: a use edge upward or at the same rank, an op or port type outside its lower domain's ports file, and an unplaced domain folder; an implement edge is admitted at any rank.
 - A census over `packages/server/src/entry/compose` lists every op passed between domains with its tier pair; it reads zero edges that the table does not allow.
 - The domain graph built from ports-tier imports holds no cycle (folder-scope rule, 5165).
 - Measuring traps found while drafting this plan: file-level cycles are already refused (`no-circular` arrives through `extends: recommended-strict` in `.dependency-cruiser.ts`, so a text search for the rule name misses it), and the tangles are folder-level, which only a `scope: "folder"` rule sees; a dependency-cruiser JSON export collapsed to two directory levels hides deeper edges, so measure at every depth; confirm every zero with a planted control.
