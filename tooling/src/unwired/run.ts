@@ -194,21 +194,38 @@ interface Scan {
   readonly family: RowScan;
   /** False for a verb that reports only part of its family's rows. */
   readonly complete: boolean;
-  readonly execute: (options: ScanOptions) => Promise<{ readonly report: Report; readonly counts: string; readonly rows: readonly RecordedRow[] }>;
+  readonly execute: (options: ScanOptions) => Promise<ScanRun>;
+}
+
+/** One scan's report, its summary-line additions, its ledger rows, and the files it writes beside the report by path. */
+interface ScanRun {
+  readonly report: Report;
+  readonly counts: string;
+  readonly rows: readonly RecordedRow[];
+  readonly sidecars: Readonly<Record<string, unknown>>;
 }
 
 function scan<Found extends Report>(
   { out, family, complete = true }: { readonly out: string; readonly family: RowScan; readonly complete?: boolean },
   run: (options: ScanOptions) => Found | Promise<Found>,
-  more: { readonly counts?: (report: Found) => string; readonly rows?: (report: Found) => readonly RecordedRow[] } = {},
+  more: {
+    readonly counts?: (report: Found) => string;
+    readonly rows?: (report: Found) => readonly RecordedRow[];
+    readonly sidecars?: (report: Found) => Readonly<Record<string, unknown>>;
+  } = {},
 ): Scan {
   return {
     out,
     family,
     complete,
-    execute: async (options): Promise<{ readonly report: Report; readonly counts: string; readonly rows: readonly RecordedRow[] }> => {
+    execute: async (options): Promise<ScanRun> => {
       const report = await run(options);
-      return { report, counts: more.counts?.(report) ?? "", rows: [...reviewRows(report), ...(more.rows?.(report) ?? [])] };
+      return {
+        report,
+        counts: more.counts?.(report) ?? "",
+        rows: [...reviewRows(report), ...(more.rows?.(report) ?? [])],
+        sidecars: more.sidecars?.(report) ?? {},
+      };
     },
   };
 }
@@ -230,6 +247,9 @@ const bucketCounts = (report: object): string =>
     .flatMap(([name, value]: [string, unknown]) => (Array.isArray(value) && !NOT_A_BUCKET.has(name) ? [`${name}=${String(value.length)}`] : []))
     .join(" ");
 
+// The keyed plan the function census writes beside the shapes report, which `move-declarations` reads as its `plan`.
+const FUNCTION_PLAN_OUT = "reports/unwired/contracts-function-moves.json";
+
 // The kind an outside-caller row is recorded under: its deliberate entry holds it whatever the tree calls.
 const OUTSIDE_KIND = "outside-caller";
 
@@ -246,7 +266,10 @@ const SCANS: Readonly<Record<ScanVerb, Scan>> = {
   }),
   params: scan({ out: "reports/unwired/params.json", family: "params" }, ({ root, ledger, log: report }) => paramsGraph({ root, ledger }, report)),
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ root, ledger, log: report }) => unionsGraph(root, { ledger }, report)),
-  shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report)),
+  shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report), {
+    counts: (report) => `\nfunctions: ${report.functionsScope}`,
+    sidecars: (report) => ({ [FUNCTION_PLAN_OUT]: report.functionPlan }),
+  }),
   procedures: scan({ out: "reports/unwired/procedures.json", family: "procedures" }, (options) => proceduresGraph(options, options.log), {
     counts: outsideTable,
     rows: (report) => report.outside.map(({ row }) => ({ key: row.key, kind: OUTSIDE_KIND })),
@@ -1629,9 +1652,12 @@ async function runPorts(args: Args): Promise<number> {
 async function runScan(args: Args, verb: ScanVerb): Promise<number> {
   const chosen = SCANS[verb];
   const ledger = readLedger(args.root);
-  const { report, counts, rows } = await chosen.execute({ root: args.root, ledger, log });
+  const { report, counts, rows, sidecars } = await chosen.execute({ root: args.root, ledger, log });
   const body = { ...report, deliberateRun: deliberateRun(args.root, report.deliberate) };
   const path = write(args.root, args.out ?? chosen.out, body);
+  for (const [out, sidecar] of Object.entries(sidecars)) {
+    log(`written to ${write(args.root, out, sidecar)}`);
+  }
   for (const finding of report.unwired) {
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }

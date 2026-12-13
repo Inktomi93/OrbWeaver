@@ -33,6 +33,8 @@ import { distinctPairs, splitRows } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { aliasTarget, declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
 import { isProduction } from "../worlds.ts";
+import type { FunctionsCensus } from "./functions.ts";
+import { functionsPass } from "./functions.ts";
 import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
 
 const SHAPE_KINDS = ["restated", "synonym", "reexport-chain", "renamed-reexport"] as const;
@@ -71,6 +73,12 @@ export interface ShapesReport {
   /** Restated pairs the ledger's `ports` family judges two concepts (a `distinct` entry under the pair's key): no review
    *  work. */
   readonly distinct: readonly UnwiredShape[];
+  /** The walk the function census read its usage from. */
+  readonly functionsScope: FunctionsCensus["scope"];
+  /** Every exported contracts function, its consumers and its home (./functions.ts). */
+  readonly functions: FunctionsCensus["functions"];
+  /** The keyed plan of the functions the census can place in a file, for `move-declarations`. */
+  readonly functionPlan: FunctionsCensus["plan"];
   readonly limits: readonly string[];
 }
 
@@ -570,12 +578,20 @@ function bucket(
   return { ...split, unwired, deliberate, distinct };
 }
 
-/** Second homes, synonyms and re-export chains over the session's merged program. */
+/** Second homes, synonyms, re-export chains and the contracts function census over the session's merged program. */
 export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesReport {
   const types = declared(world);
   const pairs = restated(world, types);
   const credited = opParams(world, types);
   const findings = [...pairs.map((pair) => restatement(pair, credited)), ...synonyms(world, types), ...reexports(world)];
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
-  return { scanned: types.length, ...bucket(findings, options, sides), limits: SHAPE_LIMITS };
+  const census = functionsPass(world);
+  return {
+    scanned: types.length,
+    ...bucket(findings, options, sides),
+    functionsScope: census.scope,
+    functions: census.functions,
+    functionPlan: census.plan,
+    limits: SHAPE_LIMITS,
+  };
 }
