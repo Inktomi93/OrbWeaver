@@ -92,7 +92,7 @@ test("a verbosity level keeps a Gemini turn on its native route and drops the le
   expect(JSON.stringify(configs[0])).not.toContain("low");
   // Control: a turn that asks no verbosity raises no drop.
   const control = await turnOn(root, { capability: generationCapability({ verbosity: ["low", "high"] }) }, { history: TEXT_ROW });
-  expect(control.filter((warning) => warning.code === WARNING_CODE.verbosityDropped)).toEqual([]);
+  expect(control).not.toContainEqual(expect.objectContaining({ code: WARNING_CODE.verbosityDropped }));
 });
 
 test("the attachment detail rides as the media resolution only beside an image, and the row's own extra outranks it", async () => {

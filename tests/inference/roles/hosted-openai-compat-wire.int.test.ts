@@ -936,6 +936,6 @@ test("a NanoGPT reply that names dropped samplers shows a warning for each, and 
   expect(ranOtherwise).toEqual([expect.objectContaining({ message: expect.stringContaining('"top_p" at 0.01 where 0 was asked') })]);
   // Positive control: a reply that names none shows none.
   const quiet = await chatTurn(NANOGPT_PROVIDER_ID, () => streamOf([{ role: "assistant", content: "Hi" }]));
-  expect(quiet.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);
+  expect(quiet.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedSetting }));
   expect(quiet.turn.reply).toBe("Hi");
 });

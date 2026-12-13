@@ -1169,7 +1169,7 @@ test("a web search the provider ran stays out of the calls we run, and the next 
     expect.objectContaining({ type: "web_search_tool_result", ["tool_use_id"]: "srvtoolu_1", content: [page] }),
     expect.objectContaining({ type: "text", text: "18C and clear." }),
   ]);
-  expect(second.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.requestFieldDropped)).toEqual([]);
+  expect(second.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.requestFieldDropped }));
 });
 
 /** The turn's `provider.cache` receipt, its fields parsed off the JSON line. */

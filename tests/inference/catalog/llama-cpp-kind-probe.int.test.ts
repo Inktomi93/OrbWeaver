@@ -3,6 +3,7 @@
 // refusal, or a 400 naming a missing input. The probe reads that status whatever the body is, and never follows a
 // redirect to a host the connection did not name (the host pin).
 import { ProviderError } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
 
@@ -77,5 +78,5 @@ test("a redirect from a probe route is no answer and is never followed", async (
   await resolveChat({ [RERANK_PATH]: redirect, [EMBEDDINGS_PATH]: redirect }, requested);
   // The probes ran (a mis-wired fixture would leave no probe to refuse), and the redirect target was never asked.
   expect(requested.map((url) => new URL(url).pathname)).toEqual(expect.arrayContaining([RERANK_PATH, EMBEDDINGS_PATH]));
-  expect(requested.filter((url) => new URL(url).hostname === new URL(ATTACKER).hostname)).toEqual([]);
+  expect(nonEmpty(requested).filter((url) => new URL(url).hostname === new URL(ATTACKER).hostname)).toEqual([]);
 });

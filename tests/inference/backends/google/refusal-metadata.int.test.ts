@@ -5,6 +5,7 @@
 // `providerMetadata.google`; the refusal event must carry the vendor's own words onto the turn record instead
 // of the bare `content-filter` with `explanation: null` that the old runner emitted.
 import type { ChatEvent, ChatResult } from "@orb/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { googleChatTurn } from "./chat-stream.fixtures.ts";
 
@@ -87,7 +88,7 @@ test("a candidate block names the vendor's own sentence and the candidate's safe
 test("an unblocked turn carries no refusal event", async () => {
   const { turn } = await googleChatTurn([TEXT_FRAME, STOP_FRAME]);
   expect(turn?.finishReason).toBe("stop");
-  expect(turn?.events.filter((event) => event.kind === "refusal")).toEqual([]);
+  expect(present(turn).events).not.toContainEqual(expect.objectContaining({ kind: "refusal" }));
 });
 
 test("an image block the SDK files under `other` still reaches the turn record as a refusal naming the vendor's reason", async () => {
@@ -172,5 +173,5 @@ test("a prompt blocked as OTHER is a refusal whose explanation does not say noth
 test("a finish reason that is not a block carries no refusal event", async () => {
   const { turn } = await googleChatTurn(NO_IMAGE);
   expect(turn?.finishReason).toBe("other");
-  expect(turn?.events.filter((event) => event.kind === "refusal")).toEqual([]);
+  expect(present(turn).events).not.toContainEqual(expect.objectContaining({ kind: "refusal" }));
 });

@@ -8,6 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
 import { messageEnd, messageStart, textBlock, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -190,5 +191,5 @@ test("the same service with modelled events folds the turn and witnesses nothing
   const { turn, rejection } = await turnOf(withinMessage(textBlock(0, ANSWER)));
   expect(rejection).toBeUndefined();
   expect(turn?.reply).toBe(ANSWER);
-  expect(turn?.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
+  expect(present(turn).events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.unmodelledWireField }));
 });

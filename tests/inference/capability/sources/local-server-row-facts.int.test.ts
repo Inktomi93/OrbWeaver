@@ -7,6 +7,7 @@
 // calls on the servers measured to co-emit, and the built-in encoder and rerankers state the windows they serve.
 import type { ChatApi, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
 import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_SEED_ROWS, LOCAL_TEXT_ENCODING, SAMPLER_KNOBS, taskDef, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import type { WireConnectionInput } from "../../roles/runtime.fixtures.ts";
@@ -153,7 +154,7 @@ test("a vLLM that declares the vllm_xargs envelope offers the extended samplers 
   }
   // The control: the same server without the envelope offers none of them.
   const plain = await samplingByRoute(root, VLLM_PROVIDER_ID);
-  expect(extended.filter((knob) => plain["chat-completions"]?.[knob] !== undefined)).toEqual([]);
+  expect(nonEmpty(extended).filter((knob) => plain["chat-completions"]?.[knob] !== undefined)).toEqual([]);
 });
 
 test("Qwen 3.8 27B speaks beside its tool calls on vLLM, llama.cpp and Ollama, under each server's spelling", async () => {

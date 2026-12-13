@@ -19,7 +19,7 @@ import { INTENT_EFFORT_LEVELS } from "@orb/contracts/preset";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, Resolved, SentIntent } from "@orb/inference";
 import { ProviderError, statedOnConnection } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -196,7 +196,7 @@ test("OpenAI 6: tools with thinking go to Responses, and the same tools with thi
   expect((await send(GPT_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "high" } }, "responses")).api).toBe("responses");
   const pinned: Row = { ...GPT_TOOLS_NEED_REASONING_OFF, api: "chat-completions" };
   const off = await send(pinned, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions");
-  expect(off.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  expect(off.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
   // Control: the same pin with thinking on is refused, naming Responses as the route auto would send it on.
   const on = await refused(pinned, { tools: [LOOKUP], params: { effort: "high" } });
   expect(on.uncomposable).toMatchObject({ pinned: "chat-completions", auto: "responses" });
@@ -208,7 +208,7 @@ test("OpenAI 6.1 Terra: a tool turn at its default or any stated effort goes to 
   expect((await send(TERRA_TOOLS_NEED_REASONING_OFF, { tools: [LOOKUP], params: { effort: "low" } }, "responses")).api).toBe("responses");
   const pinned: Row = { ...TERRA_TOOLS_NEED_REASONING_OFF, api: "chat-completions" };
   const off = await send(pinned, { tools: [LOOKUP], params: { effort: "none" } }, "chat-completions");
-  expect(off.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  expect(off.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
   // Control: the pin at the default effort is refused, naming Responses as the route auto would send it on.
   const unset = await refused(pinned, { tools: [LOOKUP] });
   expect(unset.uncomposable).toMatchObject({ pinned: "chat-completions", auto: "responses" });
@@ -229,7 +229,7 @@ test("DeepSeek: a continued turn the plain chat route cannot continue goes to th
   // it, so the selector sends the turn there whole and nothing is given up.
   const continued = await send(DEEPSEEK_ROW, { endsOnAssistant: true }, "chat-completions");
   expect([continued.api, continued.path.startsWith("/beta/")]).toEqual(["chat-completions", true]);
-  expect(continued.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+  expect(continued.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
 });
 
 test("DeepSeek pinned to chat completions: a pin names the api, so a continued turn still reaches the /beta path of it", async () => {
@@ -244,7 +244,7 @@ test("DeepSeek pinned to chat completions: a pin names the api, so a continued t
   expect(closed.path.startsWith("/beta/")).toBe(false);
   const continued = await send(pinned, { endsOnAssistant: true }, "chat-completions");
   expect([continued.api, continued.path.startsWith("/beta/")]).toEqual(["chat-completions", true]);
-  expect(continued.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+  expect(continued.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
 });
 
 test("DeepSeek: a continued turn with tools that no route carries whole rides the first route and says what it gave up", async () => {
@@ -269,7 +269,7 @@ test("a continued turn no route of the row can continue goes out on the first ro
   expect(lost.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
   // Control: a model that takes a prefill continues it on the first route, and nothing is lost.
   const kept = await send(VLLM_THINKING, { endsOnAssistant: true }, "chat-completions");
-  expect(kept.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+  expect(nonEmpty(kept.turn.events).filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
 });
 
 test("a turn no offered route carries is refused naming each route and what collided there", async () => {
@@ -308,7 +308,7 @@ test("a pinned connection is never moved: a tools turn its route cannot carry go
   expect(withdrawn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
   // Control: the same ask on an auto row takes the Responses route that carries the tools, with nothing withdrawn.
   const auto = await send(GPT_TOOLS_ON_RESPONSES, { tools: [LOOKUP] }, "responses");
-  expect(auto.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  expect(auto.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
 });
 
 /** The route-offer warnings a turn raised: the routes `auto` would have sent a pinned turn on. */
