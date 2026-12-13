@@ -5,7 +5,7 @@
 //
 // A shipped row's `ids` takes only a `ModelTableId`, which this module alone mints, so an id list a row file writes,
 // imports or builds itself is a type error (`tests/inference/capability/sources/rows.test-d.ts`). Policy
-// `model-table-ids-minted-in-tables` keeps the row files from importing the mint, and `orb/closed-model-ids` refuses a
+// `mint-importers-model-table-ids` admits only the row index to the mint, and `orb/closed-model-ids` refuses a
 // closed set spelled as a row's `model` pattern.
 
 import { z } from "zod";

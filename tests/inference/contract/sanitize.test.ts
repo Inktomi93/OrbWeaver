@@ -7,9 +7,8 @@
 
 import { ownText, ProviderError } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
-import { nonEmpty } from "@orb/testkit/iso";
+import { forged, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { z } from "zod";
 import type { FailureCause } from "#inference/contract/errors.ts";
 import { decodedJsonText, NO_PROVIDER_SECRETS, quotedFields, resolvedScrubSet, sanitizeApiError, scrubbedProviderError } from "#inference/contract/sanitize.ts";
 
@@ -110,7 +109,7 @@ test("a header name and a body key read one credential vocabulary: a key that en
 // A cause typed code cannot build: the brand admits only scrubbed causes, so these cases hand the scrubber a raw one as an
 // untyped caller would.
 function untypedCause(raw: unknown): FailureCause {
-  return z.custom<FailureCause>().parse(raw);
+  return forged<FailureCause>(raw);
 }
 
 test("a cause that is not an Error is rebuilt wherever it sits in the chain, because a logger reads any object with a string message", () => {

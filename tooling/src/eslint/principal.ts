@@ -133,7 +133,7 @@ const principalMintSiteRule: OrbRule = {
     };
     return {
       [`Identifier[name='${PRINCIPAL_MINT_NAME}']`](node: TSESTree.Identifier): void {
-        // A plain import is the edge dependency-cruiser's principal-mint-owners judges; an alias hides later calls.
+        // A plain import is the edge policy `mint-importers-principal` judges; an alias hides later calls.
         const plainImport =
           node.parent.type === AST_NODE_TYPES.ImportSpecifier &&
           node.parent.imported.type === AST_NODE_TYPES.Identifier &&

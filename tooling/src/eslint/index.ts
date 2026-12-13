@@ -36,6 +36,7 @@ import { baseUiPortalContainerRule, contextReturnTypeRule, directRowReadRule, di
 import { optionalAlternativesRule } from "./optional-alternatives.ts";
 import { ownedTableRule } from "./owned-table.ts";
 import { PRINCIPAL_RULES } from "./principal.ts";
+import { privateClassMatchRule } from "./private-class-match.ts";
 import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
 import { noPlatformThrowRule, refusalCodeLiteralRule } from "./refusal-code.ts";
@@ -422,6 +423,7 @@ export function createOrbPlugin(options: {
       "no-filtered-case-table": noFilteredCaseTableRule,
       "no-unproven-filter-binding": noUnprovenFilterBindingRule,
       "no-subject-derived-expected": noSubjectDerivedExpectedRule,
+      "no-structural-match-on-private-class": privateClassMatchRule,
       "no-spread-corpus-capture": noSpreadCorpusCaptureRule,
       "no-tail-recorder-read": noTailRecorderReadRule,
       "owned-root-alias": ownedRootAliasRule,

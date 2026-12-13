@@ -58,8 +58,14 @@ Code comments cite the numbered invariants below as "invariant N":
    inferred from the role schema; `tests/tooling/eslint-role-comparison.test.ts` plants each shape. A drizzle
    comparison on a role column takes its roles from `HOST_ROLES`, `OWNER_ROLES` or a list the kernel hands in, and
    `orb/no-role-comparison` refuses a role literal, a role-typed value, an inline array of roles or a `const` bound to
-   one passed beside that column. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
-   against a quoted role word or an interpolation fixed to one role; embed the `inArray` predicate instead. A role widened to
+   one passed beside that column. An element of a walk over a list (`HOST_ROLES.map((role) => eq(column, role))`) is
+   judged as its list is. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
+   against a quoted role word or an interpolation the checker types by role words, a role a loader read included;
+   embed the `inArray` predicate over a list the identity contracts derive instead, such as `sameStandingRoles` for a
+   fence that holds a seat to the standing it was admitted with. A partial index takes its roles the same way, as an
+   `or` of equalities: SQLite uses a partial index for a `role = 'host'` read only when its WHERE spells an equality, never an `in` list. A table
+   CHECK written with `sql.raw` sits outside the rule, because no checker reads raw DDL text. `packages/db/src/schema/users.ts` spells `role = 'user'` in the
+   `users_agent_shape` CHECK, and a change to that CHECK is reviewed against `userRoleSatisfies`. A role widened to
    `string` is no longer a role to the checker; keep role values typed. `roster` in this doc names the code-level
    `chat_participants` membership (`packages/server/src/domain/chat/verbs/participants.ts`, `packages/server/src/domain/chat/substrate/participants-host.ts`,
    `participants-humans.ts`). It is not the user-facing Roster, which names the saved
@@ -266,8 +272,13 @@ and enabled, so a disabled host stands as a departed one. Its `consents` variant
 `tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
 shows, and `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
 overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a
-predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside
-the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
+predicate or cast that names a type parameter over an untyped value, through `as` or an angle-bracket cast. It also
+refuses a cast of a typed value to a type parameter whose constraint admits the value's type, such as `raw as T` with
+`raw: string`, because the caller can instantiate the parameter as a brand; `castId` in `packages/kit/src/ids/index.ts`
+has that shape and mints there. An intersection holding a parameter (`T & string`) and an indexed access over one
+(`T[K]`) are judged the same way, and a cast to `never`, spelled or reached by an empty intersection, is judged as a
+cast to the type the value goes to. A parameter inside a container (`readonly T[]`, `Promise<T>`), a key set (`keyof T`)
+or a conditional type stays outside the checker.
 
 ## 2d. Who owns what — the map is derived, not written here
 
@@ -314,7 +325,7 @@ The sanctioned `Principal`/credential construction and cookie sites; everything 
   what reaches every owner- and admin-gated tRPC surface (admin-gated meaning owner ∪ admin,
   `ROLES_FOR_GLOBAL_ACTION.admin`). `ownerFallbackAllowed` is what defends that boundary.
 - `packages/server/src/entry/auth/principal-mint.ts` — `mintPrincipal`, the one constructor of the branded `Principal`. A
-  literal, a spread or a `satisfies` check fails `tsc`. dependency-cruiser `principal-mint-owners` limits its
+  literal, a spread or a `satisfies` check fails `tsc`. policy `mint-importers-principal` limits its
   importers to `seam.ts` and `packages/server/src/entry/compose/chat.ts`. The HARD `orb/principal-*` rules in `eslint.config.ts` name the
   functions that may call it or return a bare `Principal`, and refuse the assertion and literal spellings `tsc`
   accepts. Those rules key on the name `Principal`, so `orb/principal-alias` refuses every rename of it:

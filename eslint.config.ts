@@ -660,6 +660,7 @@ const TYPE_SAFETY_RULES: Linter.RulesRecord = {
   "@typescript-eslint/no-unsafe-return": "error",
   "@typescript-eslint/no-unsafe-argument": "error",
   "@typescript-eslint/no-unsafe-member-access": "error",
+  "@typescript-eslint/no-unsafe-class-instance-assignment": "error",
   "@typescript-eslint/no-explicit-any": "error",
   "@typescript-eslint/no-for-in-array": "error",
   "@typescript-eslint/no-array-delete": "error",
@@ -1215,6 +1216,9 @@ const NATIVE_CONFIG: FlatConfig.Config[] = [
       "@typescript-eslint/no-unnecessary-type-parameters": "off",
       // A negative assertion calls a member the type removed; the unresolved call is the subject.
       "@typescript-eslint/no-unsafe-call": "off",
+      // A type test plants a literal or a bare value where a nominal class is asked for under `@ts-expect-error`; the
+      // compiler's refusal of that plant is the subject, and no value in a type test runs.
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
       "@typescript-eslint/no-unsafe-return": "off",
     },
   },
@@ -3005,6 +3009,13 @@ export default [
       "orb/no-tail-recorder-read": "error",
       "orb/owned-root-alias": "error",
     },
+  },
+  {
+    // Typed: the received value is judged by the class its type names.
+    files: TEST_TYPED_SOURCE,
+    ignores: ["**/*.d.{ts,mts,cts}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-structural-match-on-private-class": "error" },
   },
   {
     files: ["tests/**/*.ct.tsx", "tests/e2e/**/*.spec.ts"],

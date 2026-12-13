@@ -3,24 +3,25 @@
 
 import type { appRouter } from "@orb/server/transport/trpc";
 import { procedureAt } from "./corpus-procedure.ts";
-import type { TrpcErrorCode } from "./matchers.ts";
 import type { TrpcErrorMarker, TrpcInput, TrpcProcedurePath, TrpcRoutes } from "./route-trpc.ts";
 import { errorNumber, trpcError, trpcHold } from "./route-trpc.ts";
 
 type FormatterOptions = Parameters<typeof appRouter._def._config.errorFormatter>[0];
 
-function failureCode(error: unknown): TrpcErrorCode {
-  const code: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
-  return typeof code === "string" ? (code as TrpcErrorCode) : "INTERNAL_SERVER_ERROR";
+// A procedure throws the TRPCError tRPC wrapped its failure in. `@trpc/server` does not resolve from the test root, so
+// this is tRPC's own cross-realm check (`getTRPCErrorFromUnknown`), as `asTrpcError` in `matchers.ts` is.
+function isTrpcError(thrown: unknown): thrown is FormatterOptions["error"] {
+  return thrown instanceof Error && thrown.name === "TRPCError" && typeof Reflect.get(thrown, "code") === "string";
 }
 
 /** The refusal as the production error formatter puts it on the wire: its message, `data.reason` and `data.detail`.
  *  The router loads only when a served request fails, so this door stays free of the server graph at import. */
 async function servedFailure(thrown: unknown, path: string, input: unknown): Promise<TrpcErrorMarker> {
-  // tRPC wraps a non-Error throw as an INTERNAL_SERVER_ERROR before its formatter runs, which then sends the
-  // unclassified-fault message in place of any text the throw held.
-  const error = thrown instanceof Error ? thrown : new Error("non-Error throw", { cause: thrown });
-  const code = thrown instanceof Error ? failureCode(thrown) : "INTERNAL_SERVER_ERROR";
+  if (!isTrpcError(thrown)) {
+    throw new Error(`${path} failed without the TRPCError a procedure throws`, { cause: thrown });
+  }
+  const error = thrown;
+  const { code } = error;
   const { appRouter: router } = await import("@orb/server/transport/trpc");
   // The formatter reads the error and spreads the shape it is given; the HTTP status never reaches the marker.
   // errorNumber is exhaustive over the code union, so its number is one of the shape's JSON-RPC codes.
@@ -29,7 +30,7 @@ async function servedFailure(thrown: unknown, path: string, input: unknown): Pro
     code: errorNumber(code) as FormatterOptions["shape"]["code"],
     data: { code, httpStatus: 0 },
   };
-  const formatted = router._def._config.errorFormatter({ error: error as FormatterOptions["error"], type: "unknown", path, input, ctx: undefined, shape });
+  const formatted = router._def._config.errorFormatter({ error, type: "unknown", path, input, ctx: undefined, shape });
   return trpcError({
     code,
     message: formatted.message,

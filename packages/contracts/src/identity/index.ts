@@ -525,6 +525,12 @@ export function userRoleSatisfies(role: UserRole, action: GlobalAction): boolean
 /** The participant roles that hold room authority, read from {@link isHostRole}: the list a SQL predicate on a role column takes. */
 export const HOST_ROLES: readonly ParticipantRole[] = PARTICIPANT_ROLES.filter(isHostRole);
 
+/** The participant roles that share `role`'s room authority, read from {@link isHostRole}: the list a fence takes to hold a
+ *  seat to the standing it was admitted with. */
+export function sameStandingRoles(role: ParticipantRole): readonly ParticipantRole[] {
+  return PARTICIPANT_ROLES.filter((other) => isHostRole(other) === isHostRole(role));
+}
+
 /** The user roles that satisfy the `owner` action, read from {@link userRoleSatisfies}: the list a SQL predicate on a role column takes. */
 export const OWNER_ROLES: readonly UserRole[] = USER_ROLES.filter((role) => userRoleSatisfies(role, "owner"));
 

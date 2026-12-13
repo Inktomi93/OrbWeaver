@@ -8,6 +8,7 @@
 // same one-family-per-module shape the stage and session families already use, except that for an arm the
 // argv class, the help row and the RESULT pair are derived from the SAME row, so they cannot drift apart.
 
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { mergeAppearancePatches } from "../../floor/appearance/appearance.ts";
 import { applyAppearanceFlag, FULL_MOTION_PATCH, loadAppearancePreset, parseAppearancePatch } from "../../floor/appearance/appearance-flags.ts";
 import { applyThemeFlag, parseThemeFlag } from "../../floor/appearance/theme.ts";
@@ -28,7 +29,7 @@ import { armFlagHandlers } from "./arms/registry.ts";
 import { parseDiagnosticQuery } from "./diagnostics.ts";
 import { SESSION_FLAG_HANDLERS } from "./flags-session.ts";
 import { STAGE_FLAG_HANDLERS } from "./flags-stage.ts";
-import { MS_PER_SECOND, pushNav, pushStep } from "./flags-support.ts";
+import { pushNav, pushStep } from "./flags-support.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 

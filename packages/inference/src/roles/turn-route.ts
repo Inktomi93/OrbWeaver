@@ -36,7 +36,7 @@ import type { ChatHistoryMessage, ChatTool, ChatTurnTask, TranscriptChatRequest 
 import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
-import { generationOf, generationReadOf, onRoute, statedOnConnection } from "../contract/resolved.ts";
+import { generationOf, generationReadOf, onRoute, statedSentOnConnection } from "../contract/resolved.ts";
 import type { SideGenTask } from "../contract/side-gen.ts";
 import type { TurnAsk, TurnNeeds, TurnPrefill, TurnRoute, TurnRouteFacts } from "../contract/turn-route.ts";
 import { mintTurnRoute } from "../contract/turn-route.ts";
@@ -75,7 +75,7 @@ function probeTurn(connection: TranscriptChatRequest["connection"], needs: TurnN
   const { structured } = needs;
   return {
     connection,
-    params: statedOnConnection(needs.params, connection),
+    params: statedSentOnConnection(needs.params, connection),
     posture: needs.posture,
     systemPrompt: { static: "", dynamic: "" },
     history: asked.continues ? [PROBE_USER_ROW, PROBE_ASSISTANT_ROW] : [PROBE_USER_ROW],

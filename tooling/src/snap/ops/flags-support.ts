@@ -1,10 +1,9 @@
 // Shared constants + the queue-pusher/selector helpers ops/flags.ts's dispatch table is built from.
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { Args, NavAction, PagedExpr, Step } from "../contract/types.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
-
-export const MS_PER_SECOND = 1000;
 
 /** THE UNSTATED SENTINEL, and the `--watch` tick interval's ONE resolver. `args.watchEveryMs`
  *  parses to 0 — "the argv did not state a cadence" — and every reader resolves it HERE, to one second. It

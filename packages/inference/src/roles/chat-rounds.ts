@@ -11,7 +11,7 @@ import type { ChatRequest, ChatTurnTask, TranscriptChatRequest } from "../contra
 import { holdsTranscript } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { statedOnConnection } from "../contract/resolved.ts";
+import { statedSentOnConnection } from "../contract/resolved.ts";
 import type { ForcedToolRoundInput, StructuredChatInput } from "../contract/turn-route.ts";
 import type { SentIntent } from "../contract/words.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
@@ -50,7 +50,7 @@ function forcedRoundRequest(
     signal: input.signal,
   };
   // The round sends the params its route was asked with; a value no offered route's model takes never reaches it (D68).
-  return { ...copied, connection, params: statedOnConnection(params, connection), toolChoice: FORCED_TOOL_CHOICE };
+  return { ...copied, connection, params: statedSentOnConnection(params, connection), toolChoice: FORCED_TOOL_CHOICE };
 }
 
 /** Project a forced tool round onto the request arm of the route it is sent on. A route the round does not ride on is

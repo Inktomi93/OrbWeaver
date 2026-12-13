@@ -1,0 +1,2 @@
+DROP INDEX `chat_participants_chat_host_unique`;--> statement-breakpoint
+CREATE UNIQUE INDEX `chat_participants_chat_host_unique` ON `chat_participants` (`chat_id`) WHERE "chat_participants"."role" = 'host' and "chat_participants"."left_seq" is null;

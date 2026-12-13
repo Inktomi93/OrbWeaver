@@ -2,7 +2,7 @@
 // dial, never a bare `fetch` or `AbortSignal`, so the cancel a warm hands its read is the only one that read can dial
 // under (`Mirror.warm` mints the dial on the warm's own signal). The private signal makes the class nominal: a copy such
 // as `{ fetch: dial.fetch, signal: other }` is not a dial. The constructor takes a key only this module holds, so the
-// mints below are the only way to make one, and policy `catalog-dial-mint-importers` names the modules that may call
+// mints below are the only way to make one, and policy `mint-importers-catalog-dial` names the modules that may call
 // them: never `roles/catalog-warms.ts`, whose warm reads dial only through the dial they are handed. The shared reads'
 // dial lives in `roles/shared-catalog-reads.ts` alone, which hands out no dial.
 

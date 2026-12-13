@@ -1,0 +1,104 @@
+diff --git a/dist/rules/no-unsafe-class-instance-assignment.js b/dist/rules/no-unsafe-class-instance-assignment.js
+index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..db1984414789e068e43a5f1927a44f4b46a03863 100644
+--- a/dist/rules/no-unsafe-class-instance-assignment.js
++++ b/dist/rules/no-unsafe-class-instance-assignment.js
+@@ -102,11 +102,40 @@ exports.default = (0, util_1.createRule)({
+                     .getIndexInfosOfType(resolved)
+                     .some(indexInfo => containsClass(indexInfo.type, seen)));
+         }
++        // A file of a library or the platform: a default lib file or one resolved from node_modules. A declaration file this
++        // tree writes is not one.
++        function isLibraryFile(sourceFile) {
++            const program = services.program;
++            return (program.isSourceFileDefaultLibrary(sourceFile) ||
++                program.isSourceFileFromExternalLibrary(sourceFile) ||
++                sourceFile.fileName.includes('/node_modules/'));
++        }
++        function declaredOnlyInLibraries(symbol) {
++            const declarations = symbol?.getDeclarations() ?? [];
++            return declarations.length > 0 && declarations.every(declaration => isLibraryFile(declaration.getSourceFile()));
++        }
++        // The site checkSite judges names a value a library declares, as `process` or `process.stdout`: the value is
++        // built at run time and typed only by the library. A literal, a call or a binding this tree declares is not.
++        let siteFromLibrary = false;
++        function namesLibraryValue(node) {
++            const named = node.type === utils_1.AST_NODE_TYPES.MemberExpression ? node.property : node;
++            if (named.type !== utils_1.AST_NODE_TYPES.Identifier) {
++                return false;
++            }
++            const symbol = checker.getSymbolAtLocation(services.esTreeNodeToTSNodeMap.get(named));
++            // An imported binding is the library's value under a local name.
++            return declaredOnlyInLibraries(symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
++        }
+         function isInstanceOf(source, classType) {
+             const classTarget = getClassTarget(classType);
++            // A library value handed to a library class is the runtime's own instance: a library types a value it builds
++            // (`process` for `events.once`) through an interface its class implements, so no declaration can show it.
++            // The value's own declaration decides, so a tree value typed by the library's interface is still judged.
++            const libraryClass = declaredOnlyInLibraries(classType.getSymbol());
+             return tsutils
+                 .intersectionConstituents(source)
+-                .some(part => (tsutils.isObjectType(part) &&
++                .some(part => (libraryClass && siteFromLibrary) ||
++                (tsutils.isObjectType(part) &&
+                 tsutils.isObjectFlagSet(part, ts.ObjectFlags.Mapped)) ||
+                 (0, util_1.matchesTypeOrBaseType)(services, type => getClassTarget(type) === classTarget, part));
+         }
+@@ -172,7 +201,17 @@ exports.default = (0, util_1.createRule)({
+                     findViolation(sourceIndexType, targetIndexType, false));
+             });
+         }
+-        function checkSite(node) {
++        // An operand of `??`, `||`, `&&` or `?:` is judged against what the whole expression is assigned to. TypeScript
++        // gives the right operand of `??` and `||` the left operand's type as its context, which no assignment stores into.
++        function outermostChoice(node) {
++            let outer = node;
++            while ((outer.parent?.type === utils_1.AST_NODE_TYPES.LogicalExpression) ||
++                (outer.parent?.type === utils_1.AST_NODE_TYPES.ConditionalExpression && outer.parent.test !== outer)) {
++                outer = outer.parent;
++            }
++            return outer;
++        }
++        function checkSite(node, contextNode = node) {
+             switch (node.type) {
+                 case utils_1.AST_NODE_TYPES.ArrowFunctionExpression:
+                 case utils_1.AST_NODE_TYPES.ConditionalExpression:
+@@ -181,12 +220,13 @@ exports.default = (0, util_1.createRule)({
+                 case utils_1.AST_NODE_TYPES.SequenceExpression:
+                     return;
+             }
+-            const contextualType = checker.getContextualType(services.esTreeNodeToTSNodeMap.get(node));
++            const contextualType = checker.getContextualType(services.esTreeNodeToTSNodeMap.get(contextNode));
+             if (!contextualType) {
+                 return;
+             }
+             const isLiteral = node.type === utils_1.AST_NODE_TYPES.ObjectExpression ||
+                 node.type === utils_1.AST_NODE_TYPES.ArrayExpression;
++            siteFromLibrary = namesLibraryValue(node);
+             const violation = findViolation(services.getTypeAtLocation(node), contextualType, isLiteral);
+             if (violation) {
+                 context.report({
+@@ -228,8 +268,9 @@ exports.default = (0, util_1.createRule)({
+             },
+             CallExpression: checkArguments,
+             ConditionalExpression(node) {
+-                checkSite(node.consequent);
+-                checkSite(node.alternate);
++                const outer = outermostChoice(node);
++                checkSite(node.consequent, outer);
++                checkSite(node.alternate, outer);
+             },
+             JSXExpressionContainer(node) {
+                 if (node.expression.type !== utils_1.AST_NODE_TYPES.JSXEmptyExpression) {
+@@ -237,8 +278,9 @@ exports.default = (0, util_1.createRule)({
+                 }
+             },
+             LogicalExpression(node) {
+-                checkSite(node.left);
+-                checkSite(node.right);
++                const outer = outermostChoice(node);
++                checkSite(node.left, outer);
++                checkSite(node.right, outer);
+             },
+             NewExpression: checkArguments,
+             'ObjectExpression > Property'(node) {
