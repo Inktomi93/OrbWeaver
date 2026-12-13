@@ -7,13 +7,15 @@
 
 import type { ChatRpgGameBirthPlan, RoomClaim } from "@orb/contracts/chat";
 import type { RpgRuleset } from "@orb/contracts/rpg";
-import { RPG_RULESET_DEFAULT, RPG_RULESET_PROFILE, rpgGameConfigSchema, rpgSeedTrackers } from "@orb/contracts/rpg";
+import { RPG_RULESET_DEFAULT, rpgGameConfigSchema } from "@orb/contracts/rpg";
 import { rpgGames } from "@orb/db";
 import { batchMany, batchStmt } from "@orb/db/query";
 import type { StatementToken } from "@orb/db/wiring";
 import { statementForOwner, statementToken } from "@orb/db/wiring-owner";
 import type { ChatId, RpgGameId } from "@orb/kit/ids";
 import type { RpgContext } from "./contract/service.ts";
+import { rpgSeedTrackers } from "./substrate/profile.ts";
+import { RPG_RULESET_PROFILE } from "./substrate/ruleset.ts";
 
 /** Build the one RPG-owned contribution to either birth path. No write occurs until the caller commits the
  *  returned statement, which lets `chat.startChat` fold it into room creation without constructing an RPG row. */

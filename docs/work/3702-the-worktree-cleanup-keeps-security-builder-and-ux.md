@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: D
 scores: 1,0,0,1,0
 area: tooling
+plan: ci-and-release-tooling
 ---
 
 # The worktree cleanup keeps security-builder and ux-reviewer reports on main

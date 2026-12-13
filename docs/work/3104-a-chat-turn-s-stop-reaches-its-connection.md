@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,1,1,1,2
 area: chat
+plan: inference-flow
 ---
 
 # A chat turn's Stop reaches its connection resolve and its context gather

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,3,0,1,1
 area: snap
+plan: cross-surface-consistency
 ---
 
 # Matrix cell v02 prepaint anchor lands on an off-screen list panel header

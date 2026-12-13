@@ -1,12 +1,14 @@
 ---
 kind: decision
-status: open
-updated: 2026-12-01
+status: blocked
+updated: 2026-12-13
 priority: P2
 challenge: SSS
 scores: 2,3,2,2,1
 override: SSS
 area: rpg
+blocked: owner
+plan: rpg-correctness
 ---
 
 # The owner rules whether a dice result in a shared room must prove a server roll

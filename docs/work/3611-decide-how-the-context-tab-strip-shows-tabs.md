@@ -1,13 +1,13 @@
 ---
 kind: decision
-status: blocked
-updated: 2026-12-01
+status: open
+updated: 2026-12-13
 priority: P2
 challenge: SSS
 scores: 2,2,1,2,1
 override: SSS
 area: ui
-blocked: owner
+plan: cross-surface-consistency
 ---
 
 # Decide how the context tab strip shows tabs that do not fit
@@ -26,4 +26,4 @@ The owner picks A or B, the ruling is recorded, and a work item to build it is m
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): option A. The strip scrolls and snaps to whole tabs, so no label is cut. D313 stands.

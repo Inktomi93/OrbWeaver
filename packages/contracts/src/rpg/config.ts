@@ -81,14 +81,6 @@ export const rpgGameFeaturesSchema = z
   .strip();
 export type RpgGameFeatures = z.infer<typeof rpgGameFeaturesSchema>;
 
-/** Is a game's config DECEPTION-ACTIVE? True when either hidden channel is on — the ONE
- *  predicate that (a) gates the teaching-block composition and (b) drives the member reasoning-host-only strip.
- *  Homed here so the injected chat op (`resolveReasoningHostOnly`) and the reminder assembler agree on ONE
- *  definition — a drift between "teach deception" and "strip reasoning" would leak the thinking channel. */
-export function isDeceptionActive(features: RpgGameFeatures): boolean {
-  return features.deception || features.omniscience;
-}
-
 /** The delivery-model knob (D108, as amended by D109 and the folded-turn ruling). It picks the
  *  state round's VEHICLE, never its existence:
  *    • `cheap` = a DEDICATED post-commit TOOL round (the state tools, `tool_choice:"required"`). Two model
@@ -188,13 +180,6 @@ export const RPG_RECONCILE_EVERY_BEATS_DEFAULT = 10;
  *  stored `clock` plane is untouched by the mode (flipping it back loses nothing). */
 export const RPG_DATE_MODES = ["narrated", "structured"] as const;
 export type RpgDateMode = (typeof RPG_DATE_MODES)[number];
-
-/** How many tracker DEFINITIONS one game may carry (the array had no cap at all while every
- *  sibling vocabulary has one). Sized off what the trackers actually feed: every def can reach the model's
- *  reminder and the panel, so the ceiling is a prompt-budget shape constant like
- *  {@link RPG_PROFILE_MAX_ATTRIBUTES}, generous enough that no real game meets it (the packaged d20 seed is
- *  a handful) and low enough that an editor bug or a runaway import cannot make a turn unpromptable. */
-export const RPG_CONFIG_MAX_TRACKERS = 64;
 
 /** The `rpg_games.config` blob. `lite.steeringNote` is the always-wins user tuning slot.
  *  `statProfile` defaults to `freeform` (lite's create default). `extractionMode` is the

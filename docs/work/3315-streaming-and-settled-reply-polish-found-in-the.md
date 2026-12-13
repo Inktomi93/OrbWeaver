@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,2,1,2,2
 area: chat
+plan: cross-surface-consistency
 ---
 
 # Streaming and settled reply polish found in the live stream review

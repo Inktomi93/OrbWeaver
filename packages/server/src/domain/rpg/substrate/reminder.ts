@@ -55,8 +55,6 @@ import type {
   RpgWeather,
 } from "@orb/contracts/rpg";
 import {
-  attributeGloss,
-  attributeReading,
   clockTimeOfDay,
   RPG_NPC_GUIDE_FIELDS,
   RPG_SCENE_LINE_LABEL,
@@ -64,13 +62,14 @@ import {
   rpgWeatherText,
   sortTrackers,
   trackerReading,
-  trackerVocabulary,
 } from "@orb/contracts/rpg";
 import { resolveGuidedInstruction } from "@orb/kit/guided";
 import { createNamesOnlyRegistry, processMacros } from "@orb/kit/macro";
 import { readOwnKey } from "@orb/kit/objects";
 import type { LiteReminderInput } from "../contract/params.ts";
 import { buildDeltaBlock } from "./delta.ts";
+import { attributeGloss, attributeReading } from "./profile.ts";
+import { trackerVocabulary } from "./tracker.ts";
 
 /** The ambient line. `dateMode`: `narrated` renders the FREEFORM date string as the date datum and
  *  DROPS the sequential `day N` counter (no forced day-count pressure on the model); `structured` keeps

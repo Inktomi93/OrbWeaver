@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,2,1,2,2
 area: chat
+plan: chat-html-and-presets
 ---
 
 # Inline <style> text from a display script prints as prose on the inert path

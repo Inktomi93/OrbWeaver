@@ -6,6 +6,7 @@ priority: P3
 challenge: A
 scores: 2,2,2,2,2
 area: plugins
+plan: major-dep-upgrades
 ---
 
 # TypeScript moves to the 7.1 release candidate for the checker and the plugin toolchain

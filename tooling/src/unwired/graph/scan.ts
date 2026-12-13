@@ -146,7 +146,7 @@ const NODE_HEAP_INTERVAL = 32_768;
 const BUILD_STEP = "build";
 const WORK_STEP = "work";
 
-class Session implements Disposable {
+class Session implements Disposable, AsyncDisposable {
   readonly #root: string;
   readonly #options: GraphOptions;
   readonly #log: GraphLog;
@@ -390,6 +390,12 @@ class Session implements Disposable {
 
   // A compiler process that already exited cannot take the releases its leases and snapshots send (EPIPE), so disposing
   // its world throws; thrown out of `using`, that failure would bury the run's own error as a SuppressedError.
+  /** Dispose, then wait until every compiler the session started is reaped, so none outlives it as a defunct child. */
+  async [Symbol.asyncDispose](): Promise<void> {
+    this[Symbol.dispose]();
+    await this.#compilerWatch.reaped(this.#log);
+  }
+
   [Symbol.dispose](): void {
     this.#compilerWatch[Symbol.dispose]();
     this.#inspector?.disconnect();
@@ -416,7 +422,7 @@ const NO_SITES: SitePlan = { siteFiles: [], memberSites: false, declaringHomes: 
 const MEMBER_SITES: SitePlan = { ...NO_SITES, memberSites: true };
 
 async function session<T>(root: string, log: GraphLog, plan: SessionPlan, use: (work: SessionWork) => T | Promise<T>): Promise<WithSession<T>> {
-  using running = new Session(root, log, plan);
+  await using running = new Session(root, log, plan);
   return await running.run(use);
 }
 
@@ -428,7 +434,7 @@ async function worldSession<T>(
   profile: Pick<GraphOptions, "profile">,
   use: (work: WorldWork) => T | Promise<T>,
 ): Promise<WithSession<T>> {
-  using running = new Session(root, log, { options: { ...FRESH_BUILD, profile: profile.profile }, ...NO_SITES });
+  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile: profile.profile }, ...NO_SITES });
   return await running.runOnWorld(use);
 }
 

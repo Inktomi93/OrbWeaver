@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 0,2,0,3,0
 area: chat
+plan: chat-html-and-presets
 ---
 
 # Re-measure the display pass while a reply streams, on a quiet box

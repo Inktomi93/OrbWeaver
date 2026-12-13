@@ -1,11 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: C
 scores: 2,1,1,0,1
 area: ci
+plan: ci-and-release-tooling
 ---
 
 # A release whose notes job fails stays a draft with no supported way to finish it

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,2,1,2,0
 area: client
+plan: connection-setup-polish
 ---
 
 # The dropped-sampler notice says where to turn the setting off

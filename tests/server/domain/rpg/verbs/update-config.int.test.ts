@@ -5,12 +5,14 @@
 
 import { userMacroSchema } from "@orb/contracts/preset";
 import type { RpgConfigView } from "@orb/contracts/rpg";
-import { applyRulesetVocabulary, RPG_CONFIG_MAX_TRACKERS, RPG_PROFILE_D20, RPG_RULESET_PROFILE, rpgTrackerDefSchema } from "@orb/contracts/rpg";
+import { RPG_PROFILE_D20, rpgTrackerDefSchema } from "@orb/contracts/rpg";
 import { chats } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { refuseWrites, seedRecallRoom, seedRpgGame } from "@orb/testkit/node/composed";
 import { RPG_OP_CODES } from "#server/domain/rpg/contract/op-codes.ts";
+import { RPG_CONFIG_MAX_TRACKERS } from "#server/domain/rpg/substrate/config.ts";
+import { applyRulesetVocabulary, RPG_RULESET_PROFILE } from "#server/domain/rpg/substrate/ruleset.ts";
 
 type Patch = NonNullable<Parameters<ServerTestHarness["services"]["rpg"]["updateConfig"]>[0]["patch"]>;
 

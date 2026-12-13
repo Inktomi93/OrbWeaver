@@ -8,6 +8,7 @@ import type { IForbiddenRuleType } from "dependency-cruiser";
 import ts from "typescript";
 import config, { ADMISSIONS } from "../../.dependency-cruiser.ts";
 import { readMember } from "../../tooling/src/floor/instrument/member.ts";
+import { DOMAIN_PLACEMENT_RULE } from "../../tooling/src/floor/shared-facts/domain-tiers.ts";
 
 const FORBIDDEN: readonly IForbiddenRuleType[] = config.forbidden;
 
@@ -22,7 +23,16 @@ const BACKREFERENCE = /\$\d/u;
 // A `to` pattern that names a module specifier, not a tracked file: an npm package path, a Node builtin or a sandbox scheme.
 const MODULE_SPECIFIER = /node_modules|node:|^\^(?:codemod:|@jitl\/)/u;
 // Rules whose subject file does not exist yet; native-package-test-mirror.test.ts plants one to prove the rule judges it.
-const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set(["tests-client-type-contracts-tier-doors", "tests-server-type-contracts-tier-doors"]);
+// The placement rule's subject is a domain folder no DOMAIN_TIERS row places, which the tree never holds at rest;
+// native-domain-tiers.test.ts plants one.
+const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set([
+  "tests-client-type-contracts-tier-doors",
+  "tests-server-type-contracts-tier-doors",
+  DOMAIN_PLACEMENT_RULE,
+]);
+// The server ports tier does not exist yet; native-domain-tiers.test.ts plants it to prove the tier rules judge it. Only
+// a rule's `to` side is skipped: its `from` side names the tracked domain rows.
+const PLANTED_TIER = "^packages/server/src/ports/";
 
 // A dead pattern or alternative the config keeps on purpose, each with the reason, keyed `<rule> <path|pathNot>: <text>`.
 const KEPT_DEAD: ReadonlyMap<string, string> = new Map(
@@ -193,7 +203,8 @@ function deadBranches(pattern: string): readonly string[] {
 // whose subject a planting test creates all name nothing the tree can show.
 function judgedAgainstTree(rule: IForbiddenRuleType, sideKey: "from" | "to", pattern: string): boolean {
   const moduleSpecifier = sideKey === "to" && MODULE_SPECIFIER.test(pattern);
-  return !(PLANTED_ONLY.has(rule.name) || pattern.includes(BUILD_OUTPUT) || BACKREFERENCE.test(pattern) || moduleSpecifier);
+  const plantedTier = sideKey === "to" && pattern.startsWith(PLANTED_TIER);
+  return !(PLANTED_ONLY.has(rule.name) || plantedTier || pattern.includes(BUILD_OUTPUT) || BACKREFERENCE.test(pattern) || moduleSpecifier);
 }
 
 // What of a pattern names no tracked file: the whole pattern, or each alternative of an alternation that names none alone.

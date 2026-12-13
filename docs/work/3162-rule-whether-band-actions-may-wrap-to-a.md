@@ -1,12 +1,13 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: SS
 scores: 1,3,0,0,1
 override: SS
 area: ui
+plan: cross-surface-consistency
 ---
 
 # Rule whether band actions may wrap to a second line when worded actions do not fit

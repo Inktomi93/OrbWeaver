@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: C
 scores: 2,1,1,1,0
 area: security
+plan: import-robustness
 ---
 
 # Document extraction runs off the main thread with a deadline and inflation caps

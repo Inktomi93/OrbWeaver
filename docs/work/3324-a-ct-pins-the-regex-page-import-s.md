@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,2,0
 area: regex
+plan: regex-scripts
 ---
 
 # A CT pins the Regex page import's notes beside its result

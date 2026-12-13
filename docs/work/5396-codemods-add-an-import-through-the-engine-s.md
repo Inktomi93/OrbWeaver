@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 2,1,1,0,1
 area: tooling
+plan: package-and-domain-layering
 ---
 
 # Codemods add an import through the engine's ensureImport

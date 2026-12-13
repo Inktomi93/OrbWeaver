@@ -17,7 +17,7 @@ import { createServerHarness, makeAssetBytes, SECRET_BOX_TEST_KEY } from "@orb/t
 import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { and, eq } from "drizzle-orm";
 import { vi } from "vitest";
-import { RPG_STATE_CHANGES_FIELD } from "#contracts/rpg/structured-round.ts";
+import { RPG_STATE_CHANGES_FIELD } from "#server/domain/rpg/substrate/structured-round.ts";
 import { FUNDING_KEY, fundingConnection, fundingRoom, test } from "../verbs/runtime-funding.fixtures.ts";
 
 test("the composed imagery orchestrator stores real image provenance and strikes only its failed foreground call", async ({

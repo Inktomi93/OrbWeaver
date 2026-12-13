@@ -2,7 +2,6 @@
 // character turn's already-resolved connection.
 
 import type { RpgToolCall } from "@orb/contracts/rpg";
-import { buildStructuredRoundTools, recordToolCalls } from "@orb/contracts/rpg";
 import type { ForcedToolRoundInput, Resolved } from "@orb/inference";
 import { GenerationObservationPersistenceError, toForcedToolRoundRequest } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
@@ -10,6 +9,8 @@ import type { Logger } from "#foundation/observability";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
+import { recordToolCalls } from "#src/domain/rpg/substrate/extraction.ts";
+import { buildStructuredRoundTools } from "#src/domain/rpg/substrate/extraction-prompt.ts";
 import { fallbackStateRound, primaryStateRound, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildRunExtraction } from "./extraction.ts";
 import { buildExtractionUserPrompt, cheapRoundTools, resolveExtractionRefs, toolRoundSystem, toolRoundUserPrompt } from "./prompts.ts";

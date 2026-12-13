@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: embeddings
+plan: inference-flow
 ---
 
 # An embed width probe on the preview path takes the caller's signal

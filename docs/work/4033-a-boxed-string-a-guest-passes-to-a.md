@@ -1,12 +1,13 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: S
 scores: 1,1,3,1,2
 override: S
 area: security
+plan: authorization-and-visibility
 ---
 
 # A boxed string a guest passes to a plugin host read cannot abort the guest runtime

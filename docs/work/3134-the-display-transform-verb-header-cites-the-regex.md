@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 0,2,0,0,1
 area: plugin
+plan: checked-law
 ---
 
 # The display-transform verb header cites the regex-scripts ruling for its refusal posture

@@ -13,7 +13,7 @@
 // consequence line says what an apply will do; the copy under it says what it will not.
 
 import type { RpgConfigView, RpgRuleset } from "@orb/contracts/rpg";
-import { RPG_RULESET_CONSEQUENCE, RPG_RULESET_LABEL, RPG_RULESETS } from "@orb/contracts/rpg";
+import { RPG_RULESETS } from "@orb/contracts/rpg";
 import type { ChatId } from "@orb/kit/ids";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
@@ -21,7 +21,9 @@ import { Toggle } from "@orb/ui/toggle";
 import { ToggleGroup } from "@orb/ui/toggle-group";
 import type { ReactElement } from "react";
 import { useInvalidation, useTRPC } from "#data";
+import { RPG_RULESET_LABEL } from "#lib";
 import { useUpdateConfig } from "../hooks/use-rpg-mutations.ts";
+import { RPG_RULESET_CONSEQUENCE } from "../lib/ruleset.ts";
 import { Kicker } from "./rpg-kicker.tsx";
 
 /** The segmented toggle hands back raw strings; narrow to the closed axis before writing the field. */

@@ -38,7 +38,7 @@
 
 import type { RoomClaim } from "@orb/contracts/chat";
 import type { RpgExtractionMode, RpgFlushOutcome, RpgFoldFallbackReason, RpgMergeLosses, RpgRecordedToolCall, RpgRefusedQuestCall } from "@orb/contracts/rpg";
-import { markMergeLosses, markRefusedQuestCalls, recordToolCalls, rpgJournalTypeSchema } from "@orb/contracts/rpg";
+import { rpgJournalTypeSchema } from "@orb/contracts/rpg";
 import type { ChatTurnId, MessageId, MessageVariantId } from "@orb/kit/ids";
 import type { RpgTurnContext } from "../contract/chat-turn.ts";
 import type { RpgStateParams, StagedTurnFlush } from "../contract/params.ts";
@@ -46,6 +46,7 @@ import type { RpgContext, RpgGameRow, RpgJournalRow, RpgRunToolRound, TurnWriteF
 import { findLatestAssistantSlotSeq } from "../persistence/snapshots.ts";
 import { recordTurnToolCalls } from "../persistence/turn-tool-calls.ts";
 import { commitTurnWrite, turnBaseState } from "../snapshot-edit.ts";
+import { markMergeLosses, markRefusedQuestCalls, recordToolCalls } from "../substrate/extraction.ts";
 import { deriveTrackersReadOnly, silencesProseOnFold } from "../substrate/readonly-axis.ts";
 import { isReconcileBeat } from "./reconcile-cadence.ts";
 

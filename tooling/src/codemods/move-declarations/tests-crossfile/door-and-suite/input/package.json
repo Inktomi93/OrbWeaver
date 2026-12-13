@@ -1,0 +1,1 @@
+{ "name": "root", "imports": { "#a/*": "./packages/a/src/*", "#b/*": "./packages/b/src/*" } }

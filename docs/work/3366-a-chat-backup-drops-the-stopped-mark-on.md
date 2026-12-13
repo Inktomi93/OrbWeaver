@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 2,0,2,1,1
 area: ui
+plan: stored-data-integrity
 ---
 
 # A chat backup drops the stopped mark on a kept reply

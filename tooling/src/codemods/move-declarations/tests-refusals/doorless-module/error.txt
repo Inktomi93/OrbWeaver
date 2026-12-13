@@ -1,0 +1,1 @@
+importer-needs-door: packages/server/src/domain/rpg/verbs/play.ts: #primitives/serde from packages/server/src/domain/rpg/verbs/play.ts names no module file

@@ -1,12 +1,13 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: SS
 scores: 2,2,1,1,2
 override: SS
 area: automation
+plan: typed-enforcers
 ---
 
 # The spend flag on a rule preset covers every action that calls a model

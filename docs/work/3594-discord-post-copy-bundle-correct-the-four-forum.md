@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 1,1,1,3,1
 area: docs
+plan: checked-law
 ---
 
 # Discord post copy bundle: correct the four forum posts

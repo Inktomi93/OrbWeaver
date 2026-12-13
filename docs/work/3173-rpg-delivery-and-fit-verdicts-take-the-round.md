@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: rpg
+plan: inference-flow
 ---
 
 # RPG delivery and fit verdicts take the round's signal

@@ -25,7 +25,8 @@
 import type { RulePresetId, RulePresetKnobDescriptor, RulePresetKnobValue, RulePresetKnobView, RulePresetView } from "@orb/contracts/automation";
 import type { ApplyRosterPresetResult, RosterPresetSummary } from "@orb/contracts/roster-preset";
 import type { RpgGameTemplate } from "@orb/contracts/rpg";
-import { RPG_RULESET_DEFAULT, RPG_RULESET_LABEL } from "@orb/contracts/rpg";
+import { RPG_RULESET_DEFAULT } from "@orb/contracts/rpg";
+import { RPG_RULESET_LABEL } from "#lib";
 import type { RulePresetCatalogue } from "../hooks/use-saved-rosters.ts";
 
 /** A stored knob bag as either surface holds it — the view's RESOLVED bag or the wire INPUT bag (whose

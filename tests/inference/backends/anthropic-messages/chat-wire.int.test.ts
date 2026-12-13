@@ -11,8 +11,6 @@ import type { Capability, EffortLevel, PromptCacheSettings, ProviderDef, RouteBo
 import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { ResponseCacheControl } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ExtractionRefs } from "@orb/contracts/rpg";
-import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, ChatTool, SentIntent } from "@orb/inference";
 import { mediaPart, ProviderError, providerItemPart, reasoningPart, toolCallPart } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
@@ -833,46 +831,44 @@ test("the cache marker rides the last tool alone, a tool's strict and input exam
   expect(none.sent.body).not.toHaveProperty("tools");
 });
 
-const ESTABLISH_STATES = [false, true].flatMap((location) =>
-  [false, true].flatMap((timeOfDay) => [false, true].map((presentCast) => ({ location, timeOfDay, presentCast }))),
-);
+// A tool whose input examples name a closed set of fields: the examples the wire sends must still parse against the
+// schema it sends beside them, whatever the translation does to either.
+const SCENE_TOOL: ChatTool = {
+  type: "function",
+  name: "set_scene",
+  description: "d",
+  inputSchema: present(toolInputOf(projectJsonSchema(z.strictObject({ location: z.string().min(1), minutes: z.number().int().min(0) })))),
+  inputExamples: [{ input: { location: "the inn", minutes: 30 } }, { input: { location: "the docks", minutes: 0 } }],
+};
 
-test("the cheap state round's tools reach the wire under a cached static system block and last tool, and update_scene's input examples validate against the schema sent beside them in every establish state", async () => {
-  for (const establishScene of ESTABLISH_STATES) {
-    const refs: ExtractionRefs = {
-      actorRefs: ["Mira"],
-      trackerWriteGroups: [],
-      gameTrackerKeys: { deltaKeys: [], setKeys: [] },
-      conditionNames: [],
-      establishScene,
-    };
-    const tools = withStateToolExamples(buildToolRoundWireTools(refs, rpgGameConfigSchema.parse({}), {}));
-    const { sent } = await drive({
-      model: "claude-opus-5-5",
-      reply: textReply,
-      tools,
-      toolChoice: { type: "auto" },
-      systemPrompt: { static: "STATE ROUND SYSTEM", dynamic: "" },
-    });
+test("a tool's input examples reach the wire valid against the input schema sent beside them, under a cached static system block and last tool", async () => {
+  const { sent } = await drive({
+    model: "claude-opus-5-5",
+    reply: textReply,
+    tools: [SCENE_TOOL],
+    toolChoice: { type: "auto" },
+    systemPrompt: { static: "STATE ROUND SYSTEM", dynamic: "" },
+  });
 
-    const wireTools = sent.body["tools"];
-    if (!Array.isArray(wireTools)) {
-      throw new Error("the turn sent no tools");
-    }
-    const scene = wireTools.find((tool) => isPlainObject(tool) && tool["name"] === "update_scene");
-    const examples: unknown = isPlainObject(scene) ? scene["input_examples"] : undefined;
-    const schema: unknown = isPlainObject(scene) ? scene["input_schema"] : undefined;
-    if (!(Array.isArray(examples) && isPlainObject(schema))) {
-      throw new Error("update_scene reached the wire without examples or a schema");
-    }
-    const sentSchema = z.fromJSONSchema(schema);
-    expect(examples.length).toBeGreaterThan(0);
-    for (const example of examples) {
-      expect(sentSchema.safeParse(example).success, JSON.stringify({ establishScene, example })).toBe(true);
-    }
-    expect(wireTools.at(-1)).toMatchObject({ ["cache_control"]: { type: "ephemeral" } });
-    expect(sent.body["system"]).toMatchObject([{ type: "text", text: "STATE ROUND SYSTEM", ["cache_control"]: { type: "ephemeral" } }]);
+  const wireTools = sent.body["tools"];
+  if (!Array.isArray(wireTools)) {
+    throw new Error("the turn sent no tools");
   }
+  const scene = wireTools.find((tool) => isPlainObject(tool) && tool["name"] === SCENE_TOOL.name);
+  const examples: unknown = isPlainObject(scene) ? scene["input_examples"] : undefined;
+  const schema: unknown = isPlainObject(scene) ? scene["input_schema"] : undefined;
+  if (!(Array.isArray(examples) && isPlainObject(schema))) {
+    throw new Error("the tool reached the wire without examples or a schema");
+  }
+  const sentSchema = z.fromJSONSchema(schema);
+  expect(examples).toHaveLength(SCENE_TOOL.inputExamples?.length ?? 0);
+  for (const example of examples) {
+    expect(sentSchema.safeParse(example).success, JSON.stringify(example)).toBe(true);
+  }
+  // Positive control: the sent schema refuses an example of the wrong shape, so the parses above judged something.
+  expect(sentSchema.safeParse({ location: 7 }).success).toBe(false);
+  expect(wireTools.at(-1)).toMatchObject({ ["cache_control"]: { type: "ephemeral" } });
+  expect(sent.body["system"]).toMatchObject([{ type: "text", text: "STATE ROUND SYSTEM", ["cache_control"]: { type: "ephemeral" } }]);
 });
 
 test("the provider's rate-limit headers become the turn's snapshot, and the message id is the generation id", async () => {

@@ -5,6 +5,11 @@
 // The API's compiler process is private to it, and its socket mode is refused by the sync client, so the process is
 // read from Node's `child_process` diagnostics channel while the API's constructor spawns it, and published on
 // COMPILER_CHANNEL for whoever measures or watches the run.
+//
+// Disposing an API kills its compiler, but Node reaps a child only on a turn of its loop, and a graph run is synchronous
+// for most of its length, so a closed compiler stays a defunct child until the run yields. The graph session awaits
+// every compiler it watched (`CompilerWatch.reaped` in `graph/compiler-watch.ts`) as it closes; until then the defunct
+// children pile up, one per closed world, which holds pids and no memory.
 import type { ChildProcess } from "node:child_process";
 import { channel, subscribe, unsubscribe } from "node:diagnostics_channel";
 import { relative, resolve } from "node:path";

@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: C
 scores: 1,1,0,1,2
 area: docs
+plan: checked-law
 ---
 
 # Docker docs bundle: correct docker/README.md against the code

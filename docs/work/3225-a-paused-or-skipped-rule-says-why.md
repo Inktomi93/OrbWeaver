@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 3,2,2,1,2
 area: automation
+plan: rpg-correctness
 ---
 
 # A paused or skipped rule says why

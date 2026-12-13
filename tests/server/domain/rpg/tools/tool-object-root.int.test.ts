@@ -8,7 +8,7 @@
 // @subject packages/server/src/domain/rpg/substrate/readonly-axis.ts
 // @subject packages/server/src/domain/rpg/tools/apply.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/tool-round.ts
-// @subject packages/contracts/src/rpg/extraction-prompt.ts
+// @subject packages/server/src/domain/rpg/substrate/extraction-prompt.ts
 
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import type { RpgTrackerDef } from "@orb/contracts/rpg";

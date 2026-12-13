@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P2
 challenge: A
 scores: 3,1,2,2,1
 area: automation
+plan: typed-enforcers
 ---
 
 # The automation rule editor keys a knob refusal on a typed reason, not the server's message

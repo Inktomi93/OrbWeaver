@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,0,2,1
 area: preset
+plan: cross-surface-consistency
 ---
 
 # Rendered review notes for the preset editor's Output cluster and the limits step

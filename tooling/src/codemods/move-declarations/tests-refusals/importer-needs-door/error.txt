@@ -1,0 +1,1 @@
+importer-needs-door: packages/b/src/use.ts: the door packages/a/src/index.ts does not export moved

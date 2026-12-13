@@ -1,11 +1,12 @@
 // The structured-output extraction op (§4.6): the vehicle `runToolRound` degrades to on a connection that cannot
 // carry a forced tool round.
 
-import { constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
+import { rpgExtractionSchema } from "@orb/contracts/rpg";
 import { GenerationObservationPersistenceError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ExtractCtx, PromptInputs, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunExtraction } from "#src/domain/rpg/contract/service.ts";
+import { constrainExtractionSchema, salvageExtraction } from "#src/domain/rpg/substrate/extraction.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs } from "./prompts.ts";

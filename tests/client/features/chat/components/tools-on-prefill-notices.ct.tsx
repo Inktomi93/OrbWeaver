@@ -14,16 +14,16 @@ import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { PromptSection } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, mintPromptSectionId } from "@orb/contracts/preset";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import type { ChatId, WordListId } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { noticeToast, ROOM_PROCEDURES, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makePromptConfig, present } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
-import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer } from "@orb/testkit/node/helpers";
+import type { OpenAiReply, RecordedRequest } from "@orb/testkit/node/helpers";
+import { offeredToolNames, openAiServer, quietRpgCall } from "@orb/testkit/node/helpers";
 import type { Locator } from "@playwright/test";
 import { CHAT_CONTEXT_TAB_LABELS } from "#client/features/chat/lib/chat-context-tab-labels.ts";
 import { OPEN_INJECTIONS_NAME, OPEN_PROMPT_NAME, warningNotice } from "#client/features/chat/lib/warning-notice.ts";
@@ -48,8 +48,11 @@ const SERVED = [
   "chat.previewAssembly",
   "persona.list",
 ] as const;
-// Each reply writes prose and closes the game's state round with its no-change call.
-const REPLY = { content: "The keeper nods.", toolCalls: [{ id: "state-round", name: RPG_NO_CHANGES_TOOL, arguments: "{}" }], finish: "tool_calls" } as const;
+// Each reply writes prose and closes the game's state round with the quiet call the request offers.
+const quietReply = (body: Record<string, JsonValue>): OpenAiReply => {
+  const quiet = quietRpgCall(offeredToolNames(JSON.stringify(body)));
+  return { content: "The keeper nods.", toolCalls: [{ id: "state-round", name: quiet.name, arguments: quiet.argumentsJson }], finish: "tool_calls" };
+};
 const TAIL_PREFILL: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.tailPrefillSuppressedByTools };
 const CONTINUE_PREFILL: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.prefillSuppressedByTools };
 const PREFILL_TEXT = "The keeper's hand stops halfway to the bell.";
@@ -120,7 +123,7 @@ test("the host's notice for a chat's own prefill opens its Injections and names 
   page,
 }) => {
   const chats: RecordedRequest[] = [];
-  using server = openAiServer(chats, () => REPLY, 2);
+  using server = openAiServer(chats, quietReply, 2);
   await using root = await createCorpusHarness(undefined, { providerFetch: ownServerEdge(server.execute) });
   const { chatId } = await sharedRoom(root, corpus);
   await toolsOn(root, chatId);
@@ -160,7 +163,7 @@ test("the host's notice for a chat's own prefill opens its Injections and names 
 
 test("the host's notice for a prefill the preset's section wrote opens the preset on its Prompt view", async ({ corpus, mount, page }) => {
   const chats: RecordedRequest[] = [];
-  using server = openAiServer(chats, () => REPLY, 1);
+  using server = openAiServer(chats, quietReply, 1);
   await using root = await createCorpusHarness(undefined, { providerFetch: ownServerEdge(server.execute) });
   const room = await sharedRoom(root, corpus);
   const preset = await room.host.preset.create({
@@ -189,7 +192,7 @@ test("the host's notice for a prefill the preset's section wrote opens the prese
 
 test("a member reads the tools-on notice for the host's prefill with no door to the host's preset or injections", async ({ corpus, mount, page }) => {
   const chats: RecordedRequest[] = [];
-  using server = openAiServer(chats, () => REPLY, 1);
+  using server = openAiServer(chats, quietReply, 1);
   await using root = await createCorpusHarness(undefined, { providerFetch: ownServerEdge(server.execute) });
   const room = await sharedRoom(root, corpus);
   await toolsOn(root, room.chatId);

@@ -7,7 +7,7 @@
 // only decides WHEN it runs (on a real change) and commits the result.
 
 import type { RpgGameConfig, RpgGameFeatures, RpgStatProfile, RpgTrackerDef } from "@orb/contracts/rpg";
-import { applyRulesetVocabulary, RPG_CONFIG_MAX_TRACKERS, RPG_EXTRACTION_MODES, rpgGameConfigSchema } from "@orb/contracts/rpg";
+import { RPG_EXTRACTION_MODES, rpgGameConfigSchema } from "@orb/contracts/rpg";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { RpgGameId } from "@orb/kit/ids";
 import { RPG_OP_CODES } from "#src/domain/rpg/contract/op-codes.ts";
@@ -16,6 +16,8 @@ import type { RpgContext, RpgService } from "#src/domain/rpg/contract/service.ts
 import { resolveHost } from "#src/domain/rpg/guard.ts";
 import { updateGame } from "#src/domain/rpg/persistence/games.ts";
 import { listSheets } from "#src/domain/rpg/persistence/sheets.ts";
+import { RPG_CONFIG_MAX_TRACKERS } from "#src/domain/rpg/substrate/config.ts";
+import { applyRulesetVocabulary } from "#src/domain/rpg/substrate/ruleset.ts";
 
 /** The profile's SELF-coherence, independent of any sheet. Three states
  *  `rpgStatProfileSchema` permits and no consumer can honestly use: a duplicate attribute `key` (a sheet's

@@ -9,7 +9,6 @@
 
 import type { GatherTurnContextArgs, RoomClaim, RpgTurnCompletedParams } from "@orb/contracts/chat";
 import type { RpgExtractionMode } from "@orb/contracts/rpg";
-import { isDeceptionActive } from "@orb/contracts/rpg";
 import { statementToken } from "@orb/db/wiring-owner";
 import type { ChatId, MessageId, PresetId } from "@orb/kit/ids";
 import { createRpgContext } from "../context.ts";
@@ -18,6 +17,7 @@ import type { RpgAssemblyContext } from "../contract/service.ts";
 import { planLiteGameBirth } from "../game-mint.ts";
 import { findGameByChat } from "../persistence/games.ts";
 import { commitSnapshotForVariant, findLastAssistantSelectedVariant, findMessageSeq } from "../persistence/snapshots.ts";
+import { isDeceptionActive } from "../substrate/config.ts";
 import { flushTurn } from "./flush.ts";
 import { forkGame } from "./fork-game.ts";
 import { gatherTurnContext } from "./gather.ts";

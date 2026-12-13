@@ -4,7 +4,6 @@
 // @subject tests/support/node/corpus-rpg-rounds.ts
 
 import { CHAT_REACT_TOOL_NAME } from "@orb/contracts/chat";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { assertReferentialIntegrity } from "@orb/db";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
 import { CHAT_OP_CODES } from "../../../packages/server/src/domain/chat/contract/errors.ts";
@@ -13,7 +12,14 @@ import { createFrozenClock } from "../iso/clock.ts";
 import { nonEmpty } from "../iso/non-empty.ts";
 import { createControlledTimers } from "../iso/timers.ts";
 import { seedCorpusActors } from "./corpus-actors.ts";
-import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_STRUCTURED_REPLIES, CORPUS_TEXT_MODEL, createCorpusProviderExecution } from "./corpus-provider.ts";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  offeredToolNames,
+} from "./corpus-provider.ts";
 import {
   createRpgFlightTimers,
   createRpgFlightWire,
@@ -27,7 +33,7 @@ import {
 import { RPG_HOST_STEERING, RPG_MEMBER_HIDDEN, RPG_MEMBER_SECRET, seedCorpusRpgMembers } from "./corpus-rpg-members.ts";
 import { seedCorpusRpgRecursion } from "./corpus-rpg-recursion.ts";
 import { seedCorpusRpgRounds } from "./corpus-rpg-rounds.ts";
-import { CORPUS_RPG_JOURNAL_TOOL, CORPUS_RPG_SCENE_TOOL } from "./corpus-rpg-wire.ts";
+import { CORPUS_RPG_JOURNAL_TOOL, CORPUS_RPG_SCENE_TOOL, quietRpgCall } from "./corpus-rpg-wire.ts";
 import { expect, test } from "./fixtures.ts";
 import { createServerHarness } from "./server.ts";
 
@@ -184,7 +190,9 @@ test("native post-commit round cancellation keeps its gather barrier until physi
   expect(result.cancelled.after).toEqual(result.cancelled.before);
   expect(result.cancelled.cancelledCalls).toEqual([]);
   expect(result.cancelled.nextCalls).toHaveLength(1);
-  expect(result.cancelled.nextCalls.flatMap((row) => row.calls.map((call) => call.name))).toEqual([RPG_NO_CHANGES_TOOL]);
+  // the quiet round's call is the one the scripted model sent, picked from the tools that round offered
+  const quiet = quietRpgCall(offeredToolNames(wire.roundRequests[2] ?? "{}"));
+  expect(result.cancelled.nextCalls.flatMap((row) => row.calls.map((call) => [call.name, call.verdict]))).toEqual([[quiet.name, "applied"]]);
   expect(result.cancelled.trace.filter((row) => row.event.phase === "flushed").map((row) => row.event)).toMatchObject([
     { outcome: "cancelled", droppedReason: null },
     { outcome: "no-writes", droppedReason: null },

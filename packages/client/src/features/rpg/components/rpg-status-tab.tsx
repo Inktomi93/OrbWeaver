@@ -19,7 +19,7 @@
 
 import { blobUrl } from "@orb/contracts/assets";
 import type { RpgActorOp, RpgActorRef, RpgActorView } from "@orb/contracts/rpg";
-import { resolveTrackerMaxOverride, rpgActorVolatileLockBase, trackerNumber } from "@orb/contracts/rpg";
+import { rpgActorVolatileLockBase, trackerNumber } from "@orb/contracts/rpg";
 import { readOwnKey } from "@orb/kit/objects";
 import { Avatar } from "@orb/ui/avatar";
 import { Card } from "@orb/ui/card";
@@ -36,6 +36,7 @@ import type { RpgPanelState } from "../hooks/use-rpg-context-state.ts";
 import { useEditSnapshot, usePatchActor } from "../hooks/use-rpg-mutations.ts";
 import { useRpgStatusSheetRequest } from "../hooks/use-rpg-status-sheet-request.ts";
 import { actorKey, actorSubjects } from "../lib/actor-key.ts";
+import { resolveTrackerMaxOverride } from "../lib/tracker.ts";
 import type { ActorEdit } from "./rpg-actor-trackers.tsx";
 import { ActorMeters, ActorTrackerRows, ConditionChips, StatusLine } from "./rpg-actor-trackers.tsx";
 import { RpgCharacterDetail } from "./rpg-character-detail.tsx";

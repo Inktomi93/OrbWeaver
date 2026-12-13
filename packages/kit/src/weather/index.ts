@@ -22,7 +22,7 @@
 //
 // It is NOT a ninth kind of sky — it is "no sky is visible from here", which is a fact ABOUT the sky and so
 // belongs on this axis rather than in `location`. The extraction prompt's weather paragraph is written to
-// match (`contracts/src/rpg/extraction-prompt.ts`): the room's own atmosphere still goes in `location`;
+// match (`server/src/domain/rpg/substrate/extraction-prompt.ts`): the room's own atmosphere still goes in `location`;
 // `indoors` is reserved for the enclosed scene with no view out. `dusk` stays excluded from `TIME_OF_DAY`
 // (standing taste ruling, `contracts/src/rpg/ambient.ts`) — that one is a near-synonym of `evening`, which
 // is a different problem from a state the vocabulary cannot express at all.

@@ -84,7 +84,7 @@ A cross-domain need is an injected op typed in the consuming domain's contract a
 
 - **Concept**: A meter reaches the writing model as `Label value/max` with a hint. A bare number is easy to recite and hard to act on.
 - **Mechanism**: A definition carries optional named bands, each a range and a phrase, for example a high band that reads as open warmth. `trackerReading` returns the band's phrase when bands exist. A value near zero renders nothing, so a small value has no effect on prose. The delta line names the band change, not the arithmetic.
-- **Lands**: `trackerReading` and `trackerVocabulary` in `packages/contracts/src/rpg/tracker.ts`, and `trackerLine` in `packages/server/src/domain/rpg/substrate/delta.ts`.
+- **Lands**: `trackerReading` in `packages/contracts/src/rpg/tracker.ts`, `trackerVocabulary` in `packages/server/src/domain/rpg/substrate/tracker.ts`, and `trackerLine` in `packages/server/src/domain/rpg/substrate/delta.ts`.
 - **Evidence to keep**: The comment on the definition's `hint` records a measured result that a gloss moves narration where a bare number does not. Measure bands the same way before shipping them.
 
 #### A cheap check skips the state round on a quiet turn

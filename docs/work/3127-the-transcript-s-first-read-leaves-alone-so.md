@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: client
+plan: inference-flow
 ---
 
 # The transcript's first read leaves alone, so a slow sibling never holds it

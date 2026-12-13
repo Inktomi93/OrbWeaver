@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-01
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,2,1,2,2
 area: chat
+plan: chat-html-and-presets
 ---
 
 # A focus grab from one frame into another loses no key before it is refused

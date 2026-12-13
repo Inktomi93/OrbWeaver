@@ -1,11 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-12
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,2,2,1,1
 area: server
+plan: major-dep-upgrades
 ---
 
 # isomorphic-git 1.45's own pack bounds merge with the house security patch
