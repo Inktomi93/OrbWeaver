@@ -7,7 +7,7 @@ import type { BrowserNetworkRecord, BrowserNetworkRequestExtra, BrowserNetworkRe
 import { normalizeBrowserNetworkRequest, normalizeBrowserNetworkRequestExtra, normalizeBrowserNetworkResponseExtra } from "./browser-contract.ts";
 import type { BrowserEvidenceRetentionReceipt } from "./browser-evidence-ring.ts";
 import { BoundedEvidenceRing, BoundedLatestMap, BROWSER_EVIDENCE_SOURCES } from "./browser-evidence-ring.ts";
-import type { NetworkExtraKind } from "./browser-network-extra.ts";
+import type { NetworkExtraEvent } from "./browser-network-extra.ts";
 import { PendingNetworkExtras } from "./browser-network-extra.ts";
 import { normalizeBrowserNetworkResponse } from "./browser-network-normalize.ts";
 
@@ -38,7 +38,7 @@ interface NetworkController {
   readonly completed: BoundedEvidenceRing<MutableNetworkRecord>;
   readonly identity: NetworkIdentity;
   readonly chains: Map<string, MutableNetworkRecord[]>;
-  readonly extras: PendingNetworkExtras;
+  readonly extras: PendingNetworkExtras<BrowserNetworkRequestExtra, BrowserNetworkResponseExtra>;
   readonly bodyFilters: Set<string>;
   readonly pending: Set<Promise<void>>;
   readonly pendingRecords: Set<MutableNetworkRecord>;
@@ -62,15 +62,15 @@ function current(controller: NetworkController, requestId: string): MutableNetwo
   return controller.chains.get(requestId)?.at(-1) ?? null;
 }
 
-type NormalizedNetworkExtra = BrowserNetworkRequestExtra | BrowserNetworkResponseExtra;
+type NormalizedNetworkExtra = NetworkExtraEvent<BrowserNetworkRequestExtra, BrowserNetworkResponseExtra>;
 
-function assignExtra(controller: NetworkController, requestId: string, kind: NetworkExtraKind, event: NormalizedNetworkExtra): void {
-  const target = controller.chains.get(requestId)?.find((record) => record[kind] === null);
+function assignExtra(controller: NetworkController, requestId: string, extra: NormalizedNetworkExtra): void {
+  const target = controller.chains.get(requestId)?.find((record) => record[extra.kind] === null);
   if (target !== undefined) {
-    if (kind === "requestExtra") {
-      target.requestExtra = event as BrowserNetworkRequestExtra;
+    if (extra.kind === "requestExtra") {
+      target.requestExtra = extra.event;
     } else {
-      target.responseExtra = event as BrowserNetworkResponseExtra;
+      target.responseExtra = extra.event;
     }
     return;
   }
@@ -78,20 +78,19 @@ function assignExtra(controller: NetworkController, requestId: string, kind: Net
     return;
   }
   controller.extras.assign({
+    ...extra,
     requestId,
-    kind,
-    event,
     scope: exactScope(controller.identity.contextIndex, controller.identity.pageIndex, controller.identity.window.value),
     isActive: (id) => controller.chains.has(id),
   });
 }
 
 function takePendingRequestExtra(controller: NetworkController, requestId: string): BrowserNetworkRequestExtra | null {
-  return controller.extras.take(requestId, "requestExtra") as BrowserNetworkRequestExtra | null;
+  return controller.extras.takeRequest(requestId);
 }
 
 function takePendingResponseExtra(controller: NetworkController, requestId: string): BrowserNetworkResponseExtra | null {
-  return controller.extras.take(requestId, "responseExtra") as BrowserNetworkResponseExtra | null;
+  return controller.extras.takeResponse(requestId);
 }
 
 function matchesBody(controller: NetworkController, record: BrowserNetworkRecord): boolean {
@@ -263,7 +262,9 @@ export async function wirePageNetwork(cdp: CDPSession, page: Page, identity: Net
     };
     chain.push(record);
   });
-  cdp.on("Network.requestWillBeSentExtraInfo", (event) => assignExtra(controller, event.requestId, "requestExtra", normalizeBrowserNetworkRequestExtra(event)));
+  cdp.on("Network.requestWillBeSentExtraInfo", (event) =>
+    assignExtra(controller, event.requestId, { kind: "requestExtra", event: normalizeBrowserNetworkRequestExtra(event) }),
+  );
   cdp.on("Network.responseReceived", (event) => {
     const record = current(controller, event.requestId);
     if (record !== null) {
@@ -272,7 +273,7 @@ export async function wirePageNetwork(cdp: CDPSession, page: Page, identity: Net
     }
   });
   cdp.on("Network.responseReceivedExtraInfo", (event) =>
-    assignExtra(controller, event.requestId, "responseExtra", normalizeBrowserNetworkResponseExtra(event)),
+    assignExtra(controller, event.requestId, { kind: "responseExtra", event: normalizeBrowserNetworkResponseExtra(event) }),
   );
   cdp.on("Network.dataReceived", (event) => {
     const record = current(controller, event.requestId);
@@ -369,8 +370,9 @@ export function __pushNetworkExtraForTest(page: Page, requestId: string, kind: "
   assignExtra(
     controller,
     requestId,
-    kind,
-    kind === "requestExtra" ? { headers: [], cookies: [], headersText: null } : { statusCode: 0, headers: [], headersText: null },
+    kind === "requestExtra"
+      ? { kind, event: { headers: [], cookies: [], headersText: null } }
+      : { kind, event: { statusCode: 0, headers: [], headersText: null } },
   );
 }
 

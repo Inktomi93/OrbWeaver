@@ -2,6 +2,7 @@
 // the root `.` included), the name the door exports it under, and whether the import would close a cycle.
 import { existsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { isPlainObject } from "@orb/kit/guards";
 import ts from "typescript";
 import { aliased } from "../eslint/index.ts";
 import { manifestExports } from "../floor/shared-facts/package-names.ts";
@@ -23,9 +24,8 @@ function exportTarget(entry: unknown): string | null {
   if (typeof entry === "string") {
     return entry;
   }
-  if (entry !== null && typeof entry === "object") {
-    const conditions = entry as Readonly<Record<string, unknown>>;
-    return exportTarget(conditions["import"] ?? conditions["default"] ?? conditions["types"]);
+  if (isPlainObject(entry)) {
+    return exportTarget(entry["import"] ?? entry["default"] ?? entry["types"]);
   }
   return null;
 }

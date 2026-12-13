@@ -4,6 +4,7 @@
 // file reaches past its importers.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Location, Mutant, Position } from "@stryker-mutator/api/core";
 import type { APIRequestGenerator, Diagnostic, Program, Snapshot } from "@typescript/native/sync";
 import { API, all, formatDiagnostics } from "@typescript/native/sync";
@@ -89,8 +90,12 @@ export class MutantWorld implements Disposable {
     if (read.error !== undefined) {
       throw new Error(`${config}: ${read.error.text}`);
     }
-    const json = read.config as { readonly compilerOptions?: Readonly<Record<string, unknown>> };
-    this.#layer = { [config]: JSON.stringify({ ...json, compilerOptions: { ...json.compilerOptions, ...CHECKER_OPTION_OVERRIDES } }) };
+    const json: unknown = read.config;
+    if (!isPlainObject(json)) {
+      throw new Error(`${config}: the config is not an object`);
+    }
+    const compilerOptions = isPlainObject(json["compilerOptions"]) ? json["compilerOptions"] : {};
+    this.#layer = { [config]: JSON.stringify({ ...json, compilerOptions: { ...compilerOptions, ...CHECKER_OPTION_OVERRIDES } }) };
     this.#base = this.#snapshot({});
     this.#baseProgram = this.#programOf(this.#base);
     this.#held = new Set(this.#baseProgram.getSourceFileNames());

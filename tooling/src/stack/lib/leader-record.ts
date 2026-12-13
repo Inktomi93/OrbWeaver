@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
+import { isPlainObject } from "@orb/kit/guards";
 import { readMember } from "../../floor/instrument/member.ts";
 import type { DevPinKey, LeaderProbes, LeaderRead, LeaderRecord, LeaderState, PinSource } from "../contract/types.ts";
 import { DEV_PIN_KEYS, PIN_SOURCES } from "../contract/types.ts";
@@ -67,43 +68,43 @@ export function parseLeaderRecord(text: string): LeaderRecord | null {
   } catch {
     return null;
   }
-  if (typeof value !== "object" || value === null) {
+  if (!isPlainObject(value)) {
     return null;
   }
-  const r = value as Partial<Record<keyof LeaderRecord, unknown>>;
-  const ports = r.ports as Partial<Record<"server" | "vite", unknown>> | undefined;
-  const pins = parsePins(r.pins);
+  const { version, pid, pgid, launchId, repoRoot, runDir, ports, children, startedAt, beatMs } = value;
+  const server = isPlainObject(ports) ? ports["server"] : undefined;
+  const vite = isPlainObject(ports) ? ports["vite"] : undefined;
+  const pins = parsePins(value["pins"]);
   if (
-    r.version !== VERSION ||
-    !isPositiveInteger(r.pid) ||
-    !(r.pgid === null || isPositiveInteger(r.pgid)) ||
-    typeof r.launchId !== "string" ||
-    r.launchId.length === 0 ||
-    typeof r.repoRoot !== "string" ||
-    typeof r.runDir !== "string" ||
-    ports === undefined ||
-    !isPositiveInteger(ports.server) ||
-    !isPositiveInteger(ports.vite) ||
-    !Array.isArray(r.children) ||
-    !r.children.every(isPositiveInteger) ||
+    version !== VERSION ||
+    !isPositiveInteger(pid) ||
+    !(pgid === null || isPositiveInteger(pgid)) ||
+    typeof launchId !== "string" ||
+    launchId.length === 0 ||
+    typeof repoRoot !== "string" ||
+    typeof runDir !== "string" ||
+    !isPositiveInteger(server) ||
+    !isPositiveInteger(vite) ||
+    !Array.isArray(children) ||
+    !children.every(isPositiveInteger) ||
     pins === null ||
-    typeof r.startedAt !== "string" ||
-    typeof r.beatMs !== "number"
+    typeof startedAt !== "string" ||
+    typeof beatMs !== "number"
   ) {
     return null;
   }
   return {
     version: VERSION,
-    pid: r.pid,
-    pgid: r.pgid,
-    launchId: r.launchId,
-    repoRoot: r.repoRoot,
-    runDir: r.runDir,
-    ports: { server: ports.server, vite: ports.vite },
-    children: [...r.children],
+    pid,
+    pgid,
+    launchId,
+    repoRoot,
+    runDir,
+    ports: { server, vite },
+    children: [...children],
     pins,
-    startedAt: r.startedAt,
-    beatMs: r.beatMs,
+    startedAt,
+    beatMs,
   };
 }
 

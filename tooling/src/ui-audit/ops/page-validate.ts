@@ -22,7 +22,7 @@
 // without classifying it here is a tsc error, not a silently unchecked field. Kinds are CONTAINER-level
 // (is this an array / an object / a boolean, and is it allowed to be absent) — per-row validation belongs
 // to the rule that reads the row, and a deep re-spelling here would be a second copy of the contract.
-import { describePageValue, instrumentRefusal, isPlainObject } from "@orb/tooling/floor/browser/page-validate";
+import { describePageValue, instrumentRefusal, isPlainObject, pageArray } from "@orb/tooling/floor/browser/page-validate";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { RawSamples } from "../contract/samples.ts";
 import type { ShellStateSnapshot } from "../contract/types.ts";
@@ -185,7 +185,7 @@ export function shellStateSnapshot(parsed: unknown, label = "the __orb.shell() b
   }
   checkField("chatOpen", "boolean", shell["chatOpen"], label);
   checkField("panels", "array", shell["panels"], label);
-  for (const panel of shell["panels"] as readonly unknown[]) {
+  for (const panel of pageArray(shell["panels"], `${label} field "panels"`)) {
     checkPanelRow(panel, label);
   }
   // Same posture as `rawSamples` above: asserted once, after the container and every read field passed.

@@ -4,6 +4,7 @@
 // run executes Vitest alone. A mirror test is not proof it reaches the file; a zero-killed run is how that shows.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import { classifyTestFilename, SEMANTIC_CORPUS_RESOURCE } from "../../floor/testing/test-kinds.ts";
 import { mirrorDir } from "./named-files.ts";
@@ -91,10 +92,10 @@ function packageResolver(root: string): (specifier: string) => readonly string[]
     const name = groups?.["name"] ?? "";
     const dir = posix.join("packages", name.slice(name.indexOf("/") + 1));
     const manifest = groups === undefined ? null : manifestOf(dir);
-    if (manifest?.name !== name || typeof manifest.exports !== "object" || manifest.exports === null) {
+    if (manifest?.name !== name || !isPlainObject(manifest.exports)) {
       return [];
     }
-    const entry = (manifest.exports as Record<string, unknown>)[`.${groups?.["sub"] ?? ""}`];
+    const entry = manifest.exports[`.${groups?.["sub"] ?? ""}`];
     return exportTargets(entry).map((target) => posix.join(dir, target));
   };
 }

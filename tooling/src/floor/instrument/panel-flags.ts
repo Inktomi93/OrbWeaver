@@ -13,6 +13,7 @@
 // over `--appearance-preset`.
 
 import { readFileSync } from "node:fs";
+import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import type { NavMethod } from "./nav.ts";
 
@@ -63,11 +64,12 @@ export function panelPresetNames(): readonly string[] {
  *  (packages/client/src/dev/agent-nav/panel-request.ts owns it and refuses loudly on an unknown one); what is
  *  checked is the SHAPE the flags themselves check — `<name>=<mode>` with both halves present — so a malformed committed row is misuse at parse time rather than a mid-run refusal. */
 function readPresetAction(name: string, raw: unknown): PanelPresetAction | string {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     return `--panels "${name}" has a nav entry that is not an object in tooling/src/floor/instrument/panel-presets.json`;
   }
-  const { method, target } = raw as { method?: unknown; target?: unknown };
-  if (typeof method !== "string" || !(PRESET_METHODS as readonly string[]).includes(method)) {
+  const { method, target } = raw;
+  const presetMethod = PRESET_METHODS.find((candidate) => candidate === method);
+  if (typeof method !== "string" || presetMethod === undefined) {
     return `--panels "${name}" names method ${JSON.stringify(method)} — a panel preset expands only into: ${PRESET_METHODS.join(", ")}`;
   }
   if (typeof target !== "string") {
@@ -77,7 +79,7 @@ function readPresetAction(name: string, raw: unknown): PanelPresetAction | strin
   if (method === "panel" && (eq <= 0 || eq === target.length - 1)) {
     return `--panels "${name}" has a panel entry of ${JSON.stringify(target)} — expected name=mode`;
   }
-  return { method: method as NavMethod, target };
+  return { method: presetMethod, target };
 }
 
 /** `--panels <name>` → its ordered nav actions, or a stated reason naming the valid profiles. */

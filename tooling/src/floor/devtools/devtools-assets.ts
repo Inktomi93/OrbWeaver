@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import type { DevToolsAssetEntry, DevToolsAssetManifest, DevToolsAssetPin, VerifiedDevToolsAssets } from "./devtools-assets-types.ts";
 
 export type { DevToolsAssetEntry, DevToolsAssetManifest, DevToolsAssetPin, DevToolsAssetServer, VerifiedDevToolsAssets } from "./devtools-assets-types.ts";
@@ -68,10 +69,10 @@ function sha256(bytes: Buffer | string): string {
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object`);
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function stringField(value: unknown, label: string): string {
@@ -82,10 +83,10 @@ function stringField(value: unknown, label: string): string {
 }
 
 function integerField(value: unknown, label: string): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new Error(`${label} must be a non-negative safe integer`);
   }
-  return value as number;
+  return value;
 }
 
 function checksumField(value: unknown, label: string): string {

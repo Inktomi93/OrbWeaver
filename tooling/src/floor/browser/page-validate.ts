@@ -15,6 +15,7 @@
 //
 // SCOPE: container-level, plus the fields the NODE side actually reads. Deeper re-spelling would be a
 // second copy of the contract that drifts; the point is that a lie is LOUD, not that the type is proven.
+import type { z } from "zod";
 import { refuseDirectInvocation } from "../cli/entrypoint.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap");
@@ -46,6 +47,16 @@ export function instrumentRefusal(message: string): never {
  *  second exported name for the same binding is a duplicate export (knip). */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A page read whose whole shape the reader states as a schema: the first mismatch is refused by its path. */
+export function pageParse<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    instrumentRefusal(`${label} returned a malformed value${issue === undefined ? "" : ` at "${issue.path.join(".")}": ${issue.message}`}`);
+  }
+  return parsed.data;
 }
 
 export function pageObject(value: unknown, label: string): Record<string, unknown> {
@@ -114,11 +125,7 @@ export function pageCount(value: unknown, label: string): number {
 /** Every own value of a flat counter map must be a finite number — a total check rather than a
  *  hand-listed key set, so a counter added later is covered without an edit here. */
 export function pageNumberMap(value: unknown, label: string): Record<string, number> {
-  const record = pageObject(value, label);
-  for (const [key, entry] of Object.entries(record)) {
-    pageNumber(entry, `${label} counter "${key}"`);
-  }
-  return record as Record<string, number>;
+  return Object.fromEntries(Object.entries(pageObject(value, label)).map(([key, entry]) => [key, pageNumber(entry, `${label} counter "${key}"`)]));
 }
 
 /** Assert a set of REQUIRED boolean fields in one call — the shape most `__orb` environment reads are. */
@@ -149,8 +156,5 @@ export function navResultShape(value: unknown, label: string): NavResultShape {
   const record = pageObject(value, label);
   const ok = pageBoolean(record["ok"], `${label} field "ok"`);
   const reason = record["reason"];
-  if (reason !== undefined) {
-    pageString(reason, `${label} field "reason"`);
-  }
-  return { ok, ...(reason === undefined ? {} : { reason: reason as string }) };
+  return { ok, ...(reason === undefined ? {} : { reason: pageString(reason, `${label} field "reason"`) }) };
 }

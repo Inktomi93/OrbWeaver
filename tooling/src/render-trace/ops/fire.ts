@@ -26,12 +26,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { requestTraceSchema } from "@orb/contracts/debug";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
 import { errorMessage } from "@orb/kit/error-message";
 import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import type { EnvKey } from "@orb/server/foundation/env/record";
-import type { RequestTrace } from "@orb/server/foundation/observability";
 import { budgets } from "@orb/tooling/floor/host/load-budget";
 import { print, REPO_ROOT } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -182,7 +182,7 @@ async function renderTraces(
       detailFailed += 1;
       continue;
     }
-    const trace = (await detailRes.json()) as RequestTrace;
+    const trace = requestTraceSchema.parse(await detailRes.json());
     print(renderTrace(trace));
     print("");
     rendered += 1;

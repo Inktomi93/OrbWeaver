@@ -5,6 +5,7 @@
 
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { errorMessage } from "@orb/kit/error-message";
+import { isPlainObject } from "@orb/kit/guards";
 import type { AppRouter } from "@orb/server/transport/trpc";
 import type { TRPCClient } from "@trpc/client";
 import { createTRPCClient, httpLink, isTRPCClientError, routerType } from "@trpc/client";
@@ -27,10 +28,6 @@ export function stageRefusalReason(error: unknown): string | undefined {
 
 /** How tRPC carries the procedure: a query over GET, a mutation over POST. */
 export type StageTrpcKind = "query" | "mutation";
-
-interface TrpcEnvelope {
-  readonly result?: { readonly data?: unknown };
-}
 
 /** The decoded response body of one call. A non-2xx answer or a body that is not JSON refuses as an
  *  instrument error naming the procedure. */
@@ -60,6 +57,7 @@ export async function stageTrpc(baseUrl: string, procedure: string, kind: StageT
 
 /** The `result.data` of one call's body, or undefined when the envelope carries none. */
 export async function stageTrpcData(baseUrl: string, procedure: string, kind: StageTrpcKind, input?: unknown): Promise<unknown> {
-  const body = (await stageTrpc(baseUrl, procedure, kind, input)) as TrpcEnvelope;
-  return body.result?.data;
+  const body: unknown = await stageTrpc(baseUrl, procedure, kind, input);
+  const result = isPlainObject(body) ? body["result"] : undefined;
+  return isPlainObject(result) ? result["data"] : undefined;
 }

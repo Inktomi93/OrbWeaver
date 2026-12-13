@@ -3,7 +3,7 @@
 // trace into React track events. Split out of ops/arms/profile.ts;
 // the arm owns the browser lifecycle and calls start/stop, this file owns the trace.
 import { errorMessage } from "@orb/kit/error-message";
-import { finiteNumberOrNull } from "@orb/kit/guards";
+import { finiteNumberOrNull, isPlainObject } from "@orb/kit/guards";
 import type { CDPSession, Page } from "@playwright/test";
 import { budget } from "../../floor/host/load-budget.ts";
 import type { ReactTraceEvent, TraceCalibration } from "./react-profile-receipt.ts";
@@ -20,7 +20,7 @@ export interface TraceCapture {
 }
 
 export function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : null;
+  return isPlainObject(value) ? value : null;
 }
 
 function stringOf(value: unknown): string {

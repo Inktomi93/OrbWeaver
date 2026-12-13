@@ -122,6 +122,8 @@ function instrumentGap(ring: BoundedEvidenceRing<BrowserDiagnostic>, identity: D
   return instrumentPageError(text);
 }
 
+const isOrbConsoleSource = (value: unknown): value is OrbConsoleSource => ORB_CONSOLE_SOURCES.some((source) => source === value);
+
 function parseOrbRecord(value: unknown): OrbConsoleRecord | null {
   if (typeof value !== "object" || value === null) {
     return null;
@@ -131,19 +133,13 @@ function parseOrbRecord(value: unknown): OrbConsoleRecord | null {
   const text = readMember(value, "text");
   const route = readMember(value, "route");
   const stack = readMember(value, "stack");
-  if (
-    !ORB_CONSOLE_SOURCES.includes(source as OrbConsoleSource) ||
-    typeof at !== "number" ||
-    !Number.isFinite(at) ||
-    typeof text !== "string" ||
-    typeof route !== "string"
-  ) {
+  if (!isOrbConsoleSource(source) || typeof at !== "number" || !Number.isFinite(at) || typeof text !== "string" || typeof route !== "string") {
     return null;
   }
   if (stack !== undefined && typeof stack !== "string") {
     return null;
   }
-  return { source: source as OrbConsoleSource, at, text, route, stack: stack ?? null };
+  return { source, at, text, route, stack: stack ?? null };
 }
 
 function parseOrbSnapshot(value: unknown): OrbConsoleSnapshot | null {
@@ -153,11 +149,11 @@ function parseOrbSnapshot(value: unknown): OrbConsoleSnapshot | null {
   const rawRecords = readMember(value, "records");
   const dropped = readMember(value, "dropped");
   const cap = readMember(value, "cap");
-  if (!(Array.isArray(rawRecords) && Number.isInteger(dropped) && Number.isInteger(cap))) {
+  if (!(Array.isArray(rawRecords) && typeof dropped === "number" && Number.isInteger(dropped) && typeof cap === "number" && Number.isInteger(cap))) {
     return null;
   }
-  const droppedCount = dropped as number;
-  const capacity = cap as number;
+  const droppedCount = dropped;
+  const capacity = cap;
   if (droppedCount < 0 || capacity <= 0 || rawRecords.length > capacity) {
     return null;
   }

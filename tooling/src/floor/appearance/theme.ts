@@ -10,6 +10,7 @@
 
 import { parseCssColorToSrgb } from "@orb/kit/safe-color";
 import { srgbToOklch, surfacePolarity } from "@orb/kit/theme-derivation";
+import { z } from "zod";
 import { isPlainObject } from "../browser/page-validate.ts";
 //
 // THE MECHANISM (source-pinned): `use-selected-theme.ts` reads `settings.getUserSettings` →
@@ -44,18 +45,21 @@ export type ThemeRequest = string;
 export type ThemeParse = { readonly theme: ThemeRequest } | { readonly error: string };
 
 /** One entry of the app's theme library, as much of `Theme` as the shim needs. */
-export interface ThemeEntry {
-  readonly id: string;
-  readonly name: string;
-  /** The API's own seed/custom discriminator. null means the response omitted it — never guessed. */
-  readonly isSeed: boolean | null;
-  /** The catalog row's authored base. null means the row omitted/unreadably shaped its override. */
-  readonly background: string | null;
-  /** Derived through the same theme-derivation polarity decision as ThemeScope. */
-  readonly polarity: "light" | "dark" | "unknown";
-  /** null means the response omitted the CSS field; never infer absence from that. */
-  readonly hasCustomCss: boolean | null;
-}
+export const themeEntrySchema = z
+  .strictObject({
+    id: z.string(),
+    name: z.string(),
+    /** The API's own seed/custom discriminator. null means the response omitted it — never guessed. */
+    isSeed: z.boolean().nullable(),
+    /** The catalog row's authored base. null means the row omitted/unreadably shaped its override. */
+    background: z.string().nullable(),
+    /** Derived through the same theme-derivation polarity decision as ThemeScope. */
+    polarity: z.enum(["light", "dark", "unknown"]),
+    /** null means the response omitted the CSS field; never infer absence from that. */
+    hasCustomCss: z.boolean().nullable(),
+  })
+  .readonly();
+export type ThemeEntry = z.infer<typeof themeEntrySchema>;
 
 export interface ThemeCatalogCapabilities {
   readonly seed: { readonly light: readonly ThemeEntry[]; readonly dark: readonly ThemeEntry[] };

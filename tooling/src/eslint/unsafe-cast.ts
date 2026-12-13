@@ -22,6 +22,12 @@ import { CONTRACT_FILE, declaredInContract } from "./trpc-output.ts";
 
 // Law 4 in docs/law/Spine-TypeScript-and-Patterns.md: a brand mints only at a trusted seam.
 const MINT_RULING = "law 4 (a brand mints only at its trusted seam)";
+// Tooling compiles without the DOM lib, so a function Playwright serializes into the page reaches the page's globals and
+// elements through a local structural type; nothing on the Node side can check the other realm's objects.
+const PAGE_REALM = "runs in the page as a Playwright evaluate callback, where the page's own globals and elements arrive untyped";
+// The page→Node seam scope ruled in tooling/src/floor/browser/page-validate.ts: the container and every field the Node side
+// reads are checked, and a deeper re-spelling of the contract would be a second copy that drifts.
+const PAGE_SEAM = "a page read checked at the page→Node seam on its container and every field the Node side reads, then named as its contract";
 
 /** The casts that are the boundary itself: data that arrives untyped by construction, or a brand's own minting seam. */
 export const UNSAFE_CAST_HOMES = homeReasons({
@@ -129,6 +135,24 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     masked: `${MINT_RULING}: \`diskSafeUrl\` is the one mint of a \`DiskSafeUrl\`, over a URL whose userinfo and sensitive query values it masked`,
     kept: `${MINT_RULING}: \`diskSafeArgv\` is the one mint of a \`DiskSafeArgv\`, over arguments whose every private value it masked`,
     op: `${MINT_RULING}: \`diskSafeOp\` is the one mint of a \`DiskSafeOp\`, joined from a \`DiskSafeArgv\` or the caller's fixed fallback`,
+  },
+  "tooling/src/cpu-profile/ops/boot-trace.ts": { "globalThis as unknown": PAGE_REALM },
+  "tooling/src/floor/browser/browser-diagnostics.ts": { "globalThis as unknown": PAGE_REALM },
+  "tooling/src/floor/browser/upload.ts": { "element as unknown": PAGE_REALM },
+  "tooling/src/snap/lib/map-browser.ts": { "globalThis as unknown": PAGE_REALM },
+  "tooling/src/snap/ops/appearance-invariant-dom.ts": { "globalThis as unknown": PAGE_REALM },
+  "tooling/src/snap/ops/appearance-surface-drive.ts": { "globalThis as unknown": PAGE_REALM },
+  "tooling/src/snap/ops/arms/motion.ts": { "globalThis as unknown": PAGE_REALM },
+  "tooling/src/snap/ops/arms/perf.ts": { "performance as unknown": PAGE_REALM },
+  "tooling/src/snap/ops/contrast-edge.ts": { element: PAGE_REALM, "globalThis as unknown": PAGE_REALM },
+  "tooling/src/snap/ops/named-wait.ts": { element: PAGE_REALM },
+  "tooling/src/snap/ops/overflow.ts": { element: PAGE_REALM, "globalThis as unknown": PAGE_REALM },
+  "tooling/src/motion-audit/ops/page-validate.ts": { "record as unknown": PAGE_SEAM },
+  "tooling/src/ui-audit/ops/page-validate.ts": { "record as unknown": PAGE_SEAM, "shell as unknown": PAGE_SEAM },
+  "tooling/src/ui-audit/ops/hover-validate.ts": { census: PAGE_SEAM, value: PAGE_SEAM },
+  "tooling/src/ui-facts/recipe-check.ts": {
+    exported:
+      "a recipe table module imported by path at run time; the export the census named in that file is its Tailwind Variants recipe, and a module namespace carries no type",
   },
   "tooling/src/snap/lib/private-values.ts": {
     scrubbed: `${MINT_RULING}: \`scrubPrivateText\` is the one mint of a \`DiskSafeText\`, over page text it replaced every revealed private value in, or the mask itself`,

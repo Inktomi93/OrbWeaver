@@ -1,6 +1,8 @@
 // The pidfile record codec + the spawn-lock decisions. Both exist because two `up prod` runs can race:
 // the adopt/refuse decision and the spawn are separate syscalls, so both can read "port free" and both
 // spawn. The loser dies on EADDRINUSE — but only after clobbering the winner's pidfile.
+
+import { isPlainObject } from "@orb/kit/guards";
 import type { LockHolder, ProdRecord, SpawnLockAction } from "../contract/types.ts";
 
 export function serializeProdRecord(record: ProdRecord): string {
@@ -17,22 +19,22 @@ export function parseProdRecord(text: string): ProdRecord | null {
   } catch {
     return null;
   }
-  if (typeof parsed !== "object" || parsed === null) {
+  if (!isPlainObject(parsed)) {
     return null;
   }
-  const r = parsed as Partial<Record<keyof ProdRecord, unknown>>;
-  if (r.mode !== "prod" || typeof r.pid !== "number" || typeof r.port !== "number") {
+  const { mode, pid, pgid, port, startedAt, debug, repoRoot, logPath } = parsed;
+  if (mode !== "prod" || typeof pid !== "number" || typeof port !== "number") {
     return null;
   }
   return {
     mode: "prod",
-    pid: r.pid,
-    pgid: typeof r.pgid === "number" ? r.pgid : r.pid,
-    port: r.port,
-    startedAt: typeof r.startedAt === "string" ? r.startedAt : "",
-    debug: r.debug === true,
-    repoRoot: typeof r.repoRoot === "string" ? r.repoRoot : "",
-    logPath: typeof r.logPath === "string" ? r.logPath : "",
+    pid,
+    pgid: typeof pgid === "number" ? pgid : pid,
+    port,
+    startedAt: typeof startedAt === "string" ? startedAt : "",
+    debug: debug === true,
+    repoRoot: typeof repoRoot === "string" ? repoRoot : "",
+    logPath: typeof logPath === "string" ? logPath : "",
   };
 }
 

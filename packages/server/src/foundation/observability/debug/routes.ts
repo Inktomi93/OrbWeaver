@@ -25,7 +25,14 @@ import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import process from "node:process";
 import type { DeploymentRenderPolicy } from "@orb/contracts/chat";
-import type { DebugErrorsResponse, RpgTracesResponse, WireCaptureScopeResponse, WireCapturesResponse } from "@orb/contracts/debug";
+import type {
+  DebugErrorsResponse,
+  RequestTracesResponse,
+  RpgTracesResponse,
+  WireCaptureScopeResponse,
+  WireCapturesResponse,
+  WireOutcomesResponse,
+} from "@orb/contracts/debug";
 import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE, wireCaptureArmInputSchema } from "@orb/contracts/debug";
 import { userIdSchema } from "@orb/contracts/identity";
 import { databaseForOwner } from "@orb/db/wiring-owner";
@@ -507,7 +514,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
       ...(chatId !== undefined ? { chatId: CHAT_ID.parse(chatId) } : {}),
       limit: toDebugLimit(c.req.query("limit"), DEFAULT_LIST_LIMIT),
     }).map(outcomeRow);
-    return c.json({ enabled: wireCaptureEnabled(), count: outcomes.length, outcomes });
+    return c.json({ enabled: wireCaptureEnabled(), count: outcomes.length, outcomes } satisfies WireOutcomesResponse);
   });
 
   // The scoped capture: with `WIRE_CAPTURE=scoped` the sink records only the turns armed here, for one connection or
@@ -551,7 +558,7 @@ export function registerDebugRoutes<E extends Env>(app: Hono<E>, options: DebugR
       status: t.status,
       totals: t.totals,
     }));
-    return c.json({ count: traces.length, traces });
+    return c.json({ count: traces.length, traces } satisfies RequestTracesResponse);
   });
   app.get("/api/_debug/traces/:requestId", (c) => {
     const traceRecord = rings.traces.get(c.req.param("requestId"));

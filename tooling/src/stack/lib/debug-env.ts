@@ -5,16 +5,21 @@
 // stale shell export must not win). So an overlay for a key the file already declares is a SILENT NO-OP.
 
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
+import { z } from "zod";
 import type { DebugArming, DebugConflict, DebugEnvKey } from "../contract/types.ts";
 import { DEBUG_ENV_KEYS } from "../contract/types.ts";
 
 /** The value each non-token debug knob is armed to. `DEBUG_TOKEN` carries a minted secret instead. The
  *  keys are ENV NAMES (SCREAMING_SNAKE by the platform's convention, not ours), so the record is built
  *  from pairs rather than an object literal. */
-const DEBUG_ON_VALUES: Readonly<Record<Exclude<DebugEnvKey, typeof DEBUG_TOKEN_ENV>, string>> = Object.fromEntries([
-  ["WIRE_CAPTURE" satisfies DebugEnvKey, "on"],
-  ["RPG_TRACE" satisfies DebugEnvKey, "on"],
-]) as Readonly<Record<Exclude<DebugEnvKey, typeof DEBUG_TOKEN_ENV>, string>>;
+const DEBUG_ON_VALUES: Readonly<Record<Exclude<DebugEnvKey, typeof DEBUG_TOKEN_ENV>, string>> = z
+  .record(z.enum(DEBUG_ENV_KEYS).exclude([DEBUG_TOKEN_ENV]), z.string())
+  .parse(
+    Object.fromEntries([
+      ["WIRE_CAPTURE", "on"],
+      ["RPG_TRACE", "on"],
+    ]),
+  );
 
 /** The `wanted` placeholder for a DEBUG_TOKEN conflict. A conflict message names the file value and the
  *  wanted value; for the token the wanted value is a SECRET, so it is described, never printed

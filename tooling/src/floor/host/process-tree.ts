@@ -1,5 +1,7 @@
 // Process-tree selection consumes only OS identity metadata; proc owns the injected execution and signal edges.
 // Captured Windows identities survive parent exit. An unreadable or ambiguous lineage never proves completion.
+
+import { isPlainObject } from "@orb/kit/guards";
 import type { ProcessGroup, ProcessGroupDeps, RunNicedSyncResult } from "../process/proc-contract.ts";
 import type { ProcessCompletionOwner } from "./platform-parse.ts";
 
@@ -37,10 +39,10 @@ function processRows(result: RunNicedSyncResult): readonly ProcessTreeRow[] {
   const rows: ProcessTreeRow[] = [];
   const seen = new Set<number>();
   for (const value of parsed) {
-    if (typeof value !== "object" || value === null) {
+    if (!isPlainObject(value)) {
       throw new Error("process-tree observation contained an invalid row");
     }
-    const { pid, ppid, identity } = value as Partial<ProcessTreeRow>;
+    const { pid, ppid, identity } = value;
     if (!(pidValue(pid) && pidValue(ppid)) || (identity !== null && (typeof identity !== "string" || !DECIMAL.test(identity))) || seen.has(pid)) {
       throw new Error("process-tree observation contained invalid identity metadata");
     }

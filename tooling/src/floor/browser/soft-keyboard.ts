@@ -15,7 +15,7 @@ export async function emulateSoftKeyboard(page: Page, coveredHeight: number): Pr
     }
     const state = Reflect.get(globalThis, "__snapSoftKeyboard") as { height: number } | undefined;
     if (state === undefined) {
-      const nativeHeight = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(viewport) as object, "height")?.get;
+      const nativeHeight = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(viewport), "height")?.get;
       if (nativeHeight === undefined) {
         throw new Error("--soft-keyboard could not find VisualViewport's native height getter");
       }
@@ -23,7 +23,7 @@ export async function emulateSoftKeyboard(page: Page, coveredHeight: number): Pr
       Reflect.set(globalThis, "__snapSoftKeyboard", created);
       Object.defineProperty(viewport, "height", {
         configurable: true,
-        get: (): number => Math.max(0, (nativeHeight.call(viewport) as number) - created.height),
+        get: (): number => Math.max(0, Number(nativeHeight.call(viewport)) - created.height),
       });
     } else {
       state.height = height;

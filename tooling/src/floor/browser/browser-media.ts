@@ -3,14 +3,12 @@
 // expose it. Runtime truth is read separately by browser-environment.ts through matchMedia.
 
 import type { CDPSession, Page } from "@playwright/test";
-import { pageBooleanFields, pageObject } from "./page-validate.ts";
+import { z } from "zod";
+import { pageParse } from "./page-validate.ts";
 
 /** The live matchMedia read, settled at the page boundary (`floor/browser/page-validate.ts`). */
 function probeMediaObservation(value: unknown): ProbeMediaObservation {
-  const label = "the probe media read";
-  const record = pageObject(value, label);
-  pageBooleanFields(record, ["dark", "light", "reducedMotion", "contrastMore", "reducedTransparency"], label);
-  return record as unknown as ProbeMediaObservation;
+  return pageParse(probeMediaObservationSchema, value, "the probe media read");
 }
 
 /** The OS colour preferences a probe page can emulate (`prefers-color-scheme`). */
@@ -31,13 +29,11 @@ export interface ProbeMediaOptions {
   readonly reducedTransparency?: boolean;
 }
 
-interface ProbeMediaObservation {
-  readonly dark: boolean;
-  readonly light: boolean;
-  readonly reducedMotion: boolean;
-  readonly contrastMore: boolean;
-  readonly reducedTransparency: boolean;
-}
+// The object READ_PROBE_MEDIA below returns, key for key.
+const probeMediaObservationSchema = z
+  .strictObject({ dark: z.boolean(), light: z.boolean(), reducedMotion: z.boolean(), contrastMore: z.boolean(), reducedTransparency: z.boolean() })
+  .readonly();
+type ProbeMediaObservation = z.infer<typeof probeMediaObservationSchema>;
 
 const READ_PROBE_MEDIA = `(() => ({
   dark: window.matchMedia("(prefers-color-scheme: dark)").matches,

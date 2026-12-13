@@ -6,6 +6,7 @@ import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
 import { CREDENTIALS_KEY_ENV, SESSION_SECRET_ENV } from "@orb/server/foundation/data-layout";
 import type { EnvKey } from "@orb/server/foundation/env/record";
 import { LOCAL_INITIAL_PASSWORD_ENV } from "@orb/server/foundation/env/record";
+import { z } from "zod";
 import { pathOccurrences } from "../../floor/host/path-boundary.ts";
 import { DEV_PORTS, MAX_TCP_PORT } from "../../floor/host/ports.ts";
 import type { DevPinKey, DevPins, PinSource, StackContext, StackLogs } from "../contract/types.ts";
@@ -29,15 +30,18 @@ const LOG_FILES: StackLogs = { stack: "stack.log", server: "server.log", client:
 
 /** The dev pins: `single-user` with dev-only deterministic secrets, so a caller flipping `AUTH_MODE=local`
  *  boots without ceremony, and the seed stamp that keeps the forced first-run persona ask a real-stack
- *  behaviour. INSECURE BY DESIGN, never for a real deploy. Env names, so the record is built from pairs. */
-const PIN_DEFAULTS: Readonly<Record<DevPinKey, string>> = Object.fromEntries([
-  [AUTH_FALLBACK_KEY, "owner"],
-  [AUTH_MODE_KEY, "single-user"],
-  [SESSION_SECRET_ENV, "orbweaver-dev-only-session-secret-insecure"],
-  [CREDENTIALS_KEY_ENV, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
-  [LOCAL_INITIAL_PASSWORD_ENV, "orbweaver-dev-password"],
-  ["DEV_SEED", "on"],
-] satisfies readonly (readonly [DevPinKey, string])[]) as Record<DevPinKey, string>;
+ *  behaviour. INSECURE BY DESIGN, never for a real deploy. Env names, so the record is built from pairs, and the
+ *  enum-keyed record parse proves every pin has its default. */
+const PIN_DEFAULTS: Readonly<Record<DevPinKey, string>> = z.record(z.enum(DEV_PIN_KEYS), z.string()).parse(
+  Object.fromEntries([
+    [AUTH_FALLBACK_KEY, "owner"],
+    [AUTH_MODE_KEY, "single-user"],
+    [SESSION_SECRET_ENV, "orbweaver-dev-only-session-secret-insecure"],
+    [CREDENTIALS_KEY_ENV, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
+    [LOCAL_INITIAL_PASSWORD_ENV, "orbweaver-dev-password"],
+    ["DEV_SEED", "on"],
+  ] satisfies readonly (readonly [DevPinKey, string])[]),
+);
 
 /** The pins whose values `status` may print; the rest are secrets and print only their source. */
 export const PRINTABLE_PINS: readonly DevPinKey[] = [AUTH_FALLBACK_KEY, AUTH_MODE_KEY, "DEV_SEED"];

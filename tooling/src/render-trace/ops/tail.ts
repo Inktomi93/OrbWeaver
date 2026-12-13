@@ -7,10 +7,10 @@
 // one is provided (--token=… or env DEBUG_TOKEN). Connection: hits the server DIRECTLY on PORT
 // (default 8788), not through the vite dev proxy.
 import process from "node:process";
+import { requestTraceSchema, requestTracesResponseSchema } from "@orb/contracts/debug";
 import { errorMessage } from "@orb/kit/error-message";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
-import type { RequestTrace } from "@orb/server/foundation/observability";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
 import { UsageError } from "../../floor/cli/run-tool.ts";
@@ -30,11 +30,6 @@ const INTERVAL_MS = Number(processEnvValue("TRACE_TAIL_INTERVAL_MS") ?? DEFAULT_
 /** Send the token header only when we actually hold a token (headerless is valid in dev). */
 function authHeaders(token: string | undefined): Record<string, string> {
   return token === undefined || token === "" ? {} : { "x-debug-token": token };
-}
-
-interface TraceSummary {
-  readonly requestId: string;
-  readonly startedAt: number;
 }
 
 const seen = new Set<string>();
@@ -65,7 +60,7 @@ async function poll(token: string | undefined): Promise<void> {
     process.stderr.write(`trace-tail: ${explainStatus(listRes.status)} from /api/_debug/traces\n`);
     return;
   }
-  const { traces } = (await listRes.json()) as { traces: TraceSummary[] };
+  const { traces } = requestTracesResponseSchema.parse(await listRes.json());
   if (firstPoll) {
     for (const t of traces) {
       seen.add(t.requestId);
@@ -84,7 +79,7 @@ async function poll(token: string | undefined): Promise<void> {
     if (!detailRes.ok) {
       continue;
     }
-    const trace = (await detailRes.json()) as RequestTrace;
+    const trace = requestTraceSchema.parse(await detailRes.json());
     process.stdout.write(`${renderTrace(trace)}\n\n`);
   }
 }
