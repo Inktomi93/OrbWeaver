@@ -1,15 +1,14 @@
 // @subject tests/support/node/server.ts
 // @subject tests/support/node/fixtures.ts
 
+import { externalIdSchema, handleSchema } from "@orb/contracts/identity";
 import { auditLogs, userConnections, users } from "@orb/db";
-import type { ExternalId, Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { eq } from "drizzle-orm";
 import { nonEmpty } from "../iso/non-empty.ts";
 import { expect, test } from "./fixtures.ts";
 
 const PASSWORD = "actor-mint-password";
-const SUBJECT = castId<ExternalId>("actor-mint-subject");
+const SUBJECT = externalIdSchema.parse("actor-mint-subject");
 
 test("the fixture owner is the boot-seeded owner, and every fixture caller is an account the root minted", async ({
   harness,
@@ -49,13 +48,13 @@ test("an actor's password is the root's own credential, so local authentication 
 test("an actor never adopts an existing account by handle", async ({ harness, db }) => {
   const first = await harness.actor();
   await expect(harness.actor({ handle: first.handle })).rejects.toThrow(/already held/);
-  const fresh = await harness.actor({ handle: castId(`${first.handle}-fresh`) });
+  const fresh = await harness.actor({ handle: handleSchema.parse(`${first.handle}-fresh`) });
   expect(fresh.id).not.toBe(first.id);
   expect(await db.select({ role: users.role, enabled: users.enabled }).from(users).where(eq(users.id, fresh.id))).toEqual([{ role: "user", enabled: true }]);
 });
 
 test("two concurrent actors asking for one handle mint one account and refuse the other", async ({ harness, db }) => {
-  const handle = castId<Handle>("actor-mint-contended");
+  const handle = handleSchema.parse("actor-mint-contended");
   const settled = await Promise.allSettled([harness.actor({ handle }), harness.actor({ handle })]);
   const minted = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value.id] : []));
   const refused = settled.flatMap((result) => (result.status === "rejected" ? [String(result.reason)] : []));

@@ -9,13 +9,13 @@ import {
   AUTH_FALLBACK_KEY,
   AUTH_MODE_KEY,
   authMeSchema,
+  externalIdSchema,
   FORWARD_AUTH_TRUSTED_PROXIES_KEY,
   OIDC_BACKCHANNEL_LOGOUT_EVENT,
   OIDC_LOGOUT_TOKEN_FIELD,
 } from "@orb/contracts/identity";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
-import type { ExternalId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
@@ -234,7 +234,7 @@ test("native signed backchannel bytes revoke a real session only after valid aut
       fetch: issuer.fetch,
     },
   });
-  const subject = castId<ExternalId>("body-limit-oidc-subject");
+  const subject = externalIdSchema.parse("body-limit-oidc-subject");
   const user = await root.actor({ externalId: subject });
   const session = await root.app.sessions.create({ userId: user.id });
   const invalid = await root.http.request(BACKCHANNEL_ROUTE.path, {

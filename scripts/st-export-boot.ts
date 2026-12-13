@@ -14,6 +14,7 @@ import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve as resolvePath } from "node:path";
 import process from "node:process";
+import { isPlainObject } from "@orb/kit/guards";
 import { unzipSync } from "fflate";
 
 // Top-level checkout entries the copy leaves out: the owner's data, git, installed modules and server plugins.
@@ -118,7 +119,7 @@ try {
   }
 
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-  const field = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined);
+  const field = (value: unknown, key: string): unknown => (isPlainObject(value) ? value[key] : undefined);
 
   // SillyTavern keeps its CSRF check on: the token is bound to the session the first read opens, so every later request
   // sends that session's cookie and the token, as SillyTavern's own client does (`getRequestHeaders`).
@@ -153,13 +154,14 @@ try {
   );
   const groups = await post("/api/groups/all");
   const settings = await post("/api/settings/get");
-  const stored = JSON.parse(String(field(settings.json, "settings"))) as Record<string, unknown>;
+  const stored: unknown = JSON.parse(String(field(settings.json, "settings")));
   const extension = field(stored, "extension_settings");
   const worlds = list(field(settings.json, "world_names")).map(String);
   const firstWorld = worlds[0] === undefined ? null : await post("/api/worldinfo/get", { name: worlds[0] });
   const backgrounds = await post("/api/backgrounds/all");
   const personaAvatars = await post("/api/avatars/get");
-  const galleryFolders = Object.values((field(field(extension, "gallery"), "folders") ?? {}) as Record<string, string>);
+  const folders = field(field(extension, "gallery"), "folders");
+  const galleryFolders = isPlainObject(folders) ? Object.values(folders).map(String) : [];
   const gallery = await Promise.all(galleryFolders.map(async (folder) => [folder, list((await post("/api/images/list", { folder })).json).length] as const));
   const attachments = list(field(extension, "attachments"));
   const files = await Promise.all(

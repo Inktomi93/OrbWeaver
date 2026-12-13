@@ -7,11 +7,11 @@ import {
   authMeSchema,
   CSRF_HEADER,
   DEFAULT_USER_HANDLE_KEY,
+  externalIdSchema,
   FORWARD_AUTH_TRUSTED_PROXIES_KEY,
+  handleSchema,
   OWNER_HANDLES_KEY,
 } from "@orb/contracts/identity";
-import type { ExternalId, Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { isAdmin, isOwner } from "@orb/testkit/node/auth";
@@ -27,7 +27,7 @@ test("the real header seam hands sessions a pre-row identity and never trusts fo
   const provision = vi.spyOn(root.app.sessions, "provisionIdentity");
   const headers = {
     "x-authentik-username": "native-pre-row-member",
-    "x-authentik-uid": castId<ExternalId>("native-pre-row-subject"),
+    "x-authentik-uid": externalIdSchema.parse("native-pre-row-subject"),
     "x-authentik-groups": "native-test-members",
     "x-authentik-email": "native-member@example.test",
     "x-user-id": root.ownerId,
@@ -63,7 +63,7 @@ test("the SSO header seam leaves the subject on the user row, so a spread of the
     env: { [FORWARD_AUTH_TRUSTED_PROXIES_KEY]: "127.0.0.1/32", [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" },
     physicalPeer: () => "127.0.0.1",
   });
-  const subject = castId<ExternalId>("native-spread-subject");
+  const subject = externalIdSchema.parse("native-spread-subject");
   const handle = "native-spread-member";
   using list = vi.spyOn(root.services.persona, "list");
   const response = await root.http.request("/api/trpc/persona.list", {
@@ -78,7 +78,7 @@ test("the SSO header seam leaves the subject on the user row, so a spread of the
 });
 
 test("fallback and frozen-host identities read the same live owner row instead of granting the verification placeholder a role", async () => {
-  const placeholder = castId<Handle>("verification-placeholder-is-not-owner");
+  const placeholder = handleSchema.parse("verification-placeholder-is-not-owner");
   // A record names a placeholder apart from the owner only beside an explicit owner handle; the owner keeps the default.
   await using root = await createServerHarness({
     env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },

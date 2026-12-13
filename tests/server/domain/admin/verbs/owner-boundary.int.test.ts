@@ -5,10 +5,8 @@
 // @subject packages/server/src/domain/admin/verbs/reset-password.ts
 // @subject packages/server/src/domain/admin/verbs/set-enabled.ts
 // @subject packages/server/src/domain/admin/verbs/set-role.ts
-import { adminUserViewSchema } from "@orb/contracts/identity";
+import { adminUserViewSchema, handleSchema } from "@orb/contracts/identity";
 import { sessionViewSchema } from "@orb/contracts/session";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -55,23 +53,23 @@ test("owner includes delegated admin work while a delegate cannot grant elevated
   const member = await root.actor();
   const ordinary = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(owner.userId);
-  const created = await root.services.admin.createUser({ principal: owner, handle: castId<Handle>("owner-created-user"), password: PASSWORD });
-  const delegated = await root.services.admin.createUser({ principal: admin, handle: castId<Handle>("admin-created-user"), password: PASSWORD });
+  const created = await root.services.admin.createUser({ principal: owner, handle: handleSchema.parse("owner-created-user"), password: PASSWORD });
+  const delegated = await root.services.admin.createUser({ principal: admin, handle: handleSchema.parse("admin-created-user"), password: PASSWORD });
   expect(typeof created.role).toBe("object");
   expect(Object.isFrozen(created.role)).toBe(true);
   expect(Object.keys(created.role)).toEqual([]);
   const targets = await caller.admin.listUsers();
   expect(targets.find(({ id }) => id === created.id)).toMatchObject({ role: "user" });
   expect(targets.find(({ id }) => id === delegated.id)).toMatchObject({ role: "user" });
-  await expect(root.services.admin.createUser({ principal: ordinary, handle: castId<Handle>("member-must-not-create"), password: PASSWORD })).rejects.toThrow(
-    "requires admin privilege",
-  );
   await expect(
-    root.services.admin.createUser({ principal: admin, handle: castId<Handle>("delegate-must-not-mint-admin"), role: "admin", password: PASSWORD }),
+    root.services.admin.createUser({ principal: ordinary, handle: handleSchema.parse("member-must-not-create"), password: PASSWORD }),
+  ).rejects.toThrow("requires admin privilege");
+  await expect(
+    root.services.admin.createUser({ principal: admin, handle: handleSchema.parse("delegate-must-not-mint-admin"), role: "admin", password: PASSWORD }),
   ).rejects.toThrow("requires owner privilege");
   await expect(root.services.admin.setRole({ principal: admin, userId: delegated.id, role: "admin" })).rejects.toThrow("requires owner privilege");
   await expect(
-    root.services.admin.createUser({ principal: owner, handle: castId<Handle>("second-owner-must-not-exist"), role: "owner", password: PASSWORD }),
+    root.services.admin.createUser({ principal: owner, handle: handleSchema.parse("second-owner-must-not-exist"), role: "owner", password: PASSWORD }),
   ).rejects.toMatchObject({ code: ADMIN_OP_CODES.cannotGrantOwner });
   expect((await caller.admin.listUsers()).filter(({ role }) => role === "owner").map(({ id }) => ({ id }))).toEqual([{ id: root.ownerId }]);
   expect(await caller.admin.setRole({ userId: owner.userId, role: "owner" })).toMatchObject({ id: owner.userId, role: "owner" });

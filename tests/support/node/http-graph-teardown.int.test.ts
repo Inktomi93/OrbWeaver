@@ -1,6 +1,4 @@
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { sql } from "drizzle-orm";
 import { vi } from "vitest";
 import { freshHeldDb } from "./db.ts";
@@ -11,7 +9,7 @@ test("root teardown cancels its actual service graph before joining a held real 
   using held = await freshHeldDb();
   await using harness = await createServerHarness({ db: held.db, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } });
   const caller = await harness.internalCallerFor(harness.ownerId);
-  const handle = castId<Handle>("held-native-login");
+  const handle = handleSchema.parse("held-native-login");
   const password = "a-real-password-through-the-real-session-verifier";
   await caller.admin.createUser({ handle, password });
   await harness.settleBackground();

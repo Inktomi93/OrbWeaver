@@ -40,8 +40,9 @@
 // swipe/continue/rewrite target (a tail assistant reply) is seeded by ONE UI-driven Guided response per
 // leg. Characters (and with them their chats) are removed in a finally.
 
-import type { CharacterHandle, ChatId, MessageId, UserConnectionId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
+import type { ChatId, MessageId, UserConnectionId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
 import { CHAT_CORRECTION_INSTRUCTION_NAME, CHAT_MESSAGE_INPUT_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { COMPOSER_CORRECTIONS_NAME, COMPOSER_LET_ROOM_PICK_NAME, COMPOSER_REWRITE_SUBMIT_NAME } from "#client/features/chat/lib/composer-menu-names.ts";
@@ -75,13 +76,13 @@ import {
 } from "./support/trpc.ts";
 
 /** A greeting long enough that a CONTINUE's appended content is a legible delta. */
-const SOLO = { handle: castId<CharacterHandle>("e2e-guided-solo"), name: "Guidedspec Solo", greeting: "The lantern flickered in the dark hall." } as const;
+const SOLO = { handle: characterHandleSchema.parse("e2e-guided-solo"), name: "Guidedspec Solo", greeting: "The lantern flickered in the dark hall." } as const;
 
 /** A two-character room for the steer+speaker leg — unique display names so the Response icon's member
  *  item and the committed row's characterId are both unambiguous. */
 const DUO = [
-  { handle: castId<CharacterHandle>("e2e-guided-duo-a"), name: "Guidedspec Duo Alpha", greeting: "Alpha greeting." },
-  { handle: castId<CharacterHandle>("e2e-guided-duo-b"), name: "Guidedspec Duo Bravo", greeting: "Bravo greeting." },
+  { handle: characterHandleSchema.parse("e2e-guided-duo-a"), name: "Guidedspec Duo Alpha", greeting: "Alpha greeting." },
+  { handle: characterHandleSchema.parse("e2e-guided-duo-b"), name: "Guidedspec Duo Bravo", greeting: "Bravo greeting." },
 ] as const;
 
 /** Generous — a UI-fired turn on a warm local 8B without an output ceiling can run a few seconds; a
@@ -140,8 +141,7 @@ async function seedAssistantTail(page: Page, chatId: ChatId, steer: string): Pro
   await (await armedIcon(page, GUIDED_RESPONSE)).click();
   await pollAssistantCount(chatId, 1);
   const tail = await tailAssistant(chatId);
-  expect(tail).toBeDefined();
-  return tail?.id ?? castId<MessageId>("");
+  return present(tail).id;
 }
 
 /** Wait until the chat's assistant row COUNT reaches `n` server-side (a UI-fired turn commits off the bus;

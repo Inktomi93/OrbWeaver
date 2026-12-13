@@ -3,6 +3,7 @@
 // documents via documents, images via assets.
 
 import type { VectorScope } from "@orb/contracts/embeddings";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { assets, characterEmbeddings, characters, chatDigests, chatParticipants, chatSegments, documentChunks, documents, imageEmbeddings } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
@@ -12,7 +13,14 @@ export async function countOwnedVectors(db: Db, ownerId: UserId): Promise<Readon
   const hostedChats = db
     .select({ id: chatParticipants.chatId })
     .from(chatParticipants)
-    .where(and(eq(chatParticipants.userId, ownerId), eq(chatParticipants.kind, "human"), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)));
+    .where(
+      and(
+        eq(chatParticipants.userId, ownerId),
+        eq(chatParticipants.kind, "human"),
+        inArray(chatParticipants.role, HOST_ROLES),
+        isNull(chatParticipants.leftSeq),
+      ),
+    );
   const [cards, digests, segments, chunks, images] = await Promise.all([
     db
       .select({ n: count() })

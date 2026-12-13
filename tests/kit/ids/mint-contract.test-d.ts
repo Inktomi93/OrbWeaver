@@ -51,10 +51,13 @@ test("TypeID doors cannot widen or invent a prefix", () => {
 });
 
 test("the unchecked boundary cast remains branded and preserves session recovery", () => {
-  const userId = castId<UserId>("trusted-row-id");
-  expectTypeOf(castId<VerifiedUserId>(userId)).toEqualTypeOf<VerifiedUserId>();
+  expectTypeOf(castId<UserId>).returns.toEqualTypeOf<UserId>();
+  expectTypeOf(castId<VerifiedUserId>)
+    .parameter(0)
+    .toEqualTypeOf<string>();
+  expectTypeOf(castId<VerifiedUserId>).returns.toEqualTypeOf<VerifiedUserId>();
   // @ts-expect-error a literal is not a nominal identity
-  castId<"admin">("not-admin");
+  expectTypeOf(castId<"admin">).toBeFunction();
   // @ts-expect-error the cast is not a general string assertion
-  castId<string>("not-an-id");
+  expectTypeOf(castId<string>).toBeFunction();
 });

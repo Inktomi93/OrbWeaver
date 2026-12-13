@@ -1,8 +1,7 @@
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
-import type { ChatId, Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { ChatId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { decodeStreamChunk, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -16,7 +15,7 @@ test("actual authenticated multiplexing enforces socket ownership and withholds 
     secretBoxKey: SECRET_BOX_TEST_KEY,
   });
   const initialOwner = await harness.internalCallerFor(harness.ownerId);
-  const handle = castId<Handle>("recipient-proof");
+  const handle = handleSchema.parse("recipient-proof");
   const password = "a-real-recipient-password-through-production-login";
   const user = await initialOwner.admin.createUser({ handle, password });
   await initialOwner.settings.updateAppSettings({ partial: { localMultiUser: true } });

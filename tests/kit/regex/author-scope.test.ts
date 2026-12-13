@@ -4,17 +4,19 @@
 // @subject packages/kit/src/regex/index.ts
 // @subject packages/kit/src/message-author/index.ts
 
-import type { CharacterId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { UserId } from "@orb/kit/ids";
+import { brandedId, ID_PREFIX } from "@orb/kit/ids";
 import type { ParticipantRole, RoomStanding } from "@orb/kit/message-author";
 import type { RegexAuthorScope, RegexRowStamps, RegexScriptInput } from "@orb/kit/regex";
 import { executeRegexScripts, messageTargetOf } from "@orb/kit/regex";
+import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
-const ANA = castId<UserId>("user_ana");
-const BEN = castId<UserId>("user_ben");
-const GONE = castId<UserId>("user_gone");
-const NARRATOR = castId<CharacterId>("character_narrator");
+const userIdSchema = brandedId("UserId");
+const ANA = userIdSchema.parse("user_ana");
+const BEN = userIdSchema.parse("user_ben");
+const GONE = userIdSchema.parse("user_gone");
+const NARRATOR = createSeededIds().typeId(ID_PREFIX.character);
 
 function humanRow(authorUserId: UserId): RegexRowStamps {
   return { role: "user", kind: "standard", authorUserId, characterId: null, personaId: null };

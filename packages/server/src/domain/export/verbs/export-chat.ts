@@ -10,6 +10,7 @@
 // character name resolves off the flat row of the first character participant. The `{{user}}` name is the
 // chat's anchor persona.
 
+import { HOST_ROLES } from "@orb/contracts/identity";
 import { characters, chatParticipants, chats, messages, messageVariants, personas } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull } from "drizzle-orm";
@@ -169,7 +170,7 @@ export function createExportChat(ctx: ExportContext): ExportService["exportChat"
         and(
           eq(chatParticipants.chatId, chats.id),
           eq(chatParticipants.kind, "human"),
-          eq(chatParticipants.role, "host"),
+          inArray(chatParticipants.role, HOST_ROLES),
           eq(chatParticipants.userId, principal.userId),
           isNull(chatParticipants.leftSeq),
         ),

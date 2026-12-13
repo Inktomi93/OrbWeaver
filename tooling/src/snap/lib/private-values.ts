@@ -113,12 +113,13 @@ export function privateText(value: string, kind: PrivateValueKind = "secret"): P
 
 /** Replace every revealed private value in text read back from a page. The only mint of {@link DiskSafeText}. */
 export function scrubPrivateText(text: string): DiskSafeText {
-  if (wholeStrings.has(text)) {
-    return PRIVATE_MASK as DiskSafeText;
-  }
   let scrubbed = text;
-  for (const spelling of substrings) {
-    scrubbed = scrubbed.replaceAll(spelling, PRIVATE_MASK);
+  if (wholeStrings.has(text)) {
+    scrubbed = PRIVATE_MASK;
+  } else {
+    for (const spelling of substrings) {
+      scrubbed = scrubbed.replaceAll(spelling, PRIVATE_MASK);
+    }
   }
   return scrubbed as DiskSafeText;
 }

@@ -17,12 +17,13 @@
 // nothing, so no reference is being dropped — only created.
 
 import type { ChatMetadata } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import { canonicalBackgroundSource } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
 import { chatParticipants, chats } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
-import { and, eq, exists, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 import { parseChatMetadata } from "../contract/metadata.ts";
 
 /** The empty source a slug this pack no longer ships lands on — the schema's own "no image". */
@@ -56,7 +57,7 @@ export async function migrateSeededRoomBackgrounds(
         and(
           eq(chatParticipants.chatId, chats.id),
           eq(chatParticipants.userId, hostUserId),
-          eq(chatParticipants.role, "host"),
+          inArray(chatParticipants.role, HOST_ROLES),
           isNull(chatParticipants.leftSeq),
         ),
       ),

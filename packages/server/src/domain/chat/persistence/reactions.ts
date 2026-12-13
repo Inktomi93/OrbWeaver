@@ -20,6 +20,7 @@
 // membership (`requireParticipant` → `historyFloorSeq`), so the verb passes it and cannot forget it.
 
 import type { HistoryFloorSeq } from "@orb/contracts/chat";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { characters, chatParticipants, messageReactions, messages, messageVariants, personas } from "@orb/db";
 import type { ChatId, ChatParticipantId, MessageId, MessageReactionId, MessageVariantId, UserId } from "@orb/kit/ids";
@@ -101,7 +102,7 @@ export async function loadPresentHostUserId(db: Db, chatId: ChatId): Promise<Use
   const rows = await db
     .select({ userId: chatParticipants.userId })
     .from(chatParticipants)
-    .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq)))
+    .where(and(eq(chatParticipants.chatId, chatId), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq)))
     .limit(LIMIT_ONE);
   return rows.at(0)?.userId ?? null;
 }

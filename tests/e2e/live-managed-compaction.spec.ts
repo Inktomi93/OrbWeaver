@@ -25,8 +25,7 @@
 // @live: seeds via real API turns on the subscription model (~15-30s warm; managed compaction adds a summarizer
 // generation). Skipped unless E2E_LIVE=1. Fully self-seeding; MINTS its own character (no shared-seed reuse).
 
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
 import { present } from "@orb/testkit/iso";
 import { CHAT_LIST_NAME, CHAT_MESSAGE_INPUT_NAME, CONTEXT_DIVIDER_COMPACTED_TEXT } from "#client/features/chat/lib/chat-surface-names.ts";
 import { gotoChatsList } from "./support/chat-room.ts";
@@ -66,7 +65,7 @@ test("managed compaction fires on the bound model, the divider carries the compa
   test.setTimeout(CASE_TWO_LIVE_TURNS_MS);
 
   const characterId = await mintFreshCharacter(
-    castId<CharacterHandle>("e2e-managed-compaction"),
+    characterHandleSchema.parse("e2e-managed-compaction"),
     "Compactor",
     "Hello — let us begin a long, detailed saga together.",
   );
@@ -180,7 +179,7 @@ test("STABLE-cap leg: managed compaction drops the covered turns from a stable-c
   test.setTimeout(CASE_LIVE_LOOP_MS);
 
   const characterId = await mintFreshCharacter(
-    castId<CharacterHandle>("e2e-compaction-resume"),
+    characterHandleSchema.parse("e2e-compaction-resume"),
     "Resumer",
     "Hello — a long saga begins, resumed turn to turn.",
   );

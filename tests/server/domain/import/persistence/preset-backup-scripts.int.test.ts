@@ -6,11 +6,10 @@
 // door and identity rule a SillyTavern import uses: an equal preset is reused, never doubled. A preset file written
 // before the export carried scripts restores on its config alone.
 import type { Principal } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
-import type { Handle, PresetId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { PresetId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
@@ -83,7 +82,7 @@ async function box(): Promise<Box> {
   const root = construction.use(
     await createServerHarness({ physicalPeer: () => "127.0.0.1", startJobs: false, env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" } }),
   );
-  const member = await signedInMember(root, castId<Handle>("restore-target"));
+  const member = await signedInMember(root, handleSchema.parse("restore-target"));
   const targetHeaders = { [CSRF_HEADER]: "1", cookie: member.cookie };
   // Default content seeds in the background after each account's first request.
   await root.http.request(PORTABILITY_ROUTES.exportLibrary);

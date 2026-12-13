@@ -3,9 +3,7 @@
 // @subject packages/server/src/domain/import/loader/workload-drivers.ts
 // @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
 
-import { createCharacterSchema } from "@orb/contracts/character";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { CALENDAR_BUCKET_MS } from "@orb/kit/time";
 import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
@@ -13,7 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { exportLibrary, restoreBundle, signedInBox, transcriptFile } from "@orb/testkit/node/composed";
 
-const HANDLE = castId<CharacterHandle>("archivist");
+const HANDLE = characterHandleSchema.parse("archivist");
 // One turn per quarter-hour bucket. A daily_stats row binds 23 values, so past 32,766 / 23 buckets one insert of the
 // whole timeline exceeds SQLite's bound-variable cap; this history is past it.
 const BUCKETS = 1500;

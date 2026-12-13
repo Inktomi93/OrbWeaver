@@ -13,30 +13,34 @@ const VERSION = z.string().regex(/^\d+\.\d+\.\d+$/u);
 const COMPONENTS = { ".": ["package.json"], packages: ["packages/plugin-sdk/package.json", "packages/plugin-toolchain/package.json"] } as const;
 const AUTHORING_VERSION_FILE = "packages/plugin-authoring-version.txt";
 const WORKFLOWS = new Set([".github/workflows/codeql.yml"]);
-const repo = z.object({ ["full_name"]: z.string() });
-const actor = z.object({ login: z.string(), id: z.number().int(), type: z.string() });
-const branch = z.object({ sha: COMMIT, ref: z.string(), repo });
-const pull = z.object({
-  number: z.number().int().positive(),
-  state: z.string(),
-  user: actor,
-  head: branch,
-  base: branch,
-  ["changed_files"]: z.number().int().nonnegative(),
-});
-const run = z.object({
-  id: z.number().int().positive(),
-  event: z.string(),
-  ["head_sha"]: COMMIT,
-  path: z.string(),
-  conclusion: z.string().nullable(),
-  actor,
-  ["head_repository"]: repo,
-  ["pull_requests"]: z.array(z.object({ number: z.number().int().positive() })),
-});
-const files = z.array(z.object({ filename: z.string(), status: z.string() }));
-const content = z.object({ encoding: z.literal("base64"), content: z.string() });
-const manifest = z.object({ ".": VERSION, packages: VERSION }).strict();
+const repo = z.object({ ["full_name"]: z.string() }).strip();
+const actor = z.object({ login: z.string(), id: z.number().int(), type: z.string() }).strip();
+const branch = z.object({ sha: COMMIT, ref: z.string(), repo }).strip();
+const pull = z
+  .object({
+    number: z.number().int().positive(),
+    state: z.string(),
+    user: actor,
+    head: branch,
+    base: branch,
+    ["changed_files"]: z.number().int().nonnegative(),
+  })
+  .strip();
+const run = z
+  .object({
+    id: z.number().int().positive(),
+    event: z.string(),
+    ["head_sha"]: COMMIT,
+    path: z.string(),
+    conclusion: z.string().nullable(),
+    actor,
+    ["head_repository"]: repo,
+    ["pull_requests"]: z.array(z.object({ number: z.number().int().positive() }).strip()),
+  })
+  .strip();
+const files = z.array(z.object({ filename: z.string(), status: z.string() }).strip());
+const content = z.object({ encoding: z.literal("base64"), content: z.string() }).strip();
+const manifest = z.strictObject({ ".": VERSION, packages: VERSION });
 const object = z.record(z.string(), z.json());
 
 type ApprovalApi = (path: string, method?: string) => Promise<Response>;
@@ -88,9 +92,11 @@ async function validateVersionDiff(changed: z.infer<typeof files>, pr: z.infer<t
 await runTool(async () => {
   const env = z
     .object({ GH_TOKEN: z.string().min(1), GITHUB_EVENT_PATH: z.string().min(1), GITHUB_REPOSITORY: z.literal(REPOSITORY) })
+    .strip()
     .parse(inheritedProcessEnv());
   const event = z
-    .object({ repository: repo, ["workflow_run"]: z.object({ id: z.number().int().positive() }) })
+    .object({ repository: repo, ["workflow_run"]: z.object({ id: z.number().int().positive() }).strip() })
+    .strip()
     .parse(JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")));
   if (event.repository.full_name !== REPOSITORY) {
     throw new Error("Approval event belongs to another repository");

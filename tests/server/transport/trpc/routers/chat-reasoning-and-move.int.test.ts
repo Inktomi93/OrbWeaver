@@ -1,10 +1,9 @@
 // @subject packages/server/src/transport/trpc/routers/chat.ts
 // @subject packages/server/src/domain/chat/verbs/edit.ts
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
-import type { ChatId, Handle, MessageId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { ChatId, MessageId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -51,7 +50,7 @@ async function sharedRoom(harness: ServerTestHarness): Promise<Room> {
   await (await harness.internalCallerFor(harness.ownerId)).settings.updateAppSettings({ partial: { localMultiUser: true } });
   // The multi-user toggle is read when a caller is built, so both callers are made after it is set.
   const host = await harness.internalCallerFor(harness.ownerId);
-  const account = await harness.actor({ handle: castId<Handle>("room-member") });
+  const account = await harness.actor({ handle: handleSchema.parse("room-member") });
   const member = await harness.internalCallerFor(account.id);
   await bindChatConnection(harness, host, harness.ownerId);
   await bindChatConnection(harness, member, account.id);

@@ -1,0 +1,14 @@
+schema_version: "1.0"
+engine: "2.2"
+name: "thread-parameter"
+version: "0.1.0"
+description: "Hand each planned call a value read from its nearest enclosing parameter, such as ctx.log or deps.clock, and refuse a site with no such parameter."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.ts

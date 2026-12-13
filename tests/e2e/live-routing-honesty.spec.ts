@@ -11,8 +11,7 @@
 //
 // OPT-IN (`@live`): one warm-8B turn (~3-6s), skipped unless E2E_LIVE=1. Self-seeding via globalSetup's chat.
 
-import type { CharacterId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import { openNewestChat, sendHeldTurn, waitForStreamOpen } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { expectLocalEngineServed } from "./support/engine-witness.ts";
@@ -36,7 +35,7 @@ test("the chat Model role is what's stored AND what the turn actually rides (loc
 
   // ── 2. USED — a real turn rides the local engine. ── Self-seed a fresh chat so the canon read below is
   // unambiguous (its generated assistant row is the one we just drove).
-  const characterId = (await listCharacters())[0]?.id ?? castId<CharacterId>("");
+  const characterId = present((await listCharacters())[0]).id;
   expect(characterId).not.toBe("");
   const chatId = await startChat([characterId]);
   await tapStream(page);

@@ -14,10 +14,11 @@
 // branded `UserId` the tRPC seam supplies.
 
 import type { DuplicateCharacterPair, DuplicateChatPair } from "@orb/contracts/discovery";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { characters, chatParticipants, chats, duplicateCharacterPairs, duplicateChatPairs } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
-import { aliasedTable, and, desc, eq, exists, isNull } from "drizzle-orm";
+import { aliasedTable, and, desc, eq, exists, inArray, isNull } from "drizzle-orm";
 import type { DuplicateChatsOptions } from "../contract/params.ts";
 
 /** The owner's near-duplicate character pairs, CSLS-ranked (highest first), enriched with both card names. */
@@ -67,7 +68,7 @@ export async function readDuplicateChats(db: Db, ownerId: UserId, opts: Duplicat
             eq(chatParticipants.chatId, chatId),
             eq(chatParticipants.userId, ownerId),
             eq(chatParticipants.kind, "human"),
-            eq(chatParticipants.role, "host"),
+            inArray(chatParticipants.role, HOST_ROLES),
             isNull(chatParticipants.leftSeq),
           ),
         ),

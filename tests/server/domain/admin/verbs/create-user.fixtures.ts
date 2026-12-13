@@ -1,14 +1,12 @@
 // A local-auth root with an owner seed key, a delegated admin and the handle and password each mint uses.
 
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, DEFAULT_USER_HANDLE_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, DEFAULT_USER_HANDLE_KEY, handleSchema, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import { test as base } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
 export const PASSWORD = "create-user-synthetic-password";
-export const NEW_HANDLE = castId<Handle>("newbie");
+export const NEW_HANDLE = handleSchema.parse("newbie");
 
 export const test = base.extend<{ root: ServerTestHarness }>({
   root: async ({}, use): Promise<void> => {

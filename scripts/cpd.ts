@@ -7,14 +7,18 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { readConcurrencyProfile } from "@orb/tooling/floor/host/concurrency-profile";
+import { z } from "zod";
 
 const EXIT_CLEAN = 0;
 const EXIT_VIOLATIONS = 1;
 const EXIT_TOOL_ERROR = 2;
 
+// The one field this script reads from jscpd's own manifest.
+const jscpdManifestSchema = z.object({ bin: z.object({ jscpd: z.string() }).strip() }).strip();
+
 function nativeEntry(): string {
   const manifestUrl = import.meta.resolve("jscpd/package.json");
-  const manifest = JSON.parse(readFileSync(new URL(manifestUrl), "utf8")) as { readonly bin: { readonly jscpd: string } };
+  const manifest = jscpdManifestSchema.parse(JSON.parse(readFileSync(new URL(manifestUrl), "utf8")));
   return fileURLToPath(new URL(manifest.bin.jscpd, manifestUrl));
 }
 

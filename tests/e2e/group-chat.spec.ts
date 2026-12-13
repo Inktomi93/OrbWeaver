@@ -27,10 +27,11 @@
 // below (Narrator · Label each speaker · Advanced · the policy/visibility selects) is byte-identical; only
 // the navigation to them changed (`openGroupBehaviorSection`).
 
+import { characterHandleSchema } from "@orb/contracts/character";
 import { GROUP_OUTPUT_LABELS, GROUP_POLICY_LABELS } from "@orb/contracts/chat";
-import type { CharacterHandle, CharacterId, ChatId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { HOST_BAND, openContextSections } from "@orb/testkit/ct";
+import { present } from "@orb/testkit/iso";
 import { CHAT_CONTEXT_TAB_LABELS, CHAT_CONTEXT_TABLIST_NAME } from "#client/features/chat/lib/chat-context-tab-labels.ts";
 import {
   CHAT_GROUP_BEHAVIOR_NAME,
@@ -72,8 +73,8 @@ type RosterSeat = TrpcClientOutput<"chat.getChat">["participants"][number];
 /** A spec-owned character pair: unique handles (idempotent re-mint across crashed runs) + unique DISPLAY names, so a
  *  `getByRole(..., { name })` locator can never collide with a seeded library card. */
 const CHARACTERS = [
-  { handle: castId<CharacterHandle>("e2e-group-alpha"), name: "Groupspec Alpha" },
-  { handle: castId<CharacterHandle>("e2e-group-bravo"), name: "Groupspec Bravo" },
+  { handle: characterHandleSchema.parse("e2e-group-alpha"), name: "Groupspec Alpha" },
+  { handle: characterHandleSchema.parse("e2e-group-bravo"), name: "Groupspec Bravo" },
 ] as const;
 
 interface SeededCharacters {
@@ -133,7 +134,7 @@ test("a solo room converts to a group: the character bar and Group-behavior sect
 
     // The conversion itself — the server-side seat insert; the open room must learn about it off the
     // chat bus (`chatUpdated` → getChat refetch), with NO reload.
-    await addCharacterToChat(chat.id, characters.characterIds[1] ?? castId<CharacterId>(""));
+    await addCharacterToChat(chat.id, present(characters.characterIds[1]));
 
     await expect.poll(async () => (await characterChipNames(page)).length, { timeout: WAIT_SURFACE_MS }).toBe(2);
     expect(await characterChipNames(page)).toEqual(expect.arrayContaining([CHARACTERS[0].name, CHARACTERS[1].name]));
@@ -265,7 +266,7 @@ test("seat knobs are per-seat: muting one member and re-weighting another persis
   const characters = await mintCharacters(2);
   const title = runName("e2e-group-seats");
   const chat = await startGroupChat({ characterIds: characters.characterIds, title });
-  const [alphaId, bravoId] = [characters.characterIds[0] ?? castId<CharacterId>(""), characters.characterIds[1] ?? castId<CharacterId>("")];
+  const [alphaId, bravoId] = [present(characters.characterIds[0]), present(characters.characterIds[1])];
   try {
     const seeded = await characterSeats(chat.id);
     const baselineWeight = seatFor(seeded, alphaId)?.talkativeness ?? 0;
