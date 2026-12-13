@@ -2970,13 +2970,12 @@ const TOOLING_BOUNDARIES = [
   },
   {
     name: "tooling-internal-direction",
-    comment:
-      "Tools consume sibling public doors; the shared floor remains directly accessible. The lint's import-free leaves (the source globs and the class-run finder) are read directly by the codemods and tools that share them: the transform sandbox cannot load the lint's door.",
+    comment: "Tools consume sibling public doors; the shared floor remains directly accessible.",
     severity: "error",
     from: { path: "^tooling/src/([^/]+)/" },
     to: {
       path: "^tooling/src/([^/]+)/",
-      pathNot: ["^tooling/src/$1/", "^tooling/src/[^/]+/index\\.ts$", "^tooling/src/floor/", "^tooling/src/eslint/(?:source-globs|class-runs)\\.ts$"],
+      pathNot: ["^tooling/src/$1/", "^tooling/src/[^/]+/index\\.ts$", "^tooling/src/floor/"],
     },
   },
   {
