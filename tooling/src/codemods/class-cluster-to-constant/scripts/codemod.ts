@@ -1,6 +1,6 @@
 // Replaces a run of class tokens that a shared constant owns, inside a class string, with that constant, by a map read
 // from the target directory: `"flex flex-col gap-field inline-full"` becomes `` `${FIELD_STACK} inline-full` ``. A run is
-// what `classRuns` (tooling/src/eslint/class-runs.ts) reads, the reader `orb/no-hand-spelled-cluster` refuses with. A
+// what `classRuns` (tooling/src/floor/shared-facts/class-runs.ts) reads, the reader `orb/no-hand-spelled-cluster` refuses with. A
 // string that is exactly one cluster becomes the bare constant. Strings that are not class text (an object key, a
 // comparison, a module specifier, a type) are left alone. The import is added to the lib barrel's own statement;
 // sorting it is Biome's. In a constant's own lib file no import is added, its own declaration is not a run of itself,
@@ -9,8 +9,8 @@
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { join } from "path";
-import type { ClassRun } from "../../../eslint/class-runs.ts";
-import { classRuns, largestFirst } from "../../../eslint/class-runs.ts";
+import type { ClassRun } from "../../../floor/shared-facts/class-runs.ts";
+import { classRuns, largestFirst } from "../../../floor/shared-facts/class-runs.ts";
 import { optionalField, planField, planList, planObject, planStrings, readPlan, planString as readString } from "../../lib/plan.ts";
 import { count, withCounts } from "../../tally.ts";
 

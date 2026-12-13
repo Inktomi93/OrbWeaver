@@ -1,0 +1,18 @@
+[
+  {
+    "data": {},
+    "file": "packages/client/src/features/chat/components/a.ts"
+  },
+  {
+    "data": {},
+    "file": "packages/client/src/features/chat/components/deep/b.ts"
+  },
+  {
+    "data": {},
+    "file": "packages/client/src/features/chat/lib/names.ts"
+  },
+  {
+    "data": {},
+    "file": "packages/client/src/features/presets/c.ts"
+  }
+]

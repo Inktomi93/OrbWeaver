@@ -13,6 +13,7 @@ import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 import { isRecord } from "../../lib/plan.ts";
 import { KEYED, keyPositions, shapeKeys, UNKEYED } from "../../lib/positions.ts";
+import { planSpecifier } from "../../lib/specifier.ts";
 import { attach, withCounts } from "../../tally.ts";
 import { DEFAULT_PLAN_FILE } from "./plan-file.ts";
 
@@ -25,7 +26,7 @@ interface LiteralRewrite {
   readonly expression: string;
   /** The name the expression needs in scope. */
   readonly binding: string;
-  /** The module that exports the binding. */
+  /** The module that exports the binding: a package specifier, or the module's repository path, which each file imports in the form `importSpecifier` in `tooling/src/codemods/lib/specifier.ts` picks. */
   readonly from: string;
   /** Paths relative to the target directory; the rewrite is a decision per file, never a sweep. */
   readonly files: readonly string[];
@@ -302,12 +303,13 @@ function valueImportTail(statements: readonly SgNode<TS>[], from: string): SgNod
   return statement?.findAll({ rule: { kind: "import_specifier" } }).at(-1);
 }
 
-// A module the file already imports from takes the new bindings on that line; any other module gets one new line.
+// A module the file already imports from takes the new bindings on that line; any other module gets one new line, after
+// the last import, or at the top of a file with none.
 function importEdits(rootNode: SgNode<TS>, needed: ReadonlyMap<string, LiteralRewrite>): Edit[] {
   const statements = rootNode.findAll({ rule: { kind: "import_statement" } });
   const last = statements.at(-1);
   const missing = [...needed.values()].filter((entry) => !importsBinding(statements, entry.binding));
-  if (missing.length === 0 || last === undefined) {
+  if (missing.length === 0) {
     return [];
   }
   const edits: Edit[] = [];
@@ -323,8 +325,8 @@ function importEdits(rootNode: SgNode<TS>, needed: ReadonlyMap<string, LiteralRe
     }
   }
   if (lines.length > 0) {
-    const at = last.range().end.index;
-    edits.push({ startPos: at, endPos: at, insertedText: lines.join("") });
+    const at = last?.range().end.index ?? 0;
+    edits.push({ startPos: at, endPos: at, insertedText: last === undefined ? `${lines.join("").slice(1)}\n\n` : lines.join("") });
   }
   return edits;
 }
@@ -342,10 +344,16 @@ const codemod: Codemod<TS> = withCounts((root, options) => {
   if (rewrites.length === 0) {
     return Promise.resolve(null);
   }
+  const specifier = (from: string): string => planSpecifier(file, from, (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")));
+  const located = rewrites.map((rewrite) => ({
+    ...rewrite,
+    from: specifier(rewrite.from),
+    also: (rewrite.also ?? []).map((extra) => ({ ...extra, from: specifier(extra.from) })),
+  }));
   const planned: Planned = { edits: [], needed: new Map() };
-  literalEdits(rootNode, rewrites, plannedIds(rootNode, file, rewrites), planned);
-  jsxTextEdits(rootNode, rewrites, planned);
-  patternEdits(rootNode, rewrites, planned);
+  literalEdits(rootNode, located, plannedIds(rootNode, file, located), planned);
+  jsxTextEdits(rootNode, located, planned);
+  patternEdits(rootNode, located, planned);
   if (planned.edits.length === 0) {
     return Promise.resolve(null);
   }

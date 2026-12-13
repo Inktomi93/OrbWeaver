@@ -1,6 +1,6 @@
 import type { WorkflowContext } from "codemod/workflow";
 import { commitChanges, forEachFile, step } from "codemod/workflow";
-import { CLIENT_JSX_SOURCE } from "../../eslint/source-globs.ts";
+import { CLIENT_JSX_SOURCE } from "../../floor/shared-facts/source-globs.ts";
 import { keyedPlan } from "../keyed-plan.ts";
 import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector, readVoiceRows } from "./scripts/codemod.ts";

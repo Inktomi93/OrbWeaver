@@ -2,7 +2,7 @@
 // every database's schema.
 import type { WorkflowContext } from "codemod/workflow";
 import { forEachFile, step } from "codemod/workflow";
-import { DB_SCHEMA_SOURCES } from "../../eslint/source-globs.ts";
+import { DB_SCHEMA_SOURCES } from "../../floor/shared-facts/source-globs.ts";
 import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
 

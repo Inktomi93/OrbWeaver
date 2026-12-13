@@ -32,7 +32,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, ConditionalType, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { isDbSchemaFile } from "../eslint/source-globs.ts";
+import { isDbSchemaFile } from "../floor/shared-facts/source-globs.ts";
 import { DRIZZLE_PACKAGE, DRIZZLE_PRIMARY_KEY } from "./graph/library-names.ts";
 import type { NativeWorld, PropertyName } from "./native.ts";
 import { constituents, DEFAULT_LIBRARY, isPropertyName, resolvedSymbol } from "./native.ts";

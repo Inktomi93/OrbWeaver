@@ -20,7 +20,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { SERVER_SOURCE_ROOT } from "../../eslint/source-globs.ts";
+import { SERVER_SOURCE_ROOT } from "../../floor/shared-facts/source-globs.ts";
 import { propertyNamed } from "../native.ts";
 import { KEY_TRANSPARENT } from "./library-names.ts";
 import { keyText } from "./resolve.ts";
