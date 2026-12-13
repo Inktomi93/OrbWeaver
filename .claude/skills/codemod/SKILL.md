@@ -87,6 +87,9 @@ Write these cases:
 
 `jssg test` writes a missing `data.json` on the first run and compares an existing one exactly, without a trailing newline. Read a new `data.json` before you commit it.
 
+- `jssg test` does not resolve modules across files. Put a case that depends on resolution, such as an import that must reach its declaring file, under `tests-crossfile/`.
+- Keep `engine: "2.2"` in `codemod.yaml`. A package without it passes its fixtures but runs in compatibility mode for real. `tests/tooling/codemods/fixtures.suite.repo.int.test.ts` fails a package that lacks the line.
+
 Fixtures are data: Biome, ESLint, dependency-cruiser and knip skip them.
 
 ### 4. Transform
@@ -118,6 +121,7 @@ Fixtures are data: Biome, ESLint, dependency-cruiser and knip skip them.
 Run from the repository root.
 
 1. Run the plan step by hand when the transform reads its output. A dry run skips every `shell` step.
+
 2. Dry-run the workflow against the real target and keep the event stream:
 
    ```bash
@@ -131,7 +135,9 @@ Run from the repository root.
    ```
 
 4. Compare that set against the census. Explain each difference in either direction, so you prove what the transform skipped. Accept only when no difference stays unexplained.
+
 5. Check the counts against the plan. Each step's data sits in `run_finished.steps[].result.outputs`.
+
 6. Read the diff for the hunk shapes, with zero unexpected `+` lines. Each `run_diff` event carries its `diff`. `jssg run` prints one without the workflow's selectors:
 
    ```bash

@@ -32,7 +32,7 @@
 | a namespace import | `import` | the `import_clause` |
 | a local function | `local` | its name in this file |
 
-Treat a name as imported when `kind` is `external`, or when its `node` sits inside an `import_statement`. A check that reads only the ancestor fails for a module the target resolves, such as a workspace package under the repository root.
+Treat a name as imported when `kind` is `external`, or, when the module does not resolve, when its `node` sits inside an `import_statement`. A check that reads only the ancestor fails for a module the target resolves, such as a workspace package under the repository root. `tooling/src/codemods/class-token-to-prop/scripts/codemod.ts` applies the rule, and its `tests-crossfile/resolved` case proves both branches.
 
 ## The TypeScript checker needs 7.0.x
 
@@ -81,7 +81,7 @@ Each probe was a scratch `workflow.ts` with one `forEachFile` step that returned
 
 | Job | Today | `codemod/semantic` | Verdict |
 | - | - | - | - |
-| Prove which binding a name is | the import list of the file | `symbols.definition`, read by the rule under "Is a name an import" | Use `definition` with the repository root as the target, so a resolved import reaches its declaring file. |
+| Prove which binding a name is | `symbols.definition`, read by the rule under "Is a name an import" | the same lookup | Keep it. Run with the repository root as the target, so a resolved import reaches its declaring file. |
 | Prove a cast operand's type for assert mode | `[New] extends [Old]` checks, then `pnpm typecheck` | `typeOf` returns the printed type text, from a 7.0 checker | Keep assert mode as the proof. Type text is not a type relation and comes from another compiler minor. Use `typeOf` to plan sites. |
 | Find a role literal passed to a drizzle `eq` on a role column | a syntax match on the table and column names | `typeOf` on the column names `tableName` and `name`, through any alias | Use it as the census's second method, then record each difference. |
 
