@@ -1,0 +1,14 @@
+{
+ "targets": [
+  {
+   "kind": "derive",
+   "form": "member",
+   "file": "packages/app/src/a.ts",
+   "line": 4,
+   "members": ["create"],
+   "type": "SessionsService[\"create\"]",
+   "imports": [{ "name": "SessionsService", "from": "./door/service.ts" }],
+   "exports": []
+  }
+ ]
+}
