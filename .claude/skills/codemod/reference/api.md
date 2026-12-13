@@ -15,14 +15,14 @@ Import from `codemod/<name>`. The older `codemod:<name>` spelling names the same
 | `codemod/semantic` | `symbols`, `types`, `dataflow`, `crawl`, `mutations`, `callGraph`, `entryPoints`, `lookup`, `join`, `resolveExport`, `publicSpecifiers`, `hasTopLevelEffects` (experimental) | binding proofs; see `reference/semantic.md` |
 | `codemod/ast-edit` | `code`, `replace`, `remove`, `insertBefore`, `insertAfter`, `ensureImport`, `freshName` (experimental) | template edits that stay valid where they land |
 | `codemod/workflow` | `step`, `forEachFile`, `commitChanges`, `shell`, `http`, `shard`, `codemod`, `approval`, `choose`, `sleep`, `waitForEvent`, `fail` | `workflow.ts`; see `reference/workflow.md` |
-| `codemod/testing` | `runWorkflow`, `runCallback`, `fixtures`, `assertTree` | Node.js tests of a workflow (experimental) |
+| `codemod/testing` | `runWorkflow`, `runCallback`, `fixtures`, `assertTree` | a multi-step workflow test with `host: "quickjs"` (experimental); see `reference/workflow.md` |
 | `codemod/compat` | `jssgFile`, `jssgWouldChange`, and the only declaration of `jssgTransform` | 1.x transforms only; do not use |
 | `codemod/ai`, `codemod/deps`, `codemod/git` | `ask`, `agent`, `generate`; manifest and lockfile reads and edits; `branch`, `commit`, `pullRequest` | not used: a rewrite here stays deterministic and never commits |
 | `codemod/host`, `codemod/vite`, `codemod/protocol`, `codemod/register` | the Node.js host, a Vite plugin for the `codemod:` spelling, the JSONL event types, a loader | not used |
 
 `codemod/main` and `codemod/langs/*` are deprecated aliases of `codemod/ast-grep` and `codemod/ast-grep/langs/*`. `codemod/metrics` and `codemod/llm` are removed; a transform reports counts as data.
 
-A transform may also import `path` and the other Node-style modules the sandbox declares. `fs` reads stay inside the target. An `fs` write needs the `fs` capability; see "Capabilities".
+A transform may also import `path` and the other Node-style modules the sandbox declares. Read files with `codemod/files`, never `fs`: a workflow callback that imports `fs` fails to load. See "Capabilities".
 
 ## Transform contract
 
@@ -70,7 +70,7 @@ export default codemod;
 | `filename()`, `relativeFilename()`, `source()` | the file's path and text |
 | `nodeByKey(key)` | the typed node a `node.key()` names in this root, or `null` (experimental) |
 | `builder` | node builders that print in the file's style; a built node goes wherever text does |
-| `write(text, { check })` | save another file reached through a lookup; it throws on the current file |
+| `write(text, { check })` | save another file reached through a lookup, under a standalone `jssg run` only; it throws on the current file and inside a `forEachFile` callback, so use `commitChanges` |
 | `rename(path)` | rename the current file, once per file |
 
 ## SgNode
@@ -128,17 +128,20 @@ A path is relative to the target, or absolute inside it. `files.read(join(option
 
 ## Capabilities
 
-A transform under `jssg test` or `jssg run` gets the sandboxed `fs`: reads inside the target, no writes. A capability in `codemod.yaml` or a flag widens it:
+`capabilities` in `codemod.yaml` and the `--allow-*` flags apply only to a standalone `jssg run` or `jssg test`. A workflow ignores them. Every codemod here runs as a workflow and declares `capabilities: []`.
 
-| Capability | Flag | Gives |
+| Capability | Flag | Gives a standalone run |
 | - | - | - |
 | `fs` | `--allow-fs` | the real-disk `fs`, writes included; it removes the target guard |
 | `fetch` | `--allow-fetch` | the `fetch` global |
 | `child_process` | `--allow-child-process` | the `child_process` module |
 
-- Without it, `fs.writeFileSync` throws: `needs the fs capability to write files: pass --allow-fs, or add "fs" to capabilities in codemod.yaml`.
-- A `forEachFile` callback and its transforms get no capability inside `workflow.ts`. The docs say: "`--allow-fs`, `--allow-fetch`, `--allow-child-process` and `capabilities` in `codemod.yaml` no longer give callbacks anything".
-- Prefer `commitChanges([createFile(path, text)])`, or return the sidecar as data, to an `fs` write. `tooling/src/codemods/class-token-to-prop/codemod.yaml` declares `fs` for its skip sidecar.
+- A workflow callback that imports `fs` fails to load with `fs is not available in 2.0 workflows`, and the message names `codemod/files`.
+- Read with `files.read` and `files.exists`. Write with `commitChanges` and `createFile`, `moveFile` or `deleteFile`, or return the content as data and write it in a later function step. The skill's "Writing files other than the handed one" holds the patterns.
+
+## @jssg/utils
+
+`@jssg/utils` has import helpers (`addImport`, `removeImport`, `updateImport`, `retargetImport`) worth taking once a release works on 2.2. Version 0.1.0 calls the removed `definition()` and answers `null`, so the pin carries no `@jssg/utils`. Until then, add an import with `ensureImport` from `codemod/ast-edit`.
 
 ## Runtime hooks
 
@@ -148,7 +151,7 @@ A transform under `jssg test` or `jssg run` gets the sandboxed `fs`: reads insid
 
 | Command | Use |
 | - | - |
-| `pnpm codemod jssg test -l <lang> <codemod.ts> <tests dir>` | run fixtures; `--filter <case>`, `-v`, `--sequential`, `--strictness ast`, `--compat 2.1\|off`, `--callback` |
+| `pnpm codemod jssg test -l <lang> <codemod.ts> <tests dir>` | run fixtures; `reference/workflow.md` lists the flags |
 | `pnpm codemod jssg run <codemod.ts> --language <lang> -t <dir> --dry-run --no-interactive --allow-dirty --no-color` | preview a diff without the workflow's selectors |
 | `echo '<code>' \| pnpm codemod ai dump-ast --language <lang>` | print the node tree; a file path works in place of stdin |
 | `pnpm codemod ai node-types <lang>` | list kinds and fields |
