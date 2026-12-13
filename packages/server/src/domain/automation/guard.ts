@@ -21,7 +21,8 @@
 // while its AUTHOR still holds host), the confirm re-check of a RULE ask, and the sweep. A second spelling is
 // how one of them ends up comparing `role === "host"` itself, which is precisely what `can()` exists to prevent.
 //
-// Fail-CLOSED on every uncertainty: no such user, not a present member, or a `can()` refusal ⇒ false.
+// Fail-CLOSED on every uncertainty: no such user, not a present member, or a `can()` refusal. The two authority
+// predicates answer `null` there, and the author as an `AdmittedFunder` when they hold; the ask check answers false.
 //
 // A disabled account stands nowhere (owner-ruled: a disabled human is treated exactly like a departed one). Its
 // chat rules stop firing and its asks stop executing, so nothing a member does in its room spends its

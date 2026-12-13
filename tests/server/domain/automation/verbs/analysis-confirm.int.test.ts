@@ -1,8 +1,10 @@
 // A lore card an analysis pass raised runs on the host's yes: the entries land in the attached book under the rule's
 // own titles and only then does the settled span count as covered, so the next pass skips it. A book detached since the
 // card was raised refuses the write, records the failed confirm and leaves the span for the next pass to read again.
+// A card whose rule's author has handed the host seat away runs nothing, even when the new host says yes.
 // @subject packages/server/src/domain/automation/verbs/confirm-suggestion.ts
 // @subject packages/server/src/domain/automation/engine/analysis-confirm.ts
+// @subject packages/server/src/domain/automation/guard.ts
 
 import type { AutomationBusEvent, RunRuleNowResult } from "@orb/contracts/automation";
 import { AUTOMATION_SUGGESTION_REFUSAL_CODE } from "@orb/contracts/automation";
@@ -18,7 +20,9 @@ import {
   CORPUS_TEXT_MODEL,
   createChatRoot,
   createCorpusProviderExecution,
+  seedChatInvite,
 } from "@orb/testkit/node/composed";
+import { vi } from "vitest";
 import { ANALYSIS_PROTECT_TAIL } from "#server/domain/automation/contract/analysis.ts";
 import type { WireOf } from "../../chat/scenario-physical.ts";
 import { wireOf } from "../../chat/scenario-physical.ts";
@@ -155,4 +159,35 @@ test("a book detached since the card was raised refuses the confirm, records it 
   // The refused write moved no watermark, so the next pass distills the same span again.
   const next = await pass(r);
   expect(sentOpening(next.bodies)).toBe(true);
+});
+
+test("a card whose rule's author handed the host seat away is refused, even on the new host's yes", { tags: ["slow"] }, async () => {
+  await using r = await loreRoom();
+  const raised = r.nextRaised();
+  await pass(r);
+  const card = await raised;
+  const member = await r.h.root.principalFor((await r.h.root.actor()).id);
+  const invitation = await seedChatInvite(r.h.root, { principal: r.h.owner, chatId: r.h.chatId, input: { invitedHandle: member.handle } });
+  await r.h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
+
+  // Hold automation's event handler, the void sweep's only entry, so the confirm's own standing check answers.
+  const handleEvent = r.h.root.services.automation.handleEvent;
+  const sweep = Promise.withResolvers<void>();
+  const held = vi.spyOn(r.h.root.services.automation, "handleEvent").mockImplementation(async (event) => {
+    await sweep.promise;
+    await handleEvent(event);
+  });
+  try {
+    await r.h.root.services.chat.nominateHostHandoff({ principal: r.h.owner, chatId: r.h.chatId, userId: member.userId });
+    await r.h.root.services.chat.acceptHostHandoff({ principal: member, chatId: r.h.chatId });
+
+    await expect(r.h.root.services.automation.confirmSuggestion({ principal: member, suggestionId: card.suggestionId })).rejects.toMatchObject({
+      code: AUTOMATION_SUGGESTION_REFUSAL_CODE.authorLostAuthority,
+    });
+  } finally {
+    sweep.resolve();
+    held.mockRestore();
+  }
+  await r.h.root.settleBackground();
+  expect(await bookEntries(r)).toEqual([]);
 });
