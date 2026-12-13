@@ -107,14 +107,14 @@ export function createResyncFromStory(ctx: RpgContext): Pick<RpgService, "resync
     }
 
     // Merge the delta onto the base — locks HONORED (a resync repairs the model plane, never a hand-pin).
-    const nextState = applyLockedPatch(baseState, statePatch, baseState.fieldLocks);
+    const merged = applyLockedPatch(baseState, statePatch, baseState.fieldLocks);
 
     // Write the reconciled state BORN COMMITTED as a HAND ROW (D124) — no message, no variant, ordered by the
     // chat's tail slot.
     const snapshotId = ctx.ids.snapshot();
-    const written = await writeResyncedSnapshot(ctx.db, claim, nextState, { id: snapshotId, gameId: game.id, now: ctx.now() });
+    const written = merged.ok ? await writeResyncedSnapshot(ctx.db, claim, merged.state, { id: snapshotId, gameId: game.id, now: ctx.now() }) : merged;
     if (!written.ok) {
-      // The F1 backstop refused a contract-invalid rebuild — drop the whole resync (no journal, no emits), and
+      // The merge or the F1 backstop refused a contract-invalid rebuild — drop the whole resync (no journal, no emits), and
       // SURFACE it (never a silent vanish — the same observability contract the flush's drop honors). A hand
       // write has no variant to name, so the drop reports `variantId: null`. The host gets the SAME reason the
       // observability channel got: a refused write is not a rebuild that found nothing.

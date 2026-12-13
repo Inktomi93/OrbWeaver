@@ -3,14 +3,8 @@
 // mounts the chat-room surface (thread anchor, message list, composer) inside the slice.
 
 export { CharacterGalleryAnchor } from "./anchors/character-gallery-anchor.tsx";
-export {} from "./anchors/chat-list-anchor.tsx";
 export { JoinInviteDialog } from "./anchors/join-invite-dialog.tsx";
-export {} from "./anchors/message-thread-anchor.tsx";
 export { ChatsWithCharacterPane } from "./components/chats-with-character-pane.tsx";
-export {} from "./components/composer.tsx";
-
-export {} from "./hooks/use-send-message.ts";
-export {} from "./hooks/use-stop-turn.ts";
 
 export { appearanceAvatarsSection } from "./lib/appearance-avatars-section.tsx";
 export { appearanceMessageDetailsSection } from "./lib/appearance-message-details-section.tsx";
@@ -24,8 +18,6 @@ export { chatSlashCommands } from "./lib/chat-slash-commands.ts";
 export { makeChatsSection } from "./lib/chats-section.tsx";
 export { commandModal } from "./lib/command-modal.tsx";
 
-export {} from "./lib/continue-on-empty.ts";
-
 export { databankSettingsSection } from "./lib/databank-settings-section.tsx";
 export { chatAlsoOpenTile } from "./lib/home-also-open-tile.tsx";
 export { chatMastheadTile } from "./lib/home-masthead-tile.tsx";
@@ -37,9 +29,4 @@ export { memorySettingsSection } from "./lib/memory-settings-section.tsx";
 export { chatMessageReactionsSurface } from "./lib/message-reactions-surface.tsx";
 export { newChatModal } from "./lib/new-chat-modal.tsx";
 export { proseSettingsSection } from "./lib/prose-settings-section.tsx";
-export {} from "./surfaces/chat-landing-surface.tsx";
-export {} from "./surfaces/chat-list-surface.tsx";
-export {} from "./surfaces/chat-room-surface.tsx";
-export {} from "./surfaces/command-palette-surface.tsx";
 export { MessageListSurface } from "./surfaces/message-list-surface.tsx";
-export {} from "./surfaces/new-chat-picker-surface.tsx";

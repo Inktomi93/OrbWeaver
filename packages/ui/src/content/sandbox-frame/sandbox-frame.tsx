@@ -12,6 +12,7 @@ import {
 } from "@orb/kit/card-frame";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { FrameFloorFault } from "#lib";
 import { cn } from "#lib";
 import { cssVar } from "#tokens";
 import { gateFrameFocus, holdsAdmittedFocus } from "./frame-focus.ts";
@@ -101,9 +102,10 @@ interface SandboxFramePropsBase {
    */
   readonly ungatedFocus?: boolean;
   /** The frame fell to the script-dead floor for good and draws `html` there; a caller whose `html` is empty draws its
-   *  own. A gated frame falls when its own script took focus in a grab loop ({@link FRAME_FOCUS_GRAB_LOOP_BOUND}); a
-   *  veiled routed frame falls when its document loads and reports no height within {@link FRAME_REPORT_BOUND_MS}. */
-  readonly onFloor?: () => void;
+   *  own. A gated frame falls with `scripts-stopped` when its own script took focus in a grab loop
+   *  ({@link FRAME_FOCUS_GRAB_LOOP_BOUND}); a veiled routed frame falls with `no-height` when its document loads and
+   *  reports no height within {@link FRAME_REPORT_BOUND_MS} (D375). */
+  readonly onFloor?: (fault: FrameFloorFault) => void;
 }
 
 export type SandboxFrameProps = SandboxFramePropsBase &
@@ -347,10 +349,10 @@ export function SandboxFrame({
 
   // FOCUS ENTERS ONLY BY THE READER'S HAND (`frame-focus.ts`): a frame's own script cannot take keyboard focus.
   const isVeiled = useEffectEvent((): boolean => veiled);
-  const fallToFloor = useEffectEvent((): void => {
+  const fallToFloor = useEffectEvent((fault: FrameFloorFault): void => {
     if (stopped === undefined) {
       setStopped({ px: appliedPx });
-      onFloor?.();
+      onFloor?.(fault);
     }
   });
   // A veiled frame whose document loaded and stayed silent would hold its stand-in for good.
@@ -364,7 +366,7 @@ export function SandboxFrame({
     const onLoad = (): void => {
       timer = setTimeout(() => {
         if (isVeiled()) {
-          fallToFloor();
+          fallToFloor("no-height");
         }
       }, FRAME_REPORT_BOUND_MS);
     };
@@ -380,7 +382,9 @@ export function SandboxFrame({
     if (frame === null || ungatedFocus) {
       return;
     }
-    return gateFrameFocus(frame, isVeiled, fallToFloor);
+    return gateFrameFocus(frame, isVeiled, () => {
+      fallToFloor("scripts-stopped");
+    });
   }, [deliveryKey, ungatedFocus]);
 
   const delivery = frameDelivery({ html, css, themeTokens, styleTokens, fontFamily, allowExternalMedia, src });

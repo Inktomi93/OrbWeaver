@@ -27,7 +27,7 @@ const rawJson = (JSON as JSON & { readonly rawJSON: (text: string) => unknown })
  *  schema words and numbers: a member's view strips hidden spans from the sent half alone, so every name the model
  *  sent (a field, a plane) rides in the sent value instead. */
 const ID_RANGE = `expected a whole number from 0 to ${RPG_PATCH_INDEX_MAX}`;
-const UNASSEMBLED_PATH = { tool: "(tool)", call: "(call)", item: "(item)", field: "(field)" } as const;
+const UNASSEMBLED_PATH = { tool: "(tool)", call: "(call)", item: "(item)", field: "(field)", entry: "(entry)" } as const;
 
 type SchemaNode = Readonly<Record<string, unknown>>;
 type Args = Record<string, unknown>;
@@ -193,45 +193,121 @@ export function describePatchFields(tool: Pick<RpgStateRoundTool, "inputSchema">
   });
 }
 
-interface PatchValueEntry {
-  readonly plane: string;
-  readonly call: number;
-  readonly field: string;
-  readonly item: number;
-  readonly value: string;
-}
-
-interface PatchNoChangesEntry {
-  readonly plane: typeof RPG_NO_CHANGES_TOOL;
-}
-
-interface PatchReply {
-  readonly changes: (PatchValueEntry | PatchNoChangesEntry)[];
-}
-
-/** The generated patch grammar pins each tool and field; call/item group entries without optional properties. */
-export function stateRoundPatchSchema(tools: readonly RpgStateRoundTool[]): z.ZodType<PatchReply> {
-  const members = tools
-    .map((tool) => {
-      const [first, ...rest] = patchFieldPaths(tool);
-      if (tool.name === RPG_NO_CHANGES_TOOL) {
-        return z.strictObject({ [PLANE_KEY]: z.enum([RPG_NO_CHANGES_TOOL]) }).describe(tool.description);
-      }
-      if (first === undefined) {
-        return null;
-      }
-      return z
-        .strictObject({
-          [PLANE_KEY]: z.enum([tool.name]),
-          [CALL_KEY]: z.int().nonnegative().max(RPG_PATCH_INDEX_MAX),
-          [FIELD_KEY]: z.enum([first, ...rest]),
-          [ITEM_KEY]: z.int().nonnegative().max(RPG_PATCH_INDEX_MAX),
-          [VALUE_KEY]: z.string(),
-        })
-        .describe(tool.description);
+// One tool's patch entry: the tool, the call and the array element it groups under, one of the tool's field paths and
+// the value as text. Strict, as model-authored data under the 3121 ruling: an unrecognised key refuses the entry.
+// biome-ignore lint/nursery/useExplicitReturnType: inference-carried; the zod builder's inferred schema is the entry type (law 2).
+function valueEntryMember(tool: RpgStateRoundTool, fields: readonly [string, ...string[]]) {
+  return z
+    .strictObject({
+      [PLANE_KEY]: z.enum([tool.name]),
+      [CALL_KEY]: z.int().nonnegative().max(RPG_PATCH_INDEX_MAX),
+      [FIELD_KEY]: z.enum(fields),
+      [ITEM_KEY]: z.int().nonnegative().max(RPG_PATCH_INDEX_MAX),
+      [VALUE_KEY]: z.string(),
     })
-    .filter((member) => member !== null);
-  return z.strictObject({ [RPG_STATE_CHANGES_FIELD]: z.array(z.union(members)).min(1) });
+    .describe(tool.description);
+}
+
+// biome-ignore lint/nursery/useExplicitReturnType: inference-carried; the zod builder's inferred schema is the entry type (law 2).
+function noChangesEntryMember(tool: RpgStateRoundTool) {
+  return z.strictObject({ [PLANE_KEY]: z.enum([RPG_NO_CHANGES_TOOL]) }).describe(tool.description);
+}
+
+type PatchEntryMember = ReturnType<typeof valueEntryMember> | ReturnType<typeof noChangesEntryMember>;
+
+// The one builder of a patch entry's members, in tool order. The grammar and the reader are both built from it, so a
+// field the grammar offers is a field the reader reads.
+function patchEntryMembers(tools: readonly RpgStateRoundTool[]): readonly PatchEntryMember[] {
+  return tools.flatMap((tool): readonly PatchEntryMember[] => {
+    if (tool.name === RPG_NO_CHANGES_TOOL) {
+      return [noChangesEntryMember(tool)];
+    }
+    const [first, ...rest] = patchFieldPaths(tool);
+    return first === undefined ? [] : [valueEntryMember(tool, [first, ...rest])];
+  });
+}
+
+/** The generated patch grammar pins each tool and field; call/item group entries without optional properties. The
+ *  members join as a plain union: a discriminated union projects to `oneOf`, which the anthropic-format wire refuses
+ *  (`packages/contracts/src/inference/wire-subset.ts`), while `anyOf` passes every wire. */
+// biome-ignore lint/nursery/useExplicitReturnType: inference-carried; the zod builder's inferred schema is the entry type (law 2).
+export function stateRoundPatchSchema(tools: readonly RpgStateRoundTool[]) {
+  return z.strictObject({ [RPG_STATE_CHANGES_FIELD]: z.array(z.union(patchEntryMembers(tools))).min(1) });
+}
+
+/** The reader of one patch entry: the grammar's own members, discriminated on the tool. With no tools the union of no
+ *  members refuses every entry as an unknown tool, as the discriminated union's no-match does. */
+// biome-ignore lint/nursery/useExplicitReturnType: inference-carried; the zod builder's inferred schema is the entry type (law 2).
+function patchEntrySchema(tools: readonly RpgStateRoundTool[]) {
+  const [first, ...rest] = patchEntryMembers(tools);
+  return first === undefined ? z.union([]) : z.discriminatedUnion(PLANE_KEY, [first, ...rest]);
+}
+
+/** One read entry: `{ plane: string; call: number; field: string; item: number; value: string }`, or the no-changes
+ *  entry `{ plane: "no_changes" }`. The plane is a `string` because each member's tool name is known only at run time. */
+type PatchEntry = z.infer<ReturnType<typeof patchEntrySchema>>;
+type PatchValueEntry = Extract<PatchEntry, { readonly value: string }>;
+
+/** Why an entry could not form an argument of its call, each named by the zod issue its parse gave. */
+const PATCH_REFUSALS = ["unknown tool", "unknown field", "call out of range", "item out of range", "malformed value"] as const;
+type PatchRefusal = (typeof PATCH_REFUSALS)[number];
+
+/** An entry the reader could see: a `plane` it can file the refusal under, and the rest as sent. */
+const readableEntrySchema = z.looseObject({ [PLANE_KEY]: z.string() });
+type ReadableEntry = z.infer<typeof readableEntrySchema>;
+
+/** Each refusal's record value. The path and message carry only schema words and numbers: a member's view strips hidden
+ *  spans from the sent half alone, so every name the model sent (a field, a plane) rides in the sent value. A total
+ *  record, so a new refusal fails `tsc` until it has words. */
+const PATCH_REFUSAL_VALUES: Readonly<Record<PatchRefusal, (entry: ReadableEntry) => RpgUnassembledValue>> = {
+  "unknown tool": (entry) => ({
+    path: UNASSEMBLED_PATH.tool,
+    message: "this pass offered no tool by that name, so these values were dropped",
+    sent: { plane: entry[PLANE_KEY], field: entry[FIELD_KEY], value: entry[VALUE_KEY] },
+  }),
+  "unknown field": (entry) => ({
+    path: UNASSEMBLED_PATH.field,
+    message: "this tool has no such field, so this value was dropped",
+    sent: { field: entry[FIELD_KEY], value: entry[VALUE_KEY] },
+  }),
+  "call out of range": (entry) => ({
+    path: UNASSEMBLED_PATH.call,
+    message: `Invalid call: ${ID_RANGE}, received ${String(entry[CALL_KEY])}`,
+    sent: { field: entry[FIELD_KEY], value: entry[VALUE_KEY] },
+  }),
+  "item out of range": (entry) => ({
+    path: UNASSEMBLED_PATH.item,
+    message: `Invalid item: ${ID_RANGE}, received ${String(entry[ITEM_KEY])}`,
+    sent: { field: entry[FIELD_KEY], value: entry[VALUE_KEY] },
+  }),
+  "malformed value": (entry) => ({
+    path: UNASSEMBLED_PATH.entry,
+    message: "this entry has a value of the wrong type or a key the grammar does not have, so it was dropped",
+    sent: entry,
+  }),
+};
+
+// The issue codes that name a cause; every other issue (a wrong type, an unrecognised key) is a malformed value.
+const RANGE_CODES: ReadonlySet<string> = new Set(["too_big", "too_small"]);
+
+function refusalOf(issues: readonly z.core.$ZodIssue[]): PatchRefusal {
+  const [issue] = issues;
+  if (issue?.code === "invalid_union") {
+    return "unknown tool";
+  }
+  const key = issue?.path[0];
+  if (issue?.code === "invalid_value" && key === FIELD_KEY) {
+    return "unknown field";
+  }
+  if (issue !== undefined && RANGE_CODES.has(issue.code)) {
+    if (key === CALL_KEY) {
+      return "call out of range";
+    }
+    if (key === ITEM_KEY) {
+      return "item out of range";
+    }
+  }
+  return "malformed value";
 }
 
 /** Every declared scalar type a leaf may take, across its union arms. */
@@ -271,36 +347,6 @@ function toolLeaves(tool: Pick<RpgStateRoundTool, "inputSchema">): ReadonlyMap<s
   return leaves;
 }
 
-/** One reply entry that names a change: its plane and the rest as sent. */
-interface ReadEntry {
-  readonly plane: string;
-  readonly call: number;
-  readonly field: string;
-  readonly item: number;
-  readonly value: string;
-  /** The entry as the model sent it, for the record of an entry that could not be placed. */
-  readonly sent: Args;
-}
-
-/** Read one reply entry, or `null` when it is not a change at all (`no_changes` reads as its own plane). */
-function readEntry(entry: unknown): ReadEntry | null {
-  if (!isRecord(entry) || typeof entry[PLANE_KEY] !== "string") {
-    return null;
-  }
-  const { [PLANE_KEY]: plane, [CALL_KEY]: call, [FIELD_KEY]: field, [ITEM_KEY]: item, [VALUE_KEY]: value } = entry;
-  if (plane === RPG_NO_CHANGES_TOOL) {
-    return { plane, call: 0, field: "", item: 0, value: "", sent: entry };
-  }
-  if (typeof call !== "number" || typeof field !== "string" || typeof item !== "number" || typeof value !== "string") {
-    return null;
-  }
-  return { plane, call, field, item, value, sent: entry };
-}
-
-function isPatchIndex(value: number): boolean {
-  return Number.isSafeInteger(value) && value >= 0 && value <= RPG_PATCH_INDEX_MAX;
-}
-
 /** The record at `cursor[segment]`, created when absent. */
 function childRecord(cursor: Args, segment: string): Args {
   const existing = cursor[segment];
@@ -324,38 +370,14 @@ function leafOwner(args: Args, leaf: PatchLeaf, item: number): Args {
   return cursor;
 }
 
-/** The leaf an entry lands on, or why it cannot form an argument of its call (a tool the round does not offer, an id
- *  out of range, a field the tool does not have). */
-function placement(
-  entry: ReadEntry,
-  leaves: ReadonlyMap<string, PatchLeaf> | undefined,
-): { readonly leaf: PatchLeaf } | { readonly refusal: RpgUnassembledValue } {
-  const sent = { field: entry.field, value: entry.value };
-  if (leaves === undefined) {
-    return {
-      refusal: {
-        path: UNASSEMBLED_PATH.tool,
-        message: "this pass offered no tool by that name, so these values were dropped",
-        sent: { plane: entry.plane, ...sent },
-      },
-    };
-  }
-  if (!isPatchIndex(entry.call)) {
-    return { refusal: { path: UNASSEMBLED_PATH.call, message: `Invalid call: ${ID_RANGE}, received ${String(entry.call)}`, sent } };
-  }
-  if (!isPatchIndex(entry.item)) {
-    return { refusal: { path: UNASSEMBLED_PATH.item, message: `Invalid item: ${ID_RANGE}, received ${String(entry.item)}`, sent } };
-  }
-  const leaf = leaves.get(entry.field);
-  // `entry.plane` is an offered tool's name here (it found leaves), so the message stays schema words.
-  return leaf !== undefined
-    ? { leaf }
-    : { refusal: { path: UNASSEMBLED_PATH.field, message: `${entry.plane} has no such field, so this value was dropped`, sent } };
+/** The leaf a parsed entry lands on: the schema already checked the tool, the field and both ids. */
+function leafOf(entry: PatchValueEntry, leavesByPlane: ReadonlyMap<string, ReadonlyMap<string, PatchLeaf>>): PatchLeaf | undefined {
+  return leavesByPlane.get(entry.plane)?.get(entry.field);
 }
 
 /** Place one entry's shaped value in its call's arguments. A scalar set twice keeps the LATER value, as a tool call's
  *  repeated JSON key does. */
-function place(args: Args, entry: ReadEntry, leaf: PatchLeaf): void {
+function place(args: Args, entry: PatchValueEntry, leaf: PatchLeaf): void {
   const owner = leafOwner(args, leaf, entry.item);
   const key = leaf.segments.at(-1) ?? "";
   const value = shapeValue(leaf.node, entry.value);
@@ -399,9 +421,11 @@ interface Unplaced {
  * own per-call parse, salvage and record, so a value its field refuses is salvaged or dropped there, by the same zod
  * message, at the same path, as in a tool call's arguments.
  *
- * An entry that cannot form an argument (a tool the round does not offer, a field the tool lacks, a prototype key, an
- * id out of range) never reaches a call: each plane's such entries become ONE `unassembled` record row, `dropped`,
- * carrying them as sent and naming each one's cause. `unreadable` counts entries that are not a change at all.
+ * Each entry is read by the grammar's own members ({@link patchEntrySchema}). An entry they refuse (a tool the round does
+ * not offer, a field the tool lacks, an id out of range, a value of the wrong type or a key the grammar lacks) never
+ * reaches a call: each plane's refused entries become ONE `unassembled` record row, `dropped`, carrying them as sent and
+ * naming each one's cause ({@link PATCH_REFUSALS}). One refused entry never drops the others. `unreadable` counts
+ * elements that are not an object with a string `plane`.
  */
 export function patchChangesToToolCalls(value: unknown, tools: readonly RpgStateRoundTool[]): RpgStructuredChanges | null {
   const changes = isRecord(value) ? value[RPG_STATE_CHANGES_FIELD] : undefined;
@@ -409,32 +433,44 @@ export function patchChangesToToolCalls(value: unknown, tools: readonly RpgState
     return null;
   }
   const leavesByPlane = new Map(tools.map((tool) => [tool.name, toolLeaves(tool)] as const));
+  const entrySchema = patchEntrySchema(tools);
   const drafts = new Map<string, CallDraft>();
   const unplaced = new Map<string, Unplaced>();
   const dropped: string[] = [];
+  const refuse = (entry: ReadableEntry, refusal: PatchRefusal): void => {
+    const plane = entry[PLANE_KEY];
+    const own = unplaced.get(plane) ?? { sent: [], values: [] };
+    own.sent.push(entry);
+    own.values.push(PATCH_REFUSAL_VALUES[refusal](entry));
+    unplaced.set(plane, own);
+    const field = entry[FIELD_KEY];
+    dropped.push(`${plane}.${typeof field === "string" ? field : ""}`);
+  };
   let unreadable = 0;
   for (const raw of changes) {
-    const entry = readEntry(raw);
-    if (entry === null) {
+    const readable = readableEntrySchema.safeParse(raw);
+    if (!readable.success) {
       unreadable += 1;
       continue;
     }
-    if (entry.plane === RPG_NO_CHANGES_TOOL) {
+    const parsed = entrySchema.safeParse(raw);
+    if (!parsed.success) {
+      refuse(readable.data, refusalOf(parsed.error.issues));
+      continue;
+    }
+    const entry = parsed.data;
+    if (!(VALUE_KEY in entry)) {
       drafts.set(RPG_NO_CHANGES_TOOL, { plane: RPG_NO_CHANGES_TOOL, args: {} });
       continue;
     }
-    const placed = placement(entry, leavesByPlane.get(entry.plane));
-    if ("refusal" in placed) {
-      const own = unplaced.get(entry.plane) ?? { sent: [], values: [] };
-      own.sent.push(entry.sent);
-      own.values.push(placed.refusal);
-      unplaced.set(entry.plane, own);
-      dropped.push(`${entry.plane}.${entry.field}`);
+    const leaf = leafOf(entry, leavesByPlane);
+    if (leaf === undefined) {
+      refuse(readable.data, "unknown field");
       continue;
     }
     const key = JSON.stringify([entry.plane, entry.call]);
     const draft = drafts.get(key) ?? { plane: entry.plane, args: {} };
-    place(draft.args, entry, placed.leaf);
+    place(draft.args, entry, leaf);
     drafts.set(key, draft);
   }
   const calls: readonly RpgToolCall[] = [...drafts.values()].map((draft) => ({

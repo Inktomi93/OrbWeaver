@@ -200,11 +200,10 @@ function toColumns(state: RpgSnapshotState): StateColumns {
  *  that says which leaves clear. The refusal returns as data (never a wire reject — `inputs.ts`) and nothing is
  *  written, so the caller learns WHY instead of watching a value snap back. */
 export function applyHandEdit(ctx: RpgContext, room: AdmittedHandWrite, patch: Record<string, unknown>, locks: HandEditLocks = {}): Promise<HandEditResult> {
-  return writeHandState(ctx, room, (head) => ({
-    ok: true,
-    state: applyLockedPatch(head.state, patch, null),
-    locks,
-  }));
+  return writeHandState(ctx, room, (head) => {
+    const merged = applyLockedPatch(head.state, patch, null);
+    return merged.ok ? { ok: true, state: merged.state, locks } : merged;
+  });
 }
 
 /** THE READ-MODIFY-WRITE hand door (R1) — the same resolve, parse, lock-delta and clone-forward tail as
@@ -355,6 +354,11 @@ function replayPatches(
   let state = start;
   for (const staged of patches) {
     const merged = applyLockedPatchTracked(state, rebasePatchOntoHead(staged.patch, staged.base, state), locks);
+    if (!merged.ok) {
+      // A patch the staging accepted can still break the shape once rebased onto a different head; it is
+      // dropped and the rest replay.
+      continue;
+    }
     state = merged.state;
     for (const path of merged.suppressed) {
       if (!suppressed.includes(path)) {
@@ -459,9 +463,12 @@ async function foldOwnedTurnWrite(
 async function composeUnderLaterBeat(ctx: RpgContext, room: ClaimedTurnWrite, written: WrittenTurnRow): Promise<TurnWriteFoldOutcome> {
   let superseded: readonly string[] = [];
   const folded = await writeOwnedHandState(ctx, room, (later) => {
-    const state = applyLockedPatch(written.state, rebasePatchOntoHead(netChange(written.seed, later.state), written.seed, written.state), null);
-    superseded = replacedWritePaths(written.seed, written.state, state);
-    return { ok: true, state };
+    const merged = applyLockedPatch(written.state, rebasePatchOntoHead(netChange(written.seed, later.state), written.seed, written.state), null);
+    if (!merged.ok) {
+      return merged;
+    }
+    superseded = replacedWritePaths(written.seed, written.state, merged.state);
+    return { ok: true, state: merged.state };
   });
   return folded.ok ? { kind: "folded", suppressed: [], superseded } : { kind: "refused", reason: folded.reason };
 }

@@ -1,4 +1,4 @@
-import { usePluginFrameSrc } from "@orb/client/data";
+import { usePluginFrameMint } from "@orb/client/data";
 import type { PluginId } from "@orb/kit/ids";
 import { CtClientProviders } from "@orb/testkit/browser";
 import type { ReactElement } from "react";
@@ -6,8 +6,8 @@ import { useState } from "react";
 import { UNMOUNT_FRAME_NAME } from "./_plugin-frame-src-names.ts";
 
 function FrameSrc({ pluginId }: { readonly pluginId: PluginId }): ReactElement {
-  const src = usePluginFrameSrc({ pluginId, surfaceId: "frame", themeTokens: {}, styleTokens: {} });
-  return <output>{src ?? "pending"}</output>;
+  const mint = usePluginFrameMint({ pluginId, surfaceId: "frame", themeTokens: {}, styleTokens: {} });
+  return <output>{mint.state === "routed" ? mint.url : mint.state}</output>;
 }
 
 /** Mounts the production mint hook, with a button that unmounts it the way leaving a surface does. */

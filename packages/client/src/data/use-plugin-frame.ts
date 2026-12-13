@@ -8,21 +8,22 @@
 // browser at all. A successful mint is a MOUNTED resource: cleanup DELETEs its capability handle, which also
 // closes the installed-asset URLs injected into that document.
 //
-// DEGRADE TO NOTHING, NEVER TO A FLOOR. This is the one place where the plugin frame deliberately diverges from
-// `useCardFrame`: a failed CARD mint falls back to the srcdoc floor, which is strictly TIGHTER and still
-// paints the card. A plugin frame has no such floor — the srcdoc arm is script-DEAD (it inherits the app's
-// `script-src 'self'`), and a script-dead plugin frame is a blank box pretending to be a surface. So a failed
-// mint resolves to `undefined` and the caller renders NOTHING (§4.9's "a crashed, slow, refused or state-less
-// plugin surface renders nothing — never a broken frame").
+// NEVER A FLOOR. This is the one place where the plugin frame deliberately diverges from `useCardFrame`: a failed CARD
+// mint falls back to the srcdoc floor, which is strictly TIGHTER and still paints the card. A plugin frame has no such
+// floor — the srcdoc arm is script-DEAD (it inherits the app's `script-src 'self'`), and a script-dead plugin frame is
+// a blank box pretending to be a surface. So a failed mint answers its fault class and the caller draws the frame's
+// error state in its place (D375), so a broken surface never reads as an empty one.
 
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { PluginFrameMintRequest, pluginFrameMintRequestSchema } from "@orb/contracts/plugin";
 import { PLUGIN_FRAME_ROUTE, pluginFrameMintResponseSchema } from "@orb/contracts/plugin";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
+import { parseJsonText } from "@orb/kit/json";
+import type { FrameMintFault } from "@orb/ui/frame-fault";
+import { isFrameMintUnreachable, RETRYABLE_FRAME_FAULTS } from "@orb/ui/frame-fault";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
-import { surfaceDeferredFailure } from "#lib";
-import { readJsonBody } from "./http-error.ts";
+import { logFrameFault, surfaceDeferredFailure } from "#lib";
 
 export type PluginFrameRequest = Readonly<z.input<typeof pluginFrameMintRequestSchema>> & Pick<PluginFrameMintRequest, "pluginId">;
 
@@ -36,9 +37,20 @@ function pluginFrameMintBody(request: PluginFrameRequest): PluginFrameMintReques
   };
 }
 
+/** Where one plugin frame's mint stands: still answering, a routed URL, or the fault that stopped it. A fault the reader
+ *  can clear carries `retry`, which mints again. */
+export type PluginFrameMint =
+  | { readonly state: "pending" }
+  | { readonly state: "routed"; readonly url: string }
+  | { readonly state: "faulted"; readonly fault: FrameMintFault; readonly retry: (() => void) | undefined };
+
+type MintAnswer = { readonly state: "routed"; readonly url: string } | { readonly state: "faulted"; readonly fault: FrameMintFault };
+
+const PENDING: PluginFrameMint = { state: "pending" };
+
 /** POST one serialized mint body; a mint the network or the server refuses, or an answer that is not a mint, resolves
- *  to `undefined` (the caller renders nothing). Any other fault rejects. */
-async function mintPluginFrame(body: string): Promise<string | undefined> {
+ *  to its fault (D375). Any other error rejects, and the hook throws it to the surface's error boundary. */
+async function mintPluginFrame(body: string): Promise<MintAnswer> {
   let response: Response;
   try {
     response = await fetch(PLUGIN_FRAME_ROUTE, {
@@ -47,22 +59,33 @@ async function mintPluginFrame(body: string): Promise<string | undefined> {
       body,
     });
   } catch (error) {
-    if (!isFetchFailure(error)) {
+    if (!isFrameMintUnreachable(error)) {
       throw error;
     }
-    return;
+    return { state: "faulted", fault: "mint-unreachable" };
   }
   if (!response.ok) {
-    return;
+    return { state: "faulted", fault: "mint-refused" };
   }
-  const parsed = pluginFrameMintResponseSchema.safeParse(await readJsonBody(response));
-  return parsed.success ? parsed.data.url : undefined;
+  // A body the network drops mid-read is the network's fault, not a refusal.
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    if (!isFrameMintUnreachable(error)) {
+      throw error;
+    }
+    return { state: "faulted", fault: "mint-unreachable" };
+  }
+  const parsed = pluginFrameMintResponseSchema.safeParse(parseJsonText(text));
+  return parsed.success ? { state: "routed", url: parsed.data.url } : { state: "faulted", fault: "mint-refused" };
 }
 
 /** Revoke a minted frame handle. Best-effort: teardown must never surface an error into React cleanup. */
 async function revokePluginFrame(url: string): Promise<void> {
   // A DELETE the network drops strands only a server-side handle, which the frame-handle store expires on its own
-  // (`live()` drops an entry past `expiresAt`, set from `FRAME_HANDLE_TTL_MS`). Any other fault rejects.
+  // (`live()` drops an entry past `expiresAt`, set from `FRAME_HANDLE_TTL_MS`). Any other error rejects to the error
+  // boundary. A revoke draws no frame, so a dropped one is no frame fault and shows nothing (D375).
   try {
     // keepalive: the cleanup often runs as the page navigates away, which cancels an ordinary request and logs an aborted DELETE.
     await fetch(url, { method: "DELETE", headers: { [CSRF_HEADER]: "1" }, keepalive: true });
@@ -78,43 +101,71 @@ function revokeFrameInBackground(url: string): void {
 }
 
 /**
- * The routed frame URL for one plugin frame surface, or `undefined` while it resolves / when it cannot be had.
+ * The mint for one plugin frame surface: pending while it resolves, then its routed URL or its fault.
  *
  * The state carries the BODY it resolved for, not a bare URL — that is what lets the stale case be answered
- * during RENDER (`resolved.body !== body ⇒ undefined`) instead of by a synchronous `setState` inside the effect,
+ * during RENDER (`resolved.body !== body ⇒ pending`) instead of by a synchronous `setState` inside the effect,
  * which is a cascading render and which React's own lint bans. The `useCardFrame` mint's shape, for the same reason.
  */
-export function usePluginFrameSrc(request: PluginFrameRequest | undefined): string | undefined {
-  const [resolved, setResolved] = useState<{ readonly body: string; readonly url: string | undefined } | undefined>(undefined);
+export function usePluginFrameMint(request: PluginFrameRequest | undefined): PluginFrameMint {
+  const [resolved, setResolved] = useState<
+    { readonly key: string; readonly answer: MintAnswer } | { readonly key: string; readonly defect: unknown } | undefined
+  >(undefined);
+  // A retry mints the same body again under a fresh round.
+  const [round, setRound] = useState(0);
   const body = request === undefined ? undefined : JSON.stringify(pluginFrameMintBody(request));
+  const key = body === undefined ? undefined : `${String(round)}:${body}`;
 
   useEffect(() => {
-    if (body === undefined) {
+    if (body === undefined || key === undefined) {
       return;
     }
     let live = true;
     let handle: string | undefined;
     const pending = mintPluginFrame(body);
-    // `mintPluginFrame` collapses every mint failure to `undefined`; `.catch` owns a throw from the callback.
+    // `mintPluginFrame` answers every mint fault by its class (D375). An unrecognised error is held and thrown during
+    // the next render, so it reaches the surface's error boundary; an unmounted surface has no boundary, so its error
+    // goes to the page's global handler.
     pending
-      .then((url) => {
-        handle = url;
+      .then((answer) => {
+        if (answer.state === "faulted") {
+          logFrameFault("plugin", answer.fault);
+        } else {
+          handle = answer.url;
+          if (!live) {
+            revokeFrameInBackground(answer.url);
+          }
+        }
         if (live) {
-          setResolved({ body, url });
-        } else if (url !== undefined) {
-          revokeFrameInBackground(url);
+          setResolved({ key, answer });
         }
       })
-      .catch(surfaceDeferredFailure);
+      .catch((error: unknown) => {
+        if (live) {
+          setResolved({ key, defect: error });
+        } else {
+          surfaceDeferredFailure(error);
+        }
+      });
     return (): void => {
       live = false;
       if (handle !== undefined) {
         revokeFrameInBackground(handle);
       }
     };
-  }, [body]);
+  }, [body, key]);
 
   // A handle NEVER outlives the bytes it was minted for: a theme flip or a different surface changes `body`,
-  // and until the new mint answers the caller renders nothing.
-  return body !== undefined && resolved?.body === body ? resolved.url : undefined;
+  // and until the new mint answers the mint is pending.
+  if (key === undefined || resolved?.key !== key) {
+    return PENDING;
+  }
+  if ("defect" in resolved) {
+    throw resolved.defect;
+  }
+  const settled = resolved.answer;
+  const retry = (): void => {
+    setRound(round + 1);
+  };
+  return settled.state === "faulted" ? { ...settled, retry: RETRYABLE_FRAME_FAULTS.has(settled.fault) ? retry : undefined } : settled;
 }

@@ -37,7 +37,7 @@ A link opens only through a confirm, whose header states its parse and display r
 
 **A streaming panel.** On Tier B a held unit, read after the live display pass, draws in its own routed frame once every block in it closed and a prose line after it ended (`scanFormingPanels`). Its mint sends `forming: true`: the server caps each serve static with no external media, since a save-pass script, stop string or abort can drop those bytes. At most `FORMING_PANELS_MAX` draw per stream. At settle the reply mints at the row's grant, and a turn ending in the room drops its forming handles from the store.
 
-**Inert path.** The reply renders through the inert allowlist on a Tier A row, or when a plugin rewrote its text, its carry passes a limit, the mint is refused, a handle is lost twice, its scripts were stopped for taking focus (D294), or its document reports no height in time. Its style, script and text elements drop with their content first; other dropped markup keeps its words. A carry past a limit, a refused mint or a lost handle shows the plain notice with its `PLAIN_REPLY_REASON`.
+**Inert path.** The reply renders through the inert allowlist on a Tier A row, or when a plugin rewrote its text, its carry passes a limit, the mint is refused, a handle is lost twice, its scripts were stopped for taking focus (D294), or its document reports no height in time. Its style, script and text elements drop with their content first; other dropped markup keeps its words. A frame fault shows the frame's error state under the inert reply, naming the fault's class (D375).
 
 **A lost handle.** The server's miss document carries `data-frame-missing`, which the pinned script reports; the frame mints again once, then renders the inert path.
 

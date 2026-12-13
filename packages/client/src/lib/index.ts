@@ -246,6 +246,7 @@ export { fireOutcomeView } from "./fire-outcome-copy.ts";
 export { MESSAGE_TOOLS_LABEL, SIDECAR_PANELS_LABEL, SIDECAR_PANELS_NOUN } from "./flank-names.ts";
 export { publishFlankHost, publishInlineFlankFit, setFlankSheetOpen, useFlankHost, useFlankSheetOpen, useInlineFlankFits } from "./flank-placement.ts";
 export { holdFlipInPhase } from "./flip-phase.ts";
+export { logFrameDegrades, logFrameFault } from "./frame-fault-log.ts";
 export { CHARACTER_TRUST_BLOCK_LABEL, DEFAULT_HTML_STEP_SETTING_LABEL, HTML_TRUST_STEP_LABELS, LOAD_INTERNET_MEDIA_LABEL } from "./html-trust-labels.ts";
 export {
   IMAGE_MODE_LABELS,
@@ -316,7 +317,6 @@ export { KEEP_MINE_NAME } from "./keep-mine-name.ts";
 export { BAND_NEW_LABEL } from "./list-band-names.ts";
 export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header-view.ts";
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
-export {} from "./log-clock.ts";
 export { logprobLine } from "./logprob-lines.ts";
 export {
   MACRO_DIAGNOSTIC_SLOT,
@@ -347,7 +347,6 @@ export type {
   UiGuestUnavailableMessage,
 } from "./plugin-ui-guest-protocol.ts";
 export { UI_GUEST_BOOT_WALL_MS, UI_GUEST_BUDGETS, UI_GUEST_WALL_MS } from "./plugin-ui-guest-protocol.ts";
-export {} from "./probe-mode.ts";
 export type { CatalogMacro, MacroCatalog, MacroPlane } from "./prompt-macros.ts";
 export {
   BUILTIN_MACRO_SUGGESTIONS,
@@ -417,7 +416,6 @@ export type {
   HeldKind,
   PlainContentNeeds,
   PlainRemedy,
-  PlainReplyReason,
   PlainSubject,
   RowRenderPolicy,
   TrustCause,
@@ -429,7 +427,6 @@ export {
   DEPLOYMENT_FLOOR,
   HELD_CARDS_REASON,
   mergeTrustHolds,
-  PLAIN_REPLY_REASON,
   resolveFramedHolds,
   resolvePlainHolds,
   resolveRowRenderPolicy,

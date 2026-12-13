@@ -13,6 +13,9 @@ export const immersiveCardVariants = tv({
     title: `flex-1 truncate ${CAPTION} font-medium`,
     origin: CAPTION,
     originNote: "sr-only",
+    // The card's state line sits in its own band under the header, so the notice's dashed rule does not meet the
+    // header's border.
+    notice: "border-be border-border px-block pbs-row pbe-row",
     pre: `
       ${SCROLLER} m-0 bg-muted p-block font-mono text-code leading-label-relaxed whitespace-pre-wrap text-accent-foreground
       inline-full

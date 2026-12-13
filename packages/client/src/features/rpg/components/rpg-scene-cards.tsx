@@ -12,7 +12,7 @@ import { holdsExternalMedia, holdsScript, useSandboxTheme } from "@orb/ui/sandbo
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { CharacterTrustNotice, FormingChip, MutedLine, QueryBoundary, useFramedLinkConfirm, ViewerDialog } from "#components";
+import { CharacterTrustNotice, FormingChip, FrameFaultNotice, MutedLine, QueryBoundary, useFramedLinkConfirm, ViewerDialog } from "#components";
 import { QueryErrorState, roomRosterOptions, roomTailOptions, SkeletonRows, useCardFrame, useRenderPolicyFloor, useSuspenseQueries, useTRPC } from "#data";
 import type { ArchivedCard } from "../lib/archived-cards.ts";
 import { cardLabel, collectArchivedCards } from "../lib/archived-cards.ts";
@@ -52,18 +52,19 @@ export function RpgCardLightbox({
  *  the card carries the ORIGIN ROW's render policy on BOTH axes: the archive is a second lens on the same
  *  authored content, so its sandbox CSP must be the transcript's, never a laxer default.
  *
- *  It frames as the transcript's card does: a lost handle mints once more and then draws the floor, a frame that falls
+ *  It frames as the transcript's card does: a lost handle mints once more and then draws the floor and its error state, a frame that falls
  *  to its floor gives the card up, a link opens only through the shared confirm, and a forming chip holds the body
  *  until the routed frame draws. */
 function ArchivedCardBody({ card, chatId }: { readonly card: ArchivedCard; readonly chatId: ChatId | undefined }): ReactElement {
   const { themeTokens, cardStyleTokens: styleTokens, fontFamily } = useSandboxTheme();
   const frame = useCardFrame(
     chatId === undefined ? undefined : { chatId, characterId: card.characterId, html: card.html, css: undefined, themeTokens, styleTokens, fontFamily },
+    "card",
   );
   const links = useFramedLinkConfirm();
   // The routed document's own grant; the srcdoc floor runs no script and loads external media only as the card allows.
   const granted = frame.mint.state === "routed" ? frame.mint.granted : { externalMedia: card.allowExternalMedia, interactive: false };
-  const forming = frame.mint.state === "floor" ? undefined : <FormingChip title={cardLabel(card.title)} />;
+  const forming = frame.mint.state === "floor" || frame.mint.state === "faulted" ? undefined : <FormingChip title={cardLabel(card.title)} />;
   return (
     <>
       <ImmersiveCard
@@ -76,6 +77,7 @@ function ArchivedCardBody({ card, chatId }: { readonly card: ArchivedCard; reado
         onLink={links.requestLink}
         onMissing={frame.onMissing}
         onFloor={frame.giveUp}
+        {...(frame.mint.state === "faulted" ? { notice: <FrameFaultNotice kind="card" fault={frame.mint.fault} onRetry={frame.mint.retry} /> } : {})}
       />
       {links.confirm}
       {/* The transcript card's trust notice, from the same facts it reports (`card-block.tsx`). The archive draws only in a

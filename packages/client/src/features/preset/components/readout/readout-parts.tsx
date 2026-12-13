@@ -12,6 +12,8 @@
 
 import type { AxesCarriage, AxisCarriage, ComposeAxis, GenerationRead, ResolvedWarning } from "@orb/contracts/inference";
 import { COMPOSE_AXES, contextLimitSource, leafAt, outputLimitSource, settableWindowMax, winnerOf } from "@orb/contracts/inference";
+import type { EffectiveKnob, EffectiveKnobReading } from "@orb/contracts/preset";
+import { EFFECTIVE_KNOBS } from "@orb/contracts/preset";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { Button } from "@orb/ui/button";
 import { Row, Section, Stack } from "@orb/ui/layout";
@@ -30,8 +32,9 @@ import {
   unsentSamplersLine,
 } from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
-import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
+import { honoredKnobLabels, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
+import { knobLabel } from "#src/features/preset/lib/preset-control-copy.ts";
 import {
   PRESET_CONTEXT_LIMIT_NAME,
   PRESET_DERIVED_INPUT_SUFFIX,
@@ -83,15 +86,11 @@ export function DatumRow({ label, value, suffix }: DatumRowProps): ReactElement 
 const PENDING_ROWS = 4;
 
 // A knob the server skips this turn says so in place of the rung that produced its value.
-function readingSuffix(
-  knob: string,
-  reading: EffectiveProfileRow["knobs"][keyof EffectiveProfileRow["knobs"]],
-  skipped: ReadonlySet<string> | undefined,
-): string | null {
+function readingSuffix(knob: EffectiveKnob, reading: EffectiveKnobReading, skipped: ReadonlySet<string> | undefined): string | null {
   if (skipped?.has(knob) === true) {
     return MIROSTAT_SKIPPED_GLOSS;
   }
-  return reading === undefined ? null : provenanceSuffix(reading.provenance);
+  return provenanceSuffix(reading.provenance);
 }
 
 /** The resolved generation profile — the funnel's OWN output (§4.3), never a client re-derivation.
@@ -126,7 +125,10 @@ export function EffectiveProfile({
   /** The preset's Max context set that window (a route whose window the request sends), so the row says so. */
   readonly contextSetByPreset?: boolean;
 }): ReactElement {
-  const rows = Object.entries(effective.knobs);
+  const rows = EFFECTIVE_KNOBS.flatMap((knob) => {
+    const reading = effective.knobs[knob];
+    return reading === undefined ? [] : [{ knob, reading }];
+  });
   return (
     <Section kicker="Effective generation">
       {rows.length === 0 && contextWindow === undefined ? (
@@ -135,7 +137,7 @@ export function EffectiveProfile({
         <Stack gap="tight">
           {/* DISPLAY names, never the schema key (side-eye F-13): the read is keyed by `maxOutputTokens`,
               the reader wants "max output". */}
-          {rows.map(([knob, reading]) => (
+          {rows.map(({ knob, reading }) => (
             <DatumRow key={knob} label={knobLabel(knob)} suffix={readingSuffix(knob, reading, skipped)} value={formatKnobValue(reading.value)} />
           ))}
           {contextWindow === undefined ? null : (

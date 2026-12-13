@@ -8,7 +8,6 @@ export { CLEAR_VALUE, clearItem } from "./bound-fields/clear-item.ts";
 export { touchedFieldError } from "./bound-fields/field-error.ts";
 export { macroFieldHelper, macroFieldInvalid } from "./bound-fields/macro-field-helper.tsx";
 export { CappedFieldCounter } from "./capped-field.tsx";
-export {} from "./contexts.ts";
 export { createAutosaveEntityForm } from "./create-autosave-entity-form.tsx";
 export { createSavedEntityForm } from "./create-saved-entity-form.ts";
 export { focusFirstInvalidFieldIn } from "./focus-invalid-field.ts";

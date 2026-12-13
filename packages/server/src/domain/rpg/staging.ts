@@ -26,6 +26,7 @@
 import type { RpgSnapshotState } from "@orb/contracts/rpg";
 import type { ChatTurnId } from "@orb/kit/ids";
 import type { StagedJournalEntry, StagedPatch, StagedTurnFlush } from "./contract/params.ts";
+import type { LockedPatchResult } from "./contract/results.ts";
 import type { RpgStagingStore } from "./contract/service.ts";
 import { applyLockedPatchTracked } from "./substrate/merge.ts";
 
@@ -71,27 +72,32 @@ export function createRpgStagingStore(): RpgStagingStore {
       buckets.set(turnId, bucket);
       return bucket.state;
     },
-    stage(turnId: ChatTurnId, patch: Record<string, unknown>): RpgSnapshotState {
+    stage(turnId: ChatTurnId, patch: Record<string, unknown>): LockedPatchResult {
       const bucket = buckets.get(turnId);
       if (!bucket) {
         throw new Error(`rpg staging: stage() before ensure() for turn ${turnId}`);
       }
-      // Recorded BEFORE the merge and DEEP-CLONED, for the same reason `ensure` clones its seed: neither the
-      // caller's patch object nor the state handed out by the read-through may stay live in the log (a later
-      // mutation of either would rewrite the history the fold replays). `bucket.state` here is EXACTLY the
-      // state this patch's applier composed against — capturing it is what makes the entry self-describing.
-      bucket.patches.push({ patch: clone(patch), base: clone(bucket.state) });
       // THE FIRST OF THE TWO SUPPRESSION SITES: the base carries the locks a hand edit stamped in an
       // EARLIER beat, so an ordinary turn writing a pinned path is dropped right here — before any snapshot
       // exists and long before the flush's fold, which only runs when a hand row lands mid-flight.
       const merged = applyLockedPatchTracked(bucket.state, patch, bucket.state.fieldLocks);
+      if (!merged.ok) {
+        // Refused before it reaches the log: the fold replays every logged patch, so a logged refusal would
+        // reach stored state on the flush.
+        return merged;
+      }
+      // DEEP-CLONED, for the same reason `ensure` clones its seed: neither the caller's patch object nor the
+      // state handed out by the read-through may stay live in the log (a later mutation of either would rewrite
+      // the history the fold replays). `bucket.state` here is EXACTLY the state this patch's applier composed
+      // against — capturing it is what makes the entry self-describing.
+      bucket.patches.push({ patch: clone(patch), base: clone(bucket.state) });
       bucket.state = merged.state;
       for (const path of merged.suppressed) {
         if (!bucket.suppressed.includes(path)) {
           bucket.suppressed.push(path);
         }
       }
-      return bucket.state;
+      return { ok: true, state: bucket.state };
     },
     stageJournal(turnId: ChatTurnId, entry: StagedJournalEntry): void {
       const bucket = buckets.get(turnId);

@@ -103,7 +103,7 @@ async function stageStateRound(ctx: RpgContext, game: RpgGameRow, turn: Complete
   });
   // THE VEHICLE'S OWN FAILURE, carried out rather than collapsed into the empty delta it necessarily returns
   // with. `undefined` on every round that reached a verdict — including the quiet one.
-  const failure = delta.failure ?? null;
+  let failure = delta.failure ?? null;
   const refusedQuestCalls = delta.refusedQuestCalls ?? [];
   const hasStatePatch = Object.keys(delta.statePatch).length > 0;
   if (!hasStatePatch && delta.journal.length === 0) {
@@ -111,7 +111,11 @@ async function stageStateRound(ctx: RpgContext, game: RpgGameRow, turn: Complete
   }
   ctx.staging.ensure(turn.turnId, baseState);
   if (hasStatePatch) {
-    ctx.staging.stage(turn.turnId, delta.statePatch);
+    const staged = ctx.staging.stage(turn.turnId, delta.statePatch);
+    if (!staged.ok) {
+      // A patch the state's schema refuses stages nothing, and the turn's record says why.
+      failure ??= `The state round's changes would leave the game state invalid, so none were kept: ${staged.reason}`;
+    }
   }
   for (const entry of delta.journal) {
     ctx.staging.stageJournal(turn.turnId, entry);

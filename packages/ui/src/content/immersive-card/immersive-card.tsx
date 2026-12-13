@@ -1,6 +1,7 @@
 import type { CardSpanOrigin } from "@orb/kit/content";
 import type { ReactElement, ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import type { FrameFloorFault } from "#lib";
 import { cn } from "#lib";
 import { Button } from "#primitives/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "#primitives/collapsible";
@@ -41,7 +42,10 @@ export interface ImmersiveCardProps {
   readonly onMissing?: (() => void) | undefined;
   /** `SandboxFrame.onFloor`: a frame fell to its floor. The caller drops `frameSrc`, so the inline card and the
    *  fullscreen view both draw the floor rather than the address that failed. */
-  readonly onFloor?: (() => void) | undefined;
+  readonly onFloor?: ((fault: FrameFloorFault) => void) | undefined;
+  /** The card's state line (D375): drawn under the header and above the body, so a reader meets it before the floor
+   *  it explains, and named as the card's description. */
+  readonly notice?: ReactNode;
   readonly heightPx?: number | undefined;
   readonly className?: string | undefined;
 }
@@ -62,18 +66,18 @@ interface CardBodyProps {
   readonly pending: ReactNode;
   readonly onLink: ((url: string) => void) | undefined;
   readonly onMissing: (() => void) | undefined;
-  readonly onFloor: (() => void) | undefined;
+  readonly onFloor: ((fault: FrameFloorFault) => void) | undefined;
 }
 
 // The frame's optional callbacks, spread so an absent one stays absent.
 function frameCallbacks(
   onLink: ((url: string) => void) | undefined,
   onMissing: (() => void) | undefined,
-  onFloor: (() => void) | undefined,
+  onFloor: ((fault: FrameFloorFault) => void) | undefined,
 ): {
   readonly onLink?: (url: string) => void;
   readonly onMissing?: () => void;
-  readonly onFloor?: () => void;
+  readonly onFloor?: (fault: FrameFloorFault) => void;
 } {
   return {
     ...(onLink === undefined ? {} : { onLink }),
@@ -158,9 +162,11 @@ export function ImmersiveCard({
   onLink,
   onMissing,
   onFloor,
+  notice,
   heightPx = DEFAULT_HEIGHT_PX,
   className,
 }: ImmersiveCardProps): ReactElement {
+  const noticeId = useId();
   const [showRaw, setShowRaw] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(true);
@@ -212,6 +218,7 @@ export function ImmersiveCard({
       className={slots.root({ className })}
       data-slot="immersive-card"
       data-origin={origin}
+      aria-describedby={notice === undefined ? undefined : noticeId}
     >
       <div className={slots.header()} data-slot="immersive-card-header">
         <span className={slots.title()} data-slot="immersive-card-title">
@@ -256,6 +263,11 @@ export function ImmersiveCard({
           <TooltipPopup>{open ? IMMERSIVE_CARD_LABELS.collapse : IMMERSIVE_CARD_LABELS.expand}</TooltipPopup>
         </Tooltip>
       </div>
+      {notice === undefined ? null : (
+        <div id={noticeId} className={slots.notice()} data-slot="immersive-card-notice">
+          {notice}
+        </div>
+      )}
       <CollapsiblePanel data-slot="immersive-card-panel">
         <CardBody fill={false} {...bodyProps} onLink={inlineLink} />
       </CollapsiblePanel>

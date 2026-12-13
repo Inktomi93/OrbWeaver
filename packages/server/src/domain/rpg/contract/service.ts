@@ -114,6 +114,7 @@ import type {
   UpdateConfigParams,
   UpsertQuestParams,
 } from "./params.ts";
+import type { LockedPatchResult } from "./results.ts";
 
 export type RpgGameRow = typeof rpgGames.$inferSelect;
 export type NewRpgGame = typeof rpgGames.$inferInsert;
@@ -253,9 +254,9 @@ export interface RpgStagingStore {
    *  a different base does NOT reseed (the first tool's base + every overlay is the turn's truth). */
   readonly ensure: (turnId: ChatTurnId, base: RpgSnapshotState) => RpgSnapshotState;
   /** Overlay a tool-authored patch onto the turn's effective state (locks honored, [merge-clear]). Requires
-   *  the bucket to exist (`ensure` first — a tool always resolves its base before writing). Returns the new
-   *  effective state. */
-  readonly stage: (turnId: ChatTurnId, patch: Record<string, unknown>) => RpgSnapshotState;
+   *  the bucket to exist (`ensure` first — a tool always resolves its base before writing). Answers the new
+   *  effective state, or the refusal of a patch that breaks the state's shape, which stages nothing. */
+  readonly stage: (turnId: ChatTurnId, patch: Record<string, unknown>) => LockedPatchResult;
   /** Stage a journal entry (flushed at commit stamped with the committed variant). */
   readonly stageJournal: (turnId: ChatTurnId, entry: StagedJournalEntry) => void;
   /** Remove + return a turn's accumulated flush (the state + journal) at `onTurnCompleted`. `undefined` when
