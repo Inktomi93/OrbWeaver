@@ -706,6 +706,8 @@ export type CharacterCardV3 = z.infer<typeof characterCardV3Schema>;
  *  refusal is TOTAL (no row was written / the other card is untouched) and the user can act on it: the
  *  handle is derived from the name, so a different name resolves it. */
 export const CHARACTER_HANDLE_CONFLICT_OP_CODE = "handle_conflict" as const;
+/** A list cursor minted under one sort, handed back with another. */
+export const CURSOR_SORT_MISMATCH_OP_CODE = "cursor_sort_mismatch" as const;
 
 /** A create/update tried to occupy the `__group__*` synthetic namespace, which the app mints for group
  *  rooms and no user-authored card may claim. */

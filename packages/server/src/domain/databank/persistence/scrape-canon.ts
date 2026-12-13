@@ -8,10 +8,10 @@
 // collapse); this tail assumes the bytes are already in hand and never touches the fetch.
 
 import type { UploadResult } from "@orb/contracts/databank";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
 import type { ScrapeName, ScrapeWrite } from "../contract/params.ts";
-
 import type { DatabankContext } from "../contract/service.ts";
 import { activeSpaceModel } from "../substrate/active-space.ts";
 import { queueIngest } from "../substrate/queue-ingest.ts";
@@ -79,7 +79,7 @@ export async function finalizeScrape(ctx: DatabankContext, write: ScrapeWrite): 
   if (!created) {
     const winner = await findByImportHash(ctx.db, ownerId, importHash);
     if (winner === undefined) {
-      throw new Error("Atomic ingestion did not produce a document.");
+      throw new DomainInternalFaultError("Atomic ingestion did not produce a document.");
     }
     const counts = await ctx.countChunks({ documentIds: [winner.id], model: await activeSpaceModel(ctx, ownerId, write.signal) });
     return { document: toDocumentView(winner, counts.get(winner.id) ?? 0), outcome: "duplicate", ingest: "skipped" };

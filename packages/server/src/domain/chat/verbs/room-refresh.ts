@@ -1,6 +1,7 @@
 // Room freshness is id-free and live-only; capture failures never reject the write they protect.
 import type { LiveOnlyChatBusEvent, RoomEntityKind } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ChatId, RegexScriptId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
@@ -54,7 +55,7 @@ function resolveRoomsOrNone(resolve: () => Promise<ChatId[]>, key: string, logge
 }
 
 function assertNeverEvent(event: never): never {
-  throw new Error(`room-reach: unhandled domain event: ${JSON.stringify(event)}`);
+  throw new DomainInternalFaultError(`room-reach: unhandled domain event: ${JSON.stringify(event)}`);
 }
 
 /** Bind a direct room-junction refresh without manufacturing a reach lookup for an already-known room. */

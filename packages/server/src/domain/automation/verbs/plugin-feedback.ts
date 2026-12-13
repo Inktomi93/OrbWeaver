@@ -1,9 +1,10 @@
 // Plugin feedback names only admitted participants; quick replies remain member-editable compose chips.
 
-import { QUICK_REPLY_LABEL_MAX, QUICK_REPLY_MAX_CHOICES, QUICK_REPLY_SEND_MAX } from "@orb/contracts/automation";
+import { AUTOMATION_REFUSAL_CODE, QUICK_REPLY_LABEL_MAX, QUICK_REPLY_MAX_CHOICES, QUICK_REPLY_SEND_MAX } from "@orb/contracts/automation";
 import { AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { PluginFeedbackDeps, PluginFeedbackOps } from "../contract/plugin-feedback.ts";
 import { resolveNotificationRecipients } from "../persistence/notification-recipients.ts";
 
@@ -35,7 +36,8 @@ export function createPluginFeedbackOps(input: DbAssemblyInput<PluginFeedbackDep
         choices.length > QUICK_REPLY_MAX_CHOICES ||
         choices.some(({ label, sendText }) => label.length > QUICK_REPLY_LABEL_MAX || sendText.length > QUICK_REPLY_SEND_MAX)
       ) {
-        throw new Error(
+        throw new DomainOperationError(
+          AUTOMATION_REFUSAL_CODE.quickReplyOverCap,
           `plugin host: chat.surfaceQuickReply takes at most ${QUICK_REPLY_MAX_CHOICES} choices, each label up to ${QUICK_REPLY_LABEL_MAX} characters and each text up to ${QUICK_REPLY_SEND_MAX}`,
         );
       }

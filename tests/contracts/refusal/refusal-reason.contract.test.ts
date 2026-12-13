@@ -2,7 +2,7 @@
 // error's `data.reason` through. Layer: contracts. Red: a guard that admits any string, or a reason vocabulary the contracts
 // declare that the registry leaves out (a client branch on it would read null), fails a case below.
 import { ASSET_UPLOAD_REFUSAL_CODES } from "@orb/contracts/assets";
-import { ruleRefusalReason } from "@orb/contracts/automation";
+import { AUTOMATION_RULE_REFUSAL_CODE, ruleRefusalReason } from "@orb/contracts/automation";
 import { PROVIDER_FAILURE_REASON_PREFIX } from "@orb/contracts/chat";
 import { EXTRACTION_OP_CODES } from "@orb/contracts/extraction";
 import { IP_CERTIFICATE_REFUSALS, RELAY_BINARY_REFUSALS, SHARE_REFUSALS } from "@orb/contracts/identity";
@@ -40,7 +40,7 @@ for (const [name, reasons] of Object.entries(DECLARED_VOCABULARIES)) {
 
 test("a provider failure and an automation rule refusal are admitted by their prefix and code", () => {
   expect(isRefusalReason(`${PROVIDER_FAILURE_REASON_PREFIX}rate_limit`)).toBe(true);
-  expect(isRefusalReason(ruleRefusalReason("bad_cel"))).toBe(true);
+  expect(isRefusalReason(ruleRefusalReason(AUTOMATION_RULE_REFUSAL_CODE.badCel))).toBe(true);
 });
 
 test("a reason no contract declares is refused, as is the empty reason and a rule prefix with no code", () => {

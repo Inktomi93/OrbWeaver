@@ -26,7 +26,7 @@ import type {
   RegexScriptRefusal,
   RegexScriptRow,
 } from "@orb/contracts/regex";
-import { toRegexScriptCardWire } from "@orb/contracts/regex";
+import { REGEX_SCRIPT_UNPARSEABLE_OP_CODE, toRegexScriptCardWire } from "@orb/contracts/regex";
 import { characterRegexScripts, characters, globalRegexScripts, presetRegexScripts, regexScripts } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
@@ -311,7 +311,7 @@ export function createImportRegexScript(input: DbAssemblyInput<RegexPortabilityC
   return async ({ ownerId, bytes }) => {
     const parsed = parseRegexScriptFile(bytes);
     if (!parsed.ok) {
-      throw new DomainOperationError("regex_script_unparseable", portableParseError(REGEX_SCRIPT_SCHEMA_KIND, parsed.reason));
+      throw new DomainOperationError(REGEX_SCRIPT_UNPARSEABLE_OP_CODE, portableParseError(REGEX_SCRIPT_SCHEMA_KIND, parsed.reason));
     }
     const payload = parsed.value;
     const candidate = splitScript(payload);

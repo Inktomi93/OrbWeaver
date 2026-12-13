@@ -2,7 +2,7 @@
 // `assertFireRateCap`, the authoritative bound on the owner BUDGET plane. A belt's ceiling belongs beside the
 // per-rule ceiling it has to cohere with (`persistence/validate.ts`), not only on the wire.
 
-import { AUTOMATION_BUDGET_MAX_FIRES_PER_HOUR, automationRuleEditableSchema } from "@orb/contracts/automation";
+import { AUTOMATION_BUDGET_MAX_FIRES_PER_HOUR, AUTOMATION_RULE_REFUSAL_CODE, automationRuleEditableSchema } from "@orb/contracts/automation";
 import { z } from "zod";
 import { BudgetValidationError, RuleValidationError } from "../contract/errors.ts";
 
@@ -10,7 +10,7 @@ import { BudgetValidationError, RuleValidationError } from "../contract/errors.t
 export function assertRuleName(name: string): void {
   const parsed = automationRuleEditableSchema.shape.name.safeParse(name);
   if (!parsed.success) {
-    throw new RuleValidationError("name", z.prettifyError(parsed.error));
+    throw new RuleValidationError(AUTOMATION_RULE_REFUSAL_CODE.name, z.prettifyError(parsed.error));
   }
 }
 

@@ -21,6 +21,7 @@ import {
   WORKLOAD_KINDS,
   WORKLOAD_NOT_ADMISSIBLE,
   WORKLOAD_OWNER_ONLY_REFUSAL,
+  WORKLOAD_REFUSAL_CODE,
   WORKLOAD_RUN_ACCOUNT_DISABLED,
   WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL,
   WORKLOAD_RUN_ACCOUNT_NOT_OWNER,
@@ -45,7 +46,7 @@ function parseKindParams(contributions: WorkloadContributions, input: StartWorkl
     return { kind: envelope.kind, params } as StartWorkloadInput;
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    const invalid = new DomainOperationError("invalid_params", `"${envelope.kind}" params failed validation: ${detail}`);
+    const invalid = new DomainOperationError(WORKLOAD_REFUSAL_CODE.invalidParams, `"${envelope.kind}" params failed validation: ${detail}`);
     invalid.cause = err;
     throw invalid;
   }

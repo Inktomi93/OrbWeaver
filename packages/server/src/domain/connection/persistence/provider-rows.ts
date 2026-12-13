@@ -11,6 +11,7 @@ import { batchMany } from "@orb/db/query";
 import type { BootDatabaseHandle } from "@orb/db/wiring";
 import { bootDatabaseForOwner } from "@orb/db/wiring-owner";
 import type { ProviderSnapshot } from "@orb/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { PluginId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, isNotNull, isNull, notExists, notInArray, sql } from "drizzle-orm";
 import type { ClaimedProviderSignIn } from "../contract/service.ts";
@@ -176,7 +177,7 @@ export async function deleteAdminProviderRow(db: Db, id: ProviderId): Promise<bo
 async function pluginOwner(db: Db, pluginId: PluginId): Promise<UserId> {
   const [row] = await db.select({ ownerId: plugins.ownerId }).from(plugins).where(eq(plugins.id, pluginId));
   if (row === undefined) {
-    throw new Error(`provider claims: plugin ${pluginId} has no row to claim for`);
+    throw new DomainInternalFaultError(`provider claims: plugin ${pluginId} has no row to claim for`);
   }
   return row.ownerId;
 }

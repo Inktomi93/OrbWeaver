@@ -24,7 +24,7 @@
 
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { StreamFrameFor } from "@orb/contracts/stream";
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, SocketId } from "@orb/kit/ids";
 import { pageObject, pageString } from "@orb/tooling/floor/browser/page-validate";
 
 /** The observed cursor and unvalidated event; collection retains the original parsed frame object. */
@@ -77,6 +77,10 @@ export interface ChatRoomCollection {
  *  is aborted once the predicate fires (or on timeout), so this never hangs. */
 export async function collectChatRoomFrames(args: {
   readonly baseUrl: string;
+  /** This collection's own socket: one per call, because this instrument IS a tab and two concurrent viewers
+   *  (host + member) must hold independent cells. The id keys a server cell that outlives a restarted worker, so a
+   *  spec draws it from its run-scoped worker band (`runSocketId`), never from a counter that restarts. */
+  readonly socketId: SocketId;
   readonly headers: Readonly<Record<string, string>>;
   readonly chatId: ChatId;
   readonly until: (values: readonly StreamValue[]) => boolean;
@@ -85,11 +89,7 @@ export async function collectChatRoomFrames(args: {
   /** Runs at this room's `attached` frame: its pump has started, so a turn fired now reaches this socket. */
   readonly onLive?: () => void;
 }): Promise<ChatRoomCollection> {
-  const { baseUrl, headers, chatId, until, timeoutMs, sinceSeq, onLive } = args;
-  // One socket per collect call — this instrument IS a tab, and a distinct id keeps two concurrent viewers
-  // (host + member) on genuinely independent cells. Random by design: the id keys a server cell that outlives a
-  // restarted worker, so a seeded counter that restarts could attach to a cell another worker still holds.
-  const socketId = globalThis.crypto.randomUUID();
+  const { baseUrl, socketId, headers, chatId, until, timeoutMs, sinceSeq, onLive } = args;
   const ref = { channel: "chat", chatId };
 
   const attachRes = await fetch(`${baseUrl}/api/trpc/stream.attach?batch=1`, {

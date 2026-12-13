@@ -27,7 +27,7 @@ import { assets, settings, userSettings } from "@orb/db";
 import { assetUsedAs, chunkBoundValues } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
-import { DomainOperationError } from "@orb/kit/errors";
+import { DomainInternalFaultError, DomainOperationError } from "@orb/kit/errors";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
@@ -276,7 +276,7 @@ export async function upsertGlobalSetting(db: Db, key: string, value: JsonValue,
   const rows = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
   const row = rows[0];
   if (row === undefined) {
-    throw new Error(`upsertGlobalSetting: row for '${key}' missing immediately after upsert`);
+    throw new DomainInternalFaultError(`upsertGlobalSetting: row for '${key}' missing immediately after upsert`);
   }
   return toView(row);
 }

@@ -247,3 +247,14 @@ export interface TagLibraryImportResult {
 
 /** Detaches a tag by name from one owned character; returns whether anything was detached (idempotent). */
 export type DetachCardTagOp = (args: { readonly ownerId: UserId; readonly characterId: CharacterId; readonly tagName: string }) => Promise<boolean>;
+
+/** Why a tag write was refused: a blank name, a merge into itself, an order that is not the whole set, an unreadable
+ *  library file, or a write that found no row after it. */
+export const TAG_REFUSAL_CODE = {
+  insertFailed: "tag_insert_failed",
+  libraryUnparseable: "tag_library_unparseable",
+  mergeSelf: "tag_merge_self",
+  nameEmpty: "tag_name_empty",
+  orderNotPermutation: "tag_order_not_permutation",
+  resolveFailed: "tag_resolve_failed",
+} as const;

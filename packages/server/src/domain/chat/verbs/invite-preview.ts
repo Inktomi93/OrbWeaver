@@ -4,7 +4,7 @@
 
 import type { GroupConfig, GroupPolicy, InvitePreview } from "@orb/contracts/chat";
 import { DEFAULT_GROUP_CONFIG } from "@orb/contracts/chat";
-import { DomainNotFoundError } from "@orb/kit/errors";
+import { DomainInternalFaultError, DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId } from "@orb/kit/ids";
 import type { AssembleInvitePreviewOp, ChatContext, LoadParticipantViewsOp } from "../contract/context.ts";
 import { countPresentMembers } from "../persistence/invites.ts";
@@ -40,7 +40,7 @@ export function createInvitePreview(ctx: Pick<ChatContext, "db">, deps: { readon
     const participants = await deps.loadParticipantViews(chatId);
     const host = hostSeatOf(participants);
     if (host === undefined || host.handle === null) {
-      throw new Error(`previewInvite: chat ${chatId} has no host participant`);
+      throw new DomainInternalFaultError(`previewInvite: chat ${chatId} has no host participant`);
     }
     return {
       roomName: chat.title ?? "",

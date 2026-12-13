@@ -22,7 +22,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { resolveSideGenSampling, StructuredOutputError } from "@orb/inference";
-import { DomainOperationError } from "@orb/kit/errors";
+import { DomainInternalFaultError, DomainOperationError } from "@orb/kit/errors";
 import type { AssetId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
@@ -221,7 +221,7 @@ async function drawCanonical(ctx: BuddyContext, { principal, signal }: DrawBuddy
   const image = picture.images[0];
   if (image === undefined) {
     // Imagery throws on a reply with no decodable image, so an empty answer is a broken generation tail.
-    throw new Error("imagery answered no picture");
+    throw new DomainInternalFaultError("imagery answered no picture");
   }
   await writeCanonical(ctx.db, principal.userId, image.assetId);
   return await viewAfter(ctx, principal);
@@ -240,7 +240,7 @@ async function drawRow(ctx: BuddyContext, { principal, row, signal }: DrawBuddyH
   });
   const image = picture.images[0];
   if (image === undefined) {
-    throw new Error("imagery answered no picture");
+    throw new DomainInternalFaultError("imagery answered no picture");
   }
   staleUnless(await writeHatchRow(ctx.db, principal.userId, { row, sheetAssetId: image.assetId, canonicalAssetId: run.canonicalAssetId, at: ctx.now() }));
   return { sheetAssetId: image.assetId, problems: rowProblems(row, await decodeAsset(ctx, principal, image.assetId), key) };

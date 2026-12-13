@@ -1,5 +1,6 @@
 // A failed relay restores only the settings this start changed, using their stored overrides and the owner row's Principal.
 import type { AppSettings } from "@orb/contracts/settings";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { EnableShareSeatingDeps } from "../contract/seating.ts";
 import { SEATING_KEYS } from "../contract/seating.ts";
 import type { ShareServiceDeps } from "../contract/service.ts";
@@ -15,7 +16,7 @@ export function createEnableShareSeating(deps: EnableShareSeatingDeps): ShareSer
     }
     const ownerId = await deps.getOwnerUserId();
     if (ownerId === undefined) {
-      throw new Error("share: a start passed its preconditions with no owner row");
+      throw new DomainInternalFaultError("share: a start passed its preconditions with no owner row");
     }
     const principal = await deps.resolvePrincipal(ownerId);
     const { overrides: stored } = await deps.getAppSettingsWithOverrides({ principal });

@@ -42,6 +42,7 @@ import {
   startFixtureProvider,
 } from "./support/fixture-provider.ts";
 import { E2E_RUN_PORTS, LOCAL_MEMBER } from "./support/modes.ts";
+import { runSocketId } from "./support/run-names.ts";
 import type { StreamValue } from "./support/sse.ts";
 import { collectChatRoomFrames, deliveredText, openChatRoomCollection, readStreamEvent, requireSatisfied, textDeltaOf } from "./support/sse.ts";
 import { CASE_LIVE_FOLLOW_UP_MS } from "./support/timeouts.ts";
@@ -101,7 +102,14 @@ test("P3 mid-slot resume: a MEMBER resuming INSIDE an open <lie> tag never recei
     // The HOST watches the turn live — their stream carries the raw deltas, which is how we learn the
     // durable seq of the opener chunk (the cursor the member will resume from). The host fires the turn
     // themselves, so no host-presence defer applies.
-    const hostLive = await openChatRoomCollection({ baseUrl: origin, headers: host.headers, chatId, until: sawReply, timeoutMs: STREAM_TIMEOUT_MS });
+    const hostLive = await openChatRoomCollection({
+      socketId: runSocketId(),
+      baseUrl: origin,
+      headers: host.headers,
+      chatId,
+      until: sawReply,
+      timeoutMs: STREAM_TIMEOUT_MS,
+    });
     const turnPreset = await host.trpc.preset.create.mutate({
       name: "e2e turn params",
       kind: "chat",
@@ -119,6 +127,7 @@ test("P3 mid-slot resume: a MEMBER resuming INSIDE an open <lie> tag never recei
     // tail — so each one's first delivered delta is the tag's continuation. ──
     const memberResume = requireSatisfied(
       await collectChatRoomFrames({
+        socketId: runSocketId(),
         baseUrl: origin,
         headers: member.headers,
         chatId,
@@ -130,6 +139,7 @@ test("P3 mid-slot resume: a MEMBER resuming INSIDE an open <lie> tag never recei
     );
     const hostResume = requireSatisfied(
       await collectChatRoomFrames({
+        socketId: runSocketId(),
         baseUrl: origin,
         headers: host.headers,
         chatId,

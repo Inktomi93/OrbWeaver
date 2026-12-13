@@ -7,6 +7,7 @@
 import type { PortableEntity, PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { AssetContentRejectedError } from "../contract/errors.ts";
 import type { AssetsPortabilityContext, PortableAssetIdentity } from "../contract/portability.ts";
@@ -108,7 +109,7 @@ async function importOverExistingRow(target: ImportTarget, rowOwnerId: UserId, r
 async function restoreBlob(target: ImportTarget): ReturnType<typeof storeBlob> {
   const [first, ...rest] = target.identity.kinds;
   if (first === undefined) {
-    throw new Error(`assets.import: ${target.identity.id} names no kind`);
+    throw new DomainInternalFaultError(`assets.import: ${target.identity.id} names no kind`);
   }
   const stored = await storeBlob(target.ctx.db, target.ctx.cas, {
     ownerId: target.ownerId,

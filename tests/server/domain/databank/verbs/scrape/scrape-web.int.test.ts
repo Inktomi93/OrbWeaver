@@ -1,6 +1,7 @@
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-web.ts
 // A user-supplied URL reaches the network only through the composed egress guard, never the ambient fetch.
 
+import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -59,7 +60,7 @@ test.for([
   await using root = prepared;
   const principal = await root.principalFor(root.ownerId);
   await expect(root.services.databank.scrapeWeb({ signal: new AbortController().signal, principal, url })).rejects.toMatchObject({
-    code: "scrape_failed",
+    code: SCRAPE_FAILED_OP_CODE,
     cause: { name: "EgressBlockedError", reason },
   });
   expect(dialed).toEqual([]);
@@ -83,7 +84,9 @@ test.for([
     },
   });
   const principal = await root.principalFor(root.ownerId);
-  await expect(root.services.databank.scrapeWeb({ signal: new AbortController().signal, principal, url })).rejects.toMatchObject({ code: "scrape_failed" });
+  await expect(root.services.databank.scrapeWeb({ signal: new AbortController().signal, principal, url })).rejects.toMatchObject({
+    code: SCRAPE_FAILED_OP_CODE,
+  });
 
   const warnings = root.observability
     .logLines(LOG_SCAN_LIMIT)
@@ -117,7 +120,7 @@ test("a fetch that breaks off is refused as a scrape failure and the operator's 
   expect(causes()).toEqual([]);
 
   await expect(root.services.databank.scrapeWeb({ signal: new AbortController().signal, principal, url: `${PUBLIC_URL}-again` })).rejects.toMatchObject({
-    code: "scrape_failed",
+    code: SCRAPE_FAILED_OP_CODE,
   });
   expect(causes()).toHaveLength(1);
 });

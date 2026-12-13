@@ -15,6 +15,7 @@ import {
 } from "@orb/db";
 import type { RowsAffectedStmt } from "@orb/db/query";
 import { batchMany, batchStmt } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -188,7 +189,7 @@ export async function markGenerationComplete(
   },
 ): Promise<boolean> {
   if (taskOf(input.scope) !== input.generation.task) {
-    throw new Error(`scope ${input.scope} does not belong to ${input.generation.task}`);
+    throw new DomainInternalFaultError(`scope ${input.scope} does not belong to ${input.generation.task}`);
   }
   const target = await db
     .select({ generationId: embedGenerationTargets.generationId, epoch: embedGenerationTargets.epoch })
@@ -238,7 +239,7 @@ export async function markGenerationComplete(
     // A refused empty claim must not leave a candidate for an unrelated later scope to promote.
     const results = await db.batch(batchMany([batchStmt(candidate), ...generationPromotionStatements(db, input, promotionGuard)]));
     if (results[0].rowsAffected === 0) {
-      throw new Error("empty owner memory scope or target changed before completion");
+      throw new DomainInternalFaultError("empty owner memory scope or target changed before completion");
     }
     return !alreadyActive && (results.at(-1)?.rowsAffected ?? 0) > 0;
   }

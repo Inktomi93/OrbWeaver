@@ -9,6 +9,7 @@ import type { Db } from "@orb/db";
 import { notifications } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { NotificationId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
@@ -180,7 +181,7 @@ export async function insertNotification(db: Db, row: NotificationInsert, extras
   await db.batch(batchMany([...preceding, buildInsertNotification(db, row)]));
   const committed = await loadRecipientSnapshot(db, row.recipientUserId, row.id);
   if (committed === undefined) {
-    throw new Error(`notification ${row.id} committed but did not read back`);
+    throw new DomainInternalFaultError(`notification ${row.id} committed but did not read back`);
   }
   return committed.parsed;
 }

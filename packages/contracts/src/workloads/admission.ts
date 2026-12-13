@@ -52,3 +52,13 @@ export function requireWorkloadFunder(funderUserId: UserId | null): UserId {
   }
   return funderUserId;
 }
+
+/** Why a workload start or schedule was refused: params that fail their kind's schema, a mode the kind does not run, a
+ *  bulk run with no target owner, a schedule with no owner, or a progress event with no workload id. */
+export const WORKLOAD_REFUSAL_CODE = {
+  bulkTargetRequired: "bulk_target_required",
+  eventNoId: "workload_event_no_id",
+  invalidParams: "invalid_params",
+  ownerRequired: "owner_required",
+  unsupportedMode: "unsupported_mode",
+} as const;

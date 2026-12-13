@@ -38,7 +38,8 @@
 // sentence to the person, and leaving items behind would deliver them to a LATER, unrelated round-trip.
 
 import type { InvocationChat, PluginUiOutcome } from "@orb/contracts/plugin";
-import { DomainNotFoundError } from "@orb/kit/errors";
+import { PLUGIN_REFUSAL_CODE } from "@orb/contracts/plugin";
+import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import { asPluginActionError, PluginNotFoundError } from "../contract/errors.ts";
 import type { InvokeUiActionParams } from "../contract/params.ts";
 import type { PluginContext, PluginRegistry, PluginService } from "../contract/service.ts";
@@ -68,12 +69,12 @@ export function createInvokeUiAction(ctx: PluginContext, registry: PluginRegistr
     // (2) RESIDENCE — the caller's own plugin must be enabled to hold a surface with a live handler.
     const resident = registry.get(pluginId);
     if (resident === undefined) {
-      throw new Error("plugin host: this plugin is not enabled — no UI surface to act on");
+      throw new DomainOperationError(PLUGIN_REFUSAL_CODE.notEnabled, "plugin host: this plugin is not enabled — no UI surface to act on");
     }
     // (3) SURFACE + HANDLER — a surface this instance registered, carrying an onAction (own plugin ⇒ safe refusal).
     const surface = resident.instance.surfaces.find((s) => s.id === surfaceId);
     if (surface?.onAction === undefined) {
-      throw new Error(`plugin host: no actionable UI surface '${surfaceId}' on this plugin`);
+      throw new DomainOperationError(PLUGIN_REFUSAL_CODE.surfaceMissing, `plugin host: no actionable UI surface '${surfaceId}' on this plugin`);
     }
     // (4) MEMBERSHIP — the claimed room, verified. The write ceiling (`canWrite`) is the caller's HOST authority
     // on that room, resolved here and NEVER inferred from the client; a plugin action in a room the installer

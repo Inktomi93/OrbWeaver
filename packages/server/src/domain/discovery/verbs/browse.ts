@@ -2,10 +2,12 @@
 // Content-only: no engagement or usage counts.
 // Owner scope derives via a characters join (character_summaries keeps no ownerId), never a caller-supplied owner.
 
+import { CURSOR_SORT_MISMATCH_OP_CODE } from "@orb/contracts/character";
 import type { BrowseCharacter, BrowseCharactersPage, BrowseCursor, BrowseSort, CharacterFacets, FacetCount } from "@orb/contracts/discovery";
 import { BROWSE_DEFAULT_LIMIT } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import { assets, characterSummaries, characters } from "@orb/db";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { and, asc, desc, eq, gt, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { BrowseFilter } from "../contract/params.ts";
@@ -82,7 +84,10 @@ async function browseCharacters(db: Db, ownerId: UserId, filter: BrowseFilter = 
     // anyway silently drops or repeats rows. Refusing by ignoring the page (empty, no next) would be a
     // silent lie too, so the caller's contract is: re-key the query when the sort changes (which is what
     // `createCollectionSurface` does — the sort is part of the query key).
-    throw new Error(`browseCharacters cursor sort '${filter.cursor.sort}' does not match the requested sort '${sort}'`);
+    throw new DomainOperationError(
+      CURSOR_SORT_MISMATCH_OP_CODE,
+      `browseCharacters cursor sort '${filter.cursor.sort}' does not match the requested sort '${sort}'`,
+    );
   }
   const page = filter.cursor === undefined ? scope : and(scope, afterCursor(filter.cursor));
   // Both keysets end on the same tie-break column, so the ORDER BY has to carry it too — an ordering the

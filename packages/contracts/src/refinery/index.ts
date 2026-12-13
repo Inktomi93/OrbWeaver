@@ -133,6 +133,19 @@ export const REFINERY_ROUND_IN_FLIGHT_REASON = "refinery_round_in_flight";
  *  to the live card, and running a stage re-opens it. */
 export const REFINERY_SESSION_COMPLETED_REASON = "refinery_session_completed";
 
+/** The coded refusal for a per-owner duplicate schema name (the client reads it off the BAD_REQUEST body). */
+export const REFINERY_SCHEMA_NAME_TAKEN_REASON = "refinery_schema_name_taken";
+
+/** The coded refusal for a schema patch written from a stale read: the row moved between the caller's load and its
+ *  write, so applying the merged document would silently drop the other writer's fields. */
+export const REFINERY_SCHEMA_STALE_PATCH_REASON = "refinery_schema_stale_patch";
+
+/** The coded refusal for a schema document the authoring checks refuse; its message holds one sentence per line. */
+export const REFINERY_SCHEMA_REFUSED_REASON = "refinery_schema_refused";
+
+/** The coded reason for an out-of-selection manual rewrite entry (the client reads it off the BAD_REQUEST body). */
+export const REFINERY_MANUAL_REWRITE_OUT_OF_SCOPE_REASON = "refinery_manual_rewrite_out_of_scope";
+
 // ── Stage modes (per-stage prompt-variant enums) ────────────────────────────────────────────────────────
 
 export const REFINERY_SCORE_MODES = ["full", "quick"] as const;

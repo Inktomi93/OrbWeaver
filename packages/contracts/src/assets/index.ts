@@ -125,6 +125,9 @@ export const ASSET_UPLOAD_REFUSAL_CODES = {
 } as const;
 export type AssetUploadRefusalCode = (typeof ASSET_UPLOAD_REFUSAL_CODES)[keyof typeof ASSET_UPLOAD_REFUSAL_CODES];
 
+/** A stored reference column whose value cannot be measured, so the asset it may hold is not treated as unreferenced. */
+export const ASSET_REFS_UNMEASURABLE_OP_CODE = "asset_refs_unmeasurable";
+
 // The variant kinds `/api/blob/:hash` can produce. `icon` (an omitted `?v=` defaults to it) is the
 //  width-only ladder for round/square avatar chrome. `portrait` is the 2:3 smart-cropped, face-safe
 //  variant for VN/portrait immersive modes. `banner` is the 3:1 smart-cropped variant for header art —

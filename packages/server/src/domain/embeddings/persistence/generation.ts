@@ -8,6 +8,7 @@ import type { Db } from "@orb/db";
 import { embedGenerations, embedGenerationTargets } from "@orb/db";
 import type { VectorWidthMismatch } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { nonBlankLiteral } from "@orb/kit/strings";
 import type { SQL } from "drizzle-orm";
@@ -109,7 +110,7 @@ interface Candidate {
 function candidateOf(ownerId: UserId, task: EmbeddingTask, via: EmbeddingTask, connection: EmbeddingConnectionSnapshot): Candidate {
   const dims = embedDimsOf(connection.capability);
   if (dims === undefined) {
-    throw new Error(`the ${via} connection for an embedding generation resolved to a ${connection.capability.kind} model`);
+    throw new DomainInternalFaultError(`the ${via} connection for an embedding generation resolved to a ${connection.capability.kind} model`);
   }
   const space = embedSpaceOf(connection.model, embedDtypeOf(connection.capability));
   return { id: generationIdOf({ ownerId, task, via, connection, space }), space, dims };
@@ -276,7 +277,7 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
     if (attempt === 0) {
       return await resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven, attempt: 1 });
     }
-    throw new Error("embedding generation target kept changing while the sweep was starting");
+    throw new DomainInternalFaultError("embedding generation target kept changing while the sweep was starting");
   }
   return { id, task, via, epoch: row.epoch, space, connection, dims };
 }

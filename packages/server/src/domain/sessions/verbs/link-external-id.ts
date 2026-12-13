@@ -29,6 +29,7 @@
 import type { UnclaimedLinkOutcome } from "@orb/contracts/session";
 import type { AwaitableStatementToken } from "@orb/db/wiring";
 import { awaitableStatementToken } from "@orb/db/wiring-owner";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ExternalId, UserId } from "@orb/kit/ids";
 import type { SsoSubject } from "../contract/results.ts";
 import type { SessionsContext, SessionsService } from "../contract/service.ts";
@@ -69,9 +70,11 @@ export function createLinkExternalId(ctx: SessionsContext): Pick<SessionsService
       // Durable state does not explain the rejection, so it was NOT an identity refusal — preserve the real
       // database error (a broken audit insert riding the same batch reaches here). A non-Error rejection rides as
       // `cause` only: this message never assembles a value nobody reviewed, the rule `normalizeThrownErrors` keeps.
-      throw Error.isError(failure) ? failure : new Error("linkExternalId: the claim batch rejected with a non-Error value", { cause: failure });
+      throw Error.isError(failure)
+        ? failure
+        : new DomainInternalFaultError("linkExternalId: the claim batch rejected with a non-Error value", { cause: failure });
     }
-    throw new Error("linkExternalId: conditional subject claim missed without a settled competing state");
+    throw new DomainInternalFaultError("linkExternalId: conditional subject claim missed without a settled competing state");
   }
 
   return { linkExternalIdStatement, settleUnclaimedLink };

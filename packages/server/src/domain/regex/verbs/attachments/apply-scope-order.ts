@@ -22,6 +22,7 @@ import type { Db } from "@orb/db";
 import { characterRegexScripts, chatRegexScripts, globalRegexScripts, presetRegexScripts } from "@orb/db";
 import type { RowsAffectedStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { RegexScriptId, UserId } from "@orb/kit/ids";
 import { and, eq } from "drizzle-orm";
 import { RegexNotFoundError } from "#src/domain/regex/contract/errors.ts";
@@ -89,7 +90,7 @@ async function buildOrderWrites(ctx: RegexContext, params: ApplyScopeOrderParams
 }
 
 function assertNever(value: never): never {
-  throw new Error(`unhandled regex attach scope: ${JSON.stringify(value)}`);
+  throw new DomainInternalFaultError(`unhandled regex attach scope: ${JSON.stringify(value)}`);
 }
 
 export function createApplyScopeOrder(ctx: RegexContext): RegexService["applyScopeOrder"] {

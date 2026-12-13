@@ -7,6 +7,7 @@
 // library entry lands through the same autosave path an uploaded background does (the `uploadAsset` twin).
 
 import type { BackgroundLibraryEntry } from "@orb/contracts/settings";
+import { BACKGROUND_URL_EMPTY_OP_CODE } from "@orb/contracts/settings";
 import { BACKGROUND_UNAVAILABLE_OP_CODE, backgroundMaterializeMessage } from "@orb/contracts/theme";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AddExternalBackgroundParams } from "../contract/params.ts";
@@ -39,7 +40,7 @@ export function createAddExternalBackground(ctx: SettingsContext): SettingsServi
   return async ({ principal, url, signal }: AddExternalBackgroundParams): Promise<BackgroundLibraryEntry> => {
     const trimmed = url.trim();
     if (trimmed.length === 0) {
-      throw new DomainOperationError("background_url_empty", "A background image URL is required.");
+      throw new DomainOperationError(BACKGROUND_URL_EMPTY_OP_CODE, "A background image URL is required.");
     }
     const result = await ctx.materializeBackground(principal, trimmed, signal);
     if (!result.ok) {

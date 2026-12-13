@@ -28,7 +28,7 @@
 // the stack tool's dev pins and fixture recipe. `SESSION_SECRET` is ≥32 chars (the local-mode
 // superRefine) and `LOCAL_INITIAL_PASSWORD` ≥8 (the owner seed).
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -303,6 +303,11 @@ if (localCorpusDirectory !== undefined && corpusDirectory === undefined) {
 }
 /** Run-only credentials never enter the portable corpus. */
 export const CORPUS_LOCAL_PASSWORDS = { owner: process.env["E2E_CORPUS_OWNER_PASSWORD"], member: process.env["E2E_CORPUS_MEMBER_PASSWORD"] };
+const RUN_ONLY_PASSWORD_BYTES = 16;
+/** A fresh run-only password for an account a spec mints on a corpus clone: a credential, so random by design. */
+export function runOnlyPassword(): string {
+  return randomBytes(RUN_ONLY_PASSWORD_BYTES).toString("hex");
+}
 if (corpusDirectory !== undefined && (DEV_TARGET_ALLOWED || process.env["E2E_LIVE"] === "1")) {
   throw new Error("E2E_CORPUS_FIXTURE cannot target the dev stack or live engines");
 }

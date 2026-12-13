@@ -9,7 +9,7 @@
 // The first run is one cadence-interval out (a fresh nightly schedule doesn't fire the instant it's created).
 
 import type { WorkloadScheduleRef } from "@orb/contracts/workloads";
-import { CADENCE_INTERVAL_MS } from "@orb/contracts/workloads";
+import { CADENCE_INTERVAL_MS, WORKLOAD_REFUSAL_CODE } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { CreateScheduleParams } from "../contract/schedule.ts";
 import type { WorkloadService, WorkloadServiceContext } from "../contract/service.ts";
@@ -26,7 +26,7 @@ export function createCreateSchedule(ctx: WorkloadServiceContext): Pick<Workload
       ctx.requireOwner(params.caller);
     }
     if (ownerId === null) {
-      throw new DomainOperationError("owner_required", "a schedule must have an owner (no caller and no explicit ownerId)");
+      throw new DomainOperationError(WORKLOAD_REFUSAL_CODE.ownerRequired, "a schedule must have an owner (no caller and no explicit ownerId)");
     }
     const now = ctx.now();
     const id = ctx.newScheduleId();

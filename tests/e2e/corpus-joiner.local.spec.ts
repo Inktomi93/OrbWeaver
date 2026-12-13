@@ -1,5 +1,4 @@
 // An invite joiner reaches the join dialog only once they can speak; the room, invite and account are real local-mode rows.
-import { randomBytes } from "node:crypto";
 import { CSRF_HEADER, handleSchema, viewerViewSchema } from "@orb/contracts/identity";
 import type { Handle } from "@orb/kit/ids";
 import type { Browser, Page, TestInfo } from "@playwright/test";
@@ -8,10 +7,9 @@ import { testId } from "#client/lib/test-ids.ts";
 import type { ActorClient } from "./support/actors.ts";
 import { loginLocal } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
-import { BROWSER_PROJECTS, CORPUS_LOCAL_PASSWORDS, firstRunAskHandle, SELECTED_LOCAL_CORPUS_FIXTURE } from "./support/modes.ts";
+import { BROWSER_PROJECTS, CORPUS_LOCAL_PASSWORDS, firstRunAskHandle, runOnlyPassword, SELECTED_LOCAL_CORPUS_FIXTURE } from "./support/modes.ts";
 import { WAIT_SETTLE_MS } from "./support/timeouts.ts";
 
-const PASSWORD_BYTES = 16;
 const PERSONA_NAME = "Mira";
 
 interface JoinerScenario {
@@ -37,7 +35,7 @@ async function withInvitedJoiner(
   const host = await loginLocal(baseURL, viewerViewSchema.parse(owner).handle, ownerPassword);
   const started = await host.trpc.chat.startChat.mutate({ characterIds: [characterId] });
   const invite = await host.trpc.invites.createInvite.mutate({ chatId: started.chat.id, input: {} });
-  const account = { handle, password: randomBytes(PASSWORD_BYTES).toString("hex") };
+  const account = { handle, password: runOnlyPassword() };
   await host.trpc.admin.createUser.mutate(account);
   const joiner = await loginLocal(baseURL, account.handle, account.password);
   const context = await browser.newContext({ ...devices[project.device], baseURL, locale: "en-US", timezoneId: "UTC" });

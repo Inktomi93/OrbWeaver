@@ -10,16 +10,13 @@
 // (the apply-side intersection still runs at the terminal act regardless).
 
 import type { RefineryRewriteField } from "@orb/contracts/refinery";
-import { isAppendedRewrite, refineryRewriteParseSchema } from "@orb/contracts/refinery";
+import { isAppendedRewrite, REFINERY_MANUAL_REWRITE_OUT_OF_SCOPE_REASON, refineryRewriteParseSchema } from "@orb/contracts/refinery";
 import { refineryRuns, refinerySessions } from "@orb/db";
 import { batchMany, batchStmt } from "@orb/db/query";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import { eq } from "drizzle-orm";
 import type { RefineryContext, RefineryService } from "../contract/service.ts";
 import { latestRunRowOf, loadOwnedSessionRow, sessionViewOf } from "../persistence/queries.ts";
-
-/** The coded reason for an out-of-selection manual entry (the client reads it off the BAD_REQUEST body). */
-const MANUAL_REWRITE_OUT_OF_SCOPE_REASON = "refinery_manual_rewrite_out_of_scope";
 
 /** Is this entry inside the session's selection fence (field + narrowed greeting indexes)? An APPEND (F-T1)
  *  is fenced on the FIELD only: a new slot has no index to be inside a narrowing — the same asymmetry the
@@ -62,7 +59,7 @@ export function createSubmitManualRewrite(ctx: RefineryContext): RefineryService
     if (outside.length > 0) {
       const names = outside.map(targetNameOf).join(", ");
       throw new DomainOperationError(
-        MANUAL_REWRITE_OUT_OF_SCOPE_REASON,
+        REFINERY_MANUAL_REWRITE_OUT_OF_SCOPE_REASON,
         `These fields are outside this session's scope: ${names}. Widen the scope first, or drop them.`,
       );
     }

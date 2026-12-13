@@ -10,6 +10,7 @@ import type { JoinerPersona } from "@orb/contracts/persona";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import { isConstraintViolation } from "@orb/db/query";
 import { awaitableStatementForOwner, statementForOwner } from "@orb/db/wiring-owner";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ChatId, ChatInviteId, Handle, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import type { AssembleInvitePreviewOp, ChatContext } from "../contract/context.ts";
@@ -118,7 +119,7 @@ export function createSignupInvite(
       const { attempt } = joined;
       return refused((await standing(attempt.tokenHash, attempt.at)) === null ? "invite" : attempt.refusedWhileAdmitting);
     }
-    throw new Error(
+    throw new DomainInternalFaultError(
       `signup batch wrote a partial chain (accounts=${settled.accounts}, claims=${settled.claims}, personas=${settled.personas}, pointers=${settled.pointers}, seats=${settled.seats})`,
     );
   }

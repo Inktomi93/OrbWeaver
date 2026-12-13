@@ -30,7 +30,7 @@ import { assets, characterSnapshots, characterSummaries, characters, characterTa
 import { chatRecencyExpr, chunkBoundValues, escapeLikeTerm, loadAssetKinds, memberVisibleChatScope, parseStringArrayColumn } from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
-import { DomainOperationError } from "@orb/kit/errors";
+import { DomainInternalFaultError, DomainOperationError } from "@orb/kit/errors";
 import type { AssetId, CharacterHandle, CharacterId, CharacterSnapshotId, ChatId, TagId, UserId } from "@orb/kit/ids";
 import { jsonObjectSchema } from "@orb/kit/json";
 import type { SQL } from "drizzle-orm";
@@ -201,7 +201,7 @@ interface CharacterListRow {
 }
 
 const assertNever = (value: never): never => {
-  throw new Error(`unhandled character list sort: ${String(value)}`);
+  throw new DomainInternalFaultError(`unhandled character list sort: ${String(value)}`);
 };
 
 /** The refinery score as a SORTABLE scalar (I2). `characters.refinery` is one JSON blob, so the score sorts

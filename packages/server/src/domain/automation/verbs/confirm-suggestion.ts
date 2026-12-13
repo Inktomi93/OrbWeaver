@@ -42,7 +42,9 @@
 // is recorded-unbuilt as R5, together with the per-rule `suggestOnRefusal` opt-out column.
 
 import type { AutomationRunOutcome } from "@orb/contracts/automation";
+import { AUTOMATION_SUGGESTION_REFUSAL_CODE } from "@orb/contracts/automation";
 import type { Principal } from "@orb/contracts/identity";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { AutomationRuleId, PluginId } from "@orb/kit/ids";
 import { SuggestionNotFoundError, SuggestionRefusedError } from "../contract/errors.ts";
 import type { ArmOutcome, ArmsResult, PendingSuggestion, RuleRow } from "../contract/ops.ts";
@@ -53,7 +55,6 @@ import { loadCallerRole } from "../persistence/canon-reads.ts";
 import { insertFireWithRuleStamp } from "../persistence/fires.ts";
 import { selectRuleRow } from "../persistence/rules.ts";
 import { notifyRuleTerminal } from "../substrate/rule-feed.ts";
-
 import { dispatchRuleNow, runStashedContinuation } from "../substrate/run-now.ts";
 import { automationChatLaneKey } from "../substrate/serial-lanes.ts";
 import { armToExecute } from "../substrate/suggestions.ts";
@@ -75,7 +76,7 @@ async function requireSuggestionHost(ctx: AutomationContext, principal: Principa
  *  keeps is a card this verb can execute. */
 async function assertActorStillStands(ctx: AutomationContext, pending: PendingSuggestion, lostMessage: string): Promise<void> {
   if (!(await askActorStillStands(ctx, pending))) {
-    throw new SuggestionRefusedError("author_lost_authority", lostMessage);
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.authorLostAuthority, lostMessage);
   }
 }
 
@@ -83,10 +84,10 @@ async function assertActorStillStands(ctx: AutomationContext, pending: PendingSu
 async function assertRuleStillLive(ctx: AutomationContext, pending: PendingSuggestion, ruleId: AutomationRuleId): Promise<RuleRow> {
   const rule = await selectRuleRow(ctx.db, ruleId);
   if (rule === undefined || rule.chatId === null) {
-    throw new SuggestionRefusedError("rule_gone", "the rule behind this suggestion no longer exists");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.ruleGone, "the rule behind this suggestion no longer exists");
   }
   if (!rule.enabled) {
-    throw new SuggestionRefusedError("rule_disabled", "the rule behind this suggestion has been disabled");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.ruleDisabled, "the rule behind this suggestion has been disabled");
   }
   await assertActorStillStands(ctx, pending, "the rule's author no longer hosts this room");
   return rule;
@@ -99,17 +100,15 @@ async function assertRuleStillLive(ctx: AutomationContext, pending: PendingSugge
  *  card open learns WHICH thing changed. */
 async function assertPluginStillLive(ctx: AutomationContext, pending: PendingSuggestion, pluginId: PluginId): Promise<void> {
   if (!(await ctx.isPluginLive(pluginId, pending.actorUserId))) {
-    throw new SuggestionRefusedError("rule_disabled", "the plugin behind this suggestion is no longer installed or enabled");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.ruleDisabled, "the plugin behind this suggestion is no longer installed or enabled");
   }
   await assertActorStillStands(ctx, pending, "the room's host or the plugin installer's place in it has changed since the ask");
 }
 
-const ACT_FAILED = "act_failed";
-
 /** The fire row and the `ruleErrored` event are already written; the typed refusal keeps the confirm from reading as success. */
 function refuseIfErrored(outcome: AutomationRunOutcome): void {
   if (outcome === "action_error") {
-    throw new SuggestionRefusedError(ACT_FAILED, "the confirmed act failed");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.actFailed, "the confirmed act failed");
   }
 }
 
@@ -135,7 +134,7 @@ const FRESH_RUN_FAILURES: ReadonlySet<AutomationRunOutcome> = new Set<Automation
 async function runPluginAct(ctx: AutomationContext, pending: PendingSuggestion, pluginId: PluginId): Promise<void> {
   const payload = pending.payload;
   if (payload === null || payload.via !== "plugin-act") {
-    throw new SuggestionRefusedError("no_stashed_arm", "this suggestion carries nothing to execute");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.noStashedArm, "this suggestion carries nothing to execute");
   }
   let failed = false;
   try {
@@ -147,7 +146,7 @@ async function runPluginAct(ctx: AutomationContext, pending: PendingSuggestion, 
   }
   if (failed) {
     // The host sees a failed confirm; a retry meets suggestion-not-found.
-    throw new SuggestionRefusedError(ACT_FAILED, "the plugin's act failed");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.actFailed, "the plugin's act failed");
   }
 }
 
@@ -161,7 +160,7 @@ async function runPluginAct(ctx: AutomationContext, pending: PendingSuggestion, 
 async function runAnalysisAct(ctx: AutomationContext, pending: PendingSuggestion, rule: RuleRow, confirmer: Principal): Promise<void> {
   const payload = pending.payload;
   if (payload === null || payload.via !== "analysis") {
-    throw new SuggestionRefusedError("no_stashed_arm", "this suggestion carries nothing to execute");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.noStashedArm, "this suggestion carries nothing to execute");
   }
   const nowMs = ctx.now();
   let outcome: AutomationRunOutcome;
@@ -255,7 +254,7 @@ async function executeStashedArm(ctx: AutomationContext, pending: PendingSuggest
   if (stashed === null) {
     // Unreachable through the store (a `confirm` always carries one), and a THROW rather than a silent
     // no-op: a confirm class with no payload is a broken invariant, not a user outcome.
-    throw new SuggestionRefusedError("no_stashed_arm", "this suggestion carries nothing to execute");
+    throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.noStashedArm, "this suggestion carries nothing to execute");
   }
   const armOutcome = await ctx.runArm(armToExecute(stashed.action), stashed.frame, stashed.continuation);
   if (!armOutcome.ok && armOutcome.kind === "paused") {
@@ -265,7 +264,7 @@ async function executeStashedArm(ctx: AutomationContext, pending: PendingSuggest
     // SILENT mislabel — a paused act written to the fire log as a fault, spending exactly the error budget the
     // pause exists to protect. The same posture as the missing-payload throw above: a broken invariant is not
     // a user outcome.
-    throw new Error(`confirm: a stashed ${stashed.action.type} arm paused — no suggestible arm can pause`);
+    throw new DomainInternalFaultError(`confirm: a stashed ${stashed.action.type} arm paused — no suggestible arm can pause`);
   }
   // The CONTINUATION runs only when the confirmed arm itself succeeded (order is semantics — an error aborts
   // whatever was behind it, exactly as `runArms` aborts on an in-flight arm's own error) and only when there
@@ -367,10 +366,10 @@ export function createConfirmSuggestion(ctx: AutomationContext): AutomationServi
     // The invitation class: no payload existed to stash, so the confirm is a FRESH host run (R7).
     const outcome = await dispatchRuleNow(ctx, rule, claimed.chatId, principal.userId);
     if (outcome === null) {
-      throw new SuggestionRefusedError("not_runnable", "this rule cannot be run on demand");
+      throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.notRunnable, "this rule cannot be run on demand");
     }
     if (FRESH_RUN_FAILURES.has(outcome)) {
-      throw new SuggestionRefusedError(ACT_FAILED, "the rule ran and failed");
+      throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.actFailed, "the rule ran and failed");
     }
   };
 }

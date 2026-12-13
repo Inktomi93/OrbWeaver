@@ -6,7 +6,7 @@
 // @subject packages/server/src/domain/automation/engine/arm-executors.ts
 import { spawn } from "node:child_process";
 import type { AutomationAction } from "@orb/contracts/automation";
-import { ruleRefusalReason } from "@orb/contracts/automation";
+import { AUTOMATION_RULE_REFUSAL_CODE, ruleRefusalReason } from "@orb/contracts/automation";
 import type { Principal } from "@orb/contracts/identity";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import type { ChatId } from "@orb/kit/ids";
@@ -119,7 +119,7 @@ test.for(KEYED)("a rule whose $name holds a NUL is refused at authoring; the sam
       actions: [action(key)],
     });
 
-  await expect(create(`${KEY}${NUL}tail`)).rejects.toMatchObject({ code: ruleRefusalReason("bad_action") });
+  await expect(create(`${KEY}${NUL}tail`)).rejects.toMatchObject({ code: ruleRefusalReason(AUTOMATION_RULE_REFUSAL_CODE.badAction) });
   expect(await root.services.automation.listRules({ principal: room.owner, chatId: room.chatId })).toEqual([]);
   await create(KEY);
   expect(await root.services.automation.listRules({ principal: room.owner, chatId: room.chatId })).toHaveLength(1);

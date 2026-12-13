@@ -18,6 +18,7 @@ import { EMBEDDABLE_ASSET_KINDS } from "@orb/contracts/assets";
 import type { Db } from "@orb/db";
 import { assetKinds, assets, galleryItems, imageryGenerations } from "@orb/db";
 import { assetUsedAs, chunkBoundValues, loadAssetKinds } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, GalleryItemId, UserId } from "@orb/kit/ids";
 import { sniffImageBytes } from "@orb/kit/image-sniff";
 import type { SQL } from "drizzle-orm";
@@ -194,7 +195,7 @@ export async function storeBlob(db: Db, cas: Cas, input: StoreBlobInput): Promis
 
   const assetId = inserted[0]?.id ?? (await assetIdForHash(db, input.ownerId, put.hash));
   if (assetId === undefined) {
-    throw new Error(`assets.store: row missing after upsert (${put.hash})`);
+    throw new DomainInternalFaultError(`assets.store: row missing after upsert (${put.hash})`);
   }
   // The use is its own row: the same bytes stored again under another kind add that kind and nothing else.
   const kindAdded = (await addAssetKinds(db, assetId, [input.kind])) > 0;
@@ -323,7 +324,7 @@ export async function insertGalleryItem(db: Db, input: InsertGalleryItemInput): 
     .limit(LIMIT_ONE);
   const existingId = existing[0]?.id;
   if (existingId === undefined) {
-    throw new Error("assets.addToGallery: row missing after upsert conflict");
+    throw new DomainInternalFaultError("assets.addToGallery: row missing after upsert conflict");
   }
   return existingId;
 }

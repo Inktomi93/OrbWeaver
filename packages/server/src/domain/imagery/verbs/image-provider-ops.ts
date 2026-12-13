@@ -5,6 +5,7 @@ import { IMAGERY_PLAIN_WARNING_CODES } from "@orb/contracts/imagery";
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { generationOf } from "@orb/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ImageProviderDeps, ImageProviderOps } from "../contract/generation-ops.ts";
 
 type ImageFeatureDropWarning = Extract<ResolvedWarning, { readonly code: typeof WARNING_CODE.imageFeatureDropped }>;
@@ -27,7 +28,7 @@ function imageFeatureDropOf(warning: ImageFeatureDropWarning): ImageryWarning {
 }
 
 function assertNeverDropField(warning: never): never {
-  throw new Error(`imageFeatureDropOf: unhandled image drop ${JSON.stringify(warning)}`);
+  throw new DomainInternalFaultError(`imageFeatureDropOf: unhandled image drop ${JSON.stringify(warning)}`);
 }
 
 /** The runtime warnings imagery names to its caller: the plain drops by their prose, and the image feature drop with

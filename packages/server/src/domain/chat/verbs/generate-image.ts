@@ -13,6 +13,7 @@ import type { ChatBusEvent, MessageView, PlainChatWarningCode } from "@orb/contr
 import { IMAGE_FEATURE_DROPPED_CODE } from "@orb/contracts/chat";
 import type { ImageFeatureDropped, ImageryWarning } from "@orb/contracts/imagery";
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { ChatId } from "@orb/kit/ids";
 import type { ChatContext, PostNarratorMessageDeps } from "../contract/context.ts";
 import type { EmitDurableChatEventOp } from "../contract/engine-context.ts";
@@ -52,7 +53,7 @@ function isFeatureDrop(warning: ImageryWarning): warning is ImageFeatureDropped 
 }
 
 function assertNeverDropField(drop: never): never {
-  throw new Error(`featureDropEvent: unhandled image drop ${JSON.stringify(drop)}`);
+  throw new DomainInternalFaultError(`featureDropEvent: unhandled image drop ${JSON.stringify(drop)}`);
 }
 
 type ImageFeatureDroppedEvent = Extract<ChatBusEvent, { readonly code: typeof IMAGE_FEATURE_DROPPED_CODE }>;

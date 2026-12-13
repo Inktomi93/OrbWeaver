@@ -7,6 +7,7 @@ import type { Db } from "@orb/db";
 import { assets, characters, imageryGenerations, imageryImportCalls } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
+import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, exists, inArray, isNull, notExists, or, sql } from "drizzle-orm";
@@ -241,7 +242,7 @@ export async function writeImportedImageryCall(
   const call = await relinkOwnedOutputs(db, ownerId, carried);
   const first = call.images[0];
   if (first === undefined) {
-    throw new Error("An imagery call must contain an output");
+    throw new DomainInternalFaultError("An imagery call must contain an output");
   }
   const ids = call.images.map(() => ctx.newGenerationId());
   const native = await findNativeMatch(db, ownerId, call);
