@@ -1,9 +1,10 @@
 // A cast that tells the checker a lie it cannot catch: a double cast through `unknown`, a parsed JSON blob named as a
 // type, an untyped value named as a contract, row, brand or object type, a predicate that names a type parameter over an
 // untyped value, a brand stripped to its string, and a plain value made a brand outside the seam that owns the brand. A
-// brand mints by any construct that asserts it with no check `tsc` reads: `castId`, `as`, a type or assertion predicate,
-// an overload whose brand return its implementation does not declare, and zod's `custom` schema named by a brand. zod's
-// `custom` is recognised by its declaration in the zod package, through any import alias.
+// brand, a phantom mark on a base type or a witness object keyed by a house mark, mints by any construct that asserts it
+// with no check `tsc` reads: `castId`, `as`, a type or assertion predicate, an overload whose brand return its
+// implementation does not declare, and zod's `custom` schema named by a brand. zod's `custom` is recognised by its
+// declaration in the zod package, through any import alias.
 
 import { relative } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
@@ -105,6 +106,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/kit/src/json/index.ts": {
     "JSON.parse(text)":
       "the one place decoded JSON text is named `JsonValue`: `JSON.parse` builds only JSON values, so a deep re-check adds only a stack fault on deep input",
+    "schema.parse(raw)": `${MINT_RULING}: \`narrowJsonObject\` is the one mint of a \`NarrowedJsonObject\`, over the value its owner's schema just parsed`,
   },
   "packages/contracts/src/chat/messages.ts": {
     "z.custom<ToolCallId>()": `${MINT_RULING}: \`toolCallIdSchema\` is the one mint of a \`ToolCallId\`, a provider's call handle kept verbatim, the empty string included, which \`brandedId\` refuses; the string schema before it is the whole validation`,
@@ -163,6 +165,20 @@ export const UNSAFE_CAST_HOMES = homeReasons({
   },
   "packages/kit/src/content/index.ts": {
     "target.slice(ASSET_SCHEME.length)": `${MINT_RULING}: an \`asset:\` ref in prose is a lookup key; every resolver reads it by owner and treats an unknown id as a miss`,
+  },
+  "packages/server/src/domain/chat/substrate/viewer-visibility-registry.ts": {
+    "Object.freeze({ ...answer })": `${MINT_RULING}: \`mintViewerVisibility\` is the one mint of a \`ViewerVisibility\`, called only by \`resolveViewerVisibility\` after it loaded the viewer's present participant row; the registry's identity set refuses any copy`,
+  },
+  "packages/server/src/primitives/role-data/decode/index.ts": {
+    "value is UserRoleState": `${MINT_RULING}: the predicate admits only an object a canonical role producer captured into the private registry, the role state's whole validation`,
+    "value is ParticipantRoleState": `${MINT_RULING}: the predicate admits only an object a canonical role producer captured into the private registry, the role state's whole validation`,
+  },
+  "packages/server/src/transport/trpc/role-output.ts": {
+    'z.custom<UserRoleState>(isUserRoleState, { error: "expected captured global role data" })': `${MINT_RULING}: the codec admits a role state only through the registry predicate, the role state's whole validation`,
+    'z\n  .custom<ParticipantRoleState>(isParticipantRoleState, { error: "expected captured participant role data" })': `${MINT_RULING}: the codec admits a role state only through the registry predicate, the role state's whole validation`,
+  },
+  "tooling/src/snap/ops/session.ts": {
+    "{ cpuRate, network }": `${MINT_RULING}: \`appliedLoadEmulation\` is the one mint of an \`AppliedLoadEmulation\`, over the rate and network \`applyLoadEmulation\` just sent the pages, or the unemulated state`,
   },
 });
 
@@ -388,12 +404,34 @@ function declaresUniqueSymbol(declaration: ts.VariableDeclaration): boolean {
   return type !== undefined && ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.UniqueKeyword && type.type.kind === ts.SyntaxKind.SymbolKeyword;
 }
 
-// A property keyed by a house brand mark: a `declare const` unique symbol this program declares. The mark has no runtime value,
-// so no value carries it by accident; a well-known symbol (`[Symbol.iterator]`, `[Symbol.dispose]`) or an alias of one, a
-// library's symbol and a real `Symbol()` value key members that real values carry. A library is the program's answer under
-// `isLibrarySource`: a sibling workspace package reached through its `node_modules` link is an external import to the
-// compiler, and its marks are still house marks.
-function isBrandMarkKeyed(sources: LibrarySources, checker: ts.TypeChecker, property: ts.Symbol): boolean {
+// A module `const` bound to a fresh `Symbol(...)` call: the key exists only where its module hands it out, so only that
+// module builds a value carrying it. `Symbol.for` reads a registry any file can reach, so its key is not a mark.
+function isModuleSymbol(sources: LibrarySources, checker: ts.TypeChecker, declaration: ts.VariableDeclaration): boolean {
+  const { initializer } = declaration;
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript NodeFlags is a compiler-owned bitfield.
+  if (initializer === undefined || (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) === 0 || !ts.isCallExpression(initializer)) {
+    return false;
+  }
+  const callee = initializer.expression;
+  const declarations = ts.isIdentifier(callee) ? (resolveAlias(checker, checker.getSymbolAtLocation(callee))?.declarations ?? []) : [];
+  return declarations.length > 0 && declarations.every((global) => sources.isDefaultLibrary(global.getSourceFile()));
+}
+
+// What decides a brand mark for the file being linted.
+interface MarkScope {
+  readonly sources: LibrarySources;
+  readonly checker: ts.TypeChecker;
+  // The linted file. A module symbol declared in it is no mark here: this file holds the symbol's value, so it is the
+  // minter of every witness the symbol keys.
+  readonly file: ts.SourceFile | undefined;
+}
+
+// A property keyed by a house brand mark, a unique symbol this program declares: a `declare const` mark, which has no
+// runtime value, or a module `const` symbol only its module builds values with. A well-known symbol (`[Symbol.iterator]`,
+// `[Symbol.dispose]`) or an alias of one, a registry symbol and a library's symbol key members that real values carry. A
+// library is the program's answer under `isLibrarySource`: a sibling workspace package reached through its `node_modules`
+// link is an external import to the compiler, and its marks are still house marks.
+function isBrandMarkKeyed({ sources, checker, file: linted }: MarkScope, property: ts.Symbol): boolean {
   const name = property.valueDeclaration === undefined ? undefined : ts.getNameOfDeclaration(property.valueDeclaration);
   if (name === undefined || !ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression)) {
     return false;
@@ -405,8 +443,7 @@ function isBrandMarkKeyed(sources: LibrarySources, checker: ts.TypeChecker, prop
       const file = declaration.getSourceFile();
       return (
         ts.isVariableDeclaration(declaration) &&
-        declaresUniqueSymbol(declaration) &&
-        isAmbient(declaration) &&
+        ((declaresUniqueSymbol(declaration) && isAmbient(declaration)) || (file !== linted && isModuleSymbol(sources, checker, declaration))) &&
         !(sources.isDefaultLibrary(file) || sources.isLibrary(file))
       );
     })
@@ -415,15 +452,29 @@ function isBrandMarkKeyed(sources: LibrarySources, checker: ts.TypeChecker, prop
 
 // A phantom brand on any base: an intersection of a base type with an object type whose every member is keyed by a
 // house brand mark, as `number & { readonly [floor]: true }` or `readonly string[] & { readonly [scrubSet]: true }`.
-function isPhantomBrand(sources: LibrarySources, checker: ts.TypeChecker, type: ts.Type): boolean {
+function isPhantomBrand(marks: MarkScope, type: ts.Type): boolean {
   if (!type.isIntersection()) {
     return false;
   }
-  const marks = type.types.filter((member) => {
-    const properties = isObjectFlagged(member) ? checker.getPropertiesOfType(member) : [];
-    return properties.length > 0 && properties.every((property) => isBrandMarkKeyed(sources, checker, property));
+  const marked = type.types.filter((member) => {
+    const properties = isObjectFlagged(member) ? marks.checker.getPropertiesOfType(member) : [];
+    return properties.length > 0 && properties.every((property) => isBrandMarkKeyed(marks, property));
   });
-  return marks.length > 0 && marks.length < type.types.length;
+  return marked.length > 0 && marked.length < type.types.length;
+}
+
+// A witness: an object type, or an intersection of them, with a required member keyed by a house brand mark, as
+// `interface PaintedArt { readonly [PAINTED]: true; readonly bare: Rgb }`. Only the mark's own module builds one, so any
+// cast that names it, whatever the operand, forges it.
+function isWitness(marks: MarkScope, type: ts.Type): boolean {
+  return (
+    !type.isUnion() &&
+    isShape(type) &&
+    marks.checker
+      .getPropertiesOfType(type)
+      // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript SymbolFlags is a compiler-owned bitfield.
+      .some((property) => (property.flags & ts.SymbolFlags.Optional) === 0 && isBrandMarkKeyed(marks, property))
+  );
 }
 
 // `castId` imported from the kit id module, through any import alias; a local function of the same name is not it.
@@ -652,6 +703,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       const brand = brandedString(program, checker);
       const platform = platformDeclared(program, checker);
       const sources = librarySources(program, context.cwd);
+      const marks: MarkScope = { sources, checker, file: program.getSourceFile(context.filename) };
       const scope: Judge = {
         checker,
         // A brand beside `null` or `undefined` is still the brand: `raw as UserId | null` mints as `raw as UserId` does.
@@ -660,7 +712,7 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
           if (isUntyped(present) || isNever(present)) {
             return false;
           }
-          return isPhantomBrand(sources, checker, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
+          return isPhantomBrand(marks, present) || isWitness(marks, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
         },
         mints: Object.hasOwn(mintHomes, filename),
       };
