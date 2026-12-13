@@ -7,6 +7,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "#primitives/c
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from "#primitives/dialog";
 import { ChevronDown, ChevronUp, Code, Expand, Icon, X } from "#primitives/icons";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "#primitives/tooltip";
+import type { FrameFloorFault } from "../sandbox-frame/frame-fault.ts";
 import { SandboxFrame, useSandboxTheme } from "../sandbox-frame/index.ts";
 import { IMMERSIVE_CARD_LABELS } from "./control-labels.ts";
 import { immersiveCardVariants } from "./variants.ts";
@@ -41,7 +42,7 @@ export interface ImmersiveCardProps {
   readonly onMissing?: (() => void) | undefined;
   /** `SandboxFrame.onFloor`: a frame fell to its floor. The caller drops `frameSrc`, so the inline card and the
    *  fullscreen view both draw the floor rather than the address that failed. */
-  readonly onFloor?: (() => void) | undefined;
+  readonly onFloor?: ((fault: FrameFloorFault) => void) | undefined;
   readonly heightPx?: number | undefined;
   readonly className?: string | undefined;
 }
@@ -62,18 +63,18 @@ interface CardBodyProps {
   readonly pending: ReactNode;
   readonly onLink: ((url: string) => void) | undefined;
   readonly onMissing: (() => void) | undefined;
-  readonly onFloor: (() => void) | undefined;
+  readonly onFloor: ((fault: FrameFloorFault) => void) | undefined;
 }
 
 // The frame's optional callbacks, spread so an absent one stays absent.
 function frameCallbacks(
   onLink: ((url: string) => void) | undefined,
   onMissing: (() => void) | undefined,
-  onFloor: (() => void) | undefined,
+  onFloor: ((fault: FrameFloorFault) => void) | undefined,
 ): {
   readonly onLink?: (url: string) => void;
   readonly onMissing?: () => void;
-  readonly onFloor?: () => void;
+  readonly onFloor?: (fault: FrameFloorFault) => void;
 } {
   return {
     ...(onLink === undefined ? {} : { onLink }),

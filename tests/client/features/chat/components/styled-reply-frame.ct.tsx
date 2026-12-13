@@ -12,7 +12,6 @@
 // what a reply's own script could send.
 
 import { spawn } from "node:child_process";
-import { PLAIN_REPLY_REASON } from "@orb/client/lib";
 import type { MessageView } from "@orb/contracts/chat";
 import { rendersTrustedHtml } from "@orb/contracts/chat";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
@@ -37,6 +36,7 @@ import {
   createCorpusProviderExecution,
   makePluginBundle,
 } from "@orb/testkit/node/composed";
+import type { FrameFault } from "@orb/ui/frame-fault";
 import { SCROLL_END_THRESHOLD_PX } from "@orb/ui/message-list";
 import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { FRAMED_LINK_CONFIRM_LABEL } from "#client/components/framed-link-names.ts";
@@ -90,7 +90,9 @@ const LONG_BODY = "Arthur crosses the great hall without a word, past the hearth
 const BUBBLE = '[data-slot="message-bubble"]';
 const PHONE_VIEWPORT = { width: 320, height: 640 } as const;
 const FORMING_CHIP = '[data-slot="forming-card-chip"]';
-const FRAME_UNAVAILABLE_NOTICE = `[data-slot="plain-notice"][data-reason="${PLAIN_REPLY_REASON.frameUnavailable}"]`;
+// The frame error state for one fault class (D375): the plain notice stamped with the class.
+const faultNotice = (fault: FrameFault): string => `[data-slot="plain-notice"][data-reason="${fault}"]`;
+const CARRY_OVER_LIMIT: FrameFault = "carry-over-limit";
 const STREAM_STORY = "tests/client/features/chat/components/_styled-reply-stream-stories/StyledReplyStreamStory";
 const CHUNK_LABEL = "Stream the next chunk";
 // The styled body as a provider would stream it, cut inside its tag, inside an attribute, and inside the prose.
@@ -480,11 +482,11 @@ test("a styled reply whose runs would carry too much CSS renders plain whole, wi
   await using _routes = await serveRoom(page, root, corpus);
   await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
   const row = page.locator(`[data-slot="message-row"][data-message-id="${room.messageId}"] ${BUBBLE}`);
-  await expect(row.locator(`[data-plain-reason="${PLAIN_REPLY_REASON.carriedStylesOverBudget}"]`)).toHaveCount(1);
+  await expect(row.locator(`[data-plain-reason="${CARRY_OVER_LIMIT}"]`)).toHaveCount(1);
   // The row says once why it is plain, with no control: nothing the viewer sets changes the budget.
   const notice = page.locator(`[data-slot="message-row"][data-message-id="${room.messageId}"] [data-slot="plain-notice"]`);
   await expect(notice).toHaveCount(1);
-  await expect(notice).toHaveAttribute("data-reason", PLAIN_REPLY_REASON.carriedStylesOverBudget);
+  await expect(notice).toHaveAttribute("data-reason", CARRY_OVER_LIMIT);
   await expect(notice.locator('[data-slot="plain-notice-action"]')).toHaveCount(0);
   // Positive control: the script ran on this row, so the plain path is the budget's doing.
   await expect(row.getByText("Camelot · Great Hall", { exact: true })).toBeVisible();
@@ -977,7 +979,7 @@ test("a handle that is gone again after its fresh mint leaves the reply on the i
   await expect(page.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
   await expect(page.getByText("Camelot · Great Hall", { exact: true })).toBeVisible();
   // The reply says why it is plain.
-  await expect(page.locator(FRAME_UNAVAILABLE_NOTICE)).toHaveCount(1);
+  await expect(page.locator(faultNotice("handle-lost"))).toHaveCount(1);
   // Given up: no third mint and no further serve.
   expect([traffic.mints, traffic.serves]).toEqual([2, 2]);
 });
@@ -993,7 +995,7 @@ test("a reply whose mint the server refuses reads on the inert path and says its
   await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
   const row = page.locator(`[data-slot="message-row"][data-message-id="${room.messageId}"]`);
   await expect(row.locator(`${REPLY_FRAME}[data-delivery="fallback"]`)).toBeVisible();
-  const notice = row.locator(FRAME_UNAVAILABLE_NOTICE);
+  const notice = row.locator(faultNotice("mint-refused"));
   await expect(notice).toHaveCount(1);
   await expect(notice.locator('[data-slot="plain-notice-action"]')).toHaveCount(0);
   // Positive control: the script ran on this row, and no mint reached the root.
@@ -1923,7 +1925,7 @@ test("tide: a styled reply too heavy to frame trains plain and says why once, un
   await using _routes = await serveRoom(page, root, corpus);
   await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
   const row = trainRow(page, room);
-  await expect(row.locator(`${TRAIN}[data-plain-reason="${PLAIN_REPLY_REASON.carriedStylesOverBudget}"]`)).toHaveCount(1);
+  await expect(row.locator(`${TRAIN}[data-plain-reason="${CARRY_OVER_LIMIT}"]`)).toHaveCount(1);
   // Positive control: the reply trained, so one notice for many bubbles is the train's doing.
   expect(await row.locator(TRAIN_BUBBLE).count()).toBeGreaterThan(1);
   await expect(row.locator('[data-slot="plain-notice"]')).toHaveCount(1);

@@ -18,7 +18,7 @@ import type { ThemeScopeTokens } from "@orb/ui/theme-scope";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import type { ReactElement, RefCallback } from "react";
 import type { ReportedFrame } from "#components";
-import { CharacterTrustNotice, FormingChip, HeldCardsNotice, PlainReplyNotice, RowTrustScope, useRowFrames } from "#components";
+import { CharacterTrustNotice, FormingChip, FrameFaultNotice, HeldCardsNotice, RowTrustScope, useRowFrames } from "#components";
 import type { RowRenderPolicy } from "#lib";
 import type { DrawnMessage, MessageDrawProps } from "../hooks/use-drawn-message.ts";
 import { drawnLayout, useDrawnMessage } from "../hooks/use-drawn-message.ts";
@@ -249,7 +249,7 @@ function rowNotices(
   const texts = drawn.spans.map((span) => (drawn.styled ? stripStyleElements(span.text) : span.text));
   const trust = rowTrustNotice(texts, render, drawn, frames);
   const held = rowHeldCardsNotice(texts, render, drawn.pending);
-  const heavy = layout?.kind === "plain" ? <PlainReplyNotice key="plain-reply-notice" reason={layout.reason} /> : null;
+  const heavy = layout?.kind === "plain" ? <FrameFaultNotice key="frame-fault-notice" fault={layout.reason} /> : null;
   const rewrite = drawn.rewrittenBy.length === 0 ? null : <PluginRewriteNote key="plugin-rewrite-note" pluginNames={drawn.rewrittenBy} />;
   return trust === null && held === null && heavy === null && rewrite === null ? null : (
     <>

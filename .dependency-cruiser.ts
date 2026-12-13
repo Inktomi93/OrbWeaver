@@ -358,13 +358,15 @@ const LAYER_DIRECTION = LAYER_ROWS.map(
 const UI_FRAME_MARKDOWN_FRAME_ONLY: IForbiddenRuleType = {
   name: "ui-frame-markdown-frame-only",
   severity: "error",
-  // The test renders the frame lift in node: the one production importer builds its document only in a mounted effect
-  // behind the card-frame mint, so no node test can reach the lift through it.
+  // The test renders the frame lift in node, and the story mounts the document builder under the app error boundary: the
+  // one production importer builds its document only in a mounted effect behind the card-frame mint, so neither the
+  // lift nor a builder defect can be reached through it.
   from: {
     pathNot: [
       "^packages/ui/src/markdown/frame/",
       "^packages/client/src/features/chat/components/reply-frame\\.tsx$",
       "^tests/ui/markdown/frame-lift\\.dom\\.test\\.ts$",
+      "^tests/client/features/chat/components/_frame-document-stories\\.tsx$",
     ],
   },
   to: { path: "^packages/ui/src/markdown/frame/" },

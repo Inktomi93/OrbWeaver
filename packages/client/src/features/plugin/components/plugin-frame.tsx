@@ -45,7 +45,8 @@ import type { ChatId, PluginId } from "@orb/kit/ids";
 import { SandboxFrame, useSandboxTheme } from "@orb/ui/sandbox-frame";
 import type { ReactElement } from "react";
 import { useRef } from "react";
-import { usePluginFrameSrc } from "#data";
+import { FrameFaultNotice } from "#components";
+import { usePluginFrameMint } from "#data";
 import { usePluginHostCall } from "../hooks/use-plugin-host-call.ts";
 import { pluginSurfaceName } from "../lib/plugin-panel-copy.ts";
 import type { PluginShellPresentation } from "./plugin-surface-shell.tsx";
@@ -64,7 +65,7 @@ export type PluginFrameProps = PluginShellPresentation & {
   readonly pluginName: string;
   /** The surface's own title (`host.ui.registerFrame`'s `title`). */
   readonly title: string;
-  /** What to render when the frame cannot be had — DEFAULT `null`, which is the flank law (§4.9).
+  /** What to render while the mint answers, and above the error state when it faults — DEFAULT `null`.
    *
    *  It exists because ONE anchor's law is the opposite. A `tool-card` frame sits on CANON: the call happened
    *  and the model read its result, so the transcript owes the reader a record of it and silence would delete
@@ -75,14 +76,14 @@ export type PluginFrameProps = PluginShellPresentation & {
 };
 
 /**
- * One plugin `frame`-tier surface INSIDE its attribution shell, or the `fallback` (default `null`).
+ * One plugin `frame`-tier surface INSIDE its attribution shell, the `fallback` (default `null`) while its mint answers,
+ * or its fault's error state inside the shell (D375).
  *
  * THE SHELL IS DRAWN HERE, NOT BY THE CALLER, and that is deliberate on two counts. First §4.8: the label is
  * the impersonation wall and it has no opt-out, so the component that draws the frame is the one that draws the
  * label — a caller cannot mount a plugin frame without its attribution because there is no API for it. Second
- * the flank law: a caller wrapping this in a shell would render an EMPTY labelled box whenever the mint has not
- * resolved (or cannot), which is precisely the "broken frame in the room" §4.9 forbids. Returning the fallback
- * for the whole thing — chrome included — is what makes "renders nothing" true.
+ * a caller wrapping this in a shell would render an EMPTY labelled box while the mint has not resolved. Returning the
+ * fallback for the whole thing — chrome included — keeps a pending surface out of the room.
  */
 export function PluginFrame({
   pluginId,
@@ -97,7 +98,7 @@ export function PluginFrame({
   const inFlight = useRef(0);
   const hostCall = usePluginHostCall(pluginId, chatId);
   const { themeTokens, styleTokens, fontFamily } = useSandboxTheme();
-  const src = usePluginFrameSrc({ pluginId, surfaceId, styleTokens, themeTokens, fontFamily });
+  const mint = usePluginFrameMint({ pluginId, surfaceId, styleTokens, themeTokens, fontFamily });
 
   // `onHostMessage` fires ONLY for a message `SandboxFrame` has already authenticated as coming from this
   // frame's own window (check 1). `reply` posts back to that same window. Checks 2 (parse) and 3 (budget) are
@@ -135,8 +136,21 @@ export function PluginFrame({
       });
   };
 
-  if (src === undefined) {
+  if (mint.state === "pending") {
     return fallback ?? null;
+  }
+  // A mint that faulted draws the frame's error state inside its attribution shell, where the frame would have drawn,
+  // so the reader and the plugin's author see a broken surface rather than an empty one (D375). A tool card's record
+  // still draws above it.
+  if (mint.state === "faulted") {
+    return (
+      <>
+        {fallback}
+        <PluginSurfaceShell anchor={anchor} pluginId={pluginId} surfaceId={surfaceId} {...presentation} pluginName={pluginName} title={title}>
+          <FrameFaultNotice fault={mint.fault} />
+        </PluginSurfaceShell>
+      </>
+    );
   }
   return (
     <PluginSurfaceShell anchor={anchor} pluginId={pluginId} surfaceId={surfaceId} {...presentation} pluginName={pluginName} title={title}>
@@ -147,7 +161,7 @@ export function PluginFrame({
           announces, and the shell's visible label does not reach the tab order. */}
       <SandboxFrame
         html=""
-        src={src}
+        src={mint.url}
         // The name-once rule (P3-7, plugin-surface-shell.tsx): a frame titled exactly like its plugin would
         // announce "Card Atlas — Card Atlas" to the one audience (AT, via the iframe's `title`) that hears
         // every word.

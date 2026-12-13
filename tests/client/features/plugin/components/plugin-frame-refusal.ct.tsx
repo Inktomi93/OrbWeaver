@@ -2,7 +2,8 @@
 // with an allowlisted code a scripted guest would receive; a granted call through the same relay answers its value, and a
 // call whose arguments pass the server's cap is refused before it is sent. A web
 // link in a plugin frame opens nothing and leaves the frame drawn: the pinned frame script hands the click to an embedder
-// that has no link listener for plugins.
+// that has no link listener for plugins. A frame whose mint the server refuses or the network drops draws its error
+// state for that fault class inside its attribution shell, never nothing (D375).
 import { spawn } from "node:child_process";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { pluginFrameResultMessage } from "@orb/contracts/plugin";
@@ -22,7 +23,8 @@ import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { captureCookieAuth, createCorpusHarness, makePluginBundle } from "@orb/testkit/node/composed";
-import type { Page } from "@playwright/test";
+import type { FrameMintFault } from "@orb/ui/frame-fault";
+import type { Page, Route } from "@playwright/test";
 import { strToU8 } from "fflate";
 import type { PluginFrameTextScaleStory } from "./_consent-layout-stories.tsx";
 
@@ -184,3 +186,39 @@ test("a web link in a plugin frame opens nothing, raises no confirm, and the fra
     await component.unmount();
   }
 });
+
+// Each mint fault class, answered at the mint route the way the server or the network ends it. The record is total over
+// the class union, so a mint fault with no case fails tsc.
+const MINT_FAULT_CLASSES = ["mint-refused", "mint-unreachable"] as const satisfies readonly FrameMintFault[];
+const MINT_FAULTS: Record<FrameMintFault, (route: Route) => Promise<void>> = {
+  "mint-refused": (route) => route.fulfill({ status: 403, body: "" }),
+  "mint-unreachable": (route) => route.abort("failed"),
+};
+
+for (const fault of MINT_FAULT_CLASSES) {
+  const answer = MINT_FAULTS[fault];
+  test(`a plugin frame whose mint ends in ${fault} draws that fault's error state inside its shell`, async ({ page, mount }) => {
+    await using root = await createCorpusHarness(undefined, { pluginSpawn: spawn });
+    await serveFramePlugin(page, root, LINK_FRAME_HTML);
+    // A later route wins: the mint itself, a POST to the bare route, ends in the fault; serves are never reached.
+    let mints = 0;
+    await page.route(`**${PLUGIN_FRAME_ROUTE}`, async (route) => {
+      mints += 1;
+      await answer(route);
+    });
+    const component = await mount<typeof PluginFrameTextScaleStory>(STORY, { width: STORY_WIDTH, fontScale: 1 });
+    try {
+      const notice = page.locator(`[data-slot="plain-notice"][data-reason="${fault}"]`);
+      await notice.scrollIntoViewIfNeeded();
+      await expect(notice).toBeVisible();
+      // The notice names its class in copy and offers no control, since no setting changes a fault.
+      await expect(notice).not.toHaveText("");
+      await expect(notice.locator('[data-slot="plain-notice-action"]')).toHaveCount(0);
+      // Positive control: the surface tried its mint, and no frame drew in the notice's place.
+      expect(mints).toBeGreaterThan(0);
+      await expect(page.locator(FRAME)).toHaveCount(0);
+    } finally {
+      await component.unmount();
+    }
+  });
+}

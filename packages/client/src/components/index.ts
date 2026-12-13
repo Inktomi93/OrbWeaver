@@ -51,7 +51,7 @@ export { OverflowActions, OverflowMenuForms } from "./overflow-actions.tsx";
 export type { PanelEdgeSide } from "./panel-edge-control.tsx";
 export { PanelEdgeControl } from "./panel-edge-control.tsx";
 export { PickerDialog } from "./picker-dialog.tsx";
-export { CharacterTrustNotice, HeldCardsNotice, PlainReplyNotice, RowTrustScope } from "./plain-content-notice.tsx";
+export { CharacterTrustNotice, FrameFaultNotice, HeldCardsNotice, RowTrustScope } from "./plain-content-notice.tsx";
 export { QueryBoundary } from "./query-boundary.tsx";
 export { RegexAxesGlyphs } from "./regex-axes-glyphs.tsx";
 export { RegexScopeOrder } from "./regex-scope-order.tsx";

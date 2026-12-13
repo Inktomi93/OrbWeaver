@@ -14,20 +14,20 @@ import {
   MESSAGE_HANDLING_CONFIG_SUB,
   RUN_CARD_SCRIPTS_CONFIG_SETTING,
 } from "@orb/contracts/settings-catalog";
+import type { FrameFault } from "@orb/ui/frame-fault";
 import type { PlainNoticeAction } from "@orb/ui/immersive-card";
 import { PlainNotice } from "@orb/ui/immersive-card";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { roomRosterOptions, useAuthConfig, useGatedQuery, useTRPC, useViewerIsAdmin } from "#data";
-import type { HeldKind, PlainContentNeeds, PlainRemedy, PlainReplyReason, PlainSubject, TrustCause, TrustHold } from "#lib";
+import type { HeldKind, PlainContentNeeds, PlainRemedy, PlainSubject, TrustCause, TrustHold } from "#lib";
 import {
   actionHold,
   buildParticipantsById,
   DEFAULT_HTML_STEP_SETTING_LABEL,
   HELD_CARDS_REASON,
   mergeTrustHolds,
-  PLAIN_REPLY_REASON,
   resolveFramedHolds,
   resolvePlainHolds,
 } from "#lib";
@@ -36,9 +36,16 @@ import type { ReportedFrame, RowTrust } from "./row-trust.ts";
 import { RowTrustFrames, RowTrustReport, sameFrame } from "./row-trust.ts";
 
 const UNNAMED_CHARACTER = "this character";
-const PLAIN_REPLY_CAUSE: Record<PlainReplyReason, string> = {
-  [PLAIN_REPLY_REASON.carriedStylesOverBudget]: "This reply carries more styling than its frame may hold, so it shows as plain.",
-  [PLAIN_REPLY_REASON.frameUnavailable]: "This reply's frame could not be drawn, so it shows as plain.",
+// The frame error state's copy, one line per fault class (D375). It names the class and never the document's bytes; a
+// member added to `FRAME_FAULTS` fails tsc here until it has its line.
+const FRAME_FAULT_COPY: Record<FrameFault, string> = {
+  "mint-refused": "The server refused to serve this frame's document, so it could not be drawn as made.",
+  "mint-unreachable": "This frame's document could not be fetched because the network request failed, so it could not be drawn as made.",
+  "renderer-unavailable": "The part of the app that builds this frame failed to load, so it could not be drawn as made.",
+  "handle-lost": "This frame's document expired again after it was served anew, so it could not be drawn as made.",
+  "scripts-stopped": "This frame's scripts kept taking keyboard focus, so they were stopped.",
+  "no-height": "This frame's document loaded but never reported its size, so its scripts were stopped.",
+  "carry-over-limit": "This reply carries more styling than its frame may hold, so it shows as plain.",
 };
 const NO_REMEDY: PlainRemedy = "none";
 const OWN_SCRIPTS_ACTION_LABEL = "Open your card script setting";
@@ -243,9 +250,10 @@ export function CharacterTrustNotice({ plain, frames }: CharacterTrustNoticeProp
   );
 }
 
-/** Why a styled reply its row's tier would frame shows plain whole. No setting changes it, so it has no control. */
-export function PlainReplyNotice({ reason }: { readonly reason: PlainReplyReason }): ReactElement {
-  return <PlainNotice reason={reason} remedy={NO_REMEDY} message={PLAIN_REPLY_CAUSE[reason]} />;
+/** A frame's own error state: the fault that stopped its document, drawn where the document would have drawn (D375).
+ *  No setting changes a fault, so it has no control. */
+export function FrameFaultNotice({ fault }: { readonly fault: FrameFault }): ReactElement {
+  return <PlainNotice reason={fault} remedy={NO_REMEDY} message={FRAME_FAULT_COPY[fault]} />;
 }
 
 /** Why a game room's reply shows card markup that the game's card wrap would draw: its immersive HTML switch is off.

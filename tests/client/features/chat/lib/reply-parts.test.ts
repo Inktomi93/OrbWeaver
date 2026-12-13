@@ -7,7 +7,6 @@
 // authors for its mint.
 // @subject packages/client/src/features/chat/lib/reply-parts.ts
 
-import { PLAIN_REPLY_REASON } from "@orb/client/lib";
 import type { CardTrust } from "@orb/contracts/chat";
 import { CARD_FRAME_CARRIED_AUTHORS_MAX, CARD_FRAME_HTML_MAX_CHARS } from "@orb/contracts/chat";
 import type { FrameStyleSheet } from "@orb/kit/content";
@@ -15,7 +14,7 @@ import type { CharacterId } from "@orb/kit/ids";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { ReplyPart } from "#client/features/chat/lib/reply-parts.ts";
+import type { PlainReplyFault, ReplyPart } from "#client/features/chat/lib/reply-parts.ts";
 import {
   carriedRoomSheets,
   formingParts,
@@ -24,6 +23,8 @@ import {
   REPLY_FRAME_CARRY_BUDGET_CHARS,
   replyLayout,
 } from "#client/features/chat/lib/reply-parts.ts";
+
+const CARRY_OVER_LIMIT: PlainReplyFault = "carry-over-limit";
 
 // The room's sheets as `carriedRoomSheets` reads them; `room-sheets.test.ts` proves which rows contribute them.
 type RoomSheet = Parameters<typeof carriedRoomSheets>[0][number];
@@ -142,7 +143,7 @@ test("a reply whose runs would carry more than the budget renders plain whole, a
   const splits = (count: number): string => [heavy, ...Array.from({ length: count }, () => `${DICE}\n\nProse.`)].join("\n\n");
   expect(replyLayout([{ text: splits(RUNS_PAST_REPLY_BUDGET), tokens: undefined }], { lenientHtml: false, cardTrust: "tierB" })).toEqual({
     kind: "plain",
-    reason: PLAIN_REPLY_REASON.carriedStylesOverBudget,
+    reason: CARRY_OVER_LIMIT,
   });
   // Positive control: two splits carry the sheet twice, under the budget.
   expect(replyLayout([{ text: splits(2), tokens: undefined }], { lenientHtml: false, cardTrust: "tierB" }).kind).toBe("framed");
@@ -153,7 +154,7 @@ test("one run that would carry past the frame's bound renders the reply plain wh
   const reply = (chars: number): string => [sheet(chars), `${DICE}\n\nProse.`].join("\n\n");
   expect(replyLayout([{ text: reply(REPLY_FRAME_CARRY_BUDGET_CHARS), tokens: undefined }], { lenientHtml: false, cardTrust: "tierB" })).toEqual({
     kind: "plain",
-    reason: PLAIN_REPLY_REASON.carriedStylesOverBudget,
+    reason: CARRY_OVER_LIMIT,
   });
   // Positive control: the same reply a little lighter frames, and the bound is a quarter of the mint's markup cap.
   expect(replyLayout([{ text: reply(UNDER_FRAME_BOUND), tokens: undefined }], { lenientHtml: false, cardTrust: "tierB" }).kind).toBe("framed");
@@ -173,7 +174,7 @@ test("a reply of many runs, each with a small sheet of its own, renders plain wh
   const reply = splitBy(runCount, (index) => `<style>.r${String(index)}{}</style>Run.`);
   expect(replyLayout([{ text: reply, tokens: undefined }], { lenientHtml: false, cardTrust: "tierB" })).toEqual({
     kind: "plain",
-    reason: PLAIN_REPLY_REASON.carriedStylesOverBudget,
+    reason: CARRY_OVER_LIMIT,
   });
   // Positive control: the same reply's text alone is far under the character budget.
   expect(reply.length).toBeLessThan(REPLY_CARRY_BUDGET_CHARS / runCount);
@@ -291,7 +292,7 @@ test("a room sheet past the carry budget across the reply's runs renders the rep
   const splits = (count: number): string => ["A.", ...Array.from({ length: count }, () => `${DICE}\n\nProse.`)].join("\n\n");
   expect(replyLayout([{ text: splits(RUNS_PAST_REPLY_BUDGET), tokens: undefined }], { lenientHtml: false, cardTrust: "tierB", room })).toEqual({
     kind: "plain",
-    reason: PLAIN_REPLY_REASON.carriedStylesOverBudget,
+    reason: CARRY_OVER_LIMIT,
   });
   // Positive control: two runs carry the room's sheet twice, under the budget.
   expect(replyLayout([{ text: splits(1), tokens: undefined }], { lenientHtml: false, cardTrust: "tierB", room }).kind).toBe("framed");
@@ -322,11 +323,7 @@ function longRoomOutcome(rows: number): { readonly plain: string } | { readonly 
 test("on a long room a reply's carry stays under the frame's bound, and past it the reply is plain with its reason", () => {
   const outcomes = [10, 60, LONG_ROOM_ROWS].map(longRoomOutcome);
   // The shorter rooms frame and carry every sheet they name; the long one would carry past the bound.
-  expect(outcomes).toEqual([
-    { sheets: 10, chars: expect.any(Number) },
-    { sheets: 60, chars: expect.any(Number) },
-    { plain: PLAIN_REPLY_REASON.carriedStylesOverBudget },
-  ]);
+  expect(outcomes).toEqual([{ sheets: 10, chars: expect.any(Number) }, { sheets: 60, chars: expect.any(Number) }, { plain: CARRY_OVER_LIMIT }]);
   expect(outcomes.flatMap((outcome) => ("chars" in outcome && outcome.chars > REPLY_FRAME_CARRY_BUDGET_CHARS ? [outcome] : []))).toEqual([]);
 });
 
@@ -345,7 +342,7 @@ test("each run names the room sheets' authors once, and a carry from more author
   );
   expect(replyLayout([{ text: "A.", tokens: undefined }], { lenientHtml: false, cardTrust: "tierB", room: crowd })).toEqual({
     kind: "plain",
-    reason: PLAIN_REPLY_REASON.carriedStylesOverBudget,
+    reason: CARRY_OVER_LIMIT,
   });
   // Positive control: one author fewer frames.
   expect(replyLayout([{ text: "A.", tokens: undefined }], { lenientHtml: false, cardTrust: "tierB", room: crowd.slice(1) }).kind).toBe("framed");

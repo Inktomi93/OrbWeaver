@@ -7,10 +7,9 @@
 //
 // THE FRAME DRAWS ONLY ON THE ROUTED DELIVERY. While the frame document builds and the mint is pending, the run shows
 // `held`: its prose, with every HTML block a forming chip that carries none of the template's bytes. When the frame
-// cannot come (no room, a refused mint, a handle lost twice, a frame fallen to its floor for taking the reader's focus
-// or for a document that loaded and never reported), it
-// shows the inert `fallback`, and under it the shared plain notice saying the frame could not draw, so a reply never
-// goes plain in silence. The srcdoc floor is script-dead, so it could neither measure the reply's height nor hand
+// cannot come (no room, or a frame fault: a refused mint, a handle lost twice, a frame fallen to its floor for taking
+// the reader's focus or for a document that loaded and never reported), it shows the inert `fallback`, and under a
+// fault the frame's error state naming its class (D375), so a reply never goes plain in silence. The srcdoc floor is script-dead, so it could neither measure the reply's height nor hand
 // a link to the host, and a reply must not become a clipped box with dead links. Once routed, the frame loads with no height or paint behind the held run, and replaces
 // it only when its document reports its first height, so the reader never sees an empty frame while it loads, however
 // long that takes. The run takes the whole measure in every state
@@ -21,8 +20,8 @@
 // framed card uses too; focus returns to this run's own stop.
 //
 // A HANDLE THAT IS GONE (expired, or evicted under store pressure) loads the server's miss notice, which says so.
-// The frame then mints again once (`useCardFrame`); a second miss renders the inert fallback, never the notice in
-// place of the reply.
+// The frame then mints again once (`useCardFrame`); a second miss renders the inert fallback and the lost handle's
+// error state, never the miss notice in place of the reply.
 //
 // A FORMING frame draws one complete panel of a reply still streaming (`forming-panel.tsx`). Its mint asks for the
 // forming cap, so the server builds it static with no external media whatever the speaker's step (D354): its scripts
@@ -31,6 +30,7 @@
 import { CARD_FRAME_OPEN_PANELS_ATTRIBUTE, cardFrameOpenPanelsValue, readCardFramePanels } from "@orb/kit/card-frame";
 import type { FrameStyleSheet } from "@orb/kit/content";
 import type { CharacterId } from "@orb/kit/ids";
+import type { FrameFault } from "@orb/ui/frame-fault";
 import { FrameMarkdown, useFrameDocument } from "@orb/ui/frame-markdown";
 import { Stack } from "@orb/ui/layout";
 import { FILLS_MEASURE } from "@orb/ui/lib";
@@ -38,9 +38,8 @@ import { holdsExternalMedia, holdsScript, resolveFrameReplyLook, SandboxFrame, u
 import { ThemeScope } from "@orb/ui/theme-scope";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
-import { PlainReplyNotice, useFramedLinkConfirm, useReportFrameTrust } from "#components";
+import { FrameFaultNotice, useFramedLinkConfirm, useReportFrameTrust } from "#components";
 import { readFramePanels, rememberFramePanels, useCardFrame } from "#data";
-import { PLAIN_REPLY_REASON } from "#lib";
 import { REPLY_FRAME_UNNAMED_TITLE } from "../lib/reply-frame-names.ts";
 import type { FrameReplySegment, ReplyRunStyles } from "../lib/reply-parts.ts";
 import type { CardOrigin } from "./card-block.tsx";
@@ -107,16 +106,11 @@ function replyBody(segments: readonly FrameReplySegment[], styles: ReplyRunStyle
 const DELIVERIES = ["routed", "held", "fallback"] as const;
 type Delivery = (typeof DELIVERIES)[number];
 
-function deliveryOf(input: {
-  readonly routed: boolean;
-  readonly framedable: boolean;
-  readonly documentFailed: boolean;
-  readonly mintRefused: boolean;
-}): Delivery {
+function deliveryOf(input: { readonly routed: boolean; readonly framedable: boolean; readonly fault: FrameFault | undefined }): Delivery {
   if (input.routed) {
     return "routed";
   }
-  return !input.framedable || input.documentFailed || input.mintRefused ? "fallback" : "held";
+  return !input.framedable || input.fault !== undefined ? "fallback" : "held";
 }
 
 // The open panels a run's next document restores: read once per frame (its origin and its bytes), so a toggle the reader
@@ -187,16 +181,12 @@ export function ReplyFrame({ segments, styles, colorQuotes, cardOrigin, speakerN
   );
   const built = framed.state === "ready" ? framed.value : undefined;
   const carriedFrom = carriedAuthors(styles, cardOrigin);
-  const frame = useCardFrame(frameRequest({ cardOrigin, built, sandbox, restoredPanels, forming, carriedFrom }));
+  const frame = useCardFrame(frameRequest({ cardOrigin, built, sandbox, restoredPanels, forming, carriedFrom }), "reply");
   const { mint } = frame;
-  // A frame given up on (lost twice, or fallen to its floor) reads as the floor too.
-  const mintRefused = built !== undefined && mint.state === "floor";
-  const delivery = deliveryOf({
-    routed: mint.state === "routed",
-    framedable: cardOrigin !== undefined,
-    documentFailed: framed.state === "failed",
-    mintRefused,
-  });
+  // The document's own fault comes first: a document that never built never minted.
+  const mintFault = mint.state === "faulted" ? mint.fault : undefined;
+  const fault = framed.state === "failed" ? framed.fault : mintFault;
+  const delivery = deliveryOf({ routed: mint.state === "routed", framedable: cardOrigin !== undefined, fault });
   // The held run is the one stand-in: while it shows, the settled row's hand-over waits (`row-handover.tsx`).
   const holding = <HoldsRowDraw>{held}</HoldsRowDraw>;
   const unframed = delivery === "held" ? holding : fallback;
@@ -243,9 +233,7 @@ export function ReplyFrame({ segments, styles, colorQuotes, cardOrigin, speakerN
       )}
       {links.confirm}
       {/* A run that lost its frame says so; a forming panel does not, because its settled row says it. */}
-      {delivery === "fallback" && (mintRefused || framed.state === "failed") && !forming ? (
-        <PlainReplyNotice reason={PLAIN_REPLY_REASON.frameUnavailable} />
-      ) : null}
+      {delivery === "fallback" && fault !== undefined && !forming ? <FrameFaultNotice fault={fault} /> : null}
     </Stack>
   );
 }

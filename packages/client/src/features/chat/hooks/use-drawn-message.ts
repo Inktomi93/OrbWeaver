@@ -9,7 +9,6 @@ import type { RefCallback } from "react";
 import type { PluginDisplayRow } from "#data";
 import { usePluginDisplayText } from "#data";
 import type { DisplayRowCall, MessageRenderContext, RowRenderPolicy } from "#lib";
-import { PLAIN_REPLY_REASON } from "#lib";
 import type { CardOrigin } from "../components/card-block.tsx";
 import type { ReplyLayout } from "../lib/reply-parts.ts";
 import { carriedRoomSheets, PANEL_READ_MAX_CHARS, readPanels, replyLayout } from "../lib/reply-parts.ts";
@@ -112,7 +111,7 @@ export function drawnLayout(
     return undefined;
   }
   if (overRead) {
-    return { kind: "plain", reason: PLAIN_REPLY_REASON.carriedStylesOverBudget };
+    return { kind: "plain", reason: "carry-over-limit" };
   }
   return replyLayout(
     drawn.spans.map((span) => ({

@@ -1,7 +1,7 @@
 ---
 kind: adr
 status: active
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # A frame document's fault is contained, classified and shown as the frame's own error state
@@ -44,7 +44,11 @@ Each member has one owned predicate that reads the error or the frame's report. 
 
 A card author and a viewer see why a frame did not draw. A defect in the page's own render path reaches the error boundary and the error ring instead of hiding behind the fault state.
 
-Not yet built: the `FrameFault` tuple and predicates, the copy record, the frame error state on the card and plugin surfaces, and the changes to the sites above. Work item 3444 owns delivery.
+Built with work item 3444. `FRAME_FAULTS` and its predicates live in `packages/ui/src/content/sandbox-frame/frame-fault.ts`, behind their own `@orb/ui/frame-fault` door because the client's data hooks also compile in the node world. The copy record and `FrameFaultNotice` live in `packages/client/src/components/plain-content-notice.tsx`. Both reasons `PLAIN_REPLY_REASON` held were frame faults, so it narrowed to nothing and was deleted; a reply too heavy to frame carries `carry-over-limit`.
+
+A card keeps its srcdoc floor (D294): a faulted card draws on that floor with the error state under it, so a card is never blank and still says why. A reply draws its inert path with the error state under it (D354). A plugin surface has no floor, so it draws the error state inside its attribution shell where it used to draw nothing. A refused framed link in `decoded` is a degrade the frame survives, so it shows no error state.
+
+The owner delegated sign-off on this decision; the lane that built 3444 recorded it on 2026-12-13.
 
 `orb/no-blind-catch` already refuses a catch that answers a constant without reading its error. This decision adds the frame classes and the error state the catch answers with.
 
