@@ -14,7 +14,16 @@ const OPEN_DQUOTE_RE = /(^|[\s([{])"/gm;
 const CLOSE_DQUOTE_RE = /"/g;
 
 // Code is copied, never passed through prose rules, on both paths.
-const CODE_SPAN_RE = /(```[\s\S]*?```|`[^`\n]*`)/;
+const CODE_SPAN = /```[\s\S]*?```|`[^`\n]*`/;
+const CODE_SPAN_RE = new RegExp(`(${CODE_SPAN.source})`);
+
+// Display also copies what the renderer reads as markup: a `:::` fence line, a `<style>`/`<script>` element whole, and any
+// HTML tag with its attributes (a value may hold a `>`, so a quoted value is consumed as a unit). Curling a quote there
+// breaks the card or the attribute it sits in; the prose between the tags still curls.
+const FENCE_LINE = /^:{3}[^\n]*$/;
+const RAW_TEXT_ELEMENT = /<(?:style|script)\b[^>]*>[\s\S]*?<\/(?:style|script)\s*>/;
+const HTML_TAG = /<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^>"'])*>/;
+const DISPLAY_VERBATIM_RE = new RegExp(`(${[CODE_SPAN, FENCE_LINE, RAW_TEXT_ELEMENT, HTML_TAG].map(({ source }) => source).join("|")})`, "m");
 
 // A space run is dropped whole when punctuation follows it (` +([,.;:!?])` kept the mark); matching the run
 // itself, not the run plus its mark, keeps a long run of spaces linear.
@@ -57,7 +66,7 @@ function typesetProse(text: string): string {
 
 function typeset(text: string): string {
   return text
-    .split(CODE_SPAN_RE)
+    .split(DISPLAY_VERBATIM_RE)
     .map((segment, index) => (index % 2 === 1 ? segment : typesetProse(segment)))
     .join("");
 }
