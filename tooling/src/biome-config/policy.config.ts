@@ -226,6 +226,7 @@ export const BIOME_POLICY = {
     rules: {
       preset: "recommended",
       correctness: {
+        noChildrenProp: "error",
         useImportExtensions: "error",
         noUnusedImports: "error",
         noUnusedVariables: {
@@ -435,6 +436,9 @@ export const BIOME_POLICY = {
         noPlaywrightWaitForSelector: "error",
       },
       suspicious: {
+        noArrayIndexKey: "error",
+        noDuplicateDependencies: "error",
+        noExportsInTest: "error",
         noConsole: {
           level: "error",
           options: {
@@ -505,6 +509,7 @@ export const BIOME_POLICY = {
         noNamespaceImport: "error",
       },
       security: {
+        useIframeSandbox: "error",
         noBlankTarget: "error",
         noDangerouslySetInnerHtml: "error",
         noDangerouslySetInnerHtmlWithChildren: "error",

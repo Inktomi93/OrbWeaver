@@ -72,11 +72,11 @@ function splitComparator(raw: string): { readonly lhs: string; readonly op: (typ
 }
 
 class SimpleMacroRegistry implements MacroRegistry {
-  private handlers = new Map<string, MacroHandler>();
-  private options = new Map<string, MacroRegisterOptions>();
+  private readonly handlers = new Map<string, MacroHandler>();
+  private readonly options = new Map<string, MacroRegisterOptions>();
   // The AUTHORED DX metadata (no `volatile` — composed on read from the `volatile` option, D51). Fed by
   // register()'s `options.metadata` (extensions) and setMetadata() (the builtin backfill).
-  private metadata = new Map<string, MacroMetadataInput>();
+  private readonly metadata = new Map<string, MacroMetadataInput>();
 
   /** Register (or REPLACE) a macro. All three maps move together — the handler used to be
    *  replaced unconditionally while `options`/`metadata` were only overwritten when new ones were passed,

@@ -693,6 +693,7 @@ const TYPE_SAFETY_RULES: Linter.RulesRecord = {
   "@typescript-eslint/prefer-nullish-coalescing": "error",
   "@typescript-eslint/prefer-string-starts-ends-with": "error",
   "@typescript-eslint/no-misused-spread": "error",
+  "@typescript-eslint/prefer-readonly": "error",
   // Arrow shorthand stays legal so `onClick={() => setX()}` reads as written; only a void value used as a value reports.
   "@typescript-eslint/no-confusing-void-expression": ["error", { ignoreArrowShorthand: true }],
 };

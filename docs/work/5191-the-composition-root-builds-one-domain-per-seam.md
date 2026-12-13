@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,1,2,1,2
@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Owner: "the comp root is one massive file now right?" (deja:61275a0a-0c69-4e70-a7df-96caa953232b). `packages/server/src/entry/compose/services.ts` holds the build order, the late-bind holders and most cross-domain wiring, and seam files bundle domains that need each other (`assets-character.ts`, `search-discovery.ts`, `automation-plugin.ts`). Once the tiers are enforced, give each domain its own seam in `packages/server/src/entry/compose/`, built in tier order, and reduce `services.ts` to calling the seams in that order and returning the `Services` bundle.
+Owner: "the comp root is one massive file now right?" (deja:61275a0a-0c69-4e70-a7df-96caa953232b). `packages/server/src/entry/compose/services.ts` holds the build order, the late-bind holders and most cross-domain wiring, and seam files bundle domains that need each other (`assets-character.ts`, `search-discovery.ts`, `automation-plugin.ts`). Once the tiers are enforced, give each domain its own seam in `packages/server/src/entry/compose/`, built in tier order, and reduce `services.ts` to calling the seams in that order and returning the `Services` bundle. Core-0 §3's server tree lists only `index.ts`, `app.ts` and `http/` under `entry/`, while the tree also holds `compose/`, `boot/`, `auth/`, `import/` and `contract/`: redraw §3 when this item reshapes `compose/`.
 
 ## Why
 

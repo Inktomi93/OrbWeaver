@@ -61,6 +61,7 @@
     "rules": {
       "preset": "recommended",
       "correctness": {
+        "noChildrenProp": "error",
         "useImportExtensions": "error",
         "noUnusedImports": "error",
         "noUnusedVariables": {
@@ -411,6 +412,9 @@
         "noPlaywrightWaitForSelector": "error"
       },
       "suspicious": {
+        "noArrayIndexKey": "error",
+        "noDuplicateDependencies": "error",
+        "noExportsInTest": "error",
         "noConsole": {
           "level": "error",
           "options": {
@@ -481,6 +485,7 @@
         "noNamespaceImport": "error"
       },
       "security": {
+        "useIframeSandbox": "error",
         "noBlankTarget": "error",
         "noDangerouslySetInnerHtml": "error",
         "noDangerouslySetInnerHtmlWithChildren": "error",
