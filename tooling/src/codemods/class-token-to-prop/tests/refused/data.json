@@ -1,0 +1,16 @@
+[
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      },
+      "skipped": {
+        "helper": 1,
+        "lookup": 1,
+        "shape": 1,
+        "spread": 2
+      }
+    },
+    "file": "a.tsx"
+  }
+]

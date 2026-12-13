@@ -1,11 +1,11 @@
 // Declares `failureShownInline` by a map read from the target directory: on one consumer's hook call, the usual move, or on a
 // factory whose failure is right to drop once its line is gone (client-architecture-state-and-gates.md §11).
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-failure-map.json";
 const FACTORY = "createEntityMutation";
@@ -37,7 +37,7 @@ function stringMap(value: unknown, field: string): ReadonlyMap<string, string> {
 }
 
 function readMap(targetDir: string, mapFile: string): FailureMap {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
   if (parsed === null || typeof parsed !== "object") {
     throw new Error(`${mapFile}: expected { factories, calls }`);
   }
@@ -93,9 +93,8 @@ function editFor(call: SgNode<TS>, file: string, map: FailureMap): { readonly ed
   return edit === null ? null : { edit, kind: "call" };
 }
 
-const codemod: Codemod<TS> = (root, options) => {
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
-  const moved = useMetricAtom("failure-shown-inline");
   const file = root.relativeFilename();
   const rootNode = root.root();
   const edits: Edit[] = [];
@@ -103,10 +102,10 @@ const codemod: Codemod<TS> = (root, options) => {
     const planned = editFor(call, file, map);
     if (planned !== null) {
       edits.push(planned.edit);
-      moved.increment({ kind: planned.kind });
+      count("failure-shown-inline", planned.kind);
     }
   }
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

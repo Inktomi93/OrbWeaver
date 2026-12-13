@@ -1,7 +1,7 @@
 // Rewrites `x.type === "Identifier"` and `case "Identifier":` into the typescript-eslint enum member, which
 // `@typescript-eslint/no-unsafe-enum-comparison` demands and which narrows a TSESTree union the same way.
-import type { Codemod, Edit, GetSelector, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 const UTILS = "@typescript-eslint/utils";
 const NODE_ENUM = "AST_NODE_TYPES";

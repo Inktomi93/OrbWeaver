@@ -1,4 +1,5 @@
 schema_version: "1.0"
+engine: "2.2"
 name: "prove-population"
 version: "0.1.0"
 description: "Make a test check prove its population: wrap an expect-ed every receiver in nonEmpty, and narrow each optional link of a negated expect with present."
@@ -10,4 +11,4 @@ capabilities: []
 workflows:
   - name: main
     default: true
-    path: workflow.yaml
+    path: workflow.ts

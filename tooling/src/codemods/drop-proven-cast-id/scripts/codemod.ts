@@ -1,9 +1,9 @@
 // Drops `castId<T>(x)` to `x` at the sites `orb/no-unsafe-cast` proved redundant: the argument already carries the brand.
 // The site list is the proof: this transform has no type information, so it rewrites only the listed lines.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_SITES_FILE = "codemod-cast-id-sites.json";
@@ -24,7 +24,7 @@ const BARE_KINDS = new Set(["identifier", "member_expression", "subscript_expres
 export const getSelector: GetSelector<TS> = () => CAST_ID_CALL;
 
 function readSites(targetDir: string, sitesFile: string): ReadonlySet<string> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, sitesFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, sitesFile)));
   if (!Array.isArray(parsed) || parsed.some((site) => typeof site !== "string")) {
     throw new Error(`${sitesFile}: expected an array of "path:line" strings`);
   }

@@ -1,15 +1,16 @@
 // Moves a class token off a JSX attribute's string literal and onto a named prop, at the exact sites a plan lists:
 // `<Row className="justify-end x">` → `<Row className="x" justify="end">`. A site moves only when the element's own import
 // proves it is the planned component, so an aliased import moves and a local or unimported name of the same text stays.
-// Every site ends moved or skipped with a reason; skips go to `codemod:runtime`, `codemod:metrics` and a sidecar the census proof reads.
+// Every site ends moved or skipped with a reason; skips go to `codemod/runtime` warnings, the transform's data and a
+// sidecar the census proof reads.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
-import { useMetricAtom } from "codemod:metrics";
-import { failStep, warn } from "codemod:runtime";
-import { importBindingOf } from "@jssg/utils/javascript/bindings";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { failStep, warn } from "codemod/runtime";
+import { symbols } from "codemod/semantic";
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
+import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-class-prop-map.json";
 
@@ -49,9 +50,6 @@ const CLASS_JOINERS: ReadonlySet<string> = new Set(["cn", "cx", "clsx"]);
 const TRANSPARENT_PARENTS: ReadonlySet<string> = new Set(["jsx_expression", "parenthesized_expression", "arguments"]);
 const LOOKUP_PARENTS: ReadonlySet<string> = new Set(["subscript_expression", "member_expression", "object", "pair"]);
 const CONDITIONAL_REFUSAL: Refusal = { code: "conditional", detail: "the class sits under a condition the prop would lose" };
-
-const moved = useMetricAtom("class-token-to-prop.moved");
-const skipped = useMetricAtom("class-token-to-prop.skipped");
 
 export const getSelector: GetSelector<TSX> = () => JSX_ATTRIBUTE;
 
@@ -222,6 +220,63 @@ function stepRefusal(node: SgNode<TSX>, sites: readonly Site[]): Refusal | null 
 /** A `{...x}` on the element can carry a `className` or the prop, and which one wins depends on where it sits. */
 const carriesSpread = (attribute: SgNode<TSX>): boolean => (attribute.parent()?.children() ?? []).some((child) => child.kind() === "jsx_expression");
 
+interface ImportBinding {
+  /** The exported name: `default` for a default import, `*` for a namespace import. */
+  readonly importedName: string;
+  /** The module specifier as this file writes it. */
+  readonly source: string;
+}
+
+const IMPORT_STATEMENT: RuleConfig<TSX> = { rule: { kind: "import_statement" } };
+
+/** The exported name one import statement binds to `localName`: a named, default or namespace import, or undefined. */
+function importedNameIn(statement: SgNode<TSX>, localName: string): string | undefined {
+  for (const specifier of statement.findAll({ rule: { kind: "import_specifier" } })) {
+    const name = specifier.field("name");
+    if (name !== null && (specifier.field("alias") ?? name).text() === localName) {
+      return name.text();
+    }
+  }
+  for (const child of statement.find({ rule: { kind: "import_clause" } })?.children() ?? []) {
+    if (child.kind() === "identifier" && child.text() === localName) {
+      return "default";
+    }
+    if (child.kind() === "namespace_import" && child.find({ rule: { kind: "identifier" } })?.text() === localName) {
+      return "*";
+    }
+  }
+  return undefined;
+}
+
+/** The specifier and exported name of the import statement in `root` that binds `localName`, or null. */
+function bindingInFile(root: SgNode<TSX>, localName: string): ImportBinding | null {
+  for (const statement of root.findAll(IMPORT_STATEMENT)) {
+    const source = statement
+      .field("source")
+      ?.find({ rule: { kind: "string_fragment" } })
+      ?.text();
+    const importedName = source === undefined ? undefined : importedNameIn(statement, localName);
+    if (source !== undefined && importedName !== undefined) {
+      return { importedName, source };
+    }
+  }
+  return null;
+}
+
+/**
+ * The import a JSX tag names, or null when the name resolves to a local declaration, which shadows any import of the
+ * same text. The semantic lookup finds the declaration; the file's own statement gives the specifier.
+ */
+function importBindingOf(tag: SgNode<TSX>): ImportBinding | null {
+  const [definition] = symbols("tsx").definition.get(tag.key()) ?? [];
+  // Decide by where the declaration sits, not by `definition.kind`: codemod 2.2.1 reports an unaliased named or
+  // default import as `local`, and only an aliased one as `import`.
+  if (definition === undefined || !definition.node.ancestors().some((ancestor) => ancestor.kind() === "import_statement")) {
+    return null;
+  }
+  return bindingInFile(tag.getRoot().root(), tag.text());
+}
+
 /** The detail of why an element is not the planned component, or null when its import proves it is. */
 function unproven(attribute: SgNode<TSX>, site: Site): string | null {
   const tag = attribute.parent()?.field("name");
@@ -320,7 +375,7 @@ function refuse({ attribute, literals, rewrites, proven }: AttributeRewrite, hit
 
 function recordSkips(targetDir: string, mapFile: string, file: string, skips: readonly Skip[]): void {
   for (const each of skips) {
-    skipped.increment({ reason: each.reason.split(CODE_SEPARATOR)[0] });
+    count("skipped", each.reason.split(CODE_SEPARATOR)[0] ?? each.reason);
     warn(`skipped ${each.path}:${each.line} ${each.token}: ${each.reason}`, { path: each.path, line: each.line, token: each.token, reason: each.reason });
   }
   if (skips.length > 0) {
@@ -364,7 +419,7 @@ function deadJoinerImports(rootNode: SgNode<TSX>, edits: readonly Edit[]): reado
   });
 }
 
-const codemod: Codemod<TSX> = (root, options) => {
+const codemod: Codemod<TSX> = withCounts((root, options) => {
   const mapFile = options.params["map"] ?? DEFAULT_MAP_FILE;
   const file = root.relativeFilename();
   const sites = readSites(options.targetDir, mapFile).filter((site) => site.path === file);
@@ -393,7 +448,7 @@ const codemod: Codemod<TSX> = (root, options) => {
   const moves = outcomes.flatMap((outcome) => outcome.edits);
   const edits = [...moves, ...deadJoinerImports(rootNode, moves)];
   for (const site of outcomes.flatMap((outcome) => outcome.moved)) {
-    moved.increment({ prop: site.prop });
+    count("moved", site.prop);
   }
   recordSkips(
     options.targetDir,
@@ -402,6 +457,6 @@ const codemod: Codemod<TSX> = (root, options) => {
     outcomes.flatMap((outcome) => outcome.skips),
   );
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits([...edits]));
-};
+});
 
 export default codemod;

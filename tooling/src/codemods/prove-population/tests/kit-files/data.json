@@ -1,0 +1,21 @@
+[
+  {
+    "data": {
+      "edits": {},
+      "skips": {
+        "helper-file": 1
+      }
+    },
+    "file": "tests/support/iso/non-empty.ts"
+  },
+  {
+    "data": {
+      "edits": {
+        "chain-not": 1,
+        "every": 1
+      },
+      "skips": {}
+    },
+    "file": "tests/support/node/corpus-rows.ts"
+  }
+]

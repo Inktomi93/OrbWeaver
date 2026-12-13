@@ -1,9 +1,9 @@
 // Rewrites Tailwind class candidates and `--*` custom-property names inside string literals and template chunks by an
 // exact map, for token renames and namespace moves. Variant prefixes, `!`, a leading `-` and a `/modifier` survive.
 
-import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 // The map lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -41,7 +41,7 @@ function stringRecord(value: unknown, mapFile: string, key: string): ReadonlyMap
 }
 
 function readMap(targetDir: string, mapFile: string): ClassMap {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`${mapFile}: expected an object with classes and variables`);
   }

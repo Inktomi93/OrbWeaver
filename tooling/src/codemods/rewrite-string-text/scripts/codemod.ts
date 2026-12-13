@@ -4,9 +4,9 @@
 // (`codemod-rewrite-text.json`, `{ "rewrites": [["from", "to"], ...] }`) so a directory fixture can carry its own. Earlier
 // entries win where two match at one position, so list the longer text first.
 
-import type { Codemod, GetSelector, RuleConfig } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const CONFIG_FILE = "codemod-rewrite-text.json";
@@ -17,7 +17,7 @@ const FRAGMENT: RuleConfig<TS> = { rule: { kind: "string_fragment" } };
 export const getSelector: GetSelector<TS> = () => FRAGMENT;
 
 function readRewrites(targetDir: string): readonly (readonly [string, string])[] {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, CONFIG_FILE), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, CONFIG_FILE)));
   const list = parsed !== null && typeof parsed === "object" ? (parsed as { rewrites?: unknown }).rewrites : undefined;
   if (!Array.isArray(list)) {
     throw new Error(`${CONFIG_FILE}: expected { "rewrites": [["from", "to"]] }`);

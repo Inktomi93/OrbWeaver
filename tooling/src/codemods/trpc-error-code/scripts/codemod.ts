@@ -2,8 +2,8 @@
 // Covers the inline read, the `?.`-chained read on a `| null | undefined` cast, and a `const data = (…).data` local
 // whose only reads are `data?.code`. A redundant `if (typeof … || !("data" in …)) return false;` guard goes with it.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 const HELPER = "trpcErrorCode";
 const HELPER_MODULE = "#lib";

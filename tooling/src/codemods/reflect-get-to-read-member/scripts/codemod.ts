@@ -1,6 +1,6 @@
 // Rewrites `Reflect.get(target, key)`, which is typed `any`, into the `unknown`-returning `readMember` helper.
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 // Both paths are relative to the target directory the workflow runs against.
 const DEFAULT_HELPER = "floor/instrument/member.ts";

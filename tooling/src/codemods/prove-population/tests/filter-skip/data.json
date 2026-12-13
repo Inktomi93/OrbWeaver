@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "edits": {
+        "filter-empty": 2
+      },
+      "skips": {
+        "planned-skip": 2
+      }
+    },
+    "file": "checks.test.ts"
+  }
+]

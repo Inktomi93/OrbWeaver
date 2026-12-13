@@ -1,4 +1,5 @@
 schema_version: "1.0"
+engine: "2.2"
 name: "move-module-files"
 version: "0.1.0"
 description: "Repoint relative, alias and mock module specifiers and comment path cites for a planned set of file moves, in importers and in the moved files."
@@ -10,4 +11,4 @@ capabilities: []
 workflows:
   - name: main
     default: true
-    path: workflow.yaml
+    path: workflow.ts

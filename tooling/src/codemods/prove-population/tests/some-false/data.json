@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "edits": {
+        "some-false": 7
+      },
+      "skips": {}
+    },
+    "file": "input.ts"
+  }
+]

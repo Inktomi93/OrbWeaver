@@ -1,0 +1,22 @@
+[
+  {
+    "data": {
+      "failure-shown-inline": {
+        "call": 1
+      }
+    },
+    "file": "consumer.ts"
+  },
+  {
+    "data": {},
+    "file": "other.ts"
+  },
+  {
+    "data": {
+      "failure-shown-inline": {
+        "factory": 1
+      }
+    },
+    "file": "use-mutations.ts"
+  }
+]

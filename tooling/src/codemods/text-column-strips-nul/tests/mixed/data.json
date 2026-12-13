@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "edits": {
+        "plain-text": 2
+      },
+      "kept": {
+        "json-or-enum": 2
+      }
+    },
+    "file": "input.ts"
+  }
+]

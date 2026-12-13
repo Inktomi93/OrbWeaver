@@ -1,7 +1,7 @@
 // JSX prop and anatomy changes need semantic review; exact node text and location bind each adjudicated edit.
-import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { files as targetFiles } from "codemod/files";
 import { join, relative } from "path";
 
 interface Replacement {
@@ -18,7 +18,7 @@ const OPENING: RuleConfig<TSX> = {
 export const getSelector: GetSelector<TSX> = () => OPENING;
 
 function replacements(file: string): Replacement[] {
-  const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(file));
   if (!Array.isArray(parsed)) {
     throw new Error("Voice map must be an array of adjudicated openings");
   }

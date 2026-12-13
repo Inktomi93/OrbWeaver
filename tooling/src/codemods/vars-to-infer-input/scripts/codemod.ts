@@ -3,9 +3,9 @@
 // one type-level check per site, so a typecheck proves the derived type is not wider than the type it replaces: a
 // lost brand or a widened union fails there, and would pass every caller. Rewrite touches only a site whose `proved` names its procedure.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_PLAN_FILE = "codemod-vars-to-infer-input.json";
@@ -40,7 +40,7 @@ const FACTORY_CALL: RuleConfig<TS> = { rule: { kind: "call_expression", has: { f
 export const getSelector: GetSelector<TS> = () => FACTORY_CALL;
 
 function readPlan(targetDir: string, planFile: string): Plan {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, planFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
   if (
     parsed === null ||
     typeof parsed !== "object" ||

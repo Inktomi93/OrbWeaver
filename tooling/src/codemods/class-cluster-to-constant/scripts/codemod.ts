@@ -4,11 +4,11 @@
 // Strings that are not class text (an object key, a comparison, a module specifier, a type) are left alone. The import is
 // added to the lib barrel's own statement; sorting it is Biome's.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-cluster-map.json";
 const LIB_DIR = "/packages/ui/src/lib/";
@@ -33,11 +33,8 @@ const STRINGS: RuleConfig<TS> = { rule: { any: [{ kind: "string" }, { kind: "tem
 
 export const getSelector: GetSelector<TS> = () => STRINGS;
 
-const moved = useMetricAtom("class-cluster-to-constant.moved");
-const skipped = useMetricAtom("class-cluster-to-constant.skipped");
-
 function readMap(targetDir: string, mapFile: string): ClusterMap {
-  const parsed = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8")) as {
+  const parsed = JSON.parse(targetFiles.read(join(targetDir, mapFile))) as {
     readonly clusters?: readonly { readonly name: string; readonly classes: readonly string[]; readonly file: string }[];
     readonly skip?: readonly string[];
     readonly from?: string;
@@ -153,7 +150,7 @@ function planString(node: SgNode<TS>, clusters: readonly Cluster[]): Planned | u
     return { edit: node.replace(inAttribute ? `{${whole.cluster.name}}` : whole.cluster.name), names };
   }
   if (text.includes("`") || text.includes("${") || text.includes("\\")) {
-    skipped.increment({ reason: "string cannot become a template" });
+    count("skipped", "string cannot become a template");
     return undefined;
   }
   const template = `\`${substitute(text, runs)}\``;
@@ -214,7 +211,7 @@ function importEdit(rootNode: SgNode<TS>, filename: string, names: readonly stri
     : { startPos: last.range().end.index, endPos: last.range().end.index, insertedText: `\n${line}` };
 }
 
-const codemod: Codemod<TS> = (root, options) => {
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
   const filename = root.filename();
   if (map.skip.some((fragment) => filename.includes(fragment))) {
@@ -243,12 +240,12 @@ const codemod: Codemod<TS> = (root, options) => {
     map,
   );
   for (const name of planned.flatMap((plan) => plan.names)) {
-    moved.increment({ constant: name });
+    count("moved", name);
   }
   if (importing === undefined) {
     return Promise.resolve(rootNode.commitEdits(edits));
   }
   return Promise.resolve(rootNode.commitEdits([...edits, importing]));
-};
+});
 
 export default codemod;

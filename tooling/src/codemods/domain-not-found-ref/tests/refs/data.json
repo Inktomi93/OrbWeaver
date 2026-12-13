@@ -1,0 +1,15 @@
+[
+  {
+    "data": {
+      "rewritten": {
+        "bare": 1,
+        "id": 5,
+        "key": 2
+      },
+      "skipped": {
+        "string-literal-value": 1
+      }
+    },
+    "file": "a.ts"
+  }
+]

@@ -1,9 +1,9 @@
 // Renames `var(--old)` reads in CSS by an exact map. A target with a unit becomes a unit conversion of a registered
 // number (`calc(var(--new) * 1px)`); a fallback is dropped, since a registered property's initial value replaces it.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type CSS from "codemod:ast-grep/langs/css";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type CSS from "codemod/ast-grep/langs/css";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 // The map lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -25,7 +25,7 @@ const VAR_CALL: RuleConfig<CSS> = {
 export const getSelector: GetSelector<CSS> = () => VAR_CALL;
 
 function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, PropertyTarget> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
   const properties = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)["properties"] : undefined;
   if (properties === null || typeof properties !== "object" || Array.isArray(properties)) {
     throw new Error(`${mapFile}: expected { "properties": { "--old": { "name": "--new", "unit"?: "px" } } }`);

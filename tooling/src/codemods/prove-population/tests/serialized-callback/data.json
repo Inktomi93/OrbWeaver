@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "edits": {},
+      "skips": {
+        "serialized-callback": 2
+      }
+    },
+    "file": "input.ts"
+  }
+]

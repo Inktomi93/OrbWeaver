@@ -1,0 +1,12 @@
+[
+  {
+    "data": {
+      "edits": {
+        "every": 1,
+        "filter-empty": 1
+      },
+      "skips": {}
+    },
+    "file": "input.ts"
+  }
+]

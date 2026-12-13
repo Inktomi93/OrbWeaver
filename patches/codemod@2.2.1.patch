@@ -1,0 +1,77 @@
+diff --git a/types/llrt/index.d.ts b/types/llrt/index.d.ts
+index d828e7313352e583dc2d962372271339684d4b2b..99c2ef79e199d72b398866f2def3240cb8abd0bf 100644
+--- a/types/llrt/index.d.ts
++++ b/types/llrt/index.d.ts
+@@ -26,7 +26,6 @@
+ /// <reference path="./stream/web.d.ts" />
+ /// <reference path="./string_decoder.d.ts" />
+ /// <reference path="./timers.d.ts" />
+-/// <reference path="./timezone.d.ts" />
+ /// <reference path="./tty.d.ts" />
+ /// <reference path="./url.d.ts" />
+ /// <reference path="./util.d.ts" />
+diff --git a/types/llrt/module.d.ts b/types/llrt/module.d.ts
+index 16cb9b7f4bb3ce8a736124c7df71b1e346cda76f..32a03c3456b657fefc99749e7575f359b8e43c61 100644
+--- a/types/llrt/module.d.ts
++++ b/types/llrt/module.d.ts
+@@ -2,7 +2,8 @@
+  * @since v0.3.7
+  */
+ declare module "module" {
+-  import { URL } from "node:url";
++  import type { Dict } from "process";
++  import { URL } from "url";
+   class Module {
+     constructor(id: string, parent?: Module);
+   }
+@@ -70,7 +71,7 @@ declare module "module" {
+      * @experimental
+      */
+     function registerHooks(options: RegisterHooksOptions): ModuleHooks;
+-    interface ImportAttributes extends NodeJS.Dict<string> {
++    interface ImportAttributes extends Dict<string> {
+       type?: string | undefined;
+     }
+     type ImportPhase = "source" | "evaluation";
+@@ -83,7 +84,7 @@ declare module "module" {
+       | "module"
+       | "module-typescript"
+       | "wasm";
+-    type ModuleSource = string | ArrayBuffer | NodeJS.TypedArray;
++    type ModuleSource = string | ArrayBuffer | QuickJS.TypedArray;
+     interface ResolveHookContext {
+       /**
+        * Export conditions of the relevant `package.json`
+diff --git a/types/llrt/os.d.ts b/types/llrt/os.d.ts
+index 135007c7b03047daf5be89bcb028955cd2af77eb..eb29d5831294aa5cc7aad4a202dd5a64c8dd09aa 100644
+--- a/types/llrt/os.d.ts
++++ b/types/llrt/os.d.ts
+@@ -1,4 +1,6 @@
+ declare module "os" {
++  import type { Dict } from "process";
++  import type { BufferEncoding } from "buffer";
+   interface CpuInfo {
+     model: string;
+     speed: number;
+@@ -220,7 +222,7 @@ declare module "os" {
+    * }
+    * ```
+    */
+-  function networkInterfaces(): NodeJS.Dict<NetworkInterfaceInfo[]>;
++  function networkInterfaces(): Dict<NetworkInterfaceInfo[]>;
+   /**
+    * Returns a string identifying the operating system platform for which
+    * the Node.js binary was compiled. The value is set at compile time.
+diff --git a/types/modules/runtime.d.ts b/types/modules/runtime.d.ts
+index 5b49621959a2f34ebed3edbe4759c2eceb26a92c..ab01b73b667a95c02d646e63f9d0b2ec90f78fb8 100644
+--- a/types/modules/runtime.d.ts
++++ b/types/modules/runtime.d.ts
+@@ -53,7 +53,7 @@ declare module "codemod:runtime" {
+     isCanceled(): boolean;
+   }
+ 
+-  declare const runtime: RuntimeHooks;
++  const runtime: RuntimeHooks;
+ 
+   export default runtime;
+ 

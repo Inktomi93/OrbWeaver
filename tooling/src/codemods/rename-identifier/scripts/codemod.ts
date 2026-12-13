@@ -2,9 +2,10 @@
 // Every edit runs from the declaring file through `references()`; `tests-crossfile/` holds the multi-file cases for `jssg run`.
 // An aliased type-only import and a `const { x } = await import()` destructure are not references: `move-import-names` rename-in-place finishes them.
 
-import type { Codemod, Edit, SgNode, SgRoot } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, SgNode, SgRoot } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
+import { symbols } from "codemod/semantic";
 import { join } from "path";
 
 // The config lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -29,6 +30,9 @@ const DECLARATION_PARENTS = [
 
 const SHORTHAND_KINDS = new Set(["shorthand_property_identifier", "shorthand_property_identifier_pattern"]);
 
+// The declaring file comes from the config, which a selector cannot read, so every file reaches the transform.
+export const getSelector: GetSelector<TS> = () => ({ rule: { kind: "program" } });
+
 function readConfig(targetDir: string, params: Record<string, string> | undefined): RenameConfig {
   const file = params?.["file"];
   const from = params?.["from"];
@@ -36,7 +40,7 @@ function readConfig(targetDir: string, params: Record<string, string> | undefine
   if (file !== undefined && from !== undefined && to !== undefined) {
     return { file, from, to };
   }
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, params?.["config"] ?? DEFAULT_CONFIG_FILE), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, params?.["config"] ?? DEFAULT_CONFIG_FILE)));
   if (parsed === null || typeof parsed !== "object") {
     throw new Error("rename config: expected an object with file, from and to");
   }
@@ -59,11 +63,11 @@ function findDeclaration(rootNode: SgNode<TS>, name: string): SgNode<TS> | null 
 }
 
 /** `{ from }` means key `from`, value `from`; the key must survive the rename. */
-function renameEdit(node: SgNode<TS>, config: RenameConfig): Edit {
+function renameEdit(node: SgNode, config: RenameConfig): Edit {
   return node.replace(SHORTHAND_KINDS.has(node.kind()) ? `${config.from}: ${config.to}` : config.to);
 }
 
-function editsFor(nodes: readonly SgNode<TS>[], config: RenameConfig): Edit[] {
+function editsFor(nodes: readonly SgNode[], config: RenameConfig): Edit[] {
   return nodes.filter((node) => node.text() === config.from).map((node) => renameEdit(node, config));
 }
 
@@ -78,10 +82,18 @@ const codemod: Codemod<TS> = (root, options) => {
   if (declaration === null) {
     return Promise.resolve(null);
   }
-  const ownEdits: Edit[] = [renameEdit(declaration, config)];
-  for (const { root: fileRoot, nodes } of declaration.references()) {
-    const other: SgRoot<TS> = fileRoot;
-    if (other.filename() === root.filename()) {
+  // A declaration's name is never a shorthand property, so it takes the new name as it stands.
+  const ownEdits: Edit[] = [declaration.replace(config.to)];
+  // The lookup is language-neutral, so the uses it reaches are untyped nodes; the edits read only their kind and text.
+  const byFile = new Map<string, { readonly root: SgRoot; readonly nodes: SgNode[] }>();
+  for (const { node } of symbols("typescript").references.get(declaration.key()) ?? []) {
+    const fileRoot = node.getRoot();
+    const group = byFile.get(fileRoot.filename()) ?? { root: fileRoot, nodes: [] };
+    group.nodes.push(node);
+    byFile.set(fileRoot.filename(), group);
+  }
+  for (const [filename, { root: other, nodes }] of byFile) {
+    if (filename === root.filename()) {
       ownEdits.push(
         ...editsFor(
           nodes.filter((node) => node.range().start.index !== declaration.range().start.index),

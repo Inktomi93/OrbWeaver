@@ -1,4 +1,5 @@
 schema_version: "1.0"
+engine: "2.2"
 name: "class-token-to-prop"
 version: "0.1.0"
 description: "Move a class token off a JSX attribute's string literal and onto a recipe prop, at the exact sites a census plan lists, proving each element by its import."
@@ -6,8 +7,9 @@ author: "Orbweaver"
 license: "MIT"
 targets:
   languages: ["tsx"]
-capabilities: []
+# fs: the transform writes the skip sidecar the census proof reads.
+capabilities: ["fs"]
 workflows:
   - name: main
     default: true
-    path: workflow.yaml
+    path: workflow.ts

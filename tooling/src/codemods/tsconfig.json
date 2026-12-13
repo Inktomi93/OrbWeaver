@@ -4,8 +4,8 @@
     // The LLRT sandbox exposes CommonJS-compatible built-ins alongside ECMAScript codemod modules.
     "module": "preserve",
     "moduleResolution": "bundler",
-    "types": ["@codemod.com/jssg-types"]
+    "types": ["codemod"]
   },
-  "include": ["*/scripts/**/*.ts"],
+  "include": ["*/scripts/**/*.ts", "*/workflow.ts"],
   "exclude": ["**/node_modules", "*/tests"]
 }

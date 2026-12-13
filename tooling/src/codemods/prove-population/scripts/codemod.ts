@@ -2,10 +2,15 @@
 // `expect(nonEmpty(rows).every(p))`, `some(p)` held false proves its receiver the same way, and each `?.` on the
 // spine of an `expect(...).not` subject or matcher argument
 // becomes a `present(...)` narrowing, so a missing row throws instead of comparing `undefined`.
+// A filtered list held empty (`expect(rows.filter(p)).toEqual([])`, `.toHaveLength(0)`, `.length).toBe(0)`) proves
+// `rows` the same way. A source that is empty on purpose needs a positive control instead, so the `skips` param names
+// a JSON array in the target directory of `<path>:<line>:<ordinal>` filter sites to leave for hand review; the ordinal
+// counts filter sites on the `expect` line.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files } from "codemod/files";
+import { failStep } from "codemod/runtime";
 import path from "path";
 
 const DOOR = "@orb/testkit/iso";
@@ -15,13 +20,23 @@ const NON_EMPTY = "nonEmpty";
 const PRESENT = "present";
 
 const EXPECT_CALL: RuleConfig<TS> = {
-  rule: { kind: "call_expression", has: { field: "function", kind: "identifier", regex: "^expect$" } },
+  rule: {
+    kind: "call_expression",
+    has: { field: "function", any: [{ kind: "identifier", regex: "^expect$" }, { pattern: "expect.soft" }] },
+  },
 };
 
 export const getSelector: GetSelector<TS> = () => EXPECT_CALL;
 
-const edits = useMetricAtom("prove-population-edits");
-const skips = useMetricAtom("prove-population-skips");
+/** Per-file counts the transform reports as its data: edits by shape, skips by reason. */
+interface Counts {
+  readonly edits: Record<string, number>;
+  readonly skips: Record<string, number>;
+}
+
+const count = (tally: Record<string, number>, key: string): void => {
+  tally[key] = (tally[key] ?? 0) + 1;
+};
 
 // These callbacks are serialized to the browser, where the iso helpers do not exist.
 const SERIALIZED_CALLBACK: RuleConfig<TS> = {
@@ -87,6 +102,26 @@ function negatedMatcher(expectCall: SgNode<TS>): SgNode<TS> | null {
 interface Planned {
   readonly edits: Edit[];
   readonly helpers: Set<string>;
+  readonly file: string;
+  readonly skipped: ReadonlySet<string>;
+  readonly filterSitesPerLine: Map<number, number>;
+  readonly counts: Counts;
+}
+
+// The skips file lives in the target directory so a directory fixture can carry its own.
+const DEFAULT_SKIPS_FILE = "codemod-prove-population-skips.json";
+
+/** The `<path>:<line>:<ordinal>` filter sites the skips file names, or none when the target holds no such file. */
+function readSkipped(skipsFile: string): ReadonlySet<string> {
+  if (!files.exists(skipsFile)) {
+    return new Set();
+  }
+  const parsed: unknown = JSON.parse(files.read(skipsFile));
+  const sites = Array.isArray(parsed) ? parsed.filter((site) => typeof site === "string") : [];
+  if (!Array.isArray(parsed) || sites.length !== parsed.length) {
+    failStep(`${skipsFile}: expected an array of "<path>:<line>:<ordinal>" filter sites`);
+  }
+  return new Set(sites);
 }
 
 function planChain(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned): void {
@@ -100,7 +135,7 @@ function planChain(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned): 
     }
   }
   plan.helpers.add(PRESENT);
-  edits.increment({ shape: "chain-not" });
+  count(plan.counts.edits, "chain-not");
 }
 
 const EQUALITY_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual"]);
@@ -120,15 +155,74 @@ function heldFalse(expectCall: SgNode<TS>): boolean {
   return (EQUALITY_MATCHERS.has(name) && args.length === 1 && args[0] === expected) || name === (negated ? "toBeTruthy" : "toBeFalsy");
 }
 
-/** `every` holds on an empty list, and `some` held false is the same check: both prove the receiver first. */
+/** The matcher name and its single argument's text when the check is not negated: `.toEqual([])` gives `toEqual`, `[]`. */
+function plainMatcher(expectCall: SgNode<TS>): { readonly name: string; readonly arg: string } | null {
+  const matcher = expectCall.parent();
+  const call = matcher?.parent();
+  if (matcher?.kind() !== "member_expression" || call?.kind() !== "call_expression") {
+    return null;
+  }
+  const name = matcher.field("property")?.text() ?? "";
+  const args = argumentsOf(call);
+  return args.length === 1 && args[0] !== undefined ? { name, arg: args[0].text() } : null;
+}
+
+const EMPTY_LIST_MATCHERS = new Set(["toEqual", "toStrictEqual"]);
+
+/** Whether the check holds a list empty: `.toEqual([])`, `.toStrictEqual([])` or `.toHaveLength(0)`. */
+function heldEmpty(expectCall: SgNode<TS>): boolean {
+  const matcher = plainMatcher(expectCall);
+  return matcher !== null && ((EMPTY_LIST_MATCHERS.has(matcher.name) && matcher.arg === "[]") || (matcher.name === "toHaveLength" && matcher.arg === "0"));
+}
+
+/** Whether the check holds a count zero: `.toBe(0)`, `.toEqual(0)` or `.toStrictEqual(0)`. */
+function heldZero(expectCall: SgNode<TS>): boolean {
+  const matcher = plainMatcher(expectCall);
+  return matcher !== null && EQUALITY_MATCHERS.has(matcher.name) && matcher.arg === "0";
+}
+
+const methodCallee = (node: SgNode<TS> | null): SgNode<TS> | null => {
+  const callee = node?.kind() === "call_expression" ? node.field("function") : null;
+  return callee?.kind() === "member_expression" ? callee : null;
+};
+
+/** The `filter` callee under an empty-equality check: the subject itself, or the object of the subject's `.length`. */
+function emptyFilterCallee(expectCall: SgNode<TS>, subject: SgNode<TS>): SgNode<TS> | null {
+  if (heldEmpty(expectCall)) {
+    const callee = methodCallee(subject);
+    return callee?.field("property")?.text() === "filter" ? callee : null;
+  }
+  if (subject.kind() === "member_expression" && !isOptional(subject) && subject.field("property")?.text() === "length" && heldZero(expectCall)) {
+    const callee = methodCallee(subject.field("object"));
+    return callee?.field("property")?.text() === "filter" ? callee : null;
+  }
+  return null;
+}
+
+/**
+ * `every` holds on an empty list, `some` held false is the same check, and a filtered list held empty passes when
+ * its source is empty: each proves the receiver first.
+ */
 function planProven(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned): void {
-  const callee = subject.kind() === "call_expression" ? subject.field("function") : null;
-  const method = callee?.kind() === "member_expression" ? callee.field("property")?.text() : undefined;
+  const callee = methodCallee(subject);
+  const method = callee?.field("property")?.text();
   if (method === "every") {
     planReceiver(callee, "every", plan);
   } else if (method === "some" && heldFalse(expectCall)) {
     planReceiver(callee, "some-false", plan);
   }
+  const filter = emptyFilterCallee(expectCall, subject);
+  if (filter === null) {
+    return;
+  }
+  const line = expectCall.range().start.line + 1;
+  const ordinal = plan.filterSitesPerLine.get(line) ?? 0;
+  plan.filterSitesPerLine.set(line, ordinal + 1);
+  if (plan.skipped.has(`${plan.file}:${String(line)}:${String(ordinal)}`)) {
+    count(plan.counts.skips, "planned-skip");
+    return;
+  }
+  planReceiver(filter, "filter-empty", plan);
 }
 
 function planReceiver(callee: SgNode<TS> | null, shape: string, plan: Planned): void {
@@ -140,7 +234,7 @@ function planReceiver(callee: SgNode<TS> | null, shape: string, plan: Planned): 
     return;
   }
   if (receiver.kind() === "call_expression" && receiver.field("function")?.text() === NON_EMPTY) {
-    skips.increment({ reason: "already-proven" });
+    count(plan.counts.skips, "already-proven");
     return;
   }
   if (hasOptionalSpine(receiver)) {
@@ -148,7 +242,7 @@ function planReceiver(callee: SgNode<TS> | null, shape: string, plan: Planned): 
   }
   plan.edits.push(receiver.replace(`${NON_EMPTY}(${narrowed(receiver)})`));
   plan.helpers.add(NON_EMPTY);
-  edits.increment({ shape });
+  count(plan.counts.edits, shape);
 }
 
 function sourceOf(statement: SgNode<TS>): string | undefined {
@@ -196,30 +290,35 @@ function importEdits(rootNode: SgNode<TS>, module: string, helpers: ReadonlySet<
   return [{ startPos: at, endPos: at, insertedText: lastImport === undefined ? `${line}\n` : `\n${line}` }];
 }
 
-const codemod: Codemod<TS> = (root) => {
+const codemod: Codemod<TS> = (root, options) => {
   const filename = root.filename();
   if (filename.endsWith(KIT_HOME)) {
-    skips.increment({ reason: "helper-file" });
-    return Promise.resolve(null);
+    return Promise.resolve({ edit: null, data: { edits: {}, skips: { "helper-file": 1 } } });
   }
   const rootNode = root.root();
-  const plan: Planned = { edits: [], helpers: new Set() };
+  const plan: Planned = {
+    edits: [],
+    helpers: new Set(),
+    file: root.relativeFilename(),
+    skipped: readSkipped(options.params["skips"] ?? DEFAULT_SKIPS_FILE),
+    filterSitesPerLine: new Map(),
+    counts: { edits: {}, skips: {} },
+  };
   for (const expectCall of rootNode.findAll(EXPECT_CALL)) {
     const [subject] = argumentsOf(expectCall);
     if (subject === undefined) {
       continue;
     }
     if (expectCall.ancestors().some((ancestor) => ancestor.matches(SERIALIZED_CALLBACK))) {
-      skips.increment({ reason: "serialized-callback" });
+      count(plan.counts.skips, "serialized-callback");
       continue;
     }
     planChain(expectCall, subject, plan);
     planProven(expectCall, subject, plan);
   }
-  if (plan.edits.length === 0) {
-    return Promise.resolve(null);
-  }
-  return Promise.resolve(rootNode.commitEdits([...plan.edits, ...importEdits(rootNode, moduleFor(filename), plan.helpers)]));
+  const edit = plan.edits.length === 0 ? null : rootNode.commitEdits([...plan.edits, ...importEdits(rootNode, moduleFor(filename), plan.helpers)]);
+  // An interface has no index signature, so the counts go out as a literal `TransformData` accepts.
+  return Promise.resolve({ edit, data: { edits: plan.counts.edits, skips: plan.counts.skips } });
 };
 
 export default codemod;

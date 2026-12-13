@@ -1,8 +1,8 @@
 // Rewrites verb-suite reads of a door seed's old row result to the verb outcome the seed now returns.
 // Only reads whose answer is an id or a whole value move here; a column assertion becomes a verb read by hand.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 
 // Persistence suites read the rows twins, whose results keep the row shapes.
 const PERSISTENCE_DIR = "/persistence/";

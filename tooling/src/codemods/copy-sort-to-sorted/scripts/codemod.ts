@@ -2,9 +2,9 @@
 // `x.toSorted(f)` at the sites `orb/prefer-to-sorted` listed. This transform has no type information and a Set or an
 // iterator has no `toSorted`, so the site list is the proof: it rewrites only the listed calls.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_SITES_FILE = "codemod-to-sorted-sites.json";
@@ -19,7 +19,7 @@ const BARE_KINDS = new Set(["identifier", "member_expression", "subscript_expres
 export const getSelector: GetSelector<TS> = () => SORT_CALL;
 
 function readSites(targetDir: string, sitesFile: string): ReadonlySet<string> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, sitesFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, sitesFile)));
   if (!Array.isArray(parsed) || parsed.some((site) => typeof site !== "string")) {
     throw new Error(`${sitesFile}: expected an array of "path:line:column" strings`);
   }
