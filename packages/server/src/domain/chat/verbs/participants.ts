@@ -1511,9 +1511,6 @@ async function previewHandoffCopyPlan(
   },
 ): Promise<HandoffOfferContents> {
   const { chatId, oldHostUserId, nomineeUserId, offer, participants } = params;
-  if (oldHostUserId === nomineeUserId) {
-    return NO_HANDOFF_OFFER_CONTENTS;
-  }
   const gmPreset = offer.copyGmPreset ? ((await ctx.rpg?.handoffWouldCopyGmPreset(chatId, nomineeUserId)) ?? false) : false;
   if (!offer.copyCharacters) {
     return { ...NO_HANDOFF_OFFER_CONTENTS, gmPreset };
