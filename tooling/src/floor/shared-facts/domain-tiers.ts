@@ -29,7 +29,9 @@ export const DOMAIN_TIERS = [
   {
     tier: "base",
     enforced: false,
-    bands: [["sessions", "credentials", "admin/guard.ts", "workloads", "notifications", "tool-use", "tag", "assets", "settings", "stats/write/", "word-lists"]],
+    // The guards, the sessions reads and the spend ledger sit under the rest of the tier, which uses them; settings uses
+    // the assets store, so it sits on top.
+    bands: [["guards", "sessions", "stats/write/"], ["credentials", "workloads", "notifications", "tool-use", "tag", "assets", "word-lists"], ["settings"]],
   },
   {
     tier: "entities",

@@ -5,9 +5,9 @@
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { EmbedCharacterCardParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { requireAdmin } from "../guard.ts";
 
 export function createEmbed(ctx: AdminContext): Pick<AdminService, "embedCharacterCard"> {
+  const { requireAdmin } = ctx.guards;
   const embedCharacterCard: AdminService["embedCharacterCard"] = async (params: EmbedCharacterCardParams): Promise<void> => {
     requireAdmin(params.principal);
     const embedded = await ctx.embed.embedCharacterCard(params.principal, params.characterId, params.signal);

@@ -6,7 +6,7 @@ import { bugReportDiagnosticsSchema, clientErrorReportSchema } from "@orb/contra
 import type { Principal } from "@orb/contracts/identity";
 import { okResultSchema } from "@orb/contracts/rpc";
 import type * as TRPCCore from "@trpc/server/unstable-core-do-not-import";
-import { isOwner } from "#domain/admin";
+import { isOwner } from "#domain/guards";
 import { recordClientError } from "#foundation/observability";
 import type { Context } from "./context.ts";
 import { adminRouter } from "./routers/admin.ts";

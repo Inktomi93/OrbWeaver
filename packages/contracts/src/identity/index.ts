@@ -515,7 +515,7 @@ export type AuthLogoutResult = z.infer<typeof authLogoutResultSchema>;
 
 // The `can()` privilege-decision seam. Cross-boundary: admin's `can()` impl ARBITRATES, chat CALLS IN with
 // a roster it loaded; the union homes at the DAG root so both sides import it down. `can()` + the
-// `requireAdmin`/`requireOwner` wrappers live in `domain/admin/guard.ts`; chat reaches it by injection.
+// `requireAdmin`/`requireOwner` wrappers live in `domain/guards/guard.ts`; chat reaches it by injection.
 
 // Global-scope authority actions. `admin` = requires an administrator (owner passes too); `owner` =
 //  requires the box owner.

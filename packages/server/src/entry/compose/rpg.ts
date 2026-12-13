@@ -16,9 +16,9 @@ import type { ImportRpgGame } from "@orb/contracts/rpg";
 import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
-import { can } from "#domain/admin";
 import { isCharacterHandleConflict } from "#domain/character";
 import type { PostNarratorMessage } from "#domain/chat";
+import { can } from "#domain/guards";
 import type { RpgAssemblyContext, RpgPostNarratorMessage, RpgResolveViewerVisibility, RpgRoundsAssemblyDeps, RpgService } from "#domain/rpg";
 import {
   buildFoldedTurnBuilder,

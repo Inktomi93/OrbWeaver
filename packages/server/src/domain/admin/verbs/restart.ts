@@ -5,9 +5,9 @@ import { RESTART_INSTANCE_CHANGED_OP_CODE, RESTART_UNSUPERVISED_OP_CODE } from "
 import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
 import type { RestartParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { requireOwner } from "../guard.ts";
 
-export function createRestart(ctx: Pick<AdminContext, "now" | "audit" | "serverRestart" | "serverInstanceId">): AdminService["restart"] {
+export function createRestart(ctx: Pick<AdminContext, "now" | "audit" | "serverRestart" | "serverInstanceId" | "guards">): AdminService["restart"] {
+  const { requireOwner } = ctx.guards;
   let requested = false;
   return async (params: RestartParams) => {
     requireOwner(params.principal);

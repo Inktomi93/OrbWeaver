@@ -1,6 +1,6 @@
 // A delegate's refused disable, SSO bind and password reset leave the owner's stored row byte-for-byte
 // unchanged, and the owner still rotates the credential the real HTTP login reads.
-// @subject packages/server/src/domain/admin/guard.ts
+// @subject packages/server/src/domain/guards/guard.ts
 // @subject packages/server/src/domain/admin/verbs/create-user.ts
 // @subject packages/server/src/domain/admin/verbs/link-sso-identity.ts
 // @subject packages/server/src/domain/admin/verbs/reset-password.ts

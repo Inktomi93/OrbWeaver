@@ -65,7 +65,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
 import type { WorkbenchMounts } from "@orb/workbench";
-import { can, canAgent, createEnabledUserIds, isAdmin, isOwner, requireAdmin, requireOwner } from "#domain/admin";
+import { createEnabledUserIds } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
@@ -113,6 +113,8 @@ import { createGatherDatabankForTurn } from "#domain/databank";
 import type { EmbeddingReindexTriggers, EmbeddingsIndexer, EmbeddingsService } from "#domain/embeddings";
 import { createRecordUsage, createResolveEmbeddingConnection, createVectorSweepOps } from "#domain/embeddings";
 import type { ExportService } from "#domain/export";
+import { createExportService } from "#domain/export";
+import { can, canAgent, createGuardsService, isAdmin, isOwner, requireAdmin, requireOwner } from "#domain/guards";
 import { createImageryPortability, createImageryTeachingContributions } from "#domain/imagery";
 import type { ExportCurrentCard } from "#domain/import";
 import { buildImportContext, cardPngIdentity, createInstallerCharacterImport, serializeImportCard } from "#domain/import";
@@ -157,7 +159,7 @@ import { createEnableShareSeating, createShareService } from "#domain/share";
 import { createSpendLedgerBackup, createStatsBatchWiring } from "#domain/stats";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createReadAttachedEntity, createTagService } from "#domain/tag";
-import { createToolUseTeachingContributions } from "#domain/tool-use";
+import { createToolUseService, createToolUseTeachingContributions } from "#domain/tool-use";
 import type { WordListsAssemblyContext } from "#domain/word-lists";
 import { createWordListsService } from "#domain/word-lists";
 import type { WorkloadContributions, WorkloadProgressBus } from "#domain/workloads";
@@ -1071,9 +1073,23 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     loadUserSettings: settings.loadUserSettings,
   });
 
-  // ── admin + the ONE tool-use registry + the export service (the admin seam).
-  const { admin, toolUse, exportService } = buildAdmin({
+  // ── the ONE tool-use registry, the export service and admin user management (the admin seam).
+  // Registrants and consumers share one process-lifetime registry (D48).
+  const toolUse = createToolUseService({ can, clock: now });
+  const exportService = createExportService({
+    db,
+    cas,
+    imageTransform: imageAdapter.transform,
+    // D121-E: the card RE-EMBED op (a card's regex scripts are library rows now, not a column).
+    exportCardScripts: regexCompose.exportCardScripts,
+    // R6 — the chat-anchored campaign READ the orb-native chat-bundle export carries. A standalone factory
+    // (db only), so it wires here rather than waiting on the rpg compose seam below.
+    exportRpgGame: createExportRpgGame({ db }),
+    cardPngIdentity,
+  });
+  const admin = buildAdmin({
     emitUserEvent: liveBuses.user.publishUserEvent,
+    guards: createGuardsService(),
     db,
     now,
     newUserId,
@@ -1088,13 +1104,6 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     character,
     embeddings,
     roleClientsFor,
-    cas,
-    imageTransform: imageAdapter.transform,
-    exportCardScripts: regexCompose.exportCardScripts,
-    // R6 — the chat-anchored campaign READ the orb-native chat-bundle export carries. A standalone factory
-    // (db only), so it wires here rather than waiting on the rpg compose seam below.
-    exportRpgGame: createExportRpgGame({ db }),
-    cardPngIdentity,
     serverRestart: deps.serverRestart,
     serverInstanceId: deps.serverInstanceId,
   });
@@ -1262,7 +1271,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       signupUserStatement: sessions.signupUserStatement,
       signupPersonaStatement: joinerPersonaStatement,
       signupPersonaPointersStatement: createJoinerSettingsStatement({ db }),
-      minterMayMintSignup: createSignupMinterCheck(sessions, resolveHostPrincipal),
+      minterMayMintSignup: createSignupMinterCheck(sessions, resolveHostPrincipal, isAdmin),
     },
     passageCounter: runtime.catalogs.passageCounter,
     runChatTurn: executor.runChatTurn,

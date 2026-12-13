@@ -14,11 +14,11 @@ import { and, eq, notInArray } from "drizzle-orm";
 import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { SetRoleParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { isBootstrapOwnerRole, isBootstrapOwnerRoleCode, requireOwner } from "../guard.ts";
 import { commitAuditedWrite } from "../persistence/audited-write.ts";
 import { loadUser, toAdminUserData, userCols } from "../persistence/queries.ts";
 
 export function createSetRole(ctx: AdminContext): AdminService["setRole"] {
+  const { isBootstrapOwnerRole, isBootstrapOwnerRoleCode, requireOwner } = ctx.guards;
   return async (params: SetRoleParams) => {
     requireOwner(params.principal);
     const { userId, role } = params;

@@ -2,8 +2,8 @@
 // (dependency-inversion ports into sibling domains), and AdminService (the verb interface). Every
 // cross-feature/infra dep arrives as an injected op — admin sideways-imports nothing.
 
-import type { ServerRestartPort } from "@orb/contracts/admin";
-import type { RequestPrincipal, UserRole } from "@orb/contracts/identity";
+import type { IsBootstrapOwnerRole, IsBootstrapOwnerRoleCode, IsOwner, RequireAdmin, RequireOwner, ServerRestartPort } from "@orb/contracts/admin";
+import type { Can, RequestPrincipal, UserRole } from "@orb/contracts/identity";
 import type { IsReservedSignupHandleOp, ListSessionsForUserOp, RevokeAllSessionsForUserOp, SettleUnclaimedLink } from "@orb/contracts/session";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
@@ -72,6 +72,16 @@ interface SessionAdminPort {
 
 export type AdminSessionWiring = Omit<SessionAdminPort, keyof SessionStatementWiring> & SessionStatementWiring;
 
+/** The privilege decisions every admin verb gates on — the guards domain's seam, injected at the composition root. */
+interface AdminGuards {
+  readonly can: Can;
+  readonly requireAdmin: RequireAdmin;
+  readonly requireOwner: RequireOwner;
+  readonly isOwner: IsOwner;
+  readonly isBootstrapOwnerRole: IsBootstrapOwnerRole;
+  readonly isBootstrapOwnerRoleCode: IsBootstrapOwnerRoleCode;
+}
+
 /** The inline-embed slice admin needs — composed at the root from `character` and `embeddings`. Resolves
  *  `false` when the caller doesn't own the character, it's gone, or it has no embeddable text. */
 interface EmbedProducerPort {
@@ -134,6 +144,7 @@ export interface AdminContext {
   readonly emitUserEvent: EmitUserEvent;
   readonly sessions: SessionAdminPort;
   readonly embed: EmbedProducerPort;
+  readonly guards: AdminGuards;
   readonly serverRestart: ServerRestartPort;
   /** The root's identity the live transport publishes; a restart request must name this instance. */
   readonly serverInstanceId: string;

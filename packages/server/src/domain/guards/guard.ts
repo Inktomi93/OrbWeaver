@@ -4,7 +4,7 @@
 // reader of a role shares (invariant 6).
 //
 // Pure — no `Db`, no I/O. The decision is made over the immutable `Principal` + the resource data the
-// caller passes in (chat passes the {@link ChatMembership} it loaded — admin never reads chat's db).
+// caller passes in (chat passes the {@link ChatMembership} it loaded — the guards never read chat's db).
 // Authorization is re-evaluated per call; the decision is never cached back onto the Principal.
 
 import type { IsAdmin, IsOwner, RequireAdmin, RequireOwner } from "@orb/contracts/admin";

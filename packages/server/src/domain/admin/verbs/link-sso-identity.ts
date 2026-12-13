@@ -33,7 +33,6 @@ import type { UserId } from "@orb/kit/ids";
 import { ADMIN_OP_CODES } from "../contract/errors.ts";
 import type { LinkSsoIdentityParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
-import { isBootstrapOwnerRole, requireAdmin } from "../guard.ts";
 import { commitAuditedWrite } from "../persistence/audited-write.ts";
 import { loadUser } from "../persistence/queries.ts";
 
@@ -58,6 +57,7 @@ function refusalFor(settled: UnclaimedLinkOutcome, userId: UserId): Error | unde
 }
 
 export function createLinkSsoIdentity(ctx: AdminContext): AdminService["linkSsoIdentity"] {
+  const { isBootstrapOwnerRole, requireAdmin } = ctx.guards;
   return async (params: LinkSsoIdentityParams) => {
     requireAdmin(params.principal);
     const { userId, externalId } = params;

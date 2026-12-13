@@ -22,7 +22,7 @@ export function createResolveStreamAuthority(ctx: AutomationContext): Automation
     if (role === undefined) {
       throw new AutomationChatNotFoundError(chatId);
     }
-    // the `member-visible` tier is the refusal's result: `decideChat` in `admin/guard.ts` refuses with
+    // the `member-visible` tier is the refusal's result: `decideChat` in `guards/guard.ts` refuses with
     // `DomainForbiddenError` for the role `loadCallerRole` captured, and `transport/trpc/stream/sources/automation.ts`
     // reads the tier to filter the hidden-hand events. Any other throw rejects.
     try {

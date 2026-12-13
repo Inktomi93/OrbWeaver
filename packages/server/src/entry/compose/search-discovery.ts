@@ -9,7 +9,6 @@ import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { PubSub } from "@orb/kit/pubsub";
 import type { Clock } from "@orb/kit/time";
-import { can, isAdmin, isOwner, requireOwner } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import { createAssetEmbeddingReads } from "#domain/assets";
 import type { CharacterService } from "#domain/character";
@@ -46,6 +45,7 @@ import {
   createPrecomputedSeedEmbedding,
   createVacuousMemoryReceipt,
 } from "#domain/embeddings";
+import { can, isAdmin, isOwner, requireOwner } from "#domain/guards";
 import type { NotificationsService } from "#domain/notifications";
 import { createNotificationsService } from "#domain/notifications";
 import type { PersonaAssemblyContext, PersonaService } from "#domain/persona";

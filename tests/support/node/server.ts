@@ -16,7 +16,7 @@ import type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn, LocalLightMod
 import { createBinding } from "@orb/kit/binding";
 import type { ExternalId, Handle, SessionToken, UserId, WorkloadId } from "@orb/kit/ids";
 import { createIdSource } from "@orb/kit/ids";
-import { isAdmin } from "@orb/server/domain/admin";
+import { isAdmin } from "@orb/server/domain/guards";
 import { stagedOwnerRoot } from "@orb/server/domain/import";
 import type { SessionsRolePolicy } from "@orb/server/domain/sessions";
 import { createResolveUserEnabled, createSessionsRolePolicy } from "@orb/server/domain/sessions";

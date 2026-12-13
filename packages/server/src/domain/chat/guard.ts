@@ -4,7 +4,7 @@
 // `ChatService` reads at attach/replay and on every live yield; it does not maintain a string-keyed parallel
 // authority classifier.
 //
-// HOMED at the feature root (the `domain/admin/guard.ts` precedent — the auth guard is a feature-root file,
+// HOMED at the feature root (the `domain/guards/guard.ts` precedent — the auth guard is a feature-root file,
 // not a verb): it is the I/O wrapper (it calls `persistence/loadMemberChat`), so it cannot live in
 // `substrate/` (zero-I/O). Feature-root files are exempt from the substrate-below-verbs / subsystem-seam
 // rules, and a domain root file may reach `persistence/` + `substrate/` directly.

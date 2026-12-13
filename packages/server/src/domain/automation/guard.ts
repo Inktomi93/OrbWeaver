@@ -117,7 +117,7 @@ export async function holdsChatHostAuthority(deps: AuthorityDeps, chatId: ChatId
   if (role === undefined || author === null) {
     return null;
   }
-  // `null` is the denial verdict itself: `decideChat` in `admin/guard.ts` refuses with `DomainForbiddenError`,
+  // `null` is the denial verdict itself: `decideChat` in `guards/guard.ts` refuses with `DomainForbiddenError`,
   // and every caller reads it (`dispatch.ts` records `authority_refused`; `confirm-suggestion.ts` refuses
   // `author_lost_authority`). Any other throw rejects.
   try {

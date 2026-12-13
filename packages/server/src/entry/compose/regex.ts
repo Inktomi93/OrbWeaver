@@ -26,9 +26,9 @@ import type { DatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
-import { can } from "#domain/admin";
 import type { ChatServiceDeps } from "#domain/chat";
 import { createRoomTierForMember, createWiredChatGuards, loadPresentHostUserId } from "#domain/chat";
+import { can } from "#domain/guards";
 import type { RegexService } from "#domain/regex";
 import {
   createExportCardScripts,

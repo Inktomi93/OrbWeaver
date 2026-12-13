@@ -39,7 +39,7 @@ import type { UserPrincipalFields } from "@orb/contracts/session";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import type { Handle, SessionId, SessionToken, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
-import { isOwner } from "#domain/admin";
+import { isOwner } from "#domain/guards";
 import type { SessionsService } from "#domain/sessions";
 import type { Logger } from "#foundation/observability";
 import type { AllowedHostsReader, AuthConfig, ForwardJwtVerifier, IdentityResolution, RelayedFallbackNotice } from "#infra/auth";
