@@ -33,6 +33,7 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { readMember } from "../floor/instrument/member.ts";
 import { requireTypeServices } from "./checker.ts";
 import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
@@ -143,7 +144,7 @@ function axisTypes(program: ts.Program, checker: ts.TypeChecker): readonly AxisT
 
 function scopeOf(options: readonly unknown[]): Scope {
   const [option] = options;
-  const scope: unknown = typeof option === "object" && option !== null ? Reflect.get(option, "scope") : undefined;
+  const scope: unknown = typeof option === "object" && option !== null ? readMember(option, "scope") : undefined;
   return SCOPES.find((member) => member === scope) ?? "planner";
 }
 

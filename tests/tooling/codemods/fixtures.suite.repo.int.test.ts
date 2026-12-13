@@ -16,7 +16,8 @@ const CODEMODS = join(ROOT, "tooling/src/codemods");
 const CODEMOD_BIN = join(ROOT, "node_modules/.bin/codemod");
 const FIXTURE_PREFIX = "tests";
 const CROSS_FILE = "tests-crossfile";
-// A refusal case has an `input/` the codemod must fail on and an `error.txt` holding a fragment of its message.
+// A refusal case has an `input/` the codemod must fail on and an `error.txt` holding a fragment of its message. A case
+// with a `params.json` runs the package's workflow with them, since a workflow step owns the refusal.
 const REFUSALS = "tests-refusals";
 // A fixtures directory named here proves a codemod's other script, not its transform. Any other `tests-<name>/` proves
 // `scripts/<name>.ts` when that script exists.
@@ -27,6 +28,7 @@ const TRANSFORM = "scripts/codemod.ts";
 // The shared helpers every codemod imports: a directory of probe scripts and their fixtures, not a package. It has no
 // `codemod.yaml` to name its engine, so its probes run with the compatibility mode off, as every package does.
 const LIB = "lib";
+const CASE_PARAMS = "params.json";
 const NATIVE_ENGINE = ["--compat", "off"];
 // The params a package's workflow needs to find the plan a fixture input carries, where its default names a file the
 // workflow writes in a real run.
@@ -111,12 +113,24 @@ forEachNonEmpty(suites, "codemod fixture suites", ({ name, dir, fixtures }) => {
   });
 });
 
+// A cross-file or refusal case may run its workflow with params, such as a keying run's `positions`: `params.json` lists them as `name=value`.
+function caseParams(fixture: string): readonly string[] {
+  const file = join(fixture, CASE_PARAMS);
+  if (!existsSync(file)) {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+  const params = Array.isArray(parsed) ? parsed.filter((param) => typeof param === "string") : [];
+  expect(params, `${file} lists name=value strings`).toHaveLength(Array.isArray(parsed) ? parsed.length : -1);
+  return params.flatMap((param) => ["--param", param]);
+}
+
 forEachNonEmpty(crossFileCases, "codemod cross-file cases", ({ name, dir, fixture }) => {
   test(`codemod cross-file case rewrites its input to its expected tree: ${name}`, { timeout: 60_000 }, () => {
     const work = mkdtempSync(join(tmpdir(), "codemod-crossfile-"));
     try {
       cpSync(join(fixture, "input"), work, { recursive: true });
-      const args = ["--disable-analytics", "workflow", "run", "-w", dir, "-t", work, "--no-interactive", "--allow-dirty"];
+      const args = ["--disable-analytics", "workflow", "run", "-w", dir, "-t", work, "--no-interactive", "--allow-dirty", ...caseParams(fixture)];
       const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
       expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
       expect(contents(work)).toStrictEqual(contents(join(fixture, "expected")));
@@ -131,8 +145,12 @@ forEachNonEmpty(refusalCases, "codemod refusal cases", ({ name, dir, fixture }) 
     const work = mkdtempSync(join(tmpdir(), "codemod-refusal-"));
     try {
       cpSync(join(fixture, "input"), work, { recursive: true });
-      const args = ["--disable-analytics", "jssg", "run", "--language", languageOf(work), "--target", work, "--no-interactive", "--allow-dirty"];
-      const run = spawnSync(CODEMOD_BIN, [...args, join(dir, TRANSFORM)], { cwd: ROOT, encoding: "utf8" });
+      const params = caseParams(fixture);
+      const args =
+        params.length > 0
+          ? ["--disable-analytics", "workflow", "run", "-w", dir, "-t", work, "--no-interactive", "--allow-dirty", ...params]
+          : ["--disable-analytics", "jssg", "run", "--language", languageOf(work), "--target", work, "--no-interactive", "--allow-dirty", join(dir, TRANSFORM)];
+      const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
       expect(run.status, `${run.stdout}${run.stderr}`).not.toBe(0);
       expect(`${run.stdout}${run.stderr}`).toContain(readFileSync(join(fixture, "error.txt"), "utf8").trim());
       expect(contents(work)).toStrictEqual(contents(join(fixture, "input")));

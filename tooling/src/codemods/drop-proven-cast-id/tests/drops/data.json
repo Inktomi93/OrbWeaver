@@ -1,0 +1,30 @@
+[
+  {
+    "data": {
+      "dropped": {
+        "castId": 1
+      }
+    },
+    "file": "a.ts"
+  },
+  {
+    "data": {
+      "dropped": {
+        "castId": 3
+      }
+    },
+    "file": "b.ts"
+  },
+  {
+    "data": {
+      "dropped": {
+        "castId": 1
+      }
+    },
+    "file": "d.ts"
+  },
+  {
+    "data": {},
+    "file": "e.ts"
+  }
+]

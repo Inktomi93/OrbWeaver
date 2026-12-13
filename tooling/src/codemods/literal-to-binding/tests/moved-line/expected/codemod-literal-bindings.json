@@ -1,0 +1,17 @@
+{
+  "rewrites": [
+    {
+      "literal": "agent-sdk",
+      "expression": "WIRE.agentSdk",
+      "binding": "WIRE",
+      "from": "@orb/contracts/inference",
+      "files": [
+        "a.ts"
+      ],
+      "sites": [
+        "a.ts#module#0",
+        "a.ts#module#2"
+      ]
+    }
+  ]
+}

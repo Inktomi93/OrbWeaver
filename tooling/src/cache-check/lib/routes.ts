@@ -1,5 +1,7 @@
 // One probe connection per route. Sonnet-5 everywhere: it is priced below Opus and its cache minimum
 // is well under the fixture's prefix. Keys are the main `.env`'s `*_PROBE_KEY` family.
+
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { CacheRoute, RouteRefusal, RouteSpec } from "../contract/types.ts";
 import { CACHE_ROUTES } from "../contract/types.ts";
 
@@ -19,7 +21,7 @@ export const ROUTE_SPECS: Readonly<Record<CacheRoute, RouteSpec>> = {
     knownFailures: {},
   },
   openrouter: {
-    providerId: "openrouter",
+    providerId: OPENROUTER_PROVIDER_ID,
     model: "anthropic/claude-sonnet-5",
     credentialEnv: "OPENROUTER_PROBE_KEY",
     required: true,

@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "literal": "agent-sdk", "expression": "WIRE.agentSdk", "binding": "WIRE", "from": "@orb/contracts/inference", "files": ["a.ts"], "at": ["3:27", "5:29"] }
+  ]
+}

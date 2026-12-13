@@ -16,6 +16,7 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { readMember } from "../floor/instrument/member.ts";
 import { requireTypeServices } from "./checker.ts";
 import { staticKeyName } from "./static-values.ts";
 import type { OrbRuleContext } from "./syntax.ts";
@@ -82,7 +83,7 @@ export const READER_SHAPES_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-const fieldOf = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined);
+const fieldOf = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? readMember(value, key) : undefined);
 
 const isReaderHome = (value: unknown): value is ReaderHome => typeof fieldOf(value, "path") === "string" && typeof fieldOf(value, "reason") === "string";
 

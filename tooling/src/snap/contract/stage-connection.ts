@@ -5,7 +5,7 @@
 // runs after the tab closes, and its hatch refuses a row that cannot say either.
 
 import type { Task } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ProviderKeyName } from "../../floor/process/operator-keys.ts";
 import { operatorKeyNamesForProvider, providerIdForKeyName } from "../../floor/process/operator-keys.ts";
 import type { PrivateText } from "./disk-safe-argv.ts";
@@ -29,7 +29,7 @@ export interface StageHostedConnection {
   readonly task: StageBindingTask;
 }
 
-const OPENROUTER_SONNET: StageHostedConnection = { providerId: "openrouter", model: "anthropic/claude-sonnet-5", task: "chat" };
+const OPENROUTER_SONNET: StageHostedConnection = { providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-5", task: "chat" };
 const ANTHROPIC_SONNET: StageHostedConnection = { providerId: "anthropic", model: "claude-sonnet-5", task: "chat" };
 // A Gemini key serves imagery, so it binds the image role and leaves the owner's chat role untouched.
 const GOOGLE_IMAGE: StageHostedConnection = { providerId: "google", model: "gemini-3-pro-image", task: "generateImage" };

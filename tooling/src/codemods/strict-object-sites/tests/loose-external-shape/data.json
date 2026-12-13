@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "declared": {
+        "loose": 2,
+        "strip": 1
+      }
+    },
+    "file": "views.ts"
+  }
+]

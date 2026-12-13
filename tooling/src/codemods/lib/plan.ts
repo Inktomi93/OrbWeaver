@@ -72,6 +72,27 @@ export function planEntries<T>(entry: PlanReader<T>): PlanReader<ReadonlyMap<str
   };
 }
 
+/**
+ * A keyed plan, `[{ "site": "<site key>", ...payload }]`, as a map from each site key to what `payload` reads of its
+ * entry; a plan of declarations names its key `row`. A key listed twice is refused: two entries for one site cannot
+ * both apply.
+ */
+export function planSites<T>(payload: (record: Readonly<Record<string, unknown>>, at: string) => T, field = "site"): PlanReader<ReadonlyMap<string, T>> {
+  return (value, at) => {
+    const sites = new Map<string, T>();
+    planList((entry, where) => {
+      const record = planObject(entry, where);
+      const site = planField(record, where, field, planString);
+      if (sites.has(site)) {
+        throw new PlanError(`${where}.${field}`, `a key no other entry lists (${site})`);
+      }
+      sites.set(site, payload(record, where));
+      return site;
+    })(value, at);
+    return sites;
+  };
+}
+
 /** The member `key` of a plan object, read by `reader`. */
 export function planField<T>(record: object, at: string, key: string, reader: PlanReader<T>): T {
   return reader(readMember(record, key), memberAt(at, key));

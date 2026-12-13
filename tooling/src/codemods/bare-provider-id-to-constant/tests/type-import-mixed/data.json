@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "rewritten": {
+        "OPENROUTER_PROVIDER_ID": 1
+      },
+      "sites": [
+        "input.ts#module#0"
+      ]
+    },
+    "file": "input.ts"
+  }
+]
